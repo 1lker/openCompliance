@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { useRef, useState } from "react";
 import { getUnsavedChanges } from "../shared/unsavedChanges";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 
 function reloadWarningDescription(labels: readonly string[]): string {
   const [single] = labels;
@@ -38,22 +39,24 @@ export function GuardedReloadButton({
   return (
     <>
       <Button ref={triggerRef} label={label} onClick={handleClick} />
-      {pendingLabels !== null && (
-        <ConfirmDialog
-          isOpen
-          onClose={() => setPendingLabels(null)}
-          title="Reload and discard changes?"
-          description={reloadWarningDescription(pendingLabels)}
-          actionLabel="Reload page"
-          actionVariant="destructive"
-          cancelLabel="Keep editing"
-          returnFocusFallbackRef={triggerRef}
-          onConfirm={() => {
-            setPendingLabels(null);
-            onReload();
-          }}
-        />
-      )}
+      <OverlayPresence value={pendingLabels}>
+        {(labels) => (
+          <ConfirmDialog
+            isOpen
+            onClose={() => setPendingLabels(null)}
+            title="Reload and discard changes?"
+            description={reloadWarningDescription(labels)}
+            actionLabel="Reload page"
+            actionVariant="destructive"
+            cancelLabel="Keep editing"
+            returnFocusFallbackRef={triggerRef}
+            onConfirm={() => {
+              setPendingLabels(null);
+              onReload();
+            }}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 }

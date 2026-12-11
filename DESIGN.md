@@ -587,6 +587,80 @@ Squint check: with every border removed, you can still name the groups. Gaps of 
 
 ---
 
+## Navigation map
+
+Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 16 items in the example workspace (15 scrollable + `Settings` pinned at the foot above the account row), or 17 when a privacy framework (`eu-gdpr`, `uk-gdpr`, or `tr-kvkk`) is active.
+
+### Outer rail (canonical order)
+
+| Group | Header | Item | Label | Canonical URL | Active while viewing |
+| --- | --- | --- | --- | --- | --- |
+| Primary (`Workspace`) | hidden | `my-work` | `My work` | `/my-work` | `my-work` |
+| Primary (`Workspace`) | hidden | `overview` | `Home` (operator) / `Overview` (public demo) | `/` | `overview` |
+| `Evidence` | visible | `evidence` | `Evidence` | `/evidence` | `evidence` |
+| `Evidence` | visible | `tests` | `Tests` | `/tests` | `tests` |
+| `Evidence` | visible | `connectors` | `Connectors` | `/connectors` (or `/connectors/coverage` / `/connectors/prowler-scans` when restricted from earlier connector views) | `connectors`, `connector-coverage`, `prowler-scans`, and all connector pages |
+| `Evidence` | visible | `vulnerabilities` | `Vulnerabilities` | `/vulnerabilities` | `vulnerabilities` |
+| `Program` | visible | `controls` | `Controls` | `/controls` | `controls` |
+| `Program` | visible | `frameworks` | `Frameworks` | `/frameworks` | `frameworks`, `iso27001-isms`, `applicability-statements` |
+| `Program` | visible | `policies` | `Policies` | `/policies` | `policies` |
+| `Program` | visible | `assigned-policies` *(participant only)* | `Assigned policies` | `/assigned-policies` | `assigned-policies` |
+| `Program` | visible | `risk-register` | `Risks` | `/risk-register` | `risk-register` |
+| `Program` | visible | `vendors` | `Vendors` | `/vendors` | `vendors` |
+| `Program` | visible | `incidents` | `Incidents` | `/incidents` | `incidents` |
+| `Program` | visible | `changes` | `Changes` | `/changes` | `changes` |
+| `Privacy` *(conditional)* | visible | `privacy` | `Privacy` | `/privacy` | `privacy`, `data-subject-requests`, `processing-activities` |
+| `Audits` | visible | `audits` | `Audits` | `/audits` | `audits`, `engagements`, `internal-audits`, `findings` |
+| `Audits` | visible | `trust-center` | `Trust Center` | `/trust-center` | `trust-center` |
+| Foot *(pinned above account row)* | hidden | `settings` | `Settings` | `/settings` | `settings` and all 8 Settings sections |
+
+- **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
+- **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
+- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 8 Settings sections (hidden for reviewers, testers, participants, demo workspace, and pure contributors).
+- **Non-operator rails (same groups and order):**
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`).
+  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`).
+  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes`.
+  - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).
+
+### Settings sections (`/settings`)
+
+Opening `/settings` redirects (`replace: true`) to the first section the signed-in member is allowed to open. Every section renders on `Page type="settings"` (`contentWidth={960}`) inside the Settings inner sidebar.
+
+| # | Section | Label | Canonical URL |
+| --- | --- | --- | --- |
+| 1 | `workspace` | `Workspace` | `/settings/workspace` |
+| 2 | `members` | `Members` | `/settings/members` |
+| 3 | `api-tokens` | `API tokens` | `/settings/api-tokens` |
+| 4 | `notifications` | `Notifications` | `/settings/notifications` |
+| 5 | `program-scope` | `Program scope` | `/settings/program-scope` |
+| 6 | `evidence-retention` | `Evidence retention` | `/settings/evidence-retention` |
+| 7 | `activity` | `Activity log` | `/settings/activity` |
+| 8 | `import` | `Import` | `/settings/import` |
+
+### Areas with inner sidebars
+
+Four areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built from `settings-sidebar` / `LayoutPanel` `role="navigation"` at Astryx's natural `settings-sidebar` width, with no custom width) beside the outer rail at `>= 1024 px` whenever more than one section is available (omitted when `<= 1` item):
+
+1. **Settings** (`/settings/*`) — the 8 workspace settings sections above (`kind="settings"`).
+2. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`. While inactive, the framework page shows no ISMS inner sidebar and explains how to activate the pack.
+3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, then a `Connections` group listing each connected provider (plus the active connector page during setup). `Connectors`, `Connector coverage`, and `Prowler scans` share top area tabs on their list views.
+4. **Audit engagement** (`/audits/engagements?engagement=<id>`) — `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
+
+**Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow.
+
+### Wayfinding rules
+
+- **Where am I:** The active outer rail item stays selected (`aria-current="page"`) and is scrolled into view inside its scroll region above `.workspace-rail-dock`; active inner sidebar sections stay selected; every non-root page renders area-down breadcrumbs (`Program / Controls / Periodic access review`, `Evidence / Connectors / GitHub`, `Settings / Members`).
+- **Why am I here:** Following a cross-area link records the origin on `window.history.state.ocArrivalOrigin` and renders an `ArrivalBackLink` above breadcrumbs naming where the reader came from (for example `Home · Needs attention` or `Controls`), returning to the exact origin URL, filters, page, and scroll position. Deliberate outer rail clicks and returning to the origin area clear it.
+- **Stay in place:** Work-list items on Home (`Needs attention`), `My work`, and registers open in a record peek (`PeekPanel`) over the list; the reader leaves the list only via `Open` / `Open full record` in the peek.
+
+### DESIGN-GATE Check 16 — No new rail item
+
+Every new screen opens from an existing item: a tab or section of an existing page, a Settings section, or a framework's own page. Adding a rail item or rail group requires product owner approval and an update to this navigation map. `apps/web/tests/navigation-rail-guard.spec.ts` guards `workflowNavGroups` and `pinnedFooterItem` and fails when the rail differs from this map.
+
+---
+
 ## 5. The shared layer in `apps/web/src/ui`
 
 ### 5.1 Wrappers
@@ -766,7 +840,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 - Start with the Astryx component for each control. Keep spacing and geometry on the theme scale, and use the component's role-based radius for controls, menus and dialogs. Add local CSS for layout, wrapping and scoped adjustments to existing tokens.
 - Use Figtree for interface text, a monospace face for identifiers, and tabular figures for comparable counts. Use one icon family, keep active navigation and hover neutral in both modes, and reserve semantic colors for results and actions. Pair icon-only controls with an accessible name and tooltip.
-- Use the same page heading and action alignment across views. On desktop (`>= 1024 px`), use a full-height collapsible workspace rail with brand header, primary navigation (one icon per item from the app icon registry; connectors, members and program scope live under Settings, so the rail has no `GitHub connection` item), and an anchored bottom account row: the signed-in person (`Person`: display name, with their role and the workspace's display name as supporting text, never the workspace ID), which opens one menu holding `Appearance`, `About` (`Interface built with Astryx`) and `Sign out`. The example workspace adds `Switch role` to that menu and marks itself with an icon and the words `Example workspace`. On narrow screens (`< 1024 px`), keep the compact header minimal (`Open Compliance` + `"Open navigation"` toggle) and show the full rail and bottom account row inside the Astryx mobile drawer with its keyboard focus handling. Keep view-specific actions (such as `Download evidence`) in the page header. Keep the sidebar mounted across ordinary navigation. Touch controls have at least 44 CSS px hit targets.
+- Use the same page heading and action alignment across views. On desktop (`>= 1024 px`), use a full-height collapsible workspace rail with brand header, primary navigation (one icon per item from the app icon registry; `Members`, `Program scope`, and workspace settings live under `Settings`, while `Connectors` stays in `Evidence`, so the rail has no `GitHub connection` item), and an anchored bottom account row: the signed-in person (`Person`: display name, with their role and the workspace's display name as supporting text, never the workspace ID), which opens one menu holding `Appearance`, `About` (`Interface built with Astryx`) and `Sign out`. The example workspace adds `Switch role` to that menu and marks itself with an icon and the words `Example workspace`. On narrow screens (`< 1024 px`), keep the compact header minimal (`Open Compliance` + `"Open navigation"` toggle) and show the full rail and bottom account row inside the Astryx mobile drawer with its keyboard focus handling. Keep view-specific actions (such as `Download evidence`) in the page header. Keep the sidebar mounted across ordinary navigation. Touch controls have at least 44 CSS px hit targets.
 - Measure foreground and background contrast in the rendered app. Check room for focus, visible controls and long workspace names at 320 px with 200% text, in addition to the browser and viewport matrix. Wide tables own their horizontal overflow.
 
 ## Loading and refresh

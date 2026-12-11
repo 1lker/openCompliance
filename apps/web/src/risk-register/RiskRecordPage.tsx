@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -8,11 +7,11 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
-import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFacts, MachineText, Page, Region } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, Region } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
@@ -31,10 +30,17 @@ import type { AcceptanceHost } from "./useRiskAcceptance";
  * Capped 960 column → Breadcrumbs + PageHeader → frameless multi-column Facts of 5 facts →
  * TabList (Treatment controls, Exceptions, Acceptance, Details, History) → active tab section.
  */
+export type RiskRecordRefreshFailure = {
+  loadedAt?: number;
+  onRetry: () => void;
+  isRetrying?: boolean;
+};
+
 export default function RiskRecordPage({
   access,
   risk,
   status,
+  refreshFailure,
   tab,
   formOpen,
   loading,
@@ -51,6 +57,7 @@ export default function RiskRecordPage({
   access: WorkspaceAccess;
   risk: Risk | undefined;
   status: "loading" | "ready" | "missing" | "error";
+  refreshFailure?: RiskRecordRefreshFailure;
   tab: RiskTab;
   formOpen: boolean;
   loading: boolean;
@@ -99,8 +106,11 @@ export default function RiskRecordPage({
         <Page type="record" hideHeader overlays={overlays}>
           <ContentStack>
             {crumbs}
-            <Banner status="error" role="alert" title="Could not load this risk."
-              endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+            <PageFailure
+              kind="load"
+              title="Could not load this risk."
+              onRetry={onRetry}
+            />
           </ContentStack>
         </Page>
       );
@@ -181,6 +191,16 @@ export default function RiskRecordPage({
         />
       ) : undefined}
       tabs={tabs}
+      notice={refreshFailure ? (
+        <PageFailure
+          kind="refresh"
+          title="Could not refresh this risk."
+          description={refreshFailure.loadedAt ? undefined : "Showing the last loaded record."}
+          loadedAt={refreshFailure.loadedAt}
+          isRetrying={refreshFailure.isRetrying}
+          onRetry={refreshFailure.onRetry}
+        />
+      ) : undefined}
       facts={facts}
       overlays={overlays}
     >
@@ -207,7 +227,7 @@ export default function RiskRecordPage({
               mark={{ kind: "framework", id: "iso-iec-27001" }}
               meta={String(annexACodes.length)}
               actions={canOpenSoa ? (
-                <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>
+                <Link href={iso27001Href({ section: "soa" })} hasUnderline>
                   Open Statement of Applicability
                 </Link>
               ) : undefined}

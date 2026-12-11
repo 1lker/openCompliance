@@ -548,7 +548,7 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
   failAll = false;
   await clearFilters.click();
   await expect(alert).toHaveCount(0);
-  await expect(page).toHaveURL(/\/activity$/);
+  await expect(page).toHaveURL(/\/settings\/activity$/);
   await expect(searchInput).toHaveValue("");
   await expect(table).toContainText("Backup policy");
   await expect(table).toContainText("Quarterly access review");
@@ -808,7 +808,7 @@ test("drives actor, record type, custom rule slug record picker, date fields, Cl
 
   // Clear filters resets all filters and restores default rows.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await expect(page).toHaveURL(/\/activity$/);
+  await expect(page).toHaveURL(/\/settings\/activity$/);
   await expect(table).toContainText("Backup restore verified");
   await expect(table).toContainText("Backup policy");
 });

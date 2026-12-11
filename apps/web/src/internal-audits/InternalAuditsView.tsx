@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -500,19 +500,19 @@ export default function InternalAuditsView({
     ) : undefined
   ) : undefined;
 
-  const tabs = canReadProgramRecords ? (
-    <TabList
+  const sectionSwitcher = canReadProgramRecords ? (
+    <SegmentedControl
+      label="Internal audit sections"
       value={effectiveSection}
       onChange={(value) => {
         const next = value as GovernanceSection;
         navigate({ section: next, status: "", source: "", q: "", page: 1, before: null, peek: null }, true);
       }}
-      aria-label="Internal audit sections"
     >
-      <Tab value="audits" label={narrow ? "Audits" : "Internal audits"} />
-      <Tab value="reviews" label={narrow ? "Reviews" : "Management reviews"} />
-      <Tab value="corrective-actions" label={narrow ? "Actions" : "Corrective actions"} />
-    </TabList>
+      <SegmentedControlItem value="audits" label={narrow ? "Audits" : "Internal audits"} />
+      <SegmentedControlItem value="reviews" label={narrow ? "Reviews" : "Management reviews"} />
+      <SegmentedControlItem value="corrective-actions" label={narrow ? "Actions" : "Corrective actions"} />
+    </SegmentedControl>
   ) : undefined;
 
   return (
@@ -529,7 +529,7 @@ export default function InternalAuditsView({
           items={[{ label: "Set review cadences", onClick: () => setDrawer({ kind: "cadence" }) }]}
         />
       ) : undefined}
-      tabs={tabs}
+      toolbar={sectionSwitcher}
       facts={cadenceFacts}
       overlays={activeModal}
     >

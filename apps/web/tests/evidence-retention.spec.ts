@@ -386,7 +386,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(page.getByText("1 of 4")).toBeVisible();
 
   await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=preview/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=preview/);
 
   const eligibleTable = page.getByRole("table", { name: "Records eligible for deletion" });
   await expect(eligibleTable).toContainText("Legacy branch protection check");
@@ -418,7 +418,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(page.getByRole("heading", { name: "No records eligible for deletion" })).toBeVisible();
 
   await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=tombstones/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
   const tombstonesTable = page.getByRole("table", { name: "Retention tombstones" });
   const tombstoneRow = tombstonesTable.getByRole("row").filter({ hasText: "check-old-1" });
   await expect(tombstoneRow).toContainText("Connector receipts");
@@ -1650,7 +1650,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
 
   // 2. Editing export restrictions on an open engagement submits PUT /export-restrictions with reason.
   restrictedExportClasses = [];
-  await page.goto("/audit-engagements?engagement=eng-1");
+  await page.goto("/audit-engagements?engagement=eng-1&section=details");
   const detail = page.locator("#engagement-detail");
   await expect(detail.getByRole("heading", { name: "Q4 SOC 2 Audit" })).toBeVisible();
 
@@ -1695,6 +1695,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   await expect(exportPanel).toHaveCount(0);
 
   // 4. Withdraw selected check with required reason.
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ }).click();
   await detail.getByRole("button", { name: `More actions for ${sampleCheck.title}` }).click();
   await page.getByRole("menuitem", { name: "Withdraw access" }).click();
   const withdrawCheckDialog = page.getByRole("dialog", { name: `Withdraw "${sampleCheck.title}"?` });
@@ -1966,7 +1967,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
     return route.fulfill({ status: 403, json: { error: "audit_record_withdrawn" } });
   });
 
-  await page.goto("/audit-engagements?engagement=eng-restricted");
+  await page.goto("/audit-engagements?engagement=eng-restricted&section=evidence");
   const detail = page.locator("#engagement-detail");
   await expect(detail.getByRole("heading", { name: "Restricted External Audit" })).toBeVisible();
 
@@ -3402,9 +3403,9 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   const sessionCallsAfterLoad = sessionCalls;
 
   await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=preview/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=preview/);
   await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=holds/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=holds/);
   await page.getByRole("combobox", { name: "Hold status" }).click();
   await page.getByRole("option", { name: "Released holds" }).click();
   await expect(page).toHaveURL(/status=released/);
@@ -3412,7 +3413,7 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   await page.getByRole("option", { name: "Uploaded documents" }).click();
   await expect(page).toHaveURL(/evidenceClass=uploaded_documents/);
   await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
-  await expect(page).toHaveURL(/\/evidence-retention\?tab=tombstones/);
+  await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
   await page.getByRole("tab", { name: "Rules", exact: true }).click();
 
   await expect(tablist).toHaveAttribute("data-mount-token", "persisted");

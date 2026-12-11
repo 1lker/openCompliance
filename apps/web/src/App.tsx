@@ -1,13 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ContentStack, NavigationRoot, Page } from "./ui/layout";
+import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -24,7 +23,6 @@ import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
-import { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
@@ -83,6 +81,7 @@ function WorkspaceApp({
     verifyingNavigation,
     hideProtectedContent,
     selected,
+    arrivalBack,
     refresh,
     signedIn,
     endSession,
@@ -189,10 +188,10 @@ function WorkspaceApp({
   } else if (protectedView && state.kind === "denied") {
     content = (
       <Page type="register">
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
           description={(
             <>
               {checkView
@@ -205,21 +204,18 @@ function WorkspaceApp({
       </Page>
     );
   } else if (protectedView && state.kind === "error") {
+    const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
     content = (
       <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
-        <ContentStack as="section" aria-labelledby="workspace-error-heading">
-          <Banner
-            status="error"
-            role="alert"
-            title={(
-              <Heading level={2} id="workspace-error-heading">
-                {checkView ? "Could not load evidence" : "Could not verify workspace session"}
-              </Heading>
-            )}
+        <ContentStack as="section" aria-label={errorTitle}>
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title={errorTitle}
             description={checkView
               ? "The checks could not be retrieved. Try again."
               : "Your workspace session could not be verified. Try again."}
-            endContent={<Button label="Retry" onClick={refresh} />}
+            onRetry={refresh}
           />
         </ContentStack>
       </Page>
@@ -243,7 +239,6 @@ function WorkspaceApp({
         || (view === "applicability-statements" && access?.role === "operator")
         || (view === "risk-register" && access?.role === "operator")
         || (view === "frameworks" && access?.role === "operator")
-        || (view === "iso27001-isms" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
         || (view === "github" && access?.role === "operator")
@@ -266,12 +261,11 @@ function WorkspaceApp({
       <ExampleRoleNotice />
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
         <ContentStack as="section" aria-label="Workspace refresh status">
-          <Banner
-            status="warning"
-            role="status"
+          <PageFailure
+            kind="refresh"
             title="Workspace data could not be refreshed"
             description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
-            endContent={<Button label="Retry" onClick={refresh} />}
+            onRetry={refresh}
           />
         </ContentStack>
       )}
@@ -279,69 +273,101 @@ function WorkspaceApp({
   );
 
   return (
-    <NavigationRoot onClick={navigate}>
-      <WorkspaceShell
-        view={notFound ? undefined : shellView}
-        access={access}
-        onSignOut={() => void signOutState.signOut()}
-        signOutBusy={signOutState.busy}
-        onNavigate={navigate}
-        description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
-        hasOwnHeader={screenHeader}
-        banners={shellBanners}
-        actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
-          googleHeaderAction
-        ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
-          googleCloudHeaderAction
-        ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
-          slackHeaderAction
-        ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
-          emailDomainsHeaderAction
-        ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
-          awsHeaderAction
-        ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
-          oktaHeaderAction
-        ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
-          ripplingHeaderAction
-        ) : view === "my-work" && access?.role === "operator" && !roleRestricted
-          && !lacksViewCapability(access, "overview") ? (
-          <Link href={views.overview.href} hasUnderline>Program overview</Link>
-        ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
-          && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
-          <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
-            onClick={() => setControlCreateRequested(true)} />
-        ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
-        ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
-            onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
-        ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
-            onClick={() => setEngagementCreateRequested(true)} />
-        ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
-          <NotificationsAction controller={notifications} />
-        ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
-          <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
-        ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
-          <UploadDocumentAction />
-        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"
-          && (access.role !== "operator" || reachesSection(access, "exportCheck")) ? (
-          <EvidenceExportAction
-            key={`${sessionKey}:${selected.id}`}
-            access={access}
-            checkId={selected.id}
-            bundleAvailable={selected.bundleAvailable === true}
-            onEnd={endSession}
-          />
-        ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
-          ? frameworkHeaderAction(search, {
-            onImportPack: () => setPackImportRequested(true),
-            onAddStarter: () => setStarterRequested(true),
-          })
-          : undefined}
-      >
-        <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
-      </WorkspaceShell>
+    <WorkspaceShell
+      view={notFound ? undefined : shellView}
+      access={access}
+      onSignOut={() => void signOutState.signOut()}
+      signOutBusy={signOutState.busy}
+      onNavigate={navigate}
+      description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
+      arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
+      hasOwnHeader={screenHeader}
+      banners={shellBanners}
+      actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+        googleHeaderAction
+      ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
+        googleCloudHeaderAction
+      ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
+        slackHeaderAction
+      ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
+        emailDomainsHeaderAction
+      ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
+        awsHeaderAction
+      ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
+        oktaHeaderAction
+      ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
+        ripplingHeaderAction
+      ) : view === "my-work" && access?.role === "operator" && !roleRestricted
+        && !lacksViewCapability(access, "overview") ? (
+        <Link href={views.overview.href} hasUnderline>Program overview</Link>
+      ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
+        && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
+        <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
+          onClick={() => setControlCreateRequested(true)} />
+      ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+      ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
+          onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
+      ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
+          onClick={() => setEngagementCreateRequested(true)} />
+      ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
+        <NotificationsAction controller={notifications} />
+      ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
+        <UploadDocumentAction />
+      ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"
+        && (access.role !== "operator" || reachesSection(access, "exportCheck")) ? (
+        <EvidenceExportAction
+          key={`${sessionKey}:${selected.id}`}
+          access={access}
+          checkId={selected.id}
+          bundleAvailable={selected.bundleAvailable === true}
+          onEnd={endSession}
+        />
+      ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+        ? frameworkHeaderAction(search, {
+          onImportPack: () => setPackImportRequested(true),
+          onAddStarter: () => setStarterRequested(true),
+        })
+        : undefined}
+    >
+      <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
+    </WorkspaceShell>
+  );
+}
+
+/**
+ * Mounts one stable `<LayerProvider>` inside `<NavigationRoot>` and attaches a native bubble-phase
+ * `document` click listener while the workspace shell is active. Astryx layers (`Drawer`, `Dialog`,
+ * `MobileNav`, `ToastViewport`) stop React-tree click bubbling via `layerClickBoundary()` without
+ * calling native `stopPropagation()`, so internal links inside portaled peeks/drawers/toasts still
+ * reach `document` after React handlers run, preserving SPA navigation and `ocArrivalOrigin`.
+ */
+function WorkspaceNavigationLayer({
+  appearanceMenu,
+}: {
+  appearanceMenu: ReactNode;
+}) {
+  const { access, protectedView, sessionResolved, state, navigate } = useWorkspaceRoute();
+  const isEntryPending = (!sessionResolved || (protectedView && state.kind === "loading")) && !access;
+  const isSignIn = !isEntryPending && protectedView && state.kind === "sign_in";
+  const navigationActive = !isEntryPending && !isSignIn;
+
+  useEffect(() => {
+    if (!navigationActive) return;
+    const handleDocumentClick = (event: globalThis.MouseEvent) => {
+      navigate(event);
+    };
+    document.addEventListener("click", handleDocumentClick);
+    return () => document.removeEventListener("click", handleDocumentClick);
+  }, [navigate, navigationActive]);
+
+  return (
+    <NavigationRoot onClick={navigationActive ? navigate : undefined}>
+      <LayerProvider>
+        <WorkspaceApp appearanceMenu={appearanceMenu} />
+      </LayerProvider>
     </NavigationRoot>
   );
 }
@@ -365,11 +391,9 @@ function WorkspaceRoot() {
   }
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <LayerProvider>
-        <WorkspaceSessionProvider>
-          <WorkspaceApp appearanceMenu={appearanceMenu} />
-        </WorkspaceSessionProvider>
-      </LayerProvider>
+      <WorkspaceSessionProvider>
+        <WorkspaceNavigationLayer appearanceMenu={appearanceMenu} />
+      </WorkspaceSessionProvider>
     </Theme>
   );
 }
