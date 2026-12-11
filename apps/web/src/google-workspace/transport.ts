@@ -114,7 +114,7 @@ export const SOURCE_ERROR_DESCRIPTIONS: Record<GoogleDirectorySourceError, strin
   rate_limited: "Google asked Open Compliance to slow down, so the collection stopped.",
   unavailable: "Google Directory could not be reached.",
   invalid_response: "Google returned account data that does not match the selected accounts.",
-  response_too_large: "The provider response was larger than the deployment allows.",
+  response_too_large: "The response was larger than the deployment allows.",
 };
 
 export class GooglePayloadError extends Error {

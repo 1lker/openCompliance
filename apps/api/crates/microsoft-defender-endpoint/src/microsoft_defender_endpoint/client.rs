@@ -537,7 +537,7 @@ impl DefenderClient {
             if let Some(payload) = body {
                 request = request.json(payload);
             }
-            let mut response = match tokio::time::timeout_at(deadline, request.send()).await {
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
                 Ok(Ok(response)) => response,
                 Ok(Err(_)) => return Err(SourceError::Unavailable),
                 Err(_) if rate_limited => return Err(SourceError::RateLimited),

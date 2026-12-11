@@ -62,7 +62,7 @@ export const RUN_FAILURES: Record<string, RunFailureCopy> = {
   },
   response_too_large: {
     title: "GitLab response exceeded the deployment size limit",
-    description: "The provider response was larger than the deployment allows.",
+    description: "The response was larger than the deployment allows.",
   },
 };
 

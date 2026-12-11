@@ -327,7 +327,6 @@ enum FetchError {
     NotFound,
     RateLimited,
     Unavailable,
-    InvalidResponse,
     ResponseTooLarge,
 }
 
@@ -836,16 +835,6 @@ impl JiraClient {
                         error: Some(SourceError::ResponseTooLarge),
                     };
                 }
-                Err(FetchError::InvalidResponse) => {
-                    return Listing {
-                        items: finish_items(by_id),
-                        error: Some(if first {
-                            SourceError::InvalidResponse
-                        } else {
-                            SourceError::PaginationGap
-                        }),
-                    };
-                }
                 Err(FetchError::NotFound | FetchError::Unavailable) => {
                     return Listing {
                         items: finish_items(by_id),
@@ -1063,13 +1052,6 @@ impl JiraClient {
                 Err(FetchError::ScopeDenied { .. }) => return Err(SourceError::ScopeDenied),
                 Err(FetchError::RateLimited) => return Err(SourceError::RateLimited),
                 Err(FetchError::ResponseTooLarge) => return Err(SourceError::ResponseTooLarge),
-                Err(FetchError::InvalidResponse) => {
-                    return Err(if first {
-                        SourceError::InvalidResponse
-                    } else {
-                        SourceError::PaginationGap
-                    });
-                }
                 Err(FetchError::NotFound | FetchError::Unavailable) => {
                     return Err(if first {
                         SourceError::Unavailable
@@ -1222,13 +1204,6 @@ impl JiraClient {
                 Err(FetchError::ResponseTooLarge) => {
                     return Err(ApprovalFetchError::Source(SourceError::ResponseTooLarge));
                 }
-                Err(FetchError::InvalidResponse) => {
-                    return Err(ApprovalFetchError::Source(if first {
-                        SourceError::InvalidResponse
-                    } else {
-                        SourceError::PaginationGap
-                    }));
-                }
                 Err(FetchError::Unavailable) => {
                     return Err(ApprovalFetchError::Source(if first {
                         SourceError::Unavailable
@@ -1346,9 +1321,6 @@ impl JiraClient {
             }
             Err(FetchError::ResponseTooLarge) => {
                 return Err(RemoteLinksFetchError::Source(SourceError::ResponseTooLarge));
-            }
-            Err(FetchError::InvalidResponse) => {
-                return Err(RemoteLinksFetchError::Source(SourceError::InvalidResponse));
             }
             Err(FetchError::Unavailable) => {
                 return Err(RemoteLinksFetchError::Source(SourceError::Unavailable));

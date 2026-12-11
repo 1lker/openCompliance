@@ -21,7 +21,7 @@ pub const RESPONSE_TOO_LARGE_PHRASE: &str = "the response was larger than the de
 
 /// Plain reason sentence stored in check evidence when a provider response exceeds the allowed limit.
 pub const RESPONSE_TOO_LARGE_REASON: &str =
-    "The provider response was larger than the deployment allows.";
+    "The response was larger than the deployment allows.";
 
 /// Why streaming an HTTP response body failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
