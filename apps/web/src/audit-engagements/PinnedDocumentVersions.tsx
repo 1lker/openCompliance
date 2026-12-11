@@ -16,15 +16,25 @@ import { ContentStack, InlineFacts, InlineRow, Rows, TightStack, TruncatedMachin
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { personName, personStatus } from "../ui/Person";
 import { Region } from "../ui/Region";
+import { DispositionText } from "../ui/status/DispositionText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
-import { withdrawnByPerson } from "./helpers";
+import {
+  documentVersionSelectionKey,
+  pinnedDocumentVersionLabel,
+  withdrawnByPerson,
+  type TargetDispositionSummary,
+} from "./helpers";
+import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import { auditDocumentDownloadHref, withdrawAuditDocumentVersion } from "./transport";
-import type { SelectedDocumentVersion } from "./types";
+import type { DispositionSelection, SelectedDocumentVersion } from "./types";
 
 const MAX_REASON_CHARS = TEXT_MAX;
 
-function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
+function SelectedVersionFacts({ item, disposition }: {
+  item: SelectedDocumentVersion;
+  disposition?: TargetDispositionSummary;
+}) {
   const redaction = item.redacted ? item.redaction : null;
   const withdrawnActor = withdrawnByPerson(item);
   const titleStartsWithWithdrawn = /^withdrawn\b/i.test(item.documentTitle);
@@ -39,6 +49,7 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
     <TightStack>
       <InlineFacts
         items={[
+          item.evidenceRequestId ? "Evidence upload" : false,
           `Version ${item.version}`,
           fileName ? <bdi key="file">{fileName}</bdi> : false,
           <Fragment key="evidence-on">Evidence date <DateText value={item.evidenceOn} /></Fragment>,
@@ -68,18 +79,40 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
           ) : false,
         ]}
       />
+      {disposition && (
+        <DispositionText
+          disposition={disposition.disposition}
+          reviewer={disposition.reviewerName}
+        />
+      )}
       {bodyLine && <Text color="secondary">{bodyLine}</Text>}
     </TightStack>
   );
 }
 
 /** Document versions frozen into the engagement, readable by its reviewer until access is withdrawn. */
-export default function PinnedDocumentVersions({ access, engagementId, revoked, items, headingLevel = 3, onChanged, onAuthFailure }: {
+export default function PinnedDocumentVersions({
+  access,
+  engagementId,
+  revoked,
+  items,
+  dispositions,
+  headingLevel = 3,
+  onOpenFeedback,
+  onChanged,
+  onAuthFailure,
+}: {
   access: WorkspaceAccess;
   engagementId: string;
   revoked: boolean;
   items: SelectedDocumentVersion[];
+  dispositions?: ReadonlyMap<string, TargetDispositionSummary>;
   headingLevel?: 2 | 3;
+  onOpenFeedback?: (
+    target: DispositionSelection,
+    label: string,
+    mode: Exclude<FeedbackDrawerKind, null>,
+  ) => void;
   onChanged: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -154,14 +187,29 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
         <Rows aria-label="Selected document versions">
           {items.map((item) => {
             const canDownload = !item.withdrawnAt && !item.redactionMissing && !(item.tombstonedAt && !item.redacted);
-            const showMenu = canWithdraw && !item.withdrawnAt;
+            const disposition = dispositions?.get(documentVersionSelectionKey(item));
+            const target: DispositionSelection = {
+              kind: "document_version",
+              documentId: item.documentId,
+              version: item.version,
+            };
+            const label = pinnedDocumentVersionLabel(item);
+            const menuItems = [
+              ...(canDownload && onOpenFeedback ? [
+                { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
+                { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+              ] : []),
+              ...(canWithdraw && !item.withdrawnAt ? [
+                { label: "Withdraw access", variant: "destructive" as const, onClick: () => openWithdraw(item) },
+              ] : []),
+            ];
             return (
               <ListItem
                 key={`${item.documentId}:${item.version}`}
                 align="start"
                 label={item.documentTitle}
-                description={<SelectedVersionFacts item={item} />}
-                endContent={(canDownload || showMenu) ? (
+                description={<SelectedVersionFacts item={item} disposition={disposition} />}
+                endContent={(canDownload || menuItems.length > 0) ? (
                   <InlineRow>
                     {canDownload && (
                       <Link
@@ -172,18 +220,16 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
                         Download
                       </Link>
                     )}
-                    {showMenu && (
+                    {menuItems.length > 0 && (
                       <MoreMenu
                         ref={(el) => {
                           const key = `${item.documentId}:${item.version}`;
                           if (el) menuRefs.current.set(key, el);
                           else menuRefs.current.delete(key);
                         }}
-                        label="More document actions"
+                        label={canWithdraw ? "More document actions" : `Review actions for ${item.documentTitle}`}
                         alignment="end"
-                        items={[
-                          { label: "Withdraw access", variant: "destructive", onClick: () => openWithdraw(item) },
-                        ]}
+                        items={menuItems}
                       />
                     )}
                   </InlineRow>

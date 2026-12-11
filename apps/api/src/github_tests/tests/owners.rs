@@ -627,11 +627,15 @@ fn large_unapproved_owner_list_fits_portable_export_and_prioritizes_unapproved_o
     );
     assert_eq!(replayed(&result), Outcome::Failed);
 
-    // Even an extreme 4,000-owner list stays under MAX_BYTES, STILL lists `unapproved-owner-*`
-    // observations (never starved to 0), and replays offline to Failed.
+    // Even an extreme oversized owner list (2,000 wide 38-char logins ≈ 82 KiB > MAX_BYTES) stays
+    // under MAX_BYTES, STILL lists `unapproved-owner-*` observations (never starved to 0), and
+    // replays offline to Failed.
     let mut huge = vec![account(1, "approved-a")];
-    for id in 10..4010u64 {
-        huge.push(account(id, &format!("owner-account-{id:05}")));
+    for id in 10..2010u64 {
+        huge.push(account(
+            id,
+            &format!("owner-account-export-padding-000-{id:05}"),
+        ));
     }
     let result = judged(&Ok(huge), &approved);
     let huge_bundle = assert_exports_and_replays(&result, Outcome::Failed);
@@ -868,8 +872,13 @@ async fn synthetic_github_collects_paged_owners_and_classifies_permission_auth_a
     source.with(|github| {
         github.refused.clear();
         github.stalled = BTreeSet::from(["owners"]);
+        github.stalled_hits.clear();
     });
-    let timed_out = read_owners_within(&source, READ_LIMIT).await;
+    let timed_out = read_owners_within(&source, STALL_READ_LIMIT).await;
+    assert!(
+        source.with(|github| github.stalled_hits.contains("owners")),
+        "owners endpoint was never reached before STALL_READ_LIMIT expired"
+    );
     assert_eq!(
         timed_out,
         Err(Gap::because(CoverageReason::SourceUnavailable))

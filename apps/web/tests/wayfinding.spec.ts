@@ -412,7 +412,7 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
 });
 
-test("Home Needs attention items open in place in record peeks and leave Home only via Open with a Home arrival back link", async ({ page }) => {
+test("Home Needs attention titles open record peeks with Open full record while Action buttons navigate directly with a Home arrival back link", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);
 
@@ -455,9 +455,10 @@ test("Home Needs attention items open in place in record peeks and leave Home on
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
 
-  // Path 1: Click "Review control" -> stays on "/" with Control peek open, and forwards revision on Open full record!
-  await page.getByRole("link", { name: "Review control", exact: true }).click();
+  // Path 1: Click control row title -> stays on "/" with Control peek open, and forwards revision on Open full record!
+  await needsAttention.getByRole("link", { name: reviewControl.title, exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe(`control_review:${reviewControl.id}`);
   const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
@@ -492,15 +493,15 @@ test("Home Needs attention items open in place in record peeks and leave Home on
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: reviewControl.title })).toHaveCount(0);
 
-  // Path 2: Click "Open check" -> stays on "/" with Check peek open!
-  await page.getByRole("link", { name: "Open check", exact: true }).click();
+  // Path 2: Click check row title -> stays on "/" with Check peek open!
+  await needsAttention.getByRole("link", { name: failedCheck.title, exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe(`failed_check:${failedCheck.id}`);
   const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
   await expect(checkPeek).toBeVisible();
 
-  // Leaving purposefully via "Open" lands on Evidence with "Home · Needs attention" back link.
-  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
+  // Leaving purposefully via "Open full record" lands on Evidence with "Home · Needs attention" back link.
+  await checkPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/evidence");
   expect(new URL(page.url()).searchParams.get("check")).toBe(failedCheck.id);
   await expect(arrivalNav).toBeVisible();
@@ -509,8 +510,8 @@ test("Home Needs attention items open in place in record peeks and leave Home on
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Evidence", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 
-  // Path 3: Return to Home, verify control_review remediation task opens WorkItemSummaryPeek (not dead-end task drawer),
-  // and transient form drawer (Upload evidence button) does not write ?peek= into the URL.
+  // Path 3: Return to Home, verify control_review remediation task action navigates directly to its control record
+  // (no dead-end task drawer and no sparse summary peek), and transient form drawer (Upload evidence) does not write ?peek=.
   await arrivalNav.getByRole("link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
   await page.keyboard.press("Escape");
@@ -521,17 +522,13 @@ test("Home Needs attention items open in place in record peeks and leave Home on
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
   await page.getByRole("link", { name: "Open item", exact: true }).click();
-  expect(new URL(page.url()).pathname).toBe("/");
-  expect(new URL(page.url()).searchParams.get("peek")).toBe("remediation_task:rem-9");
-  const remediationPeek = page.getByRole("dialog", { name: "Update quarterly access review checklist" });
-  await expect(remediationPeek).toBeVisible();
-  await expect(remediationPeek.getByRole("link", { name: "Open", exact: true })).toHaveAttribute(
-    "href",
-    `/controls?control=${reviewControl.id}&revision=${reviewControl.revision}`,
-  );
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/controls/);
+  expect(new URL(page.url()).searchParams.get("revision")).toBe(String(reviewControl.revision));
   expect(taskDrawerReads).toBe(0);
-  await page.keyboard.press("Escape");
-  await expect(remediationPeek).toHaveCount(0);
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("Home · Needs attention");
+  await arrivalNav.getByRole("link").click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/");
 
   // Direct transient form drawer action ("Upload evidence") stays over Home and does NOT write ?peek=.
   await page.getByRole("button", { name: "Upload evidence", exact: true }).click();
@@ -624,23 +621,31 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
 
-  // setup_evidence resolves control ID from parentId ("16"), not item.id ("setup-item-99").
-  await page.getByRole("link", { name: "Collect evidence", exact: true }).click();
+  // setup_evidence title opens ControlPeek resolved from parentId ("16") and preserves ?tab=evidence on Open full record.
+  await page.getByRole("link", { name: "Collect quarterly access review export", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/my-work");
   expect(new URL(page.url()).searchParams.get("peek")).toBe("setup_evidence:setup-item-99");
   const setupControlPeek = page.getByRole("dialog", { name: reviewControl.title });
   await expect(setupControlPeek).toBeVisible();
+  await expect(setupControlPeek.getByRole("link", { name: "Open full record", exact: true }))
+    .toHaveAttribute("href", `/controls/${reviewControl.id}?tab=evidence`);
   await page.keyboard.press("Escape");
   await expect(setupControlPeek).toHaveCount(0);
 
-  // Arrive cross-area on /audits/engagements?engagement=eng-1 from My work, then click the active container rail item "Audits".
+  // Clicking the Collect evidence action button navigates straight to the control's Evidence tab (?tab=evidence).
+  await page.getByRole("link", { name: "Collect evidence", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/controls/${reviewControl.id}`);
+  expect(new URL(page.url()).searchParams.get("tab")).toBe("evidence");
+  const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
+  await expect(arrivalNav).toBeVisible();
+  await expect(arrivalNav).toContainText("My work");
+  await arrivalNav.getByRole("link").click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/my-work");
+
+  // Arrive cross-area on /audits/engagements?engagement=eng-1 directly from My work, then click the active container rail item "Audits".
   await page.getByRole("link", { name: "Review", exact: true }).click();
-  const auditPeek = page.getByRole("dialog", { name: "FY2026 SOC 2 Type II" });
-  await expect(auditPeek).toBeVisible();
-  await auditPeek.getByRole("link", { name: "Open", exact: true }).click();
 
   await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");
-  const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("My work");
 
@@ -766,7 +771,7 @@ test("opening Upload evidence from Home while ControlPeek is open clears ?peek= 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
 
-  await page.getByRole("link", { name: "Review control", exact: true }).click();
+  await page.getByRole("link", { name: reviewControl.title, exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe(`control_review:${reviewControl.id}`);
   const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
   await expect(controlPeek).toBeVisible();
@@ -889,7 +894,7 @@ test("arrival origin is scoped to the active session and scrubbed on sign-out, 4
   expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
 });
 
-test("CheckPeek and EvidenceRequestPeek omit the Open footer CTA on 404 and 500 responses", async ({ page }) => {
+test("CheckPeek and EvidenceRequestPeek omit the Open full record footer CTA on 404 and 500 responses", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: homeMyWork }));
@@ -909,15 +914,15 @@ test("CheckPeek and EvidenceRequestPeek omit the Open footer CTA on 404 and 500 
     const checkDialog = page.getByRole("dialog", { name: failedCheck.title });
     await expect(checkDialog).toBeVisible();
     await expect(checkDialog.getByRole("alert")).toBeVisible();
-    await expect(checkDialog.getByRole("link", { name: "Open", exact: true })).toHaveCount(0);
-    await expect(checkDialog.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+    await expect(checkDialog.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(0);
+    await expect(checkDialog.getByRole("button", { name: "Open full record", exact: true })).toHaveCount(0);
 
     await page.goto("/?peek=evidence_request:301");
     const requestDialog = page.getByRole("dialog", { name: "Independent approval of production changes" });
     await expect(requestDialog).toBeVisible();
     await expect(requestDialog.getByRole("alert")).toBeVisible();
-    await expect(requestDialog.getByRole("link", { name: "Open", exact: true })).toHaveCount(0);
-    await expect(requestDialog.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+    await expect(requestDialog.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(0);
+    await expect(requestDialog.getByRole("button", { name: "Open full record", exact: true })).toHaveCount(0);
   }
 });
 
@@ -1066,13 +1071,14 @@ test("Home record peeks keep loaded data and footer actions with a refresh notic
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
 
-  // 1. CheckPeek keeps loaded check content and Open CTA on a failed refetch, showing the shared refresh notice.
-  await page.getByRole("link", { name: "Open check", exact: true }).click();
+  // 1. CheckPeek keeps loaded check content and Open full record CTA on a failed refetch, showing the shared refresh notice.
+  await needsAttention.getByRole("link", { name: failedCheck.title, exact: true }).click();
   const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
   await expect(checkPeek).toBeVisible();
   await expect(checkPeek).toContainText(failedCheck.rule);
-  await expect(checkPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  await expect(checkPeek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
 
   failCheck = true;
   await Promise.all([
@@ -1086,7 +1092,7 @@ test("Home record peeks keep loaded data and footer actions with a refresh notic
   await expect(checkRetry).toBeVisible();
   await expect(checkPeek.getByRole("alert")).toHaveCount(0);
   await expect(checkPeek).toContainText(failedCheck.rule);
-  await expect(checkPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  await expect(checkPeek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
 
   failCheck = false;
   await Promise.all([
@@ -1103,7 +1109,7 @@ test("Home record peeks keep loaded data and footer actions with a refresh notic
   const requestPeek = page.getByRole("dialog", { name: "Independent approval of production changes" });
   await expect(requestPeek).toBeVisible();
   await expect(requestPeek).toContainText("Export the approval history for merged pull requests.");
-  await expect(requestPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  await expect(requestPeek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
   await expect(requestPeek.getByRole("button", { name: "Upload evidence", exact: true })).toBeVisible();
 
   failRequest = true;
@@ -1118,7 +1124,7 @@ test("Home record peeks keep loaded data and footer actions with a refresh notic
   await expect(requestRetry).toBeVisible();
   await expect(requestPeek.getByRole("alert")).toHaveCount(0);
   await expect(requestPeek).toContainText("Export the approval history for merged pull requests.");
-  await expect(requestPeek.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  await expect(requestPeek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
   await expect(requestPeek.getByRole("button", { name: "Upload evidence", exact: true })).toBeVisible();
 
   failRequest = false;
@@ -1132,7 +1138,7 @@ test("Home record peeks keep loaded data and footer actions with a refresh notic
   await expect(requestPeek).toHaveCount(0);
 
   // 3. ControlWorkItemPeek (ControlPeek) keeps loaded control facts and footer on a failed refetch.
-  await page.getByRole("link", { name: "Review control", exact: true }).click();
+  await page.getByRole("link", { name: reviewControl.title, exact: true }).click();
   const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
   await expect(controlPeek).toBeVisible();
   await expect(controlPeek).toContainText(reviewControl.objective);

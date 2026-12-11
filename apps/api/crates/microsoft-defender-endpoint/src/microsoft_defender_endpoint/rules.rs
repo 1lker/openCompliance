@@ -159,6 +159,8 @@ pub enum SourceError {
     Unavailable,
     /// Page 1 returned malformed JSON or omitted the `value` array.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a Defender source error to the connector contract coverage reason.
@@ -175,7 +177,8 @@ pub fn coverage_reason(error: SourceError) -> CoverageReason {
         | SourceError::NoMachinesInRetention
         | SourceError::EndpointNotFound
         | SourceError::Unavailable
-        | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -1583,6 +1586,9 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             }
             SourceError::InvalidResponse => {
                 "Microsoft Defender for Endpoint returned an unreadable machines response."
+            }
+            SourceError::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
             }
         };
         return message.to_owned();

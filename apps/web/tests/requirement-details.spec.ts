@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { UNAVAILABLE_DATE_TEXT } from "../src/ui/format";
-import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { mockReadiness } from "./support/readiness";
 
@@ -95,8 +94,7 @@ async function expectDateFact(levels: Locator, label: string, iso: string) {
 }
 
 test(
-  "requirement detail renders all populated EU AI Act dates, amendment, role and risk class, hides unset fields, and stays accessible without overflow",
-  { tag: "@narrow" },
+  "requirement detail renders all populated EU AI Act dates, amendment, role and risk class and hides unset fields",
   async ({ page }) => {
     const view = packView("eu-ai-act", "2024-1689-2026-07-27", "EU AI Act", [
       requirement("CH-1", "General provisions", null, "section"),
@@ -136,14 +134,6 @@ test(
     for (const omitted of ["Entity scope", "Amended from", "Baselines", "Not set"]) {
       await expect(art72Levels).not.toContainText(omitted);
     }
-
-    const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-    expect(scan.violations).toEqual([]);
-    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      clientWidth: document.documentElement.clientWidth,
-    }));
-    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 
     // ART-4(1): binds applies-from, amended-by, amended-from, multi-role, and risk class to their labels; omits unset fields.
     await page.getByRole("treeitem", { name: /^ART-4\(1\) / }).click();

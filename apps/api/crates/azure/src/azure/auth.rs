@@ -62,6 +62,8 @@ pub enum AuthError {
     Refused,
     /// The token endpoint could not be reached or answered unexpectedly.
     Unavailable,
+    /// The token endpoint returned a `2xx` response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 impl From<shared::AuthError> for AuthError {
@@ -70,6 +72,7 @@ impl From<shared::AuthError> for AuthError {
             shared::AuthError::Unreadable | shared::AuthError::NotRsaKey => Self::Unreadable,
             shared::AuthError::Refused => Self::Refused,
             shared::AuthError::Unavailable => Self::Unavailable,
+            shared::AuthError::ResponseTooLarge => Self::ResponseTooLarge,
         }
     }
 }

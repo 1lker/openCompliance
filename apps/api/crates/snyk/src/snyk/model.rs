@@ -162,9 +162,11 @@ pub enum SourceError {
     PaginationGap,
     /// Snyk was unreachable, returned 5xx/redirect/unexpected 4xx, or timed out on page 1.
     Unavailable,
-    /// Snyk returned HTTP 400, malformed JSON, missing required fields, invalid timestamps, an
-    /// oversized response body, or an untrusted cross-origin `links.next` URL.
+    /// Snyk returned HTTP 400, malformed JSON, missing required fields, invalid timestamps, or an
+    /// untrusted cross-origin `links.next` URL.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 impl SourceError {
@@ -178,7 +180,8 @@ impl SourceError {
             | Self::Authentication
             | Self::OrgNotFound
             | Self::Unavailable
-            | Self::InvalidResponse => CoverageReason::SourceUnavailable,
+            | Self::InvalidResponse
+            | Self::ResponseTooLarge => CoverageReason::SourceUnavailable,
         }
     }
 
@@ -190,8 +193,9 @@ impl SourceError {
             Self::PermissionDenied => 3,
             Self::RateLimited => 4,
             Self::PaginationGap => 5,
-            Self::InvalidResponse => 6,
-            Self::Unavailable => 7,
+            Self::ResponseTooLarge => 6,
+            Self::InvalidResponse => 7,
+            Self::Unavailable => 8,
         }
     }
 }
@@ -213,6 +217,9 @@ impl fmt::Display for SourceError {
             Self::PaginationGap => "Snyk paginated listing ended before all pages were read",
             Self::Unavailable => "the Snyk REST API could not be reached",
             Self::InvalidResponse => "Snyk returned an invalid or untrusted response",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
         })
     }
 }

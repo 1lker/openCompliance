@@ -351,6 +351,10 @@ pub async fn observe(
                 inputs.computers_error = Some(SourceError::Unavailable);
                 Some(Failure::Unavailable)
             }
+            Err(TokenFailure::ResponseTooLarge) => {
+                inputs.computers_error = Some(SourceError::ResponseTooLarge);
+                Some(Failure::Unavailable)
+            }
         },
     };
     inputs.observed_at = Utc::now();

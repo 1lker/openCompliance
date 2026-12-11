@@ -4619,3 +4619,69 @@ async fn mongodb_atlas_leavers_multiple_hr_sources_fail_closed_and_replay_legacy
     let verified = bundle.replay(RULES.iter().copied()).unwrap();
     assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
 }
+
+#[tokio::test]
+async fn oversized_error_and_allowed_not_found_bodies_preserve_status_classification() {
+    let fake = FakeMongodbAtlas::start().await;
+    let padding = "x".repeat(256);
+    fake.set(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/schedule"),
+        vec![Page::status(
+            StatusCode::NOT_FOUND,
+            json!({ "errorCode": "CLUSTER_NOT_FOUND", "detail": padding }),
+        )],
+    );
+    fake.set(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}"),
+        vec![Page::status(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": 401, "detail": padding }),
+        )],
+    );
+    fake.set_token_page(Some(Page::status(
+        StatusCode::BAD_REQUEST,
+        json!({ "error": "invalid_client", "detail": padding }),
+    )));
+
+    let client = MongodbAtlas::new(fake.origin.clone()).unwrap();
+    let token = BearerToken::parse(ACCESS_TOKEN).unwrap();
+    let secret = ClientSecret::parse(CLIENT_SECRET).unwrap();
+
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(64), async {
+        // Allowed 404 skips reading the oversized body and returns Ok(None).
+        let optional: Option<serde_json::Value> = client
+            .get_json_optional(
+                &token,
+                &[
+                    "api",
+                    "atlas",
+                    "v2",
+                    "groups",
+                    GROUP_ID,
+                    "clusters",
+                    CLUSTER_NAME,
+                    "backup",
+                    "schedule",
+                ],
+                &[],
+                ACCEPT_2024_08_05,
+                deadline(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(optional, None);
+
+        // Oversized 401 preserves Authentication instead of ResponseTooLarge.
+        assert_eq!(
+            client.verify_org(&token, ORG_ID, deadline()).await,
+            Err(SourceError::Authentication)
+        );
+
+        // Oversized token 400 preserves Authentication instead of ResponseTooLarge.
+        assert_eq!(
+            client.exchange_token(CLIENT_ID, &secret, deadline()).await,
+            Err(SourceError::Authentication)
+        );
+    })
+    .await;
+}

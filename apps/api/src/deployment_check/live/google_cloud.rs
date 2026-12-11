@@ -72,6 +72,11 @@ pub(super) fn outcome_probe(outcome: Result<(), AuthError>) -> Probe {
             "google_unreachable",
             "Google's token endpoints could not be reached. Check outbound HTTPS access to oauth2.googleapis.com and iamcredentials.googleapis.com from this host.",
         ),
+        Err(AuthError::ResponseTooLarge) => Probe::failed(
+            ProbeId::GoogleCloud,
+            "response_too_large",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON,
+        ),
     }
 }
 

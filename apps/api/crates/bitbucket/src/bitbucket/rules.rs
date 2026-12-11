@@ -327,7 +327,10 @@ impl RunInputs {
             SourceError::ScopeDenied => saw_scope = true,
             SourceError::RateLimited => saw_rate = true,
             SourceError::PaginationGap => saw_pagination = true,
-            SourceError::NotFound | SourceError::Unavailable | SourceError::InvalidResponse => {
+            SourceError::NotFound
+            | SourceError::Unavailable
+            | SourceError::InvalidResponse
+            | SourceError::ResponseTooLarge => {
                 saw_unavailable = true;
             }
             SourceError::WorkspaceAdminRequired => {}

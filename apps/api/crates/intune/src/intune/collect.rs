@@ -42,6 +42,8 @@ pub enum SourceError {
     /// Microsoft Graph could not be reached, returned a 5xx status, or answered with malformed
     /// JSON.
     Unavailable,
+    /// Microsoft Graph returned a response body larger than the deployment allows.
+    ResponseTooLarge,
     /// The collection run reached its lease deadline before finishing this endpoint or device read.
     DeadlineExceeded,
 }
@@ -52,9 +54,10 @@ impl SourceError {
             Self::MissingPermission => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::FailedPage => CoverageReason::PaginationGap,
-            Self::ExpiredCredential | Self::Unavailable | Self::DeadlineExceeded => {
-                CoverageReason::SourceUnavailable
-            }
+            Self::ExpiredCredential
+            | Self::Unavailable
+            | Self::ResponseTooLarge
+            | Self::DeadlineExceeded => CoverageReason::SourceUnavailable,
         }
     }
 
@@ -66,6 +69,7 @@ impl SourceError {
             GraphError::Unauthorized | GraphError::NoToken => Self::ExpiredCredential,
             GraphError::RateLimited => Self::RateLimited,
             GraphError::PaginationGap => Self::FailedPage,
+            GraphError::ResponseTooLarge => Self::ResponseTooLarge,
             GraphError::Unavailable | GraphError::NotFound => {
                 if partial_listing {
                     Self::FailedPage

@@ -43,6 +43,8 @@ pub enum SourceError {
     /// later pages could not be read.
     PaginationGap,
     Unavailable,
+    /// The response body exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
     /// Microsoft Entra ID gave the app registration no token, so nothing was asked.
     NoToken,
 }
@@ -53,7 +55,7 @@ impl SourceError {
             Self::Refused | Self::NoToken => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::Unauthorized | Self::NotFound | Self::Unavailable => {
+            Self::Unauthorized | Self::NotFound | Self::Unavailable | Self::ResponseTooLarge => {
                 CoverageReason::SourceUnavailable
             }
         }
@@ -517,18 +519,50 @@ impl Fetch for Graph {
             if self.allow_no_content && status == StatusCode::NO_CONTENT {
                 return Ok(Value::Object(serde_json::Map::new()));
             }
-            let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                Ok(Ok(bytes)) => bytes,
-                Ok(Err(_)) => return Err(SourceError::Unavailable),
-                Err(_) => {
+            match crate::http_support::read_response_status_first(
+                response,
+                Some(deadline),
+                None,
+                |_| true,
+            )
+            .await
+            {
+                Ok(crate::http_support::CheckedResponseBody::Success(bytes)) => {
+                    return decode_response(
+                        status,
+                        &bytes,
+                        self.allow_no_content,
+                        self.refusal_policy,
+                    );
+                }
+                Ok(crate::http_support::CheckedResponseBody::Error {
+                    status,
+                    body: Some(bytes),
+                }) => {
+                    return decode_response(
+                        status,
+                        &bytes,
+                        self.allow_no_content,
+                        self.refusal_policy,
+                    );
+                }
+                Ok(crate::http_support::CheckedResponseBody::Error { status, body: None }) => {
+                    return Err(classify_response_with(status, None, self.refusal_policy));
+                }
+                Err(crate::http_support::BodyReadError::TooLarge) => {
+                    return Err(SourceError::ResponseTooLarge);
+                }
+                Err(crate::http_support::BodyReadError::Transport) => {
+                    return Err(SourceError::Unavailable);
+                }
+                Err(crate::http_support::BodyReadError::TimedOut) => {
                     return Err(if rate_limited {
                         SourceError::RateLimited
                     } else {
                         SourceError::Unavailable
                     });
                 }
-            };
-            return decode_response(status, &bytes, self.allow_no_content, self.refusal_policy);
+            }
         }
     }
 

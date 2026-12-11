@@ -212,6 +212,9 @@ fn listing_error_detail(domain: ApprovalDomain, inputs: &Inputs, error: SourceEr
         SourceError::InvalidResponse => {
             "Linear returned an unreadable GraphQL response or GraphQL errors.".to_owned()
         }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON.to_owned()
+        }
     }
 }
 
