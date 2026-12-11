@@ -22,10 +22,14 @@ pub fn wipe_bytes(bytes: &mut [u8]) {
     bytes.zeroize();
 }
 
-/// Overwrites every byte in `value` with zero and clears it via `zeroize` so the optimizer cannot
-/// eliminate the wipe on `Drop` or error paths.
+/// Overwrites every byte of `value`'s buffer, spare capacity included, with zero via `zeroize`, in
+/// place and without reallocating, so the optimizer cannot eliminate the wipe on `Drop` or error
+/// paths. The string keeps its length as NUL characters.
 pub fn wipe_string(value: &mut String) {
-    value.zeroize();
+    let mut bytes = std::mem::take(value).into_bytes();
+    bytes.spare_capacity_mut().zeroize();
+    bytes.as_mut_slice().zeroize();
+    *value = String::from_utf8(bytes).unwrap_or_default();
 }
 
 /// Why an operator-managed credential file could not be read.
@@ -183,8 +187,14 @@ mod tests {
         assert!(raw.iter().all(|&b| b == 0));
 
         let mut s = String::from("secret-value-123");
+        let buffer = (s.as_ptr(), s.len(), s.capacity());
         wipe_string(&mut s);
-        assert!(s.is_empty());
+        assert_eq!(
+            (s.as_ptr(), s.len(), s.capacity()),
+            buffer,
+            "the secret's own buffer must be wiped, not cleared or replaced"
+        );
+        assert!(s.bytes().all(|b| b == 0));
     }
 
     #[test]
