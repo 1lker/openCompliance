@@ -434,10 +434,20 @@ async fn read_token_body(
     deadline: Instant,
     rate_limited: bool,
 ) -> Result<Vec<u8>, TokenFailure> {
-    match tokio::time::timeout_at(deadline, response.bytes()).await {
-        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-        Err(_) if rate_limited => Err(TokenFailure::RateLimited),
-        Ok(Err(_)) | Err(_) => Err(TokenFailure::Unavailable),
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        None,
+    )
+    .await
+    {
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+            if rate_limited =>
+        {
+            Err(TokenFailure::RateLimited)
+        }
+        Err(_) => Err(TokenFailure::Unavailable),
     }
 }
 
@@ -446,10 +456,26 @@ async fn read_source_body(
     deadline: Instant,
     rate_limited: bool,
 ) -> Result<Vec<u8>, SourceError> {
-    match tokio::time::timeout_at(deadline, response.bytes()).await {
-        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-        Err(_) if rate_limited => Err(SourceError::RateLimited),
-        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        None,
+    )
+    .await
+    {
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(SourceError::ResponseTooLarge)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+            if rate_limited =>
+        {
+            Err(SourceError::RateLimited)
+        }
+        Err(
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+        ) => Err(SourceError::Unavailable),
     }
 }
 
@@ -462,6 +488,7 @@ fn preserve_on_later_page(error: SourceError) -> bool {
             | SourceError::ScimUnsupported
             | SourceError::AccountMismatch
             | SourceError::RateLimited
+            | SourceError::ResponseTooLarge
     )
 }
 
