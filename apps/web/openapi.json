@@ -22620,7 +22620,7 @@
             }
           },
           "409": {
-            "description": "The item was retired, the check revision changed or was tombstoned, or the request ID was reused",
+            "description": "The item was retired, the check is not applicable, its revision changed or was tombstoned, or the request ID was reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -84265,6 +84265,7 @@
           "entra_run_in_progress",
           "entropy_unavailable",
           "entry_unavailable",
+          "evidence_check_not_applicable",
           "evidence_date_after_upload",
           "evidence_date_outside_period",
           "evidence_grace_too_long",

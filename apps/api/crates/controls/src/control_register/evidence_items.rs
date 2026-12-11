@@ -291,6 +291,7 @@ struct ItemRow {
     document_count: i64,
     latest_check: Option<DbJson<LinkedEvidenceCheck>>,
     check_count: i64,
+    latest_evidence_on: Option<NaiveDate>,
     today: NaiveDate,
 }
 
@@ -300,21 +301,10 @@ impl ItemRow {
         let DbJson(status) = self.status;
         let latest_document = self.latest_document.map(|DbJson(document)| document);
         let latest_check = self.latest_check.map(|DbJson(check)| check);
-        let latest_evidence_on = [
-            latest_document
-                .as_ref()
-                .map(|document| document.evidence_on),
-            latest_check
-                .as_ref()
-                .map(|check| check.checked_at.date_naive()),
-        ]
-        .into_iter()
-        .flatten()
-        .max();
         let (state, due_on) = item_state(
             &definition,
             status,
-            latest_evidence_on,
+            self.latest_evidence_on,
             self.today,
             due_soon_days,
         );
@@ -337,49 +327,143 @@ impl ItemRow {
     }
 }
 
-/// SQL: items of the control `$2` in workspace `$1` with their current revision, newest
-/// linked document and newest covering check. Alias `i` is the item.
-fn item_query(filter: &str) -> String {
-    let covering_check = "(l.workspace_id, l.control_id) = (i.workspace_id, i.control_id)
-        AND l.result <> 'not_applicable'
+/// SQL lateral join: yields `current_rev.revision`, the control's current revision for item
+/// `item_alias` (`control_evidence_items`), optionally restricted to revisions recorded before
+/// `before` (for `as_of` readiness reads).
+pub fn current_control_revision_join_sql(item_alias: &str, before: Option<&str>) -> String {
+    let rev_before = before.map_or_else(String::new, |cutoff| {
+        format!("\n             AND ({cutoff} IS NULL OR r.revised_at < {cutoff})")
+    });
+    format!(
+        "CROSS JOIN LATERAL (
+             SELECT COALESCE(max(r.revision), 1) AS revision
+             FROM program_control_revisions r
+             WHERE (r.workspace_id, r.control_id) = ({item_alias}.workspace_id, {item_alias}.control_id){rev_before}
+         ) current_rev"
+    )
+}
+
+/// SQL predicate: the pinned check row `link_alias` (`control_evidence_links`) covers evidence
+/// item `item_alias` (`control_evidence_items`) whose current definition is `definition_expr` on
+/// the control's current revision `control_revision_expr`.
+///
+/// Covers both explicitly linked checks (`control_evidence_item_checks`) and rule-matched checks
+/// (`connector_check_records` or `checks.rule`) on the current control revision only, excludes
+/// `not_applicable` outcomes, and never counts a tombstoned check or receipt. When `before` is
+/// supplied, only links recorded before that timestamp count.
+pub fn covering_check_sql(
+    item_alias: &str,
+    definition_expr: &str,
+    control_revision_expr: &str,
+    link_alias: &str,
+    before: Option<&str>,
+) -> String {
+    let link_before = before.map_or_else(String::new, |cutoff| {
+        format!("\n        AND ({cutoff} IS NULL OR {link_alias}.linked_at < {cutoff})")
+    });
+    let item_link_before = before.map_or_else(String::new, |cutoff| {
+        format!("\n                  AND ({cutoff} IS NULL OR ic.linked_at < {cutoff})")
+    });
+    format!(
+        "({link_alias}.workspace_id, {link_alias}.control_id) = ({item_alias}.workspace_id, {item_alias}.control_id)
+        AND {link_alias}.control_revision = {control_revision_expr}
+        AND {link_alias}.result <> 'not_applicable'{link_before}
+        AND NOT EXISTS (
+            SELECT 1 FROM checks ch_t
+            WHERE (ch_t.workspace_id, ch_t.id) = ({link_alias}.workspace_id, {link_alias}.check_id)
+              AND ch_t.tombstoned_at IS NOT NULL
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM review_evidence_receipts r_t
+            WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
+                = ({link_alias}.workspace_id, {link_alias}.check_id, {link_alias}.evidence_revision_digest)
+              AND r_t.tombstoned_at IS NOT NULL
+        )
         AND (
             EXISTS (
                 SELECT 1 FROM control_evidence_item_checks ic
                 WHERE (ic.workspace_id, ic.control_id, ic.item_id, ic.link_id)
-                    = (i.workspace_id, i.control_id, i.id, l.id)
+                    = ({item_alias}.workspace_id, {item_alias}.control_id, {item_alias}.id, {link_alias}.id){item_link_before}
             )
             OR (
-                NULLIF(latest.definition->>'rule', '') IS NOT NULL
-                AND l.control_revision = current_rev.revision
+                NULLIF({definition_expr}->>'rule', '') IS NOT NULL
                 AND (
                     EXISTS (
                         SELECT 1 FROM connector_check_records cr
-                        WHERE (cr.workspace_id, cr.check_id) = (l.workspace_id, l.check_id)
-                          AND (cr.rule_version = latest.definition->>'rule'
-                               OR cr.rule_id = split_part(latest.definition->>'rule', '@', 1))
+                        WHERE (cr.workspace_id, cr.check_id) = ({link_alias}.workspace_id, {link_alias}.check_id)
+                          AND (cr.rule_version = {definition_expr}->>'rule'
+                               OR cr.rule_id = split_part({definition_expr}->>'rule', '@', 1))
                     )
                     OR EXISTS (
                         SELECT 1 FROM checks ch
-                        WHERE (ch.workspace_id, ch.id) = (l.workspace_id, l.check_id)
-                          AND (ch.rule = latest.definition->>'rule'
-                               OR split_part(ch.rule, '@', 1) = split_part(latest.definition->>'rule', '@', 1))
+                        WHERE (ch.workspace_id, ch.id) = ({link_alias}.workspace_id, {link_alias}.check_id)
+                          AND (ch.rule = {definition_expr}->>'rule'
+                               OR split_part(ch.rule, '@', 1) = split_part({definition_expr}->>'rule', '@', 1))
                     )
                 )
             )
-        )";
+        )"
+    )
+}
+
+/// SQL scalar expression (`date`): the newest covering evidence date for item `item_alias` across
+/// pinned documents (`control_evidence_item_documents`), explicitly linked checks
+/// (`control_evidence_item_checks`), and rule-matched checks (`control_evidence_links`) on the
+/// control's current revision `control_revision_expr`, excluding `not_applicable` and tombstoned
+/// checks.
+///
+/// Every reader of evidence-item coverage (control page, framework readiness, ISO 27001 SoA live
+/// readiness, ISO 27001 ISMS traceability, and My work setup) calls this helper so coverage rules
+/// cannot drift.
+pub fn latest_covering_evidence_on_sql(
+    item_alias: &str,
+    definition_expr: &str,
+    control_revision_expr: &str,
+    before: Option<&str>,
+) -> String {
+    let doc_before = before.map_or_else(String::new, |cutoff| {
+        format!(
+            "\n             AND ({cutoff} IS NULL OR (l.linked_at < {cutoff} AND p.pinned_at < {cutoff}))"
+        )
+    });
+    let covering_check = covering_check_sql(
+        item_alias,
+        definition_expr,
+        control_revision_expr,
+        "l",
+        before,
+    );
+    format!(
+        "GREATEST(
+            (SELECT max(p.evidence_on)
+             FROM control_evidence_item_documents l
+             JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
+             WHERE (l.workspace_id, l.item_id) = ({item_alias}.workspace_id, {item_alias}.id){doc_before}),
+            (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
+             FROM control_evidence_links l
+             WHERE {covering_check})
+        )"
+    )
+}
+
+/// SQL: items of the control `$2` in workspace `$1` with their current revision, newest
+/// linked document and newest covering check. Alias `i` is the item.
+fn item_query(filter: &str) -> String {
+    let current_rev = current_control_revision_join_sql("i", None);
+    let covering_check =
+        covering_check_sql("i", "latest.definition", "current_rev.revision", "l", None);
+    let latest_evidence_on =
+        latest_covering_evidence_on_sql("i", "latest.definition", "current_rev.revision", None);
     format!(
         "SELECT i.id::text AS id, i.library_item_id, latest.revision, latest.definition,
                 to_jsonb(latest.status) AS status, latest.not_applicable_reason,
                 {revised_by} AS revised_by, latest.revised_at,
                 newest.document AS latest_document, linked.count AS document_count,
                 newest_check.linked_check AS latest_check, linked_checks.count AS check_count,
+                {latest_evidence_on} AS latest_evidence_on,
                 {TODAY_UTC} AS today
          FROM control_evidence_items i
-         CROSS JOIN LATERAL (
-             SELECT COALESCE(max(r.revision), 1) AS revision
-             FROM program_control_revisions r
-             WHERE (r.workspace_id, r.control_id) = (i.workspace_id, i.control_id)
-         ) current_rev
+         {current_rev}
          CROSS JOIN LATERAL (
              SELECT r.revision, r.definition, r.status, r.not_applicable_reason,
                     r.revised_by_member_id, r.revised_at
@@ -1151,7 +1235,7 @@ pub struct LinkItemCheck {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control, item or check unavailable in this scope", body = ApiError),
-        (status = 409, description = "The item was retired, the check revision changed or was tombstoned, or the request ID was reused", body = ApiError),
+        (status = 409, description = "The item was retired, the check is not applicable, its revision changed or was tombstoned, or the request ID was reused", body = ApiError),
         (status = 500, description = "The link could not be recorded", body = ApiError)
     )
 )]
@@ -1220,6 +1304,7 @@ pub async fn link_check(
         revision,
         &input.check_id,
         &input.evidence_revision_digest,
+        true,
     )
     .await?;
     let already_linked: bool = sqlx::query_scalar(

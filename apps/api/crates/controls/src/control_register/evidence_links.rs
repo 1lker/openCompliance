@@ -285,6 +285,7 @@ pub async fn attach(
         input.expected_revision,
         &input.check_id,
         &input.evidence_revision_digest,
+        false,
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -302,7 +303,10 @@ pub async fn attach(
 }
 
 /// Ensures the exact check revision is pinned to `(control_id, expected_revision)` and returns the
-/// link ID together with whether a new row was created.
+/// link ID together with whether a new row was created. When `reject_not_applicable` is true,
+/// refuses a check whose result is `not_applicable` with `409 evidence_check_not_applicable`
+/// before writing any receipt or link row.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn ensure_link(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -311,6 +315,7 @@ pub(crate) async fn ensure_link(
     expected_revision: i32,
     check_id: &str,
     evidence_revision_digest: &str,
+    reject_not_applicable: bool,
 ) -> Result<(i64, bool), AppError> {
     let (link, created) = ensure_link_row(
         state,
@@ -320,11 +325,13 @@ pub(crate) async fn ensure_link(
         expected_revision,
         check_id,
         evidence_revision_digest,
+        reject_not_applicable,
     )
     .await?;
     Ok((positive_id(&link.id)?, created))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn ensure_link_row(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -333,6 +340,7 @@ async fn ensure_link_row(
     expected_revision: i32,
     check_id: &str,
     evidence_revision_digest: &str,
+    reject_not_applicable: bool,
 ) -> Result<(EvidenceLink, bool), AppError> {
     if let Some(link) = existing_link(
         tx,
@@ -344,6 +352,30 @@ async fn ensure_link_row(
     )
     .await?
     {
+        if reject_not_applicable {
+            let tombstoned: bool = sqlx::query_scalar(
+                "SELECT COALESCE(
+                     (SELECT tombstoned_at IS NOT NULL FROM checks WHERE workspace_id=$1 AND id=$2),
+                     FALSE
+                 ) OR COALESCE(
+                     (SELECT tombstoned_at IS NOT NULL FROM review_evidence_receipts
+                      WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3),
+                     FALSE
+                 )",
+            )
+            .bind(&member.workspace_id)
+            .bind(check_id)
+            .bind(evidence_revision_digest)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if tombstoned {
+                return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
+            }
+            if link.result == CheckStatus::NotApplicable {
+                return Err(errors::conflict(ErrorCode::EvidenceCheckNotApplicable));
+            }
+        }
         return Ok((link, false));
     }
     if current_revision(tx, member, id).await? != expected_revision {
@@ -368,6 +400,9 @@ async fn ensure_link_row(
     }
     let pinned =
         PinnedCheck::deserialize(&revision.evidence).map_err(|_| evidence_unavailable())?;
+    if reject_not_applicable && pinned.status == CheckStatus::NotApplicable {
+        return Err(errors::conflict(ErrorCode::EvidenceCheckNotApplicable));
+    }
     reviews::save_receipt(
         tx,
         member,

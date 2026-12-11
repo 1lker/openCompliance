@@ -349,6 +349,17 @@ fn dated_evidence(
          FROM control_evidence_links link
          WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}
            AND link.result<>'not_applicable'
+           AND NOT EXISTS (
+               SELECT 1 FROM checks ch_t
+               WHERE (ch_t.workspace_id,ch_t.id)=(link.workspace_id,link.check_id)
+                 AND ch_t.tombstoned_at IS NOT NULL
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM review_evidence_receipts r_t
+               WHERE (r_t.workspace_id,r_t.check_id,r_t.evidence_revision_digest)
+                   =(link.workspace_id,link.check_id,link.evidence_revision_digest)
+                 AND r_t.tombstoned_at IS NOT NULL
+           )
          UNION ALL
          SELECT drill_link.control_revision,
                 daterange((drill.performed_at AT TIME ZONE 'UTC')::date,(drill.performed_at AT TIME ZONE 'UTC')::date,'[]'),
