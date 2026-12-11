@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
-import { expectOneToastOnly } from "./support/toast";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 type Schemas = components["schemas"];
 type Policy = Schemas["PolicySummary"];
@@ -132,6 +132,8 @@ type Options = {
   retired?: boolean;
   /** The first required-policies read fails so the error banner and Retry path can be tested. */
   requiredFailsOnce?: boolean;
+  /** The first policies list read fails so collapsed dual-failure handling and Retry can be tested. */
+  policiesFailsOnce?: boolean;
 };
 
 const controlRecord = (control: { id: string; title: string }) => ({
@@ -164,7 +166,12 @@ async function fixture(page: Page, options: Options = {}) {
   let policyLinks: Link[] = [changeLink, endedLink];
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  let policiesFailures = options.policiesFailsOnce ? 1 : 0;
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    if (policiesFailures > 0) {
+      policiesFailures -= 1;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
     if (!options.pagedPolicies) return route.fulfill({ json: { access: actor, policies: [developmentPolicy, change], nextBefore: null } });
     const older = new URL(route.request().url()).searchParams.get("before") === developmentPolicy.id;
     return route.fulfill({ json: older
@@ -211,6 +218,11 @@ async function fixture(page: Page, options: Options = {}) {
     if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, links: policyLinks, nextBefore: null } });
     const body = route.request().postDataJSON();
     links.push(body);
+    if (Array.isArray(body?.controlIds) && body.controlIds.includes("21")) {
+      const restored: Link = { ...changeLink, id: "13", unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null, current: true };
+      policyLinks = [restored, ...policyLinks];
+      return route.fulfill({ status: 201, json: { access: actor, links: [restored] } });
+    }
     required = required.map((row) => row.controlId === "14"
       ? { ...row, status: "in_force", policies: [{ linkId: "12", linkedAt: "2026-12-04T11:00:00Z", linkedByMemberId: actor.memberId,
         linkedBy: marcus, policy: standing(changePolicy), acknowledgements: { assigned: 0, acknowledged: 0 } }] }
@@ -395,7 +407,7 @@ test("the Link policy drawer names an unloaded control and offers every policy a
   expect(links[0]).toMatchObject({ controlIds: ["14"] });
 });
 
-test("a retired policy's links can still be ended", async ({ page }) => {
+test("a retired policy's links can still be ended after confirmation", async ({ page }) => {
   const { unlinks } = await fixture(page, { retired: true });
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
@@ -405,7 +417,34 @@ test("a retired policy's links can still be ended", async ({ page }) => {
   const unlinkItem = page.getByRole("menuitem", { name: "Unlink" });
   await expect(unlinkItem).toBeEnabled();
   await unlinkItem.click();
+  // Retired policies cannot be re-linked, so Unlink asks for confirmation first.
+  expect(unlinks).toHaveLength(0);
+  const confirm = page.getByRole("alertdialog", { name: "Unlink Independent approval of production changes?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Unlink", exact: true }).click();
   await expect.poll(() => unlinks.length).toBe(1);
+  await expect(confirm).toHaveCount(0);
+});
+
+test("unlinking a control from an active policy offers Undo and restores the link", async ({ page }) => {
+  const { links, unlinks } = await fixture(page);
+  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  const linked = page.getByRole("table", { name: "Linked controls" });
+  await expect(linked).toContainText("Independent approval of production changes");
+
+  await linked.getByRole("button", { name: "More actions for Independent approval of production changes" }).click();
+  await page.getByRole("menuitem", { name: "Unlink" }).click();
+  await expect.poll(() => unlinks.length).toBe(1);
+  await expect(page.getByRole("heading", { name: "Not linked to a control" })).toBeVisible();
+
+  const undo = notifications(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  await undo.click();
+
+  await expect.poll(() => links.length).toBe(1);
+  expect(links[0]).toMatchObject({ workspaceId: actor.workspaceId, memberId: actor.memberId, controlIds: ["21"] });
+  await expect(linked).toContainText("Independent approval of production changes");
 });
 
 test("a policy shows the controls it supports with their requirements and keeps unlinked ones as history", async ({ page }) => {
@@ -436,4 +475,18 @@ test("a failed required-policies load shows a titled error banner and Retry load
   await retry.click();
   const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
+});
+
+test("simultaneous required-policies and library load failures collapse into one error banner and Retry recovers both", async ({ page }) => {
+  await fixture(page, { requiredFailsOnce: true, policiesFailsOnce: true });
+  const alerts = page.getByRole("alert");
+  await expect(alerts).toHaveCount(1);
+  await expect(alerts.getByRole("heading", { level: 2, name: "Could not load policies." })).toBeVisible();
+  const newPolicy = page.getByRole("button", { name: "New policy", exact: true });
+  await expect(newPolicy).toBeDisabled();
+  await expect(newPolicy).toHaveAccessibleDescription(/unavailable until the register loads/i);
+  await alerts.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(requiredTable(page)).toBeVisible();
+  await expect(page.getByRole("table", { name: "Policies", exact: true })).toBeVisible();
+  await expect(newPolicy).toBeEnabled();
 });

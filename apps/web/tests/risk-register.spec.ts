@@ -191,7 +191,8 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect
     .poll(() => page.evaluate(() => window.matchMedia("(width < 40rem)").matches))
     .toBe(true);
-  await expect(table.locator("thead th")).toHaveCount(1);
+  await expect(table.getByRole("columnheader", { name: "Risk", exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Owner" })).toHaveCount(0);
   await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
   await titleLink.click();
   await expect(page).toHaveURL("/risk-register?risk=29");
@@ -906,4 +907,125 @@ test("risk scope picker searches past page 1 on the server and submits both page
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(1);
   expect([...(writes[0]?.scopeEntryIds ?? [])].sort()).toEqual([firstEntry.id, targetEntry.id].sort());
+});
+
+test("searching risks queries the server across pages and bulk owner reassignment revises selected risks", async ({ page }) => {
+  await mockSession(page);
+  const firstRisk: Risk = {
+    ...original,
+    id: "29",
+    title: "Restore job can miss its window",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: person(operator.memberId, "Priya Shah"),
+  };
+  const secondRisk: Risk = {
+    ...original,
+    id: "30",
+    title: "Key rotation delay",
+    ownerMemberId: owner,
+    ownerActive: true,
+    owner: person(owner, "Lena Fischer"),
+  };
+  const offPageRisk: Risk = {
+    ...original,
+    id: "11",
+    title: "Vendor backup outage",
+    riskStatement: "Third-party cold standby exceeds recovery target.",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: person(operator.memberId, "Priya Shah"),
+  };
+  let listedRisks: Risk[] = [firstRisk, secondRisk];
+  const listQueries: Array<string | null> = [];
+  const bulkWrites: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/program/risks/reassign-owner", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    bulkWrites.push(body);
+    listedRisks = listedRisks.map((risk) =>
+      risk.id === firstRisk.id
+        ? { ...risk, revision: 2, ownerMemberId: owner, ownerActive: true, owner: person(owner, "Lena Fischer") }
+        : risk);
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        updated: [{ id: firstRisk.id, revision: 2 }],
+        skipped: [{ id: secondRisk.id, reason: "unchanged" }],
+      },
+    });
+  });
+  await page.route(riskPath, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    listQueries.push(q);
+    const items = q
+      ? [...listedRisks, offPageRisk].filter((risk) =>
+          `${risk.title} ${risk.riskStatement}`.toLowerCase().includes(q.toLowerCase()))
+      : listedRisks;
+    return route.fulfill({ json: { access: operator, risks: items, nextBefore: q ? null : "29" } });
+  });
+
+  await page.goto("/risk-register");
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  await expect(table).toContainText(firstRisk.title);
+  await expect(table).not.toContainText(offPageRisk.title);
+
+  // Server-side search reaches risks beyond page 1 (and matches statement text).
+  const search = page.getByRole("searchbox", { name: "Search risks", exact: true });
+  await search.fill("cold standby");
+  await expect(table).toContainText(offPageRisk.title);
+  expect(listQueries).toContain("cold standby");
+
+  await search.fill("");
+  await expect(table).toContainText(firstRisk.title);
+
+  // Bulk owner reassignment sends selected risk IDs with requestId and reports updated + skipped counts.
+  await table.getByRole("checkbox", { name: firstRisk.title }).check();
+  await table.getByRole("checkbox", { name: secondRisk.title }).check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected risks" });
+  await expect(toolbar).toContainText("2 selected");
+  await toolbar.getByRole("button", { name: "Reassign owner", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Reassign risk owner" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Lena Fischer/ }).click();
+  await dialog.getByRole("button", { name: "Reassign 2 risks", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(notifications(page).getByText("1 risk reassigned.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: secondRisk.title })).toContainText("1 risk left unchanged");
+  expect(bulkWrites).toHaveLength(1);
+  expect(bulkWrites[0]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^risk-owner/),
+    riskIds: [firstRisk.id, secondRisk.id],
+    ownerMemberId: owner,
+  });
+});
+
+test("a member without risk management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
+  const controlOwner: WorkspaceAccess = {
+    workspaceId: "risk-fixture",
+    memberId: owner,
+    role: "operator",
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  await mockSession(page, () => controlOwner);
+  await page.route(riskPath, (route) =>
+    route.fulfill({
+      json: {
+        access: controlOwner,
+        risks: [{ ...original, ownerMemberId: owner, ownerActive: true, owner: person(owner, "Lena Fischer") }],
+        nextBefore: null,
+      },
+    }));
+
+  await page.goto("/risk-register");
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  await expect(table).toContainText(original.title);
+  await expect(table.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
 });
