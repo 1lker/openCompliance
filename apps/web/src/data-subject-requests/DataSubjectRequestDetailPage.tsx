@@ -364,6 +364,7 @@ export function DataSubjectRequestDetailPage({
           <RemediationTaskDrawer
             access={access}
             taskId={activeTaskId}
+            currentDsrId={request.id}
             onClose={() => setOpenTaskId(null)}
             onFixed={handleTaskMutated}
             onAccessError={onTaskAccessError}

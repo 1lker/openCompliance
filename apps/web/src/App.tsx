@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
+import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -338,11 +339,13 @@ function WorkspaceApp({
 }
 
 /**
- * Mounts one stable `<LayerProvider>` inside `<NavigationRoot>` and attaches a native bubble-phase
- * `document` click listener while the workspace shell is active. Astryx layers (`Drawer`, `Dialog`,
- * `MobileNav`, `ToastViewport`) stop React-tree click bubbling via `layerClickBoundary()` without
- * calling native `stopPropagation()`, so internal links inside portaled peeks/drawers/toasts still
- * reach `document` after React handlers run, preserving SPA navigation and `ocArrivalOrigin`.
+ * Mounts one stable `<LayerProvider>` inside `<NavigationRoot>` and attaches the single workspace
+ * bubble-phase `document` click listener while the workspace shell is active. Astryx layers
+ * (`Drawer`, `Dialog`, `MobileNav`, `ToastViewport`) stop React-tree click bubbling via
+ * `layerClickBoundary()` without calling native `stopPropagation()`, so internal links inside
+ * pages and portalled peeks/drawers/menus/toasts all route once through `document`, preserving
+ * SPA navigation and `ocArrivalOrigin`. `<NavigationLinkProvider>` adds only `MobileNav` drawer
+ * dismissal after the document listener handles an unhandled in-app link click inside `MobileNav`.
  */
 function WorkspaceNavigationLayer({
   appearanceMenu,
@@ -364,10 +367,12 @@ function WorkspaceNavigationLayer({
   }, [navigate, navigationActive]);
 
   return (
-    <NavigationRoot onClick={navigationActive ? navigate : undefined}>
-      <LayerProvider>
-        <WorkspaceApp appearanceMenu={appearanceMenu} />
-      </LayerProvider>
+    <NavigationRoot>
+      <NavigationLinkProvider>
+        <LayerProvider>
+          <WorkspaceApp appearanceMenu={appearanceMenu} />
+        </LayerProvider>
+      </NavigationLinkProvider>
     </NavigationRoot>
   );
 }
