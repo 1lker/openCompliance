@@ -503,41 +503,6 @@ test("retires an entry from its detail with a required reason and lists open req
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("PROBE 541-1 what a rejected date sends", async ({ page }) => {
-  await mockSession(page);
-  const current: Entry = { ...environment, inScopeFrom: "2026-01-01" };
-  await page.route(scopePath, (route) => route.fulfill({ json: { access: operator, entries: [current, system], nextBefore: null } }));
-  const period = { id: "7", inScopeFrom: "2026-01-01", enteredAt: "2026-01-01T08:11:35.777237Z",
-    enteredByMemberId: "prior-operator", entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null,
-    retirementReason: null };
-  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: { access: operator, entry: current, periods: [period] } }));
-  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: { access: operator, revisions: [{
-    revision: 1, name: current.name, description: current.description, revisedAt: current.createdAt,
-    revisedByMemberId: current.createdByMemberId }], nextBefore: null } }));
-  await page.route("**/api/program/scope/22/open-work", (route) => route.fulfill({ json: { access: operator,
-    evidenceRequests: [], openEvidenceRequests: 0 } }));
-  await page.route("**/api/program/scope/22/retirement", (route) =>
-    route.fulfill({ status: 201, json: { access: operator, entry: { ...current, status: "retiring", retiredOn: "2026-12-31" } } }));
-
-  await page.goto("/program-scope?entry=22");
-  const peek = page.getByRole("dialog", { name: environment.name });
-  await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
-  await page.getByRole("menuitem", { name: /Retire entry/ }).click();
-  const dialog = page.getByRole("dialog", { name: `Retire ${environment.name}?` });
-  const field = dialog.getByLabel(/First day out of scope/);
-  await field.fill("31 Dec 2026");
-  await page.keyboard.press("Tab");
-  await field.fill("31 Feb 2026");
-  await page.keyboard.press("Tab");
-  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("Region closed.");
-  const shown = await field.inputValue();
-  const invalid = await field.getAttribute("aria-invalid");
-  const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/retirement"),
-    { timeout: 3000 }).then((request) => request.postDataJSON(), () => null);
-  await dialog.getByRole("button", { name: "Retire entry" }).click();
-  expect({ shown, invalid, sent: await sent }).toEqual({ shown: "31 Feb 2026", invalid: "true", sent: null });
-});
-
 test("keeps the filter and selected entry in the URL, opens them on load and returns focus on back", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const retired: Entry = { ...environment, status: "retired", inScopeFrom: "2026-01-01", retiredOn: "2026-11-01" };
