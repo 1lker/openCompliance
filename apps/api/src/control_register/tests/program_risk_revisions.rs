@@ -197,6 +197,20 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
 
+    // Each reassessment that wrote a revision is in Activity once, by the member who made it.
+    // Replays and refusals add none.
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(&recorder), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let mut revised_by: Vec<&str> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "risk_revised" && event["riskId"] == id)
+        .map(|event| event["memberId"].as_str().unwrap())
+        .collect();
+    revised_by.sort_unstable();
+    assert_eq!(revised_by, ["editor", "recorder"]);
+
     crate::members::codes::revoke(&pool, &workspace, "editor")
         .await
         .unwrap();

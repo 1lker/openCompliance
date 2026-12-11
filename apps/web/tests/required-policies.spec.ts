@@ -137,6 +137,8 @@ type Options = {
   retired?: boolean;
   /** The first required-policies read fails so the error banner and Retry path can be tested. */
   requiredFailsOnce?: boolean;
+  /** Where the page opens; the Policies register by default. */
+  path?: string;
 };
 
 const controlRecord = (control: { id: string; title: string }) => ({
@@ -240,7 +242,7 @@ async function fixture(page: Page, options: Options = {}) {
   } }));
   await page.route(/\/api\/program\/policies\/49\/revisions\/\d+\/acknowledgements/, (route) =>
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
-  await page.goto("/?view=policies");
+  await page.goto(options.path ?? "/?view=policies");
   return { links, unlinks, restores, adoptions };
 }
 
@@ -376,6 +378,14 @@ test("a policy search that matches nothing keeps the Link policy action on requi
   await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search policies" }).fill("nothing like this");
   await expect(page.getByRole("heading", { name: "No policies match", level: 3 })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "New policy", exact: true })).toHaveCount(0);
+});
+
+test("a no-match search already in the URL keeps the Link policy action on required policies", async ({ page }) => {
+  await fixture(page, { path: "/policies?q=nothing%20like%20this" });
+  await expect(page.getByRole("heading", { name: "No policies match", level: 3 })).toBeVisible();
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "New policy", exact: true })).toHaveCount(0);
 });
