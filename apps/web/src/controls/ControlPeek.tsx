@@ -7,13 +7,11 @@ import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
-import { OwnerField } from "../ui/people/OwnerField";
-import { useControlOwnerSave } from "../ui/people/ownerSaves";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { changesControl, reachesSection } from "../workspace-session/capabilities";
+import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
 import { evidenceLabel } from "./evidenceType";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
@@ -71,9 +69,6 @@ export default function ControlPeek({
     ? (externalCode ? `${externalCode} · Revision ${control.revision}` : `Revision ${control.revision}`)
     : undefined;
   const canEdit = control ? changesControl(access, control) : false;
-  // Reassigning a control's owner is the program manager's step, as in the register's bulk "Reassign owner".
-  const canReassign = canEdit && reachesSection(access, "reassignControlOwners");
-  const saveOwner = useControlOwnerSave(access);
   const canRequest = canEdit;
 
   const footer = control ? (
@@ -137,17 +132,7 @@ export default function ControlPeek({
 
             <Facts placement="peek">
               <MetadataListItem label="Owner">
-                {control.owner ? (
-                  <OwnerField
-                    access={access}
-                    owner={control.owner}
-                    operator={control.ownerActive}
-                    canChange={canReassign}
-                    onSave={(memberId) => saveOwner(control.id, memberId)}
-                  />
-                ) : (
-                  <MemberPerson person={control.owner} operator={control.ownerActive} />
-                )}
+                <MemberPerson person={control.owner} operator={control.ownerActive} />
               </MetadataListItem>
               <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
               <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
