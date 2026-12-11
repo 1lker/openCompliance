@@ -527,8 +527,11 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(githubPeek.getByRole("link", { name: "Mappings · 5" }))
     .toHaveAttribute("href", "/tests?rule=github.change-approval&tab=mappings");
 
-  // Opening Define custom rule hides the open peek so two drawers are never visible at once; cancelling brings it back.
-  await page.getByRole("button", { name: "Define custom rule" }).click();
+  // Opening Define custom rule via keyboard while the non-modal peek covers the header hides the peek so two drawers
+  // are never visible at once; cancelling brings it back.
+  const defineButton = page.getByRole("button", { name: "Define custom rule" });
+  await defineButton.focus();
+  await page.keyboard.press("Enter");
   const defineDrawer = page.getByRole("dialog", { name: "Define custom rule" });
   await expect(defineDrawer).toBeVisible();
   await expect(githubPeek).toHaveCount(0);
