@@ -386,11 +386,13 @@ test("in a stacked row, the reason that wraps below a broken connection's badge 
     .locator('[data-status-form="badge"]');
   await expect(status).toHaveAttribute("data-status-tone", "error");
   const lines = await status.evaluate((element) => {
-    const [badge, detail] = [...element.children].map((child) => child.getBoundingClientRect());
-    return { wrapped: detail.top >= badge.bottom, text: element.children[1].textContent ?? "" };
+    const [badge, detail] = [...element.children];
+    if (!badge || !detail) return null;
+    return { wrapped: detail.getBoundingClientRect().top >= badge.getBoundingClientRect().bottom, text: detail.textContent ?? "" };
   });
-  expect(lines.wrapped).toBe(true);
-  expect(lines.text.trimStart()).not.toMatch(/^·/);
+  expect(lines).not.toBeNull();
+  expect(lines?.wrapped).toBe(true);
+  expect(lines?.text.trimStart()).not.toMatch(/^·/);
 });
 
 test("names the Google Workspace customer account instead of printing Directory IDs, and shortens only the secret directory", { tag: "@tablet" }, async ({ page }) => {

@@ -190,6 +190,8 @@ test("GitHub, Google Workspace and Connectors name each connection state with th
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await openGitHub(page, () => github);
     const onGitHub = await words(page, "Connection");
+    // A badge's reason is its own fact, joined by a "·" the page draws, not by text.
+    const githubParts = (await fact(page, "Connection").innerText()).split(/·|\n/).map((text) => text.trim()).filter(Boolean);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await openGoogle(page, () => google);
     expect(await headerStatusWords(page), name).toBe(onGitHub);
@@ -200,7 +202,7 @@ test("GitHub, Google Workspace and Connectors name each connection state with th
     await routeInventory(page, githubAccess, () => [github]);
     await page.goto("/connectors");
     const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" });
-    for (const part of onGitHub.split("·").map((text) => text.trim())) await expect(row, name).toContainText(part);
+    for (const part of githubParts) await expect(row, name).toContainText(part);
   }
 });
 
