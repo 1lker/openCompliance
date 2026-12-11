@@ -69,11 +69,6 @@ const GLYPHS = {
   failure: { icon: "error", color: "error" },
 } as const;
 
-function Detail({ children, size }: { children?: ReactNode; size: StatusTextSize }) {
-  if (children === undefined || children === null || children === false) return null;
-  return <Text type={size} color="secondary">· {children}</Text>;
-}
-
 function markOf(props: StatusMarkProps) {
   switch (props.form) {
     case "on":
@@ -106,19 +101,23 @@ export function StatusMark(props: StatusMarkProps) {
   const size = props.size ?? "body";
   const statusSize = size === "supporting" ? "supporting" : undefined;
   if (props.form === "badge") {
+    // The detail is a fact beside the badge: where it wraps below the badge, its line does not begin with "·" (ui.css).
     return (
       <HStack
         as="span"
-        gap={1.5}
         vAlign="center"
         wrap="wrap"
-        className="oc-status-text"
+        className="oc-status-text oc-facts-line"
         data-status-form="badge"
         data-status-tone={props.tone}
         data-status-size={statusSize}
       >
-        <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
-        <Detail size={size}>{props.detail}</Detail>
+        <span className="oc-fact">
+          <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
+        </span>
+        {props.detail !== undefined && props.detail !== null && props.detail !== false && (
+          <Text type={size} color="secondary" className="oc-fact">{props.detail}</Text>
+        )}
       </HStack>
     );
   }
