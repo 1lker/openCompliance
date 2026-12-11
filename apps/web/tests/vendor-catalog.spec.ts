@@ -913,6 +913,8 @@ test("picking a catalog vendor prefills a distinct security page, omits it when 
 
   await answerOwnUse(page, drawer);
   await field(drawer, "Security page").fill("http://docs.securityonly.example/security");
+  await expect(field(drawer, "Security page")).not.toHaveAttribute("aria-invalid", "true");
+  await field(drawer, "Security page").blur();
   await expect(field(drawer, "Security page")).toHaveAttribute("aria-invalid", "true");
   await expect(add).toBeDisabled();
 

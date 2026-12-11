@@ -223,7 +223,8 @@ export function useVendorQuestionnaire({
     const currentAccess = accessRef.current;
     const currentVendorId = vendorIdRef.current;
 
-    const run = (async (): Promise<boolean> => {
+    let run: Promise<boolean> | null = null;
+    run = (async (): Promise<boolean> => {
       try {
         while (savedSeqRef.current < desiredSeqRef.current) {
           if (draftScopeRef.current !== scopeAtStart || isVendorEndedRef.current) {

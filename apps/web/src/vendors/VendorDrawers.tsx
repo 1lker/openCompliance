@@ -16,7 +16,6 @@ import { ApiError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
-import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -493,7 +492,6 @@ export function ReviewDrawer({
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const toast = useActionToast();
   const risks = useRiskChoices(access);
   const canUploadDocuments = access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
@@ -596,7 +594,6 @@ export function ReviewDrawer({
       else if (picker.kind === "certificate") setCertificateDocument(uploaded);
       else setReport(uploaded);
       write.clearFieldReason();
-      toast.done(`${uploaded.title} uploaded.`);
       setPicker(null);
       return;
     }
