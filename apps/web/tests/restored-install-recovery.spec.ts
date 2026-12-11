@@ -114,12 +114,13 @@ async function routeBaseWorkspace(
       },
     });
   });
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
     json: {
       access,
       asOf: "2026-12-09T12:00:00Z",
-      total: 0,
-      groups: { overdue: emptyGroup, dueSoon: emptyGroup, waiting: emptyGroup, later: emptyGroup, noDate: emptyGroup },
+      dueSoonDays: 7,
+      asked: ["connector_attention"],
+      groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
     },
   }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
@@ -443,10 +444,11 @@ test("identity read retries transient failures and surfaces a retryable failure 
   const failureAlert = main.getByRole("alert");
   await expect(failureAlert).toBeVisible();
   await expect(failureAlert.locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
-  await expect(failureAlert.getByRole("button", { name: "Retry" })).toBeVisible();
+  const retryButton = main.getByRole("button", { name: "Retry" });
+  await expect(retryButton).toBeVisible();
   expect(identityReads).toBe(2);
 
-  await failureAlert.getByRole("button", { name: "Retry" }).click();
+  await retryButton.click();
   await expect(main.getByRole("button", { name: "Confirm production" })).toBeVisible();
   expect(identityReads).toBe(3);
 });
