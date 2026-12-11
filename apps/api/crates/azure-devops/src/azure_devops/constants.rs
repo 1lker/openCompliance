@@ -110,7 +110,10 @@ pub(crate) const AUDIT_RETENTION_DAYS: u16 = 90;
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
 pub(crate) const AUDIT_LOG_PROBE_BATCH_SIZE: &str = "1";
 
-/// Documented Azure DevOps Audit Stream target consumer types.
+/// The `consumerType` identifiers the `required_consumer_types` setting offers. Microsoft names the
+/// Audit Stream targets by their portal labels, and its REST page shows `consumerType` only as
+/// `Splunk` in a sample; no Microsoft page or captured response confirms `AzureMonitorLogs` or
+/// `EventGrid` as `consumerType` values.
 /// https://learn.microsoft.com/en-us/azure/devops/organizations/audit/auditing-streaming?view=azure-devops
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
 pub(crate) const AUDIT_STREAM_CONSUMER_TYPES: [&str; 3] =
