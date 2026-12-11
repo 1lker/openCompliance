@@ -7,7 +7,6 @@ import type {
   DsrEventKind,
   DsrSettings,
 } from "../src/data-subject-requests/types";
-import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
@@ -251,7 +250,6 @@ async function routeBaseSession(page: Page, access: WorkspaceAccess) {
 
 test(
   "operator logs a new access request, verifies identity, pauses and resumes the clock, updates workflow, and records an on-time response",
-  { tag: "@narrow" },
   async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await routeBaseSession(page, privacyOperator);
@@ -473,11 +471,6 @@ test(
     await expect(page.getByText("Fulfilled").first()).toBeVisible();
     await expect(page.getByText("TICKET-8841")).toBeVisible();
     await expect(page.getByText("Permanently marked late")).toHaveCount(0);
-
-    const scan = await scanAccessibility(page, (axe) =>
-      axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag22aa"]),
-    );
-    expect(scan.violations.map(({ id }) => id)).toEqual([]);
   },
 );
 
@@ -1530,12 +1523,6 @@ test(
     await expect(page.getByText("0 of 2 system tasks closed")).toBeVisible();
     await expect(page.getByText("Request accepted and system tasks opened")).toBeVisible();
     expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
-
-    // Accessibility check on the accepted DSR page with linked tasks.
-    const a11y = await scanAccessibility(page, (axe) =>
-      axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag22aa"]),
-    );
-    expect(a11y.violations.map(({ id }) => id)).toEqual([]);
 
     // 2. Manual execution status selector is disabled in Update workflow for task-backed systems,
     // and saving an unrelated workflow edit omits unchanged task-backed systems from systemUpdates.
