@@ -8,6 +8,7 @@ import {
   isNonNegativeSafeInteger,
   isNullableString,
   isNullableTimestamp,
+  isPositiveSafeInteger,
   isRecord,
   isStringArray,
   isTimestamp,
@@ -24,6 +25,7 @@ import {
   type AuditSelection,
   type EngagementReviewer,
   type EngagementState,
+  type EvidenceKindFeedbackTarget,
   type ExternalReport,
   type FeedbackSelection,
   type Iso27001SoaHeader,
@@ -43,9 +45,12 @@ import {
   type ReportOutcome,
   type RestrictedExportClass,
   type RiskAssessmentSnapshotHeader,
+  type SelectedControl,
   type SelectedDocumentVersion,
   type SelectedPolicy,
   type SelectedPolicyRosterSummary,
+  type SelectedProwlerEvidence,
+  type SelectedRisk,
 } from "./types";
 
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
@@ -152,7 +157,8 @@ const GOVERNING_DATE_KINDS = [
   "pull_request_merged", "checked", "assessed", "evidence_dated", "observed", "in_force",
 ];
 const PERIOD_RECORD_KINDS = [
-  "check", "report", "manual_evidence", "prowler", "document_version", "policy", "policy_version", "policy_roster",
+  "check", "report", "manual_evidence", "prowler", "document_version", "evidence_request_upload",
+  "policy", "policy_version", "policy_roster",
 ];
 
 /** Shape check for one per-record period answer returned by the API. */
@@ -160,6 +166,12 @@ export function isRecordPeriod(value: unknown): value is RecordPeriod {
   if (!isRecord(value) || !isRecord(value.record)) return false;
   if (typeof value.status !== "string" || !PERIOD_STATUSES.includes(value.status)) return false;
   if (typeof value.record.kind !== "string" || !PERIOD_RECORD_KINDS.includes(value.record.kind)) return false;
+  if (value.record.kind === "evidence_request_upload"
+    && (!isProgramRecordId(value.record.controlId)
+      || !isProgramRecordId(value.record.evidenceRequestId)
+      || !isPositiveSafeInteger(value.record.attempt))) {
+    return false;
+  }
   if (value.record.kind === "policy_version"
     && (!isProgramRecordId(value.record.policyId) || !isRevisionNumber(value.record.revision))) {
     return false;
@@ -191,6 +203,8 @@ export function periodKey(record: PeriodRecord): string {
       return `prowler:${record.controlId}:${record.controlRevision}:${record.prowlerEvidenceId}`;
     case "document_version":
       return `document:${record.controlId}:${record.pinId}`;
+    case "evidence_request_upload":
+      return `evidence_request_upload:${record.controlId}:${record.evidenceRequestId}:${record.attempt}`;
     case "policy":
       return `policy:${record.policyId}`;
     case "policy_version":
@@ -282,8 +296,30 @@ export function isPolicyFeedbackTarget(value: unknown): value is PolicyFeedbackT
   return false;
 }
 
+export function isEvidenceKindFeedbackTarget(value: unknown): value is EvidenceKindFeedbackTarget {
+  if (!isRecord(value)) return false;
+  if (value.kind === "document_version") {
+    return isProgramRecordId(value.documentId) && isPositiveSafeInteger(value.version);
+  }
+  if (value.kind === "control") {
+    return isProgramRecordId(value.controlId) && isRevisionNumber(value.revision);
+  }
+  if (value.kind === "risk") {
+    return isProgramRecordId(value.riskId) && isRevisionNumber(value.revision);
+  }
+  if (value.kind === "applicability_statement") {
+    return isProgramRecordId(value.statementId);
+  }
+  if (value.kind === "prowler_evidence") {
+    return isProgramRecordId(value.controlId)
+      && isProgramRecordId(value.prowlerEvidenceId)
+      && isRevisionNumber(value.controlRevision);
+  }
+  return false;
+}
+
 export function isFeedbackSelection(value: unknown): value is FeedbackSelection {
-  if (isAuditSelection(value) || isPolicyFeedbackTarget(value)) return true;
+  if (isAuditSelection(value) || isPolicyFeedbackTarget(value) || isEvidenceKindFeedbackTarget(value)) return true;
   if (!isRecord(value)) return false;
   if (value.kind === "manual_evidence") {
     return isProgramRecordId(value.controlId)
@@ -487,6 +523,28 @@ export function policyRosterTargetKey(policyRosterId: string): string {
   return `policy_roster:${policyRosterId}`;
 }
 
+export function documentVersionSelectionKey({ documentId, version }: { documentId: string; version: number }): string {
+  return `document_version:${documentId}:${version}`;
+}
+
+export function controlSelectionKey({ controlId, revision }: { controlId: string; revision: number }): string {
+  return `control:${controlId}:${revision}`;
+}
+
+export function riskSelectionKey({ riskId, revision }: { riskId: string; revision: number }): string {
+  return `risk:${riskId}:${revision}`;
+}
+
+export function applicabilityStatementSelectionKey(statementId: string): string {
+  return `applicability_statement:${statementId}`;
+}
+
+export function prowlerFeedbackSelectionKey(
+  { controlId, prowlerEvidenceId, controlRevision }: { controlId: string; prowlerEvidenceId: string; controlRevision: number },
+): string {
+  return `prowler_evidence:${controlId}:${prowlerEvidenceId}:${controlRevision}`;
+}
+
 export function feedbackSelectionKey(selection: FeedbackSelection): string {
   switch (selection.kind) {
     case "check":
@@ -502,6 +560,16 @@ export function feedbackSelectionKey(selection: FeedbackSelection): string {
       return isoSoaSelectionKey(selection.soaVersionId);
     case "risk_snapshot":
       return riskSnapshotSelectionKey(selection.snapshotId);
+    case "document_version":
+      return documentVersionSelectionKey(selection);
+    case "control":
+      return controlSelectionKey(selection);
+    case "risk":
+      return riskSelectionKey(selection);
+    case "applicability_statement":
+      return applicabilityStatementSelectionKey(selection.statementId);
+    case "prowler_evidence":
+      return prowlerFeedbackSelectionKey(selection);
   }
 }
 
@@ -659,6 +727,29 @@ export function pinnedPolicyRosterLabel(
   return `Policy roster · ${roster.policyTitle}, version ${roster.revision} (${formatDate(roster.asOfOn)})`;
 }
 
+/** A pinned control record by its title and revision. */
+export function pinnedControlLabel(control: Pick<SelectedControl, "title" | "revision">): string {
+  return `Control · ${control.title}, revision ${control.revision}`;
+}
+
+/** A pinned document version or evidence-request upload by its title and version. */
+export function pinnedDocumentVersionLabel(
+  doc: Pick<SelectedDocumentVersion, "documentTitle" | "version" | "evidenceRequestId">,
+): string {
+  const prefix = doc.evidenceRequestId ? "Evidence upload" : "Document";
+  return `${prefix} · ${doc.documentTitle}, version ${doc.version}`;
+}
+
+/** A pinned risk register revision by its title and revision. */
+export function pinnedRiskLabel(risk: Pick<SelectedRisk, "title" | "revision">): string {
+  return `Risk · ${risk.title}, revision ${risk.revision}`;
+}
+
+/** A pinned applicability statement by its title. */
+export function pinnedStatementLabel(statement: { title: string }): string {
+  return `Applicability statement · ${statement.title}`;
+}
+
 /** A pinned check by its title, an external report by its finding's title and revision. */
 export function pinnedSelectionLabel(selection: PinnedSelection): string {
   return selection.kind === "check"
@@ -673,18 +764,49 @@ export function selectionTitles(
   policyRosters: readonly SelectedPolicyRosterSummary[] = [],
   iso27001Soa?: Iso27001SoaHeader | null,
   riskSnapshots: readonly RiskAssessmentSnapshotHeader[] = [],
+  documentVersions: readonly SelectedDocumentVersion[] = [],
+  controls: readonly SelectedControl[] = [],
+  risks: readonly SelectedRisk[] = [],
+  applicabilityStatement?: { id: string; title: string } | null,
+  prowlerEvidence: readonly SelectedProwlerEvidence[] = [],
 ): SelectionTitles {
   const entries: [string, string][] = [
     ...selections.map((selection): [string, string] => [selectionKey(selection), pinnedSelectionLabel(selection)]),
     ...manualEvidence.map((item): [string, string] => [manualSelectionKey(item), pinnedManualEvidenceLabel(item)]),
     ...policies.map((policy): [string, string] => [policyVersionSelectionKey(policy), pinnedPolicyLabel(policy)]),
     ...policyRosters.map((roster): [string, string] => [policyRosterTargetKey(roster.id), pinnedPolicyRosterLabel(roster)]),
+    ...documentVersions.map((doc): [string, string] => [
+      documentVersionSelectionKey(doc),
+      pinnedDocumentVersionLabel(doc),
+    ]),
+    ...controls.map((control): [string, string] => [
+      controlSelectionKey(control),
+      pinnedControlLabel(control),
+    ]),
+    ...risks.map((risk): [string, string] => [
+      riskSelectionKey({ riskId: risk.id, revision: risk.revision }),
+      pinnedRiskLabel(risk),
+    ]),
+    ...prowlerEvidence.map(({ controlId, evidence }): [string, string] => [
+      prowlerFeedbackSelectionKey({
+        controlId,
+        prowlerEvidenceId: evidence.id,
+        controlRevision: evidence.controlRevision,
+      }),
+      `Prowler · ${evidence.checkId}`,
+    ]),
   ];
   if (iso27001Soa) {
     entries.push([isoSoaSelectionKey(iso27001Soa.id), pinnedIsoSoaLabel(iso27001Soa)]);
   }
   for (const snapshot of riskSnapshots) {
     entries.push([riskSnapshotSelectionKey(snapshot.id), pinnedRiskSnapshotLabel(snapshot)]);
+  }
+  if (applicabilityStatement) {
+    entries.push([
+      applicabilityStatementSelectionKey(applicabilityStatement.id),
+      pinnedStatementLabel(applicabilityStatement),
+    ]);
   }
   return new Map(entries);
 }
@@ -726,6 +848,16 @@ export function formatSelectionLabel(selection: FeedbackSelection, titles: Selec
       return titles.get(isoSoaSelectionKey(selection.soaVersionId)) ?? "ISO 27001 Statement of Applicability";
     case "risk_snapshot":
       return titles.get(riskSnapshotSelectionKey(selection.snapshotId)) ?? "Risk assessment snapshot";
+    case "document_version":
+      return titles.get(documentVersionSelectionKey(selection)) ?? `Document version ${selection.version}`;
+    case "control":
+      return titles.get(controlSelectionKey(selection)) ?? `Control revision ${selection.revision}`;
+    case "risk":
+      return titles.get(riskSelectionKey(selection)) ?? `Risk revision ${selection.revision}`;
+    case "applicability_statement":
+      return titles.get(applicabilityStatementSelectionKey(selection.statementId)) ?? "Applicability statement";
+    case "prowler_evidence":
+      return titles.get(prowlerFeedbackSelectionKey(selection)) ?? "Prowler result";
     case "check":
     case "report":
       return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");

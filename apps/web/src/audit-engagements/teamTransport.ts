@@ -7,6 +7,7 @@ import type {
   AuditEngagement,
   AuditSelection,
   EngagementReviewer,
+  EvidenceRequestUploadSelection,
   InvitedPerson,
   InvitedReviewer,
   ManualEvidenceSelection,
@@ -100,11 +101,13 @@ export async function addEngagementEvidence(
     policyIds: string[];
     policyVersionSelections?: PolicyVersionSelection[];
     policyRosterSelections?: PolicyRosterSelection[];
+    controlIds?: string[];
     riskIds?: string[];
     internalAuditIds?: string[];
     managementReviewIds?: string[];
     nonconformityIds?: string[];
     documentVersionSelections: { controlId: string; pinId: string }[];
+    evidenceRequestUploadSelections?: EvidenceRequestUploadSelection[];
     selections?: AuditSelection[];
     manualEvidenceSelections?: ManualEvidenceSelection[];
     prowlerEvidenceSelections?: ProwlerEvidenceSelection[];
