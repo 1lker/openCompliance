@@ -1,7 +1,8 @@
 import { Text } from "@astryxdesign/core/Text";
-import { useInfiniteQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -17,7 +18,7 @@ import {
   isScopeKind, listScopeEntries, listScopeInPeriod, listScopeRegister, scopeKinds,
   type ScopeEntry, type ScopePage, type ScopeRegisterEntry, type ScopeStatus,
 } from "./transport";
-import { isScopeFailure, merge } from "./useScopeRecords";
+import { merge } from "./useScopeRecords";
 
 export type ScopeEntryPickerMode = "register" | "engagement";
 export type ScopeTrayPlacement = "inline" | "drawer-footer" | "none";
@@ -128,9 +129,7 @@ export function ScopeEntryPicker({
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [kinds, setKinds] = useState<ScopeRegisterEntry["kind"][]>([]);
-  const [unavailable, setUnavailable] = useState(false);
 
-  const scopeSession = sessionScopeKey(access).join("|");
   const periodFrom = mode === "engagement" ? period?.from : undefined;
   const periodUntil = mode === "engagement" ? period?.until : undefined;
   const activePeriod = useMemo(
@@ -142,15 +141,11 @@ export function ScopeEntryPicker({
     [access, activePeriod, kinds, mode, search],
   );
   const queryKeyId = JSON.stringify(queryKey);
-  const keyRef = useRef(queryKey);
-  keyRef.current = queryKey;
-  const onAccessErrorRef = useRef(onAccessError);
-  onAccessErrorRef.current = onAccessError;
-  const handledFailure = useRef<unknown>(null);
-  const withdrawnKeyRef = useRef<QueryKey | null>(null);
-
-  const cachedError = queryClient.getQueryState(queryKey)?.error;
-  const cachedScopeFailure = cachedError != null && isScopeFailure(cachedError) ? cachedError : null;
+  const { withdrawn: scopeFailed, readByHand } = useScopeWithdrawal({
+    queryKey,
+    scope: sessionScopeKey(access).join("|"),
+    onWithdraw: onAccessError,
+  });
 
   const query = useInfiniteQuery({
     queryKey,
@@ -165,22 +160,8 @@ export function ScopeEntryPicker({
     },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextBefore,
-    enabled: !unavailable && cachedScopeFailure === null,
+    enabled: !scopeFailed,
   });
-
-  const prevScopeSessionRef = useRef({ scopeSession, queryClient });
-  useEffect(() => {
-    const previous = prevScopeSessionRef.current;
-    if (previous.scopeSession === scopeSession && previous.queryClient === queryClient) return;
-    prevScopeSessionRef.current = { scopeSession, queryClient };
-    if (withdrawnKeyRef.current) {
-      const targetKey = withdrawnKeyRef.current;
-      withdrawnKeyRef.current = null;
-      queryClient.removeQueries({ queryKey: targetKey, exact: true });
-    }
-    handledFailure.current = null;
-    setUnavailable(false);
-  }, [scopeSession, queryClient]);
 
   // Changing or clearing search/filters drops the prior filter's cached pages once inactive, so
   // returning to an earlier search starts cleanly from page 1.
@@ -193,39 +174,6 @@ export function ScopeEntryPicker({
     }
   }, [queryClient, queryKey, queryKeyId]);
 
-  const failure = query.error ?? cachedScopeFailure;
-  useLayoutEffect(() => {
-    if (unavailable || !failure || handledFailure.current === failure) return;
-    if (!isScopeFailure(failure)) return;
-    handledFailure.current = failure;
-    withdrawnKeyRef.current = keyRef.current;
-    setUnavailable(true);
-    // Cancel in-flight reads now; purge in the passive effect below (or unmount cleanup) once
-    // useInfiniteQuery's observer has applied `enabled: false`, so removal never refetches page 1.
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    onAccessErrorRef.current(failure);
-  }, [failure, queryClient, unavailable]);
-
-  // Runs after useInfiniteQuery's passive effect has disabled the observer (`enabled: false`),
-  // safely purging the active query without triggering a page-1 refetch.
-  useEffect(() => {
-    if (!unavailable) return;
-    const targetKey = withdrawnKeyRef.current;
-    if (!targetKey) return;
-    withdrawnKeyRef.current = null;
-    void queryClient.cancelQueries({ queryKey: targetKey, exact: true });
-    queryClient.removeQueries({ queryKey: targetKey, exact: true });
-  }, [unavailable, queryClient]);
-
-  useEffect(() => () => {
-    if (withdrawnKeyRef.current) {
-      const targetKey = withdrawnKeyRef.current;
-      withdrawnKeyRef.current = null;
-      queryClient.removeQueries({ queryKey: targetKey, exact: true });
-    }
-  }, [queryClient]);
-
-  const scopeFailed = unavailable || (failure !== null && isScopeFailure(failure));
   const data = scopeFailed ? undefined : query.data;
   const loaded = useMemo<readonly (ScopeEntry | ScopeRegisterEntry)[]>(
     () => (data ? data.pages.reduce<(ScopeEntry | ScopeRegisterEntry)[]>((items, next) => merge(items, next.items), []) : []),
@@ -346,13 +294,11 @@ export function ScopeEntryPicker({
       error={loadError}
       onRetry={scopeFailed
         ? undefined
-        : query.isFetchNextPageError
-          ? () => void query.fetchNextPage()
-          : () => void query.refetch()}
+        : () => readByHand(query.isFetchNextPageError ? query.fetchNextPage : query.refetch)}
       hasMore={hasMore}
       loadingMore={loadingMore}
       onLoadMore={() => {
-        if (!query.isFetchingNextPage && query.hasNextPage) void query.fetchNextPage();
+        if (!query.isFetchingNextPage && query.hasNextPage) readByHand(query.fetchNextPage);
       }}
       isDisabled={disabled}
       emptyText={resolvedEmptyText}
