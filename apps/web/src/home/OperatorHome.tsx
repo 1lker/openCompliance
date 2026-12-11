@@ -3,7 +3,7 @@ import type { ApiError, Overview, WorkspaceAccess } from "../api";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
 import GitHubSchedule from "../GitHubSchedule";
 import OverdueEvidenceRequests from "../overdue-evidence/OverdueEvidenceRequests";
-import { InstallationIdentityNotice } from "../recovery/InstallationIdentityNotice";
+import { CollectionPausePlainText } from "../recovery/InstallationIdentityNotice";
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import { Page } from "../ui/layout";
@@ -45,10 +45,9 @@ export default function OperatorHome({
         notice={(
           <>
             {!isDemoWorkspace && (
-              <InstallationIdentityNotice
+              <CollectionPausePlainText
                 access={access}
                 collectionPause={overview?.collectionPause}
-                onAccessChange={onAccessChange}
               />
             )}
             <HomeReadsBanner />

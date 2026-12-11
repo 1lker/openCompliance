@@ -5,23 +5,54 @@ import { useState } from "react";
 import type { ApiError, CollectionPauseNotice, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions } from "../ui/layout";
+import { Actions, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { ConfirmableInstallationMode } from "./transport";
 import { useInstallationIdentity } from "./useInstallationIdentity";
 
-function AdminInstallationNotice({
+/**
+ * Shell-level restored-install notice for workspace administrators: displays the shared warning
+ * `Banner` (and confirmation `ConfirmDialog` while unconfirmed) on every workspace screen, or a
+ * retryable `PageFailure` when reading `/api/installation/identity` fails.
+ */
+export function AdminInstallationNotice({
   access,
+  collectionPause,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  collectionPause?: CollectionPauseNotice | null;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { identity, confirming, confirm } = useInstallationIdentity(access, onAccessChange);
+  const { identity, loadFailed, retrying, retry, confirming, confirm } = useInstallationIdentity(access, onAccessChange);
   const [pendingMode, setPendingMode] = useState<ConfirmableInstallationMode | null>(null);
   const [confirmError, setConfirmError] = useState("");
   const toast = useActionToast();
+
+  if (loadFailed && !identity) {
+    const knownBackupTime = collectionPause?.restoredFromBackupAt ? (
+      <DateText value={collectionPause.restoredFromBackupAt} withTime />
+    ) : null;
+    const description = collectionPause
+      ? collectionPause.mode === "drill"
+        ? knownBackupTime
+          ? <>Collection is paused because this copy is a restore drill from the backup taken {knownBackupTime}. Installation status could not be loaded.</>
+          : "Collection is paused because this copy is a restore drill. Installation status could not be loaded."
+        : knownBackupTime
+          ? <>Collection is paused after restoring the backup taken {knownBackupTime}. Confirmation controls could not be loaded.</>
+          : "Collection is paused after a database restore. Confirmation controls could not be loaded."
+      : "Could not check whether collection is paused after a restore.";
+    return (
+      <PageFailure
+        kind="load"
+        title={collectionPause ? "Collection is paused after a restore" : "Could not load installation status"}
+        description={description}
+        isRetrying={retrying}
+        onRetry={retry}
+      />
+    );
+  }
 
   if (!identity || !identity.collectionPaused) return null;
 
@@ -126,7 +157,22 @@ function AdminInstallationNotice({
   );
 }
 
-function PausedCollectionPlainText({ collectionPause }: { collectionPause: CollectionPauseNotice }) {
+/**
+ * Quiet read-only pause text for non-administrator internal members on Home. Administrators see
+ * `AdminInstallationNotice` in the shared shell banner area instead, and non-administrators never
+ * request `/api/installation/identity`.
+ */
+export function CollectionPausePlainText({
+  access,
+  collectionPause,
+}: {
+  access: WorkspaceAccess;
+  collectionPause?: CollectionPauseNotice | null;
+}) {
+  if (access.workspaceId === "demo" || reachesSection(access, "installationIdentity") || !collectionPause) {
+    return null;
+  }
+
   const backupTime = collectionPause.restoredFromBackupAt ? (
     <DateText value={collectionPause.restoredFromBackupAt} withTime />
   ) : null;
@@ -154,27 +200,4 @@ function PausedCollectionPlainText({ collectionPause }: { collectionPause: Colle
       )}
     </Text>
   );
-}
-
-/**
- * Restored-install pause notice placed in `Page`'s `notice` slot on Home and Settings › Workspace.
- * Administrators see the shared warning `Banner` and can confirm production or drill via
- * `ConfirmDialog`; other internal members see the paused state as plain text with no action and
- * never call `/api/installation/identity`.
- */
-export function InstallationIdentityNotice({
-  access,
-  collectionPause,
-  onAccessChange,
-}: {
-  access: WorkspaceAccess;
-  collectionPause?: CollectionPauseNotice | null;
-  onAccessChange: (error?: ApiError) => void;
-}) {
-  if (access.workspaceId === "demo") return null;
-  if (reachesSection(access, "installationIdentity")) {
-    return <AdminInstallationNotice access={access} onAccessChange={onAccessChange} />;
-  }
-  if (!collectionPause) return null;
-  return <PausedCollectionPlainText collectionPause={collectionPause} />;
 }

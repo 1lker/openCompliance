@@ -5,6 +5,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { controlRecordHref } from "../controls/links";
 import type { Control } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
@@ -22,11 +23,7 @@ import {
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import {
-  CHANGE_CONTROL_REQUIRES,
-  meets,
-  reachesSection,
-} from "../workspace-session/capabilities";
+import { reachesSection } from "../workspace-session/capabilities";
 import { AttachDrillDrawer } from "./AttachDrillDrawer";
 import {
   formatDrillDuration,
@@ -150,7 +147,7 @@ function RestoreDrillsSectionInner({
     (control: Control) => {
       setAttachingDrill(null);
       toast.done("Restore drill attached", {
-        href: workspaceHref("controls", { controlId: control.id, tab: "evidence" }),
+        href: controlRecordHref(control.id, { tab: "evidence" }),
       });
     },
     [toast],
@@ -158,7 +155,7 @@ function RestoreDrillsSectionInner({
 
   if (unavailable) return null;
 
-  const canAttach = meets(access, CHANGE_CONTROL_REQUIRES);
+  const canAttach = reachesSection(access, "attachRestoreDrill");
 
   const columns: TableColumn<RestoreDrill>[] = [
     {
@@ -253,6 +250,7 @@ function RestoreDrillsSectionInner({
                   key="state"
                   kind="restore_drill"
                   state={row.verifyRecoveryPassed ? "passed" : "failed"}
+                  size="supporting"
                 />,
                 <Person
                   key="by"
@@ -284,10 +282,7 @@ function RestoreDrillsSectionInner({
 
   return (
     <>
-      <Region
-        title="Restore drills"
-        description="Recorded backup restore verifications for this workspace."
-      >
+      <Region title="Restore drills">
         {loading && <RegionSkeleton label="Loading restore drills" rows={3} />}
         {failure && !pageData && (
           <PageFailure
@@ -345,7 +340,7 @@ function RestoreDrillsSectionInner({
         )}
       </Region>
       <RestoreDrillPeek
-        peekId={activePeekId}
+        peekId={attachingDrill === null ? activePeekId : null}
         drill={peekDrill}
         loading={activePeekId !== null && peekDrill === null && (loading || detailQuery.loading)}
         notFound={detailQuery.notFound}

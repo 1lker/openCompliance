@@ -1,5 +1,4 @@
 import { SigningKeySection } from "../../handoff-package/SigningKeySection";
-import { InstallationIdentityNotice } from "../../recovery/InstallationIdentityNotice";
 import { RestoreDrillsSection } from "../../recovery/RestoreDrillsSection";
 import SetupCheck from "../../setup-check/SetupCheck";
 import { WorkspacePending } from "../../WorkspaceFeedback";
@@ -18,7 +17,6 @@ export default function SetupCheckScreen() {
     <SetupCheck
       state={setupCheck.state}
       onRerun={setupCheck.rerun}
-      notice={<InstallationIdentityNotice access={access} onAccessChange={onAccessChange} />}
     >
       {!firstCheck && (
         <>

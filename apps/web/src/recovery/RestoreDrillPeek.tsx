@@ -142,13 +142,7 @@ function RestoreDrillPeekBody({
       isOpen
       wholeTimes
       title="Restore drill"
-      subtitle={(
-        <>
-          <DateText value={drill.performedAt} withTime />
-          {" · "}
-          {formatDrillDuration(drill.durationSeconds)}
-        </>
-      )}
+      subtitle={<DateText value={drill.performedAt} withTime />}
       onClose={onClose}
       onPrevious={onPrevious}
       onNext={onNext}
@@ -170,11 +164,6 @@ function RestoreDrillPeekBody({
               state={drill.verifyRecoveryPassed ? "passed" : "failed"}
             />
           </MetadataListItem>
-          <MetadataListItem label="Performed">
-            <Text hasTabularNumbers>
-              <DateText value={drill.performedAt} withTime />
-            </Text>
-          </MetadataListItem>
           <MetadataListItem label="Performed by">
             <Person
               person={drill.performedBy}
@@ -185,7 +174,7 @@ function RestoreDrillPeekBody({
           <MetadataListItem label="Time taken">
             <Text hasTabularNumbers>{formatDrillDuration(drill.durationSeconds)}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Source backup digest">
+          <MetadataListItem label="Backup digest">
             <Identifier value={drill.sourceBackupDigest} label="source backup digest" />
           </MetadataListItem>
           <MetadataListItem label="Recorded">
@@ -200,10 +189,10 @@ function RestoreDrillPeekBody({
           <MetadataListItem label="Database">
             <Text>{DATABASE_STATE_LABELS[drill.verifyRecoveryReport.database]}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Transient sign-in">
+          <MetadataListItem label="Sign-in data">
             <Text>{TRANSIENT_SIGN_IN_LABELS[drill.verifyRecoveryReport.transientSignIn]}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Private evidence">
+          <MetadataListItem label="Evidence">
             <Text>{PRIVATE_EVIDENCE_LABELS[drill.verifyRecoveryReport.privateEvidence]}</Text>
           </MetadataListItem>
         </Facts>

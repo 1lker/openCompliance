@@ -40,12 +40,12 @@ export function useInstallationIdentity(
   const query = useQuery<InstallationIdentity>({
     queryKey: installationIdentityKeys.all(access),
     queryFn: ({ signal }) => loadInstallationIdentity(access, withRequestTimeout(signal)),
-    retry: false,
     staleTime: 30_000,
   });
 
   const mutation = useMutation({
-    mutationFn: (mode: ConfirmableInstallationMode) => confirmInstallationIdentity(access, mode),
+    mutationFn: (mode: ConfirmableInstallationMode) =>
+      confirmInstallationIdentity(access, mode, withRequestTimeout()),
     onSuccess: (confirmed) => {
       queryClient.setQueryData(installationIdentityKeys.all(access), confirmed);
     },
@@ -57,9 +57,9 @@ export function useInstallationIdentity(
         const identity = await mutation.mutateAsync(mode);
         return { ok: true, identity };
       } catch (failure) {
-        if (isRecoveryScopeFailure(failure)) {
+        if (isAuthError(failure)) {
           queryClient.removeQueries({ queryKey: installationIdentityKeys.all(access) });
-          if (isAuthError(failure)) onAccessChange(failure);
+          onAccessChange(failure);
           return { ok: false, error: "" };
         }
         return { ok: false, error: confirmErrorMessage(failure) };
@@ -68,8 +68,17 @@ export function useInstallationIdentity(
     [access, mutation, onAccessChange, queryClient],
   );
 
+  const retry = useCallback(() => {
+    void query.refetch();
+  }, [query]);
+
+  const scopeFailure = query.isError && isRecoveryScopeFailure(query.error);
+
   return {
-    identity: query.isError ? undefined : query.data,
+    identity: scopeFailure ? undefined : query.data,
+    loadFailed: query.isError && !scopeFailure,
+    retrying: query.isFetching,
+    retry,
     confirming: mutation.isPending,
     confirm,
   };

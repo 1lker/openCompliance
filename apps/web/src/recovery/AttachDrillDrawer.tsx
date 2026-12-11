@@ -6,8 +6,8 @@ import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
+import { formatDateTime } from "../ui/format";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { personName, personStatus } from "../ui/Person";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
 import { changesControl } from "../workspace-session/capabilities";
@@ -154,15 +154,7 @@ export function AttachDrillDrawer({
     }]
     : [];
 
-  const missing = !controlId
-    ? "Choose a control."
-    : !selectedControl
-      ? loading || retrying
-        ? ""
-        : loadError
-          ? "Could not load the selected control. Retry or choose another control."
-          : "The selected control is not available. Choose another control."
-      : "";
+  const missing = !selectedControl ? "Choose a control." : "";
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -192,7 +184,7 @@ export function AttachDrillDrawer({
       isOpen={isOpen && drill !== null}
       title="Attach as evidence"
       size="wide"
-      subtitle="Attach this restore drill to a control as evidence."
+      subtitle={drill ? `Restore drill · ${formatDateTime(drill.performedAt)}` : undefined}
       onClose={onClose}
       onSubmit={() => { void submit(); }}
       submitLabel="Attach as evidence"
@@ -202,31 +194,29 @@ export function AttachDrillDrawer({
       isDirty={Boolean(controlId)}
       error={error || undefined}
     >
-      <PeekBlock title="Control">
-        <RecordPicker
-          label="Controls"
-          columns={{ record: "Control", result: "Applicability", date: "Next review" }}
-          records={controlRecords}
-          selectedKeys={selectedKeys}
-          count={selectedKeys.size}
-          limit={ATTACH_CONTROL_LIMIT}
-          onToggle={(record, checked) => setControlId(checked ? record.key : undefined)}
-          onToggleAll={(rows, checked) => setControlId(checked ? rows[0]?.key : undefined)}
-          search={search}
-          onSearch={setSearch}
-          searchLabel="Search controls"
-          searchDescription="Matches the control title, objective or scope. Press Enter to search."
-          loading={loading || (retrying && controlRecords.length === 0)}
-          error={loadError || undefined}
-          onRetry={() => { void loadFrom(retryCursor); }}
-          hasMore={false}
-          loadingMore={false}
-          onLoadMore={() => undefined}
-          isDisabled={busy}
-          emptyText="No controls yet. Create a control in Controls first."
-          noMatchText="No controls match this search."
-        />
-      </PeekBlock>
+      <RecordPicker
+        label="Controls"
+        columns={{ record: "Control", result: "Applicability", date: "Next review" }}
+        records={controlRecords}
+        selectedKeys={selectedKeys}
+        count={selectedKeys.size}
+        limit={ATTACH_CONTROL_LIMIT}
+        onToggle={(record, checked) => setControlId(checked ? record.key : undefined)}
+        onToggleAll={(rows, checked) => setControlId(checked ? rows[0]?.key : undefined)}
+        search={search}
+        onSearch={setSearch}
+        searchLabel="Search controls"
+        searchDescription="Matches the control title, objective or scope. Press Enter to search."
+        loading={loading || (retrying && controlRecords.length === 0)}
+        error={loadError || undefined}
+        onRetry={() => { void loadFrom(retryCursor); }}
+        hasMore={false}
+        loadingMore={false}
+        onLoadMore={() => undefined}
+        isDisabled={busy}
+        emptyText="No controls yet. Create a control in Controls first."
+        noMatchText="No controls match this search."
+      />
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selectedKeys.size} limit={ATTACH_CONTROL_LIMIT} isDisabled={busy} />
       </FormDrawerFooterContent>

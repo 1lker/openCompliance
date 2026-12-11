@@ -332,17 +332,15 @@ export function SetupCheckAction({ state, onRerun }: { state: SetupCheckState; o
 export default function SetupCheck({
   state,
   onRerun,
-  notice: extraNotice,
   children,
 }: {
   state: SetupCheckState;
   onRerun: () => void;
-  notice?: ReactNode;
   children?: ReactNode;
 }) {
   if (state.kind === "unavailable") {
     return (
-      <Page type="settings" actions={null} notice={extraNotice}>
+      <Page type="settings" actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -355,7 +353,7 @@ export default function SetupCheck({
   const shown = state.kind === "ready" ? state.result : state.last;
   if (!shown && state.kind === "error") {
     return (
-      <Page type="settings" notice={extraNotice}>
+      <Page type="settings">
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -366,19 +364,13 @@ export default function SetupCheck({
       </Page>
     );
   }
-  const refreshNotice = shown && state.kind === "error" ? (
+  const notice = shown && state.kind === "error" ? (
     <PageFailure
       kind="refresh"
       title="The setup check could not be refreshed"
       loadedAt={shown.checkedAt}
       onRetry={onRerun}
     />
-  ) : undefined;
-  const notice = extraNotice || refreshNotice ? (
-    <>
-      {extraNotice}
-      {refreshNotice}
-    </>
   ) : undefined;
   return (
     <Page type="settings" isBusy={state.kind === "loading"} notice={notice}>

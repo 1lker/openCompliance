@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { notifications } from "./support/toast";
 
 type InstallationIdentity = components["schemas"]["InstallationIdentity"];
 type RestoreDrill = components["schemas"]["RestoreDrill"];
@@ -20,6 +21,18 @@ const admin: WorkspaceAccess = {
     { capability: "approval", reach: "workspace" },
     { capability: "test_settings", reach: "workspace" },
     { capability: "privacy", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ],
+};
+
+const pureAdmin: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "samira-patel",
+  role: "operator",
+  presets: ["administrator"],
+  capabilities: [
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
     { capability: "legal_hold", reach: "workspace" },
   ],
 };
@@ -194,15 +207,6 @@ test("administrator confirms a restored database as a drill, collection stays pa
     if (route.request().method() === "POST") {
       const payload = route.request().postDataJSON() as { workspaceId: string; memberId: string; mode: "production" | "drill" };
       confirmBodies.push(payload);
-      if (identity.mode === "drill" && payload.mode === "production") {
-        return route.fulfill({
-          status: 409,
-          json: {
-            error: "drill_mode_permanent",
-            message: "This database was confirmed as a drill copy and cannot be switched to production.",
-          },
-        });
-      }
       identity = {
         ...identity,
         mode: payload.mode,
@@ -252,7 +256,7 @@ test("administrator confirms a restored database as a drill, collection stays pa
 
   const main = page.getByRole("main");
   const alert = main.getByRole("alert");
-  await expect(alert).toBeVisible();
+  await expect(alert).toHaveCount(1);
   await expect(alert.locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
   await expect(main.getByRole("button", { name: "Confirm production" })).toBeVisible();
   await main.getByRole("button", { name: "Confirm drill" }).click();
@@ -267,14 +271,16 @@ test("administrator confirms a restored database as a drill, collection stays pa
   ]);
 
   // Collection stays permanently paused with no button to switch to production.
-  await expect(alert).toBeVisible();
+  await expect(alert).toHaveCount(1);
   await expect(alert.locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
   await expect(main.getByRole("button", { name: "Confirm production" })).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Confirm drill" })).toHaveCount(0);
 
-  // Settings › Workspace also shows the paused banner and lists restore drills that open and attach.
+  // Settings › Workspace shows the single shell paused banner and lists restore drills that open and attach.
   await page.goto("/settings/workspace");
-  await expect(page.getByRole("main").getByRole("alert").locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
+  const settingsAlerts = page.getByRole("main").getByRole("alert");
+  await expect(settingsAlerts).toHaveCount(1);
+  await expect(settingsAlerts.locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
 
   const drillsRegion = page.getByRole("region", { name: "Restore drills" });
   await expect(drillsRegion).toBeVisible();
@@ -282,11 +288,20 @@ test("administrator confirms a restored database as a drill, collection stays pa
 
   const peek = page.getByRole("dialog", { name: "Restore drill" });
   await expect(peek).toBeVisible();
-  await expect(peek.locator(`time[datetime="${sampleDrill.performedAt}"]`).first()).toBeVisible();
+  await expect(peek.locator(`time[datetime="${sampleDrill.performedAt}"]`)).toHaveCount(1);
   await peek.getByRole("button", { name: "Attach as evidence" }).click();
 
+  // Only one drawer is open at a time: opening Attach hides the peek, cancelling brings it back.
   const drawer = page.getByRole("dialog", { name: "Attach as evidence" });
   await expect(drawer).toBeVisible();
+  await expect(peek).toBeHidden();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(peek).toBeVisible();
+
+  await peek.getByRole("button", { name: "Attach as evidence" }).click();
+  await expect(drawer).toBeVisible();
+  await expect(peek).toBeHidden();
   await drawer.getByRole("checkbox", { name: new RegExp(sampleControl.title) }).click();
   await drawer.getByRole("button", { name: "Attach as evidence" }).click();
 
@@ -301,9 +316,142 @@ test("administrator confirms a restored database as a drill, collection stays pa
       },
     },
   ]);
+
+  // Success toast View link targets the canonical control record Evidence tab.
+  const viewLink = notifications(page).getByRole("link", { name: "View" });
+  await expect(viewLink).toBeVisible();
+  await expect(viewLink).toHaveAttribute("href", `/controls/${sampleControl.id}?tab=evidence`);
 });
 
-test("non-administrator sees paused state with no action and reviewers cannot read restore drills", async ({ page }) => {
+test("pure administrator sees restored-install banner on My work, keeps banner on non-auth confirm errors, and confirms production", async ({ page }) => {
+  let identity: InstallationIdentity = {
+    mode: "unconfirmed",
+    collectionPaused: true,
+    restoredFromBackupAt: BACKUP_TAKEN_AT,
+    sourceBackupDigest: BACKUP_DIGEST,
+  };
+  let confirmAttempts = 0;
+  const confirmBodies: unknown[] = [];
+  const conflictMessage = "This database was confirmed as a drill copy and cannot be switched to production.";
+
+  await routeBaseWorkspace(page, pureAdmin, () => undefined);
+  await page.route("**/api/installation/identity", async (route) => {
+    if (route.request().method() === "POST") {
+      const payload = route.request().postDataJSON() as { workspaceId: string; memberId: string; mode: "production" | "drill" };
+      confirmBodies.push(payload);
+      confirmAttempts += 1;
+      if (confirmAttempts === 1) {
+        return route.fulfill({ status: 404, json: { error: "not_found" } });
+      }
+      if (confirmAttempts === 2) {
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: "drill_mode_permanent",
+            message: conflictMessage,
+          },
+        });
+      }
+      identity = {
+        ...identity,
+        mode: payload.mode,
+        collectionPaused: payload.mode !== "production",
+        confirmedAt: "2026-12-09T12:05:00Z",
+        confirmedBy: payload.memberId,
+      };
+      return route.fulfill({ json: { access: pureAdmin, identity } });
+    }
+    return route.fulfill({ json: { access: pureAdmin, identity } });
+  });
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: pureAdmin, drills: [sampleDrill], nextBefore: null },
+  }));
+
+  // Pure Administrator lands on My work and immediately sees the shell banner and confirm actions.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/my-work$/);
+
+  const main = page.getByRole("main");
+  const alert = main.getByRole("alert");
+  await expect(alert).toHaveCount(1);
+  await expect(alert.locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
+
+  await main.getByRole("button", { name: "Confirm production" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+
+  // A 404 confirm failure stays inline in the dialog without closing it or erasing the pause banner.
+  await dialog.getByRole("button", { name: "Confirm production" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(alert).toHaveCount(1);
+
+  // A 409 drill_mode_permanent conflict also surfaces inline without erasing the pause banner.
+  await dialog.getByRole("button", { name: "Confirm production" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText(conflictMessage);
+  await expect(alert).toHaveCount(1);
+
+  // Confirming production succeeds, closes the dialog, and clears the pause banner.
+  await dialog.getByRole("button", { name: "Confirm production" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(alert).toHaveCount(0);
+  expect(confirmBodies).toEqual([
+    { workspaceId: pureAdmin.workspaceId, memberId: pureAdmin.memberId, mode: "production" },
+    { workspaceId: pureAdmin.workspaceId, memberId: pureAdmin.memberId, mode: "production" },
+    { workspaceId: pureAdmin.workspaceId, memberId: pureAdmin.memberId, mode: "production" },
+  ]);
+
+  // Pure Administrator can inspect restore drills on Settings › Workspace, without an Attach action.
+  await page.goto("/settings/workspace");
+  const drillsRegion = page.getByRole("region", { name: "Restore drills" });
+  await expect(drillsRegion).toBeVisible();
+  await drillsRegion.getByRole("link").first().click();
+  const peek = page.getByRole("dialog", { name: "Restore drill" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Attach as evidence" })).toHaveCount(0);
+});
+
+test("identity read retries transient failures and surfaces a retryable failure preserving Home pause context", async ({ page }) => {
+  let identityReads = 0;
+
+  await routeBaseWorkspace(page, admin, () => ({
+    mode: "unconfirmed",
+    restoredFromBackupAt: BACKUP_TAKEN_AT,
+  }));
+  await page.route("**/api/installation/identity", (route) => {
+    identityReads += 1;
+    if (identityReads <= 2) {
+      return route.fulfill({ status: 502, json: { error: "bad_gateway" } });
+    }
+    return route.fulfill({
+      json: {
+        access: admin,
+        identity: {
+          mode: "unconfirmed",
+          collectionPaused: true,
+          restoredFromBackupAt: BACKUP_TAKEN_AT,
+          sourceBackupDigest: BACKUP_DIGEST,
+        },
+      },
+    });
+  });
+
+  await page.goto("/");
+
+  const main = page.getByRole("main");
+  const failureAlert = main.getByRole("alert");
+  await expect(failureAlert).toBeVisible();
+  await expect(failureAlert.locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
+  await expect(failureAlert.getByRole("button", { name: "Retry" })).toBeVisible();
+  expect(identityReads).toBe(2);
+
+  await failureAlert.getByRole("button", { name: "Retry" }).click();
+  await expect(main.getByRole("button", { name: "Confirm production" })).toBeVisible();
+  expect(identityReads).toBe(3);
+});
+
+test("non-administrator sees paused state with no action and non-administrators and reviewers cannot read restore drills", async ({ page }) => {
   let identityRequests = 0;
   let drillRequests = 0;
 
@@ -328,7 +476,13 @@ test("non-administrator sees paused state with no action and reviewers cannot re
   await expect(main.getByRole("button", { name: /Confirm/i })).toHaveCount(0);
   expect(identityRequests).toBe(0);
 
-  // Reviewer attempting to open Settings › Workspace is refused without ever calling recovery routes.
+  // ControlOwner without workspace administration is refused Settings › Workspace with zero recovery calls.
+  await page.goto("/settings/workspace");
+  await expect(page.getByRole("region", { name: "Restore drills" })).toHaveCount(0);
+  expect(identityRequests).toBe(0);
+  expect(drillRequests).toBe(0);
+
+  // Reviewer attempting to open Settings › Workspace is also refused without calling recovery routes.
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
   await page.goto("/settings/workspace");
   await expect(page.getByRole("region", { name: "Restore drills" })).toHaveCount(0);

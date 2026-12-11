@@ -257,7 +257,11 @@ export const sectionRequirements = {
   },
   restoreDrills: {
     route: "GET /api/recovery/drills",
-    requires: "workspace_administration:workspace | contribution:own_controls",
+    requires: "workspace_administration:workspace",
+  },
+  attachRestoreDrill: {
+    route: "POST /api/controls/{id}/restore-drills",
+    requires: "workspace_administration:workspace & contribution:own_controls",
   },
 } as const satisfies Record<string, { route: string; requires: string }>;
 

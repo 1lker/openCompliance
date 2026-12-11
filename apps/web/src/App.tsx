@@ -27,6 +27,7 @@ import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
+import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicTrustCenterPath } from "./routes/paths";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
@@ -76,6 +77,7 @@ function WorkspaceApp({
     startView,
     state,
     access,
+    overview,
     sessionResolved,
     sessionKey,
     signOutState,
@@ -260,6 +262,16 @@ function WorkspaceApp({
         <Banner status="error" role="alert" title={signOutState.error} />
       )}
       <ExampleRoleNotice />
+      {access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
+        && !verifyingNavigation && !hideProtectedContent
+        && !(protectedView && (state.kind === "loading" || state.kind === "denied" || state.kind === "error"))
+        && reachesSection(access, "installationIdentity") && (
+        <AdminInstallationNotice
+          access={access}
+          collectionPause={overview?.collectionPause}
+          onAccessChange={onAccessChange}
+        />
+      )}
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
         <ContentStack as="section" aria-label="Workspace refresh status">
           <PageFailure
