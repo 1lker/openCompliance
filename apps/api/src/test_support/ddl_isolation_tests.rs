@@ -2677,11 +2677,7 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
         let bad_app_name = format!("oc_iso_self_{}", &token[..16]);
         let bad_pool = PgPoolOptions::new()
             .max_connections(2)
-            .connect_with(
-                options
-                    .options([("lock_timeout", "5000ms")])
-                    .application_name(&bad_app_name),
-            )
+            .connect_with(options.application_name(&bad_app_name))
             .await
             .unwrap();
         let bad_pool_for_task = bad_pool.clone();
@@ -2705,7 +2701,7 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
             err.contains("concurrent shared reader"),
             "expected concurrent reader block failure, got: {err}"
         );
-        let _ = sqlx::query(
+        sqlx::query(
             "SELECT pg_cancel_backend(pid)
              FROM pg_stat_activity
              WHERE datname = current_database()
@@ -2714,8 +2710,15 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
         )
         .bind(&bad_app_name)
         .execute(&pool)
-        .await;
+        .await
+        .unwrap();
         bad_pool.close().await;
+        if bad_pool.size() > 0 {
+            // Drain any aborted connection that returned to idle_conns mid-close
+            // after PoolInner::close() acquired the last semaphore permit.
+            bad_pool.close().await;
+        }
+        drop(bad_pool);
         let deadline = tokio::time::Instant::now() + default_lock_timeout();
         loop {
             let remaining: i64 = sqlx::query_scalar(
