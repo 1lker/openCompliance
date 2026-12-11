@@ -12,16 +12,21 @@
 
 use std::{
     any::Any,
+    collections::HashMap,
+    ffi::c_int,
     future::Future,
     pin::Pin,
+    sync::{Arc, Mutex as StdMutex, Once, OnceLock},
     task::{Context, Poll},
     time::Duration,
 };
 
 use sqlx::{
     Connection, PgConnection, PgPool,
+    migrate::{MigrateError, Migrator},
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use tokio::sync::{Mutex as AsyncMutex, OnceCell};
 
 use crate::access;
 
@@ -110,6 +115,234 @@ impl Drop for ScratchDatabaseGuard {
     }
 }
 
+/// Source specification for [`ScratchDatabase`] creation: either a blank PostgreSQL database
+/// (from any `&str` or `&String` admin URL) or a clone of a process-local migrated template
+/// database ([`ScratchDatabase::migrated`]).
+#[derive(Clone, Copy)]
+pub enum ScratchSource<'a> {
+    /// Creates an empty scratch database from PostgreSQL's default template.
+    Blank(&'a str),
+    /// Clones a process-local template database to which `migrator` has already been applied once.
+    Migrated {
+        admin_url: &'a str,
+        migrator: &'static Migrator,
+    },
+}
+
+impl<'a> ScratchSource<'a> {
+    fn admin_url(self) -> &'a str {
+        match self {
+            Self::Blank(url) | Self::Migrated { admin_url: url, .. } => url,
+        }
+    }
+
+    fn migrator(self) -> Option<&'static Migrator> {
+        match self {
+            Self::Blank(_) => None,
+            Self::Migrated { migrator, .. } => Some(migrator),
+        }
+    }
+}
+
+impl<'a> From<&'a str> for ScratchSource<'a> {
+    fn from(admin_url: &'a str) -> Self {
+        Self::Blank(admin_url)
+    }
+}
+
+impl<'a> From<&'a String> for ScratchSource<'a> {
+    fn from(admin_url: &'a String) -> Self {
+        Self::Blank(admin_url.as_str())
+    }
+}
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct TemplateKey {
+    host: String,
+    port: u16,
+    username: String,
+    migrator_addr: usize,
+}
+
+struct MigratedTemplate {
+    name: String,
+    clone_lock: AsyncMutex<()>,
+}
+
+type TemplateCache = StdMutex<HashMap<TemplateKey, Arc<OnceCell<Arc<MigratedTemplate>>>>>;
+type TemplateInitFuture =
+    Pin<Box<dyn Future<Output = Result<Arc<MigratedTemplate>, sqlx::Error>> + Send>>;
+
+static MIGRATED_TEMPLATES: OnceLock<TemplateCache> = OnceLock::new();
+static TEMPLATES_TO_DROP: OnceLock<StdMutex<Vec<(PgConnectOptions, String)>>> = OnceLock::new();
+
+unsafe extern "C" {
+    fn atexit(cb: extern "C" fn()) -> c_int;
+}
+
+extern "C" fn drop_registered_templates() {
+    let _ = std::panic::catch_unwind(|| {
+        let templates = TEMPLATES_TO_DROP
+            .get()
+            .map(|list| {
+                let mut guard = list
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                std::mem::take(&mut *guard)
+            })
+            .unwrap_or_default();
+        if templates.is_empty() {
+            return;
+        }
+        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            runtime.block_on(async move {
+                for (admin, name) in templates {
+                    drop_named_database_on_cancel(&admin, &name).await;
+                }
+            });
+        }
+    });
+}
+
+fn register_template_for_cleanup(admin: PgConnectOptions, name: String) {
+    let list = TEMPLATES_TO_DROP.get_or_init(|| StdMutex::new(Vec::new()));
+    list.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push((admin, name));
+    static REGISTER_ATEXIT: Once = Once::new();
+    REGISTER_ATEXIT.call_once(|| {
+        // SAFETY: `drop_registered_templates` catches all panics and only reads static cleanup
+        // state before process exit.
+        unsafe {
+            let _ = atexit(drop_registered_templates);
+        }
+    });
+}
+
+async fn ensure_migrated_template(
+    admin: &PgConnectOptions,
+    migrator: &'static Migrator,
+) -> Result<Arc<MigratedTemplate>, sqlx::Error> {
+    let key = TemplateKey {
+        host: admin.get_host().to_owned(),
+        port: admin.get_port(),
+        username: admin.get_username().to_owned(),
+        migrator_addr: std::ptr::from_ref(migrator) as usize,
+    };
+    let cell = {
+        let cache = MIGRATED_TEMPLATES.get_or_init(|| StdMutex::new(HashMap::new()));
+        let mut guard = cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(
+            guard
+                .entry(key)
+                .or_insert_with(|| Arc::new(OnceCell::new())),
+        )
+    };
+    cell.get_or_try_init(|| -> TemplateInitFuture {
+        Box::pin(create_migrated_template(admin.clone(), migrator))
+    })
+    .await
+    .map(Arc::clone)
+}
+
+async fn create_migrated_template(
+    admin: PgConnectOptions,
+    migrator: &'static Migrator,
+) -> Result<Arc<MigratedTemplate>, sqlx::Error> {
+    let name = database_name("oc_tpl");
+    let mut connection = PgConnection::connect_with(&admin).await?;
+    // Arm a local drop guard until the template finishes migrating and is handed off to the
+    // process-exit registry, so any failure or cancellation leaves no leaked template database.
+    let mut guard = ScratchDatabaseGuard::new(admin.clone(), name.clone());
+    if let Err(err) = sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&mut connection)
+        .await
+    {
+        let _ = connection.close().await;
+        if drop_named_database_if_exists(&admin, &name).await.is_ok() {
+            guard.disarm();
+        }
+        return Err(err);
+    }
+    if let Err(err) = connection.close().await {
+        if drop_named_database(&admin, &name).await.is_ok() {
+            guard.disarm();
+        }
+        return Err(err);
+    }
+
+    let tpl_options = admin
+        .clone()
+        .database(&name)
+        .options([("lock_timeout", "0")]);
+    let tpl_pool = match PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(tpl_options)
+        .await
+    {
+        Ok(pool) => pool,
+        Err(err) => {
+            if drop_named_database_if_exists(&admin, &name).await.is_ok() {
+                guard.disarm();
+            }
+            return Err(err);
+        }
+    };
+    let migrate_result = migrator.run(&tpl_pool).await;
+    tpl_pool.close().await;
+    if let Err(err) = migrate_result {
+        if drop_named_database_if_exists(&admin, &name).await.is_ok() {
+            guard.disarm();
+        }
+        return Err(match err {
+            MigrateError::Execute(sqlx_err) => sqlx_err,
+            other => sqlx::Error::Protocol(format!("template migration failed: {other}")),
+        });
+    }
+
+    register_template_for_cleanup(admin, name.clone());
+    guard.disarm();
+    Ok(Arc::new(MigratedTemplate {
+        name,
+        clone_lock: AsyncMutex::new(()),
+    }))
+}
+
+async fn create_database_from_template(
+    admin: &PgConnectOptions,
+    name: &str,
+    template: &MigratedTemplate,
+) -> Result<(), sqlx::Error> {
+    let _clone_guard = template.clone_lock.lock().await;
+    let deadline = tokio::time::Instant::now() + default_lock_timeout();
+    let statement = format!("CREATE DATABASE {name} TEMPLATE {}", template.name);
+    let mut connection = PgConnection::connect_with(admin).await?;
+    loop {
+        match sqlx::query(&statement).execute(&mut connection).await {
+            Ok(_) => return connection.close().await,
+            Err(err)
+                if matches!(
+                    err.as_database_error()
+                        .and_then(|db_err| db_err.code())
+                        .as_deref(),
+                    Some("55006" | "53300")
+                ) && tokio::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(err) => {
+                let _ = connection.close().await;
+                return Err(err);
+            }
+        }
+    }
+}
+
 /// A disposable per-test PostgreSQL database owned by one test run.
 ///
 /// Field declaration order is load-bearing: Rust drops `pool` before `guard`, releasing all pooled
@@ -121,55 +354,108 @@ pub struct ScratchDatabase {
 }
 
 impl ScratchDatabase {
-    /// Creates a fresh scratch database on the server named by `admin_url`, runs `body` with a
+    /// Selects a process-local template database already migrated with `migrator` as the source
+    /// for [`ScratchDatabase::run`], [`ScratchDatabase::run_with_max_connections`],
+    /// [`ScratchDatabase::run_with_options`], or [`ScratchDatabase::run_scratch_pool`].
+    pub fn migrated<'a>(admin_url: &'a str, migrator: &'static Migrator) -> ScratchSource<'a> {
+        ScratchSource::Migrated {
+            admin_url,
+            migrator,
+        }
+    }
+
+    /// Creates a fresh scratch database on the server named by `source`, runs `body` with a
     /// pool connected to that database, closes the pool, and drops the database without
     /// `WITH (FORCE)` whether `body` returns normally or panics.
-    pub async fn run<F, Fut, T>(admin_url: &str, prefix: &str, body: F) -> T
+    pub fn run<'a, F, Fut, T>(
+        source: impl Into<ScratchSource<'a>>,
+        prefix: &str,
+        body: F,
+    ) -> impl Future<Output = T>
     where
         F: FnOnce(PgPool) -> Fut,
         Fut: Future<Output = T>,
     {
-        Self::run_with_max_connections(admin_url, prefix, 10, body).await
+        let source = source.into();
+        Self::run_with_options_inner(
+            source.admin_url().to_owned(),
+            source.migrator(),
+            prefix.to_owned(),
+            10,
+            move |pool, _| body(pool),
+        )
     }
 
     /// Like [`ScratchDatabase::run`], configuring the pool's `max_connections`.
-    pub async fn run_with_max_connections<F, Fut, T>(
-        admin_url: &str,
+    pub fn run_with_max_connections<'a, F, Fut, T>(
+        source: impl Into<ScratchSource<'a>>,
         prefix: &str,
         max_connections: u32,
         body: F,
-    ) -> T
+    ) -> impl Future<Output = T>
     where
         F: FnOnce(PgPool) -> Fut,
         Fut: Future<Output = T>,
     {
-        Self::run_with_options(admin_url, prefix, max_connections, |pool, _| body(pool)).await
+        let source = source.into();
+        Self::run_with_options_inner(
+            source.admin_url().to_owned(),
+            source.migrator(),
+            prefix.to_owned(),
+            max_connections,
+            move |pool, _| body(pool),
+        )
     }
 
     /// Like [`ScratchDatabase::run_with_max_connections`], passing a [`ScratchPool`] proof wrapper
     /// so helper functions that execute table-locking DDL can accept only scratch-database pools.
-    pub async fn run_scratch_pool<F, Fut, T>(
-        admin_url: &str,
+    pub fn run_scratch_pool<'a, F, Fut, T>(
+        source: impl Into<ScratchSource<'a>>,
         prefix: &str,
         max_connections: u32,
         body: F,
-    ) -> T
+    ) -> impl Future<Output = T>
     where
         F: FnOnce(ScratchPool) -> Fut,
         Fut: Future<Output = T>,
     {
-        Self::run_with_options(admin_url, prefix, max_connections, |pool, _| {
-            body(ScratchPool(pool))
-        })
-        .await
+        let source = source.into();
+        Self::run_with_options_inner(
+            source.admin_url().to_owned(),
+            source.migrator(),
+            prefix.to_owned(),
+            max_connections,
+            move |pool, _| body(ScratchPool(pool)),
+        )
     }
 
     /// Like [`ScratchDatabase::run_with_max_connections`], also handing `body` the scratch
     /// database's [`PgConnectOptions`] for tests that open a tagged secondary pool. Callers must
     /// close any secondary pool before `body` completes so plain `DROP DATABASE` succeeds.
-    pub async fn run_with_options<F, Fut, T>(
-        admin_url: &str,
+    pub fn run_with_options<'a, F, Fut, T>(
+        source: impl Into<ScratchSource<'a>>,
         prefix: &str,
+        max_connections: u32,
+        body: F,
+    ) -> impl Future<Output = T>
+    where
+        F: FnOnce(PgPool, PgConnectOptions) -> Fut,
+        Fut: Future<Output = T>,
+    {
+        let source = source.into();
+        Self::run_with_options_inner(
+            source.admin_url().to_owned(),
+            source.migrator(),
+            prefix.to_owned(),
+            max_connections,
+            body,
+        )
+    }
+
+    async fn run_with_options_inner<F, Fut, T>(
+        admin_url: String,
+        migrator: Option<&'static Migrator>,
+        prefix: String,
         max_connections: u32,
         body: F,
     ) -> T
@@ -177,7 +463,8 @@ impl ScratchDatabase {
         F: FnOnce(PgPool, PgConnectOptions) -> Fut,
         Fut: Future<Output = T>,
     {
-        let db = Self::create_with_max_connections(admin_url, prefix, max_connections).await;
+        let db =
+            Self::create_with_max_connections(admin_url, migrator, prefix, max_connections).await;
         let pool = db.pool.clone();
         let options = with_default_lock_timeout(db.guard.admin.clone().database(&db.guard.name));
         match catch_unwind(async move { body(pool, options).await }).await {
@@ -193,16 +480,26 @@ impl ScratchDatabase {
     }
 
     #[cfg(test)]
-    async fn create(admin_url: &str, prefix: &str) -> Self {
-        Self::create_with_max_connections(admin_url, prefix, 10).await
+    fn create<'a>(
+        source: impl Into<ScratchSource<'a>>,
+        prefix: &str,
+    ) -> impl Future<Output = Self> {
+        let source = source.into();
+        Self::create_with_max_connections(
+            source.admin_url().to_owned(),
+            source.migrator(),
+            prefix.to_owned(),
+            10,
+        )
     }
 
     async fn create_with_max_connections(
-        admin_url: &str,
-        prefix: &str,
+        admin_url: String,
+        migrator: Option<&'static Migrator>,
+        prefix: String,
         max_connections: u32,
     ) -> Self {
-        Self::create_with(admin_url, prefix, |options| async move {
+        Self::create_with_parts(admin_url, migrator, prefix, |options| async move {
             PgPoolOptions::new()
                 .max_connections(max_connections)
                 .connect_with(options)
@@ -212,45 +509,75 @@ impl ScratchDatabase {
         .unwrap()
     }
 
-    async fn create_with<F, Fut>(
-        admin_url: &str,
+    #[cfg(test)]
+    fn create_with<'a, F, Fut>(
+        source: impl Into<ScratchSource<'a>>,
         prefix: &str,
+        connect_pool: F,
+    ) -> impl Future<Output = Result<Self, sqlx::Error>>
+    where
+        F: FnOnce(PgConnectOptions) -> Fut,
+        Fut: Future<Output = Result<PgPool, sqlx::Error>>,
+    {
+        let source = source.into();
+        Self::create_with_parts(
+            source.admin_url().to_owned(),
+            source.migrator(),
+            prefix.to_owned(),
+            connect_pool,
+        )
+    }
+
+    async fn create_with_parts<F, Fut>(
+        admin_url: String,
+        migrator: Option<&'static Migrator>,
+        prefix: String,
         connect_pool: F,
     ) -> Result<Self, sqlx::Error>
     where
         F: FnOnce(PgConnectOptions) -> Fut,
         Fut: Future<Output = Result<PgPool, sqlx::Error>>,
     {
-        let name = database_name(prefix);
+        let name = database_name(&prefix);
         let admin: PgConnectOptions = admin_url.parse()?;
-        Self::try_create_with_pool_connector(admin, name, connect_pool).await
+        Self::try_create_with_pool_connector(admin, name, migrator, connect_pool).await
     }
 
     async fn try_create_with_pool_connector<F, Fut>(
         admin: PgConnectOptions,
         name: String,
+        migrator: Option<&'static Migrator>,
         connect_pool: F,
     ) -> Result<Self, sqlx::Error>
     where
         F: FnOnce(PgConnectOptions) -> Fut,
         Fut: Future<Output = Result<PgPool, sqlx::Error>>,
     {
-        let mut connection = PgConnection::connect_with(&admin).await?;
+        let template = match migrator {
+            Some(migrator) => Some(ensure_migrated_template(&admin, migrator).await?),
+            None => None,
+        };
         // Arm the drop guard right before CREATE DATABASE so any panic or async cancellation after
         // PostgreSQL commits CREATE DATABASE drops the scratch database without leaking it.
         let mut guard = ScratchDatabaseGuard::new(admin.clone(), name.clone());
-        if let Err(err) = sqlx::query(&format!("CREATE DATABASE {name}"))
-            .execute(&mut connection)
-            .await
-        {
-            let _ = connection.close().await;
-            if drop_named_database_if_exists(&admin, &name).await.is_ok() {
-                guard.disarm();
+        let create_result = match template.as_deref() {
+            Some(template) => create_database_from_template(&admin, &name, template).await,
+            None => {
+                let mut connection = PgConnection::connect_with(&admin).await?;
+                match sqlx::query(&format!("CREATE DATABASE {name}"))
+                    .execute(&mut connection)
+                    .await
+                {
+                    Ok(_) => connection.close().await,
+                    Err(err) => {
+                        let _ = connection.close().await;
+                        Err(err)
+                    }
+                }
             }
-            return Err(err);
-        }
-        if let Err(err) = connection.close().await {
-            if drop_named_database(&admin, &name).await.is_ok() {
+        };
+        if let Err(err) = create_result {
+            if drop_named_database_if_exists(&admin, &name).await.is_ok() {
                 guard.disarm();
             }
             return Err(err);
@@ -648,5 +975,77 @@ mod tests {
             !database_exists(&admin, &panicked_name).await,
             "scratch database {panicked_name} remained after synchronous panic in body"
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn migrated_scratch_databases_clone_cleanly_in_parallel_and_drop_on_exit() {
+        let url = std::env::var(DATABASE).unwrap();
+        let admin: PgConnectOptions = url.parse().unwrap();
+        let expected_migrations = i64::try_from(
+            open_compliance_migrations::MIGRATOR
+                .iter()
+                .filter(|migration| !migration.migration_type.is_down_migration())
+                .count(),
+        )
+        .unwrap();
+
+        let clone = |tag: &'static str| {
+            let url = url.clone();
+            async move {
+                ScratchDatabase::run(
+                    ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+                    "oc_scratch_tpl",
+                    move |pool| async move {
+                        let current: String = sqlx::query_scalar("SELECT current_database()")
+                            .fetch_one(&pool)
+                            .await
+                            .unwrap();
+                        let applied: i64 = sqlx::query_scalar(
+                            "SELECT count(*) FROM _sqlx_migrations WHERE success = true",
+                        )
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                        assert_eq!(applied, expected_migrations, "{tag}");
+                        let lock_timeout: String = sqlx::query_scalar("SHOW lock_timeout")
+                            .fetch_one(&pool)
+                            .await
+                            .unwrap();
+                        assert_eq!(lock_timeout, "30s", "{tag}");
+                        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                            .bind(tag)
+                            .execute(&pool)
+                            .await
+                            .unwrap();
+                        let matching: Vec<String> = sqlx::query_scalar(
+                            "SELECT id FROM workspaces WHERE id LIKE 'tpl-ws-%' ORDER BY id",
+                        )
+                        .fetch_all(&pool)
+                        .await
+                        .unwrap();
+                        assert_eq!(
+                            matching,
+                            vec![tag.to_owned()],
+                            "cloned DB must be isolated ({tag})"
+                        );
+                        current
+                    },
+                )
+                .await
+            }
+        };
+
+        let (a, b, c) = tokio::join!(clone("tpl-ws-a"), clone("tpl-ws-b"), clone("tpl-ws-c"));
+        assert_ne!(a, b);
+        assert_ne!(b, c);
+        assert_ne!(a, c);
+        for name in [&a, &b, &c] {
+            assert!(name.starts_with("oc_scratch_tpl_"), "{name}");
+            assert!(
+                !database_exists(&admin, name).await,
+                "cloned scratch database {name} remained after run returned"
+            );
+        }
     }
 }
