@@ -68,7 +68,6 @@ type RecordKind = {
 const kinds: RecordKind[] = [
   {
     name: "vendor",
-    list: "/?view=vendors",
     record: "/?view=vendors&vendor=12",
     title: courier.name,
     setup: async (page) => {
@@ -78,7 +77,6 @@ const kinds: RecordKind[] = [
       await page.route(/\/api\/vendors\/12(?:\?|$)/, (route) =>
         route.fulfill({ json: { access: operator, tiering, vendor: courier, reviews: [], revisions: [courier], revisionsNextBefore: null } }));
     },
-    opener: (page) => page.getByRole("link", { name: courier.name }).first(),
   },
   {
     name: "control",
