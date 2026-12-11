@@ -1162,6 +1162,46 @@ test("omits setup work items from Needs attention for program management while k
     .toHaveAttribute("href", "/connectors");
 });
 
+test("opens the peek of an open item that the Home preview does not list, instead of saying it left the queue", async ({ page }) => {
+  const unlisted = checks[0]!;
+  const listed = Array.from({ length: 5 }, (_, index) => item({
+    kind: "control_review",
+    primaryAction: "review_control",
+    id: String(710 + index),
+    revision: 1,
+    title: `Quarterly access review ${index + 1}`,
+    dueOn: `2026-11-0${index + 1}`,
+  }));
+  await routeWorkspace(page, operator);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      groups: {
+        ...myWork.groups,
+        overdue: group(listed),
+        upcoming: emptyGroup,
+        waiting: group([item({
+          kind: "failed_check",
+          primaryAction: "open_check",
+          id: unlisted.id,
+          checkId: unlisted.id,
+          title: unlisted.title,
+          detail: unlisted.repository,
+          waitingSince: "2026-12-03",
+        })]),
+      },
+    },
+  }));
+  await page.route(`**/api/checks/${unlisted.id}`, (route) => route.fulfill({ json: { access: operator, check: unlisted } }));
+  await page.goto(`/?peek=failed_check:${unlisted.id}`);
+
+  await expect(queue(page).getByText("Showing 5 of 6 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("link", { name: unlisted.title, exact: true })).toHaveCount(0);
+  const peek = page.getByRole("dialog", { name: unlisted.title });
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", `/evidence?check=${unlisted.id}`);
+  await expect(page.getByText("This item is no longer in your queue.")).toHaveCount(0);
+});
+
 test("does not claim a false total in Needs attention when program management has a full noDate page with more items beyond it", async ({ page }) => {
   const complianceManager: WorkspaceAccess = {
     ...operator,
