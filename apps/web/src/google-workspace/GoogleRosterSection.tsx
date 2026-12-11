@@ -3,6 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
@@ -185,7 +186,7 @@ function Entries({
     { key: "decidedBy", header: "Decision", width: proportional(1, { minWidth: 0 }), renderCell: decision },
     ...(excluded > 0 ? [{
       key: "actions",
-      header: "Actions",
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
       width: pixel(72),
       renderCell: (entry: GoogleRosterEntry) =>
         entry.state === "excluded" ? (
