@@ -34,6 +34,8 @@ import {
   Rows,
   TabPanel,
 } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -796,6 +798,7 @@ export default function ProcessingActivityRecordPage({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const router = useRouter();
+  const host = usePageHostContext();
   const toast = useActionToast();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -846,44 +849,47 @@ export default function ProcessingActivityRecordPage({
     }
   }
 
-  const breadcrumbs = (
+  const breadcrumbs = (current: string) => (
     <Breadcrumbs label="Processing activities navigation">
       <BreadcrumbItem href={backHref}>Processing activities</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{activity?.name ?? "Processing activity"}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (notFound) {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {breadcrumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Processing activity not found"
-            description="It may not exist in this workspace, or you may not have access to it."
-            actions={<Link href={backHref}>Back to processing activities</Link>}
-          />
-        </ContentStack>
+      <Page type="record" title="Processing activity" breadcrumbs={breadcrumbs("Not found")}>
+        <EmptyState
+          headingLevel={2}
+          title="Processing activity not found"
+          description="It may not exist in this workspace, or you may not have access to it."
+          actions={<Link href={backHref} hasUnderline>Back to processing activities</Link>}
+        />
       </Page>
     );
   }
 
   if (!activity) {
-    return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {breadcrumbs}
-          {isLoading ? (
-            <PageSkeleton kind="record" label="Loading processing activity" />
-          ) : (
-            <PageFailure
-              kind="load"
-              title="The processing activity could not be loaded."
-              onRetry={refetch}
+    if (isLoading) {
+      return (
+        <Page type="record" hideHeader>
+          <ContentStack>
+            <WayfindingBreadcrumbs
+              areaBreadcrumbs={host?.areaBreadcrumbs}
+              screenBreadcrumbs={breadcrumbs("Loading")}
             />
-          )}
-        </ContentStack>
+            <PageSkeleton kind="record" label="Loading processing activity" />
+          </ContentStack>
+        </Page>
+      );
+    }
+    return (
+      <Page type="record" title="Processing activity" breadcrumbs={breadcrumbs("Load error")}>
+        <PageFailure
+          kind="load"
+          title="The processing activity could not be loaded."
+          onRetry={refetch}
+        />
       </Page>
     );
   }
@@ -1012,7 +1018,7 @@ export default function ProcessingActivityRecordPage({
   return (
     <Page
       type="record"
-      breadcrumbs={breadcrumbs}
+      breadcrumbs={breadcrumbs(activity.name)}
       title={activity.name}
       description={activity.purpose}
       headingRef={headingRef}

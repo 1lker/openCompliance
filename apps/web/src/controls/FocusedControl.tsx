@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,8 +12,9 @@ import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, Page, PageFailure } from "../ui/layout";
+import { Page, PageFailure } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
@@ -150,7 +152,7 @@ export default function FocusedControl({
   onAccessChange: (failure?: ApiError) => void;
 }) {
   const [control, setControl] = useState<Control>();
-  const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error" | "not_found" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
   const [editing, setEditing] = useState<Control>();
@@ -201,7 +203,7 @@ export default function FocusedControl({
   useLayoutEffect(() => {
     if (!controlId) {
       setControl(undefined);
-      setStatus("unavailable");
+      setStatus("not_found");
       return;
     }
     const controller = new AbortController();
@@ -222,8 +224,11 @@ export default function FocusedControl({
         onAccessChange(failure);
         return;
       }
+      if (failure instanceof ApiError && (failure.status === 400 || failure.status === 404)) {
+        setStatus("not_found");
+        return;
+      }
       const isUnavailable = failure instanceof ControlScopeError
-        || (failure instanceof ApiError && [400, 404].includes(failure.status))
         || isInvalidHistoryError(failure);
       setStatus(isUnavailable ? "unavailable" : "error");
     });
@@ -359,45 +364,55 @@ export default function FocusedControl({
   }
 
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
-  useOwnPageHeader(
-    focus !== null
-    && !ahead
-    && !receiptRefresh
-    && (status === "loading" || (status === "ready" && control !== undefined)),
-  );
+  const missing = !focus || status === "not_found";
+  useOwnPageHeader(true);
+  useRecordTitle(missing ? "Control not found" : undefined);
   const backHref = controlsBackHref(focus?.from);
   const crumbs = (
     <Breadcrumbs label="Control navigation">
       <BreadcrumbItem href={backHref}>Controls</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{receiptRefresh ? "Control" : control?.title ?? "Control"}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>
+        {receiptRefresh || ahead || status !== "ready" ? "Control" : control?.title ?? "Control"}
+      </BreadcrumbItem>
     </Breadcrumbs>
   );
-  const back = <Actions><Link href={backHref} hasUnderline>Back to controls</Link></Actions>;
   const openedFrom = control && expectedRevision !== undefined && control.revision > expectedRevision
     ? expectedRevision
     : undefined;
 
-  if (!focus || status === "unavailable" || ahead) {
+  if (missing) {
     return (
-      <Page type="record" title="Controls">
-        <ContentStack>
-          {back}
-          <PageFailure kind="refresh" announcement="alert" title="Control unavailable." />
-        </ContentStack>
+      <Page type="record" title="Control" breadcrumbs={crumbs}>
+        <EmptyState
+          headingLevel={2}
+          title="Control not found"
+          description="It may not exist in this workspace."
+          actions={<Link href={backHref} hasUnderline>Back to controls</Link>}
+        />
+      </Page>
+    );
+  }
+  if (status === "unavailable" || ahead) {
+    return (
+      <Page type="record" title="Control" breadcrumbs={crumbs}>
+        <PageFailure
+          kind="denied"
+          announcement="alert"
+          title="Control unavailable."
+          description="This control is not available in the current workspace scope."
+          action={<Button label="Back to controls" variant="secondary" href={backHref} />}
+        />
       </Page>
     );
   }
   if (status === "error") {
     return (
-      <Page type="record" title="Controls">
-        <ContentStack>
-          {back}
-          <PageFailure
-            kind="load"
-            title="Could not load the control."
-            onRetry={() => setAttempt((n) => n + 1)}
-          />
-        </ContentStack>
+      <Page type="record" title="Control" breadcrumbs={crumbs}>
+        <PageFailure
+          kind="load"
+          title="Could not load the control."
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       </Page>
     );
   }
@@ -406,7 +421,7 @@ export default function FocusedControl({
   }
   if (receiptRefresh) {
     return (
-      <Page type="record" title="Controls" breadcrumbs={crumbs}>
+      <Page type="record" title="Control" breadcrumbs={crumbs}>
         <SavedRevisionNotice
           receipt={receiptRefresh.receipt}
           failed={receiptRefresh.kind === "error"}
