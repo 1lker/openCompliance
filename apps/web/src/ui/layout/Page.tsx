@@ -275,7 +275,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Capped column (record/connection/settings=960, form=640): >=1024 capped | 640-1023 fills | <640 fills (`Layout contentWidth`)
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
- * - Split reading pane: >=1024 side by side resizable (`useResizable`) | <1024 stacked with Divider (`useIsCompact` in `SplitView`)
+ * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
  */
 export function Page({

@@ -145,7 +145,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
     };
   }, [observeContainer]);
 
-  const narrow = viewportNarrow || (observeContainer && containerNarrow);
+  const narrow = viewportNarrow || Boolean(host?.isNarrowPane) || (observeContainer && containerNarrow);
   const activeColumns = useMemo(
     () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
     [narrow, narrowColumns, columns],

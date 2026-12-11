@@ -282,6 +282,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-block-size: 0;
 }
 
+.oc-split-pane-hidden {
+  display: none;
+}
+
 /* Keep Chromium scroll anchoring from shifting a restored desktop list scrollTop when the split pane
  * settles across 1024 px and wrapped filter controls above the list change row count. */
 .oc-split-list-pane > * {

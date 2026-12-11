@@ -2,9 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
+import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
 
 type PackSummary = components["schemas"]["PackSummary"];
+type StatementHeader = components["schemas"]["StatementHeader"];
+type StatementEntry = components["schemas"]["StatementEntry"];
 
 const reviewer: WorkspaceAccess = {
   workspaceId: operator.workspaceId,
@@ -44,6 +47,26 @@ const isoInactive: PackSummary = {
   active: false,
   activation: null,
   recorded: null,
+};
+
+const statement: StatementHeader = {
+  id: "48",
+  title: "FY2026 applicability statement",
+  entryCount: 1,
+  createdAt: "2026-12-02T10:00:00Z",
+  createdByMemberId: operator.memberId,
+  createdBy: person(operator.memberId, "Priya Shah"),
+};
+
+const statementEntry: StatementEntry = {
+  controlId: "93",
+  controlRevision: 1,
+  controlTitle: "Production change review",
+  controlScope: "Production services",
+  applicability: "applicable",
+  controlApplicabilityRationale: null,
+  rationale: null,
+  implementationStatus: null,
 };
 
 const LEGACY_REDIRECT_CASES: readonly { from: string; toPath: string; expectedParams?: Record<string, string> }[] = [
@@ -126,6 +149,12 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
   await page.route("**/api/framework-packs", (route) =>
     route.fulfill({ json: { access: operator, packs: [soc2Active, isoInactive] } }),
   );
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [statement], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statement, entries: [statementEntry], nextBefore: null } }),
+  );
   await page.route("**/api/retention/overview", (route) =>
     route.fulfill({
       json: {
@@ -151,16 +180,27 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
 
-  // Signed-in /applicability-statements redirects with replace: true to the active non-ISO framework's Applicability tab and preserves #hash.
-  await page.goto("/applicability-statements#statement-7");
+  // Signed-in /applicability-statements redirects with replace: true to Frameworks' top-level Applicability statements tab and preserves `statement` and #hash.
+  await page.goto("/applicability-statements?statement=48#statement-7");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
   const landed = new URL(page.url());
-  expect(landed.searchParams.get("pack")).toBe("shipped/aicpa-soc2-security/2017");
+  expect(landed.searchParams.get("pack")).toBeNull();
   expect(landed.searchParams.get("tab")).toBe("applicability");
+  expect(landed.searchParams.get("statement")).toBe("48");
   expect(landed.hash).toBe("#statement-7");
+  await expect(page.getByRole("heading", { level: 1, name: statement.title, exact: true })).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
+
+  // A legacy peek link keeps `peek` and arrives with that statement open beside the tab's list.
+  await page.goto("/applicability-statements?peek=statement%3A48");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
+  const landedPeek = new URL(page.url());
+  expect(landedPeek.searchParams.get("pack")).toBeNull();
+  expect(landedPeek.searchParams.get("tab")).toBe("applicability");
+  expect(landedPeek.searchParams.get("peek")).toBe("statement:48");
+  await expect(page.getByRole("dialog", { name: statement.title })).toBeVisible();
 });
 
 test("cold-loading moved legacy paths reads /api/session once without Page not found flash and SPA-intercepts legacy links", async ({ page }) => {
