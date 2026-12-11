@@ -29,6 +29,7 @@ import SubprocessorsSection from "./SubprocessorsSection";
 import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
 
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
+export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings";
 
 type WithdrawSource = "table" | "peek";
 
@@ -38,7 +39,7 @@ type ConfirmTask =
 
 type FocusTarget =
   | { kind: "publish" }
-  | { kind: "header-menu" }
+  | { kind: "edit-settings" }
   | { kind: "menu"; id: string }
   | { kind: "peek-menu"; id: string }
   | { kind: "peek-heading" }
@@ -74,10 +75,7 @@ function peekHeadingOrClose(dialog: HTMLElement): HTMLElement | null {
 
 function focusElement(target: FocusTarget): HTMLElement | null {
   if (target.kind === "publish") return document.getElementById(PUBLISH_DOCUMENT_BUTTON_ID);
-  if (target.kind === "header-menu") {
-    const headerMenu = document.querySelector<HTMLElement>("button[data-trust-center-header-actions]");
-    if (headerMenu) return headerMenu;
-  }
+  if (target.kind === "edit-settings") return document.getElementById(EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID);
   if (target.kind === "peek-menu") {
     const dialog = openPeekDialog();
     if (dialog) {
@@ -128,7 +126,7 @@ export default function TrustCenterView({
   const [settingsError, setSettingsError] = useState("");
   const [task, setTask] = useState<ConfirmTask>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
-  const headerMenuRef = useRef<HTMLElement | null>(null);
+  const editSettingsRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!focusTarget || publishing || editingSettings || task) return;
@@ -145,7 +143,7 @@ export default function TrustCenterView({
   function openSettings() {
     toast.clearFailures();
     setSettingsError("");
-    headerMenuRef.current = document.querySelector<HTMLElement>("button[data-trust-center-header-actions]");
+    editSettingsRef.current = document.getElementById(EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID);
     setEditingSettings(true);
   }
 
@@ -210,7 +208,7 @@ export default function TrustCenterView({
     setSettingsError("");
     toast.clearFailures();
     toast.done("Heading and summary saved");
-    setFocusTarget({ kind: "header-menu" });
+    setFocusTarget({ kind: "edit-settings" });
   }
 
   async function handleTurnOnSubprocessors() {
@@ -307,11 +305,6 @@ export default function TrustCenterView({
           label="More Trust Center actions"
           items={[
             {
-              label: "Edit heading and summary",
-              isDisabled: vm.isUpdatingSettings,
-              onClick: openSettings,
-            },
-            {
               label: "Open public page",
               href: publicUrl,
               target: "_blank",
@@ -394,12 +387,12 @@ export default function TrustCenterView({
                 settings={activeSettings}
                 busy={vm.isUpdatingSettings}
                 error={settingsError}
-                returnFocusFallbackRef={headerMenuRef}
+                returnFocusFallbackRef={editSettingsRef}
                 onClose={() => {
                   if (!vm.isUpdatingSettings) {
                     setEditingSettings(false);
                     setSettingsError("");
-                    setFocusTarget({ kind: "header-menu" });
+                    setFocusTarget({ kind: "edit-settings" });
                   }
                 }}
                 onSubmit={(input) => void handleSaveSettings(input)}
@@ -478,7 +471,18 @@ export default function TrustCenterView({
         }}
       />
 
-      <Region title="Public heading and summary">
+      <Region
+        title="Public heading and summary"
+        actions={(
+          <Button
+            id={EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID}
+            label="Edit"
+            variant="secondary"
+            isDisabled={vm.isUpdatingSettings}
+            onClick={openSettings}
+          />
+        )}
+      >
         <Facts placement="page">
           <MetadataListItem label="Heading">
             <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>

@@ -52,8 +52,9 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 /**
- * DESIGN.md §1.6 / §4.9: two-field FormDialog invoked from the Trust Center MoreMenu to edit
- * the custom public heading and optional summary saved through `PUT /api/trust-center/settings`.
+ * DESIGN.md §1.6 / §4.9: two-field FormDialog invoked from the Public heading and summary section
+ * on Trust Center to edit the custom public heading and optional summary saved through
+ * `PUT /api/trust-center/settings`.
  */
 export default function EditTrustCenterSettingsDialog({
   settings,
@@ -140,7 +141,7 @@ export default function EditTrustCenterSettingsDialog({
       isOpen
       title="Edit heading and summary"
       subtitle="Shown at the top of the public Trust Center page."
-      submitLabel="Save changes"
+      submitLabel="Save heading and summary"
       isSubmitting={busy}
       error={serverError.shown || undefined}
       formRef={formRef}
