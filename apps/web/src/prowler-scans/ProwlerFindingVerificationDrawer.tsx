@@ -45,7 +45,7 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="done" label="Excepted" />;
+      return <StatusMark form="plain" label="Excepted" />;
   }
 }
 

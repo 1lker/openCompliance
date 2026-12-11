@@ -505,7 +505,7 @@ function RosterTable({
       );
     }
     if (row.decision === "expected") {
-      return <StatusMark form="on" label="Checked" />;
+      return <StatusMark form="done" label="Checked" />;
     }
     const expired = row.expiresOn !== null && row.expiresOn < today;
     if (expired) {
@@ -559,7 +559,7 @@ function RosterTable({
       return (
         <StatusMark
           size="supporting"
-          form="on"
+          form="done"
           label="Checked"
           detail={joinSupportingParts([actorName, decidedAtNode])}
         />

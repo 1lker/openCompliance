@@ -221,7 +221,7 @@ export default function PinnedProwlerEvidence({
                     <InlineRow>
                       <WrittenText>{selection.title}</WrittenText>
                       {prowlerParsed && <CheckResultBadge result={prowlerParsed.status} />}
-                      {exceptionActive && <StatusMark form="done" label="Excepted" />}
+                      {exceptionActive && <StatusMark form="plain" label="Excepted" />}
                     </InlineRow>
                   )}
                   description={

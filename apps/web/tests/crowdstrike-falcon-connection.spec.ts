@@ -212,7 +212,7 @@ test("renders fresher run over stale catalog, computer/unmatched tables, and wit
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("Hosts: READ");
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(1);
 
   // Incomplete runs with failure: null never claim 0 of 0 or empty fleet.
   catalogEntries = [];

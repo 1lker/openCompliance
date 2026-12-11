@@ -295,7 +295,7 @@ test("opens a connector check and copies its full check ID", async ({ page }) =>
   const details = page.getByRole("article", { name: connectorCheck.title, exact: true });
   await expect(details).toBeVisible();
   await expect(details.getByText(connectorCheck.id, { exact: true })).toHaveCount(0);
-  await expect(details.locator('[data-status-form="attention"]', { hasText: "Needs attention" })).toBeVisible();
+  await expect(details.locator('[data-status-tone="warning"]', { hasText: "Needs attention" })).toBeVisible();
   await expect(details.locator("code", { hasText: connectorCheck.repository })).toHaveCount(0);
   await details.getByRole("button", { name: "Copy check", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(connectorCheck.id);

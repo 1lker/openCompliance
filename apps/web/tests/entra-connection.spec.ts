@@ -613,7 +613,7 @@ test("lists every permission with the fact it unlocks and the licence it needs",
 
 test("shows the connection health in the header and the facts in the strip and Access section", async ({ page }) => {
   await openConnection(page, configured);
-  await expect(pageHeader(page).locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
+  await expect(pageHeader(page).locator('[data-status-tone="warning"]').first()).toContainText("Needs attention");
   const connection = connectionRegion(page);
   await expect(connection.getByRole("button", { name: "Copy tenant ID" })).toBeVisible();
   await expect(connection).toContainText("Every 24 hours");
