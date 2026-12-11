@@ -81,6 +81,34 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(dims.scrollWidth).toBeLessThanOrEqual(dims.clientWidth);
 }
 
+const peopleJoinsVerified: components["schemas"]["PeopleJoinsStatus"] = {
+  access: operator,
+  health: "verified",
+  hrRosterSources: {
+    providers: ["bamboohr", "deel"],
+    sourceLabel: "BambooHR and Deel",
+    asOf: "2026-12-04T06:00:00Z",
+    complete: true,
+    peopleCount: 12,
+    conflictCount: 0,
+  },
+  latestScreeningImport: null,
+  latestTrainingImport: null,
+  apiTrainingSnapshots: [],
+  latestRun: {
+    id: "3",
+    requestedByMemberId: operator.memberId,
+    startedAt: "2026-12-04T06:14:00Z",
+    finishedAt: "2026-12-04T06:15:00Z",
+    complete: true,
+    backgroundCheckId: "chk-bg-1",
+    trainingOnHireCheckId: "chk-hire-1",
+    trainingAnnualCheckId: "chk-annual-1",
+    outcomes: { backgroundCheck: "passed", trainingOnHire: "passed", trainingAnnual: "passed" },
+  },
+  setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
+};
+
 test(
   "Connectors renders inner sidebar with All connectors + connected connectors on desktop and section picker below 1024 px",
   { tag: ["@tablet", "@narrow"] },
@@ -88,6 +116,7 @@ test(
     await mockOperatorWorkspace(page);
     await routeInventory(page, operator, () => [connector("github"), connector("aws")]);
     await page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected }));
+    await page.route("**/api/people-joins", (route) => route.fulfill({ json: peopleJoinsVerified }));
 
     await page.goto("/connectors");
     await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
@@ -105,6 +134,7 @@ test(
       await expect(innerNav).toBeVisible();
       await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("aria-current", "page");
       await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
+      await expect(innerNav.getByText("People joins")).toHaveCount(0);
       await innerNav.getByRole("link", { name: "GitHub", exact: true }).click();
     } else {
       await expect(innerNav).toHaveCount(0);
@@ -274,13 +304,15 @@ test("cold-loading an unconfigured GitHub connector still lists other connected 
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("Connectors omits desktop sidebar and compact picker when zero connectors are connected (itemCount <= 1)", async ({ page }) => {
+test("Connectors omits desktop sidebar and compact picker when zero standalone-screen connectors are connected (itemCount <= 1)", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await routeInventory(page, operator, () => []);
+  await page.route("**/api/people-joins", (route) => route.fulfill({ json: peopleJoinsVerified }));
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/connectors");
   await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Connectors" }).getByText("People joins", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
 
   await page.setViewportSize({ width: 768, height: 1024 });

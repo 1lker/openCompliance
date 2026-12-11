@@ -32,6 +32,10 @@ import {
 
 export type { ConnectorTabView };
 
+/** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
+type ScreenlessConnectorProvider = "people_joins";
+type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
+
 const PROVIDER_VIEW = {
   github: "github",
   google_workspace: "google-workspace",
@@ -69,15 +73,21 @@ const PROVIDER_VIEW = {
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
-} as const satisfies Record<ConnectorProvider, WorkspaceView>;
+} as const satisfies Record<ScreenConnectorProvider, WorkspaceView>;
 
-export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectorProvider];
+export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ScreenConnectorProvider];
 export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView;
 
-const PROVIDER_ORDER = Object.keys(providerDisplay) as ConnectorProvider[];
+function hasStandaloneScreen(provider: ConnectorProvider): provider is ScreenConnectorProvider {
+  return Object.hasOwn(PROVIDER_VIEW, provider) && providerDisplay[provider].setup.href !== null;
+}
 
-const VIEW_TO_PROVIDER = new Map<string, ConnectorProvider>(
-  (Object.entries(PROVIDER_VIEW) as [ConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
+const SCREEN_PROVIDER_ORDER: readonly ScreenConnectorProvider[] = (
+  Object.keys(providerDisplay) as ConnectorProvider[]
+).filter(hasStandaloneScreen);
+
+const VIEW_TO_PROVIDER = new Map<string, ScreenConnectorProvider>(
+  (Object.entries(PROVIDER_VIEW) as [ScreenConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
     view,
     provider,
   ]),
@@ -123,8 +133,9 @@ export function firstAllowedConnectorsAreaHref(access: WorkspaceAccess | undefin
 /**
  * Area host for Connectors, Connector coverage, Prowler scans, and all 36 individual connector screens.
  * - Full operator mode (non-demo, allowed to read `connectors`): renders the Connectors inner sidebar
- *   ("All connectors" + connected connectors in `providerDisplay` order, always including the active
- *   connector page during setup) and supplies area tabs & Evidence-down breadcrumbs via `PageHostProvider`.
+ *   ("All connectors" + connected connectors that have a standalone screen in `providerDisplay` order,
+ *   omitting screenless providers such as `people_joins` and always including the active connector page
+ *   during setup) and supplies area tabs & Evidence-down breadcrumbs via `PageHostProvider`.
  * - Limited-role / demo mode: issues zero inventory or individual-connector API calls, omits the inner
  *   sidebar, and provides area tabs (when >= 2 tabs are permitted) and breadcrumbs directly.
  */
@@ -335,14 +346,14 @@ export default function ConnectorsShell({
     (syncedInventory && syncedInventory.scope === scopeString ? syncedInventory.items : undefined)
     ?? inventoryQuery.data;
 
-  const connectedProviders = useMemo<readonly ConnectorProvider[]>(() => {
+  const connectedProviders = useMemo<readonly ScreenConnectorProvider[]>(() => {
     if (!canReadConnectors) return [];
     const inventoryByProvider = new Map<ConnectorProvider, Connector>();
     for (const item of effectiveInventory ?? []) {
       inventoryByProvider.set(item.provider, item);
     }
 
-    return PROVIDER_ORDER.filter((provider) => {
+    return SCREEN_PROVIDER_ORDER.filter((provider) => {
       if (provider === activeProvider) return true;
       if (isInventoryProvider(provider)) {
         return inventoryByProvider.get(provider)?.collection === "connected";
@@ -374,16 +385,24 @@ export default function ConnectorsShell({
       },
     ];
 
-    if (connectedProviders.length > 0) {
+    const connectionItems = connectedProviders.flatMap((provider) => {
+      const display = providerDisplay[provider];
+      if (display.setup.href === null) return [];
+      return [
+        {
+          id: provider,
+          label: display.label,
+          href: display.setup.href,
+          startContent: <Mark kind="connector" id={provider} inline>{null}</Mark>,
+        },
+      ];
+    });
+
+    if (connectionItems.length > 0) {
       result.push({
         id: "connections",
         title: "Connections",
-        items: connectedProviders.map((provider) => ({
-          id: provider,
-          label: providerDisplay[provider].label,
-          href: providerDisplay[provider].setup.href,
-          startContent: <Mark kind="connector" id={provider} inline>{null}</Mark>,
-        })),
+        items: connectionItems,
       });
     }
 
@@ -397,7 +416,7 @@ export default function ConnectorsShell({
         return;
       }
       if (Object.hasOwn(PROVIDER_VIEW, id)) {
-        const targetView = PROVIDER_VIEW[id as ConnectorProvider];
+        const targetView = PROVIDER_VIEW[id as ScreenConnectorProvider];
         onNavigateSearch(`?view=${targetView}`);
       }
     },

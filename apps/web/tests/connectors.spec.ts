@@ -1675,7 +1675,7 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
 });
 
-test("People joins reports local HR roster and import sources without a self-link or header mark on Connectors", async ({ page }) => {
+test("People joins reports local HR roster and import sources without a self-link, inner-sidebar entry, or header mark on Connectors", async ({ page }) => {
   await openInventory(page, [github], { peopleJoins: peopleJoinsReady });
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Connectors", level: 1 }) });
   await expect(header.locator("[data-mark]")).toHaveCount(0);
@@ -1686,6 +1686,18 @@ test("People joins reports local HR roster and import sources without a self-lin
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "on");
   await expect(row).toContainText("BambooHR and Deel roster · screening import · training records");
   await expect(row.locator("time[datetime='2026-12-04T06:15:00Z']")).toHaveCount(1);
+
+  // People joins has no standalone screen, so Connectors navigation lists only standalone-screen connections.
+  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
+  await expect(innerNav).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "/github");
+  await expect(innerNav.getByText("People joins")).toHaveCount(0);
+
+  // When only People joins is verified (no standalone-screen connector connected), the inner sidebar stays omitted.
+  await openInventory(page, [], { peopleJoins: peopleJoinsReady });
+  await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "on");
+  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
 
   await openInventory(page, [github], { peopleJoins: noPeopleJoins });
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "plain");
