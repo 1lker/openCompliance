@@ -312,11 +312,23 @@ function RailSelectedItemAligner({
               dockRect && dockRect.top > scrollerRect.top
                 ? Math.min(scrollerRect.bottom, dockRect.top)
                 : scrollerRect.bottom;
+            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            let nextScrollTop = scroller.scrollTop;
 
-            if (itemRect.top < scrollerRect.top) {
-              scroller.scrollTop -= Math.ceil(scrollerRect.top - itemRect.top + padTop);
-            } else if (itemRect.bottom > visibleBottom) {
-              scroller.scrollTop += Math.ceil(itemRect.bottom - visibleBottom + padBottom);
+            if (itemRect.top < scrollerRect.top + padTop) {
+              nextScrollTop -= Math.ceil(scrollerRect.top + padTop - itemRect.top);
+            } else if (itemRect.bottom > visibleBottom - padBottom) {
+              nextScrollTop += Math.ceil(itemRect.bottom - (visibleBottom - padBottom));
+            }
+
+            if (nextScrollTop !== scroller.scrollTop) {
+              const edgeSnapThreshold = itemRect.height / 2;
+              if (nextScrollTop <= edgeSnapThreshold) {
+                nextScrollTop = 0;
+              } else if (maxScroll - nextScrollTop <= edgeSnapThreshold) {
+                nextScrollTop = maxScroll;
+              }
+              scroller.scrollTop = Math.min(maxScroll, Math.max(0, nextScrollTop));
             }
           }
         }
