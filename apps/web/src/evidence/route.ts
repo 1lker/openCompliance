@@ -1,18 +1,42 @@
-import { isCheckStatus, type CheckCursor, type CheckStatus, type CheckSummary } from "../api";
+import {
+  isCheckStatus,
+  isConnectorProvider,
+  type CheckCursor,
+  type CheckSource,
+  type CheckStatus,
+  type CheckSummary,
+} from "../api";
 import { isTimestamp } from "../shared/decoders";
 
-/** The Evidence position kept in the URL: the result filter, the page cursor, the opened check, and an optional follow-up deep-link. */
-export type EvidenceRoute = {
+/** Server-side filters kept in the Evidence Checks URL. */
+export type EvidenceFilters = {
+  q: string;
+  result: CheckStatus | null;
+  provider: CheckSource["provider"] | null;
+  repository: string | null;
+};
+
+export const EMPTY_EVIDENCE_FILTERS: EvidenceFilters = {
+  q: "",
+  result: null,
+  provider: null,
+  repository: null,
+};
+
+/** The Evidence position kept in the URL: active filters, the page cursor, the opened check, and an optional follow-up deep-link. */
+export type EvidenceRoute = EvidenceFilters & {
   cursor: CheckCursor | null;
   checkId: string | null;
   followUpId: string | null;
-  result: CheckStatus | null;
 };
 
 const CURSOR_TIME = "afterCheckedAt";
 const CURSOR_ID = "afterId";
 const FOLLOW_UP_PARAM = "followUp";
+const SEARCH_PARAM = "q";
 const RESULT_PARAM = "result";
+const PROVIDER_PARAM = "provider";
+const REPOSITORY_PARAM = "repository";
 const FOLLOW_UP_ID = /^[1-9][0-9]*$/;
 
 export function parseEvidenceRoute(search: string): EvidenceRoute {
@@ -24,15 +48,36 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
     : null;
   const rawFollowUp = params.get(FOLLOW_UP_PARAM);
   const followUpId = rawFollowUp !== null && FOLLOW_UP_ID.test(rawFollowUp) ? rawFollowUp : null;
+  const rawQ = params.get(SEARCH_PARAM);
+  const q = rawQ !== null && !rawQ.includes("\0") ? rawQ : "";
   const rawResult = params.get(RESULT_PARAM);
   const result = isCheckStatus(rawResult) ? rawResult : null;
-  return { cursor, checkId: params.get("check"), followUpId, result };
+  const rawProvider = params.get(PROVIDER_PARAM);
+  const provider = isConnectorProvider(rawProvider) ? rawProvider : null;
+  const rawRepository = params.get(REPOSITORY_PARAM)?.trim() ?? "";
+  const repository = rawRepository !== "" && !rawRepository.includes("\0") ? rawRepository : null;
+  return { cursor, checkId: params.get("check"), followUpId, q, result, provider, repository };
 }
 
-/** Names the page `cursor` and `result` filter read, so two reads of one page can be told from another page or filter. */
-export function pageKey(cursor: CheckCursor | null, result: CheckStatus | null = null): string {
-  const page = cursor ? `${cursor.checkedAt}\n${cursor.id}` : "";
-  return result ? `${result}\n${page}` : page;
+export function hasActiveEvidenceFilters(filters: EvidenceFilters): boolean {
+  return filters.q.trim() !== ""
+    || filters.result !== null
+    || filters.provider !== null
+    || filters.repository !== null;
+}
+
+/** Names the page `cursor` and active filters read, so two reads of one page can be told from another page or filter. */
+export function pageKey(
+  route: Pick<EvidenceRoute, "cursor" | "q" | "result" | "provider" | "repository">,
+): string {
+  return JSON.stringify([
+    route.q.trim(),
+    route.result,
+    route.provider,
+    route.repository,
+    route.cursor?.checkedAt ?? null,
+    route.cursor?.id ?? null,
+  ]);
 }
 
 /** The current Evidence URL with its page cursor dropped, which names the newest page; `check` stays. */
@@ -43,10 +88,16 @@ export function withoutPageCursor(search: string): string {
   return `?${params}`;
 }
 
-/** The Evidence page that starts after `cursor` for `result`; without either, the newest unfiltered page. */
-export function evidencePageSearch(cursor: CheckCursor | null, result: CheckStatus | null = null): string {
+/** The Evidence page that starts after `cursor` for `filters`; without any, the newest unfiltered page. */
+export function evidencePageSearch(
+  cursor: CheckCursor | null,
+  filters: Partial<EvidenceFilters> = {},
+): string {
   const params = new URLSearchParams({ view: "evidence" });
-  if (result) params.set(RESULT_PARAM, result);
+  if (filters.q) params.set(SEARCH_PARAM, filters.q);
+  if (filters.result) params.set(RESULT_PARAM, filters.result);
+  if (filters.provider) params.set(PROVIDER_PARAM, filters.provider);
+  if (filters.repository) params.set(REPOSITORY_PARAM, filters.repository);
   if (cursor) {
     params.set(CURSOR_TIME, cursor.checkedAt);
     params.set(CURSOR_ID, cursor.id);

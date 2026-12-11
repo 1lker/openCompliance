@@ -175,7 +175,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(checkRows(page).first()).toContainText("Legacy FTP decommission");
 
   // Clearing the filter drops ?result and lists all 7 checks.
-  await page.getByRole("button", { name: "Clear filter", exact: true }).click();
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("result"));
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
   await expect(checkRows(page)).toHaveCount(checks.length);
@@ -200,7 +200,7 @@ test("zero-count link opens an empty filtered list that can be cleared", async (
   await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Loading check" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Clear filter", exact: true }).click();
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("result"));
   await expect(checkRows(page)).toHaveCount(3);
 });

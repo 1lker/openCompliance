@@ -4,51 +4,70 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import type { Ref } from "react";
-import { isCheckStatus, type CheckCursor, type CheckStatus, type CheckSummary } from "../api";
+import {
+  isCheckStatus,
+  isConnectorProvider,
+  type CheckCursor,
+  type CheckSource,
+  type CheckStatus,
+  type CheckSummary,
+} from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Actions, FilterBar, InlineRow, ItemLines, MachineText, Region, RegisterTable } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
-import { evidencePageSearch, openCheckSearch } from "./route";
+import {
+  EMPTY_EVIDENCE_FILTERS,
+  evidencePageSearch,
+  hasActiveEvidenceFilters,
+  openCheckSearch,
+  type EvidenceFilters,
+} from "./route";
 
-const ALL_RESULTS = "all";
-
-const RESULT_OPTIONS: { value: string; label: string }[] = [
-  { value: ALL_RESULTS, label: "All results" },
+const RESULT_OPTIONS: { value: CheckStatus; label: string }[] = [
   { value: "failed", label: CHECK_RESULT_FORMS.failed.label },
   { value: "insufficient_evidence", label: CHECK_RESULT_FORMS.insufficient_evidence.label },
   { value: "passed", label: CHECK_RESULT_FORMS.passed.label },
   { value: "not_applicable", label: CHECK_RESULT_FORMS.not_applicable.label },
 ];
 
+const CONNECTOR_OPTIONS: { value: CheckSource["provider"]; label: string }[] = (
+  Object.keys(providerDisplay) as CheckSource["provider"][]
+)
+  .map((value) => ({ value, label: providerDisplay[value].label }))
+  .sort((left, right) => left.label.localeCompare(right.label));
+
 export function CheckTable({
   checks,
   cursor,
   selectedId,
-  result = null,
+  filters = EMPTY_EVIDENCE_FILTERS,
   newestHref,
   olderHref,
   selectedLinkRef,
   onSelect,
-  onResultChange,
+  onFiltersChange,
 }: {
   checks: CheckSummary[];
   cursor: CheckCursor | null;
   selectedId: string;
-  /** The active result filter from the URL, or null when showing every result. */
-  result?: CheckStatus | null;
+  /** The active URL filters for the Checks list. */
+  filters?: EvidenceFilters;
   /** The first page, shown only while a later page is open. */
   newestHref?: string;
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
   selectedLinkRef: Ref<HTMLAnchorElement>;
   onSelect: (check: CheckSummary) => void;
-  onResultChange?: (result: CheckStatus | null) => void;
+  onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
-  const pageSearch = evidencePageSearch(cursor, result);
+  const pageSearch = evidencePageSearch(cursor, filters);
+  const hasFilters = hasActiveEvidenceFilters(filters);
 
   function renderTitleLink(check: CheckSummary, selected: boolean) {
     const href = hrefForViewSearch(openCheckSearch(pageSearch, check));
@@ -146,16 +165,46 @@ export function CheckTable({
 
   return (
     <Region title="Checks" headingId="checks-heading" isFocusTarget>
-      {onResultChange && (
+      {onFiltersChange && (
         <FilterBar label="Filter checks">
+          <TextInput
+            label="Search checks"
+            isLabelHidden
+            type="search"
+            enterKeyHint="search"
+            startIcon="search"
+            placeholder="Search checks"
+            hasClear
+            value={filters.q}
+            onChange={(value) => onFiltersChange({ ...filters, q: value }, { replace: true })}
+          />
           <Selector
             label="Result"
+            isLabelHidden
+            placeholder="All results"
+            hasClear
+            isOptional
             options={RESULT_OPTIONS}
-            value={result ?? ALL_RESULTS}
-            onChange={(value) => onResultChange(isCheckStatus(value) ? value : null)}
+            value={filters.result}
+            onChange={(value) => onFiltersChange({ ...filters, result: isCheckStatus(value) ? value : null })}
           />
-          {result !== null && checks.length > 0 && (
-            <Button label="Clear filter" variant="ghost" onClick={() => onResultChange(null)} />
+          <Selector
+            label="Connector"
+            isLabelHidden
+            placeholder="All connectors"
+            hasSearch
+            hasClear
+            isOptional
+            options={CONNECTOR_OPTIONS}
+            value={filters.provider}
+            onChange={(value) => onFiltersChange({ ...filters, provider: isConnectorProvider(value) ? value : null })}
+          />
+          {hasFilters && checks.length > 0 && (
+            <Button
+              label="Clear filters"
+              variant="ghost"
+              onClick={() => onFiltersChange(EMPTY_EVIDENCE_FILTERS)}
+            />
           )}
         </FilterBar>
       )}
@@ -166,11 +215,15 @@ export function CheckTable({
           title={newestHref ? "No checks on this page" : "No checks match"}
           description={newestHref
             ? "The checks changed since this page was read; they start again on the newest page."
-            : "Choose All results to see every check."}
+            : "Try another search or clear the active filters."}
           actions={newestHref ? (
             <Link href={newestHref} hasUnderline>Newest checks</Link>
-          ) : onResultChange && result !== null ? (
-            <Button label="Clear filter" variant="secondary" onClick={() => onResultChange(null)} />
+          ) : onFiltersChange && hasFilters ? (
+            <Button
+              label="Clear filters"
+              variant="secondary"
+              onClick={() => onFiltersChange(EMPTY_EVIDENCE_FILTERS)}
+            />
           ) : undefined}
         />
       ) : (
