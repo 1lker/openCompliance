@@ -1407,6 +1407,10 @@ async fn synthetic_github_handles_missing_permission_disabled_issues_410_401_and
     let facts = read_with_issues(&stalled, Some(("security", since)), READ_LIMIT)
         .await
         .expect("repository settings stay read when issues stalls");
+    assert!(
+        stalled.with(|github| github.stalled_hits.contains("issues")),
+        "issues endpoint was never reached before READ_LIMIT expired"
+    );
     assert_eq!(
         facts.security_issues,
         Some(Err(Gap::because(CoverageReason::SourceUnavailable)))

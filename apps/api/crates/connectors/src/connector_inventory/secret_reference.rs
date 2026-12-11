@@ -208,7 +208,7 @@ mod tests {
         process::Command,
         sync::{
             Arc,
-            atomic::{AtomicBool, Ordering},
+            atomic::{AtomicBool, AtomicUsize, Ordering},
             mpsc,
         },
         time::{Duration, Instant},
@@ -298,8 +298,10 @@ mod tests {
     fn swapping_the_file_for_a_link_never_reads_outside_bytes() {
         let (_root, canonical, secrets) = directory();
         let stop = Arc::new(AtomicBool::new(false));
+        let swaps = Arc::new(AtomicUsize::new(0));
         let flipper = {
             let stop = Arc::clone(&stop);
+            let swaps = Arc::clone(&swaps);
             let secrets = secrets.clone();
             let outside = canonical.join("outside");
             std::thread::spawn(move || {
@@ -309,25 +311,45 @@ mod tests {
                     fs::rename(secrets.join(".link"), secrets.join("key")).unwrap();
                     fs::write(secrets.join(".file"), b"inside").unwrap();
                     fs::rename(secrets.join(".file"), secrets.join("key")).unwrap();
+                    swaps.fetch_add(1, Ordering::Relaxed);
                 }
             })
         };
         let started = Instant::now();
         let mut read_inside = 0;
         let mut refused = 0;
-        while (read_inside < 200 || refused < 20) && started.elapsed() < Duration::from_secs(1) {
+        let mut transitions = 0;
+        let mut last_was_ok = None;
+        while (read_inside < 200
+            || refused < 20
+            || transitions < 20
+            || swaps.load(Ordering::Relaxed) < 20)
+            && started.elapsed() < Duration::from_secs(1)
+        {
             match read_blocking(&secrets, "key") {
                 Ok(bytes) => {
                     assert_eq!(bytes, b"inside");
                     read_inside += 1;
+                    if last_was_ok == Some(false) {
+                        transitions += 1;
+                    }
+                    last_was_ok = Some(true);
                 }
-                Err(ReferenceError::Refused) => refused += 1,
+                Err(ReferenceError::Refused) => {
+                    refused += 1;
+                    if last_was_ok == Some(true) {
+                        transitions += 1;
+                    }
+                    last_was_ok = Some(false);
+                }
                 Err(_) => {}
             }
         }
         stop.store(true, Ordering::Relaxed);
         flipper.join().unwrap();
-        assert!(read_inside > 0);
+        assert!(read_inside > 0, "expected valid inside reads during swap race");
+        assert!(refused > 0, "expected symlink refusals during swap race");
+        assert!(transitions > 0, "expected Ok <-> Refused transitions during swap race");
     }
 
     #[test]

@@ -872,8 +872,13 @@ async fn synthetic_github_collects_paged_owners_and_classifies_permission_auth_a
     source.with(|github| {
         github.refused.clear();
         github.stalled = BTreeSet::from(["owners"]);
+        github.stalled_hits.clear();
     });
-    let timed_out = read_owners_within(&source, READ_LIMIT).await;
+    let timed_out = read_owners_within(&source, STALL_READ_LIMIT).await;
+    assert!(
+        source.with(|github| github.stalled_hits.contains("owners")),
+        "owners endpoint was never reached before STALL_READ_LIMIT expired"
+    );
     assert_eq!(
         timed_out,
         Err(Gap::because(CoverageReason::SourceUnavailable))
