@@ -662,17 +662,6 @@ export function useWorkspaceNavigation(
   );
 
   useEffect(
-    () => router.subscribe("onBeforeRouteMount", () => {
-      const pendingCommit = pendingCommitRef.current;
-      if (pendingCommit === null) return;
-      pendingCommitRef.current = null;
-      const loc = router.history.location;
-      commitSearch(loc.pathname, loc.search, locationViewSearch(loc), pendingCommit.fromPopState);
-    }),
-    [commitSearch, router],
-  );
-
-  useEffect(
     () => router.subscribe("onResolved", () => {
       const loc = router.history.location;
       const resolvedSearch = locationViewSearch(loc);
