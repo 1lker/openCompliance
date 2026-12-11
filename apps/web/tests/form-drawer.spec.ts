@@ -236,6 +236,8 @@ test("submitting an empty New control drawer flags every missing required field,
 });
 
 test("a 403 or 401 on save keeps the form drawer open with typed input until retried or dismissed", async ({ page }) => {
+  // One journey through every refusal the session can hold or apply.
+  test.slow();
   const changeOperator: WorkspaceAccess = {
     workspaceId: "northwind",
     memberId: "marcus-lee",
@@ -248,6 +250,11 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
     ],
   };
 
+  // The same member after an administrator took away program management, which the change register needs.
+  const reducedRole: WorkspaceAccess = {
+    ...changeOperator,
+    capabilities: changeOperator.capabilities?.filter(({ capability }) => capability !== "program_management"),
+  };
   let sessionStatus: 200 | 401 = 200;
   let sessionAccess: WorkspaceAccess = changeOperator;
   let sessionReads = 0;
@@ -371,6 +378,17 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
     await expect.poll(() => listReads).toBeGreaterThan(before);
   }
 
+  /** Scrolls the drawer's form to its end, or only reads where it is scrolled. */
+  const drawerScroll = (drawer: ReturnType<Page["getByRole"]>, toEnd = false) => drawer.locator("form").evaluate((form, end) => {
+    let node: HTMLElement | null = form;
+    while (node && !(node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY !== "visible")) {
+      node = node.parentElement;
+    }
+    if (!node) return 0;
+    if (end) node.scrollTop = node.scrollHeight;
+    return node.scrollTop;
+  }, toEnd);
+
   /** Runs two background session checks, so the first one's answer has been applied when this returns. */
   async function checkSessionInBackground() {
     for (let check = 0; check < 2; check += 1) {
@@ -401,7 +419,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(drawer403.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Emergency firewall rule update");
 
   // A role change the background check finds waits for the drawer to close.
-  sessionAccess = { ...changeOperator, capabilities: changeOperator.capabilities?.filter(({ capability }) => capability !== "program_management") };
+  sessionAccess = reducedRole;
   await checkSessionInBackground();
   await expect(drawer403.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Emergency firewall rule update");
 
@@ -425,9 +443,15 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(formAlert(drawer401)).toBeVisible();
   await expect(formAlert(drawer401)).not.toContainText(/401|403|forbidden|role_not_allowed|sign_in_required|unauthenticated/i);
   await expect(page.getByLabel("Access code")).toHaveCount(0);
-  // The background check confirms the session ended; the drawer that holds the refused save stays.
+  // The background check confirms the session ended; the drawer that holds the refused save stays where it is scrolled.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 480 });
+  const scrolled = await drawerScroll(drawer401, true);
+  expect(scrolled).toBeGreaterThan(0);
   await checkSessionInBackground();
   await expect(drawer401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Production egress update");
+  expect(await drawerScroll(drawer401)).toBe(scrolled);
+  await page.setViewportSize(viewport);
 
   sessionStatus = 200;
   postMode = "201";
@@ -473,8 +497,48 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(drawerDismiss401).toBeHidden();
   await expect(page.getByLabel("Access code")).toBeVisible();
 
-  // 5. A sign-out the background check finds while a drawer only holds typed text reaches the sign-in at once.
+  // 5. Once the member is back, a drawer over the refused list keeps what was typed, whatever the register renders.
   sessionStatus = 200;
+  await page.goto("/changes");
+  const drawerBack = await openAndFillChange("Certificate rotation", "Rotate the edge certificate.");
+  postMode = "401";
+  await drawerBack.getByRole("button", { name: "Save change", exact: true }).click();
+  sessionStatus = 401;
+  await expect(formAlert(drawerBack)).toBeVisible();
+  await returnToTab();
+  await expect(page.getByText("Changes unavailable", { exact: true })).toBeAttached();
+  sessionStatus = 200;
+  await checkSessionInBackground();
+  await page.setViewportSize({ width: 900, height: viewport.height });
+  await page.setViewportSize(viewport);
+  await expect(drawerBack.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Certificate rotation");
+  postMode = "201";
+  await drawerBack.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(drawerBack).toBeHidden();
+
+  // 6. A role change waits for a drawer that holds typed text, and is dropped when a later check finds the old role.
+  await page.goto("/changes");
+  const drawerTyped = await openAndFillChange("Typed only", "Not saved yet.");
+  sessionAccess = reducedRole;
+  await checkSessionInBackground();
+  await expect(drawerTyped.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Typed only");
+  sessionAccess = changeOperator;
+  await checkSessionInBackground();
+  await drawerTyped.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawerTyped).toBeHidden();
+  await expect(page.getByRole("button", { name: "New change", exact: true })).toBeVisible();
+
+  const drawerHeld = await openAndFillChange("Typed again", "Still not saved.");
+  sessionAccess = reducedRole;
+  await checkSessionInBackground();
+  await expect(drawerHeld.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Typed again");
+  await drawerHeld.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  sessionAccess = changeOperator;
+
+  // 7. A sign-out the background check finds while a drawer only holds typed text reaches the sign-in at once.
   await page.goto("/changes");
   const drawerDraft = await openAndFillChange("Draft only", "Never saved.");
   sessionStatus = 401;

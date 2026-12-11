@@ -336,6 +336,34 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(notifications(page).getByText("Administrator excluded.", { exact: true })).toBeVisible();
   });
 
+  test("a consent start refused because the session ended can be closed, and holds no sign-out with nothing typed", async ({ page }) => {
+    let sessionStatus: 200 | 401 = 200;
+    let sessionReads = 0;
+    await page.route("**/api/connectors/google-workspace/start", (route) =>
+      route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await openScreen(page, () => googleStatusReply());
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return sessionStatus === 401
+        ? route.fulfill({ status: 401, json: { error: "sign_in_required" } })
+        : route.fulfill({ json: operatorAccess });
+    });
+
+    await pageHeader(page).getByRole("button", { name: "Connect Google Workspace", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Connect Google Workspace", exact: true });
+    const proceed = drawer.getByRole("button", { name: "Continue to Google", exact: true });
+    await proceed.click();
+    await expect(proceed).not.toHaveAttribute("aria-busy", "true");
+    await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
+
+    sessionStatus = 401;
+    const before = sessionReads;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => sessionReads).toBeGreaterThan(before);
+    await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+  });
+
   test("a roster decision refused because the session ended reaches the server again on the next save", async ({ page }) => {
     const newcomer = "114509812345678904001";
     const status = googleStatusReply({
