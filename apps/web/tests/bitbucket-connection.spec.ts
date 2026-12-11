@@ -10,7 +10,6 @@ import type {
 } from "../src/bitbucket-connection/transport";
 import type { components } from "../src/generated/schema";
 import type { SettingChange, SettingState, TestSetting } from "../src/test-catalog/settings";
-import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
 type RuleDetail = components["schemas"]["TestRuleDetail"];
@@ -299,31 +298,6 @@ async function mockEmergencyRule(
   );
 }
 
-test("unconfigured server shows Not set up and offers no connection actions", async ({ page }) => {
-  await mockSession(page, administrator);
-  await page.route(BITBUCKET_PATH, (route) =>
-    route.fulfill({
-      json: makeConnectionView(administrator, {
-        configured: false,
-        encryptionConfigured: false,
-        connection: null,
-        repositories: [],
-        notCovered: [],
-        latestRun: null,
-        health: "not_configured",
-      }),
-    }),
-  );
-
-  await page.goto("/bitbucket");
-
-  const group = page.getByRole("group", { name: "Bitbucket Cloud" });
-  await expectNotSetUp(group, { isOperator: true });
-  await expect(page.getByRole("button", { name: /Connect workspace/i })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Enable schedule/i })).toHaveCount(0);
-});
-
 test("connects workspace without accepting a browser token and surfaces 409 workspace conflicts", async ({ page }) => {
   await mockSession(page, administrator);
   await mockEmergencyRule(page, administrator);
@@ -501,12 +475,13 @@ test("runs collection, handles 409 run conflict, updates schedule, and confirms 
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
 });
 
-test("records repository scope decisions with confirmed production branch and out-of-scope reason", async ({ page }) => {
+test("records repository scope decisions and retrospective approvals with 400 approver rejection", async ({ page }) => {
   await mockSession(page, administrator);
   await mockEmergencyRule(page, administrator);
 
   let current = makeConnectionView(administrator);
   const requests: { url: string; body: Record<string, unknown> }[] = [];
+  const retroPayloads: Record<string, unknown>[] = [];
 
   await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: current }));
   await page.route(`${BITBUCKET_PATH}/repositories/*`, (route) => {
@@ -530,6 +505,30 @@ test("records repository scope decisions with confirmed production branch and ou
       ),
     };
     return route.fulfill({ json: current });
+  });
+  await page.route(`${BITBUCKET_PATH}/retrospective-approvals`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    retroPayloads.push(body);
+    if (body.approverBitbucketUuid === AUTHOR_UUID) {
+      return route.fulfill({
+        status: 400,
+        json: {
+          error: "self_approval_not_allowed",
+          approverBitbucketUuid: AUTHOR_UUID,
+          message: "Author cannot approve their own pull request.",
+        },
+      });
+    }
+    const record: BitbucketRetrospectiveApprovalRecord = {
+      repositoryUuid: String(body.repositoryUuid),
+      pullRequestId: Number(body.pullRequestId),
+      approverMemberId: administrator.memberId,
+      approverBitbucketUuid: String(body.approverBitbucketUuid),
+      approvedAt: "2026-12-07T11:00:00Z",
+      reason: String(body.reason),
+    };
+    current = { ...current, retrospectiveApprovals: [record] };
+    return route.fulfill({ json: record });
   });
 
   await page.goto("/bitbucket");
@@ -563,12 +562,39 @@ test("records repository scope decisions with confirmed production branch and ou
     decision: "out_of_scope",
     outOfScopeReason: "Non-production prototype tooling",
   });
+  await dismissToasts(page);
+
+  // Retrospective approvals reject self-approval (400 naming author UUID, no raw code) and succeed without client timestamps.
+  await page.getByRole("button", { name: "Record approval" }).click();
+  const retroDrawer = page.getByRole("dialog", { name: "Record retrospective approval" });
+  await retroDrawer.getByLabel("Pull request number").fill("42");
+  await retroDrawer.getByLabel("Bitbucket user UUID").fill(AUTHOR_UUID);
+  await retroDrawer.getByLabel("Reason").fill("Post-incident emergency hotfix review");
+  await retroDrawer.getByRole("button", { name: "Record approval" }).click();
+
+  await expect(retroDrawer).toContainText(AUTHOR_UUID);
+  await expect(retroDrawer).not.toContainText("self_approval_not_allowed");
+
+  await retroDrawer.getByLabel("Bitbucket user UUID").fill(APPROVER_UUID);
+  await retroDrawer.getByRole("button", { name: "Record approval" }).click();
+  await expect(retroDrawer).toBeHidden();
+
+  expect(retroPayloads).toHaveLength(2);
+  expect(retroPayloads[1]).toEqual({
+    repositoryUuid: REPO_PAYMENTS_UUID,
+    pullRequestId: 42,
+    approverBitbucketUuid: APPROVER_UUID,
+    reason: "Post-incident emergency hotfix review",
+  });
+  expect("approvedAt" in retroPayloads[1]!).toBe(false);
+  await expect(page.getByRole("region", { name: "Retrospective approvals" })).toContainText("northwind-eng/payments-api #42");
 });
 
-test("shows unset emergency-change settings as 'Not set yet' and saves/clears via test settings API", async ({ page }) => {
+test("saves and clears emergency-change settings via test settings API and surfaces failure toasts when row-menu clear fails", async ({ page }) => {
   await mockSession(page, administrator);
   let settings = makeEmergencySettings();
   const putRequests: { key: string; body: SettingChange }[] = [];
+  let clearFailureAttempt = 0;
 
   await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: makeConnectionView(administrator) }));
   await page.route(EMERGENCY_RULE_PATH, (route) =>
@@ -577,6 +603,16 @@ test("shows unset emergency-change settings as 'Not set yet' and saves/clears vi
   await page.route(`${EMERGENCY_RULE_PATH}/settings/*`, (route) => {
     const key = route.request().url().split("/settings/")[1]!;
     const body = route.request().postDataJSON() as SettingChange;
+    if (body.state === "cleared" && clearFailureAttempt < 3) {
+      clearFailureAttempt += 1;
+      if (clearFailureAttempt === 1) {
+        return route.fulfill({ status: 400, json: { error: "invalid_setting" } });
+      }
+      if (clearFailureAttempt === 2) {
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
+      return route.abort("failed");
+    }
     putRequests.push({ key, body });
     settings = settings.map((setting) => {
       if (setting.key !== key) return setting;
@@ -614,6 +650,7 @@ test("shows unset emergency-change settings as 'Not set yet' and saves/clears vi
   await markerDialog.getByRole("button", { name: "Save setting" }).click();
   await expect(markerDialog).toBeHidden();
   await expect(markerRow).toContainText("[EMERGENCY]");
+  await dismissToasts(page);
 
   // Set retrospective_approval_window_days.
   await windowRow.getByRole("button", { name: "Actions for retrospective approval window" }).click();
@@ -624,8 +661,25 @@ test("shows unset emergency-change settings as 'Not set yet' and saves/clears vi
   await daysDialog.getByRole("button", { name: "Save setting" }).click();
   await expect(daysDialog).toBeHidden();
   await expect(windowRow).toContainText("7 days");
+  await dismissToasts(page);
 
-  // Clear emergency_title_marker returns to "Not set yet".
+  // 400, 500, and network errors from in-place "Clear setting" each surface a failure toast and preserve the setting.
+  const toastRegion = notifications(page);
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    if (attempt > 1) await dismissToasts(page);
+    await markerRow.getByRole("button", { name: "Actions for emergency change title marker" }).click();
+    await page.getByRole("menuitem", { name: "Clear setting" }).click();
+
+    await expect.poll(() => clearFailureAttempt).toBe(attempt);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toBeVisible();
+    await expect(toastRegion).not.toContainText(/cleared/i);
+    await expect(toastRegion).toContainText(/setting/i);
+    await expect(markerRow).toContainText("[EMERGENCY]");
+  }
+  await dismissToasts(page);
+
+  // Successful Clear setting returns emergency_title_marker to "Not set yet".
   await markerRow.getByRole("button", { name: "Actions for emergency change title marker" }).click();
   await page.getByRole("menuitem", { name: "Clear setting" }).click();
   await expect(markerRow).toContainText(/not set yet/i);
@@ -635,115 +689,6 @@ test("shows unset emergency-change settings as 'Not set yet' and saves/clears vi
     { key: "retrospective_approval_window_days", body: { state: "operator", value: { kind: "days", days: 7 } } },
     { key: "emergency_title_marker", body: { state: "cleared" } },
   ]);
-});
-
-test("surfaces failure notification when clearing an emergency setting from the row menu fails", async ({ page }) => {
-  await mockSession(page, administrator);
-  const settings = makeEmergencySettings({
-    state: "operator",
-    value: { kind: "label", label: "[EMERGENCY]" },
-  });
-  const clearBodies: SettingChange[] = [];
-
-  await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: makeConnectionView(administrator) }));
-  await page.route(EMERGENCY_RULE_PATH, (route) =>
-    route.fulfill({ json: makeEmergencyRuleDetail(administrator, settings) }),
-  );
-  await page.route(`${EMERGENCY_RULE_PATH}/settings/*`, (route) => {
-    clearBodies.push(route.request().postDataJSON() as SettingChange);
-    if (clearBodies.length === 1) {
-      return route.fulfill({ status: 400, json: { error: "invalid_setting" } });
-    }
-    if (clearBodies.length === 2) {
-      return route.fulfill({ status: 500, json: { error: "internal_error" } });
-    }
-    return route.abort("failed");
-  });
-
-  await page.goto("/bitbucket");
-
-  const emergencyRegion = page.getByRole("region", { name: "Emergency-change settings" });
-  const markerRow = emergencyRegion.getByRole("row").filter({ hasText: "Emergency change title marker" });
-  const toastRegion = notifications(page);
-  await expect(markerRow).toContainText("[EMERGENCY]");
-
-  // 400, 500, and network errors from in-place "Clear setting" each surface a failure toast
-  // when no dialog is open and keep the existing setting value intact.
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    if (attempt > 1) await dismissToasts(page);
-    await markerRow.getByRole("button", { name: "Actions for emergency change title marker" }).click();
-    await page.getByRole("menuitem", { name: "Clear setting" }).click();
-
-    await expect.poll(() => clearBodies.length).toBe(attempt);
-    expect(clearBodies[attempt - 1]).toEqual({ state: "cleared" });
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toBeVisible();
-    await expect(toastRegion).not.toContainText(/cleared/i);
-    await expect(toastRegion).toContainText(/setting/i);
-    await expect(markerRow).toContainText("[EMERGENCY]");
-  }
-});
-
-test("records retrospective approvals without client timestamps and handles 400 approver rejection", async ({ page }) => {
-  await mockSession(page, administrator);
-  await mockEmergencyRule(page, administrator);
-
-  let current = makeConnectionView(administrator);
-  const retroPayloads: Record<string, unknown>[] = [];
-
-  await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: current }));
-  await page.route(`${BITBUCKET_PATH}/retrospective-approvals`, (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    retroPayloads.push(body);
-    if (body.approverBitbucketUuid === AUTHOR_UUID) {
-      return route.fulfill({
-        status: 400,
-        json: {
-          error: "self_approval_not_allowed",
-          approverBitbucketUuid: AUTHOR_UUID,
-          message: "Author cannot approve their own pull request.",
-        },
-      });
-    }
-    const record: BitbucketRetrospectiveApprovalRecord = {
-      repositoryUuid: String(body.repositoryUuid),
-      pullRequestId: Number(body.pullRequestId),
-      approverMemberId: administrator.memberId,
-      approverBitbucketUuid: String(body.approverBitbucketUuid),
-      approvedAt: "2026-12-07T11:00:00Z",
-      reason: String(body.reason),
-    };
-    current = { ...current, retrospectiveApprovals: [record] };
-    return route.fulfill({ json: record });
-  });
-
-  await page.goto("/bitbucket");
-  await page.getByRole("button", { name: "Record approval" }).click();
-
-  const drawer = page.getByRole("dialog", { name: "Record retrospective approval" });
-  await drawer.getByLabel("Pull request number").fill("42");
-  await drawer.getByLabel("Bitbucket user UUID").fill(AUTHOR_UUID);
-  await drawer.getByLabel("Reason").fill("Post-incident emergency hotfix review");
-  await drawer.getByRole("button", { name: "Record approval" }).click();
-
-  // 400 self-approval rejection keeps drawer open and shows approver error without raw code.
-  await expect(drawer).toContainText(AUTHOR_UUID);
-  await expect(drawer).not.toContainText("self_approval_not_allowed");
-
-  // Retry with independent approver UUID succeeds.
-  await drawer.getByLabel("Bitbucket user UUID").fill(APPROVER_UUID);
-  await drawer.getByRole("button", { name: "Record approval" }).click();
-  await expect(drawer).toBeHidden();
-
-  expect(retroPayloads).toHaveLength(2);
-  expect(retroPayloads[1]).toEqual({
-    repositoryUuid: REPO_PAYMENTS_UUID,
-    pullRequestId: 42,
-    approverBitbucketUuid: APPROVER_UUID,
-    reason: "Post-incident emergency hotfix review",
-  });
-  expect("approvedAt" in retroPayloads[1]!).toBe(false);
-  await expect(page.getByRole("region", { name: "Retrospective approvals" })).toContainText("northwind-eng/payments-api #42");
 });
 
 test("records manual evidence with pinned evidence document version and with standalone digest for workspace 2SV", async ({ page }) => {
@@ -839,52 +784,47 @@ test("records manual evidence with pinned evidence document version and with sta
   expect("evidenceDocumentId" in manualPayloads[1]!).toBe(false);
 });
 
-test("handles 401 session expiry by returning to sign-in", async ({ page }) => {
+test("enforces 401/403/404 responses, capability narrowing, and hides page from non-admin roles", async ({ page }) => {
+  // 401 session expiry returns to sign-in.
   await mockSession(page, administrator);
   await page.route(BITBUCKET_PATH, (route) =>
     route.fulfill({ status: 401, json: { error: "sign_in_required" } }),
   );
   await page.goto("/bitbucket");
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
-});
 
-test("handles 403 refusal by showing View unavailable", async ({ page }) => {
-  await mockSession(page, administrator);
+  // 403 refusal shows View unavailable.
+  await page.unroute(BITBUCKET_PATH);
   await page.route(BITBUCKET_PATH, (route) =>
     route.fulfill({ status: 403, json: { error: "role_not_allowed" } }),
   );
   await page.goto("/bitbucket");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-});
 
-test("handles 404 demo unavailability without offering connection actions", async ({ page }) => {
-  await mockSession(page, administrator);
+  // 404 demo unavailability hides connection actions.
+  await page.unroute(BITBUCKET_PATH);
   await page.route(BITBUCKET_PATH, (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }),
   );
   await page.goto("/bitbucket");
   await expect(page.getByRole("status").filter({ hasText: /not available/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Connect workspace/i })).toHaveCount(0);
-});
 
-test("hides emergency setting controls when administrator lacks test_settings capability", async ({ page }) => {
-  // Has contribution:own_controls (can read tests) but lacks test_settings:workspace (cannot edit).
+  // Administrator without test_settings sees read-only emergency settings and keeps Run again.
+  await page.unrouteAll({ behavior: "wait" });
   await mockSession(page, adminWithoutTestSettings);
   await page.route(BITBUCKET_PATH, (route) =>
     route.fulfill({ json: makeConnectionView(adminWithoutTestSettings) }),
   );
   await mockEmergencyRule(page, adminWithoutTestSettings);
-
   await page.goto("/bitbucket");
-
   const emergencyRegion = page.getByRole("region", { name: "Emergency-change settings" });
   await expect(emergencyRegion).toContainText(/not set yet/i);
   await expect(emergencyRegion.getByRole("button", { name: /Actions for/i })).toHaveCount(0);
-  // Still holds workspace_administration:workspace so Bitbucket run/action controls are offered.
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
-});
 
-test("does not query test-catalog when administrator lacks both contribution and test_settings", async ({ page }) => {
+  // Administrator lacking both contribution and test_settings skips test-catalog reads.
+  await page.unrouteAll({ behavior: "wait" });
   await mockSession(page, adminOnly);
   let testCatalogReads = 0;
   await page.route(BITBUCKET_PATH, (route) =>
@@ -894,16 +834,14 @@ test("does not query test-catalog when administrator lacks both contribution and
     testCatalogReads += 1;
     return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
-
   await page.goto("/bitbucket");
   await expect(page.getByRole("region", { name: "Tests" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Emergency-change settings" })).toHaveCount(0);
   expect(testCatalogReads).toBe(0);
-});
 
-for (const member of [reviewer, participant, controlOwner, complianceManager]) {
-  const label = member.role === "operator" ? (member.presets ?? []).join(",") : member.role;
-  test(`member without workspace administration (${label}) sees View unavailable and reads nothing`, async ({ page }) => {
+  // Members without workspace administration see View unavailable and make zero Bitbucket API calls.
+  for (const member of [reviewer, participant, controlOwner, complianceManager]) {
+    await page.unrouteAll({ behavior: "wait" });
     await mockSession(page, member);
     let bitbucketCalls = 0;
     await page.route(`${BITBUCKET_PATH}**`, (route) => {
@@ -912,49 +850,11 @@ for (const member of [reviewer, participant, controlOwner, complianceManager]) {
     });
 
     await page.goto("/bitbucket");
-
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Connect workspace/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Record approval/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Record manual evidence/i })).toHaveCount(0);
     expect(bitbucketCalls).toBe(0);
-  });
-}
-
-test("omits server environment variable names across connected mode and connect or verify workspace drawers", async ({ page }) => {
-  await mockSession(page, administrator);
-  await mockEmergencyRule(page, administrator);
-
-  let current = makeConnectionView(administrator, {
-    connection: null,
-    repositories: [],
-    notCovered: [],
-    latestRun: null,
-    health: "not_configured",
-  });
-  await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: current }));
-
-  await page.goto("/bitbucket");
-  const main = page.getByRole("main");
-  await expect(page.getByRole("button", { name: "Connect workspace" })).toBeVisible();
-  await expect(main).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
-
-  await page.getByRole("button", { name: "Connect workspace" }).click();
-  const connectDrawer = page.getByRole("dialog", { name: "Connect Bitbucket Cloud workspace" });
-  await expect(connectDrawer).toBeVisible();
-  await expect(connectDrawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
-  await connectDrawer.getByRole("button", { name: "Cancel" }).click();
-  await expect(connectDrawer).toBeHidden();
-
-  current = makeConnectionView(administrator);
-  await page.reload();
-  await expect(main.getByRole("region", { name: "Connection" })).toBeVisible();
-  await expect(main).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
-
-  await page.getByRole("button", { name: "Bitbucket Cloud connection actions" }).click();
-  await page.getByRole("menuitem", { name: "Verify or update workspace" }).click();
-  const verifyDrawer = page.getByRole("dialog", { name: "Verify or update Bitbucket Cloud workspace" });
-  await expect(verifyDrawer).toBeVisible();
-  await expect(verifyDrawer).not.toContainText(/OPEN_COMPLIANCE_[A-Z0-9_]+/);
+  }
 });

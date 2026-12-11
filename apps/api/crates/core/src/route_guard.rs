@@ -312,16 +312,6 @@ pub const ADMINISTER_AND_ASSIGNED_WORK: Admits = Admits {
     ]),
     external: &[],
 };
-/// Reads of restore-drill records: workspace administration, which runs and records drills,
-/// and contribution that reads every control, which selects drills as evidence on a control.
-/// External reviewers are never admitted.
-pub const READ_RESTORE_DRILLS: Admits = Admits {
-    internal: Internal::HoldingAny(&[
-        (Capability::WorkspaceAdministration, Reach::Workspace),
-        (Capability::Contribution, Reach::OwnControls),
-    ]),
-    external: &[],
-};
 /// Reads of full Prowler scan imports, findings, verification receipts, and original reports:
 /// workspace administration, program management, and contribution that reads every control.
 /// External reviewers are never admitted.

@@ -150,7 +150,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "google-workspace": "What Open Compliance reads from Google Workspace, when it runs and how its tests ran.",
   "google-cloud": "What Open Compliance reads from Google Cloud, when it runs and how its tests ran.",
   slack: "What Open Compliance reads from Slack, when it runs and how its tests ran.",
-  "email-domains": "The domains you send mail from, checked for SPF, DKIM and DMARC.",
+  "email-domains": "Checks senders, signing and spoofing rules (SPF, DKIM, DMARC).",
   azure: "What Open Compliance reads from Azure, when it runs and how its tests ran.",
   aws: "What Open Compliance reads from AWS, when it runs and how its tests ran.",
   entra: "What Open Compliance reads from Microsoft Entra ID, when it runs and how its tests ran.",

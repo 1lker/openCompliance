@@ -1384,6 +1384,7 @@ export default function AudienceDirectoryDrawer({
                 hasSearch
                 searchPlaceholder="Search people"
                 hasClear
+                presentation="adaptive"
                 emptyText={
                   dialogPeoplePicker.hasMore
                     ? "Loaded people are already in this group. Search or load more people."

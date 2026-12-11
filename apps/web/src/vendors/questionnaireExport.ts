@@ -163,7 +163,7 @@ export function buildPrintableQuestionnaireHtml(
       const answer = formatAnswerLabel(question, answers[question.id]);
       return `
         <article class="question">
-          <h3><span class="qid">${escapeHtml(question.id)}</span> ${escapeHtml(question.text)}</h3>
+          <h3>${escapeHtml(question.text)}</h3>
           <p class="meta">Answer type: ${escapeHtml(ANSWER_TYPE_LABELS[question.answerType])}${choices ? ` · Options: ${escapeHtml(choices)}` : ""}</p>
           ${question.conditionalOn ? `<p class="meta">Applies when: ${escapeHtml(question.conditionalOn.note)}</p>` : ""}
           <p class="meta">Evidence expected: ${escapeHtml(question.evidenceExpected)}</p>
@@ -192,7 +192,6 @@ export function buildPrintableQuestionnaireHtml(
     .domain h2 { font-size: 1.125rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.25rem; margin: 0 0 1rem; }
     .question { margin: 0 0 1.25rem; break-inside: avoid; }
     .question h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.25rem; }
-    .qid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; color: #4b5563; margin-right: 0.35rem; }
     .meta { font-size: 0.8125rem; color: #4b5563; margin: 0.15rem 0; }
     .answer { margin-top: 0.45rem; border: 1px solid #9ca3af; border-radius: 0.25rem; min-height: 2.25rem; padding: 0.45rem 0.6rem; font-size: 0.9rem; white-space: pre-wrap; }
     footer { border-top: 1px solid #d1d5db; margin-top: 2rem; padding-top: 1rem; font-size: 0.75rem; color: #4b5563; }

@@ -129,37 +129,8 @@ async function showLinks(page: Page) {
   return region;
 }
 
-// A check a script reported, not applicable among the choices of Link evidence, is offered and confirmed by subject and token.
-test("Link evidence offers a self-reported check that was not applicable and confirms it by subject and token", async ({ page }) => {
-  await signIn(page, operator);
-  await routeControls(page);
-  await page.route("**/api/check-summaries?*", (route) => route.fulfill({
-    json: { access: operator, checks: [summaryOf(scripted), summaryOf(connector)], nextCursor: null },
-  }));
-  await page.route(`**/api/checks/${scripted.id}/review`, (route) => route.fulfill({ json: reviewOf(operator, scripted) }));
-  await page.route(/\/api\/controls\/12\/evidence-links(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, links: [], nextBefore: null },
-  }));
-
-  const links = await showLinks(page);
-  await links.getByRole("button", { name: "Link evidence", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
-  const choice = drawer.getByRole("button", { name: new RegExp(scripted.title) });
-  await expect(choice).toBeVisible();
-  await expect(choice).toContainText("billing-db");
-  await expect(choice).toContainText("Self-reported");
-  await expect(drawer.getByRole("button", { name: new RegExp(connector.title) })).not.toContainText("Self-reported");
-
-  await choice.click();
-  await expect(drawer.getByText("Confirm linked evidence")).toBeVisible();
-  await expect(drawer.getByText("Not applicable", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Subject", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("billing-db")).toBeVisible();
-  await expect(drawer.getByText("Backup script", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Repository", { exact: true })).toHaveCount(0);
-});
-
-test("a pinned self-reported check is listed as self-reported and its receipt names the subject and token", async ({ page }) => {
+// A pinned self-reported check and Link evidence choices/confirmation distinguish self-reported checks by subject and token.
+test("Link evidence and pinned evidence receipts distinguish self-reported checks by subject and token", async ({ page }) => {
   const digest = receiptDigest(operator.workspaceId, scripted);
   const link: Link = {
     id: "3", controlRevision: 1, checkId: scripted.id, checkTitle: scripted.title, result: scripted.status,
@@ -173,6 +144,10 @@ test("a pinned self-reported check is listed as self-reported and its receipt na
   };
   await signIn(page, operator);
   await routeControls(page);
+  await page.route("**/api/check-summaries?*", (route) => route.fulfill({
+    json: { access: operator, checks: [summaryOf(scripted), summaryOf(connector)], nextCursor: null },
+  }));
+  await page.route(`**/api/checks/${scripted.id}/review`, (route) => route.fulfill({ json: reviewOf(operator, scripted) }));
   await page.route(/\/api\/controls\/12\/evidence-links(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, links: [link, connectorLink], nextBefore: null },
   }));
@@ -192,6 +167,24 @@ test("a pinned self-reported check is listed as self-reported and its receipt na
   await expect(receipt.getByText("billing-db")).toBeVisible();
   await expect(receipt.getByText("Backup script", { exact: true })).toBeVisible();
   await expect(receipt.getByText("Repository", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(receipt).toBeHidden();
+
+  await links.getByRole("button", { name: "Link evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
+  const choice = drawer.getByRole("button", { name: new RegExp(scripted.title) });
+  await expect(choice).toBeVisible();
+  await expect(choice).toContainText("billing-db");
+  await expect(choice).toContainText("Self-reported");
+  await expect(drawer.getByRole("button", { name: new RegExp(connector.title) })).not.toContainText("Self-reported");
+
+  await choice.click();
+  await expect(drawer.getByText("Confirm linked evidence")).toBeVisible();
+  await expect(drawer.getByText("Not applicable", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Subject", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("billing-db")).toBeVisible();
+  await expect(drawer.getByText("Backup script", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Repository", { exact: true })).toHaveCount(0);
 });
 
 test("a reviewer reads a self-reported check that was not applicable in the review and in a prior snapshot", async ({ page }) => {
@@ -312,12 +305,18 @@ test("My work and Home's Needs attention say a failed check was self-reported, a
   }
 });
 
-test("the Evidence list and Home recent checks say a check was self-reported", async ({ page }) => {
+test("the Evidence list and anonymous and demo Home recent checks say a check was self-reported", async ({ page }) => {
+  const demoOperator: WorkspaceAccess = { ...operator, workspaceId: "demo" };
   const passed = { ...scripted, status: "passed" } satisfies Check;
   const checks = [summaryOf(passed), summaryOf(connector)];
-  await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  let sessionAccess: WorkspaceAccess | null = null;
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) =>
+    sessionAccess ? route.fulfill({ json: sessionAccess }) : route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/overview", (route) => route.fulfill({
     json: {
+      ...(sessionAccess ? { access: sessionAccess } : {}),
       total: 2, passed: 2, failed: 0, insufficientEvidence: 0, repositoryCount: 1, tenantCount: 0,
       latestCheckedAt: passed.checkedAt, recentChecks: checks,
     },
@@ -345,23 +344,10 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
   const connectorLink = table.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true });
   await expect(connectorLink).toHaveAttribute("href", `/evidence?check=${connector.id}`);
   await expect(table.getByRole("row").filter({ has: connectorLinkSpec })).not.toContainText("Self-reported");
-});
 
-test("demo operator Home Recent checks puts Self-reported in a pushed custom-rule link's accessible name, and not on a connector check", async ({ page }) => {
-  const demoOperator: WorkspaceAccess = { ...operator, workspaceId: "demo" };
-  const passed = { ...scripted, status: "passed" } satisfies Check;
-  const checks = [summaryOf(passed), summaryOf(connector)];
-  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await signIn(page, demoOperator);
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: {
-      access: demoOperator, total: 2, passed: 2, failed: 0, insufficientEvidence: 0, repositoryCount: 1, tenantCount: 0,
-      latestCheckedAt: passed.checkedAt, recentChecks: checks,
-    },
-  }));
-
+  // Demo operator Home Recent checks preserves Self-reported in the pushed custom-rule link's accessible name.
+  sessionAccess = demoOperator;
   await page.goto("/");
-  const recent = page.getByRole("region", { name: "Recent checks", exact: true });
   await expect(recent.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true }))
     .toHaveAttribute("href", `/evidence?check=${passed.id}`);
   await expect(recent.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true }))
@@ -370,26 +356,45 @@ test("demo operator Home Recent checks puts Self-reported in a pushed custom-rul
 });
 
 const coverageCases = [
-  { name: "complete", status: "failed", coverage: "complete", reason: null, label: "Covered" },
-  { name: "incomplete", status: "failed", coverage: "incomplete", reason: "Two archive tables were skipped", label: "Partly covered" },
-  { name: "not_stated", status: "insufficient_evidence", coverage: "not_stated", reason: null, label: "Not assessed" },
+  { id: "custom-complete", title: "Backup restore complete", status: "failed", coverage: "complete", reason: null, label: "Covered" },
+  {
+    id: "custom-incomplete", title: "Backup restore partial", status: "failed", coverage: "incomplete",
+    reason: "Two archive tables were skipped", label: "Partly covered",
+  },
+  {
+    id: "custom-not-stated", title: "Backup restore unassessed", status: "insufficient_evidence", coverage: "not_stated",
+    reason: null, label: "Not assessed",
+  },
 ] as const;
 
-for (const { name, status, coverage, reason, label } of coverageCases) {
-  test(`a ${status} self-reported check with ${name} coverage shows its facts and never reads GitHub remediation`, async ({ page }) => {
-    const evidence: Check = { ...scripted, status, selfReported: { ...source, coverage, coverageReason: reason } };
-    const remediationReads: string[] = [];
-    await signIn(page, operator);
-    await page.route(/\/api\/(?:remediations\/github|connectors\/github\/schedule)(?:\?|$)/, (route) => {
-      remediationReads.push(new URL(route.request().url()).pathname);
-      return route.fulfill({ status: 500, json: { error: "unavailable" } });
-    });
-    await page.route("**/api/check-summaries*", (route) => route.fulfill({
-      json: { access: operator, checks: [summaryOf(evidence)], nextCursor: null },
-    }));
-    await page.route(/\/api\/checks\/[^/?]+$/, (route) => route.fulfill({ json: { access: operator, check: evidence } }));
-    await page.route(`**/api/checks/${evidence.id}/review`, (route) => route.fulfill({ json: reviewOf(operator, evidence) }));
+test("self-reported checks across complete, incomplete, and not_stated coverage show their facts and never read GitHub remediation", async ({ page }) => {
+  const byId = new Map<string, Check>(coverageCases.map(({ id, title, status, coverage, reason }) => [
+    id,
+    { ...scripted, id, title, status, selfReported: { ...source, coverage, coverageReason: reason } },
+  ]));
+  const summaries = [...byId.values()].map(summaryOf);
+  const remediationReads: string[] = [];
+  await signIn(page, operator);
+  await page.route(/\/api\/(?:remediations\/github|connectors\/github\/schedule)(?:\?|$)/, (route) => {
+    remediationReads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+  await page.route("**/api/check-summaries*", (route) => route.fulfill({
+    json: { access: operator, checks: summaries, nextCursor: null },
+  }));
+  await page.route(/\/api\/checks\/([^/?]+)$/, (route) => {
+    const id = /\/api\/checks\/([^/?]+)$/.exec(route.request().url())?.[1] ?? "";
+    const evidence = byId.get(id)!;
+    return route.fulfill({ json: { access: operator, check: evidence } });
+  });
+  await page.route(/\/api\/checks\/([^/?]+)\/review$/, (route) => {
+    const id = /\/api\/checks\/([^/?]+)\/review$/.exec(route.request().url())?.[1] ?? "";
+    const evidence = byId.get(id)!;
+    return route.fulfill({ json: reviewOf(operator, evidence) });
+  });
 
+  for (const { id, reason, label } of coverageCases) {
+    const evidence = byId.get(id)!;
     await page.goto(`/?view=evidence&check=${evidence.id}`);
     const details = page.getByRole("article", { name: evidence.title, exact: true });
     await expect(details.getByText("Subject", { exact: true })).toBeVisible();
@@ -399,7 +404,6 @@ for (const { name, status, coverage, reason, label } of coverageCases) {
     await expect(details.getByText(label)).toBeVisible();
     if (reason) await expect(details.getByText(reason)).toBeVisible();
     await expect(details.getByText("Repository", { exact: true })).toHaveCount(0);
-    // The review has loaded, and with it the synced evidence, before the opened row is read.
     await expect(page.getByRole("region", { name: "Independent review", exact: true }).getByText("Pending review", { exact: true }))
       .toBeVisible();
     const table = page.getByRole("table", { name: "Checks", exact: true });
@@ -407,6 +411,6 @@ for (const { name, status, coverage, reason, label } of coverageCases) {
     const rowLink = table.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
     await expect(rowLink).toHaveAttribute("aria-current", "true");
     await expect(table.getByRole("row").filter({ has: rowLinkSpec })).toContainText("Self-reported");
-    expect(remediationReads).toEqual([]);
-  });
-}
+  }
+  expect(remediationReads).toEqual([]);
+});

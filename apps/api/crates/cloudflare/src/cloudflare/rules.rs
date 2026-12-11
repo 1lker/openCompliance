@@ -570,6 +570,8 @@ pub enum SourceError {
     Unavailable,
     /// Response could not be decoded as a valid Cloudflare API v4 envelope.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 pub fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -580,9 +582,10 @@ pub fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::OutOfLicence => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::NotFound | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::NotFound
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -1301,6 +1304,13 @@ fn error_observation(
         SourceError::InvalidResponse => (
             "Invalid response",
             format!("Cloudflare returned an unexpected response while reading {what}."),
+        ),
+        SourceError::ResponseTooLarge => (
+            "Response too large",
+            format!(
+                "Cloudflare returned a response while reading {what}, but {}.",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
         ),
     };
     Observation {

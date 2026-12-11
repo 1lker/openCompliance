@@ -11,6 +11,7 @@ import ControlDefinitionForm from "../controls/ControlDefinitionForm";
 import {
   ControlScopeError, listControlRevisions, type Control, type ControlDefinition,
 } from "../controls/transport";
+import { invalidateControlData } from "../controls/useControlRegister";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -166,12 +167,18 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   const record = useMutation({
     mutationFn: ({ review, signal }: { review: ReviewRequest; signal: AbortSignal }) =>
       recordControlReview(access, control.id, review, signal),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onSuccess: () => {
+      invalidateControlData(queryClient, access);
+      return queryClient.invalidateQueries({ queryKey: key });
+    },
   });
   const interval = useMutation({
     mutationFn: ({ months, signal }: { months: number | null; signal: AbortSignal }) =>
       setControlReviewInterval(access, control.id, months, signal),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key, exact: true }),
+    onSuccess: () => {
+      invalidateControlData(queryClient, access);
+      return queryClient.invalidateQueries({ queryKey: key, exact: true });
+    },
   });
   const first = reviews.data?.pages[0];
   const schedule = first?.schedule;

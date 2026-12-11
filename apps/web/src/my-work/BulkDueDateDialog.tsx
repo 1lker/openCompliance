@@ -5,12 +5,19 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import type { WorkItem } from "./transport";
+import { BulkSkippedList, type BulkSkippedEntry } from "./BulkSkippedList";
+import { workItemKey, type WorkItem } from "./transport";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 
 function itemCount(count: number): string {
   return `${count} ${count === 1 ? "item" : "items"}`;
+}
+
+function dueDateSkipReason(item: WorkItem): string {
+  return item.kind === "control_review"
+    ? "Due date is set by a review schedule"
+    : "Due date cannot be moved in bulk";
 }
 
 /**
@@ -19,7 +26,7 @@ function itemCount(count: number): string {
  */
 export default function BulkDueDateDialog({
   items,
-  totalSelectedCount,
+  skippedItems = [],
   asOf,
   busy,
   error,
@@ -28,7 +35,7 @@ export default function BulkDueDateDialog({
   onConfirm,
 }: {
   items: readonly WorkItem[];
-  totalSelectedCount: number;
+  skippedItems?: readonly WorkItem[];
   asOf: string;
   busy: boolean;
   error: string;
@@ -36,6 +43,7 @@ export default function BulkDueDateDialog({
   onCancel: () => void;
   onConfirm: (input: { dueOn: string; reason: string }) => void;
 }) {
+  const totalSelectedCount = items.length + skippedItems.length;
   const [dueOn, setDueOn] = useState<DateValue>();
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -84,6 +92,12 @@ export default function BulkDueDateDialog({
       ? items[0]!.title
       : `${itemCount(items.length)} selected`;
 
+  const skippedEntries: BulkSkippedEntry[] = skippedItems.map((item) => ({
+    key: workItemKey(item),
+    title: item.title,
+    reason: dueDateSkipReason(item),
+  }));
+
   return (
     <FormDialog
       isOpen
@@ -99,6 +113,7 @@ export default function BulkDueDateDialog({
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
+      <BulkSkippedList items={skippedEntries} />
       <DateField
         label="New due date (UTC)"
         description="Today or later."

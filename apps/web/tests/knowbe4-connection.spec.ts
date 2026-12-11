@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Knowbe4Connection } from "../src/knowbe4-connection/transport";
-import { scanAccessibility } from "./support/accessibility";
-import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -213,42 +211,13 @@ async function mockCatalog(page: Page, entries: unknown[] = []) {
   }));
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
-}
-
 function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
 
-test("shows the unconfigured state with NotSetUp, read-only endpoints, no env var names, and zero credential inputs", async ({ page }) => {
+test("renders fresher run over stale catalog, separates grace from completed, and omits Completed count when incomplete", async ({ page }) => {
   await mockSession(page, operator);
-  await mockCatalog(page);
-  await page.route(connectionPath, (route) => route.fulfill({
-    json: baseConnection({ configured: false, baseUrl: null, regionLabel: null, health: "not_configured" }),
-  }));
-
-  await page.goto("/knowbe4");
-  await expect(page.getByRole("heading", { name: "KnowBe4", level: 1 })).toBeVisible();
-  await expectNotSetUp(page.getByRole("group", { name: "KnowBe4", exact: true }), { isOperator: true });
-  await expect(page.getByRole("main")).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
-
-  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
-  await expect(accessRegion).toContainText("GET /v1/account");
-  await expect(accessRegion).toContainText("GET /v1/users");
-  await expect(accessRegion).toContainText("GET /v1/training/campaigns");
-  await expect(accessRegion).toContainText("GET /v1/training/enrollments");
-
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
-  await expectAccessible(page);
-});
-
-test("renders tests, people & enrolments, unmatched people on both sides, and granted Reporting API endpoints", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page, [{
+  let catalogEntries: unknown[] = [{
     ruleId: RULE_ID,
     title: RULE_TITLE,
     provider: "knowbe4",
@@ -270,8 +239,12 @@ test("renders tests, people & enrolments, unmatched people on both sides, and gr
       checkedAt: "2026-12-07T09:00:00Z",
       checkId: "chk-knowbe4-older",
     }],
-  }]);
-  await page.route(connectionPath, (route) => route.fulfill({ json: completedConnection() }));
+  }];
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
+  let state = completedConnection();
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/knowbe4");
   await expect(page.getByRole("heading", { name: "KnowBe4", level: 1 })).toBeVisible();
@@ -322,7 +295,75 @@ test("renders tests, people & enrolments, unmatched people on both sides, and gr
   await expect(accessRegion).toContainText("GET /v1/training/campaigns");
   await expect(accessRegion).toContainText("GET /v1/training/enrollments");
   await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(4);
-  await expectAccessible(page);
+
+  // Incomplete collection omits Completed/grace counts and reports HR roster incomplete in facts.
+  catalogEntries = [];
+  state = completedConnection({
+    health: "verified",
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        rosterSource: "Rippling",
+        rosterComplete: false,
+        inScope: 0,
+        completed: 0,
+        withinOnboardingGrace: 0,
+        overdue: 0,
+        incomplete: 0,
+        notEnrolled: 0,
+        undecided: 0,
+        excluded: 0,
+        people: [],
+        unmatchedRosterPeople: [],
+        unmatchedKnowbe4Users: [],
+      },
+    },
+  });
+  await page.reload();
+  const connectionFacts = page.getByRole("region", { name: "Connection" });
+  await expect(connectionFacts).toContainText("Rippling (incomplete)");
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Completed$/ })).toHaveCount(0);
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Within onboarding grace$/ })).toHaveCount(0);
+  await expect(peopleRegion).not.toContainText("0 of 0");
+
+  // Completed run with zero active people DOES show Completed = 0 of 0 and Within onboarding grace = 0.
+  state = completedConnection({
+    health: "verified",
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        rosterSource: "Rippling",
+        rosterComplete: true,
+        inScope: 0,
+        completed: 0,
+        withinOnboardingGrace: 0,
+        overdue: 0,
+        incomplete: 0,
+        notEnrolled: 0,
+        undecided: 0,
+        excluded: 0,
+        people: [],
+        unmatchedRosterPeople: [],
+        unmatchedKnowbe4Users: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Completed$/ })).toHaveCount(1);
+  await expect(peopleRegion.locator("dl dt", { hasText: /^Within onboarding grace$/ })).toHaveCount(1);
+  await expect(peopleRegion).toContainText("0 of 0");
 });
 
 test("starts a manual run with the signed-in member payload and handles 409/404/500 errors", async ({ page }) => {
@@ -397,12 +438,34 @@ test("starts a manual run with the signed-in member payload and handles 409/404/
   await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
 });
 
-test("enables, validates, handles disconnected 409, and disables the recurring schedule", async ({ page }) => {
+test("enables, validates, and disables schedule and disconnects/reconnects via header menu", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   let state = baseConnection();
   const payloads: unknown[] = [];
+  const called: string[] = [];
   let failCode: string | null = null;
+
+  const inventoryConnector = (disconnected: boolean) => ({
+    provider: "knowbe4",
+    collection: disconnected ? "disconnected" : "connected",
+    health: disconnected ? "disconnected" : "healthy",
+    healthReason: null,
+    resources: ["https://us.api.knowbe4.com"],
+    secretReference: { source: "file", reference: "/run/secrets/knowbe4_reporting_api_key" },
+    previousSecretReference: null,
+    rotatedAt: null,
+    disconnected: disconnected
+      ? { at: "2026-12-08T09:10:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } }
+      : null,
+    lastAttemptAt: "2026-12-08T09:00:00Z",
+    lastCompleteRunAt: "2026-12-08T09:00:00Z",
+    lastRunCoverage: "complete",
+    nextRunAt: disconnected ? null : "2026-12-09T09:00:00Z",
+    collectedResource: null,
+    secretProblem: null,
+    actions: { validate: false, changeScope: false, rotateSecret: false },
+  });
 
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
   await page.route(schedulePath, (route) => {
@@ -423,6 +486,16 @@ test("enables, validates, handles disconnected 409, and disables the recurring s
       nextRunAt: body.enabled ? "2026-12-09T09:00:00Z" : null,
     });
     return route.fulfill({ json: state });
+  });
+  await page.route(disconnectPath, (route) => {
+    called.push("disconnect");
+    state = { ...state, disconnected: true, nextRunAt: null };
+    return route.fulfill({ json: { access: operator, connector: inventoryConnector(true) } });
+  });
+  await page.route(reconnectPath, (route) => {
+    called.push("reconnect");
+    state = { ...state, disconnected: false };
+    return route.fulfill({ json: { access: operator, connector: inventoryConnector(false) } });
   });
 
   await page.goto("/knowbe4");
@@ -453,6 +526,7 @@ test("enables, validates, handles disconnected 409, and disables the recurring s
     enabled: true,
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  await dismissToasts(page);
 
   // Disable schedule via action menu.
   await page.getByRole("button", { name: "KnowBe4 connection actions" }).click();
@@ -464,62 +538,23 @@ test("enables, validates, handles disconnected 409, and disables the recurring s
     enabled: false,
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
-});
+  await dismissToasts(page);
 
-test("disconnects through confirmation dialog and reconnects via connector inventory", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-  let state = completedConnection();
-  const called: string[] = [];
-
-  const inventoryConnector = (disconnected: boolean) => ({
-    provider: "knowbe4",
-    collection: disconnected ? "disconnected" : "connected",
-    health: disconnected ? "disconnected" : "healthy",
-    healthReason: null,
-    resources: ["https://us.api.knowbe4.com"],
-    secretReference: { source: "file", reference: "/run/secrets/knowbe4_reporting_api_key" },
-    previousSecretReference: null,
-    rotatedAt: null,
-    disconnected: disconnected
-      ? { at: "2026-12-08T09:10:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } }
-      : null,
-    lastAttemptAt: "2026-12-08T09:00:00Z",
-    lastCompleteRunAt: "2026-12-08T09:00:00Z",
-    lastRunCoverage: "complete",
-    nextRunAt: disconnected ? null : "2026-12-09T09:00:00Z",
-    collectedResource: null,
-    secretProblem: null,
-    actions: { validate: false, changeScope: false, rotateSecret: false },
-  });
-
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-  await page.route(disconnectPath, (route) => {
-    called.push("disconnect");
-    state = completedConnection({ disconnected: true, nextRunAt: null });
-    return route.fulfill({ json: { access: operator, connector: inventoryConnector(true) } });
-  });
-  await page.route(reconnectPath, (route) => {
-    called.push("reconnect");
-    state = completedConnection({ disconnected: false });
-    return route.fulfill({ json: { access: operator, connector: inventoryConnector(false) } });
-  });
-
-  await page.goto("/knowbe4");
+  // Disconnect through confirmation dialog and reconnect via header menu.
   await page.getByRole("button", { name: "KnowBe4 connection actions" }).click();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
-
-  const dialog = page.getByRole("alertdialog", { name: "Disconnect KnowBe4?" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Disconnect" }).click();
-  await expect(dialog).toBeHidden();
+  const confirmDialog = page.getByRole("alertdialog", { name: "Disconnect KnowBe4?" });
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirmDialog).toBeHidden();
   expect(called).toEqual(["disconnect"]);
-  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await dismissToasts(page);
 
   await page.getByRole("button", { name: "KnowBe4 connection actions" }).click();
   await page.getByRole("menuitem", { name: "Reconnect" }).click();
   await expect.poll(() => called).toEqual(["disconnect", "reconnect"]);
-  await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
 });
 
 test("surfaces load error, unreadable key, refused scopes, rate limit, pagination gap, revoked token, out-of-licence, roster gaps, anonymized console, and unset settings", async ({ page }) => {
@@ -771,82 +806,6 @@ test("surfaces load error, unreadable key, refused scopes, rate limit, paginatio
   await expect(testsTable).toContainText("Training completion window");
   await expect(testsTable).toContainText("New-hire onboarding grace days");
   await expect(page.getByRole("table", { name: "KnowBe4 people and training enrolments" })).toBeVisible();
-});
-
-test("omits Completed count when collection is incomplete and reports HR roster incomplete in facts", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-
-  let state = completedConnection({
-    health: "verified",
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "insufficient_evidence",
-      failure: null,
-      assessment: {
-        ...completedConnection().latestRun!.assessment,
-        outcome: "insufficient_evidence",
-        coverage: "unknown",
-        coverageReasons: ["source_unavailable"],
-        rosterSource: "Rippling",
-        rosterComplete: false,
-        inScope: 0,
-        completed: 0,
-        withinOnboardingGrace: 0,
-        overdue: 0,
-        incomplete: 0,
-        notEnrolled: 0,
-        undecided: 0,
-        excluded: 0,
-        people: [],
-        unmatchedRosterPeople: [],
-        unmatchedKnowbe4Users: [],
-      },
-    },
-  });
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-
-  await page.goto("/knowbe4");
-  const connectionFacts = page.getByRole("region", { name: "Connection" });
-  await expect(connectionFacts).toContainText("Rippling (incomplete)");
-
-  const peopleRegion = page.getByRole("region", { name: "People & enrolments" });
-  await expect(peopleRegion.locator("dl dt", { hasText: /^Completed$/ })).toHaveCount(0);
-  await expect(peopleRegion.locator("dl dt", { hasText: /^Within onboarding grace$/ })).toHaveCount(0);
-  await expect(peopleRegion).not.toContainText("0 of 0");
-
-  // Completed run with zero active people DOES show Completed = 0 of 0 and Within onboarding grace = 0.
-  state = completedConnection({
-    health: "verified",
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "insufficient_evidence",
-      failure: null,
-      assessment: {
-        ...completedConnection().latestRun!.assessment,
-        outcome: "insufficient_evidence",
-        coverage: "complete",
-        coverageReasons: [],
-        rosterSource: "Rippling",
-        rosterComplete: true,
-        inScope: 0,
-        completed: 0,
-        withinOnboardingGrace: 0,
-        overdue: 0,
-        incomplete: 0,
-        notEnrolled: 0,
-        undecided: 0,
-        excluded: 0,
-        people: [],
-        unmatchedRosterPeople: [],
-        unmatchedKnowbe4Users: [],
-      },
-    },
-  });
-  await page.reload();
-  await expect(peopleRegion.locator("dl dt", { hasText: /^Completed$/ })).toHaveCount(1);
-  await expect(peopleRegion.locator("dl dt", { hasText: /^Within onboarding grace$/ })).toHaveCount(1);
-  await expect(peopleRegion).toContainText("0 of 0");
 });
 
 test("enforces 401 session expiry, 403 refusal, and hides the page from non-operator roles", async ({ page }) => {

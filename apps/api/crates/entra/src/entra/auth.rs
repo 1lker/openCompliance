@@ -72,7 +72,9 @@ impl From<shared::AuthError> for AuthError {
             shared::AuthError::Unreadable => Self::Unreadable,
             shared::AuthError::NotRsaKey => Self::NotRsaKey,
             shared::AuthError::Refused => Self::Refused,
-            shared::AuthError::Unavailable => Self::Unavailable,
+            shared::AuthError::Unavailable | shared::AuthError::ResponseTooLarge => {
+                Self::Unavailable
+            }
         }
     }
 }
@@ -114,7 +116,17 @@ pub async fn token(
     tenant: &str,
     credentials: &Credentials,
 ) -> Result<String, AuthError> {
-    shared::graph_token(client, tenant, credentials)
+    token_raw(client, tenant, credentials)
         .await
         .map_err(AuthError::from)
+}
+
+/// Same as [`token`], preserving [`shared::AuthError::ResponseTooLarge`] for check evidence while
+/// keeping the persisted `entra_runs.sign_in_failure` column within its DB `CHECK` constraint.
+pub(crate) async fn token_raw(
+    client: &reqwest::Client,
+    tenant: &str,
+    credentials: &Credentials,
+) -> Result<String, shared::AuthError> {
+    shared::graph_token(client, tenant, credentials).await
 }

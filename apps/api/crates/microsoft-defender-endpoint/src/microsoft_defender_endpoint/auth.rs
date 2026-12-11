@@ -141,6 +141,8 @@ pub enum AuthError {
     RateLimited,
     /// The token endpoint was temporarily unavailable, returned 5xx, timed out, or answered oddly.
     Unavailable,
+    /// The token response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 #[derive(Deserialize)]
@@ -351,19 +353,45 @@ async fn post_client_credentials(
             retries += 1;
             continue;
         }
-        let payload = match tokio::time::timeout_at(deadline, response.bytes()).await {
-            Ok(Ok(bytes)) => bytes,
-            Ok(Err(_)) => return Err(AuthError::Unavailable),
-            Err(_) if rate_limited => return Err(AuthError::RateLimited),
-            Err(_) => return Err(AuthError::Unavailable),
-        };
-        if !status.is_success() {
-            let error_body = serde_json::from_slice::<serde_json::Value>(&payload).ok();
-            return Err(classify_token_error(status, error_body.as_ref()));
+        match open_compliance_core::connector_response_limit::read_response_status_first(
+            response,
+            Some(deadline),
+            None,
+            |_| true,
+        )
+        .await
+        {
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                payload,
+            )) => {
+                let parsed: TokenResponse =
+                    serde_json::from_slice(&payload).map_err(|_| AuthError::Unavailable)?;
+                return AccessToken::new(&parsed.access_token).ok_or(AuthError::Unavailable);
+            }
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+                status,
+                body,
+            }) => {
+                let error_body = body
+                    .as_deref()
+                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok());
+                return Err(classify_token_error(status, error_body.as_ref()));
+            }
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                return Err(AuthError::ResponseTooLarge);
+            }
+            Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+                return Err(AuthError::Unavailable);
+            }
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+                if rate_limited =>
+            {
+                return Err(AuthError::RateLimited);
+            }
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+                return Err(AuthError::Unavailable);
+            }
         }
-        let parsed: TokenResponse =
-            serde_json::from_slice(&payload).map_err(|_| AuthError::Unavailable)?;
-        return AccessToken::new(&parsed.access_token).ok_or(AuthError::Unavailable);
     }
 }
 

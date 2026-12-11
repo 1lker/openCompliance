@@ -179,6 +179,8 @@ pub enum TokenFailure {
     RateLimited,
     /// Transient OAuth error, 5xx, network failure, timeout or unreadable token response.
     Unavailable,
+    /// The token endpoint returned a `2xx` response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 /// One user listing as far as it was read: the deduplicated users and any error that stopped it.
@@ -434,10 +436,26 @@ async fn read_token_body(
     deadline: Instant,
     rate_limited: bool,
 ) -> Result<Vec<u8>, TokenFailure> {
-    match tokio::time::timeout_at(deadline, response.bytes()).await {
-        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-        Err(_) if rate_limited => Err(TokenFailure::RateLimited),
-        Ok(Err(_)) | Err(_) => Err(TokenFailure::Unavailable),
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        None,
+    )
+    .await
+    {
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(TokenFailure::ResponseTooLarge)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+            if rate_limited =>
+        {
+            Err(TokenFailure::RateLimited)
+        }
+        Err(
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+        ) => Err(TokenFailure::Unavailable),
     }
 }
 
@@ -446,10 +464,26 @@ async fn read_source_body(
     deadline: Instant,
     rate_limited: bool,
 ) -> Result<Vec<u8>, SourceError> {
-    match tokio::time::timeout_at(deadline, response.bytes()).await {
-        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-        Err(_) if rate_limited => Err(SourceError::RateLimited),
-        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        None,
+    )
+    .await
+    {
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(SourceError::ResponseTooLarge)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+            if rate_limited =>
+        {
+            Err(SourceError::RateLimited)
+        }
+        Err(
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+        ) => Err(SourceError::Unavailable),
     }
 }
 
@@ -462,6 +496,7 @@ fn preserve_on_later_page(error: SourceError) -> bool {
             | SourceError::ScimUnsupported
             | SourceError::AccountMismatch
             | SourceError::RateLimited
+            | SourceError::ResponseTooLarge
     )
 }
 
@@ -701,7 +736,21 @@ impl OnePassword {
             match status {
                 StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
                 StatusCode::BAD_REQUEST => {
-                    let bytes = read_token_body(response, deadline, rate_limited).await?;
+                    use open_compliance_core::connector_response_limit::BodyReadError;
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_error_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes.unwrap_or_default(),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(TokenFailure::RateLimited);
+                            }
+                            Err(_) => return Err(TokenFailure::Unavailable),
+                        };
                     return Err(classify_token_bad_request(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
@@ -745,11 +794,39 @@ impl OnePassword {
                 StatusCode::OK => return read_source_body(response, deadline, rate_limited).await,
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let bytes = read_source_body(response, deadline, rate_limited).await?;
+                    use open_compliance_core::connector_response_limit::BodyReadError;
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_error_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes.unwrap_or_default(),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(SourceError::RateLimited);
+                            }
+                            Err(_) => return Err(SourceError::Unavailable),
+                        };
                     return Err(classify_users_forbidden(&bytes));
                 }
                 StatusCode::BAD_REQUEST | StatusCode::NOT_IMPLEMENTED => {
-                    let bytes = read_source_body(response, deadline, rate_limited).await?;
+                    use open_compliance_core::connector_response_limit::BodyReadError;
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_error_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes.unwrap_or_default(),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(SourceError::RateLimited);
+                            }
+                            Err(_) => return Err(SourceError::Unavailable),
+                        };
                     return Err(classify_users_bad_request_or_unimplemented(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
@@ -921,8 +998,25 @@ impl OnePassword {
                 StatusCode::OK => return read_source_body(response, deadline, rate_limited).await,
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let bytes = read_source_body(response, deadline, rate_limited).await?;
-                    return Err(classify_events_forbidden(&bytes));
+                    use open_compliance_core::connector_response_limit::BodyReadError;
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_error_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes,
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(SourceError::RateLimited);
+                            }
+                            Err(_) => return Err(SourceError::Unavailable),
+                        };
+                    return Err(match bytes {
+                        Some(bytes) => classify_events_forbidden(&bytes),
+                        None => SourceError::ScopeDenied,
+                    });
                 }
                 StatusCode::BAD_REQUEST => return Err(SourceError::InvalidResponse),
                 StatusCode::TOO_MANY_REQUESTS => {

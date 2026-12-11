@@ -24,6 +24,7 @@ const EMPTY_SECTIONS: HandoffPreviewSections = {
   checks: 0,
   reports: 0,
   documentVersions: 0,
+  controls: 0,
   manualEvidence: 0,
   prowlerEvidence: 0,
   policies: 0,

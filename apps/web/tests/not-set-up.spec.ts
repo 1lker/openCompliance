@@ -31,6 +31,12 @@ async function mockSetupCheckWithUnsignedHandoff(page: Page) {
   await page.route(/\/api\/handoff-signing-keys(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, configured: false, keys: [], nextAfter: null },
   }));
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access: operator, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, drills: [], nextBefore: null },
+  }));
 }
 
 const notSetUpConnectors: ReadonlyArray<{

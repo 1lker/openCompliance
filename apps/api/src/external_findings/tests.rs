@@ -480,3 +480,281 @@ async fn external_finding_create_replay_projects_latest_outcome_after_report() {
         "resolved"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn external_findings_list_filters_search_and_status_across_pages() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    let other_tester = sign_in(&app, &pool, &workspace, "other-tester", Role::Tester, None).await;
+    sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+
+    // Seed 52 findings in `workspace` (ordered lexicographically by id: f-001 .. f-052) so f-051
+    // and f-052 sit on page 2 (PAGE_SIZE = 50), plus a matching finding in `other_workspace`.
+    for i in 1..=52 {
+        let id = format!("f-{i:03}");
+        let (title, scope) = match i {
+            51 => ("Critical SSRF in webhook relay", "Edge egress filter"),
+            52 => ("Legacy TLS cipher", "Unique scope token QUX-99"),
+            _ => ("Routine external finding", "General external perimeter"),
+        };
+        sqlx::query(
+            "INSERT INTO external_findings
+                (workspace_id, id, created_by_member_id, request_id, title, scope,
+                 tester_member_id, remediation_owner_member_id)
+             VALUES ($1, $2, 'operator', $2, $3, $4, 'tester', 'owner')",
+        )
+        .bind(&workspace)
+        .bind(&id)
+        .bind(title)
+        .bind(scope)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // Assign only page-2 finding f-051 to `tester`.
+    sqlx::query(
+        "INSERT INTO external_finding_assignments (workspace_id, finding_id, member_id)
+         VALUES ($1, 'f-051', 'tester')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Foreign workspace finding with matching title and resolved status must never appear or count.
+    sqlx::query(
+        "INSERT INTO external_findings
+            (workspace_id, id, created_by_member_id, request_id, title, scope,
+             tester_member_id, remediation_owner_member_id)
+         VALUES ($1, 'foreign-ssrf', 'operator', 'foreign-ssrf',
+                 'Critical SSRF in webhook relay', 'Foreign perimeter', 'tester', 'owner')",
+    )
+    .bind(&other_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let insert_report = |ws: String, finding_id: &'static str, rev: i32, outcome: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO external_finding_reports
+                    (workspace_id, finding_id, revision_number, recorded_by_member_id, request_id,
+                     assessed_on, document_reference, document_digest, summary, outcome)
+                 VALUES ($1, $2, $3, 'tester', $4, DATE '2026-02-01' + $3, 'report.pdf',
+                         'sha256:' || repeat('a', 64), 'Synthetic report', $5::external_report_outcome)",
+            )
+            .bind(ws)
+            .bind(finding_id)
+            .bind(rev)
+            .bind(format!("rpt-{finding_id}-{rev}"))
+            .bind(outcome)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    // f-002 -> still_open, f-003 -> inconclusive, f-051 -> resolved (rev 2), f-052 -> finding_confirmed.
+    insert_report(workspace.clone(), "f-002", 1, "finding_confirmed").await;
+    insert_report(workspace.clone(), "f-002", 2, "still_open").await;
+    insert_report(workspace.clone(), "f-003", 1, "finding_confirmed").await;
+    insert_report(workspace.clone(), "f-003", 2, "inconclusive").await;
+    insert_report(workspace.clone(), "f-051", 1, "finding_confirmed").await;
+    insert_report(workspace.clone(), "f-051", 2, "resolved").await;
+    insert_report(workspace.clone(), "f-052", 1, "finding_confirmed").await;
+    insert_report(
+        other_workspace.clone(),
+        "foreign-ssrf",
+        1,
+        "finding_confirmed",
+    )
+    .await;
+    insert_report(other_workspace.clone(), "foreign-ssrf", 2, "resolved").await;
+
+    let ids_of = |body: &Value| -> Vec<String> {
+        body["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Unfiltered page 1 returns 50 rows, total 52, nextAfter f-050.
+    let (status, page1) = call(&app, FINDINGS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page1["findings"].as_array().unwrap().len(), 50);
+    assert_eq!(page1["total"], 52);
+    assert_eq!(page1["nextAfter"], "f-050");
+
+    // Case-insensitive title search finds page-2 match directly without leaking foreign workspace.
+    let (status, ssrf) = call(&app, &format!("{FINDINGS}?q=ssrf"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&ssrf), ["f-051"]);
+    assert_eq!(ssrf["total"], 1);
+    assert!(ssrf["nextAfter"].is_null());
+
+    // Case-insensitive scope search finds page-2 match directly.
+    let (status, scope_hit) = call(&app, &format!("{FINDINGS}?q=qux-99"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&scope_hit), ["f-052"]);
+    assert_eq!(scope_hit["total"], 1);
+    assert!(scope_hit["nextAfter"].is_null());
+
+    // Status filter uses latest outcome only: resolved -> f-051; finding_confirmed -> f-052 only.
+    let (status, resolved) = call(
+        &app,
+        &format!("{FINDINGS}?status=resolved"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&resolved), ["f-051"]);
+    assert_eq!(resolved["total"], 1);
+    assert!(resolved["nextAfter"].is_null());
+
+    let (status, confirmed) = call(
+        &app,
+        &format!("{FINDINGS}?status=finding_confirmed"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&confirmed), ["f-052"]);
+    assert_eq!(confirmed["total"], 1);
+
+    // awaiting_report matches findings with no recorded reports (48 rows).
+    let (status, awaiting) = call(
+        &app,
+        &format!("{FINDINGS}?status=awaiting_report"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(awaiting["findings"].as_array().unwrap().len(), 48);
+    assert_eq!(awaiting["total"], 48);
+    assert!(awaiting["nextAfter"].is_null());
+
+    // Comma-separated multi-status and combined q + status filters.
+    let (status, multi) = call(
+        &app,
+        &format!("{FINDINGS}?status=resolved,inconclusive"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&multi), ["f-003", "f-051"]);
+    assert_eq!(multi["total"], 2);
+
+    let (status, combined) = call(
+        &app,
+        &format!("{FINDINGS}?q=tls&status=finding_confirmed"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&combined), ["f-052"]);
+    assert_eq!(combined["total"], 1);
+
+    // Pagination stays scoped to the filtered result set (51 matches across 2 pages).
+    let non_resolved = "awaiting_report,finding_confirmed,still_open,inconclusive";
+    let (status, filtered_p1) = call(
+        &app,
+        &format!("{FINDINGS}?status={non_resolved}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered_p1["findings"].as_array().unwrap().len(), 50);
+    assert_eq!(filtered_p1["total"], 51);
+    let cursor = filtered_p1["nextAfter"].as_str().unwrap();
+    let (status, filtered_p2) = call(
+        &app,
+        &format!("{FINDINGS}?status={non_resolved}&after={cursor}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&filtered_p2), ["f-052"]);
+    assert_eq!(filtered_p2["total"], 51);
+    assert!(filtered_p2["nextAfter"].is_null());
+
+    // LIKE metacharacters are matched literally, not as wildcards.
+    let (status, literal_pct) = call(&app, &format!("{FINDINGS}?q=%25"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&literal_pct), Vec::<String>::new());
+    assert_eq!(literal_pct["total"], 0);
+
+    // Tester visibility boundary is enforced on both rows and total.
+    let (status, tester_hit) = call(
+        &app,
+        &format!("{FINDINGS}?q=ssrf&status=resolved"),
+        &tester,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&tester_hit), ["f-051"]);
+    assert_eq!(tester_hit["total"], 1);
+
+    let (status, tester_unassigned) =
+        call(&app, &format!("{FINDINGS}?q=qux-99"), &tester, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&tester_unassigned), Vec::<String>::new());
+    assert_eq!(tester_unassigned["total"], 0);
+
+    let (status, other_tester_res) =
+        call(&app, &format!("{FINDINGS}?q=ssrf"), &other_tester, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids_of(&other_tester_res), Vec::<String>::new());
+    assert_eq!(other_tester_res["total"], 0);
+
+    // Invalid filter queries return 400 invalid_request.
+    let too_long_q = "a".repeat(161);
+    for bad_query in [
+        "status=unknown_status",
+        "status=resolved,",
+        "q=abc%00def",
+        "unknown=1",
+    ] {
+        assert_eq!(
+            call(&app, &format!("{FINDINGS}?{bad_query}"), &operator, None).await,
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+            "expected 400 for {bad_query}"
+        );
+    }
+    assert_eq!(
+        call(&app, &format!("{FINDINGS}?q={too_long_q}"), &operator, None).await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+    );
+}

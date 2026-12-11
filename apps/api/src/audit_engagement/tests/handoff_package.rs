@@ -1094,7 +1094,7 @@ async fn tombstone_document_version(pool: &PgPool, workspace: &str, document_id:
 
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 19, "{preview}");
+    assert_eq!(sections.len(), 20, "{preview}");
     assert!(sections.get("vendors").is_none(), "{preview}");
     assert!(sections.get("vendorIds").is_none(), "{preview}");
     assert!(handoff.get("vendors").is_none(), "{handoff}");
@@ -1151,6 +1151,10 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         "checks": active_checks,
         "reports": active_reports,
         "documentVersions": active_docs,
+        "controls": handoff
+            .get("controls")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len),
         "manualEvidence": handoff["manualEvidence"].as_array().unwrap().len(),
         "prowlerEvidence": handoff["prowlerEvidence"].as_array().unwrap().len(),
         "policies": handoff["policies"].as_array().unwrap().len(),
