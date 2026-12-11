@@ -42,7 +42,6 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { characterCount } from "./catalog";
 import { DocumentVersionText } from "./DocumentField";
 import {
-  buildPrintableQuestionnaireHtml,
   buildQuestionnaireCsv,
   buildQuestionnaireJson,
   downloadTextFile,
@@ -547,8 +546,13 @@ function LoadedQuestionnairePage({
 
   function handlePrint() {
     if (!vm.data || actionsBlocked) return;
-    const html = buildPrintableQuestionnaireHtml(vendor, vm.data, vm.answers, today);
-    const outcome = printQuestionnaireDocument(html, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.html`);
+    const outcome = printQuestionnaireDocument(
+      vendor,
+      vm.data,
+      vm.answers,
+      today,
+      `${questionnaireFileSlug(vendor.name, vm.data.tier)}.html`,
+    );
     toast.done(outcome === "printed" ? "Printable questionnaire opened." : "Printable questionnaire downloaded.");
   }
 

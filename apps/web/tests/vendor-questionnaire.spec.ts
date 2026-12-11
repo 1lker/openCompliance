@@ -808,7 +808,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
   const htmlPath = await htmlDownload.path();
   expect(htmlPath).toBeTruthy();
   const htmlText = await readFile(htmlPath!, "utf8");
-  const escapedVendorName = "Atlas &amp; &lt;&quot;Support&quot;&gt; Desk";
+  const escapedVendorName = 'Atlas &amp; &lt;"Support"&gt; Desk';
   expect(htmlText).toContain(`<title>${escapedVendorName}`);
   expect(htmlText).toContain(`<h1>${escapedVendorName}`);
   expect(htmlText).not.toContain('<"Support">');
