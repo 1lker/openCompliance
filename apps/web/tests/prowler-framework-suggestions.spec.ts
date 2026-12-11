@@ -185,6 +185,104 @@ function suggestionsRegion(page: Page) {
   return page.getByRole("region", { name: "Framework suggestions" });
 }
 
+test("filters suggestions by framework and status, pages with cursor parameters, and preserves suggestionsAfter on reload", async ({ page }) => {
+  const page1Items = [
+    makeSuggestion({ id: "101", framework: "soc2", suggestedRequirementIdentifier: "CC6.1" }),
+    makeSuggestion({ id: "102", framework: "soc2", suggestedRequirementIdentifier: "CC6.6" }),
+  ];
+  const page2Items = [
+    makeSuggestion({
+      id: "103",
+      framework: "iso27001",
+      sourceFrameworkKey: "ISO27001-2022",
+      sourceRequirementCode: "A.8.24",
+      suggestedPackFramework: "iso-iec-27001",
+      suggestedPackEdition: "2022",
+      suggestedRequirementIdentifier: "A.8.24",
+    }),
+  ];
+  const requestedUrls: URL[] = [];
+
+  await routeBaseScanPage(page, complianceManager, () => countsFor([...page1Items, ...page2Items]));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) => {
+    const url = new URL(route.request().url());
+    requestedUrls.push(url);
+    const framework = url.searchParams.get("framework");
+    const status = url.searchParams.get("status");
+    const after = url.searchParams.get("after");
+
+    if (framework || status) {
+      const filtered = [...page1Items, ...page2Items].filter((item) =>
+        (!framework || item.framework === framework) && (!status || item.status === status));
+      return route.fulfill({
+        json: { access: complianceManager, suggestions: filtered, nextAfter: null },
+      });
+    }
+    if (after === "102") {
+      return route.fulfill({
+        json: { access: complianceManager, suggestions: page2Items, nextAfter: null },
+      });
+    }
+    return route.fulfill({
+      json: { access: complianceManager, suggestions: page1Items, nextAfter: "102" },
+    });
+  });
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  const region = suggestionsRegion(page);
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toBeVisible();
+  await expect(region.getByRole("row").filter({ hasText: "CC6.6" })).toBeVisible();
+  await expect(page).not.toHaveURL(/suggestionsAfter=/);
+
+  // Cursor paging forward writes suggestionsAfter=102 to the URL and survives page reload.
+  const pager = region.getByRole("navigation", { name: "Framework suggestion pages" });
+  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await expect(page).toHaveURL(/suggestionsAfter=102/);
+  await expect(region.getByRole("row").filter({ hasText: "A.8.24" })).toBeVisible();
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
+  expect(requestedUrls.some((url) => url.searchParams.get("after") === "102")).toBe(true);
+
+  requestedUrls.length = 0;
+  await page.reload();
+  await expect(page).toHaveURL(/suggestionsAfter=102/);
+  await expect(region.getByRole("row").filter({ hasText: "A.8.24" })).toBeVisible();
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
+  expect(requestedUrls.some((url) => url.searchParams.get("after") === "102")).toBe(true);
+
+  // Navigating back to page 1 clears suggestionsAfter from the URL.
+  await region
+    .getByRole("navigation", { name: "Framework suggestion pages" })
+    .getByRole("button", { name: "Go to previous page" })
+    .click();
+  await expect(page).not.toHaveURL(/suggestionsAfter=/);
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toBeVisible();
+
+  // Advancing to page 2 and applying a filter clears suggestionsAfter and sends framework param.
+  await region
+    .getByRole("navigation", { name: "Framework suggestion pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(page).toHaveURL(/suggestionsAfter=102/);
+  await region.getByRole("combobox", { name: /^Framework/ }).click();
+  await page.getByRole("option", { name: "ISO 27001", exact: true }).click();
+  await expect(region.getByRole("row").filter({ hasText: "A.8.24" })).toBeVisible();
+  await expect(page).toHaveURL(/framework=iso27001/);
+  await expect(page).not.toHaveURL(/suggestionsAfter=/);
+  expect(requestedUrls.some((url) => url.searchParams.get("framework") === "iso27001")).toBe(true);
+
+  // Filter by status -> sends framework=iso27001&status=dismissed (0 matches), then Clear filters resets.
+  await region.getByRole("combobox", { name: /^Suggestion status/ }).click();
+  await page.getByRole("option", { name: "Dismissed", exact: true }).click();
+  await expect(page).toHaveURL(/suggestionStatus=dismissed/);
+  expect(requestedUrls.some((url) =>
+    url.searchParams.get("framework") === "iso27001" && url.searchParams.get("status") === "dismissed")).toBe(true);
+  await expect(region.getByRole("button", { name: "Clear filters" })).toBeVisible();
+
+  await region.getByRole("button", { name: "Clear filters" }).click();
+  await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toBeVisible();
+  await expect(page).not.toHaveURL(/framework=|suggestionStatus=/);
+});
+
 test("confirms a pending suggestion to a selected control with the exact decision payload and updates row state", async ({ page }) => {
   let suggestions: ProwlerFrameworkSuggestionView[] = [
     makeSuggestion({
@@ -318,6 +416,111 @@ test("confirms a pending suggestion to a selected control with the exact decisio
   await expect(dismissedRow.getByRole("button", { name: /More actions/ })).toHaveCount(0);
 });
 
+test("handles 409 conflicts (inactive pack, stale control revision with reload, and already decided)", async ({ page }) => {
+  let suggestions: ProwlerFrameworkSuggestionView[] = [
+    makeSuggestion({ id: "101", framework: "soc2", suggestedRequirementIdentifier: "CC6.1", status: "pending" }),
+    makeSuggestion({
+      id: "102",
+      framework: "iso27001",
+      sourceFrameworkKey: "ISO27001-2022",
+      sourceRequirementCode: "A.8.24",
+      suggestedPackFramework: "iso-iec-27001",
+      suggestedPackEdition: "2022",
+      suggestedRequirementIdentifier: "A.8.24",
+      status: "pending",
+    }),
+  ];
+  let controlRevision = 3;
+  let confirmAttempts = 0;
+  const submittedRevisions: number[] = [];
+
+  await routeBaseScanPage(page, complianceManager, () => countsFor(suggestions));
+  await page.route("**/api/controls*", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        controls: [makeControl({ id: "11", title: "Encryption Control", revision: controlRevision })],
+        nextBefore: null,
+        hasMore: false,
+        owners: [],
+      },
+    }));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: complianceManager, suggestions, nextAfter: null } });
+    }
+    return route.fallback();
+  });
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions/101/decision`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    submittedRevisions.push(Number(body.expectedRevision));
+    confirmAttempts += 1;
+    if (confirmAttempts === 1) {
+      return route.fulfill({ status: 409, json: { error: "framework_pack_not_active" } });
+    }
+    if (confirmAttempts === 2) {
+      controlRevision = 4;
+      return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    const updated: ProwlerFrameworkSuggestionView = {
+      ...suggestions[0]!,
+      status: "confirmed",
+      confirmedControlId: "11",
+      confirmedControlRevision: Number(body.expectedRevision),
+      confirmedRequirementId: "501",
+      decidedByMemberId: complianceManager.memberId,
+      decidedAt: "2026-12-07T11:20:00Z",
+    };
+    suggestions = [updated, suggestions[1]!];
+    return route.fulfill({ json: { access: complianceManager, suggestion: updated } });
+  });
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions/102/decision`, (route) => {
+    suggestions = [
+      suggestions[0]!,
+      {
+        ...suggestions[1]!,
+        status: "dismissed",
+        decidedByMemberId: "other-manager",
+        decidedAt: "2026-12-07T11:15:00Z",
+      },
+    ];
+    return route.fulfill({ status: 409, json: { error: "suggestion_already_decided" } });
+  });
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  const region = suggestionsRegion(page);
+
+  // 1) 409 framework_pack_not_active -> shows alert, keeps dialog open
+  await region.getByRole("button", { name: /Confirm SOC 2 CC6\.1/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Control/ }).click();
+  await page.getByRole("option", { name: /Encryption Control/ }).click();
+  await dialog.getByRole("button", { name: "Confirm mapping" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+
+  // 2) 409 revision_changed -> offers Reload controls, fetches rev 4, retry sends expectedRevision: 4 and succeeds
+  await dialog.getByRole("button", { name: "Confirm mapping" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  const reloadControls = dialog.getByRole("button", { name: "Reload controls" });
+  await expect(reloadControls).toBeVisible();
+  await reloadControls.click();
+  await expect(dialog).toContainText("revision 4");
+  await dialog.getByRole("button", { name: "Confirm mapping" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(submittedRevisions).toEqual([3, 3, 4]);
+
+  // 3) 409 suggestion_already_decided on dismiss -> surfaces conflict and refreshes row state
+  await region.getByRole("button", { name: /More actions for ISO 27001 A\.8\.24/ }).click();
+  await page.getByRole("menuitem", { name: "Dismiss", exact: true }).click();
+  const alertDialog = page.getByRole("alertdialog");
+  await alertDialog.getByRole("button", { name: "Dismiss suggestion" }).click();
+  await expect(alertDialog).toBeVisible();
+  await alertDialog.getByRole("button", { name: "Cancel" }).click();
+  const isoRow = region.getByRole("row").filter({ hasText: "A.8.24" });
+  await expect(isoRow).toContainText("Dismissed");
+  await expect(isoRow.getByRole("button", { name: /Confirm/ })).toHaveCount(0);
+});
+
 test("gates confirm and dismiss controls strictly to program_management:workspace across roles", async ({ page }) => {
   const suggestions = [
     makeSuggestion({ id: "101", framework: "soc2", suggestedRequirementIdentifier: "CC6.1", status: "pending" }),
@@ -435,7 +638,33 @@ test("gates confirm and dismiss controls strictly to program_management:workspac
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
 
-  // 7) 401 routes through sign-in expiry without rendering suggestions.
+  // 7) 404 on POST /decision keeps dialog open; 403 role_not_allowed closes dialog.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  let decisionStatus = 404;
+  let decisionCode = "not_found";
+  await routeBaseScanPage(page, complianceManager, () => countsFor([pending]));
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: complianceManager, suggestions: [pending], nextAfter: null } });
+    }
+    return route.fallback();
+  });
+  await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions/101/decision`, (route) =>
+    route.fulfill({ status: decisionStatus, json: { error: decisionCode } }));
+
+  await page.goto(`/prowler-scans/${SCAN_ID}`);
+  await region.getByRole("button", { name: /More actions for SOC 2 CC6\.1/ }).click();
+  await page.getByRole("menuitem", { name: "Dismiss", exact: true }).click();
+  const decisionDialog = page.getByRole("alertdialog");
+  await decisionDialog.getByRole("button", { name: "Dismiss suggestion" }).click();
+  await expect(decisionDialog).toBeVisible();
+
+  decisionStatus = 403;
+  decisionCode = "role_not_allowed";
+  await decisionDialog.getByRole("button", { name: "Dismiss suggestion" }).click();
+  await expect(decisionDialog).toHaveCount(0);
+
+  // 8) 401 routes through sign-in expiry without rendering suggestions.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeBaseScanPage(page, complianceManager, () => countsFor([pending]));
   await page.route(`**/api/prowler-imports/${SCAN_ID}/framework-suggestions*`, (route) =>
