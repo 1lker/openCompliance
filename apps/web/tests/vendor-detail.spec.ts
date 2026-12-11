@@ -210,9 +210,9 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   await expect(page.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
   await expect(page.getByRole("heading", { level: 4 })).toHaveCount(0);
   const rev5 = page.getByRole("list", { name: "Revisions" }).getByRole("listitem").filter({ hasText: "Revision 5" });
-  await expect(rev5.getByRole("term")).toHaveCount(2);
-  await expect(rev5.getByText("Was", { exact: true })).toHaveCount(0);
-  await expect(rev5.getByText("Now", { exact: true })).toHaveCount(0);
+  await expect(factValue(rev5, "Last reviewed")).toContainText("20 Nov 2026");
+  await expect(factValue(rev5, "Certificate")).toContainText("ISO/IEC 27001");
+  await expect(factValue(rev5, "Certificate")).toContainText("30 Sep 2027");
   await expectNoViolations(page);
 });
 
