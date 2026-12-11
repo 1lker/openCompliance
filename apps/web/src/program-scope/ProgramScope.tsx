@@ -356,7 +356,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       </Page>
     );
   }
-  if (!route || (!records.page && records.status === "loading")) return <WorkspacePending view="program-scope" />;
+  if (!route || (!records.page && records.status === "loading" && !committedSearch)) {
+    return <WorkspacePending view="program-scope" />;
+  }
   // Rows read for an earlier search or filter are not this list's rows: none show while the new list loads or after
   // it fails, and Retry reads the new list from its first page.
   const page = records.isPageCurrent ? records.page : undefined;
