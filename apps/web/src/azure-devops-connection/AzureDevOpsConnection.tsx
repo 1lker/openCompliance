@@ -4,6 +4,7 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ParameterValue, SettingChange, TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
@@ -23,7 +24,6 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import {
   AuditingPolicyDialog,
   ConnectDrawer,
@@ -363,10 +363,7 @@ export default function AzureDevOpsConnection({ access }: {
         <Button label="Connect Azure DevOps" variant="primary" onClick={openConnect} />
         <PageHeaderMenu
           label="Azure DevOps connection actions"
-          items={[
-            { label: "Open Setup check", href: views["setup-check"].href },
-            { label: "Manage connectors", href: views.connectors.href },
-          ]}
+          items={connectionHeaderLinks}
         />
       </>
     );
@@ -469,8 +466,7 @@ export default function AzureDevOpsConnection({ access }: {
             { label: "Auditing policy confirmation", onClick: openAuditing },
             { type: "divider" as const },
           ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", onClick: openConnect }]
