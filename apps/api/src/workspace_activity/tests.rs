@@ -3869,3 +3869,109 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
         "other workspace CSV leaked primary workspace feedback title: {other_csv}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn email_domain_updated_is_filterable_searchable_and_exported_with_plain_label() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind)
+         VALUES ($1, 'owner', 'email_domain_added'),
+                ($1, 'owner', 'email_domain_updated'),
+                ($1, 'owner', 'email_domain_removed')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Filter by explicit ?kind=email_domain_updated.
+    let (status, by_kind) = get(
+        &app,
+        &format!("{ACTIVITY}?kind=email_domain_updated"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_kind}");
+    let events = by_kind["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{by_kind}");
+    assert_eq!(events[0]["kind"], "email_domain_updated");
+
+    // Included in ?recordType=connector alongside sibling email_domain_* events.
+    let (status, by_type) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=connector"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_type}");
+    let connector_kinds: Vec<&str> = by_type["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect();
+    assert!(
+        connector_kinds.contains(&"email_domain_updated"),
+        "missing email_domain_updated in recordType=connector: {connector_kinds:?}"
+    );
+
+    // Searchable via plain label ?q=Email%20domain%20updated.
+    let (status, by_search) = get(
+        &app,
+        &format!("{ACTIVITY}?q=Email%20domain%20updated"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_search}");
+    let matched: Vec<&str> = by_search["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(matched, vec!["email_domain_updated"]);
+
+    // CSV export carries the plain label in the action column.
+    let (status, _, bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=csv&recordType=connector",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let exported_csv = String::from_utf8(bytes).unwrap();
+    let row = exported_csv
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').collect::<Vec<_>>())
+        .find(|cols| cols.get(2) == Some(&"email_domain_updated"))
+        .unwrap_or_else(|| panic!("missing email_domain_updated in CSV export: {exported_csv}"));
+    assert_eq!(row[3], "Email domain updated");
+
+    // JSON export includes the filtered event.
+    let (status, _, json_bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=json&kind=email_domain_updated",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let exported_json: Value = serde_json::from_slice(&json_bytes).unwrap();
+    assert_eq!(exported_json["eventCount"], 1);
+    assert_eq!(exported_json["events"][0]["kind"], "email_domain_updated");
+}

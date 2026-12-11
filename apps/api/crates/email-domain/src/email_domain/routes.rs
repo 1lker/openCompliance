@@ -31,7 +31,7 @@ use crate::{
 };
 
 const DOMAIN_ADDED: &str = "email_domain_added";
-const DOMAIN_UPDATED: &str = "connector_scope_changed";
+const DOMAIN_UPDATED: &str = "email_domain_updated";
 const DOMAIN_REMOVED: &str = "email_domain_removed";
 const SCHEDULE_CHANGED: &str = "email_domain_schedule_changed";
 
@@ -166,6 +166,9 @@ async fn read(
             let mut mine: Vec<(usize, EmailDomainResult)> = found
                 .filter_map(|result| {
                     let rule = catalog::rule_of(&result.rule_id)?;
+                    if !rule.applies(&stored.domain) {
+                        return None;
+                    }
                     let entry = catalog::entry(rule);
                     let order = ALL.iter().position(|candidate| *candidate == rule)?;
                     Some((
@@ -364,7 +367,7 @@ pub async fn update_domain(
         .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidDomain))?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
-    if !store::update(
+    match store::update(
         &mut tx,
         &member.workspace_id,
         &name,
@@ -374,9 +377,12 @@ pub async fn update_domain(
     .await
     .map_err(errors::database_input)?
     {
-        return Err(errors::not_found());
+        store::UpdateOutcome::NotFound => return Err(errors::not_found()),
+        store::UpdateOutcome::Unchanged => {}
+        store::UpdateOutcome::Updated => {
+            record_event(&mut tx, &member, DOMAIN_UPDATED).await?;
+        }
     }
-    record_event(&mut tx, &member, DOMAIN_UPDATED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(view))

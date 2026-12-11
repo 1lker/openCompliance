@@ -85,17 +85,41 @@ pub(crate) async fn add(
     Ok(added)
 }
 
+/// Result of updating a listed domain's settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdateOutcome {
+    NotFound,
+    Unchanged,
+    Updated,
+}
+
 /// Updates whether a listed domain sends mail and the DKIM selectors it signs with. Recorded
-/// results stay in the checks; the next run reads the updated configuration. Returns false when
-/// the domain is not listed.
+/// results stay in the checks; the next run reads the updated configuration.
 pub(crate) async fn update(
     connection: &mut PgConnection,
     workspace: &str,
     name: &str,
     sends_mail: bool,
     selectors: &[String],
-) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(
+) -> Result<UpdateOutcome, sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT sends_mail, selectors FROM email_domains
+         WHERE workspace_id = $1 AND name = $2
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(name)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some(row) = row else {
+        return Ok(UpdateOutcome::NotFound);
+    };
+    let current_sends_mail: bool = row.try_get("sends_mail")?;
+    let current_selectors: Vec<String> = row.try_get("selectors")?;
+    if current_sends_mail == sends_mail && current_selectors == selectors {
+        return Ok(UpdateOutcome::Unchanged);
+    }
+    sqlx::query(
         "UPDATE email_domains SET sends_mail = $3, selectors = $4
          WHERE workspace_id = $1 AND name = $2",
     )
@@ -104,9 +128,8 @@ pub(crate) async fn update(
     .bind(sends_mail)
     .bind(selectors)
     .execute(connection)
-    .await?
-    .rows_affected()
-        == 1)
+    .await?;
+    Ok(UpdateOutcome::Updated)
 }
 
 /// Removes a domain. Its recorded results stay in the checks. Returns false when it was not listed.
@@ -299,17 +322,28 @@ pub(crate) async fn lock_claim(
     .is_some())
 }
 
-/// The names listed now, locked so a removal waits until the run that reads them has recorded.
-pub(crate) async fn listed_names(
+/// The domains listed now, locked so a removal or update waits until the run that reads them has
+/// recorded.
+pub(crate) async fn listed_domains(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT name FROM email_domains WHERE workspace_id = $1 ORDER BY name FOR SHARE",
+) -> Result<Vec<Domain>, sqlx::Error> {
+    sqlx::query(
+        "SELECT name, sends_mail, selectors FROM email_domains
+         WHERE workspace_id = $1 ORDER BY name FOR SHARE",
     )
     .bind(workspace)
     .fetch_all(connection)
-    .await
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(Domain {
+            name: row.try_get("name")?,
+            sends_mail: row.try_get("sends_mail")?,
+            selectors: row.try_get("selectors")?,
+        })
+    })
+    .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
