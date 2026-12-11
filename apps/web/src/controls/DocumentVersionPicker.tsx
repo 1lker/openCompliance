@@ -1,9 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { allowedTypesText, uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
@@ -20,7 +20,9 @@ import {
   type DocumentVersion,
   type EvidenceDocument,
 } from "../evidence-documents/transport";
+import { codePointLength } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, PageFailure } from "../ui/layout";
@@ -28,11 +30,10 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
-import { characterCount } from "./catalog";
 
 const STORAGE_UNAVAILABLE = "document_storage_unavailable";
 
-/** One exact document version chosen for a vendor review. */
+/** One exact document version, chosen from Evidence documents or uploaded in place. */
 export interface DocumentVersionChoice {
   documentId: string;
   version: number;
@@ -40,26 +41,8 @@ export interface DocumentVersionChoice {
   uploadedThrough?: string;
 }
 
-/** Which document slot of a vendor review is currently choosing or uploading a version. */
-export type ReviewDocumentKind = "report" | "questionnaire" | "certificate";
-
-/** Whether the vendor document picker chooses an existing Evidence document or uploads a new file in place. */
-export type VendorDocumentPickerMode = "existing" | "upload";
-
-export const reviewDocumentPickerTitles: Record<ReviewDocumentKind, string> = {
-  report: "Choose report",
-  questionnaire: "Choose questionnaire",
-  certificate: "Choose certificate document",
-};
-
-export const reviewDocumentUploadTitles: Record<ReviewDocumentKind, string> = {
-  report: "Upload report",
-  questionnaire: "Upload questionnaire",
-  certificate: "Upload certificate document",
-};
-
-export const reviewDocumentPickerSubtitle = "The review points at this exact version and never copies it.";
-export const reviewDocumentUploadSubtitle = "Stored in Evidence documents and attached to this review.";
+/** Whether the picker chooses an existing Evidence document or uploads a new file in place. */
+export type DocumentPickerMode = "existing" | "upload";
 
 type PickerLoadError =
   | { kind: "documents"; message: string; before: string | null }
@@ -70,20 +53,94 @@ function titleFromFile(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+function renderWrappedValue(option: SelectorOptionData) {
+  return <BreakAtSeparators value={option.label ?? option.value} />;
+}
+
+function renderWrappedOption(option: SelectorOptionData) {
+  return <SelectorOption label={renderWrappedValue(option)} />;
+}
+
+/** Whether the member can upload a file into Evidence documents in place, from any picker. */
+export function canUploadDocuments(access: WorkspaceAccess): boolean {
+  return access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
+}
+
+/** How a version reads wherever one is chosen: its number, upload date and the API token that sent it. */
+export function documentVersionLabel(item: DocumentVersion): string {
+  return `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}${
+    item.uploadedThrough ? ` through the API token ${item.uploadedThrough}` : ""}`;
+}
+
 /**
- * Manages paged document search, version loading, and inline file upload for picking or uploading
- * one document version inside the open vendor review drawer or questionnaire page. Resets cleanly
- * when closed and aborts stale reads when superseded.
+ * The Version field for choosing one exact version of a document: it says when no document is
+ * chosen yet and while the versions load, and offers older pages when there are more.
  */
-export function useVendorDocumentPicker(
+export function DocumentVersionField({
+  versions,
+  value,
+  onChange,
+  hasDocument = true,
+  isLoading = false,
+  isDisabled = false,
+  onLoadOlder,
+}: {
+  versions: readonly DocumentVersion[] | undefined;
+  value: number | undefined;
+  onChange: (version: number) => void;
+  hasDocument?: boolean;
+  isLoading?: boolean;
+  isDisabled?: boolean;
+  onLoadOlder?: () => void;
+}) {
+  const placeholder = !hasDocument
+    ? "Choose a document first"
+    : isLoading && !versions
+      ? "Loading versions"
+      : versions && versions.length === 0
+        ? "No versions available"
+        : "Choose a version";
+  return (
+    <>
+      <Selector
+        label="Version"
+        placeholder={placeholder}
+        value={value === undefined ? "" : String(value)}
+        onChange={(next) => { if (next) onChange(Number(next)); }}
+        options={(versions ?? []).map((item) => ({ value: String(item.version), label: documentVersionLabel(item) }))}
+        renderOption={renderWrappedOption}
+        renderValue={renderWrappedValue}
+        isDisabled={isDisabled || !versions || versions.length === 0}
+      />
+      {onLoadOlder && (
+        <Actions>
+          <Button label="Load older versions" variant="secondary" isDisabled={isDisabled}
+            isLoading={isLoading} onClick={onLoadOlder} />
+        </Actions>
+      )}
+    </>
+  );
+}
+
+/**
+ * Manages paged document search, version loading, and inline file upload for choosing or
+ * uploading one document version inside an open drawer. Resets when closed and aborts stale reads
+ * when superseded. A file it uploaded is kept until the drawer closes, so a retry of whatever the
+ * caller does with the version never uploads the same file twice.
+ */
+export function useDocumentVersionPicker(
   isOpen: boolean,
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
-  initialMode: VendorDocumentPickerMode = "existing",
+  { initialMode = "existing", choosesOwner = false }: {
+    initialMode?: DocumentPickerMode;
+    /** Ask who owns an uploaded document; otherwise the member who uploads it owns it. */
+    choosesOwner?: boolean;
+  } = {},
 ) {
-  const canUpload = access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
-  const resolvedInitialMode: VendorDocumentPickerMode = canUpload ? initialMode : "existing";
-  const [mode, setMode] = useState<VendorDocumentPickerMode>(resolvedInitialMode);
+  const canUpload = canUploadDocuments(access);
+  const resolvedInitialMode: DocumentPickerMode = canUpload ? initialMode : "existing";
+  const [mode, setMode] = useState<DocumentPickerMode>(resolvedInitialMode);
   const [search, setSearch] = useState("");
   const [documents, setDocuments] = useState<EvidenceDocument[]>();
   const [limits, setLimits] = useState<DocumentLimits | null>(null);
@@ -105,6 +162,7 @@ export function useVendorDocumentPicker(
   const [uploadSubmitted, setUploadSubmitted] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [stored, setStored] = useState<{ key: string; choice: DocumentVersionChoice } | null>(null);
 
   const documentsRead = useRef<AbortController | null>(null);
   const versionsRead = useRef<AbortController | null>(null);
@@ -112,12 +170,14 @@ export function useVendorDocumentPicker(
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
-  const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([
+  const uploadKey = JSON.stringify([
     file && [file.name, file.size, file.type, file.lastModified],
     title.trim(),
     classification,
     ownerMemberId,
-  ]));
+  ]);
+  const { getRequestId, rotateRequestId } = useStableRequestId(uploadKey);
+  const uploadedChoice = stored?.key === uploadKey ? stored.choice : null;
 
   function readDocuments(term: string, before: string | null) {
     documentsRead.current?.abort();
@@ -207,6 +267,7 @@ export function useVendorDocumentPicker(
     setUploadSubmitted(false);
     setUploading(false);
     setUploadError(null);
+    setStored(null);
   }, [isOpen, resolvedInitialMode, access.memberId]);
 
   useEffect(() => {
@@ -251,12 +312,6 @@ export function useVendorDocumentPicker(
     ...(documents ?? []),
   ].map((document) => ({ value: document.id, label: document.title }));
 
-  const versionOptions = (versions ?? []).map((item) => ({
-    value: String(item.version),
-    label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}${
-      item.uploadedThrough ? ` through the API token ${item.uploadedThrough}` : ""}`,
-  }));
-
   const chosenVersion = chosen && version !== undefined
     ? versions?.find((item) => item.version === version)
     : undefined;
@@ -270,11 +325,13 @@ export function useVendorDocumentPicker(
     }
     : null;
 
+  const waitingForVersions = Boolean(chosen) && loadingVersions && version === undefined;
+
   const existingDisabledReason = !chosen
     ? documents !== undefined && documents.length === 0 && !search.trim() && !loadError
       ? "No documents are available to choose."
       : "Choose a document."
-    : loadingVersions && version === undefined
+    : waitingForVersions
       ? "Loading document versions."
       : version === undefined
         ? versions !== undefined && versions.length === 0
@@ -293,21 +350,28 @@ export function useVendorDocumentPicker(
           : null;
   const titleProblem = !title.trim()
     ? "Enter a document title."
-    : characterCount(title.trim()) > TITLE_MAX
+    : codePointLength(title.trim()) > TITLE_MAX
       ? `Use ${TITLE_MAX} characters or fewer.`
       : null;
   const ownerProblem = !ownerMemberId ? "Choose the owner." : null;
   const uploadMissing = fileProblem ?? titleProblem ?? ownerProblem;
 
-  async function uploadAndSelect(): Promise<DocumentVersionChoice | null> {
+  /**
+   * Uploads the file once and returns its version. The same file, title, classification and owner
+   * return the version already uploaded instead of sending the file again. `blocker` names a
+   * problem in the caller's own fields that stops the upload before it starts.
+   */
+  async function uploadAndSelect(blocker: string | null = null): Promise<DocumentVersionChoice | null> {
     if (storageSetUp !== true) return null;
     setUploadSubmitted(true);
-    if (uploadMissing || !file) return null;
+    if (uploadMissing || blocker || !file) return null;
+    if (uploadedChoice) return uploadedChoice;
     setUploading(true);
     setUploadError(null);
     uploadController.current?.abort();
     const controller = new AbortController();
     uploadController.current = controller;
+    const key = uploadKey;
     try {
       const result = await uploadDocument(
         access,
@@ -318,12 +382,14 @@ export function useVendorDocumentPicker(
       );
       if (controller.signal.aborted) return null;
       rotateRequestId();
-      return {
+      const choice: DocumentVersionChoice = {
         documentId: result.document.id,
         version: result.version.version,
         title: result.document.title,
         ...(result.version.uploadedThrough ? { uploadedThrough: result.version.uploadedThrough } : {}),
       };
+      setStored({ key, choice });
+      return choice;
     } catch (failure) {
       if (controller.signal.aborted) return null;
       if (failure instanceof ApiError && failure.status === 401) {
@@ -352,8 +418,9 @@ export function useVendorDocumentPicker(
   return {
     access,
     canUpload,
+    choosesOwner,
     mode,
-    setMode: (next: VendorDocumentPickerMode) => {
+    setMode: (next: DocumentPickerMode) => {
       if (!canUpload && next === "upload") return;
       setMode(next);
       setUploadError(null);
@@ -373,9 +440,9 @@ export function useVendorDocumentPicker(
     versions,
     version,
     setVersion,
-    versionOptions,
     olderVersions,
     loadingVersions,
+    waitingForVersions,
     loadOlderVersions: () => { if (chosen && olderVersions) readVersions(chosen.id, olderVersions); },
     loadError,
     retry,
@@ -390,8 +457,10 @@ export function useVendorDocumentPicker(
     fileProblem: uploadSubmitted ? fileProblem : null,
     titleProblem: uploadSubmitted ? titleProblem : null,
     ownerProblem: uploadSubmitted ? ownerProblem : null,
+    uploadMissing: uploadSubmitted ? uploadMissing : null,
     uploading,
     uploadError,
+    uploadedChoice,
     uploadAndSelect,
     onAccessChange,
     isDirty: isExistingDirty || isUploadDirty,
@@ -403,31 +472,30 @@ export function useVendorDocumentPicker(
   };
 }
 
-export type VendorDocumentPickerState = ReturnType<typeof useVendorDocumentPicker>;
+export type DocumentVersionPickerState = ReturnType<typeof useDocumentVersionPicker>;
 
 /**
- * In-drawer document version selector and inline file uploader for a vendor review or
- * questionnaire. Renders inside one `FormDrawer` so picking or uploading a document never stacks
- * a second modal drawer or forces a detour to Evidence.
+ * The fields for choosing a document version or uploading a file in place, inside one open
+ * `FormDrawer`, so picking or uploading never stacks a second drawer or detours to Evidence.
+ * `children` are the caller's own fields, kept in the same stack below these.
  */
-export function VendorDocumentPickerFields({ picker, containerRef }: {
-  picker: VendorDocumentPickerState;
+export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, documentProblem, children }: {
+  picker: DocumentVersionPickerState;
   containerRef: RefObject<HTMLDivElement | null>;
+  /** Locks every field, such as while the caller sends the chosen version. */
+  isDisabled?: boolean;
+  /** Shown on the Document field after the caller's submit found no document chosen. */
+  documentProblem?: string | null;
+  children?: ReactNode;
 }) {
   const narrow = useIsNarrow();
+  const locked = isDisabled || picker.uploading;
+  const uploadLocked = locked || picker.uploadedChoice !== null;
   const documentPlaceholder = !picker.documents
     ? "Loading documents"
     : picker.documents.length === 0
       ? picker.search.trim() ? "No documents match" : "No documents available"
       : "Choose a document";
-
-  const versionPlaceholder = !picker.documentId
-    ? "Choose a document first"
-    : picker.loadingVersions && !picker.versions
-      ? "Loading versions"
-      : picker.versions && picker.versions.length === 0
-        ? "No versions available"
-        : "Choose a version";
 
   return (
     <ContentStack containerRef={containerRef} tabIndex={-1}>
@@ -436,8 +504,8 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
           label="Document source"
           value={picker.mode}
           orientation={narrow ? "vertical" : "horizontal"}
-          isDisabled={picker.uploading}
-          onChange={(value) => picker.setMode(value as VendorDocumentPickerMode)}
+          isDisabled={locked}
+          onChange={(value) => picker.setMode(value as DocumentPickerMode)}
         >
           <RadioListItem value="existing" label="Choose existing document" />
           <RadioListItem value="upload" label="Upload a file" />
@@ -471,14 +539,14 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
               accept={picker.limits ? acceptedFiles(picker.limits) : undefined}
               description={picker.limits ? `${allowedTypesText(picker.limits)}, up to ${formatBytes(picker.limits.maxBytes)}.` : undefined}
               status={picker.fileProblem ? { type: "error", message: picker.fileProblem } : undefined}
-              isDisabled={picker.uploading}
+              isDisabled={uploadLocked}
             />
             <TextInput
               label="Title"
               value={picker.title}
               onChange={picker.setTitle}
               status={picker.titleProblem ? { type: "error", message: picker.titleProblem } : undefined}
-              isDisabled={picker.uploading}
+              isDisabled={uploadLocked}
             />
             <Selector
               label="Classification"
@@ -488,19 +556,21 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
                 value,
                 label: classificationLabels[value],
               }))}
-              isDisabled={picker.uploading}
+              isDisabled={uploadLocked}
             />
-            <PersonPicker
-              access={picker.access}
-              role="operator"
-              label="Owner"
-              value={picker.ownerMemberId}
-              onChange={picker.setOwnerMemberId}
-              onAuthFailure={picker.onAccessChange}
-              isRequired
-              status={picker.ownerProblem ? { type: "error", message: picker.ownerProblem } : undefined}
-              isDisabled={picker.uploading}
-            />
+            {picker.choosesOwner && (
+              <PersonPicker
+                access={picker.access}
+                role="operator"
+                label="Owner"
+                value={picker.ownerMemberId}
+                onChange={picker.setOwnerMemberId}
+                onAuthFailure={picker.onAccessChange}
+                isRequired
+                status={picker.ownerProblem ? { type: "error", message: picker.ownerProblem } : undefined}
+                isDisabled={uploadLocked}
+              />
+            )}
           </>
         )
       ) : (
@@ -527,6 +597,7 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
               if (event.key === "Enter") event.preventDefault();
             }}
             isOptional
+            isDisabled={locked}
           />
           <Selector
             label="Document"
@@ -534,38 +605,34 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
             value={picker.documentId ?? ""}
             onChange={(value) => { if (value) picker.chooseDocument(value); }}
             options={picker.documentOptions}
-            isDisabled={picker.documentOptions.length === 0}
+            renderOption={renderWrappedOption}
+            renderValue={renderWrappedValue}
+            status={documentProblem ? { type: "error", message: documentProblem } : undefined}
+            isDisabled={locked || picker.documentOptions.length === 0}
           />
           {picker.olderDocuments && (
             <Actions>
               <Button
                 label="Load more documents"
                 variant="secondary"
+                isDisabled={locked}
                 isLoading={picker.loadingDocuments}
                 onClick={picker.loadMoreDocuments}
               />
             </Actions>
           )}
-          <Selector
-            label="Version"
-            placeholder={versionPlaceholder}
-            value={picker.version === undefined ? "" : String(picker.version)}
-            onChange={(value) => { if (value) picker.setVersion(Number(value)); }}
-            options={picker.versionOptions}
-            isDisabled={!picker.versions || picker.versions.length === 0}
+          <DocumentVersionField
+            versions={picker.versions}
+            value={picker.version}
+            onChange={picker.setVersion}
+            hasDocument={Boolean(picker.documentId)}
+            isLoading={picker.loadingVersions}
+            isDisabled={locked}
+            onLoadOlder={picker.documentId && picker.olderVersions ? picker.loadOlderVersions : undefined}
           />
-          {picker.documentId && picker.olderVersions && (
-            <Actions>
-              <Button
-                label="Load older versions"
-                variant="secondary"
-                isLoading={picker.loadingVersions}
-                onClick={picker.loadOlderVersions}
-              />
-            </Actions>
-          )}
         </>
       )}
+      {children}
     </ContentStack>
   );
 }

@@ -1,8 +1,8 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import {
@@ -54,11 +54,16 @@ function useScopedQuery<T>(
   onAccessChange: (error?: ApiError) => void,
   options?: { enabled?: boolean; keepPrevious?: boolean; allowNotFound?: boolean },
 ) {
-  const queryClient = useQueryClient();
-  const [unavailable, setUnavailable] = useState(false);
-  const enabled = (options?.enabled ?? true) && !unavailable;
   const allowNotFound = options?.allowNotFound === true;
-  const isFatalScopeError = (error: unknown) => (allowNotFound ? isAuthOrScopeFailure(error) : isScopeFailure(error));
+  const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
+    queryKey,
+    family,
+    isOutOfScope: allowNotFound ? isAuthOrScopeFailure : undefined,
+    onWithdraw: (failure) => {
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+  });
+  const enabled = (options?.enabled ?? true) && !outOfScope;
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => read(signal),
@@ -66,23 +71,12 @@ function useScopedQuery<T>(
     enabled,
   });
   const kept = useRef<{ data: T; at: number } | undefined>(undefined);
-  if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
+  if (outOfScope) {
+    kept.current = undefined;
+  } else if (query.data !== undefined && !query.isPlaceholderData) {
     kept.current = { data: query.data, at: query.dataUpdatedAt };
   }
-  const familyRef = useRef(family);
-  familyRef.current = family;
-
   const failure = query.error;
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isFatalScopeError(failure)) return;
-    setUnavailable(true);
-    kept.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    if (failure instanceof ControlScopeError) onAccessChange();
-  }, [allowNotFound, failure, onAccessChange, queryClient, unavailable]);
-
-  const outOfScope = unavailable || (failure !== null && isFatalScopeError(failure));
   const notFound = !outOfScope && allowNotFound && failure instanceof ApiError && failure.status === 404;
   const shown = outOfScope
     ? undefined
@@ -101,9 +95,7 @@ function useScopedQuery<T>(
     notFound,
     unavailable: outOfScope,
     error: outOfScope ? null : failure,
-    retry: () => {
-      if (!outOfScope) void query.refetch();
-    },
+    retry: () => readByHand(query.refetch),
   };
 }
 

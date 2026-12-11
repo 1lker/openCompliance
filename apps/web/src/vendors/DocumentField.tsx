@@ -3,7 +3,25 @@ import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
 import { Text } from "@astryxdesign/core/Text";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { ContentStack, RowWithAction } from "../ui/layout";
-import type { DocumentVersionChoice } from "./VendorDocumentPicker";
+import type { DocumentVersionChoice } from "../controls/DocumentVersionPicker";
+
+/** Which document slot of a vendor review is currently choosing or uploading a version. */
+export type ReviewDocumentKind = "report" | "questionnaire" | "certificate";
+
+export const reviewDocumentPickerTitles: Record<ReviewDocumentKind, string> = {
+  report: "Choose report",
+  questionnaire: "Choose questionnaire",
+  certificate: "Choose certificate document",
+};
+
+export const reviewDocumentUploadTitles: Record<ReviewDocumentKind, string> = {
+  report: "Upload report",
+  questionnaire: "Upload questionnaire",
+  certificate: "Upload certificate document",
+};
+
+export const reviewDocumentPickerSubtitle = "The review points at this exact version and never copies it.";
+export const reviewDocumentUploadSubtitle = "Stored in Evidence documents and attached to this review.";
 
 /** Displays a chosen document version title and token provenance, or the empty-selection placeholder. */
 export function DocumentVersionText({ value }: { value: DocumentVersionChoice | null }) {

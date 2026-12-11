@@ -38,9 +38,14 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { reachesSection } from "../workspace-session/capabilities";
 import { characterCount } from "./catalog";
-import { DocumentVersionText } from "./DocumentField";
+import {
+  DocumentVersionText,
+  reviewDocumentPickerSubtitle,
+  reviewDocumentPickerTitles,
+  reviewDocumentUploadSubtitle,
+  reviewDocumentUploadTitles,
+} from "./DocumentField";
 import {
   buildPrintableQuestionnaireHtml,
   buildQuestionnaireCsv,
@@ -65,15 +70,12 @@ import {
 import { useVendorQuestionnaire, type DraftSaveState } from "./useVendorQuestionnaire";
 import type { Loaded } from "./useVendors";
 import {
-  reviewDocumentPickerSubtitle,
-  reviewDocumentPickerTitles,
-  reviewDocumentUploadSubtitle,
-  reviewDocumentUploadTitles,
-  useVendorDocumentPicker,
-  VendorDocumentPickerFields,
+  canUploadDocuments,
+  DocumentVersionPickerFields,
+  useDocumentVersionPicker,
+  type DocumentPickerMode,
   type DocumentVersionChoice,
-  type VendorDocumentPickerMode,
-} from "./VendorDocumentPicker";
+} from "../controls/DocumentVersionPicker";
 import { ReviewDrawer, TierDrawer } from "./VendorDrawers";
 
 const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
@@ -84,7 +86,7 @@ export interface QuestionnaireReviewHandoff {
 }
 
 type QuestionnairePageOverlay =
-  | { kind: "document"; mode: VendorDocumentPickerMode }
+  | { kind: "document"; mode: DocumentPickerMode }
   | { kind: "review"; handoff: QuestionnaireReviewHandoff }
   | { kind: "tier" };
 
@@ -413,7 +415,7 @@ function LoadedQuestionnairePage({
 
   const today = todayUtc();
   const isVendorEnded = vendor.status === "ended";
-  const canUploadDocuments = access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
+  const canUpload = canUploadDocuments(access);
 
   const vm = useVendorQuestionnaire({
     access,
@@ -426,11 +428,11 @@ function LoadedQuestionnairePage({
   });
 
   const documentOverlayMode = overlay?.kind === "document" ? overlay.mode : "existing";
-  const documentPicker = useVendorDocumentPicker(
+  const documentPicker = useDocumentVersionPicker(
     overlay?.kind === "document",
     access,
     onAccessChange,
-    documentOverlayMode,
+    { initialMode: documentOverlayMode, choosesOwner: true },
   );
 
   useLayoutEffect(() => {
@@ -726,7 +728,7 @@ function LoadedQuestionnairePage({
             disabledReason={documentPicker.disabledReason}
             error={documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined}
           >
-            <VendorDocumentPickerFields picker={documentPicker} containerRef={pickerRef} />
+            <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef} />
           </FormDrawer>
         )}
       </OverlayPresence>
@@ -844,7 +846,7 @@ function LoadedQuestionnairePage({
                       setOverlay({ kind: "document", mode: "existing" });
                     }}
                   />
-                  {canUploadDocuments && (
+                  {canUpload && (
                     <Button
                       label="Upload file"
                       aria-label="Upload completed questionnaire"
