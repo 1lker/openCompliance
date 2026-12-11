@@ -9,10 +9,11 @@ const administrator = {
   workspaceId: "northwind",
   memberId: "priya-shah",
   role: "operator",
-  presets: ["administrator"],
+  presets: ["administrator", "control_owner"],
   capabilities: [
     { capability: "workspace_administration", reach: "workspace" },
     { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
   ],
 } satisfies WorkspaceAccess;
 
@@ -95,13 +96,14 @@ test("disabled test with runs links to connector setup only for members with con
         json: {
           access,
           packs: [{
+            origin: "shipped",
             framework: "aicpa-soc2-security",
             edition: "2017",
             name: "SOC 2 Security (Common Criteria)",
             active: true,
             requirementCount: 1,
-            mappedCount: 1,
-            readyCount: 1,
+            mappedRequirementCount: 1,
+            readiness: null,
           }],
           nextBefore: null,
         },
