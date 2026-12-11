@@ -4,8 +4,8 @@ use crate::{route_guard::MANAGE_PROGRAM, workspace_activity::AUDIT_FEEDBACK_ITEM
 /// Follow-ups an auditor opened on an engagement record that no operator has answered and the
 /// auditor has not resolved: auditor follow-ups, like those on a check, named by the record they
 /// ask about. A follow-up is listed only while it can still be answered and its answer read: the
-/// engagement is neither revoked nor completed, its access has not ended, and the check or report
-/// it asks about was not withdrawn. Its ID is `engagement:<follow-up ID>`, so it never meets a
+/// engagement is neither revoked nor completed, its access has not ended, and the check revision,
+/// report or document version it asks about was not withdrawn. Its ID is `engagement:<follow-up ID>`, so it never meets a
 /// check's follow-up, and its parent is the engagement whose thread it opens. The work has no
 /// deadline: it waits from the UTC date the auditor asked.
 pub(super) const SOURCE: Source = Source {
@@ -42,6 +42,12 @@ fn items() -> String {
                SELECT 1 FROM audit_engagement_reports shared
                WHERE (shared.workspace_id,shared.engagement_id,shared.finding_id,shared.report_id)
                    =(f.workspace_id,f.engagement_id,f.finding_id,f.report_id)
+                 AND shared.withdrawn_at IS NOT NULL
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM audit_engagement_document_versions shared
+               WHERE (shared.workspace_id,shared.engagement_id,shared.document_id,shared.document_version)
+                   =(f.workspace_id,f.engagement_id,f.document_id,f.document_version)
                  AND shared.withdrawn_at IS NOT NULL
            )
            AND NOT EXISTS (

@@ -87,6 +87,76 @@ async fn shared_report(
     (finding, report)
 }
 
+/// Uploads version 1 of a document, pins it to a control and shares it with the engagement, so an
+/// auditor can ask about it. Returns the document ID.
+async fn shared_document_version(
+    pool: &PgPool,
+    workspace: &str,
+    engagement: &str,
+    title: &str,
+    today: NaiveDate,
+) -> i64 {
+    let digest = "d".repeat(64);
+    let document: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,$2,'internal','priya-shah','priya-shah',$2)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(title)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id,document_id,version,content_digest,size_bytes,content_type,file_name,
+             uploaded_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,128,'application/pdf','bridge-letter.pdf','priya-shah',$4)",
+    )
+    .bind(workspace)
+    .bind(document)
+    .bind(&digest)
+    .bind(format!("{title} v1"))
+    .execute(pool)
+    .await
+    .unwrap();
+    let control = seed::control(pool, workspace, "priya-shah", title, ahead(today, 30)).await;
+    let pin: i64 = sqlx::query_scalar(
+        "INSERT INTO control_document_pins
+            (workspace_id,control_id,control_revision,document_id,document_version,content_digest,
+             evidence_on,pinned_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,1,$4,$5,'priya-shah',$6)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(control)
+    .bind(document)
+    .bind(&digest)
+    .bind(today)
+    .bind(format!("{title} pin"))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_document_versions
+            (workspace_id,engagement_id,control_id,pin_id,document_id,document_version,content_digest,
+             evidence_on)
+         VALUES ($1,$2,$3,$4,$5,1,$6,$7)",
+    )
+    .bind(workspace)
+    .bind(engagement)
+    .bind(control)
+    .bind(pin)
+    .bind(document)
+    .bind(&digest)
+    .bind(today)
+    .execute(pool)
+    .await
+    .unwrap();
+    document
+}
+
 /// Records one feedback event on a shared report and returns its ID.
 #[allow(clippy::too_many_arguments)]
 async fn feedback(
@@ -298,13 +368,14 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn() {
+async fn a_follow_up_leaves_once_the_check_report_or_document_it_asks_about_is_withdrawn() {
     let pool = pool().await;
     let app = app(&pool, None);
     let workspace = access::random_token().unwrap();
     let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
     let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
     sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
+    let today = today(&pool).await;
     let engagement =
         seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
 
@@ -343,6 +414,8 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
     .await
     .unwrap();
     let (finding, report) = shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+    let document =
+        shared_document_version(&pool, &workspace, &engagement, "Bridge letter", today).await;
 
     let on_check = ask(
         &app,
@@ -362,7 +435,19 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
         "ask-report",
     )
     .await;
-    assert_eq!(listed(&app, &priya).await, ids(&[on_check, on_report]));
+    let on_document = ask(
+        &app,
+        &workspace,
+        &engagement,
+        &ines,
+        json!({"kind": "document_version", "documentId": document.to_string(), "version": 1}),
+        "ask-document",
+    )
+    .await;
+    assert_eq!(
+        listed(&app, &priya).await,
+        ids(&[on_check, on_report, on_document])
+    );
 
     // Neither side can answer a follow-up on a withdrawn record, so it no longer waits.
     withdraw(
@@ -375,7 +460,7 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
         "withdraw-check",
     )
     .await;
-    assert_eq!(listed(&app, &priya).await, ids(&[on_report]));
+    assert_eq!(listed(&app, &priya).await, ids(&[on_report, on_document]));
     withdraw(
         &app,
         &workspace,
@@ -384,6 +469,15 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
             "/api/audit-engagements/{engagement}/findings/{finding}/reports/{report}/withdraw"
         ),
         "withdraw-report",
+    )
+    .await;
+    assert_eq!(listed(&app, &priya).await, ids(&[on_document]));
+    withdraw(
+        &app,
+        &workspace,
+        &priya,
+        &format!("/api/audit-engagements/{engagement}/documents/{document}/versions/1/withdraw"),
+        "withdraw-document",
     )
     .await;
     assert!(listed(&app, &priya).await.is_empty());
