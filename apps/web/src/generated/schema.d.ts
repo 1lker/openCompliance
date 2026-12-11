@@ -6602,6 +6602,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignPolicyOwners"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/required": {
         parameters: {
             query?: never;
@@ -7188,6 +7204,22 @@ export interface paths {
         get: operations["getRiskAssessmentMethod"];
         put: operations["upsertRiskAssessmentMethod"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignRiskOwners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11082,6 +11114,11 @@ export interface components {
             skipped: components["schemas"]["SkippedRequest"][];
             updated: components["schemas"]["RegisterRequestKey"][];
         };
+        BulkPolicyOwnerOutcome: {
+            access: components["schemas"]["Member"];
+            skipped: components["schemas"]["SkippedPolicyOwner"][];
+            updated: components["schemas"]["ReassignedPolicy"][];
+        };
         BulkReassign: {
             /** @description An active operator or participant. */
             assigneeMemberId: string;
@@ -11100,6 +11137,28 @@ export interface components {
             ownerMemberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        BulkReassignPolicyOwner: {
+            memberId: string;
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            /** @description 1 to 30 distinct policy IDs. */
+            policyIds: string[];
+            workspaceId: string;
+        };
+        BulkReassignRiskOwner: {
+            memberId: string;
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            requestId: string;
+            /** @description 1 to 30 distinct risk IDs. */
+            riskIds: string[];
+            workspaceId: string;
+        };
+        BulkRiskOwnerOutcome: {
+            access: components["schemas"]["Member"];
+            skipped: components["schemas"]["SkippedRiskOwner"][];
+            updated: components["schemas"]["ReassignedRisk"][];
         };
         /**
          * @description Why one item in a bulk queue update was left unchanged.
@@ -24442,6 +24501,8 @@ export interface components {
          * @enum {string}
          */
         PolicyNeed: "required" | "required_when_applicable" | "expected_by_auditors" | "required_when_proportionate";
+        /** @enum {string} */
+        PolicyOwnerSkipReason: "unchanged" | "retired";
         PolicyPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
@@ -25558,6 +25619,14 @@ export interface components {
             workspaceId: string;
         };
         ReassignedControl: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        ReassignedPolicy: {
+            id: string;
+        };
+        ReassignedRisk: {
             id: string;
             /** Format: int32 */
             revision: number;
@@ -27749,6 +27818,8 @@ export interface components {
              */
             riskRevision: number;
         };
+        /** @enum {string} */
+        RiskOwnerSkipReason: "unchanged";
         RiskScaleCriteria: {
             high: string;
             low: string;
@@ -28672,10 +28743,18 @@ export interface components {
             id: string;
             reason: components["schemas"]["ControlOwnerSkipReason"];
         };
+        SkippedPolicyOwner: {
+            id: string;
+            reason: components["schemas"]["PolicyOwnerSkipReason"];
+        };
         SkippedRequest: {
             controlId: string;
             id: string;
             reason: components["schemas"]["SkipReason"];
+        };
+        SkippedRiskOwner: {
+            id: string;
+            reason: components["schemas"]["RiskOwnerSkipReason"];
         };
         /** @description One item skipped during a bulk queue update, with the reason it was left alone. */
         SkippedWorkItem: {
@@ -65644,6 +65723,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page */
                 before?: string;
+                /** @description Case-insensitive text search across policy titles */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -65660,7 +65741,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyPage"];
                 };
             };
-            /** @description Invalid cursor */
+            /** @description Invalid cursor or search */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -65784,6 +65865,75 @@ export interface operations {
                 };
             };
             /** @description Policy could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignPolicyOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignPolicyOwner"];
+            };
+        };
+        responses: {
+            /** @description Active policies with a different owner moved to the new owner; policies already owned by that member or retired are listed as skipped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkPolicyOwnerOutcome"];
+                };
+            };
+            /** @description Invalid owner or policy list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A policy or the requested owner is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -69067,6 +69217,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page */
                 before?: string;
+                /** @description Case-insensitive text search across risk title and risk statement */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -69083,7 +69235,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProgramRiskPage"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or search */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -69332,6 +69484,93 @@ export interface operations {
                 };
             };
             /** @description Risk assessment method could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignRiskOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignRiskOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkRiskOwnerOutcome"];
+                };
+            };
+            /** @description Each risk with a different owner moved to the new owner as a new revision; risks already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkRiskOwnerOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or risk list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A risk or the requested owner is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused or a risk reached the revision limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

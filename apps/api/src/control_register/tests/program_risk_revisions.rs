@@ -432,13 +432,19 @@ async fn risks_search_covers_older_pages_matches_statement_and_respects_read_sco
     );
 
     // Server-side ?q= finds the risk on page 2 by title and by statement.
-    let (status, by_title) = call(&app, &format!("{RISKS}?q=hsm%20key"), Some(&manager), None).await;
+    let (status, by_title) =
+        call(&app, &format!("{RISKS}?q=hsm%20key"), Some(&manager), None).await;
     assert_eq!(status, StatusCode::OK, "{by_title}");
     assert_eq!(by_title["risks"].as_array().unwrap().len(), 1);
     assert_eq!(by_title["risks"][0]["id"], oldest_id);
 
-    let (status, by_statement) =
-        call(&app, &format!("{RISKS}?q=cryptographic%20signing"), Some(&manager), None).await;
+    let (status, by_statement) = call(
+        &app,
+        &format!("{RISKS}?q=cryptographic%20signing"),
+        Some(&manager),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{by_statement}");
     assert_eq!(by_statement["risks"].as_array().unwrap().len(), 1);
     assert_eq!(by_statement["risks"][0]["id"], oldest_id);
@@ -448,7 +454,13 @@ async fn risks_search_covers_older_pages_matches_statement_and_respects_read_sco
     assert_eq!(status, StatusCode::OK, "{hidden}");
     assert_eq!(hidden["risks"], json!([]));
 
-    let (status, own) = call(&app, &format!("{RISKS}?q=owner%20scoped"), Some(&control_owner), None).await;
+    let (status, own) = call(
+        &app,
+        &format!("{RISKS}?q=owner%20scoped"),
+        Some(&control_owner),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{own}");
     assert_eq!(own["risks"].as_array().unwrap().len(), 1);
 
@@ -586,7 +598,10 @@ async fn bulk_reassign_risk_owners_revises_selected_preserves_scope_replays_and_
             })),
         )
         .await;
-        assert_eq!((status, body), (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})));
+        assert_eq!(
+            (status, body),
+            (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
+        );
     }
 
     // Foreign workspace risk returns byte-identical 404 as missing risk and leaves risk1 unchanged.
@@ -616,7 +631,10 @@ async fn bulk_reassign_risk_owners_revises_selected_preserves_scope_replays_and_
         })),
     )
     .await;
-    assert_eq!(foreign_ans, (StatusCode::NOT_FOUND, json!({"error": "not_found"})));
+    assert_eq!(
+        foreign_ans,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
     assert_eq!(foreign_ans, missing_ans);
 
     // Valid bulk reassignment creates revision 2 on risk1 and skips risk2.
@@ -630,7 +648,10 @@ async fn bulk_reassign_risk_owners_revises_selected_preserves_scope_replays_and_
     let (status, outcome) = call(&app, REASSIGN, Some(&manager), Some(batch.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{outcome}");
     assert_eq!(outcome["updated"], json!([{"id": risk1, "revision": 2}]));
-    assert_eq!(outcome["skipped"], json!([{"id": risk2, "reason": "unchanged"}]));
+    assert_eq!(
+        outcome["skipped"],
+        json!([{"id": risk2, "reason": "unchanged"}])
+    );
 
     // Exact retry returns 200 with identical outcome and creates no revision 3.
     let (status, replay) = call(&app, REASSIGN, Some(&manager), Some(batch)).await;
@@ -651,7 +672,10 @@ async fn bulk_reassign_risk_owners_revises_selected_preserves_scope_replays_and_
         })),
     )
     .await;
-    assert_eq!((status, conflict), (StatusCode::CONFLICT, json!({"error": "request_id_reused"})));
+    assert_eq!(
+        (status, conflict),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
 
     // Risk 1 is now at revision 2 owned by Bob with scope entries and treatment preserved.
     let (status, updated) = call(&app, &format!("{RISKS}/{risk1}"), Some(&manager), None).await;

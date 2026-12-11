@@ -629,7 +629,13 @@ async fn policies_search_covers_older_pages_and_rejects_invalid_q() {
     );
 
     // Server-side ?q= finds the policy from page 2 case-insensitively.
-    let (status, matched) = call(&app, &format!("{POLICIES}?q=quantum%20key"), Some(&author), None).await;
+    let (status, matched) = call(
+        &app,
+        &format!("{POLICIES}?q=quantum%20key"),
+        Some(&author),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{matched}");
     let items = matched["policies"].as_array().unwrap();
     assert_eq!(items.len(), 1, "{matched}");
@@ -638,16 +644,28 @@ async fn policies_search_covers_older_pages_and_rejects_invalid_q() {
 
     // Oversized or NUL-bearing query is rejected with 400.
     let too_long = "a".repeat(161);
-    let (status, _) = call(&app, &format!("{POLICIES}?q={too_long}"), Some(&author), None).await;
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}?q={too_long}"),
+        Some(&author),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = call(&app, &format!("{POLICIES}?q=bad%00text"), Some(&author), None).await;
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}?q=bad%00text"),
+        Some(&author),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_and_enforces_access()
-{
+ {
     use crate::capabilities::Preset;
 
     let pool = database().await;
@@ -688,9 +706,18 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
 
     let active_one = create_policy("manager", &manager, &workspace, "pol-1", "Policy One").await;
     let active_two = create_policy("manager", &manager, &workspace, "pol-2", "Policy Two").await;
-    let already_target = create_policy("target", &target, &workspace, "pol-3", "Policy Three").await;
-    let retired_id = create_policy("manager", &manager, &workspace, "pol-4", "Retired Policy").await;
-    let foreign_id = create_policy("foreign", &foreign, &other_workspace, "pol-f", "Foreign Policy").await;
+    let already_target =
+        create_policy("target", &target, &workspace, "pol-3", "Policy Three").await;
+    let retired_id =
+        create_policy("manager", &manager, &workspace, "pol-4", "Retired Policy").await;
+    let foreign_id = create_policy(
+        "foreign",
+        &foreign,
+        &other_workspace,
+        "pol-f",
+        "Foreign Policy",
+    )
+    .await;
 
     let (status, _) = call(
         &app,
@@ -721,7 +748,10 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
             })),
         )
         .await;
-        assert_eq!((status, body), (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})));
+        assert_eq!(
+            (status, body),
+            (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
+        );
     }
 
     // Foreign workspace policy returns byte-identical 404 as missing policy and changes nothing.
@@ -749,7 +779,10 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
         })),
     )
     .await;
-    assert_eq!(foreign_answer, (StatusCode::NOT_FOUND, json!({"error": "not_found"})));
+    assert_eq!(
+        foreign_answer,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
     assert_eq!(foreign_answer, missing_answer);
 
     // Non-operator target owner is refused with 404.
@@ -799,8 +832,13 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
         assert_eq!(status, StatusCode::OK, "{detail}");
         assert_eq!(detail["policy"]["ownerMemberId"], "target");
     }
-    let (status, retired_detail) =
-        call(&app, &format!("{POLICIES}/{retired_id}"), Some(&manager), None).await;
+    let (status, retired_detail) = call(
+        &app,
+        &format!("{POLICIES}/{retired_id}"),
+        Some(&manager),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{retired_detail}");
     assert_eq!(retired_detail["policy"]["ownerMemberId"], "manager");
 }

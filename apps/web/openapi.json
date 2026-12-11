@@ -42756,6 +42756,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across policy titles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -42770,7 +42779,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor",
+            "description": "Invalid cursor or search",
             "content": {
               "application/json": {
                 "schema": {
@@ -42910,6 +42919,87 @@
           },
           "500": {
             "description": "Policy could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/reassign-owner": {
+      "post": {
+        "tags": [
+          "control_register::policies::governance"
+        ],
+        "operationId": "reassignPolicyOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignPolicyOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Active policies with a different owner moved to the new owner; policies already owned by that member or retired are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkPolicyOwnerOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner or policy list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A policy or the requested owner is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -47182,6 +47272,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across risk title and risk statement",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -47196,7 +47295,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search",
             "content": {
               "application/json": {
                 "schema": {
@@ -47476,6 +47575,107 @@
           },
           "500": {
             "description": "Risk assessment method could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/reassign-owner": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::revisions"
+        ],
+        "operationId": "reassignRiskOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignRiskOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkRiskOwnerOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each risk with a different owner moved to the new owner as a new revision; risks already owned by that member are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkRiskOwnerOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or risk list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A risk or the requested owner is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or a risk reached the revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -67849,6 +68049,31 @@
           }
         }
       },
+      "BulkPolicyOwnerOutcome": {
+        "type": "object",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedPolicyOwner"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReassignedPolicy"
+            }
+          }
+        }
+      },
       "BulkReassign": {
         "type": "object",
         "required": [
@@ -67918,6 +68143,100 @@
           }
         },
         "additionalProperties": false
+      },
+      "BulkReassignPolicyOwner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "policyIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An active operator in the same workspace."
+          },
+          "policyIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct policy IDs.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkReassignRiskOwner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "riskIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An active operator in the same workspace."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "riskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct risk IDs.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkRiskOwnerOutcome": {
+        "type": "object",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedRiskOwner"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReassignedRisk"
+            }
+          }
+        }
       },
       "BulkSkipReason": {
         "type": "string",
@@ -116987,6 +117306,13 @@
           "required_when_proportionate"
         ]
       },
+      "PolicyOwnerSkipReason": {
+        "type": "string",
+        "enum": [
+          "unchanged",
+          "retired"
+        ]
+      },
       "PolicyPage": {
         "type": "object",
         "required": [
@@ -121028,6 +121354,33 @@
         "additionalProperties": false
       },
       "ReassignedControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReassignedPolicy": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "ReassignedRisk": {
         "type": "object",
         "required": [
           "id",
@@ -128936,6 +129289,12 @@
           }
         }
       },
+      "RiskOwnerSkipReason": {
+        "type": "string",
+        "enum": [
+          "unchanged"
+        ]
+      },
       "RiskScaleCriteria": {
         "type": "object",
         "required": [
@@ -132067,6 +132426,21 @@
           }
         }
       },
+      "SkippedPolicyOwner": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PolicyOwnerSkipReason"
+          }
+        }
+      },
       "SkippedRequest": {
         "type": "object",
         "required": [
@@ -132083,6 +132457,21 @@
           },
           "reason": {
             "$ref": "#/components/schemas/SkipReason"
+          }
+        }
+      },
+      "SkippedRiskOwner": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RiskOwnerSkipReason"
           }
         }
       },
