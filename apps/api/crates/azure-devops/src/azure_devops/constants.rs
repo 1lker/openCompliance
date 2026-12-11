@@ -226,7 +226,7 @@ pub(crate) const SCOPE_PURPOSES: [(&str, &str); 8] = [
     ),
     (
         SCOPE_AUDIT_LOG,
-        "Query the organisation audit log and list configured audit streams to verify auditing enablement and external log export.",
+        "Query the organisation audit log and list its audit streams.",
     ),
     (
         PERM_VIEW_AUDIT_LOG,
