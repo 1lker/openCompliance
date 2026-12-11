@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { EMAIL_MAX } from "../src/shared/limits";
 import { scanAccessibility } from "./support/accessibility";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -534,27 +535,50 @@ test("members page forward and back with Pagination instead of Load more", async
   await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
 
-  // Searching from page 1 queries the server and finds a member beyond page 1.
+  // Searching from page 1 queries the server, updates ?q= with replace history, survives reload,
+  // and finds a member beyond page 1.
   const search = page.getByRole("searchbox", { name: "Search members" });
+  await expect(search).toHaveAttribute("maxlength", String(EMAIL_MAX));
+  const historyBeforeSearch = await page.evaluate(() => window.history.length);
   await search.fill("Tess");
+  await expect(page).toHaveURL(/\/settings\/members\?q=Tess$/);
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  expect(reads.at(-1)).toBe("?search=Tess");
+  expect(await page.evaluate(() => window.history.length)).toBe(historyBeforeSearch);
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/settings\/members\?q=Tess$/);
+  await expect(search).toHaveValue("Tess");
   await expect(table.getByText("Tess Tester")).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toHaveCount(0);
   expect(reads.at(-1)).toBe("?search=Tess");
 
   // Starting a search from page 2 resets to page 1 (no stale `after` cursor) and zero matches can be cleared.
   await search.fill("");
+  await expect(page).toHaveURL(/\/settings\/members$/);
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await pages.getByRole("button", { name: "Go to next page" }).click();
   await expect(table.getByText("Tess Tester")).toBeVisible();
   await search.fill("Omar");
+  await expect(page).toHaveURL(/\/settings\/members\?q=Omar$/);
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
   expect(reads.at(-1)).toBe("?search=Omar");
 
   await search.fill("nobody");
+  await expect(page).toHaveURL(/\/settings\/members\?q=nobody$/);
   await expect(table).toHaveCount(0);
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await expect(search).toHaveValue("");
   await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  // Deep links carrying a NUL byte or an over-limit `q` are sanitized and clamped to EMAIL_MAX.
+  const clamped = `a${"b".repeat(EMAIL_MAX - 1)}`;
+  await page.goto(`/settings/members?q=${encodeURIComponent(`a\0${"b".repeat(EMAIL_MAX + 10)}`)}`);
+  await expect(search).toHaveValue(clamped);
+  await expect.poll(() => reads.at(-1)).toBe(`?search=${clamped}`);
 });
 
 test("a failed members page keeps the rows already shown, offers Retry, and recovers on Retry", async ({ page }) => {

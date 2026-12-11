@@ -3,12 +3,15 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { EMAIL_MAX } from "../shared/limits";
+import { SEARCH_DEBOUNCE_MS } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
@@ -21,8 +24,25 @@ import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type Mutati
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
-/** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
-const SEARCH_DEBOUNCE_MS = 150;
+
+function sanitizeMemberSearchInput(value: string): string {
+  return value.replace(/\0/g, "").slice(0, EMAIL_MAX);
+}
+
+function normalizeMemberSearch(value: string): string {
+  return value.replace(/\0/g, "").trim().slice(0, EMAIL_MAX);
+}
+
+function parseMemberSearch(search: string): string {
+  return normalizeMemberSearch(new URLSearchParams(search).get("q") ?? "");
+}
+
+function buildMembersViewSearch(q: string): string {
+  const params = new URLSearchParams({ view: "members" });
+  const trimmed = normalizeMemberSearch(q);
+  if (trimmed) params.set("q", trimmed);
+  return `?${params.toString()}`;
+}
 
 type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole } }
@@ -52,19 +72,37 @@ function nextMenuTarget(members: readonly MemberRow[], memberId: string): FocusT
   return next ? { kind: "menu", memberId: next.memberId } : { kind: "heading" };
 }
 
-export default function MembersView({ access, addRequest, onAccessChange }: {
+export default function MembersView({
+  access,
+  search = "",
+  addRequest,
+  onNavigateSearch,
+  onAccessChange,
+}: {
   access: WorkspaceAccess;
+  search?: string;
   addRequest: number;
+  onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const vm = useMembers(access, onAccessChange);
+  const [localSearch, setLocalSearch] = useState<string | null>(null);
+  const activeSearch = onNavigateSearch ? search : (localSearch ?? search);
+  const urlSearch = useMemo(() => parseMemberSearch(activeSearch), [activeSearch]);
+  const vm = useMembers(access, urlSearch, onAccessChange);
   const toast = useActionToast();
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
   const [task, setTask] = useState<Task>();
   const [roleError, setRoleError] = useState("");
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
-  const [searchDraft, setSearchDraft] = useState("");
+  const [searchDraft, setSearchDraft] = useState(urlSearch);
+  const lastCommittedQRef = useRef(urlSearch);
+  const urlSearchRef = useRef(urlSearch);
+  urlSearchRef.current = urlSearch;
+  const activeSearchRef = useRef(activeSearch);
+  activeSearchRef.current = activeSearch;
+  const onNavigateSearchRef = useRef(onNavigateSearch);
+  onNavigateSearchRef.current = onNavigateSearch;
   const seenRequest = useRef(addRequest);
   const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
@@ -77,27 +115,53 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
     }
   }, []);
 
+  const searchInputRef = useCallback((input: HTMLInputElement | null) => {
+    if (input) input.maxLength = EMAIL_MAX;
+  }, []);
+
   useEffect(() => () => {
     cancelPendingSearch();
   }, [cancelPendingSearch]);
 
+  useEffect(() => {
+    if (urlSearch !== lastCommittedQRef.current) {
+      cancelPendingSearch();
+      lastCommittedQRef.current = urlSearch;
+      setSearchDraft(urlSearch);
+    }
+  }, [cancelPendingSearch, urlSearch]);
+
+  const commitSearch = useCallback((draft: string) => {
+    const trimmed = normalizeMemberSearch(draft);
+    lastCommittedQRef.current = trimmed;
+    const hasQueryParam = new URLSearchParams(activeSearchRef.current).has("q");
+    if (trimmed === urlSearchRef.current && (trimmed !== "" || !hasQueryParam)) return;
+    const nextSearch = buildMembersViewSearch(trimmed);
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(nextSearch, { replace: true, settled: true });
+    } else {
+      setLocalSearch(nextSearch);
+    }
+  }, []);
+
   function handleSearchChange(value: string) {
-    setSearchDraft(value);
+    const next = sanitizeMemberSearchInput(value);
+    setSearchDraft(next);
     cancelPendingSearch();
-    if (value.trim() === "") {
-      vm.setSearch("");
+    if (next.trim() === "") {
+      commitSearch("");
       return;
     }
     debounceTimerRef.current = window.setTimeout(() => {
       debounceTimerRef.current = null;
-      vm.setSearch(value);
+      commitSearch(next);
     }, SEARCH_DEBOUNCE_MS);
   }
 
   function clearSearch() {
     cancelPendingSearch();
     setSearchDraft("");
-    vm.setSearch("");
+    commitSearch("");
   }
 
   useEffect(() => {
@@ -268,7 +332,15 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       kind="refresh"
       headingLevel={2}
       announcement="alert"
-      title={vm.current ? "Could not refresh members" : vm.page > 1 ? "Could not load that page of members" : "Could not load matching members"}
+      title={
+        vm.current
+          ? "Could not refresh members"
+          : vm.page > 1
+            ? "Could not load that page of members"
+            : vm.search.length > 0
+              ? "Could not load matching members"
+              : "Could not load members"
+      }
       description={vm.loadedAt ? undefined : "Showing the last loaded list."}
       loadedAt={vm.loadedAt || undefined}
       isRetrying={vm.isFetching}
@@ -359,6 +431,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
         <ContentStack as="section" aria-label="Workspace members">
           <FilterBar label="Filter members" count={countText}>
             <TextInput
+              ref={searchInputRef}
               label="Search members"
               isLabelHidden
               placeholder="Search members"
@@ -372,7 +445,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
                 if (event.key === "Enter") {
                   event.preventDefault();
                   cancelPendingSearch();
-                  vm.setSearch(searchDraft);
+                  commitSearch(searchDraft);
                 }
               }}
             />

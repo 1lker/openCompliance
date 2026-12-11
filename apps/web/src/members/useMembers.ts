@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { EMAIL_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { memberKeys } from "./queries";
@@ -51,10 +52,16 @@ export function memberMatchesSearch(member: MemberRow, search: string): boolean 
  * while another page or search loads, and after it fails, the page read last stays shown under the error banner so
  * Pagination and Retry stay in reach. A scope failure withdraws every page at once.
  */
-export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useMembers(
+  access: WorkspaceAccess,
+  rawSearch: string,
+  onAccessChange: (error?: ApiError) => void,
+) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [search, setSearchState] = useState("");
+  const search = rawSearch.replace(/\0/g, "").trim().slice(0, EMAIL_MAX);
+  const [pagedSearch, setPagedSearch] = useState(search);
+  const searchChanged = pagedSearch !== search;
   const lifetime = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -69,12 +76,17 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
 
   const paged = useCursorPagedQuery<MemberDirectory>({
     family,
-    pageKey: (after) => memberKeys.page(access, search, after),
-    read: (after, signal) => listMembers(access, after, signal, search),
+    pageKey: (after) => memberKeys.page(access, search, searchChanged ? null : after),
+    read: (after, signal) => listMembers(access, searchChanged ? null : after, signal, search),
     getNextCursor: (page) => page.nextAfter,
     onWithdraw: abortLifetime,
   });
   const { withdraw, updateKept, resetToFirstPage, refetch } = paged;
+
+  if (searchChanged) {
+    setPagedSearch(search);
+    if (paged.page > 1) resetToFirstPage();
+  }
 
   if (paged.current !== undefined || !paged.data) {
     shownSearchRef.current = search;
@@ -82,19 +94,11 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
   const shownSearch = shownSearchRef.current;
 
   const afterRef = useRef(paged.cursor);
-  afterRef.current = paged.cursor;
+  afterRef.current = searchChanged ? null : paged.cursor;
   const shownAfterRef = useRef(paged.shownCursor);
   shownAfterRef.current = paged.shownCursor;
   const currentRef = useRef(paged.current);
   currentRef.current = paged.current;
-
-  const setSearch = useCallback((next: string) => {
-    const trimmed = next.trim();
-    if (trimmed === searchRef.current) return;
-    searchRef.current = trimmed;
-    setSearchState(trimmed);
-    resetToFirstPage();
-  }, [resetToFirstPage]);
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -218,7 +222,6 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
     settled: paged.settled,
     search,
     shownSearch,
-    setSearch,
     retry: paged.retry,
     goTo: paged.goTo,
     add: (input: NewMember) => mutate("add", JSON.stringify(["add", input]),
