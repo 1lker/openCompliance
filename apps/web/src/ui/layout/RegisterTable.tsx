@@ -30,20 +30,18 @@ const WHOLE_WORD_CELL_STYLE = {
 
 /**
  * The one header cell of a stacked list stays for screen readers and takes no row on screen.
- * Same clip as Astryx `VisuallyHidden`.
+ * Astryx `VisuallyHidden`'s clip, left at the cell's own place in the table so it stays inside
+ * the table's scroll box.
  */
 const SCREEN_READER_ONLY_CELL_STYLE: CSSProperties = {
   position: "absolute",
   width: 1,
   height: 1,
-  margin: -1,
   padding: 0,
   overflow: "hidden",
   clip: "rect(0, 0, 0, 0)",
   whiteSpace: "nowrap",
   borderStyle: "none",
-  insetBlockStart: 0,
-  insetInlineStart: 0,
   pointerEvents: "none",
   userSelect: "none",
 };
