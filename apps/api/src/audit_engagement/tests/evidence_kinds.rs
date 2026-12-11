@@ -2026,8 +2026,13 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
     assert_eq!(status, StatusCode::CREATED, "{created_b}");
     let eng_b_id = created_b["id"].as_str().unwrap().to_owned();
     release(&app, &operator_b, &created_b).await;
-    let (status, ws_b_detail) =
-        call(&app, &format!("{ENGAGEMENTS}/{eng_b_id}"), &reviewer_b, None).await;
+    let (status, ws_b_detail) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_b_id}"),
+        &reviewer_b,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{ws_b_detail}");
     assert_eq!(ws_b_detail["controls"][0]["controlId"], foreign_control_id);
     assert_eq!(
@@ -2536,8 +2541,13 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
     }
 
     // Confirm workspace A's withdraw attempt left workspace B's pinned upload intact and downloadable.
-    let (status, ws_b_after_detail) =
-        call(&app, &format!("{ENGAGEMENTS}/{eng_b_id}"), &reviewer_b, None).await;
+    let (status, ws_b_after_detail) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_b_id}"),
+        &reviewer_b,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{ws_b_after_detail}");
     assert!(
         ws_b_after_detail["documentVersions"][0]["withdrawnAt"].is_null(),
