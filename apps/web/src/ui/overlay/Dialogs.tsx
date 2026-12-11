@@ -129,7 +129,11 @@ export type FormDialogProps = {
   isSubmitDisabled?: boolean;
   disabledReason?: string;
   error?: string;
-  /** Optional dirty-state override; when omitted, text and multi-field dialogs detect changes automatically. */
+  /**
+   * Optional explicit dirty state (same name and meaning as `FormDrawer`'s `isDirty`).
+   * When passed, it wins over automatic DOM dirty detection; when omitted, text, reason,
+   * and multi-field or multi-choice dialogs detect changes automatically.
+   */
   isDirty?: boolean;
   /** Places initial focus on Cancel in destructive dialogs where Cancel is the safe default. */
   autoFocusCancel?: boolean;
@@ -431,7 +435,8 @@ export function ConfirmDialog({
 }
 
 /**
- * Shared dirty-close confirmation used by `FormDrawer` and `FormDialog` (DESIGN.md 1.6).
+ * Dirty-close confirmation used by `FormDialog` (and `ReasonDialog`), matching `FormDrawer`'s
+ * discard prompt (DESIGN.md 1.6).
  */
 export function DiscardChangesDialog({
   isOpen,
@@ -444,12 +449,13 @@ export function DiscardChangesDialog({
   onKeepEditing: () => void;
   onDiscard: () => void;
 }) {
+  const cleanSubject = subject.trim().replace(/\?+$/, "").trim();
   return (
     <ConfirmDialog
       isOpen={isOpen}
       onClose={onKeepEditing}
       title="Discard changes?"
-      description={`What you entered in ${subject} will be lost.`}
+      description={`What you entered in ${cleanSubject} will be lost.`}
       actionLabel="Discard changes"
       cancelLabel="Keep editing"
       onConfirm={onDiscard}

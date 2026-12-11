@@ -9,8 +9,17 @@ export type DialogField = {
   readValue: () => string;
 };
 
+type FieldSnapshot = {
+  signature: string;
+  value: string;
+};
+
 const IGNORED_INPUT_TYPES = new Set(["hidden", "submit", "reset", "button", "image", "checkbox", "radio"]);
-const IGNORED_ANCESTOR_SELECTOR = '[role="listbox"], [role="menu"], [popover], [aria-hidden="true"], [hidden], [inert]';
+const HIDDEN_OR_POPUP_ANCESTOR_SELECTOR = '[role="listbox"], [role="menu"], [popover], [aria-hidden="true"], [hidden], [inert]';
+const NON_EDIT_ANCESTOR_SELECTOR = "nav, .astryx-pagination, .astryx-banner, .astryx-banner-frame";
+const ASTRYX_SELECTOR_CONTAINER = ".astryx-multi-selector, .astryx-selector";
+const SELECTOR_TRIGGER_QUERY = 'button[role="combobox"], button[aria-haspopup]';
+const GENERIC_COMBOBOX_QUERY = '[role="combobox"], button[aria-haspopup="listbox"], button[aria-haspopup="grid"]';
 const INTERACTIVE_TARGET_SELECTOR =
   'input, textarea, select, button, label, [role="combobox"], [role="checkbox"], [role="radio"], [role="switch"], [contenteditable="true"]';
 const NON_EDIT_KEYS = new Set([
@@ -37,13 +46,25 @@ const NON_EDIT_KEYS = new Set([
   "F12",
 ]);
 
-function isInsideIgnoredSubtree(element: Element, root: Element): boolean {
+function isInsideSubtree(element: Element, root: Element, selector: string): boolean {
   let current: Element | null = element;
   while (current && current !== root) {
-    if (current.matches(IGNORED_ANCESTOR_SELECTOR)) return true;
+    if (current.matches(selector)) return true;
     current = current.parentElement;
   }
   return false;
+}
+
+function isInsideHiddenOrPopup(element: Element, root: Element): boolean {
+  return isInsideSubtree(element, root, HIDDEN_OR_POPUP_ANCESTOR_SELECTOR);
+}
+
+function isInsideNonEditRegion(element: Element, root: Element): boolean {
+  return isInsideSubtree(element, root, NON_EDIT_ANCESTOR_SELECTOR);
+}
+
+function isIgnoredFieldSubtree(element: Element, root: Element): boolean {
+  return isInsideHiddenOrPopup(element, root) || isInsideNonEditRegion(element, root);
 }
 
 function readNativeInputValue(input: HTMLInputElement): string {
@@ -85,6 +106,30 @@ function readComboboxValue(element: Element): string {
   return (element.textContent ?? "").trim();
 }
 
+function readSelectorValue(trigger: Element, container?: Element): string {
+  if (container) {
+    const hiddenInputs = container.querySelectorAll('input[type="hidden"]');
+    if (hiddenInputs.length > 0) {
+      return Array.from(hiddenInputs, (input) => (input as HTMLInputElement).value).join("\0");
+    }
+  }
+  return readComboboxValue(trigger);
+}
+
+function isMultiSelectableTrigger(trigger: Element): boolean {
+  if (trigger.getAttribute("aria-multiselectable") === "true") return true;
+  if (trigger.closest(".astryx-multi-selector")) return true;
+  const controls = trigger.getAttribute("aria-controls");
+  if (!controls) return false;
+  for (const id of controls.trim().split(/\s+/)) {
+    if (!id) continue;
+    if (trigger.ownerDocument.getElementById(id)?.getAttribute("aria-multiselectable") === "true") {
+      return true;
+    }
+  }
+  return false;
+}
+
 function readRadioGroupValue(group: Element): string {
   const items = Array.from(group.querySelectorAll('input[type="radio"], [role="radio"]'));
   return items
@@ -102,8 +147,100 @@ function readCheckboxValue(element: Element): string {
   return element.getAttribute("aria-checked") === "true" ? "1" : "0";
 }
 
-function isChoiceCombobox(element: Element): boolean {
-  return element.getAttribute("role") === "combobox" && element.getAttribute("aria-haspopup") !== "dialog";
+function readFieldLabel(element: Element): string {
+  const ariaLabel = element.getAttribute("aria-label")?.trim();
+  if (ariaLabel) return ariaLabel;
+
+  const labelledBy = element.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const parts: string[] = [];
+    for (const id of labelledBy.trim().split(/\s+/)) {
+      if (!id) continue;
+      const ref = element.ownerDocument.getElementById(id);
+      // Skip value spans inside the trigger itself (e.g. searchable Astryx Selector triggers).
+      if (!ref || element.contains(ref)) continue;
+      const text = (ref.textContent ?? "").trim();
+      if (text) parts.push(text);
+    }
+    if (parts.length > 0) return parts.join(" ");
+  }
+
+  if (
+    element instanceof HTMLInputElement
+    || element instanceof HTMLTextAreaElement
+    || element instanceof HTMLSelectElement
+  ) {
+    const labels = element.labels;
+    if (labels && labels.length > 0) {
+      const text = Array.from(labels, (label) => (label.textContent ?? "").trim())
+        .filter(Boolean)
+        .join(" ");
+      if (text) return text;
+    }
+    if (element.name) return element.name;
+  }
+
+  return "";
+}
+
+function fieldSignature(field: DialogField): string {
+  const { element } = field;
+  const tag = element.tagName.toLowerCase();
+  const subtype = element instanceof HTMLInputElement
+    ? element.type
+    : element.closest(".astryx-multi-selector")
+      ? "multi-selector"
+      : element.closest(".astryx-selector")
+        ? "selector"
+        : element.getAttribute("role") ?? "";
+  return `${field.kind}|${field.multiChoice ? "multi" : "single"}|${tag}:${subtype}|${readFieldLabel(element)}`;
+}
+
+function snapshotFields(fields: readonly DialogField[]): FieldSnapshot[] {
+  return fields.map((field) => ({
+    signature: fieldSignature(field),
+    value: field.readValue(),
+  }));
+}
+
+function snapshotsEqual(a: readonly FieldSnapshot[], b: readonly FieldSnapshot[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index]!.signature !== b[index]!.signature || a[index]!.value !== b[index]!.value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Checks whether the dialog body currently displays a validation or submission error.
+ * Empty `[role="alert"]` live regions (such as Astryx `DateInput` / `NumberInput` announcers)
+ * are ignored until they contain actual error text.
+ */
+function hasBodyError(root: Element): boolean {
+  for (const invalid of root.querySelectorAll('[aria-invalid="true"]')) {
+    if (!isInsideHiddenOrPopup(invalid, root)) return true;
+  }
+  for (const alert of root.querySelectorAll('[role="alert"]')) {
+    if (isInsideHiddenOrPopup(alert, root)) continue;
+    if ((alert.textContent ?? "").trim().length > 0) return true;
+  }
+  for (const status of root.querySelectorAll('.astryx-field-status[data-type="error"]')) {
+    if (isInsideHiddenOrPopup(status, root)) continue;
+    if ((status.textContent ?? "").trim().length > 0) return true;
+  }
+  return false;
+}
+
+function isControlEnabled(control: Element): boolean {
+  if (control instanceof HTMLLabelElement && control.control) {
+    const associated = control.control;
+    return !("disabled" in associated && Boolean(associated.disabled));
+  }
+  if ("disabled" in control && Boolean((control as HTMLInputElement).disabled)) return false;
+  if (control.getAttribute("aria-disabled") === "true") return false;
+  return true;
 }
 
 /**
@@ -117,7 +254,7 @@ export function collectDialogFields(root: Element): DialogField[] {
 
   // 1. Radio groups (`RadioList`, `SegmentedControl`).
   for (const group of root.querySelectorAll('[role="radiogroup"]')) {
-    if (isInsideIgnoredSubtree(group, root)) continue;
+    if (isIgnoredFieldSubtree(group, root)) continue;
     claimed.add(group);
     for (const item of group.querySelectorAll('input[type="radio"], [role="radio"]')) {
       claimed.add(item);
@@ -129,22 +266,38 @@ export function collectDialogFields(root: Element): DialogField[] {
     });
   }
 
-  // 2. Comboboxes (`Selector`, `MultiSelector`, `PersonPicker` / `Typeahead`).
-  for (const combobox of root.querySelectorAll('[role="combobox"]')) {
-    if (claimed.has(combobox) || isInsideIgnoredSubtree(combobox, root)) continue;
-    if (!isChoiceCombobox(combobox)) continue;
-    claimed.add(combobox);
+  // 2. Astryx `MultiSelector` and `Selector` controls (with or without `hasSearch`, popover or bottom-sheet).
+  for (const container of root.querySelectorAll(ASTRYX_SELECTOR_CONTAINER)) {
+    if (claimed.has(container) || isIgnoredFieldSubtree(container, root)) continue;
+    const trigger = container.querySelector(SELECTOR_TRIGGER_QUERY);
+    if (!trigger || claimed.has(trigger)) continue;
+    claimed.add(container);
+    claimed.add(trigger);
+    const multiChoice = container.classList.contains("astryx-multi-selector") || isMultiSelectableTrigger(trigger);
     fields.push({
-      element: combobox,
+      element: trigger,
       kind: "choice",
-      multiChoice: combobox.getAttribute("aria-multiselectable") === "true",
-      readValue: () => readComboboxValue(combobox),
+      multiChoice,
+      readValue: () => readSelectorValue(trigger, container),
     });
   }
 
-  // 3. Textareas and text/date/number/file inputs (`TextArea`, `TextInput`, `NumberInput`, `DateField`).
+  // 3. Remaining comboboxes and listbox/grid triggers (`PersonPicker` / `Typeahead`, custom-trigger selectors).
+  for (const control of root.querySelectorAll(GENERIC_COMBOBOX_QUERY)) {
+    if (claimed.has(control) || isIgnoredFieldSubtree(control, root)) continue;
+    if (control.getAttribute("role") === "combobox" && control.getAttribute("aria-haspopup") === "dialog") continue;
+    claimed.add(control);
+    fields.push({
+      element: control,
+      kind: "choice",
+      multiChoice: isMultiSelectableTrigger(control),
+      readValue: () => readComboboxValue(control),
+    });
+  }
+
+  // 4. Textareas and text/date/number/file/checkbox/radio inputs (`TextArea`, `TextInput`, `NumberInput`, `DateField`).
   for (const node of root.querySelectorAll("textarea, input")) {
-    if (claimed.has(node) || isInsideIgnoredSubtree(node, root)) continue;
+    if (claimed.has(node) || isIgnoredFieldSubtree(node, root)) continue;
     if (node instanceof HTMLTextAreaElement) {
       claimed.add(node);
       fields.push({
@@ -192,9 +345,9 @@ export function collectDialogFields(root: Element): DialogField[] {
     });
   }
 
-  // 4. Native `<select>` elements.
+  // 5. Native `<select>` elements.
   for (const select of root.querySelectorAll("select")) {
-    if (claimed.has(select) || isInsideIgnoredSubtree(select, root)) continue;
+    if (claimed.has(select) || isIgnoredFieldSubtree(select, root)) continue;
     claimed.add(select);
     fields.push({
       element: select,
@@ -207,9 +360,9 @@ export function collectDialogFields(root: Element): DialogField[] {
     });
   }
 
-  // 5. Custom ARIA checkboxes and switches not backed by an already-collected `<input type="checkbox">`.
+  // 6. Custom ARIA checkboxes and switches not backed by an already-collected `<input type="checkbox">`.
   for (const control of root.querySelectorAll('[role="checkbox"], [role="switch"]')) {
-    if (claimed.has(control) || isInsideIgnoredSubtree(control, root)) continue;
+    if (claimed.has(control) || isIgnoredFieldSubtree(control, root)) continue;
     if (control.querySelector('input[type="checkbox"]')) continue;
     claimed.add(control);
     fields.push({
@@ -232,23 +385,11 @@ export function shouldGuardFields(fields: readonly DialogField[]): boolean {
   return fields.length > 1;
 }
 
-function isEnabledInteractiveTarget(target: EventTarget | null, root: Element): boolean {
-  if (!(target instanceof Element)) return false;
-  const control = target.closest(INTERACTIVE_TARGET_SELECTOR);
-  if (!control || !root.contains(control) || isInsideIgnoredSubtree(control, root)) return false;
-  if (control instanceof HTMLLabelElement && control.control) {
-    const associated = control.control;
-    return !("disabled" in associated && Boolean(associated.disabled));
-  }
-  if ("disabled" in control && Boolean((control as HTMLInputElement).disabled)) return false;
-  if (control.getAttribute("aria-disabled") === "true") return false;
-  return true;
-}
-
 /**
  * Detects unsaved edits inside `FormDialog` automatically without requiring callers to pass `isDirty`,
  * while honoring an explicit `isDirty` override when provided. Baselines stay synced while the dialog
- * loads initial values asynchronously and lock once the user interacts.
+ * loads initial values asynchronously or pages without edits, and compare logical field snapshots so
+ * remounted or reverted controls do not count as edits.
  */
 export function useDialogDirtyDetection({
   isOpen,
@@ -269,15 +410,15 @@ export function useDialogDirtyDetection({
   checkDirtyNow: () => boolean;
 } {
   const [autoDirty, setAutoDirty] = useState(false);
-  const baselinesRef = useRef<WeakMap<Element, string>>(new WeakMap());
-  const baselineElementsRef = useRef<Set<Element>>(new Set());
+  const baselineSnapshotsRef = useRef<FieldSnapshot[]>([]);
+  const baselineCapturedRef = useRef(false);
   const initialGuardedRef = useRef(false);
   const interactionArmedRef = useRef(false);
   const wasSubmittingRef = useRef(isSubmitting);
 
   const resetTracking = useCallback(() => {
-    baselinesRef.current = new WeakMap();
-    baselineElementsRef.current = new Set();
+    baselineSnapshotsRef.current = [];
+    baselineCapturedRef.current = false;
     initialGuardedRef.current = false;
     interactionArmedRef.current = false;
     setAutoDirty(false);
@@ -285,14 +426,8 @@ export function useDialogDirtyDetection({
 
   const refreshBaselines = useCallback((root: Element) => {
     const fields = collectDialogFields(root);
-    const nextBaselines = new WeakMap<Element, string>();
-    const nextElements = new Set<Element>();
-    for (const field of fields) {
-      nextBaselines.set(field.element, field.readValue());
-      nextElements.add(field.element);
-    }
-    baselinesRef.current = nextBaselines;
-    baselineElementsRef.current = nextElements;
+    baselineSnapshotsRef.current = snapshotFields(fields);
+    baselineCapturedRef.current = true;
     initialGuardedRef.current = shouldGuardFields(fields);
   }, []);
 
@@ -300,28 +435,16 @@ export function useDialogDirtyDetection({
     const fields = collectDialogFields(root);
     const guarded = shouldGuardFields(fields) || initialGuardedRef.current;
     if (!guarded) return false;
-    if (!interactionArmedRef.current) return false;
+    if (!interactionArmedRef.current || !baselineCapturedRef.current) return false;
 
-    for (const element of baselineElementsRef.current) {
-      if (!element.isConnected) return true;
-    }
-
-    for (const field of fields) {
-      const baseline = baselinesRef.current.get(field.element);
-      if (baseline === undefined) {
-        baselinesRef.current.set(field.element, readDefaultFieldValue(field.element, field.readValue));
-      }
-      const resolvedBaseline = baselinesRef.current.get(field.element);
-      if (resolvedBaseline !== undefined && field.readValue() !== resolvedBaseline) {
-        return true;
-      }
-    }
-    return false;
+    const current = snapshotFields(fields);
+    return !snapshotsEqual(baselineSnapshotsRef.current, current);
   }, []);
 
   const checkDirtyNow = useCallback((): boolean => {
+    if (!isOpen) return false;
     if (explicitIsDirty !== undefined) return explicitIsDirty;
-    if (!isOpen || !bodyEl) return false;
+    if (!bodyEl) return false;
     return evaluateDirty(bodyEl);
   }, [explicitIsDirty, isOpen, bodyEl, evaluateDirty]);
 
@@ -338,7 +461,7 @@ export function useDialogDirtyDetection({
     // A dialog that stays open after a successful submit (e.g. an export dialog showing a receipt)
     // starts clean from its post-submit values, while a failed submit preserves unsaved edits.
     if (wasSubmitting && !isSubmitting) {
-      const hasError = Boolean(error) || bodyEl.querySelector('[aria-invalid="true"], [role="alert"]') !== null;
+      const hasError = Boolean(error) || hasBodyError(bodyEl);
       if (!hasError) {
         interactionArmedRef.current = false;
         refreshBaselines(bodyEl);
@@ -353,12 +476,6 @@ export function useDialogDirtyDetection({
       return;
     }
 
-    const fields = collectDialogFields(bodyEl);
-    for (const field of fields) {
-      if (!baselinesRef.current.has(field.element)) {
-        baselinesRef.current.set(field.element, field.readValue());
-      }
-    }
     setAutoDirty(evaluateDirty(bodyEl));
   }, [isOpen, isSubmitting, error, explicitIsDirty, bodyEl, children, resetTracking, refreshBaselines, evaluateDirty]);
 
@@ -366,27 +483,41 @@ export function useDialogDirtyDetection({
     if (!isOpen || !bodyEl || explicitIsDirty !== undefined) return undefined;
 
     const armBeforeEdit = (event: Event) => {
-      if (interactionArmedRef.current) return;
       if (event.type === "keydown" && event instanceof KeyboardEvent && NON_EDIT_KEYS.has(event.key)) {
         return;
       }
-      if (!isEnabledInteractiveTarget(event.target, bodyEl)) return;
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest(INTERACTIVE_TARGET_SELECTOR);
+      if (!control || !bodyEl.contains(control) || isInsideHiddenOrPopup(control, bodyEl)) return;
+      if (!isControlEnabled(control)) return;
+
+      if (isInsideNonEditRegion(control, bodyEl)) {
+        // Navigating pages or retrying a load while clean keeps baselines synced across
+        // temporary skeletons and remounted fields without flagging the dialog dirty.
+        if (interactionArmedRef.current && !evaluateDirty(bodyEl)) {
+          interactionArmedRef.current = false;
+        }
+        return;
+      }
+
+      if (interactionArmedRef.current) return;
       refreshBaselines(bodyEl);
       interactionArmedRef.current = true;
     };
 
     const handleControlMutation = (event: Event) => {
       if (!(event.target instanceof Element) || !bodyEl.contains(event.target)) return;
-      if (isInsideIgnoredSubtree(event.target, bodyEl)) return;
+      if (isIgnoredFieldSubtree(event.target, bodyEl)) return;
       if (!interactionArmedRef.current) {
-        const fields = collectDialogFields(bodyEl);
-        for (const field of fields) {
-          if (!baselinesRef.current.has(field.element)) {
-            baselinesRef.current.set(field.element, readDefaultFieldValue(field.element, field.readValue));
-          }
-          baselineElementsRef.current.add(field.element);
+        if (!baselineCapturedRef.current) {
+          const fields = collectDialogFields(bodyEl);
+          baselineSnapshotsRef.current = fields.map((field) => ({
+            signature: fieldSignature(field),
+            value: readDefaultFieldValue(field.element, field.readValue),
+          }));
+          baselineCapturedRef.current = true;
+          initialGuardedRef.current = shouldGuardFields(fields);
         }
-        initialGuardedRef.current = shouldGuardFields(fields);
         interactionArmedRef.current = true;
       }
       setAutoDirty(evaluateDirty(bodyEl));
