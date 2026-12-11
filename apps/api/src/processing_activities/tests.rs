@@ -1445,6 +1445,409 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     assert_eq!(st, StatusCode::CREATED, "{dpia}");
     assert_eq!(dpia["record"]["approverMemberId"], "daniel");
     assert_eq!(dpia["record"]["recordedByMemberId"], "priya");
+    assert_eq!(dpia["record"]["singleOperator"], false);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn solo_operator_can_complete_dpia_screening_override_and_record_with_single_operator_mark() {
+    let f = fixture(None).await;
+    // Non-operator members in the workspace must not prevent solo-operator approval.
+    let _reviewer = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Reviewer).await;
+    let _tester = sign_in(&f.pool, &f.app, &f.workspace, "lena", Role::Tester).await;
+    let _participant = sign_in(&f.pool, &f.app, &f.workspace, "marco", Role::Participant).await;
+
+    let mut body = f.activity_body("solo-a1", "Customer telemetry", "controller");
+    body["specialCategories"] = json!(true);
+    body["largeScale"] = json!(true);
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+
+    let high_risk_answers = json!({
+        "systematicEvaluationOrProfiling": false,
+        "automatedDecisionMaking": false,
+        "systematicMonitoring": false,
+        "sensitiveOrSpecialCategoryData": true,
+        "largeScaleProcessing": true,
+        "matchingOrCombiningDatasets": false,
+        "vulnerableDataSubjects": false,
+        "innovativeTechnology": false,
+        "preventsExercisingRightOrService": false
+    });
+
+    // Self-approval without explicit singleOperator confirmation is still refused.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "solo-scr-no-flag",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "reason": "Covered by prior sector assessment",
+            "approverMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    // singleOperator without naming an approver is rejected as invalid_request.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "solo-scr-no-approver",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "reason": "Covered by prior sector assessment",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+
+    // High-risk override still requires a non-empty reason even with singleOperator.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "solo-scr-no-reason",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "approverMemberId": "priya",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+    assert_eq!(err["error"], "dpia_override_requires_reason_and_approver");
+
+    // Solo operator completes the high-risk override with explicit singleOperator mark.
+    let override_payload = json!({
+        "workspaceId": f.workspace,
+        "memberId": "priya",
+        "requestId": "solo-scr-ok",
+        "answers": high_risk_answers,
+        "outcome": "not_required",
+        "reason": "Covered by existing sector assessment under Art. 35(1).",
+        "approverMemberId": "priya",
+        "singleOperator": true
+    });
+    let (st, screened) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(override_payload.clone()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{screened}");
+    assert_eq!(screened["activity"]["dpiaStatus"], "not_required");
+    assert_eq!(screened["activity"]["dpiaScreeningStale"], false);
+    assert_eq!(screened["screening"]["approverMemberId"], "priya");
+    assert_eq!(screened["screening"]["singleOperator"], true);
+
+    // Identical retry returns 200 OK with the same singleOperator mark.
+    let (st, replay) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(override_payload),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{replay}");
+    assert_eq!(replay["screening"]["singleOperator"], true);
+
+    let (st, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail}");
+    assert_eq!(detail["latestScreening"]["singleOperator"], true);
+
+    // Re-screen as required, then complete a DPIA record as the sole active operator.
+    let (st, req_scr) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "solo-scr-req",
+            "answers": high_risk_answers,
+            "outcome": "required",
+            "reason": "Full DPIA required for telemetry expansion"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{req_scr}");
+    assert_eq!(req_scr["screening"]["singleOperator"], false);
+
+    // DPIA record self-approval without singleOperator is still refused.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "solo-dpia-no-flag",
+            "description": "Support telemetry assessment",
+            "necessityAndProportionality": "Minimized diagnostic attributes",
+            "riskIds": [],
+            "measures": "Encryption at rest and 90-day retention",
+            "decision": "approved_with_measures",
+            "approverMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    // Solo operator completes the DPIA record with explicit singleOperator mark.
+    let dpia_payload = json!({
+        "workspaceId": f.workspace,
+        "memberId": "priya",
+        "requestId": "solo-dpia-ok",
+        "description": "Support telemetry assessment",
+        "necessityAndProportionality": "Minimized diagnostic attributes",
+        "riskIds": [],
+        "measures": "Encryption at rest and 90-day retention",
+        "decision": "approved_with_measures",
+        "approverMemberId": "priya",
+        "singleOperator": true
+    });
+    let (st, dpia) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(dpia_payload.clone()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dpia}");
+    assert_eq!(dpia["activity"]["dpiaStatus"], "completed");
+    assert_eq!(dpia["record"]["approverMemberId"], "priya");
+    assert_eq!(dpia["record"]["recordedByMemberId"], "priya");
+    assert_eq!(dpia["record"]["singleOperator"], true);
+
+    // Identical retry returns 200 OK; changing singleOperator on the same requestId returns 409.
+    let (st, replay) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(dpia_payload),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{replay}");
+    assert_eq!(replay["record"]["singleOperator"], true);
+
+    let (st, conflict_err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "solo-dpia-ok",
+            "description": "Support telemetry assessment",
+            "necessityAndProportionality": "Minimized diagnostic attributes",
+            "riskIds": [],
+            "measures": "Encryption at rest and 90-day retention",
+            "decision": "approved_with_measures",
+            "approverMemberId": "priya",
+            "singleOperator": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{conflict_err}");
+    assert_eq!(conflict_err["error"], "request_id_reused");
+
+    // Detail and list endpoints surface singleOperator: true.
+    let (st, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail}");
+    assert_eq!(detail["latestDpia"]["singleOperator"], true);
+
+    let (st, records) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{records}");
+    assert_eq!(records["records"][0]["singleOperator"], true);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn two_operators_still_refuse_dpia_self_approval_even_with_single_operator_flag() {
+    let f = fixture(None).await;
+    let _second = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'daniel', 'Daniel Okafor') ON CONFLICT DO NOTHING",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let mut body = f.activity_body("two-op-a1", "Biometric access telemetry", "controller");
+    body["specialCategories"] = json!(true);
+    body["largeScale"] = json!(true);
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let act_id = created["activity"]["id"].as_str().unwrap().to_owned();
+
+    let high_risk_answers = json!({
+        "systematicEvaluationOrProfiling": false,
+        "automatedDecisionMaking": false,
+        "systematicMonitoring": false,
+        "sensitiveOrSpecialCategoryData": true,
+        "largeScaleProcessing": true,
+        "matchingOrCombiningDatasets": false,
+        "vulnerableDataSubjects": false,
+        "innovativeTechnology": false,
+        "preventsExercisingRightOrService": false
+    });
+
+    // With two active operators, self-approving a screening override is refused even with singleOperator: true.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "two-op-scr-self",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "reason": "Prior assessment exists",
+            "approverMemberId": "priya",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    // Passing singleOperator: true with another operator as approver is rejected as invalid_request.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "two-op-scr-mismatch",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "reason": "Prior assessment exists",
+            "approverMemberId": "daniel",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+
+    // Screen as required so we can test DPIA record approval with two operators.
+    let (st, req_scr) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "two-op-scr-req",
+            "answers": high_risk_answers,
+            "outcome": "required"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{req_scr}");
+
+    // With two active operators, self-approving a DPIA record is refused even with singleOperator: true.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "two-op-dpia-self",
+            "description": "Biometric telemetry assessment",
+            "necessityAndProportionality": "Restricted to facility entry",
+            "riskIds": [],
+            "measures": "Encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "priya",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    // Passing singleOperator: true with another operator as approver is rejected as invalid_request.
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "two-op-dpia-mismatch",
+            "description": "Biometric telemetry assessment",
+            "necessityAndProportionality": "Restricted to facility entry",
+            "riskIds": [],
+            "measures": "Encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "daniel",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+
+    // Independent approval by the second operator succeeds with singleOperator: false.
+    let (st, ok) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "two-op-dpia-ok",
+            "description": "Biometric telemetry assessment",
+            "necessityAndProportionality": "Restricted to facility entry",
+            "riskIds": [],
+            "measures": "Encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "daniel"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{ok}");
+    assert_eq!(ok["record"]["approverMemberId"], "daniel");
+    assert_eq!(ok["record"]["singleOperator"], false);
 }
 
 #[tokio::test]
