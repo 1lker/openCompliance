@@ -513,12 +513,18 @@ networks:
              "app", "confirm-instance", "production"], environment=ext_env).decode())
         require(ext_confirmed["mode"] == "production" and ext_confirmed["collectionPaused"] is False,
                 f"External PostgreSQL confirm-instance production failed: {ext_confirmed}")
-        ext_verify = json.loads(execute(
+        ext_verify_res = subprocess.run(
             ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
-             "app", "verify-recovery"], environment=ext_env).decode())
+             "app", "verify-recovery"], env=ext_env, capture_output=True)
+        require(ext_verify_res.returncode == 0,
+                f"External PostgreSQL verify-recovery failed (exit {ext_verify_res.returncode})")
+        ext_verify = json.loads(ext_verify_res.stdout.decode())
         require(ext_verify == {"database": "current", "transientSignIn": "absent",
-                               "privateEvidence": "not_referenced"},
+                               "privateEvidence": "not_referenced",
+                               "encryptionSecret": "not_referenced"},
                 f"External PostgreSQL verify-recovery unexpected: {ext_verify}")
+        require("WARNING:" not in ext_verify_res.stderr.decode(errors="replace"),
+                f"External PostgreSQL verify-recovery unexpectedly warned: {ext_verify_res.stderr.decode(errors='replace')}")
         ext_backup = scratch / "ext-backup"
         execute(["scripts/workspace-recovery.sh", "backup", str(ext_backup), *ext_opts], environment=ext_env)
         ext_manifest_text = (ext_backup / "manifest").read_text()

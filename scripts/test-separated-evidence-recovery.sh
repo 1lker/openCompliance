@@ -145,14 +145,24 @@ def run(scratch):
         require(re.search(diagnostic, stderr.decode(errors="replace"), re.IGNORECASE),
                 f"{operation} did not report the expected evidence archive diagnostic during {phase}")
 
-    def verify_recovery(project, expected, exit_code):
-        returncode, stdout, _ = run_subprocess(
+    def verify_recovery(project, expected, exit_code, expect_warning=False):
+        returncode, stdout, stderr = run_subprocess(
             ["docker", "compose", *options(project), "run", "--rm", "--no-deps",
              "--pull", "never", "-T", "app", "verify-recovery"],
             environment=environment(project),
         )
+        stdout_text = stdout.decode(errors="replace")
+        stderr_text = stderr.decode(errors="replace")
+        require(encryption_secret_value not in stdout_text and encryption_secret_value not in stderr_text,
+                f"Recovery verification leaked encryption secret during {phase}")
         require(returncode == exit_code, f"Unexpected recovery verification exit during {phase}")
-        require(json.loads(stdout) == expected, f"Unexpected recovery verification report during {phase}")
+        require(json.loads(stdout_text) == expected, f"Unexpected recovery verification report during {phase}: {stdout_text}")
+        if expect_warning:
+            require("WARNING:" in stderr_text and "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" in stderr_text,
+                    f"Expected encryption secret warning on stderr during {phase}, got: {stderr_text}")
+        else:
+            require("WARNING:" not in stderr_text,
+                    f"Unexpected encryption secret warning on stderr during {phase}: {stderr_text}")
 
     def request(project, path, *, data=None, cookie_jar=None):
         origin = f"http://127.0.0.1:{ports[project]}"
@@ -435,7 +445,8 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         target_volume = evidence_volume(target)
         require(source_volume != target_volume, "Source and target share the same evidence volume")
         verify_recovery(target, {"database": "empty", "transientSignIn": "not_checked",
-                                 "privateEvidence": "not_checked"}, 1)
+                                 "privateEvidence": "not_checked",
+                                 "encryptionSecret": "not_checked"}, 1)
         require_empty_database(target)
 
         phase = "rejecting missing and modified V2 evidence archives"
@@ -505,7 +516,8 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         grant = "SELECT check_id FROM review_grants WHERE workspace_id = 'approval-example' AND member_id = 'bundle-reviewer';"
         require(sql(target, grant) == numbers[101], "Restored review grant did not match the source scope")
         phase = "verifying recovery before the restored app starts"
-        ready = {"database": "current", "transientSignIn": "absent", "privateEvidence": "verified"}
+        ready = {"database": "current", "transientSignIn": "absent", "privateEvidence": "verified",
+                 "encryptionSecret": "verified"}
         verify_recovery(target, ready, 0)
         paused_identity = json.loads(compose(target, "run", "--rm", "--no-deps", "--pull", "never", "-T",
                                              "app", "instance-identity").decode())
@@ -718,11 +730,52 @@ networks:
             and "Missing secret reference: compose_secret:app:encryption_secret" in ext_restore_out,
             "External PG restore did not report the expected missing secret references",
         )
-        ext_verify = json.loads(execute(
+        ext_verify_stdout, ext_verify_stderr = execute_output(
             ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
-             "app", "verify-recovery"], environment=ext_env).decode())
-        require(ext_verify == ready,
+             "app", "verify-recovery"], environment=ext_env)
+        ext_verify_out = ext_verify_stdout.decode(errors="replace")
+        ext_verify_err = ext_verify_stderr.decode(errors="replace")
+        require(encryption_secret_value not in ext_verify_out and encryption_secret_value not in ext_verify_err,
+                "External PG verify-recovery without secret leaked encryption secret")
+        require("WARNING:" in ext_verify_err and "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" in ext_verify_err,
+                f"External PG verify-recovery without secret did not warn on stderr: {ext_verify_err}")
+        ext_verify = json.loads(ext_verify_out)
+        require(ext_verify == {**ready, "encryptionSecret": "secret_required"},
                 f"External PG separated-evidence verify-recovery unexpected: {ext_verify}")
+
+        # Verify wrong encryption secret warns (unverified) without leaking either secret.
+        wrong_secret_value = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+        wrong_secret_file = scratch / "wrong-encryption-secret"
+        wrong_secret_file.write_text(wrong_secret_value + "\n")
+        wrong_secret_file.chmod(0o644)
+        ext_secret_opts = [*ext_opts, "-f", "compose.encryption-secret.yaml"]
+        ext_wrong_env = {**ext_env, "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE": str(wrong_secret_file)}
+        wrong_out_b, wrong_err_b = execute_output(
+            ["docker", "compose", *ext_secret_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "verify-recovery"], environment=ext_wrong_env)
+        wrong_out = wrong_out_b.decode(errors="replace")
+        wrong_err = wrong_err_b.decode(errors="replace")
+        for leaked in (encryption_secret_value, wrong_secret_value):
+            require(leaked not in wrong_out and leaked not in wrong_err,
+                    "External PG verify-recovery with wrong secret leaked secret material")
+        require("WARNING:" in wrong_err and "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" in wrong_err,
+                f"External PG verify-recovery with wrong secret did not warn on stderr: {wrong_err}")
+        require(json.loads(wrong_out) == {**ready, "encryptionSecret": "unverified"},
+                f"External PG verify-recovery with wrong secret unexpected: {wrong_out}")
+
+        # Verify matching encryption secret passes with encryptionSecret=verified and no warning.
+        ext_good_env = {**ext_env, "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE": str(encryption_secret_file)}
+        good_out_b, good_err_b = execute_output(
+            ["docker", "compose", *ext_secret_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "verify-recovery"], environment=ext_good_env)
+        good_out = good_out_b.decode(errors="replace")
+        good_err = good_err_b.decode(errors="replace")
+        require(encryption_secret_value not in good_out and encryption_secret_value not in good_err,
+                "External PG verify-recovery with matching secret leaked encryption secret")
+        require("WARNING:" not in good_err,
+                f"External PG verify-recovery with matching secret unexpectedly warned: {good_err}")
+        require(json.loads(good_out) == ready,
+                f"External PG verify-recovery with matching secret unexpected: {good_out}")
         ext_id = json.loads(execute(
             ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
              "app", "instance-identity"], environment=ext_env).decode())
