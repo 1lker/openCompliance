@@ -171,6 +171,7 @@ async function fixture(page: Page, options: Options = {}) {
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    if (new URL(route.request().url()).searchParams.get("q")) return route.fulfill({ json: { access: actor, policies: [], nextBefore: null } });
     if (!options.pagedPolicies) return route.fulfill({ json: { access: actor, policies: [developmentPolicy, change], nextBefore: null } });
     const older = new URL(route.request().url()).searchParams.get("before") === developmentPolicy.id;
     return route.fulfill({ json: older
@@ -367,6 +368,16 @@ test("the review's link to the requirements takes the person out of the flow fro
   await drawer.getByRole("link", { name: "See the requirements" }).click();
   await expect(page).toHaveURL(/\/frameworks\?.*pack=shipped(\/|%2F)aicpa-soc2-security/);
   await expect(drawer).toHaveCount(0);
+});
+
+test("a policy search that matches nothing keeps the Link policy action on required policies", async ({ page }) => {
+  await fixture(page);
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
+  await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search policies" }).fill("nothing like this");
+  await expect(page.getByRole("heading", { name: "No policies match", level: 3 })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "New policy", exact: true })).toHaveCount(0);
 });
 
 test("linking a policy from a missing row records the link and the row reads in force", async ({ page }) => {

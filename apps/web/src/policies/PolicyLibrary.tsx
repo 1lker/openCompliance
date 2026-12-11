@@ -129,7 +129,12 @@ export default function PolicyLibrary({
   const cursor = records.page?.nextBefore ?? null;
   const policies = records.page?.items ?? EMPTY_POLICIES;
 
-  const hasPolicies = policies.length > 0;
+  /** Whether the workspace has a policy at all; a search that matches nothing does not say it has none. */
+  const knownPoliciesRef = useRef<{ scope: string; has: boolean } | null>(null);
+  if (records.page && (activeQuery === "" || policies.length > 0)) {
+    knownPoliciesRef.current = { scope: scopeKey, has: policies.length > 0 };
+  }
+  const hasPolicies = knownPoliciesRef.current?.scope === scopeKey ? knownPoliciesRef.current.has : policies.length > 0;
   const requiredState: RequiredPoliciesState = required.data ? { status: "ready", ...required.data }
     : required.status === "error" || required.status === "unavailable" ? { status: "error" } : { status: "loading" };
 

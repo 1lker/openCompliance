@@ -233,7 +233,7 @@ test("policy row triggers disable while older policies are loading", async ({ pa
   await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toBeVisible();
 });
 
-test("a policy search survives opening a policy and going Back", async ({ page }) => {
+test("a policy search survives opening a policy, going Back and a reload", async ({ page }) => {
   await fixture(page);
   const searches: string[] = [];
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
@@ -256,6 +256,11 @@ test("a policy search survives opening a policy and going Back", async ({ page }
   await expect(table.getByRole("button", { name: draftPolicy.title, exact: true })).toBeVisible();
   await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
   expect(searches.at(-1)).toBe("incident");
+
+  await page.reload();
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("button", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
 });
 
 test("a member without policy management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
