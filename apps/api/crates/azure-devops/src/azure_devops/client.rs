@@ -174,8 +174,6 @@ pub enum SourceError {
     RateLimited { retry_after: Option<u64> },
     /// Advanced Security is not enabled or licensed for the repository/project.
     AdvSecNotEnabled,
-    /// Auditing API explicitly reported that organisation auditing ("Log Audit Events") is disabled.
-    AuditingDisabled,
     /// Auditing API returned 404 (e.g. organisation not backed by Microsoft Entra ID).
     AuditingUnavailable,
     /// Resource was not found (HTTP 404 on a standard endpoint).
@@ -363,12 +361,6 @@ impl AdoClient {
             }
 
             if status == StatusCode::FORBIDDEN {
-                if matches!(not_found_mode, NotFoundMode::Auditing) {
-                    let bytes = read_body_prefix(response, MAX_ERROR_SNIFF_BYTES, deadline).await;
-                    if body_indicates_auditing_disabled(&bytes) {
-                        return Err(SourceError::AuditingDisabled);
-                    }
-                }
                 return Err(SourceError::missing_permission(
                     required_scope,
                     format!("Azure DevOps returned 403 Forbidden; requires {required_scope}"),
@@ -376,28 +368,10 @@ impl AdoClient {
             }
 
             if status == StatusCode::NOT_FOUND {
-                if matches!(not_found_mode, NotFoundMode::Auditing) {
-                    let bytes = read_body_prefix(response, MAX_ERROR_SNIFF_BYTES, deadline).await;
-                    if body_indicates_auditing_disabled(&bytes) {
-                        return Err(SourceError::AuditingDisabled);
-                    }
-                    return Err(SourceError::AuditingUnavailable);
-                }
                 return Err(match not_found_mode {
                     NotFoundMode::Standard => SourceError::NotFound,
                     NotFoundMode::AdvSec => SourceError::AdvSecNotEnabled,
                     NotFoundMode::Auditing => SourceError::AuditingUnavailable,
-                });
-            }
-
-            if status == StatusCode::BAD_REQUEST && matches!(not_found_mode, NotFoundMode::Auditing)
-            {
-                let bytes = read_body_prefix(response, MAX_ERROR_SNIFF_BYTES, deadline).await;
-                if body_indicates_auditing_disabled(&bytes) {
-                    return Err(SourceError::AuditingDisabled);
-                }
-                return Err(SourceError::InvalidResponse {
-                    detail: "Azure DevOps Auditing API returned HTTP 400".to_owned(),
                 });
             }
 
@@ -939,11 +913,7 @@ impl AdoClient {
             }
             streams.push(stream);
         }
-        streams.sort_by(|a, b| {
-            a.id.cmp(&b.id)
-                .then_with(|| a.consumer_type.cmp(&b.consumer_type))
-                .then_with(|| a.display_name.cmp(&b.display_name))
-        });
+        streams.sort_by_key(|stream| stream.id);
         Ok(streams)
     }
 
@@ -1669,19 +1639,6 @@ async fn read_body_prefix(response: Response, max_bytes: usize, deadline: Instan
     .unwrap_or_default()
 }
 
-fn body_indicates_auditing_disabled(bytes: &[u8]) -> bool {
-    let lower = String::from_utf8_lossy(bytes).to_ascii_lowercase();
-    lower.contains("auditingdisabled")
-        || lower.contains("auditing is disabled")
-        || lower.contains("auditing is not enabled")
-        || lower.contains("audit log is disabled")
-        || lower.contains("audit logging is disabled")
-        || (lower.contains("log audit events")
-            && (lower.contains("disabled")
-                || lower.contains("not enabled")
-                || lower.contains("turned off")))
-}
-
 /// Computes the backoff sleep duration for HTTP 429 retry `attempt`, enforcing both the
 /// `budget.min_backoff` floor (so `Retry-After: 0` or a past date never tight-loops) and
 /// `budget.max_retry_after` ceiling.
@@ -1816,14 +1773,13 @@ pub struct AuditLogSample {
 
 /// Safe metadata for one Azure DevOps Audit Stream from `GET /_apis/audit/streams`.
 /// NEVER stores `consumerInputs` (Splunk HEC tokens, Event Grid access keys, Azure Monitor
-/// shared keys, or connection strings).
+/// shared keys, or connection strings) or `displayName` (Microsoft's samples show it holding the
+/// destination URL).
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditStream {
     pub id: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub display_name: Option<String>,
     pub consumer_type: String,
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2415,9 +2371,9 @@ fn clean_optional_field(
     Ok(Some(trimmed.to_owned()))
 }
 
-/// Normalizes descriptive free-text fields (`displayName`, `statusReason`) by collapsing
-/// line breaks/tabs into spaces and stripping other control characters so multi-line Azure DevOps
-/// delivery failure reasons never trigger a false `InvalidResponse`.
+/// Normalizes the descriptive free-text `statusReason` by collapsing line breaks/tabs into spaces
+/// and stripping other control characters so multi-line Azure DevOps delivery failure reasons
+/// never trigger a false `InvalidResponse`.
 fn sanitize_optional_text(value: Option<String>) -> Option<String> {
     let raw = value?;
     let mut cleaned = String::with_capacity(raw.len());
@@ -2446,13 +2402,12 @@ fn sanitize_optional_text(value: Option<String>) -> Option<String> {
 
 /// Wire shape of one `AuditStream` from `GET /_apis/audit/streams`.
 /// `consumerInputs` (which carries Splunk HEC tokens, Event Grid access keys, and Azure Monitor
-/// shared keys) is intentionally omitted so serde drops it at the wire boundary.
+/// shared keys) and `displayName` (which can be the destination URL) are intentionally omitted so
+/// serde drops them at the wire boundary.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawAuditStream {
     id: i64,
-    #[serde(default)]
-    display_name: Option<String>,
     #[serde(default)]
     consumer_type: Option<String>,
     status: RawAuditStreamStatus,
@@ -2469,7 +2424,6 @@ impl RawAuditStream {
                 detail: "Azure DevOps audit stream response omitted consumerType".to_owned(),
             });
         };
-        let display_name = sanitize_optional_text(self.display_name);
         let status = self.status.into_canonical()?;
         let status_reason = sanitize_optional_text(self.status_reason);
         let updated_time = match clean_optional_field(self.updated_time, "updatedTime")? {
@@ -2478,7 +2432,6 @@ impl RawAuditStream {
         };
         Ok(AuditStream {
             id: self.id,
-            display_name,
             consumer_type,
             status,
             status_reason,

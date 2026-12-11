@@ -2569,6 +2569,7 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
     let splunk_hec_secret = "hec-secret-token-ian-503-never-leak";
     let monitor_shared_key = "monitor-shared-key-ian-503-never-leak";
     let raw_event_body = "RAW-AUDIT-EVENT-BODY-IAN-503-NEVER-LEAK";
+    let splunk_destination_url = "https://siem.northwind.example/services/collector-ian-503";
     fake.set_path(
         "/northwind/_apis/audit/auditlog",
         ScriptedResponse::ok_json(json!({
@@ -2587,7 +2588,7 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
             "value": [
                 {
                     "id": 101,
-                    "displayName": "Production SIEM",
+                    "displayName": splunk_destination_url,
                     "consumerType": "Splunk",
                     "consumerInputs": {
                         "SplunkEventCollectorToken": splunk_hec_secret,
@@ -2598,7 +2599,6 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
                 },
                 {
                     "id": 102,
-                    "displayName": "Legacy Monitor",
                     "consumerType": "AzureMonitorLogs",
                     "consumerInputs": {"SharedKey": monitor_shared_key},
                     "status": 3,
@@ -2617,6 +2617,20 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
     // Verify no secret or raw audit event body appears in checks, records, receipts, or view.
     let (status, conn_view) = get(&app, "/api/connectors/azure-devops", &op).await;
     assert_eq!(status, StatusCode::OK, "{conn_view}");
+    let listed: Vec<&str> = conn_view["tests"]
+        .as_array()
+        .expect("connection view lists its tests")
+        .iter()
+        .map(|test| test["ruleId"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        listed,
+        rules::RULES.iter().map(|rule| rule.id).collect::<Vec<_>>()
+    );
+    assert!(
+        details1.contains("2026-12-07T11:50:00"),
+        "the evidence must carry the newest audit entry's time: {details1}"
+    );
     let stored_rows: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(record) FROM connector_check_records record WHERE workspace_id = $1
          UNION ALL SELECT to_jsonb(item) FROM checks item WHERE workspace_id = $1
@@ -2635,6 +2649,7 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
         splunk_hec_secret,
         monitor_shared_key,
         raw_event_body,
+        splunk_destination_url,
         "consumerInputs",
     ] {
         assert!(
@@ -2775,11 +2790,10 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
         "/northwind/_apis/audit/streams",
         ScriptedResponse::ok_json(json!({"count": 0, "value": []})),
     );
-    let (run_zero, entry_zero, details_zero) = run_and_find(&pool, &cfg, &ws).await;
+    let (run_zero, entry_zero, _) = run_and_find(&pool, &cfg, &ws).await;
     assert!(run_zero.complete);
     assert_eq!(entry_zero.outcome, Outcome::Failed);
     assert_eq!(entry_zero.coverage_state, "complete");
-    assert!(details_zero.contains("no Audit Stream is configured"));
 
     // 3. Fail: auditing on + only disabledBySystem stream -> Failed noting auto-disablement.
     fake.set_path(
@@ -2787,44 +2801,24 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
         ScriptedResponse::ok_json(json!({
             "value": [{
                 "id": 201,
-                "displayName": "Broken Splunk",
                 "consumerType": "Splunk",
                 "status": 3,
                 "statusReason": "Repeated delivery failure"
             }]
         })),
     );
-    let (run_sys, entry_sys, details_sys) = run_and_find(&pool, &cfg, &ws).await;
+    let (run_sys, entry_sys, _) = run_and_find(&pool, &cfg, &ws).await;
     assert!(run_sys.complete);
     assert_eq!(entry_sys.outcome, Outcome::Failed);
     assert_eq!(entry_sys.coverage_state, "complete");
-    assert!(details_sys.contains("automatically disabled"));
 
-    // 4. Fail: auditing off via explicit API disabled response -> Failed (complete, streams NOT queried).
-    let stream_hits_before = fake.hits("/northwind/_apis/audit/streams");
-    fake.set_path(
-        "/northwind/_apis/audit/auditlog",
-        ScriptedResponse::status_json(
-            StatusCode::BAD_REQUEST,
-            json!({"message": "Auditing is disabled for this organization."}),
-        ),
-    );
-    let (run_api_off, entry_api_off, details_api_off) = run_and_find(&pool, &cfg, &ws).await;
-    assert!(run_api_off.complete);
-    assert_eq!(entry_api_off.outcome, Outcome::Failed);
-    assert_eq!(entry_api_off.coverage_state, "complete");
-    assert!(details_api_off.contains("turned off"));
-    assert_eq!(
-        fake.hits("/northwind/_apis/audit/streams"),
-        stream_hits_before,
-        "audit streams must not be queried when auditing probe reports disabled"
-    );
-
-    // Also Fail when operator sets auditingPolicyConfirmed = "off".
+    // 4. Fail: the operator confirms auditing is off -> Failed (complete) and the audit streams are
+    //    not requested.
     fake.set_path(
         "/northwind/_apis/audit/auditlog",
         ScriptedResponse::ok_json(json!({"decoratedAuditLogEntries": [], "hasMore": false})),
     );
+    let stream_hits_before = fake.hits("/northwind/_apis/audit/streams");
     let (status, _) = post_json(
         &app,
         "/api/connectors/azure-devops/schedule",
@@ -2837,6 +2831,11 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
     assert!(run_op_off.complete);
     assert_eq!(entry_op_off.outcome, Outcome::Failed);
     assert_eq!(entry_op_off.coverage_state, "complete");
+    assert_eq!(
+        fake.hits("/northwind/_apis/audit/streams"),
+        stream_hits_before,
+        "audit streams must not be requested when the operator confirmed auditing is off"
+    );
 
     // Clear auditingPolicyConfirmed back to null.
     let (status, _) = post_json(

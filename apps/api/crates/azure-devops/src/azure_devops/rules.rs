@@ -138,11 +138,6 @@ pub(crate) fn coverage_from_source_error(err: &SourceError) -> (CoverageReason, 
             "GitHub Advanced Security for Azure DevOps is not enabled or licensed for this repository"
                 .to_owned(),
         ),
-        SourceError::AuditingDisabled => (
-            CoverageReason::SourceUnavailable,
-            "Azure DevOps organisation auditing is turned off (Log Audit Events is disabled)"
-                .to_owned(),
-        ),
         SourceError::AuditingUnavailable => (
             CoverageReason::SourceUnavailable,
             "Azure DevOps Auditing API is unavailable (requires a Microsoft Entra ID-backed organisation)"
@@ -1043,8 +1038,6 @@ pub struct JudgedAuditing {
     pub read_permission: Option<bool>,
     pub auditing_policy_confirmed: Option<String>,
     pub api_note: Option<String>,
-    #[serde(default)]
-    pub api_auditing_disabled: bool,
 }
 
 pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
@@ -1056,12 +1049,6 @@ pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
         return (
             Outcome::Failed,
             "operator confirmed organisation auditing policy is turned off".to_owned(),
-        );
-    }
-    if judged.api_auditing_disabled {
-        return (
-            Outcome::Failed,
-            "Azure DevOps reported that organisation auditing is turned off".to_owned(),
         );
     }
     if judged.audit_log_read && (judged.entry_count > 0 || judged.has_more) {

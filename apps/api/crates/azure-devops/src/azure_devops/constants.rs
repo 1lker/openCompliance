@@ -172,7 +172,7 @@ pub(crate) const VALID_VOTES: [i32; 5] = [
     VOTE_REJECTED,
 ];
 
-/// Read-only scopes used across the 11 critical tests. `vso.tokenadministration` is explicitly
+/// Read-only scopes used across the Azure DevOps tests. `vso.tokenadministration` is explicitly
 /// excluded because it can revoke tokens, and no write scope is ever requested.
 /// https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/oauth?view=azure-devops
 pub(crate) const SCOPE_CODE: &str = "vso.code";
@@ -195,7 +195,7 @@ pub(crate) const SCOPE_AUDIT_LOG_READ: &str = "vso.auditlog and View audit log p
 pub(crate) const SCOPE_ADVSEC_ALERTS_READ: &str =
     "vso.advsec and Advanced Security: view alerts permission";
 
-/// Complete list of read-only scopes for the 11 critical tests (NEVER `vso.tokenadministration`).
+/// Complete list of read-only scopes for the Azure DevOps tests (NEVER `vso.tokenadministration`).
 #[cfg(test)]
 pub(crate) const ALL_READ_ONLY_SCOPES: [&str; 6] = [
     SCOPE_CODE,
