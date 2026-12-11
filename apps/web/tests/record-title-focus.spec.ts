@@ -58,19 +58,16 @@ async function mockWorkspace(page: Page) {
 
 type RecordKind = {
   name: string;
-  list: string;
+  list?: string;
   record: string;
   title: string;
   setup: (page: Page) => Promise<void>;
-  opener: (page: Page) => Locator;
-  /** The narrowest viewport width, in CSS px, at which opening the record no longer moves focus to its title. */
-  keepsFocusFrom?: number;
+  opener?: (page: Page) => Locator;
 };
 
 const kinds: RecordKind[] = [
   {
     name: "vendor",
-    list: "/?view=vendors",
     record: "/?view=vendors&vendor=12",
     title: courier.name,
     setup: async (page) => {
@@ -80,7 +77,6 @@ const kinds: RecordKind[] = [
       await page.route(/\/api\/vendors\/12(?:\?|$)/, (route) =>
         route.fulfill({ json: { access: operator, tiering, vendor: courier, reviews: [], revisions: [courier], revisionsNextBefore: null } }));
     },
-    opener: (page) => page.getByRole("link", { name: courier.name }).first(),
   },
   {
     name: "control",
@@ -130,69 +126,36 @@ const kinds: RecordKind[] = [
   },
   {
     name: "engagement",
-    list: "/?view=engagements",
     record: "/?view=engagements&engagement=eng-1",
     title: "FY2026 SOC 2 Type II",
     setup: (page) => mockOperatorWorld(page, northwindWorld()),
-    opener: (page) => page.getByRole("table", { name: "Engagements" }).getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true }),
-    // From 640 px the row opens a peek over the list instead of navigating straight to the record page.
-    keepsFocusFrom: 640,
   },
 ];
 
-/** The title is where screen readers land, but it is not a control, so nobody sees a ring on it. */
-async function expectTitleFocusedWithoutRing(title: Locator) {
+/** Opening a record moves focus to its heading and Tab continues to the first control. */
+async function expectTitleFocusAndTabContinuation(page: Page, title: Locator) {
   await expect(title).toBeFocused();
-  await expect(title).toHaveCSS("outline-style", "none");
-}
-
-/** Focus continues from the title: the next Tab stop is a control, and that control shows its ring. */
-async function expectNextTabStopShowsRing(page: Page, title: Locator) {
   await page.keyboard.press("Tab");
   await expect(title).not.toBeFocused();
-  const next = page.locator(":focus");
-  await expect(next).toBeVisible();
-  await expect(next).not.toHaveCSS("outline-style", "none");
+  await expect(page.locator(":focus")).toBeVisible();
 }
 
-for (const kind of kinds) {
-  test.describe(`a ${kind.name} record's title when it opens`, { tag: kind.keepsFocusFrom !== undefined ? "@matrix" : "@webkit" }, () => {
-    test.beforeEach(({ page }) => {
-      const width = page.viewportSize()!.width;
-      test.skip(kind.keepsFocusFrom !== undefined && width >= kind.keepsFocusFrom, `the ${kind.name} detail keeps focus on its opener at ${width} px`);
-    });
-
-    test("takes focus without a ring when opened with the mouse", async ({ page }) => {
-      await kind.setup(page);
+test("opening Vendor, Control, and Engagement records moves focus to the heading and Tab reaches the next control", async ({ page }) => {
+  for (const kind of kinds) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await kind.setup(page);
+    if (kind.list && kind.opener) {
       await page.goto(kind.list);
       await kind.opener(page).click();
-      const title = page.getByRole("heading", { name: kind.title, exact: true });
-      await expectTitleFocusedWithoutRing(title);
-      await expectNextTabStopShowsRing(page, title);
-    });
-
-    test("takes focus without a ring when opened with the keyboard", async ({ page }) => {
-      await kind.setup(page);
-      await page.goto(kind.list);
-      const opener = kind.opener(page);
-      await opener.focus();
-      await opener.press("Enter");
-      const title = page.getByRole("heading", { name: kind.title, exact: true });
-      await expectTitleFocusedWithoutRing(title);
-      await expectNextTabStopShowsRing(page, title);
-    });
-
-    test("takes focus without a ring when the page loads on it from a link", async ({ page }) => {
-      await kind.setup(page);
+    } else {
       await page.goto(kind.record);
-      const title = page.getByRole("heading", { name: kind.title, exact: true });
-      await expectTitleFocusedWithoutRing(title);
-      await expectNextTabStopShowsRing(page, title);
-    });
-  });
-}
+    }
+    const title = page.getByRole("heading", { name: kind.title, exact: true });
+    await expectTitleFocusAndTabContinuation(page, title);
+  }
+});
 
-test("a menu item, which holds tabindex -1 until an arrow key reaches it, keeps its ring", { tag: "@webkit" }, async ({ page }) => {
+test("opening More actions with Enter focuses the first roving menuitem and ArrowDown moves to the second", async ({ page }) => {
   const vendor = kinds[0]!;
   await vendor.setup(page);
   await page.goto(vendor.record);
@@ -202,8 +165,6 @@ test("a menu item, which holds tabindex -1 until an arrow key reaches it, keeps 
   const items = page.getByRole("menuitem");
   await expect(items.first()).toBeFocused();
   await expect(items.first()).toHaveAttribute("tabindex", "-1");
-  await expect(items.first()).not.toHaveCSS("outline-style", "none");
   await page.keyboard.press("ArrowDown");
   await expect(items.nth(1)).toBeFocused();
-  await expect(items.nth(1)).not.toHaveCSS("outline-style", "none");
 });

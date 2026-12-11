@@ -372,9 +372,7 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await createForm.getByLabel("Title").fill("Zebra fallback control");
     await createForm.getByLabel("Objective").fill("Verify fallback recovery drills.");
     await createForm.getByLabel("Scope").fill("Production backup clusters");
-    const ownerField = createForm.getByRole("combobox", { name: "Control owner" });
-    await ownerField.click();
-    await page.getByRole("option", { name: /^Priya Shah/ }).click();
+    await expect(chosenPerson(createForm, "Control owner")).toHaveText(priya.displayName);
     await createForm.getByLabel("Next review date").fill("2027-04-01");
     await createForm.getByRole("button", { name: "Save control", exact: true }).click();
 
@@ -401,6 +399,8 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
     await ownerForm.getByLabel("Title").fill("Database encryption rotation");
     await ownerForm.getByLabel("Objective").fill("Rotate encryption keys annually.");
     await ownerForm.getByLabel("Scope").fill("Primary databases");
+    await expect(chosenPerson(ownerForm, "Control owner")).toHaveText(priya.displayName);
+    await ownerForm.getByRole("button", { name: "Clear selection" }).click();
     const newOwnerField = ownerForm.getByRole("combobox", { name: "Control owner" });
     await newOwnerField.click();
     await page.getByRole("option", { name: /^Omar Haddad/ }).click();

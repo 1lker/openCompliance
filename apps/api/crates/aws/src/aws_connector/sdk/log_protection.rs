@@ -1,9 +1,10 @@
 //! Live S3 REST-XML SigV4 reads and permission probes for CloudTrail log-bucket protection
-//! (`aws-cloudtrail-log-protection`):
+//! (`aws-cloudtrail-log-protection`) and S3 public bucket checks (`aws-s3-buckets-not-public`):
 //! - `s3:GetBucketVersioning` (`GET /?versioning`)
 //! - `s3:GetBucketPublicAccessBlock` (`GET /?publicAccessBlock`)
 //! - `s3:GetBucketPolicyStatus` (`GET /?policyStatus`)
 //! - `s3:GetBucketPolicy` (`GET /?policy`)
+//! - `s3:GetBucketAcl` (`GET /?acl`)
 //!
 //! Delegates S3 bucket-region redirect handling (`x-amz-bucket-region` on HTTP 301/307/400, max
 //! one hop) and AWS SDK standard retries (`AWS_SDK_STANDARD_MAX_ATTEMPTS = 3`) to
@@ -12,8 +13,9 @@
 
 use super::{PROBE_NAME, Session, sigv4, xml};
 use crate::aws_connector::source::{
-    CallError, PublicAccessBlock, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-    S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead,
+    CallError, PublicAccessBlock, S3BucketAclGrant, S3BucketAclRead, S3BucketPolicyRead,
+    S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioning,
+    S3BucketVersioningRead,
 };
 
 /// Documented S3 not-found error codes accepted by permission probes of [`PROBE_NAME`].
@@ -23,11 +25,13 @@ use crate::aws_connector::source::{
 /// - https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetPublicAccessBlock.html
 /// - https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketPolicyStatus.html
 /// - https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketPolicy.html
+/// - https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketAcl.html
 mod missing {
     pub(super) const BUCKET_VERSIONING: &[&str] = &["NoSuchBucket"];
     pub(super) const PUBLIC_ACCESS_BLOCK: &[&str] =
         &["NoSuchBucket", "NoSuchPublicAccessBlockConfiguration"];
     pub(super) const BUCKET_POLICY: &[&str] = &["NoSuchBucket", "NoSuchBucketPolicy"];
+    pub(super) const BUCKET_ACL: &[&str] = &["NoSuchBucket"];
 }
 
 fn xml_optional_bool(xml_body: &str, tag: &str) -> Result<bool, CallError> {
@@ -98,6 +102,48 @@ fn parse_s3_policy_status_xml(xml_body: &str) -> Result<bool, CallError> {
         .map_err(|()| CallError::Unavailable)?
         .ok_or(CallError::Unavailable)?;
     xml::parse_bool_ascii_case(&raw).map_err(|()| CallError::Unavailable)
+}
+
+/// Parses an S3 `GetBucketAcl` XML response (`AccessControlPolicy/AccessControlList/Grant`).
+///
+/// Source: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketAcl.html
+fn parse_s3_bucket_acl_xml(xml_body: &str) -> Result<Vec<S3BucketAclGrant>, CallError> {
+    let Some(policy) = xml::single_direct_child(xml_body, "AccessControlPolicy")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Err(CallError::Unavailable);
+    };
+    let acl_lists =
+        xml::direct_children(policy, "AccessControlList").map_err(|()| CallError::Unavailable)?;
+    if acl_lists.len() > 1 {
+        return Err(CallError::Unavailable);
+    }
+    let Some(Some(acl_body)) = acl_lists.first() else {
+        return Ok(Vec::new());
+    };
+    let grant_nodes =
+        xml::direct_children(acl_body, "Grant").map_err(|()| CallError::Unavailable)?;
+    let mut grants = Vec::with_capacity(grant_nodes.len());
+    for grant in grant_nodes {
+        let Some(grant_body) = grant else {
+            return Err(CallError::Unavailable);
+        };
+        let grantee =
+            xml::single_direct_child(grant_body, "Grantee").map_err(|()| CallError::Unavailable)?;
+        let grantee_uri = match grantee {
+            Some(grantee_body) => {
+                xml::unique_direct_text(grantee_body, "URI").map_err(|()| CallError::Unavailable)?
+            }
+            None => None,
+        };
+        let permission = xml::unique_direct_text(grant_body, "Permission")
+            .map_err(|()| CallError::Unavailable)?;
+        grants.push(S3BucketAclGrant {
+            grantee_uri,
+            permission,
+        });
+    }
+    Ok(grants)
 }
 
 /// Reads S3 `GetBucketVersioning` (`s3:GetBucketVersioning`) for `bucket`.
@@ -181,6 +227,21 @@ pub(super) async fn s3_bucket_policy(
     }
 }
 
+/// Reads S3 `GetBucketAcl` (`s3:GetBucketAcl`) for `bucket`.
+pub(super) async fn s3_bucket_acl(
+    session: &Session,
+    bucket: &str,
+    bucket_region: Option<&str>,
+) -> Result<S3BucketAclRead, CallError> {
+    match sigv4::s3_get_subresource(session, bucket, bucket_region, "acl").await {
+        Ok(xml) => Ok(S3BucketAclRead::Grants(parse_s3_bucket_acl_xml(&xml)?)),
+        Err(err) if err.code.as_deref() == Some("NoSuchBucket") => {
+            Ok(S3BucketAclRead::BucketNotFound)
+        }
+        Err(err) => Err(err.classify()),
+    }
+}
+
 /// Harmless permission probe for `s3:GetBucketVersioning`.
 pub(super) async fn probe_s3_bucket_versioning(
     session: &Session,
@@ -225,20 +286,28 @@ pub(super) async fn probe_s3_bucket_policy(
         .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::BUCKET_POLICY))
 }
 
+/// Harmless permission probe for `s3:GetBucketAcl`.
+pub(super) async fn probe_s3_bucket_acl(session: &Session, region: &str) -> Result<(), CallError> {
+    sigv4::s3_get_subresource(session, PROBE_NAME, Some(region), "acl")
+        .await
+        .map(drop)
+        .or_else(|err| sigv4::http_granted_or_not_found(&err, missing::BUCKET_ACL))
+}
+
 #[cfg(test)]
 mod tests {
     use reqwest::header::{HeaderMap, HeaderValue};
 
     use super::{
-        missing, parse_s3_bucket_versioning_xml, parse_s3_policy_status_xml,
-        parse_s3_public_access_block_xml,
+        missing, parse_s3_bucket_acl_xml, parse_s3_bucket_versioning_xml,
+        parse_s3_policy_status_xml, parse_s3_public_access_block_xml,
     };
     use crate::aws_connector::{
         sdk::sigv4::{
             AwsHttpError, extract_bucket_region_redirect, http_granted_or_not_found,
             s3_subresource_url,
         },
-        source::{CallError, PublicAccessBlock, S3BucketVersioning},
+        source::{CallError, PublicAccessBlock, S3BucketAclGrant, S3BucketVersioning},
     };
 
     #[test]
@@ -508,6 +577,79 @@ mod tests {
                 missing::BUCKET_POLICY,
             ),
             Err(CallError::Throttled)
+        );
+        assert_eq!(
+            http_granted_or_not_found(
+                &AwsHttpError {
+                    status: 404,
+                    code: Some("NoSuchBucket".to_owned()),
+                },
+                missing::BUCKET_ACL,
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn bucket_acl_xml_parser_extracts_group_grants_and_rejects_malformed() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<AccessControlPolicy xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Owner>
+    <ID>canonical-owner-id</ID>
+  </Owner>
+  <AccessControlList>
+    <Grant>
+      <Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CanonicalUser">
+        <ID>canonical-owner-id</ID>
+      </Grantee>
+      <Permission>FULL_CONTROL</Permission>
+    </Grant>
+    <Grant>
+      <Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="Group">
+        <URI>http://acs.amazonaws.com/groups/global/AllUsers</URI>
+      </Grantee>
+      <Permission>READ</Permission>
+    </Grant>
+    <Grant>
+      <Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="Group">
+        <URI>http://acs.amazonaws.com/groups/s3/LogDelivery</URI>
+      </Grantee>
+      <Permission>WRITE</Permission>
+    </Grant>
+  </AccessControlList>
+</AccessControlPolicy>"#;
+        assert_eq!(
+            parse_s3_bucket_acl_xml(xml),
+            Ok(vec![
+                S3BucketAclGrant {
+                    grantee_uri: None,
+                    permission: Some("FULL_CONTROL".to_owned()),
+                },
+                S3BucketAclGrant {
+                    grantee_uri: Some("http://acs.amazonaws.com/groups/global/AllUsers".to_owned()),
+                    permission: Some("READ".to_owned()),
+                },
+                S3BucketAclGrant {
+                    grantee_uri: Some("http://acs.amazonaws.com/groups/s3/LogDelivery".to_owned()),
+                    permission: Some("WRITE".to_owned()),
+                },
+            ])
+        );
+        assert_eq!(
+            parse_s3_bucket_acl_xml(
+                "<AccessControlPolicy><AccessControlList/></AccessControlPolicy>"
+            ),
+            Ok(Vec::new())
+        );
+        assert_eq!(
+            parse_s3_bucket_acl_xml("<WrongRoot/>"),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            parse_s3_bucket_acl_xml(
+                "<AccessControlPolicy><AccessControlList><Grant/></AccessControlList></AccessControlPolicy>"
+            ),
+            Err(CallError::Unavailable)
         );
     }
 }
