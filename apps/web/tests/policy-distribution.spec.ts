@@ -1136,7 +1136,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
   roundRequests.length = 0;
   await ackRegion.getByRole("combobox", { name: "Distribution round", exact: true }).click();
   await page.getByRole("option", { name: /Round 1/ }).click();
-  await expect(ackRegion.getByRole("alert")).toContainText("Could not load recipients for this round.");
+  await expect(ackRegion.getByRole("alert")).toContainText("Could not load recipients for this round");
   await expect(
     ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
   ).toHaveCount(0);

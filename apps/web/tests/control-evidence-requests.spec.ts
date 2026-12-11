@@ -864,14 +864,14 @@ test("focused evidence request keeps the submission drawer and entered input whe
   await expect(form.getByLabel("Evidence title")).toHaveValue("Historical review memo");
   await expect(form.getByLabel("Document reference")).toHaveValue("review_memo_21");
   await expect(form.getByLabel("File checksum")).toHaveValue("C".repeat(64));
-  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+  await expect(page.getByText("Evidence request unavailable")).toHaveCount(0);
 
   await form.getByLabel("Evidence date").fill("2026-12-04");
   await submitButton.click();
   await expect(form).toBeVisible();
   await expect(form.getByRole("alert").filter({ hasText: "Could not submit evidence. Try again." })).toBeVisible();
   await expect(form.getByLabel("Evidence title")).toHaveValue("Historical review memo");
-  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+  await expect(page.getByText("Evidence request unavailable")).toHaveCount(0);
 
   await submitButton.click();
   await expect(form).toHaveCount(0);
@@ -914,7 +914,7 @@ test("focused evidence request keeps the review drawer and entered follow-up inp
   await expect(review.getByRole("alert").filter({ hasText: "Choose today or a later UTC date." })).toBeVisible();
   await expect(review.getByLabel("Review reason")).toHaveValue(followUpReason);
   await expect(review.getByLabel("Evidence requested")).toHaveValue(child.prompt);
-  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+  await expect(page.getByText("Evidence request unavailable")).toHaveCount(0);
 
   await review.getByLabel("Due date (UTC)").fill(child.dueOn);
   await recordButton.click();
@@ -966,12 +966,12 @@ test("focused evidence request keeps the reassign dialog on 404 when the request
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("alert").filter({ hasText: "The new assignee is unavailable." })).toBeVisible();
   await expect(dialog.getByLabel("Reason")).toHaveValue("Handing over before leave.");
-  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+  await expect(page.getByText("Evidence request unavailable")).toHaveCount(0);
   expect(reads).toBe(readsOnOpen + 1);
 
   readable = false;
   await confirm.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   expect(reads).toBe(readsOnOpen + 2);
 });

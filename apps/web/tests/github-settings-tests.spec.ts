@@ -188,8 +188,8 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
     return route.fulfill({ contentType: "text/html", body: "<title>GitHub</title>" });
   });
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
-  await expect(page.getByRole("heading", { name: "GitHub connection" })).toHaveCount(1);
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
+  await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Create GitHub App" }).click();
   const drawer = page.getByRole("dialog", { name: "Create GitHub App" });

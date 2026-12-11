@@ -241,7 +241,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await open();
   await expect(page).toHaveTitle(/^2026 applicability statement · /);
   await next();
-  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls." })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
   olderPage = "truncated";
   await page.getByRole("button", { name: "Retry", exact: true }).click();

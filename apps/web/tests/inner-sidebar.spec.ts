@@ -149,10 +149,10 @@ test(
     await expect(main.getByRole("link", { name: "Connector coverage", exact: true })).toHaveCount(0);
     await expect(main.getByRole("link", { name: "Prowler scans", exact: true })).toHaveCount(0);
 
-    const breadcrumb = page.getByRole("navigation", { name: "Connector navigation", exact: true });
+    const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
     await expect(breadcrumb).toContainText("Evidence");
     await expect(breadcrumb).toContainText("Connectors");
-    await expect(breadcrumb).toContainText("GitHub connection");
+    await expect(breadcrumb).toContainText("GitHub");
 
     // Return to All connectors via inner sidebar or section picker, then verify area tabs switch cleanly.
     if (width >= 1024) {
@@ -284,7 +284,7 @@ test("cold-loading an unconfigured GitHub connector still lists other connected 
   const reads = await routeInventory(page, operator, () => [connector("aws"), connector("snyk")]);
 
   await page.goto("/github");
-  await expect(page.getByRole("heading", { level: 1, name: "GitHub connection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "GitHub", exact: true })).toBeVisible();
 
   const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
   await expect(innerNav).toBeVisible();

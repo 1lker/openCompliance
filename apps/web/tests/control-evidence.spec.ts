@@ -285,7 +285,7 @@ test("discards a held preview on control switch and rejects results from another
 
     choiceAccess = { ...operator, memberId: "another-operator" };
     await page.getByRole("region", { name: "Linked evidence" }).getByRole("button", { name: "Link evidence", exact: true }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
     await expect(page.getByText(check.title)).toHaveCount(0);
     expect(writes).toBe(0);
   } finally {
