@@ -780,6 +780,7 @@ test(
     // With outer rail + inner sidebar at 1024 px, surface width is below LIST_MIN_WIDTH + PANE_MIN_WIDTH (640 px),
     // so SplitView collapses out of side-by-side mode instead of crushing the tree beside the detail pane.
     await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tree")).toHaveCount(0);
     const backLink = page.getByRole("link", { name: "Back to requirements", exact: true });
     await expect(backLink).toBeVisible();
     const detailBox = await page.getByRole("complementary", { name: "Selected requirement" }).boundingBox();

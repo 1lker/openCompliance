@@ -55,6 +55,7 @@ import {
   SplitView,
   TightStack,
 } from "../ui/layout";
+import { SplitCollapsedHidden } from "../ui/layout/SplitView";
 import { NO_OWNER_LABEL, Person, personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CoverageText } from "../ui/status/CoverageText";
@@ -613,10 +614,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         ))}
       </FilterBar>
-      {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
-        : <EmptyState title="No requirements match" headingLevel={3}
-          description="Change or clear the search and filters to see more requirements."
-          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
+      <SplitCollapsedHidden hidden={isCollapsedDetail}>
+        {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
+          : <EmptyState title="No requirements match" headingLevel={3}
+            description="Change or clear the search and filters to see more requirements."
+            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
+      </SplitCollapsedHidden>
     </Region>
   );
 
@@ -806,7 +809,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
       {missingList ?? (
         <SplitView
           embedded
-          compactLayout="replace"
           onCollapsedChange={setIsSplitCollapsed}
           detailLabel="Selected requirement"
           list={requirementsRegion}

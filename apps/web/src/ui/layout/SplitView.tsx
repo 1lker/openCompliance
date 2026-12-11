@@ -16,8 +16,17 @@ import { PageHostProvider, usePageHostContext } from "./PageHostContext";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
-const LIST_MIN_WIDTH = 320;
+export const LIST_MIN_WIDTH = 320;
 const SPLIT_MIN_WIDTH = LIST_MIN_WIDTH + PANE_MIN_WIDTH;
+
+/** Keeps a collapsed split's list body mounted in React while hiding it from layout and assistive tech. */
+export function SplitCollapsedHidden({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  return (
+    <div className={hidden ? "oc-split-pane-hidden" : undefined} hidden={hidden || undefined}>
+      {children}
+    </div>
+  );
+}
 
 type SplitScrollMode = "desktop" | "compact" | "narrow";
 
