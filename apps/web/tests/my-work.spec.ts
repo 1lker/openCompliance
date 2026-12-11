@@ -2480,12 +2480,14 @@ test("lists due, overdue, and undated items from all five registers and incident
   await expect(main.getByText(/\b0 days late\b/)).toHaveCount(0);
   await expect(main.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
 
-  // Home surfaces the same register rows inside Needs attention with their record links.
+  // Home surfaces the top five most urgent register rows inside Needs attention with the full open count.
   await page.goto("/");
   const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
+  const homePreview = expectedRows.slice(0, 5);
+  await expect(needsAttention.getByText(`Showing ${homePreview.length} of ${expectedRows.length} open · most urgent first`, { exact: true })).toBeVisible();
   await expect(needsAttention.getByRole("row").filter({ has: page.getByRole("cell") }))
-    .toHaveCount(expectedRows.length);
-  for (const entry of expectedRows) {
+    .toHaveCount(homePreview.length);
+  for (const entry of homePreview) {
     await expect(needsAttention.locator(`a[href="${entry.href}"]`).first()).toBeVisible();
   }
   await expect(needsAttention.getByText(/\b0 days late\b/)).toHaveCount(0);

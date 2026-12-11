@@ -275,6 +275,8 @@ function EvidenceRequestPeek({
 export type WorkItemPeekProps = {
   access: WorkspaceAccess;
   rows: readonly QueueRow[];
+  /** Open items the list does not show (a preview of the queue). A `?peek=` link to one opens it; stepping stays within `rows`. */
+  unlistedRows?: readonly QueueRow[];
   ready?: boolean;
   peekKey: string | null;
   actionItem?: WorkItem;
@@ -296,6 +298,7 @@ export type WorkItemPeekProps = {
 export default function WorkItemPeek({
   access,
   rows,
+  unlistedRows,
   ready = true,
   peekKey,
   actionItem,
@@ -323,7 +326,8 @@ export default function WorkItemPeek({
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
   const activePeek = useMemo(() => {
     if (actionItem || !peekKey || !ready) return null;
-    const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey);
+    const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey)
+      ?? unlistedRows?.find((row) => workItemPeekKey(row) === peekKey);
     if (!peekItem || !isPeekableWorkItem(peekItem, access)) {
       return { kind: "unavailable" as const, hasItem: Boolean(peekItem) };
     }
@@ -342,7 +346,7 @@ export default function WorkItemPeek({
       hasNavigation,
       openHref,
     };
-  }, [access, actionItem, peekKey, ready, rows, steppableRows]);
+  }, [access, actionItem, peekKey, ready, rows, steppableRows, unlistedRows]);
 
   return (
     <>
