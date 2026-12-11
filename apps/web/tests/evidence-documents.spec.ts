@@ -192,8 +192,9 @@ test("refuses a file type outside the allow-list before uploading", async ({ pag
   await page.goto("/?view=evidence&section=documents");
   await page.getByRole("button", { name: "Upload document" }).click();
   const drawer = page.getByRole("dialog", { name: "Upload document" });
+  const uploadButton = drawer.getByRole("button", { name: "Upload" });
   await drawer.locator("input[type=file]").setInputFiles({ name: "payload.html", mimeType: "text/html", buffer: Buffer.from("<script></script>") });
-  await drawer.getByRole("button", { name: "Upload" }).click();
+  await uploadButton.click();
   await expect(drawer).toBeVisible();
   expect(api.uploads).toHaveLength(0);
 
@@ -203,7 +204,8 @@ test("refuses a file type outside the allow-list before uploading", async ({ pag
     mimeType: "application/vnd.ms-excel",
     buffer: Buffer.from("control,owner\nAC-1,priya-shah\n"),
   });
-  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(uploadButton).toBeEnabled();
+  await uploadButton.click();
   await expect(drawer).toBeHidden();
   expect(api.uploads).toHaveLength(1);
   expect(api.uploads[0]!.contentType).toBe("text/csv");

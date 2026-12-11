@@ -215,7 +215,7 @@ test("persists URL search, facet, and period filters in API requests and clears 
 });
 
 test(
-  "hides filters and zero counts on an empty register, keeps the empty state in view at 360 px, and opens Deadline policy directly",
+  "hides filters and zero counts on an empty register, and opens Deadline policy directly",
   async ({ page }) => {
     await mockSession(page, () => operator);
     let phase: "initial_empty" | "clear_filters_pending_then_fail" | "populated_ready" = "initial_empty";
@@ -350,7 +350,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(policyDrawer).toHaveCount(0);
 
-    // Header actions keep desktop DOM order at both 1440 px and 360 px, and the overflow menu opens Deadline policy by keyboard.
+    // Header actions keep desktop DOM order, and the overflow menu opens Deadline policy by keyboard.
     const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
     await expect.poll(() =>
       header.locator("button, a[href]").evaluateAll((controls) => controls
