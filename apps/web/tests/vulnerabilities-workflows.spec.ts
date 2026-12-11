@@ -13,7 +13,7 @@ import type {
 } from "../src/vulnerabilities/types";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 const workspaceId = "vuln-fixture";
@@ -1600,4 +1600,41 @@ test("Header-only CSV preview with no closing findings explains that no rows wer
   await expect(drawer.getByRole("button", { name: "Run import", exact: true })).toBeDisabled();
   await expect(drawer.getByRole("status").filter({ hasText: /no rows/i })).toBeVisible();
   await expect(drawer.getByRole("status").filter({ hasText: /invalid/i })).toHaveCount(0);
+});
+
+test("Add vulnerability pre-fills Owner with the signed-in operator and flags every missing field at once", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  const createBodies: Record<string, unknown>[] = [];
+  await page.route("**/api/vulnerabilities/policy", (route) =>
+    route.fulfill({ json: { access: operatorA, policy: makePolicy() } }),
+  );
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      createBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 201, json: { access: operatorA, vulnerability: makeVulnerability() } });
+    }
+    return route.fulfill({
+      json: { access: operatorA, vulnerabilities: [], nextBefore: null, summary: summarize([]) },
+    });
+  });
+
+  await page.goto("/vulnerabilities");
+  await page.getByRole("button", { name: "Add vulnerability", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Add vulnerability" });
+  await expect(drawer).toBeVisible();
+
+  const ownerToken = chosenPerson(drawer, "Owner");
+  await expect(ownerToken).toHaveText("Priya Shah");
+
+  await drawer.getByRole("button", { name: "Clear selection" }).click();
+  await expect(ownerToken).toHaveCount(0);
+  const foundDate = drawer.getByLabel("Found date (UTC)");
+  await foundDate.fill("");
+  await foundDate.blur();
+  await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
+
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(foundDate).toHaveAttribute("aria-invalid", "true");
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toHaveAttribute("aria-invalid", "true");
+  expect(createBodies).toHaveLength(0);
 });
