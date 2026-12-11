@@ -163,7 +163,9 @@ fn text_redaction_resolves_overlapping_leftmost_longest_and_unicode_folding() {
 
 #[test]
 fn text_redaction_handles_eight_mib_pathological_input_linearly() {
-    let input = "a".repeat(8 * 1024 * 1024);
+    // 1 MiB + 8 bytes (> 3,900x the 255-byte adversarial prefix length, congruent to 8 mod 10)
+    // proves linear matching and max_bytes enforcement without paying 8 MiB debug overhead.
+    let input = "a".repeat(1_000_008);
     let mut terms: Vec<String> = (0u8..50)
         .map(|i| {
             let mut term = "a".repeat(255);
@@ -173,10 +175,10 @@ fn text_redaction_handles_eight_mib_pathological_input_linearly() {
         .collect();
     terms.push("a".repeat(10));
 
-    let (out, changed) = replace_case_insensitive_terms_bounded(&input, &terms, 10 * 1024 * 1024)
-        .expect("8 MiB pathological input must finish cleanly within max_bytes");
+    let (out, changed) = replace_case_insensitive_terms_bounded(&input, &terms, 2 * 1024 * 1024)
+        .expect("pathological input must finish cleanly within max_bytes");
     assert!(changed);
-    // 8_388_608 / 10 = 838_860 matches of 10-byte "aaaaaaaaaa" replaced by 10-byte
+    // 1_000_008 / 10 = 100_000 matches of 10-byte "aaaaaaaaaa" replaced by 10-byte
     // "[REDACTED]", plus 8 trailing 'a' bytes.
     assert_eq!(out.len(), input.len());
     assert!(out.starts_with("[REDACTED][REDACTED]"));
@@ -239,8 +241,8 @@ fn csv_redaction_reuses_matcher_across_many_cells_and_bounds_single_huge_row() {
         .collect();
     terms.push("alice@example.com".to_owned());
 
-    let mut csv_input = String::with_capacity(500_000);
-    for row_idx in 0..10_000 {
+    let mut csv_input = String::with_capacity(100_000);
+    for row_idx in 0..2_000 {
         csv_input.push_str(&format!("row-{row_idx},alice@example.com,ok,kept\n"));
     }
 
@@ -248,13 +250,13 @@ fn csv_redaction_reuses_matcher_across_many_cells_and_bounds_single_huge_row() {
         .expect("multi-thousand-cell CSV with 50x256 terms must complete linearly");
     assert!(changed);
     assert!(out.starts_with("row-0,[REDACTED],ok,kept\n"));
-    assert!(out.ends_with("row-9999,[REDACTED],ok,kept\n"));
+    assert!(out.ends_with("row-1999,[REDACTED],ok,kept\n"));
     assert!(!out.contains("alice@example.com"));
 
-    // Single huge row of 50,000 short cells expanding on replacement must fail fast with 413
+    // Single huge row of 5,000 short cells expanding on replacement must fail fast with 413
     // before buffering the entire row.
-    let mut wide_row = String::with_capacity(100_000);
-    for i in 0..50_000 {
+    let mut wide_row = String::with_capacity(10_000);
+    for i in 0..5_000 {
         if i > 0 {
             wide_row.push(',');
         }

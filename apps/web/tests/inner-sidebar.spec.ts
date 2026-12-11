@@ -123,7 +123,7 @@ test(
 
     const main = page.getByRole("main");
     await expect(main.getByRole("link", { name: "What each connector would test", exact: true })).toBeVisible();
-    await expect(main.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("aria-current", "true");
+    await expect(main.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(main.getByRole("link", { name: "Connector coverage", exact: true })).toBeVisible();
     await expect(main.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
 
