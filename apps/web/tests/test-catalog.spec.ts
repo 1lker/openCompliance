@@ -493,6 +493,7 @@ test("pages the catalog with Pagination, keeps the page in the URL across reload
   await expect(testsTable.getByRole("row")).toHaveCount(6);
 
   await page.getByRole("textbox", { name: "Search tests" }).fill("test 01");
+  await expect(page).toHaveURL(/q=test(\+|%20)01/);
   expect(new URL(page.url()).searchParams.get("page")).toBeNull();
   await expect(testsTable.getByRole("row")).toHaveCount(2);
   await expect(testsTable.getByRole("link", { name: "AWS control test 01" })).toBeVisible();
