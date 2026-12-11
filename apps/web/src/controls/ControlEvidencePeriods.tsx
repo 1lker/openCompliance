@@ -4,11 +4,8 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { apiErrorCode } from "../shared/apiError";
-import { createRequestId } from "../shared/requestId";
-import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -20,7 +17,7 @@ import { DueText } from "../ui/status/DueText";
 import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
-import { pinDocumentVersion, type PinChoice } from "./documentPinsTransport";
+import { canUploadDocuments } from "./DocumentVersionPicker";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
 import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
@@ -28,11 +25,7 @@ import RequestSubmissionDrawer from "./RequestSubmissionDrawer";
 import type { Control } from "./transport";
 import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
 import { invalidateControlData } from "./useControlRegister";
-
-const pinMessages: Record<string, string> = {
-  revision_changed: "The control changed. Reload it, then pin the document again.",
-  not_found: "That document version is no longer available.",
-};
+import { useDocumentPinAction } from "./useDocumentPinAction";
 
 type PeriodTask =
   | { kind: "submit"; period: EvidencePeriod; requestId: string }
@@ -103,10 +96,10 @@ function openRequestForUser(period: EvidencePeriod, memberId: string): string | 
   return request.assignee.id === memberId ? request.id : null;
 }
 
-function canUploadForPeriod(period: EvidencePeriod, canChange: boolean, memberId: string): boolean {
+function canUploadForPeriod(period: EvidencePeriod, canUpload: boolean, memberId: string): boolean {
   return (period.state === "open" || period.state === "gap")
     && openRequestForUser(period, memberId) === null
-    && canChange;
+    && canUpload;
 }
 
 type PeriodRow = EvidencePeriod & { id: string; currentRevision: number };
@@ -131,11 +124,18 @@ export default function ControlEvidencePeriods({
   const toast = useActionToast();
   const [localRefresh, setLocalRefresh] = useState(0);
   const [task, setTask] = useState<PeriodTask>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const actionController = useRef<AbortController | null>(null);
-  const requestKeyRef = useRef<{ key: string; id: string } | undefined>(undefined);
-  const canChange = changesControl(access, control);
+  const canUpload = changesControl(access, control) && canUploadDocuments(access);
+  const action = useDocumentPinAction({
+    access,
+    control,
+    onAccessError,
+    onPinned: () => {
+      setTask(undefined);
+      setLocalRefresh((count) => count + 1);
+      onEvidenceChange?.("document");
+    },
+  });
+  const busy = action.busy;
 
   const { state, paging, loadOlder, retry } = useControlEvidencePeriods(
     access,
@@ -144,48 +144,10 @@ export default function ControlEvidencePeriods({
     (refreshToken ?? 0) + localRefresh,
   );
 
-  useEffect(() => () => actionController.current?.abort(), []);
-
-  async function pinPeriodDocument(next: PinChoice) {
-    actionController.current?.abort();
-    const controller = new AbortController();
-    actionController.current = controller;
-    const key = JSON.stringify([control.id, control.revision, next]);
-    if (requestKeyRef.current?.key !== key) {
-      requestKeyRef.current = { key, id: createRequestId() };
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const pinned = await pinDocumentVersion(
-        access,
-        control.id,
-        control.revision,
-        next,
-        requestKeyRef.current.id,
-        withRequestTimeout(controller.signal),
-      );
-      if (controller.signal.aborted) return;
-      invalidateControlData(queryClient, access);
-      requestKeyRef.current = undefined;
-      setTask(undefined);
-      toast.done(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
-      setLocalRefresh((count) => count + 1);
-      onEvidenceChange?.("document");
-    } catch (failure) {
-      if (controller.signal.aborted || onAccessError(failure)) return;
-      const code = apiErrorCode(failure);
-      if (code === "request_id_reused") requestKeyRef.current = undefined;
-      setError((code && pinMessages[code]) ?? "The document could not be pinned. Try again.");
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
-    }
-  }
-
   const hasAnyAction = state.kind === "ready"
     && state.periods.some((period) =>
       openRequestForUser(period, access.memberId) !== null
-      || canUploadForPeriod(period, canChange, access.memberId));
+      || canUploadForPeriod(period, canUpload, access.memberId));
 
   const { wideColumns, stackedColumns } = useMemo(() => {
     function renderAction(period: PeriodRow, describedBy: string) {
@@ -197,18 +159,18 @@ export default function ControlEvidencePeriods({
             variant="ghost"
             aria-describedby={describedBy}
             isDisabled={Boolean(task) || busy}
-            onClick={() => { setError(""); setTask({ kind: "submit", period, requestId }); }}
+            onClick={() => setTask({ kind: "submit", period, requestId })}
           />
         );
       }
-      if (canUploadForPeriod(period, canChange, access.memberId)) {
+      if (canUploadForPeriod(period, canUpload, access.memberId)) {
         return (
           <Button
             label="Upload evidence"
             variant="ghost"
             aria-describedby={describedBy}
             isDisabled={Boolean(task) || busy}
-            onClick={() => { setError(""); setTask({ kind: "upload", period }); }}
+            onClick={() => { action.clear(); setTask({ kind: "upload", period }); }}
           />
         );
       }
@@ -266,7 +228,7 @@ export default function ControlEvidencePeriods({
     ];
 
     return { wideColumns: baseWide, stackedColumns: narrow };
-  }, [access.memberId, busy, canChange, hasAnyAction, task]);
+  }, [access.memberId, busy, canUpload, hasAnyAction, task]);
 
   return (
     <Region
@@ -342,7 +304,7 @@ export default function ControlEvidencePeriods({
             access={access}
             onAccessError={onAccessError}
             busy={busy}
-            error={error}
+            error={action.error}
             label="Upload evidence"
             subtitle={`${formatDate(activeTask.period.start)} – ${formatDate(activeTask.period.end)}`}
             submitLabel="Pin version"
@@ -352,7 +314,7 @@ export default function ControlEvidencePeriods({
               start: activeTask.period.start as ISODateString,
               end: activeTask.period.end as ISODateString,
             }}
-            onPin={(next) => void pinPeriodDocument(next)}
+            onPin={(next, source) => void action.pin(next, { afterUpload: source.uploaded })}
             onClose={() => { if (!busy) setTask(undefined); }}
           />
         )}

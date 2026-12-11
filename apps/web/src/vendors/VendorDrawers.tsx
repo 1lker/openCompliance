@@ -24,7 +24,14 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { reachesSection } from "../workspace-session/capabilities";
 import { characterCount, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
-import { DocumentField } from "./DocumentField";
+import {
+  DocumentField,
+  reviewDocumentPickerSubtitle,
+  reviewDocumentPickerTitles,
+  reviewDocumentUploadSubtitle,
+  reviewDocumentUploadTitles,
+  type ReviewDocumentKind,
+} from "./DocumentField";
 import { vendorKeys } from "./queries";
 import type { ReviewFindingDraft } from "./questionnaireRules";
 import { activeTierQuestionReferences } from "./tierQuestionReferences";
@@ -53,16 +60,11 @@ import {
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
 import {
-  reviewDocumentPickerSubtitle,
-  reviewDocumentPickerTitles,
-  reviewDocumentUploadSubtitle,
-  reviewDocumentUploadTitles,
-  useVendorDocumentPicker,
-  VendorDocumentPickerFields,
+  DocumentVersionPickerFields,
+  useDocumentVersionPicker,
+  type DocumentPickerMode,
   type DocumentVersionChoice,
-  type ReviewDocumentKind,
-  type VendorDocumentPickerMode,
-} from "./VendorDocumentPicker";
+} from "../controls/DocumentVersionPicker";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const OPENING_REVIEW_DECISION: ReviewDecision = "continue";
@@ -500,7 +502,7 @@ export function ReviewDrawer({
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
   const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(initialQuestionnaire);
   const [certificateDocument, setCertificateDocument] = useState<DocumentVersionChoice | null>(null);
-  const [picker, setPicker] = useState<{ kind: ReviewDocumentKind; mode: VendorDocumentPickerMode } | null>(null);
+  const [picker, setPicker] = useState<{ kind: ReviewDocumentKind; mode: DocumentPickerMode } | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>(OPENING_REVIEW_DECISION);
@@ -519,7 +521,10 @@ export function ReviewDrawer({
   const formRef = useRef<HTMLFormElement | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const write = useWrite(onAccessChange, reviewFieldReasons);
-  const documentPicker = useVendorDocumentPicker(picker !== null, access, onAccessChange, picker?.mode ?? "existing");
+  const documentPicker = useDocumentVersionPicker(picker !== null, access, onAccessChange, {
+    initialMode: picker?.mode ?? "existing",
+    choosesOwner: true,
+  });
 
   useLayoutEffect(() => {
     if (picker !== null) {
@@ -639,7 +644,7 @@ export function ReviewDrawer({
       error={picker ? (documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined) : (banner ?? undefined)}
     >
       {picker ? (
-        <VendorDocumentPickerFields picker={documentPicker} containerRef={pickerRef} />
+        <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef} />
       ) : (
         <>
           {rule && required.length > 0 && (

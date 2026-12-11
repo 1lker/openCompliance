@@ -599,11 +599,15 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       pinWrites.push(body);
+      if (pinWrites.length === 1) currentControl = { ...currentControl, revision: 2 };
+      if (body.expectedRevision !== currentControl.revision) {
+        return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+      }
       const matchingUpload = uploads[pinWrites.length] ?? uploads.at(-1);
       const saved: components["schemas"]["DocumentPin"] = {
         id: String(nextPinId++),
         controlId: "12",
-        controlRevision: 1,
+        controlRevision: Number(body.expectedRevision),
         documentId: String(body.documentId),
         documentTitle: matchingUpload?.title ?? "Uploaded document",
         version: Number(body.version),
@@ -740,9 +744,14 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   await pinDrawer.getByRole("radio", { name: "Upload a file" }).check();
   await pinDrawer.locator('input[type="file"]').setInputFiles({ ...pdfPayload, name: "firewall-ruleset.pdf" });
   await pinDrawer.getByLabel("Evidence date").fill("2026-11-28");
+  // The control changes before the pin lands: the upload is kept and a retry pins it to the current revision.
+  await pinDrawer.getByRole("button", { name: "Upload and pin", exact: true }).click();
+  await expect(pinDrawer.getByRole("alert")).toBeVisible();
   await pinDrawer.getByRole("button", { name: "Upload and pin", exact: true }).click();
   await expect(pinDrawer).toHaveCount(0);
-  expect(pinWrites[0]).toEqual(expect.objectContaining({ documentId: "52", version: 1, evidenceOn: "2026-11-28" }));
+  expect(uploads).toHaveLength(2);
+  expect(pinWrites[1]).toEqual(expect.objectContaining({ documentId: "52", version: 1, evidenceOn: "2026-11-28", expectedRevision: 2 }));
+  await expect(page.getByText(/^Revision 2 ·/)).toBeVisible();
   await expect(pinnedRegion).toContainText("firewall-ruleset");
 
   // 3a. Evidence periods -> uncovered period with no open request uploads and pins directly.
