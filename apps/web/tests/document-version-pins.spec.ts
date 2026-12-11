@@ -146,7 +146,7 @@ test("a control keeps its pinned version, notes the newer one and token provenan
   await drawer.getByLabel("Evidence date").fill("2026-12-31");
   await drawer.getByRole("button", { name: "Pin version" }).click();
   // A 404 names the document version, not the control: the drawer and the control stay open.
-  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
   await expect(section).toBeVisible();
   await drawer.getByRole("button", { name: "Pin version" }).click();
   await expect(page.getByRole("dialog", { name: "Pin document" })).toHaveCount(0);
