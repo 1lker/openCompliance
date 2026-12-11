@@ -55,7 +55,7 @@ const toItem = ({ id, title }: NamedControl): ControlItem => ({ id, label: title
 export function ControlPicker(props: ControlPickerProps) {
   const { access, label, isDisabled = false, isRequired = false } = props;
   const [failed, setFailed] = useState(false);
-  // The last read with no search found no control: the register is empty.
+  // The last read with no search found no control, and no search since found one: the register is empty.
   const [nobody, setNobody] = useState(false);
   // The server holds more controls for the last search than one answer shows.
   const [hasMore, setHasMore] = useState(false);
@@ -89,7 +89,7 @@ export function ControlPicker(props: ControlPickerProps) {
         if (own.signal.aborted) return [];
         setFailed(false);
         setHasMore(answer.hasMore);
-        if (search === "") setNobody(answer.controls.length === 0);
+        if (search === "" || answer.controls.length > 0) setNobody(answer.controls.length === 0);
         for (const control of answer.controls) returned.current.set(control.id, control);
         return answer.controls.map(toItem);
       } catch (failure: unknown) {
