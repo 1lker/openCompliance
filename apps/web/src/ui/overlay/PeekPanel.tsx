@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useIsNarrow } from "../breakpoints";
+import { useIsCompact, useIsNarrow } from "../breakpoints";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
@@ -200,7 +200,7 @@ export type PeekPanelProps = {
   mark?: MarkRef;
   /** Optional supporting line under the title (such as `<reference> · <kind>`). */
   subtitle?: ReactNode;
-  /** Panel width: record peeks default to `wide` (`max(50%, 40rem)`); below 640 px every panel fills the width. */
+  /** Panel width: record peeks default to `wide` (`max(50%, 40rem)`); below 1024 px every panel fills the width. */
   size?: "default" | "wide";
   isOpen: boolean;
   onClose: () => void;
@@ -227,7 +227,7 @@ export type PeekPanelProps = {
  * Non-modal side peek over a list (DESIGN.md 1.1, 1.3 and 1.5, LAYOUT-SPEC §2 and §3):
  * slides in from the end edge with `hasScrim={false}`, stacks `PeekBlock`s at `gap={4}` with dividers,
  * supports `Escape` to close, `K`/`J` stepping, opener focus restoration, retained closing content, and
- * full width below 640 px.
+ * full width below 1024 px, where a side panel would leave only a strip of the list beside it.
  */
 export function PeekPanel({
   title,
@@ -249,6 +249,7 @@ export function PeekPanel({
 }: PeekPanelProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const narrow = useIsNarrow();
+  const compact = useIsCompact();
   const headingElRef = useRef<HTMLElement | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const prevFocusKeyRef = useRef<string | number | null | undefined>(undefined);
@@ -755,7 +756,7 @@ export function PeekPanel({
       onOpenChange={close}
       label={retained.title}
       side="end"
-      width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
+      width={compact ? "100%" : retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
