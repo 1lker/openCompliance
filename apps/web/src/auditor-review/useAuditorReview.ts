@@ -269,6 +269,7 @@ export function useAuditorReview({
       const live = await loadCheckReview(checkId, signal);
       if (controller.signal.aborted) return "committed_refresh_failed";
       if (!reviewMatchesAccess(live, expectedAccess, checkId)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession();
         if (!controller.signal.aborted && !redirected) {
           setState({ kind: "error", acknowledgedBeforeError: true });
@@ -288,6 +289,7 @@ export function useAuditorReview({
     } catch (refreshFailure) {
       if (controller.signal.aborted) return "committed_refresh_failed";
       if (refreshFailure instanceof ApiError && refreshFailure.status === 404) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         if (refreshFailure.code === "route_unmounted") {
           setState({ kind: "unavailable" });
           return "committed_refresh_failed";
@@ -296,6 +298,7 @@ export function useAuditorReview({
         return "committed_refresh_failed";
       }
       if (isAuthError(refreshFailure)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession(refreshFailure);
         if (redirected || controller.signal.aborted) return "committed_refresh_failed";
         if (refreshFailure.status === 403) {
@@ -307,7 +310,7 @@ export function useAuditorReview({
       setState({ kind: "error", acknowledgedBeforeError: true });
       return "committed_refresh_failed";
     }
-  }, [applyLiveReview, checkId, clearActiveSnapshot, expectedAccess, revalidateSession, toast, triggerScopeRecheck]);
+  }, [applyLiveReview, checkId, clearActiveSnapshot, expectedAccess, queryClient, revalidateSession, toast, triggerScopeRecheck]);
 
   const runWrite = useCallback(async (
     operation: (signal: AbortSignal) => Promise<ParsedMutationResult>,
@@ -331,6 +334,7 @@ export function useAuditorReview({
 
       if (result.kind === "acknowledged") {
         if (!acknowledgementMatchesAccess(result.acknowledgement, expectedAccess, checkId, tracker.id)) {
+          queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
           const redirected = await revalidateSession();
           if (!controller.signal.aborted && !redirected) {
             setFeedback({
@@ -354,6 +358,7 @@ export function useAuditorReview({
       }
 
       if (!reviewMatchesAccess(result.response, expectedAccess, checkId)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession();
         if (!controller.signal.aborted && !redirected) {
           setFeedback({
@@ -386,6 +391,7 @@ export function useAuditorReview({
         return "failed";
       }
       if (isAuthError(error)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession(error);
         if (redirected || controller.signal.aborted) return "failed";
       }
@@ -395,7 +401,7 @@ export function useAuditorReview({
       if (writeAbortRef.current === controller) writeAbortRef.current = undefined;
       if (!controller.signal.aborted) setBusy(false);
     }
-  }, [applyLiveReview, busy, checkId, expectedAccess, refreshCommittedLiveReview, revalidateSession, toast, triggerScopeRecheck]);
+  }, [applyLiveReview, busy, checkId, expectedAccess, queryClient, refreshCommittedLiveReview, revalidateSession, toast, triggerScopeRecheck]);
 
   const submitDisposition = useCallback((
     disposition: RecordedDisposition,

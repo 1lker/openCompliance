@@ -98,6 +98,55 @@ function sameFrameworkPack(currentSearch: string, nextSearch: string): boolean {
   return Boolean(currentPack) && currentPack === nextPack;
 }
 
+/** True when a same-scope protected transition requires blocking session verification before mounting the target. */
+function isSameScopeGatedTransition({
+  prevNotFound,
+  nextNotFound,
+  currentPathname,
+  nextPathname,
+  currentSearch,
+  nextSearch,
+  fromPopState,
+  settled,
+  hasProtectedScope,
+  role,
+}: {
+  prevNotFound: boolean;
+  nextNotFound: boolean;
+  currentPathname: string;
+  nextPathname: string;
+  currentSearch: string;
+  nextSearch: string;
+  fromPopState: boolean;
+  settled: boolean;
+  hasProtectedScope: boolean;
+  role: WorkspaceAccess["role"] | undefined;
+}): boolean {
+  if (!hasProtectedScope) return false;
+  const prevScope = prevNotFound ? "not-found" : accessScope(currentSearch);
+  const nextScope = nextNotFound ? "not-found" : accessScope(nextSearch);
+  if (nextScope !== prevScope) return false;
+  if (settled) return false;
+  const nextView = parseView(nextSearch);
+  const currentInfo = listSearchWithoutPeek(currentSearch);
+  const nextInfo = listSearchWithoutPeek(nextSearch);
+  const requiresFindingsVerification = nextView === "findings" && role === "tester";
+  const sameListPeekTransition =
+    fromPopState
+    && !prevNotFound
+    && !nextNotFound
+    && currentInfo.hasPeek
+    && !nextInfo.hasPeek
+    && !requiresFindingsVerification
+    && samePathname(currentPathname, nextPathname)
+    && normalizedSearchKey(currentInfo.listSearch) === normalizedSearchKey(nextInfo.listSearch);
+  return !(
+    sameListPeekTransition
+    || sameOpenEngagement(currentSearch, nextSearch)
+    || sameFrameworkPack(currentSearch, nextSearch)
+  );
+}
+
 export type NavigateSearchOptions = {
   replace?: boolean;
   /** The screen stays inside an already-verified view: do not unmount or re-read `/api/session`. */
@@ -210,7 +259,9 @@ export function useWorkspaceNavigation(
   /** Re-entrancy guard preventing rapid double Escape/Close from popping past the register in async history engines. */
   const pendingBackTargetRef = useRef<string | undefined>(undefined);
   /** Deferred commit waiting for TanStack Router's match resolution on an already-loaded, already-verified screen. */
-  const pendingCommitRef = useRef<{ fromPopState: boolean; targetRouteId: string } | null>(null);
+  const pendingCommitRef = useRef<{ fromPopState: boolean; targetRouteId: string; navToken: number } | null>(null);
+  const navTokenSeqRef = useRef(0);
+  const activeVisitTokenRef = useRef<number | null>(null);
   const routerMatchedRouteId = useRouterState({
     select: (state) => state.matches[state.matches.length - 1]?.routeId ?? "",
   });
@@ -430,19 +481,18 @@ export function useWorkspaceNavigation(
 
     const prevScope = prevNotFound ? "not-found" : accessScope(currentSearch);
     const nextScope = nextNotFound ? "not-found" : accessScope(nextSearch);
-    const currentInfo = listSearchWithoutPeek(currentSearch);
-    const nextInfo = listSearchWithoutPeek(nextSearch);
-    const requiresFindingsVerification = nextView === "findings" && accessRef.current?.role === "tester";
-    const sameListPeekTransition =
-      fromPopState
-      && !prevNotFound
-      && !nextNotFound
-      && currentInfo.hasPeek
-      && !nextInfo.hasPeek
-      && !requiresFindingsVerification
-      && samePathname(currentPathname, nextPathname)
-      && normalizedSearchKey(currentInfo.listSearch) === normalizedSearchKey(nextInfo.listSearch)
-      && nextScope === prevScope;
+    const sameScopeGated = isSameScopeGatedTransition({
+      prevNotFound,
+      nextNotFound,
+      currentPathname,
+      nextPathname,
+      currentSearch,
+      nextSearch,
+      fromPopState,
+      settled,
+      hasProtectedScope: hasProtectedScopeRef.current,
+      role: accessRef.current?.role,
+    });
     pathnameRef.current = nextPathname;
     rawSearchRef.current = nextRawSearch;
     searchRef.current = nextSearch;
@@ -456,12 +506,7 @@ export function useWorkspaceNavigation(
     }
     if (nextScope !== prevScope) {
       onCrossBoundaryRef.current(nextPathname, nextSearch, nextNotFound);
-    } else if (
-      settled
-      || sameListPeekTransition
-      || sameOpenEngagement(currentSearch, nextSearch)
-      || sameFrameworkPack(currentSearch, nextSearch)
-    ) {
+    } else if (!sameScopeGated) {
       // The same view at a settled, same-list peek unwind, same-engagement, or same-framework-pack address: the session it verified still holds.
       return;
     } else {
@@ -470,14 +515,35 @@ export function useWorkspaceNavigation(
     bumpNavRevision();
   }, [applyPendingArrival, bumpNavRevision, stampPendingPeekOrigin, updateArrivalOrigin]);
 
-  const scheduleCommit = useCallback((nextPathname: string, nextRawSearch: string, nextSearch: string, fromPopState: boolean) => {
+  const scheduleCommit = useCallback((
+    nextPathname: string,
+    nextRawSearch: string,
+    nextSearch: string,
+    fromPopState: boolean,
+    navToken: number,
+  ) => {
+    const prevNotFound = notFoundRef.current;
     const targetNotFound = isUnknownWorkspaceLocation(nextPathname, nextRawSearch);
+    const settled = !prevNotFound && !targetNotFound && matchesRouteTarget(settledSearchRef.current, nextPathname, nextSearch);
+    const sameScopeGated = isSameScopeGatedTransition({
+      prevNotFound,
+      nextNotFound: targetNotFound,
+      currentPathname: pathnameRef.current,
+      nextPathname,
+      currentSearch: searchRef.current,
+      nextSearch,
+      fromPopState,
+      settled,
+      hasProtectedScope: hasProtectedScopeRef.current,
+      role: accessRef.current?.role,
+    });
     const targetView = targetNotFound || isLegacyViewSearch(nextRawSearch) ? undefined : viewForPath(nextPathname);
     const [, , foundRoute] = router.getMatchedRoutes(nextPathname);
     const targetRouteId = foundRoute?.id;
     const currentRouteId = router.state.matches[router.state.matches.length - 1]?.routeId ?? "";
     const canAwaitRouteMatch =
-      targetView !== undefined
+      !sameScopeGated
+      && targetView !== undefined
       && targetView !== "settings"
       && targetView !== "privacy"
       && targetView !== "audits"
@@ -486,7 +552,7 @@ export function useWorkspaceNavigation(
       && canSkipSessionGateRef.current(nextPathname, nextSearch, targetNotFound)
       && currentRouteId !== targetRouteId;
     if (canAwaitRouteMatch) {
-      pendingCommitRef.current = { fromPopState, targetRouteId };
+      pendingCommitRef.current = { fromPopState, targetRouteId, navToken };
       return;
     }
     pendingCommitRef.current = null;
@@ -592,19 +658,23 @@ export function useWorkspaceNavigation(
 
     pendingBackTargetRef.current = undefined;
 
+    const navToken = ++navTokenSeqRef.current;
+    activeVisitTokenRef.current = navToken;
     void router.navigate({ href, replace }).finally(() => {
       const pendingCommit = pendingCommitRef.current;
-      if (pendingCommit === null) return;
+      if (pendingCommit === null || pendingCommit.navToken !== navToken) return;
       pendingCommitRef.current = null;
       const loc = router.history.location;
       commitSearch(loc.pathname, loc.search, locationViewSearch(loc), pendingCommit.fromPopState);
     });
     router.history.flush();
+    activeVisitTokenRef.current = null;
     scheduleCommit(
       router.history.location.pathname,
       router.history.location.search,
       locationViewSearch(router.history.location),
       false,
+      navToken,
     );
   }, [commitSearch, router, scheduleCommit]);
 
@@ -659,11 +729,15 @@ export function useWorkspaceNavigation(
   useEffect(
     () => router.history.subscribe(({ location, action }) => {
       const isTraversal = action.type !== "PUSH" && action.type !== "REPLACE";
+      const navToken = !isTraversal && activeVisitTokenRef.current !== null
+        ? activeVisitTokenRef.current
+        : ++navTokenSeqRef.current;
       scheduleCommit(
         location.pathname,
         location.search,
         locationViewSearch(location),
         isTraversal,
+        navToken,
       );
     }),
     [router, scheduleCommit],
@@ -676,8 +750,11 @@ export function useWorkspaceNavigation(
       const resolvedNotFound = isUnknownWorkspaceLocation(loc.pathname, loc.search);
       const pendingCommit = pendingCommitRef.current;
       if (pendingCommit !== null) {
-        pendingCommitRef.current = null;
-        commitSearch(loc.pathname, loc.search, resolvedSearch, pendingCommit.fromPopState);
+        const matchedRouteId = router.state.matches[router.state.matches.length - 1]?.routeId ?? "";
+        if (matchedRouteId === pendingCommit.targetRouteId) {
+          pendingCommitRef.current = null;
+          commitSearch(loc.pathname, loc.search, resolvedSearch, pendingCommit.fromPopState);
+        }
       }
       stampPendingPeekOrigin(loc.pathname, resolvedSearch);
       applyPendingArrival(loc.pathname, loc.search, resolvedSearch, resolvedNotFound, true);

@@ -112,7 +112,12 @@ export function useControlRegister(
   /** When the list was last read, once a refresh/page read failed: keeps the last loaded rows visible with Retry. */
   const [staleSince, setStaleSince] = useState<string>();
   const staleMode = useRef<"relist" | "page">("relist");
-  const readAt = useRef(new Date().toISOString());
+  const initialCachedUpdatedAt = activeFilters
+    ? queryClient.getQueryState(controlRegisterKeys.page(access, activeFilters))?.dataUpdatedAt
+    : undefined;
+  const readAt = useRef(
+    new Date(initialCachedUpdatedAt && initialCachedUpdatedAt > 0 ? initialCachedUpdatedAt : Date.now()).toISOString(),
+  );
   const scopeKey = sessionScopeKey(access).join("\0");
   const accessRef = useRef(access);
   accessRef.current = access;
@@ -177,8 +182,12 @@ export function useControlRegister(
     const currentAccess = accessRef.current;
     const pageKey = controlRegisterKeys.page(currentAccess, activeFilters);
     const cachedPage = queryClient.getQueryData<ControlPage>(pageKey);
+    const cachedUpdatedAt = cachedPage !== undefined ? queryClient.getQueryState(pageKey)?.dataUpdatedAt : undefined;
     const sameScope = loadedScope.current?.scopeKey === scopeKey && loadedScope.current.attempt === attempt;
     loadedScope.current = { scopeKey, attempt };
+    if (!sameScope && cachedUpdatedAt && cachedUpdatedAt > 0) {
+      readAt.current = new Date(cachedUpdatedAt).toISOString();
+    }
     setState((current) => (
       sameScope && current.kind === "ready"
         ? current
@@ -252,7 +261,9 @@ export function useControlRegister(
       };
     });
     if (activeFilters) {
-      queryClient.setQueryData<ControlPage>(controlRegisterKeys.page(access, activeFilters), (current) => {
+      const activePageKey = controlRegisterKeys.page(access, activeFilters);
+      const activePageHash = JSON.stringify(activePageKey);
+      queryClient.setQueryData<ControlPage>(activePageKey, (current) => {
         if (!current) return current;
         const existing = current.controls.find(({ id }) => id === control.id);
         const nextControls = existing
@@ -266,6 +277,12 @@ export function useControlRegister(
           owners: control.owner ? mergeOwners(current.owners, [control]) : current.owners,
         };
       });
+      queryClient.removeQueries({
+        queryKey: controlRegisterKeys.all(access),
+        predicate: (query) => JSON.stringify(query.queryKey) !== activePageHash,
+      });
+    } else {
+      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
     }
     if (needsServerRelist) void relist("relist", true);
   }
@@ -471,6 +488,7 @@ export function useControlRegister(
     relisting,
     refreshAfterBulk: (controlIds: readonly string[]) => {
       for (const id of controlIds) pendingEvictIds.current.add(id);
+      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
       void relist("relist", true);
     },
     retryRelist: () => void relist(staleMode.current, false),

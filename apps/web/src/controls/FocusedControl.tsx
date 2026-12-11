@@ -3,6 +3,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -37,6 +38,7 @@ import {
   type Control,
   type ControlDefinition,
 } from "./transport";
+import { controlRegisterKeys } from "./useControlRegister";
 
 /** The control a link opens. A link that names no revision opens the current one. */
 export type FocusedControlTarget = {
@@ -153,7 +155,11 @@ export default function FocusedControl({
   const stalePins = useStaleControlPins();
   const [editing, setEditing] = useState<Control>();
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
+  const queryClient = useQueryClient();
   const toast = useActionToast();
+  const invalidateRegister = useCallback(() => {
+    queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
+  }, [access, queryClient]);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
   const pendingFocus = useRef(false);
@@ -258,8 +264,10 @@ export default function FocusedControl({
     if (!editing) return undefined;
     const target = editing;
     try {
-      return await reviseControl(access, target.id, target.revision, definition, requestId,
+      const result = await reviseControl(access, target.id, target.revision, definition, requestId,
         withRequestTimeout(signal));
+      invalidateRegister();
+      return result;
     } catch (failure) {
       if (signal.aborted) return undefined;
       if (failure instanceof ApiError && failure.status === 404) {
@@ -309,6 +317,7 @@ export default function FocusedControl({
   }
 
   function showSaved(saved: Control) {
+    invalidateRegister();
     setControl(saved);
     follow(saved.revision);
     toast.done("Control revision saved.");
@@ -459,6 +468,7 @@ export default function FocusedControl({
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
           onControlChange={(change) => {
+            invalidateRegister();
             setControl((current) => current && { ...current, ...change });
             if ("revision" in change) follow(change.revision);
           }}

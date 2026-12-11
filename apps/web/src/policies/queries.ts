@@ -6,6 +6,12 @@ import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { PolicyControlLink } from "./linksTransport";
 
+/** Query keys of the policy register, scoped to the signed-in session. */
+export const policyKeys = {
+  all: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access)] as const,
+  list: (access: WorkspaceAccess) => [...policyKeys.all(access), "list"] as const,
+};
+
 /** Query keys of policy links and the required-policy list, all scoped to the signed-in session. */
 export const policyLinkKeys = {
   all: (access: WorkspaceAccess) => ["policy-links", ...sessionScopeKey(access)] as const,

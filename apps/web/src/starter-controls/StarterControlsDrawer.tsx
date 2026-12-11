@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { evidenceLabel } from "../controls/evidenceType";
+import { controlRegisterKeys } from "../controls/useControlRegister";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
 import { packKeys, packsQuery } from "../framework-packs/queries";
 import { activatePacks, packKey, parsePackKey, type PackSummary } from "../framework-packs/transport";
@@ -327,10 +328,11 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     });
   }
 
-  /** What an adoption or import changes on the server: how many requirements have a control, and the library's states. */
+  /** What an adoption or import changes on the server: how many requirements have a control, the library's states, and the register cache. */
   function refreshAfterCreating() {
     void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
     void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+    queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
   }
 
   const create = useMutation({

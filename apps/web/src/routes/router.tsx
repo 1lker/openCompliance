@@ -4,11 +4,12 @@ import {
   createRouter,
   lazyRouteComponent,
   redirect,
+  useMatch,
   useRouter,
   type ParsedLocation,
   type RouteComponent,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
@@ -74,11 +75,22 @@ function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteC
   });
 }
 
+function LazyRoutePending({ children }: { children: ReactNode }) {
+  const routeId = useMatch({ strict: false, shouldThrow: false, select: (match) => match.routeId });
+  return routeId !== undefined && loadedScreenRouteIds.has(routeId) ? null : children;
+}
+
 function screenOptions(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return {
     beforeLoad: guardView(view),
     component: lazyRouteComponent(screenModule(view, load)),
-    pendingComponent: () => <WorkspacePending view={view} />,
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <WorkspacePending view={view} />
+      </LazyRoutePending>
+    ),
     errorComponent: WorkspaceRouteError,
   };
 }
@@ -743,7 +755,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     component: lazyRouteComponent(() => import("./screens/PublicTrustCenterScreen").catch((cause: unknown) => {
       throw new Error("The public Trust Center could not be loaded", { cause });
     })),
-    pendingComponent: PublicTrustCenterPending,
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <PublicTrustCenterPending />
+      </LazyRoutePending>
+    ),
     errorComponent: PublicTrustCenterRouteError,
   });
   const unknownPathRoute = createRoute({
@@ -865,10 +883,20 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     parseSearch: parseUrlSearch,
     stringifySearch: stringifyUrlSearch,
   });
+  const markRouteLoaded = (routeId: string) => {
+    loadedScreenRouteIds.add(routeId);
+    const route = router.routesById[routeId as keyof typeof router.routesById];
+    if (route && route.options.pendingMs === 0) {
+      route.options.pendingMs = undefined;
+      route.options.pendingMinMs = undefined;
+      route.options.pendingComponent = undefined;
+    }
+  };
+  for (const routeId of loadedScreenRouteIds) markRouteLoaded(routeId);
   router.subscribe("onResolved", () => {
     const lastMatch = router.state.matches[router.state.matches.length - 1];
     if (lastMatch && lastMatch.status === "success") {
-      loadedScreenRouteIds.add(lastMatch.routeId);
+      markRouteLoaded(lastMatch.routeId);
     }
   });
   installWorkspaceScrollRestoration(router);

@@ -129,11 +129,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
         requestId: assignRequest.current.id, sourceKind: "connector_check", sourceId: checkId, ...choice,
       });
       assignRequest.current = null;
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => [
+        task,
+        ...(current ?? []).filter((item) => item.id !== task.id),
+      ]);
       setState((current) => {
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
-        const nextTasks = [task, ...others];
-        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, nextTasks);
-        return { phase: "ready", tasks: nextTasks };
+        return { phase: "ready", tasks: [task, ...others] };
       });
       toast.done("Owner assigned.");
       return null;
@@ -156,11 +158,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     try {
       const task = await verifyTaskFix(access, taskId, controller.signal);
       if (controller.signal.aborted) return;
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
+        current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
+      ));
       setState((current) => {
         const nextTasks = current.phase === "loading"
           ? [task]
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
-        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, nextTasks);
         return { phase: "ready", tasks: nextTasks };
       });
       toast.done("Fix verified. The task is closed.");
@@ -185,11 +189,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     try {
       const task = await sendBackTaskFix(access, taskId, reason, controller.signal);
       if (controller.signal.aborted) return "closed";
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
+        current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
+      ));
       setState((current) => {
         const nextTasks = current.phase === "loading"
           ? [task]
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
-        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, nextTasks);
         return { phase: "ready", tasks: nextTasks };
       });
       toast.done("Fix sent back. The task returned to its assignee.");

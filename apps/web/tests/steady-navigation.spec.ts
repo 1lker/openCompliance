@@ -1,17 +1,36 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { ChangeRecord, ChangeSettings } from "../src/change-records/types";
+import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 
 type Risk = components["schemas"]["ProgramRisk"];
 type Policy = components["schemas"]["PolicySummary"];
+type PolicyRevision = components["schemas"]["PolicyRevision"];
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
   memberId: "priya-shah",
   role: "operator",
 };
+const betaOperator: WorkspaceAccess = {
+  workspaceId: "beta",
+  memberId: "priya-shah",
+  role: "operator",
+};
+const participant: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "participant",
+};
+const reviewer: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "daniel-okafor",
+  role: "reviewer",
+};
 const priya = person("priya-shah", "Priya Shah");
+const marco = person("marco-alvarez", "Marco Alvarez");
 
 const initialRisk: Risk = {
   id: "29",
@@ -43,6 +62,13 @@ const refreshedRisk: Risk = {
   revisedAt: "2026-12-02T10:11:12Z",
 };
 
+const betaRisk: Risk = {
+  ...initialRisk,
+  id: "88",
+  title: "Beta workspace vendor outage",
+  riskStatement: "Primary region outage delays settlements.",
+};
+
 const samplePolicy: Policy = {
   id: "49",
   title: "Backup and recovery policy",
@@ -63,6 +89,161 @@ const samplePolicy: Policy = {
   retiredAt: null,
 };
 
+const samplePolicyRevision: PolicyRevision = {
+  policyId: "49",
+  revision: 1,
+  title: samplePolicy.title,
+  state: "in_force",
+  change: null,
+  content: "Backups run nightly and are tested quarterly.",
+  createdAt: "2026-12-01T08:00:00Z",
+  createdByMemberId: "priya-shah",
+  createdBy: priya,
+  submission: {
+    submittedAt: "2026-12-01T08:30:00Z",
+    submittedByMemberId: "priya-shah",
+    submittedBy: priya,
+  },
+  review: {
+    decision: "approved",
+    reason: "Approved for production workloads.",
+    reviewedAt: "2026-12-01T09:00:00Z",
+    reviewedByMemberId: "priya-shah",
+    reviewedBy: priya,
+    singleOperator: true,
+  },
+  publication: {
+    publishedAt: "2026-12-01T09:00:00Z",
+    publishedByMemberId: "priya-shah",
+    publishedBy: priya,
+    effectiveFrom: "2026-12-01",
+    nextReviewOn: "2027-12-01",
+    supersedesRevision: null,
+    approvalRecorded: true,
+  },
+};
+
+const defaultChangeSettings: ChangeSettings = {
+  emergencyApprovalWindowHours: null,
+  updatedAt: null,
+  updatedBy: null,
+};
+
+const sampledChange: ChangeRecord = {
+  id: "101",
+  title: "Update production egress firewall allowlist",
+  description: "Open TCP 443 to payment processor webhook endpoints.",
+  systemScopeEntryId: "12",
+  systemName: "Payments production VPC",
+  systemKind: "environment",
+  category: "cloud-console-and-iam",
+  changeType: "normal",
+  state: "implemented_without_approval",
+  implementedWithoutApproval: true,
+  requesterMemberId: marco.id,
+  requester: marco,
+  plannedAt: "2026-12-03T10:00:00Z",
+  actualAt: "2026-12-03T10:15:00Z",
+  riskImpactNote: "Touches production egress firewall rules.",
+  testingNote: "Verified syntax in staging.",
+  rollbackPlan: "Restore prior security group baseline.",
+  linkedTicketRef: "OPS-412",
+  checklist: [true, true, true, false, true, false],
+  source: "manual",
+  sourceName: null,
+  importedAt: null,
+  externalRef: null,
+  submittedAt: "2026-12-03T09:00:00Z",
+  submittedBy: marco,
+  approvedAt: null,
+  approvedBy: null,
+  approvalNote: null,
+  rejectedAt: null,
+  rejectedBy: null,
+  rejectionReason: null,
+  implementedAt: "2026-12-03T10:20:00Z",
+  implementedBy: priya,
+  outcome: "successful",
+  implementationNotes: "Applied during webhook cutover.",
+  closedAt: null,
+  closedBy: null,
+  closureNote: null,
+  emergencyApprovalWindowHours: null,
+  emergencyApprovalDueAt: null,
+  emergencyApprovalStatus: "not_applicable",
+  evidenceDocumentCount: 0,
+  createdAt: "2026-12-03T08:45:00Z",
+  updatedAt: "2026-12-03T10:20:00Z",
+};
+
+const sampleAuditCore = {
+  id: "11",
+  revision: 1,
+  title: "Q4 access control internal audit",
+  scope: "Production identity and privileged access workflows",
+  criteria: "ISO/IEC 27001:2022 Annex A.5",
+  frameworkCodes: ["iso-iec-27001:2022"],
+  plannedDate: "2026-12-20",
+  status: "in_progress",
+  auditorMemberId: priya.id,
+  auditor: priya,
+  auditorName: priya.displayName,
+  auditorAffiliation: "Internal quality assurance",
+  independenceNote: "Auditor does not own audited controls.",
+  independenceConflictControlIds: [],
+  independenceConflictReason: null,
+  independenceAcknowledgedBy: null,
+  independenceAcknowledgedAt: null,
+  testingGuardrails: "Read-only sample verification.",
+  auditDate: null,
+  areasCovered: null,
+  evidenceReviewed: null,
+  summary: null,
+  completedBy: null,
+  completedAt: null,
+  revisedBy: priya,
+  revisedAt: "2026-12-01T10:00:00Z",
+};
+
+const sampleAuditSummary = {
+  ...sampleAuditCore,
+  overdue: false,
+  revisedByMemberId: priya.id,
+  createdByMemberId: priya.id,
+  createdAt: "2026-12-01T10:00:00Z",
+  findingsCount: 0,
+};
+
+const sampleAuditDetail = {
+  ...sampleAuditSummary,
+  revisionCount: 1,
+  auditedControls: [
+    { id: "12", title: "Quarterly access review", ownerMemberId: priya.id, owner: priya, independenceConflict: false },
+  ],
+  scopeEntries: [{ id: "1", name: "Core production platform" }],
+  findings: [],
+};
+
+const sampleControl: Control = {
+  id: "12",
+  title: "Approve production releases",
+  objective: "Record a review before production changes are released.",
+  scope: "Production repositories",
+  ownerMemberId: priya.id,
+  ownerActive: true,
+  owner: priya,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-02-12",
+  reviewState: "upcoming",
+  freshness: { state: "current", date: "2026-12-01" },
+  createdByMemberId: priya.id,
+  createdAt: "2026-12-02T12:00:00Z",
+  revision: 1,
+  revisedByMemberId: priya.id,
+  revisedAt: "2026-12-02T12:00:00Z",
+};
+
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((res) => {
@@ -71,19 +252,12 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function openNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-  await expect(drawer).toBeVisible();
-  return drawer;
+function workspaceNav(page: Page) {
+  return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
 }
 
 test(
   "returning to a loaded register keeps its rows visible with no skeleton while its refresh is held back",
-  { tag: ["@narrow", "@webkit"] },
   async ({ page }) => {
     let riskReads = 0;
     let holdRiskRefresh = false;
@@ -115,7 +289,7 @@ test(
     expect(riskReads).toBe(1);
 
     // 2. Navigate away to Policies so Risk register unmounts while its data remains in the query cache.
-    await (await openNavigation(page)).getByRole("link", { name: "Policies", exact: true }).click();
+    await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
     await expect(page).toHaveURL("/policies");
     await expect(page.getByRole("table", { name: "Policies" })).toContainText(samplePolicy.title);
 
@@ -146,7 +320,7 @@ test(
     });
 
     try {
-      await (await openNavigation(page)).getByRole("link", { name: "Risks", exact: true }).click();
+      await workspaceNav(page).getByRole("link", { name: "Risks", exact: true }).click();
       await expect(page).toHaveURL("/risk-register");
       await refreshRequested.promise;
 
@@ -170,5 +344,500 @@ test(
     });
     expect(totalFlashes).toBe(0);
     expect(riskReads).toBeGreaterThanOrEqual(2);
+  },
+);
+
+test(
+  "background session revalidation discards cached rows on auth or scope changes and blocks external roles and record URLs",
+  async ({ page }) => {
+    type SessionOutcome =
+      | { kind: "json"; access: WorkspaceAccess }
+      | { kind: "status"; status: 401 | 403 };
+
+    let currentSession: SessionOutcome = { kind: "json", access: operator };
+    let sessionGate: { requested: ReturnType<typeof deferred>; release: ReturnType<typeof deferred> } | null = null;
+    let holdRisks: ReturnType<typeof deferred> | null = null;
+    let activeWorkspace: "northwind" | "beta" = "northwind";
+
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/session", async (route) => {
+      if (sessionGate) {
+        const gate = sessionGate;
+        gate.requested.resolve();
+        await gate.release.promise;
+      }
+      if (currentSession.kind === "status") {
+        return route.fulfill({
+          status: currentSession.status,
+          json: { error: currentSession.status === 401 ? "sign_in_required" : "access_denied" },
+        });
+      }
+      return route.fulfill({ json: currentSession.access });
+    });
+    await page.route(/\/api\/program\/risks(?:\?|$)/, async (route) => {
+      if (holdRisks) {
+        await holdRisks.promise;
+      }
+      if (activeWorkspace === "beta") {
+        return route.fulfill({ json: { access: betaOperator, risks: [betaRisk], nextBefore: null } });
+      }
+      return route.fulfill({ json: { access: operator, risks: [initialRisk], nextBefore: null } });
+    });
+    await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: activeWorkspace === "beta" ? betaOperator : operator,
+          required: [],
+          notAdopted: [],
+          nextAfter: null,
+        },
+      }),
+    );
+    await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: activeWorkspace === "beta" ? betaOperator : operator,
+          policies: activeWorkspace === "beta" ? [] : [samplePolicy],
+          nextBefore: null,
+        },
+      }),
+    );
+
+    async function revisitCachedRisksWithHeldSession() {
+      currentSession = { kind: "json", access: operator };
+      activeWorkspace = "northwind";
+      sessionGate = null;
+      holdRisks = null;
+
+      await page.goto("/risk-register");
+      const riskTable = page.getByRole("table", { name: "Recorded risks" });
+      await expect(riskTable).toContainText(initialRisk.title);
+
+      await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
+      await expect(page).toHaveURL("/policies");
+      await expect(page.getByRole("table", { name: "Policies" })).toContainText(samplePolicy.title);
+
+      const gate = { requested: deferred(), release: deferred() };
+      const riskHold = deferred();
+      sessionGate = gate;
+      holdRisks = riskHold;
+
+      await workspaceNav(page).getByRole("link", { name: "Risks", exact: true }).click();
+      await expect(page).toHaveURL("/risk-register");
+      await gate.requested.promise;
+      await expect(riskTable).toContainText(initialRisk.title);
+      return { gate, riskHold };
+    }
+
+    // 1. After background 401, cached rows disappear and sign-in shows.
+    {
+      const { gate, riskHold } = await revisitCachedRisksWithHeldSession();
+      currentSession = { kind: "status", status: 401 };
+      sessionGate = null;
+      gate.release.resolve();
+      await expect(page.getByRole("heading", { name: "Sign in to view the risk register" })).toBeVisible();
+      await expect(page.getByText(initialRisk.title)).toHaveCount(0);
+      riskHold.resolve();
+    }
+
+    // 2. After background 403, cached rows disappear and denied shows.
+    {
+      const { gate, riskHold } = await revisitCachedRisksWithHeldSession();
+      currentSession = { kind: "status", status: 403 };
+      sessionGate = null;
+      gate.release.resolve();
+      await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+      await expect(page.getByText(initialRisk.title)).toHaveCount(0);
+      riskHold.resolve();
+    }
+
+    // 3. After downgrade to participant, cached rows disappear and View unavailable shows.
+    {
+      const { gate, riskHold } = await revisitCachedRisksWithHeldSession();
+      currentSession = { kind: "json", access: participant };
+      sessionGate = null;
+      gate.release.resolve();
+      await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+      await expect(page.getByText(initialRisk.title)).toHaveCount(0);
+      riskHold.resolve();
+    }
+
+    // 4. After workspace switch to beta, northwind rows disappear, beta rows show, and prior scopes are cleared.
+    {
+      const { gate, riskHold } = await revisitCachedRisksWithHeldSession();
+      activeWorkspace = "beta";
+      currentSession = { kind: "json", access: betaOperator };
+      sessionGate = null;
+      holdRisks = null;
+      gate.release.resolve();
+      riskHold.resolve();
+
+      const riskTable = page.getByRole("table", { name: "Recorded risks" });
+      await expect(riskTable).toContainText(betaRisk.title);
+      await expect(page.getByText(initialRisk.title)).toHaveCount(0);
+
+      // Navigating to Policies under beta must not reuse northwind's verified scope or cached policy row.
+      const betaPolicyGate = { requested: deferred(), release: deferred() };
+      sessionGate = betaPolicyGate;
+      await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
+      await betaPolicyGate.requested.promise;
+      await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
+      sessionGate = null;
+      betaPolicyGate.release.resolve();
+      await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+      await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
+    }
+
+    // 5. External grant-scoped role (reviewer) always blocks behind session verification when returning to /changes.
+    {
+      let changesReads = 0;
+      await page.route(/\/api\/changes(?:\?|$)/, (route) => {
+        changesReads += 1;
+        return route.fulfill({
+          json: {
+            access: reviewer,
+            changes: [sampledChange],
+            total: 1,
+            nextAfter: null,
+            settings: defaultChangeSettings,
+          },
+        });
+      });
+      await page.route("**/api/my-work", (route) =>
+        route.fulfill({
+          json: {
+            access: reviewer,
+            asOf: "2026-12-03T09:15:00Z",
+            dueSoonDays: 7,
+            asked: ["engagement"],
+            groups: {
+              overdue: { total: 0, items: [], nextCursor: null },
+              dueSoon: { total: 0, items: [], nextCursor: null },
+              upcoming: { total: 0, items: [], nextCursor: null },
+              waiting: { total: 0, items: [], nextCursor: null },
+              noDate: { total: 0, items: [], nextCursor: null },
+            },
+          },
+        }),
+      );
+
+      currentSession = { kind: "json", access: reviewer };
+      sessionGate = null;
+      await page.goto("/changes");
+      await expect(page.getByText(sampledChange.title)).toBeVisible();
+
+      await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
+      await expect(page).toHaveURL("/my-work");
+      await expect(page.getByRole("heading", { name: "My work", level: 1 })).toBeVisible();
+
+      changesReads = 0;
+      await page.evaluate((needle) => {
+        const g = window as unknown as { __ocLeakedText?: boolean; __stopLeakWatch?: () => void };
+        g.__stopLeakWatch?.();
+        g.__ocLeakedText = false;
+        const check = () => {
+          if (document.body.textContent?.includes(needle)) g.__ocLeakedText = true;
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        g.__stopLeakWatch = () => observer.disconnect();
+      }, sampledChange.title);
+
+      const reviewerGate = { requested: deferred(), release: deferred() };
+      sessionGate = reviewerGate;
+      await workspaceNav(page).getByRole("link", { name: "Changes", exact: true }).click();
+      await reviewerGate.requested.promise;
+      expect(changesReads).toBe(0);
+      await expect(page.getByText(sampledChange.title)).toHaveCount(0);
+
+      currentSession = { kind: "status", status: 401 };
+      sessionGate = null;
+      reviewerGate.release.resolve();
+      await expect(page.getByRole("heading", { name: "Sign in to view changes" })).toBeVisible();
+      expect(changesReads).toBe(0);
+      const leakedReviewerRow = await page.evaluate(() => {
+        const g = window as unknown as { __ocLeakedText?: boolean; __stopLeakWatch?: () => void };
+        g.__stopLeakWatch?.();
+        return g.__ocLeakedText ?? false;
+      });
+      expect(leakedReviewerRow).toBe(false);
+    }
+
+    // 6. Record/detail URL (/audits/internal?audit=11) blocks behind session verification even after list scope is verified.
+    {
+      let audit11Reads = 0;
+      await page.route("**/api/governance/cadence", (route) =>
+        route.fulfill({
+          json: {
+            access: operator,
+            cadence: {
+              internalAudit: { intervalMonths: null, nextDueOn: null, lastCompletedOn: null, state: "not_set" },
+              managementReview: { intervalMonths: null, nextDueOn: null, lastCompletedOn: null, state: "not_set" },
+              effectivenessCheckDays: null,
+              dueSoonDays: 30,
+              asOf: "2026-12-06",
+              updatedAt: null,
+              updatedBy: null,
+            },
+          },
+        }),
+      );
+      await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+        route.fulfill({
+          json: { access: operator, audits: [sampleAuditSummary], total: 1, nextBefore: null },
+        }),
+      );
+      await page.route("**/api/internal-audits/11", (route) => {
+        audit11Reads += 1;
+        return route.fulfill({ json: { access: operator, audit: sampleAuditDetail } });
+      });
+
+      currentSession = { kind: "json", access: operator };
+      activeWorkspace = "northwind";
+      sessionGate = null;
+
+      await page.goto("/audits/internal");
+      await expect(page.getByRole("link", { name: sampleAuditSummary.title })).toBeVisible();
+      await page.getByRole("link", { name: sampleAuditSummary.title }).click();
+      await page.getByRole("link", { name: /^Overview/ }).click();
+      await expect(page).toHaveURL("/audits/internal?audit=11");
+      await expect(page.getByText(sampleAuditDetail.scope)).toBeVisible();
+
+      await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
+      await expect(page).toHaveURL("/policies");
+      await expect(page.getByRole("table", { name: "Policies" })).toContainText(samplePolicy.title);
+
+      audit11Reads = 0;
+      await page.evaluate((needle) => {
+        const g = window as unknown as { __ocLeakedDetail?: boolean; __stopDetailWatch?: () => void };
+        g.__stopDetailWatch?.();
+        g.__ocLeakedDetail = false;
+        const check = () => {
+          if (document.body.textContent?.includes(needle)) g.__ocLeakedDetail = true;
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        g.__stopDetailWatch = () => observer.disconnect();
+      }, sampleAuditDetail.scope);
+
+      const recordGate = { requested: deferred(), release: deferred() };
+      sessionGate = recordGate;
+      await page.goBack();
+      await recordGate.requested.promise;
+      expect(audit11Reads).toBe(0);
+      await expect(page.getByText(sampleAuditDetail.scope)).toHaveCount(0);
+
+      currentSession = { kind: "status", status: 401 };
+      sessionGate = null;
+      recordGate.release.resolve();
+      await expect(page.getByRole("heading", { name: "Sign in to view internal audits" })).toBeVisible();
+      expect(audit11Reads).toBe(0);
+      const leakedDetail = await page.evaluate(() => {
+        const g = window as unknown as { __ocLeakedDetail?: boolean; __stopDetailWatch?: () => void };
+        g.__stopDetailWatch?.();
+        return g.__ocLeakedDetail ?? false;
+      });
+      expect(leakedDetail).toBe(false);
+    }
+  },
+);
+
+test(
+  "browser Back keeps Policies focus on the opened row and writes invalidate cached Policies and Controls registers",
+  async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-11T10:00:00Z") });
+    let sessionGate: { requested: ReturnType<typeof deferred>; release: ReturnType<typeof deferred> } | null = null;
+    const policies: Policy[] = [samplePolicy];
+    const newPolicy: Policy = {
+      ...samplePolicy,
+      id: "77",
+      title: "Incident response policy",
+      currentRevision: 1,
+      currentState: "draft",
+      latestPublishedRevision: null,
+      lastPublishedAt: null,
+      inForceRevision: null,
+      effectiveFrom: null,
+      nextReviewOn: null,
+    };
+    const newPolicyRevision: PolicyRevision = {
+      ...samplePolicyRevision,
+      policyId: "77",
+      revision: 1,
+      title: newPolicy.title,
+      state: "draft",
+      content: "Triage security incidents within one hour.",
+      submission: null,
+      review: null,
+      publication: null,
+    };
+
+    let currentControl: Control = sampleControl;
+    let failControlsRefresh = false;
+
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/session", async (route) => {
+      if (sessionGate) {
+        const gate = sessionGate;
+        gate.requested.resolve();
+        await gate.release.promise;
+      }
+      return route.fulfill({ json: operator });
+    });
+    await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, required: [], notAdopted: [], nextAfter: null } }),
+    );
+    await page.route(/\/api\/program\/policies\/templates(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, templates: [] } }),
+    );
+    await page.route(/\/api\/starter-controls\/library(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, version: 52, note: "", packs: [], entries: [], mappingUpdates: [] } }),
+    );
+    await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+      if (route.request().method() === "POST") {
+        policies.unshift(newPolicy);
+        return route.fulfill({ status: 201, json: { access: operator, revision: newPolicyRevision } });
+      }
+      return route.fulfill({ json: { access: operator, policies: [...policies], nextBefore: null } });
+    });
+    await page.route("**/api/program/policies/49", (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          policy: samplePolicy,
+          currentRevision: samplePolicyRevision,
+          lastPublishedRevision: samplePolicyRevision,
+          inForceRevision: samplePolicyRevision,
+        },
+      }),
+    );
+    await page.route("**/api/program/policies/77", (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          policy: newPolicy,
+          currentRevision: newPolicyRevision,
+          lastPublishedRevision: null,
+          inForceRevision: null,
+        },
+      }),
+    );
+    await page.route(/\/api\/program\/policies\/\d+\/controls(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
+    );
+    await page.route(/\/api\/program\/policies\/\d+\/revisions\/\d+\/acknowledgements/, (route) =>
+      route.fulfill({ json: { access: operator, assignments: [], nextBefore: null } }),
+    );
+    await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+      if (failControlsRefresh) {
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      }
+      return route.fulfill({
+        json: { access: operator, controls: [currentControl], owners: [priya], nextBefore: null, hasMore: false },
+      });
+    });
+    await page.route(/\/api\/controls\/12\/revisions(?:\?|$)/, (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { title: string; objective: string; scope: string };
+        currentControl = {
+          ...currentControl,
+          title: body.title,
+          objective: body.objective,
+          scope: body.scope,
+          revision: currentControl.revision + 1,
+          revisedAt: "2026-12-11T10:05:00Z",
+        };
+        return route.fulfill({ status: 201, json: { access: operator, control: currentControl } });
+      }
+      return route.fulfill({
+        json: { access: operator, revisions: [currentControl], nextBefore: null },
+      });
+    });
+    await page.route(/\/api\/controls\/12\/(evidence-links|manual-evidence|prowler-evidence|document-pins|evidence-items|evidence-requests|framework-references|scope-links|policies|reviews|evidence-periods|restore-drills)(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          links: [],
+          entries: [],
+          pins: [],
+          items: [],
+          requests: [],
+          references: [],
+          reviews: [],
+          periods: [],
+          drills: [],
+          nextBefore: null,
+        },
+      }),
+    );
+    await page.route(/\/api\/assignment-members(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, members: [priya], nextAfter: null } }),
+    );
+
+    // 1. Browser Back from /policies/49 to /policies stays gated until verified and restores focus to row 49.
+    await page.goto("/policies");
+    const policy49Button = page.getByRole("table", { name: "Policies" }).getByRole("button", { name: samplePolicy.title, exact: true });
+    await expect(policy49Button).toBeVisible();
+    await policy49Button.click();
+    await expect(page).toHaveURL("/policies/49");
+    await expect(page.getByRole("heading", { name: samplePolicy.title, level: 1 })).toBeFocused();
+
+    const backGate = { requested: deferred(), release: deferred() };
+    sessionGate = backGate;
+    await page.goBack();
+    await backGate.requested.promise;
+    await expect(policy49Button).toHaveCount(0);
+    sessionGate = null;
+    backGate.release.resolve();
+    await expect(policy49Button).toBeFocused();
+
+    // 2. Creating a policy invalidates the cached list so returning via breadcrumb shows and focuses row 77.
+    await page.getByRole("button", { name: "New policy", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "New policy" });
+    await drawer.getByLabel("Policy title").fill(newPolicy.title);
+    await drawer.getByLabel("Policy text").fill(newPolicyRevision.content);
+    await drawer.getByRole("button", { name: "Save draft", exact: true }).click();
+    await expect(page).toHaveURL("/policies/77");
+    await expect(page.getByRole("heading", { name: newPolicy.title, level: 1 })).toBeFocused();
+
+    await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
+    await expect(page).toHaveURL("/policies");
+    const policy77Button = page.getByRole("table", { name: "Policies" }).getByRole("button", { name: newPolicy.title, exact: true });
+    await expect(policy77Button).toBeFocused();
+
+    // 3. Editing a control on /controls/12 invalidates cached Controls rows, and 503 revisit uses cached load time.
+    await workspaceNav(page).getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page).toHaveURL("/controls");
+    await expect(page.getByRole("link", { name: sampleControl.title })).toBeVisible();
+
+    // Revisit Controls 15 minutes later when refresh fails with 503: stale banner reports 10:00, not 10:15.
+    await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
+    await expect(page).toHaveURL("/policies");
+    await page.clock.setSystemTime(new Date("2026-12-11T10:15:00Z"));
+    failControlsRefresh = true;
+    await workspaceNav(page).getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page).toHaveURL("/controls");
+    const staleRegion = page.getByRole("status").filter({ hasText: "The list could not be refreshed" });
+    await expect(staleRegion).toBeVisible();
+    await expect(staleRegion.locator("time")).toHaveAttribute("datetime", /^2026-12-11T10:00:/);
+
+    // Recover Controls, open /controls/12, edit title, and return: updated title renders immediately without stale cache.
+    failControlsRefresh = false;
+    await staleRegion.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(staleRegion).toHaveCount(0);
+    await page.getByRole("link", { name: sampleControl.title }).click();
+    await page.getByRole("dialog", { name: sampleControl.title }).getByRole("link", { name: "Open full record" }).click();
+    await expect(page).toHaveURL(/\/controls\/12(?:\?|$)/);
+    await page.getByRole("button", { name: "Edit control", exact: true }).click();
+    const editDrawer = page.getByRole("dialog", { name: "Edit control definition" });
+    await editDrawer.getByLabel("Title").fill("Approve all production releases");
+    await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Approve all production releases", level: 1 })).toBeVisible();
+
+    await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page).toHaveURL("/controls");
+    await expect(page.getByRole("link", { name: "Approve all production releases" })).toBeVisible();
+    await expect(page.getByRole("link", { name: sampleControl.title, exact: true })).toHaveCount(0);
   },
 );

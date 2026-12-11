@@ -30,39 +30,85 @@ import { useSignInLanding } from "./useSignInLanding";
 import { useSessionViewAccess } from "./useSessionViewAccess";
 import { accessScope, useWorkspaceNavigation } from "./useWorkspaceNavigation";
 
-const RECORD_OR_DETAIL_PARAMS: ReadonlySet<string> = new Set([
-  "peek",
-  "vendor",
-  "engagement",
-  "tests",
-  "change",
+const EMPTY_PARAMS: ReadonlySet<string> = new Set();
+
+/**
+ * Per-view allowlist of list-only search parameters. Any parameter outside this set (including
+ * record, detail, peek, tab, create-drawer, OAuth return, or future parameters) defaults to
+ * blocking behind session verification until `/api/session` confirms access.
+ */
+const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
+  "evidence-retention": new Set(["tab", "evidenceClass", "status"]),
+  engagements: new Set(["after"]),
+  findings: new Set(["q", "status", "after"]),
+  "internal-audits": new Set(["section", "status", "source", "q", "before", "page"]),
+  controls: new Set(["evidence", "owner", "review", "q", "applicability", "sort", "page"]),
+  "program-scope": new Set(["show"]),
+  incidents: new Set(["q", "kind", "severity", "state", "mode", "before"]),
+  activity: new Set(["q", "actor", "recordType", "recordId", "kind", "from", "to", "reads", "before"]),
+  "my-work": new Set(["scope", "kind", "urgency"]),
+  vendors: new Set(["list", "q", "status", "tier", "owner", "before"]),
+  changes: new Set(["q", "from", "to", "state", "type", "category", "source", "after", "page"]),
+  notifications: new Set(["status", "after"]),
+  tests: new Set(["q", "provider", "status", "framework", "page"]),
+  "prowler-scans": new Set(["after", "page"]),
+  "processing-activities": new Set([
+    "q",
+    "role",
+    "status",
+    "reviewState",
+    "dpiaStatus",
+    "missingLegalBasis",
+    "missingRetention",
+    "before",
+    "page",
+  ]),
+  "data-subject-requests": new Set(["q", "queueState", "requestType", "verificationStatus", "outcome", "before"]),
+  vulnerabilities: new Set([
+    "q",
+    "status",
+    "severity",
+    "source",
+    "timeliness",
+    "scopeId",
+    "ownerMemberId",
+    "foundFrom",
+    "foundTo",
+    "before",
+    "page",
+  ]),
+  "trust-center": new Set(["status"]),
+};
+
+const EVIDENCE_DOCUMENTS_LIST_PARAMS: ReadonlySet<string> = new Set(["section"]);
+const EVIDENCE_REQUESTS_LIST_PARAMS: ReadonlySet<string> = new Set([
+  "section",
+  "state",
+  "owner",
+  "framework",
   "control",
-  "controlId",
-  "policy",
-  "policyId",
-  "incident",
-  "statement",
-  "finding",
-  "vulnerability",
-  "scan",
-  "activity",
-  "request",
-  "test",
-  "pack",
-  "risk",
-  "assignment",
-  "check",
-  "exception",
-  "evidenceRequest",
-  "followUp",
+  "afterDueOn",
+  "afterControlId",
+  "afterId",
 ]);
+
+function allowedListParams(targetView: WorkspaceView, targetSearch: string): ReadonlySet<string> {
+  if (targetView === "evidence") {
+    if (isEvidenceDocumentsRoute(targetSearch)) return EVIDENCE_DOCUMENTS_LIST_PARAMS;
+    if (isEvidenceRequestsRoute(targetSearch)) return EVIDENCE_REQUESTS_LIST_PARAMS;
+    return EMPTY_PARAMS;
+  }
+  return LIST_ONLY_PARAMS[targetView] ?? EMPTY_PARAMS;
+}
 
 function isTopLevelListAddress(targetPathname: string, targetSearch: string, targetView: WorkspaceView): boolean {
   const normalizedPath = targetPathname.length > 1 ? targetPathname.replace(/\/+$/, "") : targetPathname;
   if (normalizedPath !== viewPaths[targetView]) return false;
+  const allowed = allowedListParams(targetView, targetSearch);
   const params = new URLSearchParams(targetSearch);
   for (const key of params.keys()) {
-    if (RECORD_OR_DETAIL_PARAMS.has(key)) return false;
+    if (key === "view") continue;
+    if (!allowed.has(key)) return false;
   }
   return true;
 }
@@ -120,12 +166,8 @@ export function useWorkspaceSession() {
     if (isRouteRestricted(currentAccess, targetView, targetEvidenceSession, targetEvidenceRequests, targetEvidenceDocuments)) {
       return true;
     }
-    if (
-      (currentAccess.role === "reviewer" && targetView === "engagements")
-      || (currentAccess.role === "tester" && targetView === "findings")
-    ) {
-      return true;
-    }
+    // External and non-operator roles always block behind session verification before mounting cached registers.
+    if (currentAccess.role !== "operator") return true;
     const scope = accessScope(targetSearch);
     return !verifiedSessionScopesRef.current.has(`${JSON.stringify(sessionScopeKey(currentAccess))}\0${scope}`);
   }, []);

@@ -510,17 +510,18 @@ export function useCheckRemediation({
     if (!ready || !failureRunId || busyMutation !== undefined) return;
     cancelPrimaryLookup();
     await executeAssign(failureRunId, check.id, ownerMemberId, (updated) => {
-      setState((current) => {
-        if (current.kind !== "ready") return current;
-        const next: CheckLoadState = {
-          ...current,
-          remediationStatus: "found",
-          remediationNextBefore: null,
-          task: updated,
-        };
-        queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, next);
-        return next;
-      });
+      const updateReady = (current: CheckLoadState | undefined): CheckLoadState | undefined => (
+        current?.kind === "ready"
+          ? {
+            ...current,
+            remediationStatus: "found",
+            remediationNextBefore: null,
+            task: updated,
+          }
+          : current
+      );
+      queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, updateReady);
+      setState((current) => updateReady(current) ?? current);
       setEditing(false);
     });
   }
@@ -529,12 +530,11 @@ export function useCheckRemediation({
     if (!ready || !task || busyMutation !== undefined) return;
     cancelPrimaryLookup();
     await executeVerify(task.id, candidate, (updated) => {
-      setState((current) => {
-        if (current.kind !== "ready") return current;
-        const next: CheckLoadState = { ...current, task: updated };
-        queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, next);
-        return next;
-      });
+      const updateReady = (current: CheckLoadState | undefined): CheckLoadState | undefined => (
+        current?.kind === "ready" ? { ...current, task: updated } : current
+      );
+      queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, updateReady);
+      setState((current) => updateReady(current) ?? current);
     });
   }
 
