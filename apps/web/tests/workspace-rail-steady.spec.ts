@@ -66,36 +66,47 @@ async function routeWorkspace(page: Page) {
   return { hold, release: () => release() };
 }
 
-const railItems = (page: Page) =>
-  page.getByRole("navigation", { name: "Workspace navigation" }).locator(".workspace-sidebar-link");
+const rail = (page: Page) => page.getByRole("navigation", { name: "Workspace navigation" });
+const railItems = (page: Page) => rail(page).locator(".workspace-sidebar-link");
+const railItem = (page: Page, name: string) => rail(page).getByRole("link", { name, exact: true });
 
-/** Every rail item's label and top edge, and the account row's top edge, as drawn now. */
+/** Every rail item's name and top edge, and the account row's top edge, as drawn now. */
 async function railPositions(page: Page) {
   return page.evaluate(() => {
     const nav = document.querySelector('nav[aria-label="Workspace navigation"]');
     const items = [...(nav?.querySelectorAll<HTMLElement>(".workspace-sidebar-link") ?? [])].map((item) => ({
-      label: item.textContent?.trim() ?? "",
+      name: item.getAttribute("aria-label") || item.textContent?.trim() || "",
       top: Math.round(item.getBoundingClientRect().top),
     }));
-    const account = nav?.querySelector<HTMLElement>(".oc-account-trigger");
+    const account = nav?.querySelector<HTMLElement>(".oc-account-trigger, .oc-account-trigger-collapsed");
     return { items, accountTop: account ? Math.round(account.getBoundingClientRect().top) : null };
   });
 }
 
-for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
-  test(`at ${size.width} × ${size.height} the rail holds still while it loads and every item takes its own click`, async ({ page }) => {
-    await page.setViewportSize(size);
+const cases = [
+  { width: 1440, height: 900, collapsed: false },
+  { width: 1280, height: 720, collapsed: false },
+  { width: 1440, height: 900, collapsed: true },
+];
+
+for (const { width, height, collapsed } of cases) {
+  const railState = collapsed ? "collapsed rail" : "rail";
+  test(`at ${width} × ${height} the ${railState} holds still while it loads and every item takes its own click`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    if (collapsed) {
+      await page.addInitScript(() => window.localStorage.setItem("open-compliance.rail-collapsed", "true"));
+    }
     const reads = await routeWorkspace(page);
 
     // The first visit on this device learns which rail the member settles on.
     await page.goto("/my-work");
-    await expect(railItems(page).filter({ hasText: "Privacy" })).toBeVisible();
+    await expect(railItem(page, "Privacy")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
 
     // A full load draws that rail before the packs and the roster answer, and nothing moves once they do.
     reads.hold();
     await page.reload();
-    await expect(railItems(page).filter({ hasText: "My work" })).toBeVisible();
+    await expect(railItem(page, "My work")).toBeVisible();
     const firstPaint = await railPositions(page);
     const answered = Promise.all([
       page.waitForResponse(/\/api\/framework-packs(?:\?|$)/),
@@ -104,26 +115,23 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }])
     reads.release();
     await answered;
     await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
-    await expect(railItems(page).filter({ hasText: "Privacy" })).toBeVisible();
+    await expect(railItem(page, "Privacy")).toBeVisible();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const settled = await railPositions(page);
     expect(firstPaint).toEqual(settled);
-    expect(settled.items.map((item) => item.label)).toContain("Trust Center");
+    expect(settled.items.map((item) => item.name)).toContain("Trust Center");
 
     // Every item, scrolled to as a person would scroll the rail, is the element under its own centre and opens its page.
-    const count = await railItems(page).count();
-    for (let index = 0; index < count; index += 1) {
-      const item = railItems(page).nth(index);
-      const label = (await item.textContent())?.trim();
+    for (const { name } of settled.items) {
+      const item = railItem(page, name);
       await item.scrollIntoViewIfNeeded();
       const box = await item.boundingBox();
-      expect(box, `${label} is drawn`).not.toBeNull();
+      expect(box, `${name} is drawn`).not.toBeNull();
       const centre = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
-      const hit = await page.evaluate(({ x, y }) =>
-        document.elementFromPoint(x, y)?.closest(".workspace-sidebar-link")?.textContent?.trim() ?? null, centre);
-      expect(hit, `the point at ${label}'s centre`).toBe(label);
+      const hitsItself = await item.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), centre);
+      expect(hitsItself, `the point at ${name}'s centre is ${name}`).toBe(true);
       await page.mouse.click(centre.x, centre.y);
-      await expect(item, `${label} opens its page`).toHaveAttribute("aria-current", "page");
+      await expect(item, `${name} opens its page`).toHaveAttribute("aria-current", "page");
     }
   });
 }
