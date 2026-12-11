@@ -55,6 +55,13 @@ function guardView(view: WorkspaceView) {
   };
 }
 
+const loadedScreenViews = new Set<WorkspaceView>();
+
+/** True once a view's lazy route module has been loaded in this browser session. */
+export function isScreenLoaded(view: WorkspaceView): boolean {
+  return loadedScreenViews.has(view);
+}
+
 /**
  * Loads a screen's code. A failed load becomes the route's error state (the shared failure
  * banner with Retry) instead of `lazyRouteComponent`'s reload of the page on a module-load
@@ -62,7 +69,10 @@ function guardView(view: WorkspaceView) {
  * page, and that reload would cancel the user's navigation and bring back the page they left.
  */
 function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
-  return () => load().catch((cause: unknown) => {
+  return () => load().then((mod) => {
+    loadedScreenViews.add(view);
+    return mod;
+  }).catch((cause: unknown) => {
     throw new ScreenLoadError(view, cause);
   });
 }

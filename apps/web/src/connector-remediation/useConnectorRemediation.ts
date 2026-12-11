@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import {
@@ -32,42 +34,82 @@ export function failureOf(error: unknown): WriteFailure {
 }
 
 /** Loads the remediation tasks of a failed connector check's subject and records owner and due date. */
-export function useConnectorRemediation({ access, checkId, onAccessChange }: {
+export function useConnectorRemediation({ access, checkId, onAccessChange, enabled = true }: {
   access: WorkspaceAccess;
   checkId: string;
   onAccessChange: (error?: ApiError) => void;
+  enabled?: boolean;
 }) {
-  const [state, setState] = useState<TaskState>({ phase: "loading" });
+  const queryClient = useQueryClient();
+  const taskKey = useMemo(
+    () => ["connector-remediation", ...sessionScopeKey(access), checkId] as const,
+    [access, checkId],
+  );
+  const taskKeyRef = useRef(taskKey);
+  taskKeyRef.current = taskKey;
+  const scopeToken = enabled ? JSON.stringify(taskKey) : "";
+
+  const initialStateForScope = (): TaskState => {
+    if (!enabled) return { phase: "loading" };
+    const cached = queryClient.getQueryData<RemediationTask[]>(taskKey);
+    return cached ? { phase: "ready", tasks: cached } : { phase: "loading" };
+  };
+
+  const [activeScope, setActiveScope] = useState(scopeToken);
+  const [state, setState] = useState<TaskState>(initialStateForScope);
   const lifetime = useRef<AbortController | null>(null);
   const assignRequest = useRef<{ key: string; id: string } | null>(null);
   const toast = useActionToast();
 
+  const scopeChanged = activeScope !== scopeToken;
+  const effectiveState = scopeChanged ? initialStateForScope() : state;
+  if (scopeChanged) {
+    setActiveScope(scopeToken);
+    setState(effectiveState);
+  }
+
   const authFailure = useCallback((error: unknown) => {
     if (isAuthError(error)) {
+      queryClient.removeQueries({ queryKey: taskKeyRef.current, exact: true });
       onAccessChange(error);
       return true;
     }
     return false;
-  }, [onAccessChange]);
+  }, [onAccessChange, queryClient]);
 
   const load = useCallback(async () => {
     const controller = new AbortController();
     lifetime.current?.abort();
     lifetime.current = controller;
-    setState((current) => (current.phase === "ready" ? current : { phase: "loading" }));
+    const cached = queryClient.getQueryData<RemediationTask[]>(taskKeyRef.current);
+    setState((current) => (
+      current.phase === "ready"
+        ? current
+        : cached
+          ? { phase: "ready", tasks: cached }
+          : { phase: "loading" }
+    ));
     try {
       const tasks = await loadCheckTasks(checkId, controller.signal);
-      if (!controller.signal.aborted) setState({ phase: "ready", tasks });
+      if (!controller.signal.aborted) {
+        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, tasks);
+        setState({ phase: "ready", tasks });
+      }
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
       setState((current) => ({ phase: "error", tasks: current.phase === "ready" ? current.tasks : undefined }));
     }
-  }, [authFailure, checkId]);
+  }, [authFailure, checkId, queryClient]);
 
   useEffect(() => {
+    if (!enabled) {
+      lifetime.current?.abort();
+      return;
+    }
+    assignRequest.current = null;
     void load();
     return () => lifetime.current?.abort();
-  }, [load]);
+  }, [enabled, load, scopeToken]);
 
   /** The default due date of each severity for this failed check; null when it cannot be read. */
   const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | null> => {
@@ -89,7 +131,9 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
       assignRequest.current = null;
       setState((current) => {
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
-        return { phase: "ready", tasks: [task, ...others] };
+        const nextTasks = [task, ...others];
+        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, nextTasks);
+        return { phase: "ready", tasks: nextTasks };
       });
       toast.done("Owner assigned.");
       return null;
@@ -97,7 +141,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
-  }, [access, authFailure, checkId, toast]);
+  }, [access, authFailure, checkId, queryClient, toast]);
 
   const [verifying, setVerifying] = useState(false);
   const verifyRequest = useRef<AbortController | null>(null);
@@ -112,10 +156,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     try {
       const task = await verifyTaskFix(access, taskId, controller.signal);
       if (controller.signal.aborted) return;
-      setState((current) => ({
-        phase: "ready",
-        tasks: current.phase === "loading" ? [task] : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item)),
-      }));
+      setState((current) => {
+        const nextTasks = current.phase === "loading"
+          ? [task]
+          : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
+        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, nextTasks);
+        return { phase: "ready", tasks: nextTasks };
+      });
       toast.done("Fix verified. The task is closed.");
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
@@ -124,7 +171,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     } finally {
       if (!controller.signal.aborted) setVerifying(false);
     }
-  }, [access, authFailure, load, toast]);
+  }, [access, authFailure, load, queryClient, toast]);
 
   const [sendingBack, setSendingBack] = useState(false);
   const sendBackRequest = useRef<AbortController | null>(null);
@@ -138,10 +185,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     try {
       const task = await sendBackTaskFix(access, taskId, reason, controller.signal);
       if (controller.signal.aborted) return "closed";
-      setState((current) => ({
-        phase: "ready",
-        tasks: current.phase === "loading" ? [task] : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item)),
-      }));
+      setState((current) => {
+        const nextTasks = current.phase === "loading"
+          ? [task]
+          : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
+        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, nextTasks);
+        return { phase: "ready", tasks: nextTasks };
+      });
       toast.done("Fix sent back. The task returned to its assignee.");
       return "sent";
     } catch (error) {
@@ -154,7 +204,9 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     } finally {
       if (!controller.signal.aborted) setSendingBack(false);
     }
-  }, [access, authFailure, load, toast]);
+  }, [access, authFailure, load, queryClient, toast]);
 
-  return { state, reload: load, assign, dueDates, verify, verifying, sendBack, sendingBack };
+  return { state: effectiveState, reload: load, assign, dueDates, verify, verifying, sendBack, sendingBack };
 }
+
+export type ConnectorRemediationController = ReturnType<typeof useConnectorRemediation>;

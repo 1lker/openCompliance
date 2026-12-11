@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -16,8 +17,16 @@ import {
   type Control,
   type ControlDefinition,
   type ControlListFilters,
+  type ControlPage,
   type ControlWriteResult,
 } from "./transport";
+
+/** Query keys for cached Controls register pages, scoped to the verified session. */
+export const controlRegisterKeys = {
+  all: (access: WorkspaceAccess) => ["controls-register", ...sessionScopeKey(access)] as const,
+  page: (access: WorkspaceAccess, filters: ControlListFilters) =>
+    [...controlRegisterKeys.all(access), filters] as const,
+};
 
 type ReadyState = {
   kind: "ready";
@@ -59,6 +68,19 @@ function mergeOwners(baseOwners: readonly PersonRecord[], controls: readonly Con
   return [...byId.values()].sort((left, right) => left.displayName.localeCompare(right.displayName) || left.id.localeCompare(right.id));
 }
 
+function readyStateFromPage(result: ControlPage): ReadyState {
+  return {
+    kind: "ready",
+    controls: result.controls,
+    remembered: new Map(),
+    nextBefore: result.nextBefore,
+    hasMore: result.hasMore,
+    owners: mergeOwners(result.owners, result.controls),
+    listed: listedKeys(result.controls),
+    awaiting: new Set(),
+  };
+}
+
 type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 
 export function useControlRegister(
@@ -68,7 +90,21 @@ export function useControlRegister(
 ) {
   const { q, owner, review, applicability, evidenceCadence, sort, page } = filters ?? {};
   const enabled = filters !== null;
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const queryClient = useQueryClient();
+  const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
+    ...(q ? { q } : {}),
+    ...(owner ? { owner } : {}),
+    ...(review ? { review } : {}),
+    ...(applicability ? { applicability } : {}),
+    ...(evidenceCadence ? { evidenceCadence } : {}),
+    ...(sort ? { sort } : {}),
+    ...(page && page > 1 ? { page } : {}),
+  } : null), [enabled, q, owner, review, applicability, evidenceCadence, sort, page]);
+  const [state, setState] = useState<State>(() => {
+    if (!activeFilters) return { kind: "loading" };
+    const cached = queryClient.getQueryData<ControlPage>(controlRegisterKeys.page(access, activeFilters));
+    return cached ? readyStateFromPage(cached) : { kind: "loading" };
+  });
   const [attempt, setAttempt] = useState(0);
   /** Whether a read of the list after a write or a retry is in flight. */
   const [relisting, setRelisting] = useState(false);
@@ -91,22 +127,13 @@ export function useControlRegister(
   /** Control IDs updated out-of-band (bulk owner reassignment) whose remembered snapshots must refresh on relist. */
   const pendingEvictIds = useRef<Set<string>>(new Set());
 
-  const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
-    ...(q ? { q } : {}),
-    ...(owner ? { owner } : {}),
-    ...(review ? { review } : {}),
-    ...(applicability ? { applicability } : {}),
-    ...(evidenceCadence ? { evidenceCadence } : {}),
-    ...(sort ? { sort } : {}),
-    ...(page && page > 1 ? { page } : {}),
-  } : null), [enabled, q, owner, review, applicability, evidenceCadence, sort, page]);
-
   // Only filters the server must evaluate (review time state, text search, sort order, later pages) need a server relist after writes.
   const needsServerRelist = Boolean(review || q || (sort && sort !== "newest") || (page && page > 1));
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ControlScopeError) {
       lifetime.current?.abort();
+      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(accessRef.current) });
       setReceiptRefresh(undefined);
       setStaleSince(undefined);
       setState({ kind: "error" });
@@ -114,6 +141,7 @@ export function useControlRegister(
     }
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
       lifetime.current?.abort();
+      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(accessRef.current) });
       setReceiptRefresh(undefined);
       setStaleSince(undefined);
       setState({ kind: "unavailable" });
@@ -121,7 +149,7 @@ export function useControlRegister(
       return true;
     }
     return false;
-  }, [onAccessChange]);
+  }, [onAccessChange, queryClient]);
 
   useEffect(() => {
     if (!activeFilters) {
@@ -145,28 +173,28 @@ export function useControlRegister(
     pendingEvictIds.current.clear();
     setRelisting(false);
     setReceiptRefresh(undefined);
-    // A new filter/sort/page keeps the register around it; a new scope or a hard retry starts from nothing.
+    // A new filter/sort/page keeps the register around it; returning to a cached page shows it at once and refreshes in the background.
     const currentAccess = accessRef.current;
+    const pageKey = controlRegisterKeys.page(currentAccess, activeFilters);
+    const cachedPage = queryClient.getQueryData<ControlPage>(pageKey);
     const sameScope = loadedScope.current?.scopeKey === scopeKey && loadedScope.current.attempt === attempt;
     loadedScope.current = { scopeKey, attempt };
-    setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
+    setState((current) => (
+      sameScope && current.kind === "ready"
+        ? current
+        : cachedPage
+          ? readyStateFromPage(cachedPage)
+          : { kind: "loading" }
+    ));
     setFiltering(sameScope);
     setStaleSince(undefined);
     void listControlsPage(currentAccess, activeFilters, withRequestTimeout(controller.signal)).then(
       (result) => {
         if (controller.signal.aborted) return;
         readAt.current = new Date().toISOString();
+        queryClient.setQueryData<ControlPage>(pageKey, result);
         setStaleSince(undefined);
-        setState({
-          kind: "ready",
-          controls: result.controls,
-          remembered: new Map(),
-          nextBefore: result.nextBefore,
-          hasMore: result.hasMore,
-          owners: mergeOwners(result.owners, result.controls),
-          listed: listedKeys(result.controls),
-          awaiting: new Set(),
-        });
+        setState(readyStateFromPage(result));
         setFiltering(false);
       },
       (failure: unknown) => {
@@ -174,11 +202,12 @@ export function useControlRegister(
         setFiltering(false);
         if (handleAccessError(failure)) return;
         if (failure instanceof ApiError && failure.status === 404) {
+          queryClient.removeQueries({ queryKey: pageKey, exact: true });
           setState({ kind: "unavailable" });
           return;
         }
-        // When we already had loaded rows (filter/sort/page refresh failed), keep those rows under the warning banner.
-        if (sameScope && stateKindRef.current === "ready") {
+        // When we already had loaded rows (filter/sort/page or cached revisit refresh failed), keep those rows under the warning banner.
+        if ((sameScope || cachedPage !== undefined) && stateKindRef.current === "ready") {
           staleMode.current = "page";
           setStaleSince(readAt.current);
           return;
@@ -187,7 +216,7 @@ export function useControlRegister(
       },
     );
     return () => controller.abort();
-  }, [scopeKey, attempt, activeFilters, handleAccessError]);
+  }, [scopeKey, attempt, activeFilters, handleAccessError, queryClient]);
 
   function operationSignal(callerSignal: AbortSignal) {
     const scopeSignal = lifetime.current?.signal;
@@ -222,6 +251,22 @@ export function useControlRegister(
         awaiting,
       };
     });
+    if (activeFilters) {
+      queryClient.setQueryData<ControlPage>(controlRegisterKeys.page(access, activeFilters), (current) => {
+        if (!current) return current;
+        const existing = current.controls.find(({ id }) => id === control.id);
+        const nextControls = existing
+          ? (existing.revision > control.revision
+            ? current.controls
+            : current.controls.map((item) => (item.id === control.id ? control : item)))
+          : (insert ? [control, ...current.controls] : current.controls);
+        return {
+          ...current,
+          controls: nextControls,
+          owners: control.owner ? mergeOwners(current.owners, [control]) : current.owners,
+        };
+      });
+    }
     if (needsServerRelist) void relist("relist", true);
   }
 
@@ -248,6 +293,7 @@ export function useControlRegister(
       );
       if (signal.aborted) return;
       readAt.current = new Date().toISOString();
+      queryClient.setQueryData<ControlPage>(controlRegisterKeys.page(access, activeFilters), result);
       setStaleSince(undefined);
       const evict = pendingEvictIds.current.size > 0 ? new Set(pendingEvictIds.current) : undefined;
       pendingEvictIds.current.clear();

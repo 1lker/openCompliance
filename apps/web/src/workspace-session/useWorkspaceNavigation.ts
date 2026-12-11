@@ -7,7 +7,14 @@ import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
-import { hrefForViewSearch, isUnknownWorkspaceLocation, viewSearchForLocation } from "../routes/paths";
+import {
+  hrefForViewSearch,
+  isLegacyViewSearch,
+  isUnknownWorkspaceLocation,
+  viewForPath,
+  viewSearchForLocation,
+} from "../routes/paths";
+import { isScreenLoaded } from "../routes/router";
 import {
   captureCurrentScroll,
   clearScheduledScrollRestore,
@@ -40,6 +47,7 @@ import {
 import {
   isCheckView,
   isProtectedView,
+  isRouteRestricted,
   isSessionView,
   parseView,
   resolveInternalNavigationTarget,
@@ -68,7 +76,7 @@ function resolveCanonicalRailHref(
  * What a role's access decides about a location: its view, and for Evidence whether it is the checks or the
  * documents and exceptions, which only operators open. Crossing either one needs the session read again.
  */
-function accessScope(search: string): string {
+export function accessScope(search: string): string {
   const view = parseView(search);
   return view === "evidence" && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || isEvidenceRequestsRoute(search))
     ? "evidence-session"
@@ -164,7 +172,7 @@ function matchesRouteTarget(target: RouteTarget | null | undefined, pathname: st
 
 export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
-  onCrossBoundaryProtectedNav: () => void,
+  onCrossBoundaryProtectedNav: (nextSearch: string, nextNotFound: boolean) => void,
   onUnauthenticatedViewChange: () => void,
   access?: WorkspaceAccess,
   session?: WorkspaceNavigationSession,
@@ -202,6 +210,8 @@ export function useWorkspaceNavigation(
   const pendingArrivalRef = useRef<PendingArrivalAction | null>(null);
   /** Re-entrancy guard preventing rapid double Escape/Close from popping past the register in async history engines. */
   const pendingBackTargetRef = useRef<string | undefined>(undefined);
+  /** Deferred commit waiting for TanStack Router's microtask match resolution on an already-loaded screen. */
+  const pendingCommitRef = useRef<{ fromPopState: boolean } | null>(null);
 
   const view = parseView(search);
   const checkView = !notFound && isCheckView(view);
@@ -432,7 +442,7 @@ export function useWorkspaceNavigation(
       return;
     }
     if (nextScope !== prevScope) {
-      onCrossBoundaryRef.current();
+      onCrossBoundaryRef.current(nextSearch, nextNotFound);
     } else if (
       settled
       || sameListPeekTransition
@@ -444,6 +454,30 @@ export function useWorkspaceNavigation(
     }
     bumpNavRevision();
   }, [applyPendingArrival, bumpNavRevision, stampPendingPeekOrigin, updateArrivalOrigin]);
+
+  const scheduleCommit = useCallback((nextPathname: string, nextRawSearch: string, nextSearch: string, fromPopState: boolean) => {
+    const targetNotFound = isUnknownWorkspaceLocation(nextPathname, nextRawSearch);
+    const targetView = targetNotFound || isLegacyViewSearch(nextRawSearch) ? undefined : viewForPath(nextPathname);
+    const targetFocusedException = targetView === "evidence" && isFocusedExceptionRoute(nextSearch);
+    const targetEvidenceDocuments = targetView === "evidence" && isEvidenceDocumentsRoute(nextSearch);
+    const targetEvidenceRequests = targetView === "evidence" && isEvidenceRequestsRoute(nextSearch);
+    const targetEvidenceSession = targetFocusedException || targetEvidenceDocuments || targetEvidenceRequests;
+    const matchedView = viewForPath(router.state.matches[router.state.matches.length - 1]?.routeId ?? "");
+    const canAwaitRouteMatch =
+      targetView !== undefined
+      && targetView !== "settings"
+      && targetView !== "privacy"
+      && targetView !== "audits"
+      && isScreenLoaded(targetView)
+      && !isRouteRestricted(accessRef.current, targetView, targetEvidenceSession, targetEvidenceRequests, targetEvidenceDocuments)
+      && matchedView !== targetView;
+    if (canAwaitRouteMatch) {
+      pendingCommitRef.current = { fromPopState };
+      return;
+    }
+    pendingCommitRef.current = null;
+    commitSearch(nextPathname, nextRawSearch, nextSearch, fromPopState);
+  }, [commitSearch, router]);
 
   useLayoutEffect(() => {
     stampPendingPeekOrigin(pathnameRef.current, search);
@@ -538,15 +572,21 @@ export function useWorkspaceNavigation(
 
     pendingBackTargetRef.current = undefined;
 
-    void router.navigate({ href, replace });
+    void router.navigate({ href, replace }).finally(() => {
+      const pendingCommit = pendingCommitRef.current;
+      if (pendingCommit === null) return;
+      pendingCommitRef.current = null;
+      const loc = router.history.location;
+      commitSearch(loc.pathname, loc.search, locationViewSearch(loc), pendingCommit.fromPopState);
+    });
     router.history.flush();
-    commitSearch(
+    scheduleCommit(
       router.history.location.pathname,
       router.history.location.search,
       locationViewSearch(router.history.location),
       false,
     );
-  }, [commitSearch, router]);
+  }, [commitSearch, router, scheduleCommit]);
 
   const onNavigateSearch = useCallback((nextSearch: string, options?: NavigateSearchOptions) => {
     const normalized = nextSearch === "" || nextSearch.startsWith("?") ? nextSearch : `?${nextSearch}`;
@@ -599,14 +639,14 @@ export function useWorkspaceNavigation(
   useEffect(
     () => router.history.subscribe(({ location, action }) => {
       const isTraversal = action.type !== "PUSH" && action.type !== "REPLACE";
-      commitSearch(
+      scheduleCommit(
         location.pathname,
         location.search,
         locationViewSearch(location),
         isTraversal,
       );
     }),
-    [commitSearch, router],
+    [router, scheduleCommit],
   );
 
   useEffect(
@@ -614,10 +654,15 @@ export function useWorkspaceNavigation(
       const loc = router.history.location;
       const resolvedSearch = locationViewSearch(loc);
       const resolvedNotFound = isUnknownWorkspaceLocation(loc.pathname, loc.search);
+      const pendingCommit = pendingCommitRef.current;
+      if (pendingCommit !== null) {
+        pendingCommitRef.current = null;
+        commitSearch(loc.pathname, loc.search, resolvedSearch, pendingCommit.fromPopState);
+      }
       stampPendingPeekOrigin(loc.pathname, resolvedSearch);
       applyPendingArrival(loc.pathname, loc.search, resolvedSearch, resolvedNotFound, true);
     }),
-    [applyPendingArrival, router, stampPendingPeekOrigin],
+    [applyPendingArrival, commitSearch, router, stampPendingPeekOrigin],
   );
 
   const navigate = useCallback((event: NavigationClickEvent) => {

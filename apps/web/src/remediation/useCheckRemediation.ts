@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { mergeScheduleRuns, selectEligibleProofCandidates } from "./selectors";
 import {
@@ -22,6 +24,7 @@ export interface UseCheckRemediationOptions {
   checks: readonly RemediationCheckRef[];
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  enabled?: boolean;
 }
 
 export function useCheckRemediation({
@@ -29,9 +32,26 @@ export function useCheckRemediation({
   checks,
   access,
   onAccessChange,
+  enabled = true,
 }: UseCheckRemediationOptions) {
   const isOperator = access.role === "operator";
-  const [state, setState] = useState<CheckLoadState>({ kind: "loading" });
+  const queryClient = useQueryClient();
+  const remediationKey = useMemo(
+    () => ["github-remediation", ...sessionScopeKey(access), check.id] as const,
+    [access, check.id],
+  );
+  const remediationKeyRef = useRef(remediationKey);
+  remediationKeyRef.current = remediationKey;
+  const scopeToken = enabled && isOperator ? JSON.stringify(remediationKey) : "";
+
+  const initialStateForScope = (): CheckLoadState => {
+    if (!enabled || !isOperator) return { kind: "loading" };
+    const cached = queryClient.getQueryData<CheckLoadState>(remediationKey);
+    return cached ?? { kind: "loading" };
+  };
+
+  const [activeScope, setActiveScope] = useState(scopeToken);
+  const [state, setState] = useState<CheckLoadState>(initialStateForScope);
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
   const [loadingPrimary, setLoadingPrimary] = useState(false);
@@ -42,9 +62,25 @@ export function useCheckRemediation({
   const [runsRetryMode, setRunsRetryMode] = useState<"reload" | "older" | "fresh">("fresh");
   const [feedback, setFeedback] = useState<ActionFeedback>();
 
-  const stateKindRef = useRef<CheckLoadState["kind"]>(state.kind);
-  stateKindRef.current = state.kind;
-  const reloading = state.kind === "ready" && loadingPrimary;
+  const scopeChanged = activeScope !== scopeToken;
+  const effectiveState = scopeChanged ? initialStateForScope() : state;
+  if (scopeChanged) {
+    setActiveScope(scopeToken);
+    setState(effectiveState);
+    setAttempt(0);
+    setEditing(false);
+    setLoadingPrimary(false);
+    setLoadingOlderRemediations(false);
+    setLoadingOlderRuns(false);
+    setRefreshingRuns(false);
+    setRunsFetchError(null);
+    setRunsRetryMode("fresh");
+    setFeedback(undefined);
+  }
+
+  const stateKindRef = useRef<CheckLoadState["kind"]>(effectiveState.kind);
+  stateKindRef.current = effectiveState.kind;
+  const reloading = effectiveState.kind === "ready" && loadingPrimary;
 
   const lifetime = useRef<AbortController | null>(null);
   const lookupControllerRef = useRef<AbortController | null>(null);
@@ -117,10 +153,10 @@ export function useCheckRemediation({
       runsControllerRef.current?.abort();
       abortMutations();
     };
-  }, [abortMutations]);
+  }, [abortMutations, scopeToken]);
 
   useEffect(() => {
-    if (!isOperator) return;
+    if (!enabled || !isOperator) return;
     lookupControllerRef.current?.abort();
     const controller = new AbortController();
     lookupControllerRef.current = controller;
@@ -145,7 +181,8 @@ export function useCheckRemediation({
     setEditing(false);
     setFeedback(undefined);
     setLoadingPrimary(true);
-    setState((previous) => (previous.kind === "ready" ? previous : { kind: "loading" }));
+    const cached = queryClient.getQueryData<CheckLoadState>(remediationKeyRef.current);
+    setState((previous) => (previous.kind === "ready" ? previous : cached ?? { kind: "loading" }));
 
     void Promise.all([
       findRemediationForCheck(check.id, access.workspaceId, access.memberId, reqSignal),
@@ -163,6 +200,7 @@ export function useCheckRemediation({
           remediationResult.status === "scope_mismatch"
           || scheduleResult.status === "scope_mismatch"
         ) {
+          queryClient.removeQueries({ queryKey: remediationKeyRef.current, exact: true });
           onAccessChange();
           return;
         }
@@ -170,7 +208,9 @@ export function useCheckRemediation({
         setRunsFetchError(null);
         setRunsRetryMode("fresh");
         if (remediationResult.status === "unavailable") {
-          setState({ kind: "unavailable" });
+          const nextState: CheckLoadState = { kind: "unavailable" };
+          queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, nextState);
+          setState(nextState);
           return;
         }
 
@@ -178,8 +218,9 @@ export function useCheckRemediation({
         const runsComplete = scheduleResult.status === "ready" ? scheduleResult.complete : true;
         const runsNextBefore = scheduleResult.status === "ready" ? scheduleResult.nextBefore : null;
 
+        let nextState: CheckLoadState;
         if (remediationResult.status === "found") {
-          setState({
+          nextState = {
             kind: "ready",
             remediationStatus: "found",
             remediationNextBefore: null,
@@ -187,9 +228,9 @@ export function useCheckRemediation({
             runs,
             runsComplete,
             runsNextBefore,
-          });
+          };
         } else if (remediationResult.status === "incomplete") {
-          setState({
+          nextState = {
             kind: "ready",
             remediationStatus: "incomplete",
             remediationNextBefore: remediationResult.nextBefore,
@@ -197,9 +238,9 @@ export function useCheckRemediation({
             runs,
             runsComplete,
             runsNextBefore,
-          });
+          };
         } else {
-          setState({
+          nextState = {
             kind: "ready",
             remediationStatus: "absent",
             remediationNextBefore: null,
@@ -207,8 +248,10 @@ export function useCheckRemediation({
             runs,
             runsComplete,
             runsNextBefore,
-          });
+          };
         }
+        queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, nextState);
+        setState(nextState);
       },
       (failure: unknown) => {
         if (
@@ -219,6 +262,7 @@ export function useCheckRemediation({
         ) return;
         setLoadingPrimary(false);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          queryClient.removeQueries({ queryKey: remediationKeyRef.current, exact: true });
           void handleAuthError(failure, reqSignal, isCurrent);
           return;
         }
@@ -246,15 +290,18 @@ export function useCheckRemediation({
     access.workspaceId,
     attempt,
     check.id,
+    enabled,
     handleAuthError,
     isGenCurrent,
     isOperator,
     nextRequestGen,
     onAccessChange,
+    queryClient,
     recordConfirmedSuccess,
+    scopeToken,
   ]);
 
-  const ready = state.kind === "ready" ? state : null;
+  const ready = effectiveState.kind === "ready" ? effectiveState : null;
   const task = ready?.task ?? null;
   const runs = ready?.runs ?? [];
   const runsComplete = ready?.runsComplete ?? true;
@@ -463,14 +510,17 @@ export function useCheckRemediation({
     if (!ready || !failureRunId || busyMutation !== undefined) return;
     cancelPrimaryLookup();
     await executeAssign(failureRunId, check.id, ownerMemberId, (updated) => {
-      setState((current) => (current.kind === "ready"
-        ? {
+      setState((current) => {
+        if (current.kind !== "ready") return current;
+        const next: CheckLoadState = {
           ...current,
           remediationStatus: "found",
           remediationNextBefore: null,
           task: updated,
-        }
-        : current));
+        };
+        queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, next);
+        return next;
+      });
       setEditing(false);
     });
   }
@@ -479,7 +529,12 @@ export function useCheckRemediation({
     if (!ready || !task || busyMutation !== undefined) return;
     cancelPrimaryLookup();
     await executeVerify(task.id, candidate, (updated) => {
-      setState((current) => (current.kind === "ready" ? { ...current, task: updated } : current));
+      setState((current) => {
+        if (current.kind !== "ready") return current;
+        const next: CheckLoadState = { ...current, task: updated };
+        queryClient.setQueryData<CheckLoadState>(remediationKeyRef.current, next);
+        return next;
+      });
     });
   }
 
@@ -491,7 +546,7 @@ export function useCheckRemediation({
 
   return {
     isOperator,
-    state,
+    state: effectiveState,
     ready,
     task,
     runsComplete,
@@ -533,3 +588,5 @@ export function useCheckRemediation({
     submitProof,
   };
 }
+
+export type CheckRemediationController = ReturnType<typeof useCheckRemediation>;

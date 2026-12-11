@@ -21,7 +21,7 @@ import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
-import { useConnectorRemediation } from "./useConnectorRemediation";
+import { useConnectorRemediation, type ConnectorRemediationController } from "./useConnectorRemediation";
 
 /** How the task closed: the later complete passing run (linked), or the member who verified the recorded fix. */
 function Closure({ task }: { task: RemediationTask }) {
@@ -51,14 +51,16 @@ function closesByFix(task: RemediationTask | null | undefined) {
  * disposition's) is fixed once its assignee records the document, and closes when a member with
  * program management verifies the fix here, or reopens when program management sends it back.
  */
-export default function ConnectorRemediation({ check, access, onAccessChange }: {
+export default function ConnectorRemediation({ check, access, controller, onAccessChange }: {
   check: Check;
   access: WorkspaceAccess;
+  controller?: ConnectorRemediationController;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, reload, assign, dueDates, verify, verifying, sendBack, sendingBack } = useConnectorRemediation({
-    access, checkId: check.id, onAccessChange,
+  const internalController = useConnectorRemediation({
+    access, checkId: check.id, onAccessChange, enabled: controller === undefined,
   });
+  const { state, reload, assign, dueDates, verify, verifying, sendBack, sendingBack } = controller ?? internalController;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
