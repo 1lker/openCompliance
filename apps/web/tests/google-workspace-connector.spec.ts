@@ -11,6 +11,7 @@ import {
   GOOGLE_DIRECTORY_RULE_VERSION,
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
+import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
 import {
   contractProperties,
@@ -19,7 +20,7 @@ import {
   googleStatusReply,
 } from "./support/google-contract";
 import { expectNotSetUp } from "./support/notSetUp";
-import { dismissToasts } from "./support/toast";
+import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -195,6 +196,12 @@ function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
+function fact(page: Page, label: string) {
+  return page.getByRole("region", { name: "Connection", exact: true })
+    .locator("dt", { hasText: new RegExp(`^${label}$`) })
+    .locator("xpath=following-sibling::dd[1]");
+}
+
 /** What TanStack Router writes to `history.state` for every entry it creates. */
 const routerHistoryKeys = ["key", "__TSR_key", "__TSR_index", "__hashScrollIntoViewOptions"];
 
@@ -342,12 +349,17 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     expect(() =>
       decodeGoogleConsentStart({ authorizationUrl: "https://evil.example/o/oauth2/v2/auth" }),
     ).toThrow();
+  });
+});
 
-    // Contract properties and ConnectorHealth values match the API contract, and missing/unknown fields throw.
+test.describe("Google Workspace latest-run contract", () => {
+  test("mocks and decoder carry exactly the properties the API contract declares", () => {
     expect(Object.keys(googleLatestReply(null, "verified")).sort()).toEqual(contractProperties("GoogleLatestRun"));
     for (const run of [completePassedRun, completeFailedRun, incompleteScopeDeniedRun]) {
       expect(Object.keys(run).sort()).toEqual(contractProperties("GoogleRecordedRun"));
     }
+
+    // Every connection health the API can state is accepted, with and without a recorded run.
     for (const health of contractValues("ConnectorHealth")) {
       expect(decodeGoogleLatestRun({ latest: null, health })).toEqual({ latest: null, health });
       expect(decodeGoogleLatestRun({ latest: completePassedRun, health }).health).toBe(health);
@@ -356,6 +368,9 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     expect(decodeGoogleLatestRun(googleLatestReply(completePassedRun, "verified")).latest?.checkId).toBe(
       "check-northwind-google-41",
     );
+  });
+
+  test("refuses a reply that leaves out the latest run or the health, or states a health the API does not define", () => {
     expect(() => decodeGoogleLatestRun({ health: "verified" })).toThrow();
     expect(() => decodeGoogleLatestRun({ latest: null })).toThrow();
     expect(() => decodeGoogleLatestRun({ latest: null, health: "healthy" })).toThrow();
@@ -400,6 +415,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
     const opNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(opNav).toBeVisible();
     await expect(opNav.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
     await opNav.getByRole("link", { name: "Connectors", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
@@ -414,8 +430,12 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(
       header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 }),
     ).toBeVisible();
+    await expect(header.getByText(/What Open Compliance reads from Google Workspace.*\.$/)).toBeVisible();
     await expect(page.getByRole("region", { name: "Tests", exact: true })).toContainText("Not run");
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
     expect(connectorRequests).toBeGreaterThanOrEqual(1);
+    const connectButtons = page.getByRole("button", { name: "Connect Google Workspace", exact: true });
+    await expect(connectButtons).toHaveCount(1);
     await expect(header.getByRole("button", { name: "Connect Google Workspace", exact: true })).toBeVisible();
 
     // Non-operator roles: Reviewer, Tester, Participant
@@ -430,6 +450,7 @@ test.describe("Google Workspace Directory operator screen", () => {
       await expect(page.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
       if (nonOperator.role !== "participant") {
         const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+        await expect(nav).toBeVisible();
         await expect(nav.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
       }
     }
@@ -440,22 +461,195 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.goto("/?view=google-workspace");
     const demoGroup = page.getByRole("group", { name: "Google Workspace", exact: true });
     await expectNotSetUp(demoGroup, { isOperator: true, isDemo: true });
+    await expect(demoGroup).toContainText(/example workspace/i);
+    await expect(demoGroup).toContainText(/scheduled collection/i);
+    await expect(demoGroup).not.toContainText(/ask an operator/i);
     await expect(page.getByRole("button", { name: /Connect Google Workspace|Run (now|again)/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
     expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     expect(connectorRequests).toBe(0);
+  });
+
+  test("before Google Workspace is set up, shows one NotSetUp block with a Connectors breadcrumb, no empty collection state, and no server variable names", async ({
+    page,
+  }) => {
+    let oidc = false;
+    let statusConfigured = false;
+
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) =>
+      route.fulfill({ json: googleLatestReply(null, "not_configured") }),
+    );
+    await page.route("**/api/connectors/google-workspace/status", (route) =>
+      statusConfigured
+        ? route.fulfill({ json: googleStatusReply({ health: "not_configured" }) })
+        : route.fulfill({ status: 404, json: { error: "google_workspace_not_configured" } }),
+    );
+    await page.route(/\/api\/connectors\/inventory$/, (route) =>
+      route.fulfill({ json: { access: operatorAccess, connectors: [] } }),
+    );
+
+    const states: ReadonlyArray<{ label: string; oidc: boolean; statusConfigured: boolean }> = [
+      { label: "OIDC off and server unconfigured", oidc: false, statusConfigured: false },
+      { label: "OIDC on and server unconfigured", oidc: true, statusConfigured: false },
+      { label: "OIDC off with server status present", oidc: false, statusConfigured: true },
+    ];
+
+    for (const state of states) {
+      oidc = state.oidc;
+      statusConfigured = state.statusConfigured;
+      await page.goto("/google-workspace");
+
+      const header = pageHeader(page);
+      const heading = header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 });
+      await expect(heading, state.label).toBeVisible();
+
+      // Wait for the settled NotSetUp block before reading the page heading's id (WorkspacePending renders a transient h1).
+      const group = page.getByRole("group", { name: "Google Workspace", exact: true });
+      await expect(group, state.label).toHaveCount(1);
+      await expectNotSetUp(group, { isOperator: true });
+      const headingId = await heading.getAttribute("id");
+      expect(headingId, `${state.label}: page h1 carries an id`).toBeTruthy();
+
+      const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+      await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true }), state.label)
+        .toHaveAttribute("href", "/connectors");
+
+      // Labelled by the page title without repeating it, and no duplicate header status.
+      await expect(group, state.label).toHaveAttribute("aria-labelledby", headingId!);
+      await expect(group.getByRole("heading"), state.label).toHaveCount(0);
+      await expect(group.getByText("Google Workspace", { exact: true }), state.label).toHaveCount(0);
+      await expect(header.locator(".oc-status-text"), state.label).toHaveCount(0);
+
+      // No empty collection state, no facts strip, no setup guidance, and zero server variable names.
+      await expect(page.getByRole("heading", { name: "No collection yet" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Tests" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Connection" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Self-hosted setup" }), state.label).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /Connect Google Workspace|Run (now|again)/ }), state.label).toHaveCount(0);
+      expect(await page.locator("body").innerText(), state.label).not.toMatch(/OPEN_COMPLIANCE_/);
+    }
+
+    // Breadcrumb navigates back to Connectors.
+    await pageHeader(page)
+      .getByRole("navigation", { name: "Connector navigation", exact: true })
+      .getByRole("link", { name: "Connectors", exact: true })
+      .click();
+    await expect(page).toHaveURL("/connectors");
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
+  });
+
+  test("a refusal of the consent's completion comes back to this screen and says why", async ({ page }) => {
+    await page.clock.install();
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) =>
+      route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
+    );
+    await routeGoogleStatus(page);
+    await routeInventory(page, operatorAccess, () => [connector("google_workspace")]);
+    const toastAt = async (path: string) => {
+      await page.goto(path);
+      await expect(page).toHaveURL("/google-workspace");
+      await expectOneToastOnly(page);
+      const text = (await notifications(page).innerText()).trim();
+      await dismissToasts(page);
+      return text;
+    };
+    const unnamed = await toastAt("/google-workspace?consentError=unnamed_reason");
+    const reasons = [
+      "google_consent_cancelled",
+      "invalid_google_consent",
+      "google_exchange_failed",
+      "google_disconnected",
+      "google_session_ended",
+      "google_role_not_allowed",
+      "google_origin_refused",
+    ];
+    const said = new Set<string>();
+    for (const reason of reasons) {
+      const text = await toastAt(`/google-workspace?consentError=${reason}`);
+      // Each refusal names its own reason, in words: never the generic answer, the code or a status.
+      expect(text).not.toBe(unnamed);
+      expect(text).not.toContain(reason);
+      expect(text).not.toMatch(/\b[1-5]\d\d\b/);
+      said.add(text);
+    }
+    expect(said.size).toBe(reasons.length);
+
+    // The refusal toast stays visible after the URL is cleaned.
+    await page.goto("/google-workspace?consentError=google_consent_cancelled");
+    await expect(page).toHaveURL("/google-workspace");
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+    await page.clock.fastForward(500);
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+    const runAgain = pageHeader(page).getByRole("button", { name: "Run again", exact: true });
+    await expect(runAgain).toBeVisible();
+    await expect(runAgain).toBeEnabled();
+  });
+
+  test("turns off Run again and links to Connectors while Google Workspace is disconnected", async ({ page }) => {
+    let item = connector("google_workspace");
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) =>
+      route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
+    );
+    await routeGoogleStatus(page);
+    const reads = await routeInventory(page, operatorAccess, () => [item]);
+    const header = pageHeader(page);
+    const runAgain = header.getByRole("button", { name: "Run again", exact: true });
+    const link = page.getByRole("link", { name: "Open Connectors" });
+
+    await page.goto("/?view=google-workspace");
+    await expect(runAgain).toBeEnabled();
+    await expect(link).toHaveCount(0);
+    await expect(header.locator('[data-status-form="on"]')).toContainText("Connected");
+    expect(reads()).toBe(1);
+
+    item = disconnected("google_workspace");
+    await page.reload();
+    await expect(link).toHaveAttribute("href", "/connectors");
+    const notice = page.getByRole("status").filter({ has: link });
+    await expect(notice).toContainText("Priya Shah");
+    await expect(notice.locator('time[datetime="2026-12-03T09:10:00Z"]')).toHaveCount(1);
+    await expect(runAgain).toBeDisabled();
+    // The inventory's disconnection replaces the last recorded health beside the title, as on Connectors.
+    await expect(header.locator('[data-status-form="plain"]')).toContainText("Disconnected");
+    await expect(header.locator('[data-status-form="on"]')).toHaveCount(0);
+    await expect(fact(page, "Next run")).toHaveText("Stopped");
+    await expect(page.getByRole("button", { name: "Export collection", exact: true })).toBeEnabled();
+
+    // A disconnected-connector refusal renders cleanly alongside the disconnected connector state.
+    await page.goto("/google-workspace?consentError=google_disconnected");
+    await expect(page).toHaveURL("/google-workspace");
+    await expectOneToastOnly(page);
+    const refusalText = (await notifications(page).innerText()).trim();
+    expect(refusalText).not.toContain("google_disconnected");
+    expect(refusalText).not.toMatch(/\b[1-5]\d\d\b/);
+    await expect(link).toBeVisible();
+    await expect(runAgain).toBeDisabled();
   });
 
   test("shows NotSetUp with no server variable names when shared OIDC is off or consent start returns 404, while keeping retained runs exportable", async ({
     page,
   }) => {
+    let oidcEnabled = false;
     const { body: exportedBody, sha256: exportedSha256 } = buildExportPayload(completePassedRun);
 
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
     await page.route("**/api/authentication", (route) =>
-      route.fulfill({ json: { oidc: false } }),
+      route.fulfill({ json: { oidc: oidcEnabled } }),
     );
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
       route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
+    );
+    await page.route("**/api/connectors/google-workspace/start", (route) =>
+      route.fulfill({ status: 404, json: { error: "not_found" } }),
     );
     await routeGoogleStatus(page);
     await page.route("**/api/connectors/google-workspace/runs/41/export", (route) =>
@@ -474,9 +668,15 @@ test.describe("Google Workspace Directory operator screen", () => {
     const sharedSignInGroup = page.getByRole("group", { name: "Shared sign-in", exact: true });
     await expectNotSetUp(sharedSignInGroup, { isOperator: true });
     await expect(page.getByRole("button", { name: /Connect Google Workspace|Run (now|again)/ })).toHaveCount(0);
-    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
+    // Connection health is the API's recorded fact; NotSetUp explains why a new collection cannot start.
+    await expect(pageHeader(page).getByText("Connected", { exact: true })).toBeVisible();
 
-    // Retained run remains readable and exportable even while consent start is disabled.
+    // No self-hosted setup guidance or server variable names appear on the page.
+    await expect(page.getByRole("region", { name: "Self-hosted setup" })).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
+    await expect(page.getByText(/verify-google-directory/)).toHaveCount(0);
+
+    // Retained run remains readable and exportable even while consent start is disabled
     await expect(page.getByRole("button", { name: "Copy Google customer ID", exact: true })).toBeVisible();
     const downloadPromise = page.waitForEvent("download");
     const exportButton = page.getByRole("button", { name: "Export collection", exact: true });
@@ -494,9 +694,106 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(page.getByRole("button", { name: "Copy file fingerprint", exact: true })).toBeVisible();
     await expect(page.getByText(/verify-google-directory/)).toBeVisible();
     await expect(page.getByText(exportedSha256)).toHaveCount(0);
+    // The toast only confirms the download; which file matched its fingerprint stays on the page.
     await dismissToasts(page);
     await expect(page.getByRole("main").getByRole("definition").filter({ hasText: GOOGLE_DIRECTORY_EXPORT_FILENAME })).toBeVisible();
     await expectZeroBrowserSecretOrConsentPersistence(page);
+
+    // Now enable shared OIDC, verify start 404 replaces Run again with NotSetUp while preserving the run
+    oidcEnabled = true;
+    await page.reload();
+    const runAgainButton = pageHeader(page).getByRole("button", { name: "Run again", exact: true });
+    await expect(runAgainButton).toBeVisible();
+    await runAgainButton.click();
+    await page.getByRole("button", { name: "Continue to Google", exact: true }).click();
+    const newCollectionsGroup = page.getByRole("group", { name: "New collections", exact: true });
+    await expectNotSetUp(newCollectionsGroup, { isOperator: true });
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
+    await expect(runAgainButton).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy Google customer ID", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Export collection", exact: true }),
+    ).toBeEnabled();
+  });
+
+  test("renders recorded outcome, source coverage, and connection health independently", async ({ page }) => {
+    let reply = googleLatestReply(null, "not_configured");
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: reply }));
+    await routeGoogleStatus(page, () => googleStatusReply({ health: reply.health }));
+
+    const header = pageHeader(page);
+    const loadError = page.getByRole("heading", { name: "Could not load Google Workspace", exact: true });
+    const run = page.getByRole("region", { name: "Tests", exact: true });
+
+    // 1. Not configured: no run yet, and the screen still loads.
+    await page.goto("/?view=google-workspace");
+    await expect(header.getByText("Not connected", { exact: true })).toBeVisible();
+    await expect(run).toContainText("Not run");
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
+    await expect(loadError).toHaveCount(0);
+
+    // 2. Verified connection with a passed run: two separate facts.
+    reply = googleLatestReply(completePassedRun, "verified");
+    await page.reload();
+    await expect(header.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(run.getByText("Passed", { exact: true })).toBeVisible();
+    await expect(run.getByText("Connected", { exact: true })).toHaveCount(0);
+    await expect(loadError).toHaveCount(0);
+
+    // 3. Degraded connection does not change the recorded check result or coverage.
+    reply = googleLatestReply(completePassedRun, "degraded");
+    await page.reload();
+    await expect(header.getByText("Needs attention", { exact: true })).toBeVisible();
+    await expect(run.getByText("Passed", { exact: true })).toBeVisible();
+    await expect(run.getByText(/^Covered/)).toBeVisible();
+
+    // 4. Complete coverage, failed outcome: test link, observations, masked IDs and formatted timestamps.
+    reply = googleLatestReply(completeFailedRun, "verified");
+    await page.reload();
+    const testsTable = run.getByRole("table", { name: "Google Workspace tests", exact: true });
+    await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" }))
+      .toHaveAttribute("href", /\/tests\?rule=google-workspace\.selected-super-admin-2sv/);
+    await expect(run.getByText("Failed", { exact: true })).toBeVisible();
+    await expect(run.getByText(/^Covered/)).toBeVisible();
+    await expect(run.locator("time").first()).toHaveAttribute("dateTime", completeFailedRun.recordedAt);
+
+    const observationsTable = page.getByRole("table", { name: "Selected accounts", exact: true });
+    await expect(observationsTable).toBeVisible();
+    await expect(observationsTable.getByRole("button", { name: "Copy Google user ID", exact: true })).toHaveCount(2);
+    await expect(observationsTable.getByText("Not enforced", { exact: true })).toBeVisible();
+    await expect(observationsTable.getByText("114509812345678901234")).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/\d{4}-\d{2}-\d{2}|sha256:[0-9a-f]{64}/);
+
+    // 5. The recorded outcome is shown as the server gave it, even when the flags look different.
+    reply = googleLatestReply(
+      {
+        ...completeFailedRun,
+        receipt: {
+          ...completeFailedRun.receipt,
+          check: { ruleVersion: GOOGLE_DIRECTORY_RULE_VERSION, outcome: "passed" },
+        },
+      },
+      "verified",
+    );
+    await page.reload();
+    await expect(run.getByText("Passed", { exact: true })).toBeVisible();
+    await expect(run.getByText("Failed", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
+    // 6. Revoked connection beside an incomplete collection: health, coverage and result stay separate with no partial observations.
+    reply = googleLatestReply(incompleteScopeDeniedRun, "revoked");
+    await page.reload();
+    await expect(header.getByText("Needs attention", { exact: true })).toBeVisible();
+    await expect(run.getByText(/^Not covered/)).toBeVisible();
+    await expect(run.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+    await expect(run.getByText("Passed", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("scope_denied")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Selected accounts", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Selected accounts", exact: true })).toHaveCount(0);
+    await expect(loadError).toHaveCount(0);
   });
 
   test("triggers on-demand PKCE redirect only on explicit click, preserves server callback form, and stores zero tokens/state", async ({
@@ -592,7 +889,7 @@ test.describe("Google Workspace Directory operator screen", () => {
   }) => {
     let sessionStatus: 200 | 401 = 200;
     let latestMode: "ready" | 401 | 403 | 404 = "ready";
-    let exportMode: "tampered_hash" | "wrong_workspace" = "tampered_hash";
+    let exportMode: 404 | 422 | "tampered_hash" | "wrong_workspace" | 403 | 401 = 404;
     let downloadsTriggered = 0;
     page.on("download", () => {
       downloadsTriggered += 1;
@@ -615,6 +912,9 @@ test.describe("Google Workspace Directory operator screen", () => {
     });
     await routeGoogleStatus(page);
     await page.route("**/api/connectors/google-workspace/runs/41/export", (route) => {
+      if (exportMode === 404 || exportMode === 422 || exportMode === 403 || exportMode === 401) {
+        return route.fulfill({ status: exportMode, json: { error: "refused" } });
+      }
       if (exportMode === "tampered_hash") {
         return route.fulfill({
           status: 200,
@@ -640,7 +940,21 @@ test.describe("Google Workspace Directory operator screen", () => {
     const exportButton = page.getByRole("button", { name: "Export collection", exact: true });
     await expect(exportButton).toBeVisible();
 
-    // 1. Tampered X-Content-SHA256 -> Export integrity check failed, zero browser downloads
+    // 1. Export 404 -> collection not found
+    exportMode = 404;
+    await exportButton.click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Collection not found" }),
+    ).toBeVisible();
+
+    // 2. Export 422 -> collection cannot be exported
+    exportMode = 422;
+    await exportButton.click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "This collection cannot be exported" }),
+    ).toBeVisible();
+
+    // 3. Tampered X-Content-SHA256 -> Export integrity check failed, zero browser downloads
     exportMode = "tampered_hash";
     await exportButton.click();
     await expect(
@@ -648,7 +962,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     ).toBeVisible();
     await expect(page.getByText(validExport.sha256)).toHaveCount(0);
 
-    // 2. Matching SHA-256 of foreign workspace bundle -> Export integrity check failed
+    // 4. Matching SHA-256 of foreign workspace bundle -> Export integrity check failed
     exportMode = "wrong_workspace";
     await exportButton.click();
     await expect(
@@ -656,27 +970,33 @@ test.describe("Google Workspace Directory operator screen", () => {
     ).toBeVisible();
     expect(downloadsTriggered).toBe(0);
 
-    // 3. Latest 404 -> Google Workspace unavailable
+    // 5. Latest 404 -> Google Workspace unavailable
     latestMode = 404;
-    await page.goto("/?view=google-workspace");
+    await page.reload();
     const main = page.getByRole("main");
+    const unavailableAlert = main.getByRole("alert").filter({ hasText: "Google Workspace is unavailable" });
     await expect(
-      main.getByRole("heading", { name: "Google Workspace is unavailable", exact: true }),
+      unavailableAlert.getByRole("heading", {
+        name: "Google Workspace is unavailable",
+        exact: true,
+      }),
     ).toBeVisible();
+    await expect(main.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
 
-    // 4. Latest 403 -> shared refusal, clears loaded evidence
+    // 6. Latest 403 -> the shared refusal, the session kept (clears loaded evidence)
     latestMode = 403;
-    await page.goto("/?view=google-workspace");
+    await page.reload();
     await expect(
       page.getByRole("heading", { name: "View unavailable", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
 
-    // 5. 401 -> Sign in to view Google Workspace
+    // 7. 401 -> Sign in to view Google Workspace
     sessionStatus = 401;
     latestMode = 401;
-    await page.goto("/?view=google-workspace");
+    await page.reload();
     await expect(
       page.getByRole("heading", { name: "Sign in to view Google Workspace", exact: true }),
     ).toBeVisible();
