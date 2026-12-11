@@ -38,7 +38,7 @@ async function pressThrough(page: Page, peek: Locator, key: "Tab" | "Shift+Tab")
   return inside;
 }
 
-test("Tab stays inside a peek while it covers the list below 1024 px, and closing returns focus to the row", { tag: "@tablet" }, async ({ page }) => {
+test("Tab stays inside a peek while it covers the list below 1024 px, and closing it returns focus to the row", { tag: "@tablet" }, async ({ page }) => {
   const covering = (page.viewportSize()?.width ?? 1440) < 1024;
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -65,7 +65,7 @@ test("Tab stays inside a peek while it covers the list below 1024 px, and closin
   expect(await pressThrough(page, peek, "Tab"), "Tab stays inside the covering peek").not.toContain(false);
   expect(await pressThrough(page, peek, "Shift+Tab"), "Shift+Tab stays inside the covering peek").not.toContain(false);
 
-  await page.keyboard.press("Escape");
+  await peek.getByRole("button", { name: "Close", exact: true }).press("Enter");
   await expect(peek).toHaveCount(0);
   await expect(row).toBeFocused();
 });
