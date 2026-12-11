@@ -3954,12 +3954,11 @@ async fn iso27001_soa_live_readiness_and_traceability_agree_on_covering_checks()
                     "memberId": "operator",
                     "requestId": req,
                     "title": title,
-                    "description": "Synthetic ISMS risk.",
-                    "category": "security",
+                    "riskStatement": "Synthetic ISMS risk.",
                     "ownerMemberId": "operator",
-                    "likelihood": "possible",
-                    "impact": "moderate",
-                    "nextReviewOn": "2028-01-01"
+                    "likelihood": "medium",
+                    "impact": "medium",
+                    "treatment": { "strategy": "mitigate", "rationale": "Mitigate." }
                 })),
             )
             .await;
@@ -3968,13 +3967,14 @@ async fn iso27001_soa_live_readiness_and_traceability_agree_on_covering_checks()
             let (status, linked) = req_json(
                 &app,
                 Method::POST,
-                &format!("{RISKS}/{risk_id}/controls"),
+                &format!("{RISKS}/{risk_id}/treatment-controls"),
                 &op,
                 Some(json!({
                     "workspaceId": ws,
                     "memberId": "operator",
-                    "requestId": format!("{req}-link"),
-                    "controlId": ctrl
+                    "expectedRiskRevision": 1,
+                    "controlId": ctrl,
+                    "controlRevision": 1
                 })),
             )
             .await;
@@ -4089,6 +4089,11 @@ async fn iso27001_soa_live_readiness_and_traceability_agree_on_covering_checks()
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{revised}");
+    let today_utc: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     let (status, me) = req_json(
         &app,
         Method::POST,
@@ -4102,7 +4107,7 @@ async fn iso27001_soa_live_readiness_and_traceability_agree_on_covering_checks()
             "title": "Rev 2 manual evidence",
             "documentReference": "REV2-MANUAL",
             "documentDigest": format!("sha256:{}", "a".repeat(64)),
-            "evidenceOn": "2026-12-10"
+            "evidenceOn": today_utc
         })),
     )
     .await;

@@ -3560,6 +3560,13 @@ async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cut
         .map(|gap| gap["identifier"].as_str().unwrap())
         .collect();
     assert_eq!(after_rev2_unmet, ["R1", "R2"], "{after_rev2}");
+    let r1_missing = after_rev2["readiness"]["controls"]["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["controlId"] == ctrl_covered.to_string())
+        .unwrap();
+    assert_eq!(r1_missing["documentsNotCollected"], 2, "{r1_missing}");
 
     // 4. Tombstone R3's explicitly linked check -> R3 drops out of live readiness too.
     sqlx::query(
