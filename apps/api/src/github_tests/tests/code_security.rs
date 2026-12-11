@@ -2046,7 +2046,7 @@ async fn collect_skips_reads_without_organization_administration_and_classifies_
         Outcome::InsufficientEvidence
     );
 
-    // Stalled endpoint times out cleanly within READ_LIMIT.
+    // Stalled endpoint times out cleanly within STALL_READ_LIMIT.
     let stalled = Synthetic::new(&EVERY);
     stalled.with(|github| {
         github.stalled.insert("code-security-defaults");
@@ -2057,10 +2057,14 @@ async fn collect_skips_reads_without_organization_administration_and_classifies_
         &transport,
         &credentials,
         &installation,
-        READ_LIMIT,
+        STALL_READ_LIMIT,
     ))
     .await;
     server.abort();
+    assert!(
+        stalled.with(|github| github.stalled_hits.contains("code-security-defaults")),
+        "code-security-defaults endpoint was never reached before STALL_READ_LIMIT expired"
+    );
     assert_eq!(
         decided(&facts, &selected, &required),
         Outcome::InsufficientEvidence

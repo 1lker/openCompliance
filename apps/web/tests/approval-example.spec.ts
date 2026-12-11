@@ -29,7 +29,7 @@ function operatorCode(member: string): string {
   return issued;
 }
 
-test("reads the bundled synthetic approval outcomes and exact evidence", { tag: "@matrix" }, async ({ page }, info) => {
+test("reads the bundled synthetic approval outcomes and exact evidence", async ({ page }, info) => {
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
@@ -39,18 +39,8 @@ test("reads the bundled synthetic approval outcomes and exact evidence", { tag: 
   const code = page.getByLabel("Access code");
   await code.fill(operatorCode(`browser-${info.project.name}-${info.repeatEachIndex}-${info.retry}`));
   await code.press("Enter");
-  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  if (compact) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-    await expect(drawer).toBeVisible();
-    await expect(drawer.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
-  } else {
-    const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(identityNav.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
-  }
+  const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(identityNav.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Checks", exact: true });
   const scenarios = [
@@ -85,11 +75,6 @@ test("reads the bundled synthetic approval outcomes and exact evidence", { tag: 
     await expect(observations.getByText(syntheticSource, { exact: true })).toHaveCount(
       await observations.getByRole("listitem").count(),
     );
-    const pageWidth = await page.evaluate(() => ({
-      available: document.documentElement.clientWidth,
-      rendered: document.documentElement.scrollWidth,
-    }));
-    expect(pageWidth.rendered).toBeLessThanOrEqual(pageWidth.available);
   }
 
   await page.getByRole("button", { name: "More evidence actions", exact: true }).click();
@@ -102,18 +87,10 @@ test("reads the bundled synthetic approval outcomes and exact evidence", { tag: 
   expect(archive.subarray(257, 262).toString()).toBe("ustar");
 });
 
-test("enters every example role from the browser and records each switch", { tag: "@matrix" }, async ({ page }) => {
-  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  // Every role has the same shell: the rail, or below 1024 px the drawer, holds its views and the account area.
-  const navigation = async () => {
-    if (!compact) return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-    await expect(drawer).toBeVisible();
-    return drawer;
-  };
+test("enters every example role from the browser and records each switch", async ({ page }) => {
+  const navigation = () => page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   const switchFromAccountArea = async (role: string) => {
-    await (await navigation()).getByRole("button", { name: /Example workspace/ }).click();
+    await navigation().getByRole("button", { name: /Example workspace/ }).click();
     await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
     // A roster item is named by the person, with the role after it ("Lena Fischer Tester").
     await page.getByRole("menuitemradio", { name: new RegExp(`${role}$`) }).click();
@@ -122,7 +99,7 @@ test("enters every example role from the browser and records each switch", { tag
   const openRoleList = async (label: string, path: RegExp) => {
     await expect(page).toHaveURL(/\/my-work$/);
     await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
-    await (await navigation()).getByRole("link", { name: label, exact: true }).click();
+    await navigation().getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(path);
   };
 

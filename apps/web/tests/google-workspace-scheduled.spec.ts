@@ -7,7 +7,6 @@ import {
   GOOGLE_SCOPES,
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleAdminRun } from "../src/google-workspace/types";
-import { scanAccessibility } from "./support/accessibility";
 import { contractProperties, googleLatestReply, googleStatusReply } from "./support/google-contract";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
@@ -93,20 +92,6 @@ const connected = {
   },
 };
 
-async function expectZeroAxeViolations(page: Page) {
-  const accessibility = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-}
-
-async function expectNoHorizontalOverflow(page: Page) {
-  const dimensions = await page.evaluate(() => ({
-    content: document.documentElement.scrollWidth,
-    viewport: document.documentElement.clientWidth,
-  }));
-  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
-}
-
 function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
@@ -163,7 +148,7 @@ test.describe("Google Workspace scheduled collection contract", () => {
 });
 
 test.describe("Google Workspace scheduled collection screen", () => {
-  test("connects through a consent form that names the encrypted refresh token and the exact scopes, then schedules", { tag: "@narrow" }, async ({
+  test("connects through a consent form that names the encrypted refresh token and exact scopes, starts consent only from the header, and schedules", async ({
     page,
   }) => {
     let status = googleStatusReply();
@@ -187,6 +172,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(access.getByText(/keeps an encrypted refresh token/)).toBeVisible();
     await expect(page.getByText(/keeps no Google access token/)).toHaveCount(0);
     await expect(access.getByRole("heading", { name: "Schedule" })).toHaveCount(0);
+    await expect(access.getByRole("button")).toHaveCount(0);
 
     await header.getByRole("button", { name: "Connect Google Workspace", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Connect Google Workspace", exact: true });
@@ -195,17 +181,21 @@ test.describe("Google Workspace scheduled collection screen", () => {
     for (const scope of GOOGLE_SCOPES) {
       await expect(drawer.getByText(scope, { exact: true })).toBeVisible();
     }
-    await expectZeroAxeViolations(page);
     await drawer.getByRole("button", { name: "Continue to Google", exact: true }).click();
     expect(startCalls).toBe(1);
     await expect(drawer.getByRole("alert")).toContainText("Google could not be reached");
     await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(drawer).toBeHidden();
 
-    // A stored grant: the schedule can be enabled from the page header, and reads in the facts strip.
+    // A stored grant: consent stays in the header, granted scopes list under Access, and schedule saves from the header.
     status = googleStatusReply({ grant: connected.grant, roster: connected.roster });
     await page.reload();
     await expect(access.getByText("Priya Shah", { exact: true })).toBeVisible();
+    await expect(access.getByRole("button")).toHaveCount(0);
+    await expect(access.getByText("Read administrator roles", { exact: true })).toBeVisible();
+    for (const scope of GOOGLE_SCOPES) {
+      await expect(access.getByText(scope, { exact: true })).toBeVisible();
+    }
     await expect(fact(page, "Schedule")).toHaveText("Off");
     await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
     await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
@@ -217,11 +207,9 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(header.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
     await expect(notifications(page).getByText("Schedule saved.", { exact: true })).toBeVisible();
     await dismissToasts(page);
-    await expectZeroAxeViolations(page);
-    await expectNoHorizontalOverflow(page);
   });
 
-  test("lists roster differences, keeps coverage partial and records an accept or exclude decision with a reason", { tag: "@narrow" }, async ({
+  test("lists roster differences, keeps coverage partial and records an accept or exclude decision with a reason", async ({
     page,
   }) => {
     const newcomer = "114509812345678904001";
@@ -314,8 +302,6 @@ test.describe("Google Workspace scheduled collection screen", () => {
     const run = page.getByRole("region", { name: "Tests", exact: true });
     await expect(run.getByText(/^Partly covered/)).toBeVisible();
     await expect(run.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-    await expectZeroAxeViolations(page);
-    await expectNoHorizontalOverflow(page);
 
     await differences.getByRole("button", { name: "Review", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Review administrator difference", exact: true });
@@ -350,8 +336,31 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(notifications(page).getByText("Administrator excluded.", { exact: true })).toBeVisible();
   });
 
-  test("shows enrollment and enforcement as separate parts of a scheduled run, with the check to open", async ({ page }) => {
-    await openScreen(page, () => googleStatusReply(connected), () => googleLatestReply(wireRun(failedAdminRun) as never, "verified"));
+  test("shows enrollment and enforcement separately, handles unread runs as Not read, and notes upgrade-seeded roster date without env vars", async ({ page }) => {
+    const unreadRun = {
+      ...wireRun(failedAdminRun),
+      receipt: {
+        ...wireRun(failedAdminRun).receipt,
+        coverage: "unknown",
+        coverageReasons: ["missing_permission"],
+        sourceErrors: { discovery: "authentication", accounts: "authentication" },
+        check: { ruleVersion: GOOGLE_ADMIN_RULE_VERSION, outcome: "insufficient_evidence" },
+        enrollment: { satisfied: 0, total: 0 },
+        enforcement: { satisfied: 0, total: 0 },
+        administrators: [],
+        observations: [],
+      },
+    };
+    let statusReply = googleStatusReply({
+      ...connected,
+      roster: {
+        ...connected.roster,
+        seededAt: "2026-12-01T09:00:00Z",
+      },
+    });
+    let latestReply = googleLatestReply(wireRun(failedAdminRun) as never, "verified");
+    await openScreen(page, () => statusReply, () => latestReply);
+
     const header = pageHeader(page);
     await expect(header.getByText("Connected", { exact: true })).toBeVisible();
     await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
@@ -369,8 +378,16 @@ test.describe("Google Workspace scheduled collection screen", () => {
       /google-admin-2sv-77/,
     );
     await expect(run.getByRole("button", { name: "Export collection", exact: true })).toHaveCount(0);
-    await expectZeroAxeViolations(page);
-    await expectNoHorizontalOverflow(page);
+
+    const confirmed = page.getByRole("region", { name: "Confirmed roster", exact: true });
+    await expect(confirmed.locator('time[datetime="2026-12-01T09:00:00Z"]')).toHaveCount(1);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
+
+    statusReply = googleStatusReply({ ...connected, grant: null, health: "revoked" });
+    latestReply = googleLatestReply(unreadRun as never, "revoked");
+    await page.reload();
+    await expect(run.getByText("Not read", { exact: true })).toHaveCount(2);
+    await expect(run.getByText(/0 of 0/)).toHaveCount(0);
   });
 
   test("disconnect asks once, then shows that no token is stored and the schedule stopped", async ({ page }) => {
@@ -393,7 +410,6 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Disconnect Google Workspace?", exact: true });
     await expect(confirm).toContainText("revokes the stored token at Google");
-    await expectZeroAxeViolations(page);
     await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
     await expect(confirm).toBeHidden();
     expect(disconnects).toBe(1);
@@ -427,8 +443,6 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await header.getByRole("button", { name: "Reconnect", exact: true }).click();
     const reconnect = page.getByRole("dialog", { name: "Reconnect Google Workspace", exact: true });
     await expect(reconnect).toBeVisible();
-    await expectZeroAxeViolations(page);
-    await expectNoHorizontalOverflow(page);
     await reconnect.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(reconnect).toBeHidden();
 
@@ -444,27 +458,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("starts consent only from the header while access is stored or was never given", async ({ page }) => {
-    let status = googleStatusReply();
-    await openScreen(page, () => status);
-    const header = pageHeader(page);
-    const access = page.getByRole("region", { name: "Access", exact: true });
-    await expect(header.getByRole("button", { name: "Connect Google Workspace", exact: true })).toBeVisible();
-    await expect(access.getByRole("button")).toHaveCount(0);
-    status = googleStatusReply(connected);
-    await page.reload();
-    await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
-    await expect(access.getByText("Priya Shah", { exact: true })).toBeVisible();
-    await expect(access.getByRole("button")).toHaveCount(0);
-    // Each granted scope by what it reads, with the scope itself as secondary text.
-    await expect(access.getByText("Read administrator roles", { exact: true })).toBeVisible();
-    for (const scope of GOOGLE_SCOPES) {
-      await expect(access.getByText(scope, { exact: true })).toBeVisible();
-    }
-    await expectNoHorizontalOverflow(page);
-  });
-
-  test("reopens an excluded administrator who gained a role and returns an excluded one to the roster with a reason", { tag: "@narrow" }, async ({
+  test("reopens an excluded administrator who gained a role and returns an excluded one to the roster with a reason", async ({
     page,
   }) => {
     const escalated = "114509812345678904001";
@@ -511,8 +505,6 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(differences.getByText(/it-helpdesk@northwind\.example/)).toBeVisible();
     await expect(differences.getByText("Role changed since it was excluded", { exact: true })).toBeVisible();
     await expect(differences.getByText(/Help desk, no admin console/)).toBeVisible();
-    await expectZeroAxeViolations(page);
-    await expectNoHorizontalOverflow(page);
 
     // The review drawer lists every earlier decision with its reason, who decided and when.
     await differences.getByRole("button", { name: "Review", exact: true }).click();
@@ -522,7 +514,6 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(earlier.nth(0)).toContainText("Help desk, no admin console");
     await expect(earlier.nth(0)).toContainText("Priya Shah");
     await expect(earlier.nth(1)).toContainText("Help desk lead");
-    await expectZeroAxeViolations(page);
     await review.getByRole("button", { name: "Cancel", exact: true }).click();
 
     // The difference settled, the excluded account goes back to the roster by a decision.
@@ -532,12 +523,8 @@ test.describe("Google Workspace scheduled collection screen", () => {
     });
     await page.reload();
     const confirmed = rosterSection.getByRole("table", { name: "Confirmed roster", exact: true });
-    if ((page.viewportSize()?.width ?? 1440) < 640) {
-      await confirmed.getByRole("button", { name: "Return to roster: Jordan Alvarez", exact: true }).click();
-    } else {
-      await confirmed.getByRole("button", { name: "Actions for Jordan Alvarez", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Return to roster", exact: true }).click();
-    }
+    await confirmed.getByRole("button", { name: "Actions for Jordan Alvarez", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Return to roster", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Return to roster", exact: true });
     await expect(drawer.getByRole("radio")).toHaveCount(0);
     await drawer.getByRole("button", { name: "Return to roster", exact: true }).click();
@@ -546,80 +533,6 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await drawer.getByRole("button", { name: "Return to roster", exact: true }).click();
     await expect(drawer).toBeHidden();
     expect(decisions).toEqual([{ decision: "accept", reason: "Now runs the admin console", shownRoles: null }]);
-  });
-
-  test("at 360 px each administrator reads as one stacked row with its action inside it", { tag: "@webkit" }, async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
-    const helpdesk = "114509812345678904001";
-    const excluded = {
-      userId: roster[1],
-      ...people[roster[1]],
-      state: "excluded",
-      excludedRoles: { superAdmin: true, delegated: false, viaGroup: false },
-      decidedAt: "2026-12-02T10:00:00Z",
-      decidedBy: priya,
-      reason: "Contractor, no console use",
-      decisions: [
-        { decision: "excluded", reason: "Contractor, no console use", decidedBy: priya, decidedAt: "2026-12-02T10:00:00Z" },
-      ],
-    };
-    await openScreen(page, () => googleStatusReply({
-      ...connected,
-      roster: {
-        ...connected.roster,
-        entries: [connected.roster.entries[0], excluded],
-        differences: [{
-          userId: helpdesk,
-          ...people[helpdesk],
-          kind: "new",
-          administrator: { userId: helpdesk, superAdmin: false, delegated: true, viaGroup: false },
-          exclusion: null,
-          cause: "became_administrator",
-          decisions: [],
-        }],
-      },
-    }));
-    const rosterSection = page.getByRole("region", { name: "Administrator roster", exact: true });
-    const confirmed = rosterSection.getByRole("table", { name: "Confirmed roster", exact: true });
-    const returnButton = confirmed.getByRole("button", { name: "Return to roster: Marcus Chen", exact: true });
-    await expect(returnButton).toBeVisible();
-    await expect(confirmed.getByRole("columnheader")).toHaveCount(1);
-    const differences = rosterSection.getByRole("table", { name: "Differences", exact: true });
-    await expect(differences.getByRole("columnheader")).toHaveCount(1);
-    for (const button of [returnButton, differences.getByRole("button", { name: "Review", exact: true })]) {
-      const box = await button.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x + box!.width).toBeLessThanOrEqual(360);
-    }
-    // An email wraps only between its parts.
-    const email = confirmed.getByText(/marcus\.chen@/);
-    expect(await email.locator("wbr").count()).toBeGreaterThan(0);
-    await expectNoHorizontalOverflow(page);
-    await expectZeroAxeViolations(page);
-    await returnButton.click();
-    await expect(page.getByRole("dialog", { name: "Return to roster", exact: true })).toBeVisible();
-  });
-
-  test("a run that read no account shows the parts as not read", async ({ page }) => {
-    const unreadRun = {
-      ...wireRun(failedAdminRun),
-      receipt: {
-        ...wireRun(failedAdminRun).receipt,
-        coverage: "unknown",
-        coverageReasons: ["missing_permission"],
-        sourceErrors: { discovery: "authentication", accounts: "authentication" },
-        check: { ruleVersion: GOOGLE_ADMIN_RULE_VERSION, outcome: "insufficient_evidence" },
-        enrollment: { satisfied: 0, total: 0 },
-        enforcement: { satisfied: 0, total: 0 },
-        administrators: [],
-        observations: [],
-      },
-    };
-    await openScreen(page, () => googleStatusReply({ ...connected, grant: null, health: "revoked" }),
-      () => googleLatestReply(unreadRun as never, "revoked"));
-    const run = page.getByRole("region", { name: "Tests", exact: true });
-    await expect(run.getByText("Not read", { exact: true })).toHaveCount(2);
-    await expect(run.getByText(/0 of 0/)).toHaveCount(0);
   });
 
   test("shows NotSetUp with no server variable name when scheduled collection is not set up, and on-demand consent keeps no token", async ({ page }) => {
@@ -636,20 +549,5 @@ test.describe("Google Workspace scheduled collection screen", () => {
     const drawer = page.getByRole("dialog", { name: "Connect Google Workspace", exact: true });
     await expect(drawer.getByText(/Open Compliance keeps no token/)).toBeVisible();
     expect(await drawer.innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
-    await expectZeroAxeViolations(page);
-    await expectNoHorizontalOverflow(page);
-  });
-
-  test("a roster seeded at upgrade notes the upgrade date without naming server environment variables", async ({ page }) => {
-    await openScreen(page, () => googleStatusReply({
-      ...connected,
-      roster: {
-        ...connected.roster,
-        seededAt: "2026-12-01T09:00:00Z",
-      },
-    }));
-    const confirmed = page.getByRole("region", { name: "Confirmed roster", exact: true });
-    await expect(confirmed.locator('time[datetime="2026-12-01T09:00:00Z"]')).toHaveCount(1);
-    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
   });
 });

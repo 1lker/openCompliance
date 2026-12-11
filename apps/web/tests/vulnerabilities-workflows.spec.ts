@@ -13,7 +13,7 @@ import type {
 } from "../src/vulnerabilities/types";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 const workspaceId = "vuln-fixture";
@@ -306,6 +306,8 @@ test("creating a penetration-test finding sets its due date from policy and late
   await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "High");
   await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("8.2");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
+  await drawer.getByRole("button", { name: "Clear selection" }).click();
   await pickPerson(page, drawer, /^Owner/, "Marco Alvarez");
   await drawer.getByRole("textbox", { name: /^References/ }).fill("CVE-2026-9001\nhttps://example.test/advisory/9001");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
@@ -364,7 +366,7 @@ test("creating a penetration-test finding sets its due date from policy and late
   const secondDrawer = page.getByRole("dialog", { name: "Add vulnerability" });
   await secondDrawer.getByRole("textbox", { name: /^Title/ }).fill("Weak JWT signing key");
   await secondDrawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, secondDrawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(secondDrawer, "Owner")).toHaveText("Priya Shah");
   await secondDrawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
   await expect(secondDrawer).toHaveCount(0);
 
@@ -1001,12 +1003,39 @@ test("single-fact Change owner dialog updates owner without changing due date", 
 
   const dialog = page.getByRole("dialog", { name: "Change owner" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Save owner", exact: true })).toBeDisabled();
+  const ownerInput = dialog.getByRole("combobox", { name: /^Owner/ });
+  const saveButton = dialog.getByRole("button", { name: "Save owner", exact: true });
+  const footerStatus = dialog.locator("form").getByRole("status").filter({ hasText: /\S/ });
 
+  // No footer status text and no premature validation on open.
+  await expect(saveButton).toBeEnabled();
+  await expect(footerStatus).toHaveCount(0);
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+
+  // Submitting without changing the owner validates inline on the picker without sending a request.
+  await saveButton.click();
+  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
+  await expect(footerStatus).toHaveCount(0);
+  expect(updateBodies).toHaveLength(0);
+
+  // Clearing the current owner shows no validation or footer status text before submit, even after blur.
   await dialog.getByRole("button", { name: "Clear selection" }).click();
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+  await expect(footerStatus).toHaveCount(0);
+  await dialog.getByRole("heading", { name: "Change owner" }).click();
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+  await expect(footerStatus).toHaveCount(0);
+
+  // Submitting while empty validates inline on the picker and focuses it without sending a request.
+  await saveButton.click();
+  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
+  await expect(ownerInput).toBeFocused();
+  await expect(footerStatus).toHaveCount(0);
+  expect(updateBodies).toHaveLength(0);
+
   await pickPerson(page, dialog, /^Owner/, "Marco Alvarez");
-  await expect(dialog.getByRole("button", { name: "Save owner", exact: true })).toBeEnabled();
-  await dialog.getByRole("button", { name: "Save owner", exact: true }).click();
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+  await saveButton.click();
 
   await expect(dialog).toHaveCount(0);
   expect(updateBodies).toHaveLength(1);
@@ -1103,7 +1132,7 @@ test("Add vulnerability form accepts a full 178-character CVSS v4.0 vector", asy
   await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("9.3");
   await drawer.getByRole("textbox", { name: /^Score breakdown/ }).fill(fullVector);
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -1466,7 +1495,7 @@ test("Add vulnerability form loads older Program scope entries across cursor pag
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Outdated TLS on legacy billing database");
   await selectAstryxOption(page, drawer, /^Affected scope entry/, "Legacy Billing DB");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -1544,7 +1573,7 @@ test("Add vulnerability form handles very long deadline policies without crashin
 
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Calendar overflow test finding");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
 
   expect(createBodies).toHaveLength(1);
@@ -1600,4 +1629,70 @@ test("Header-only CSV preview with no closing findings explains that no rows wer
   await expect(drawer.getByRole("button", { name: "Run import", exact: true })).toBeDisabled();
   await expect(drawer.getByRole("status").filter({ hasText: /no rows/i })).toBeVisible();
   await expect(drawer.getByRole("status").filter({ hasText: /invalid/i })).toHaveCount(0);
+});
+
+test("Add vulnerability pre-fills Owner with the signed-in operator and flags every missing field at once", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  const createBodies: Record<string, unknown>[] = [];
+  await page.route("**/api/vulnerabilities/policy", (route) =>
+    route.fulfill({ json: { access: operatorA, policy: makePolicy() } }),
+  );
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      createBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 201, json: { access: operatorA, vulnerability: makeVulnerability() } });
+    }
+    return route.fulfill({
+      json: { access: operatorA, vulnerabilities: [], nextBefore: null, summary: summarize([]) },
+    });
+  });
+
+  await page.goto("/vulnerabilities");
+  await page.getByRole("button", { name: "Add vulnerability", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Add vulnerability" });
+  await expect(drawer).toBeVisible();
+
+  const ownerToken = chosenPerson(drawer, "Owner");
+  await expect(ownerToken).toHaveText("Priya Shah");
+
+  await drawer.getByRole("button", { name: "Clear selection" }).click();
+  await expect(ownerToken).toHaveCount(0);
+  const foundDate = drawer.getByLabel("Found date (UTC)");
+  await foundDate.fill("");
+  await foundDate.blur();
+  await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
+
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(foundDate).toHaveAttribute("aria-invalid", "true");
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toHaveAttribute("aria-invalid", "true");
+  expect(createBodies).toHaveLength(0);
+
+  // Switching to Scanner import with over-limit scanner fields and back to Manual entry never blocks submit.
+  await selectAstryxOption(page, drawer, /^Source/, "Scanner import");
+  const scannerInput = drawer.getByRole("textbox", { name: /^Scanner or report name/ });
+  const externalKeyInput = drawer.getByRole("textbox", { name: /^External finding key/ });
+  await scannerInput.fill("S".repeat(121));
+  await scannerInput.blur();
+  await externalKeyInput.fill("K".repeat(161));
+  await externalKeyInput.blur();
+  await expect(scannerInput).toHaveAttribute("aria-invalid", "true");
+  await expect(externalKeyInput).toHaveAttribute("aria-invalid", "true");
+
+  await selectAstryxOption(page, drawer, /^Source/, "Manual entry");
+  await expect(scannerInput).toHaveCount(0);
+  await expect(externalKeyInput).toHaveCount(0);
+
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Manual finding after scanner switch");
+  await foundDate.fill("2026-12-01");
+  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
+
+  await expect(drawer).toHaveCount(0);
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]).toMatchObject({
+    source: "manual",
+    title: "Manual finding after scanner switch",
+    scannerName: null,
+    externalKey: null,
+  });
 });

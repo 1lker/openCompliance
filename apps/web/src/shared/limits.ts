@@ -90,3 +90,5 @@ export const DOMAIN_MAX = 253;
 export const REGISTER_PAGE_SIZE = 30;
 /** Longest retention or DSR erasure target record identifier (`apps/api/crates/audit/src/evidence_retention/types.rs` `MAX_RECORD_ID_LEN = 256`). */
 export const RETENTION_RECORD_ID_MAX = 256;
+/** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
+export const SEARCH_DEBOUNCE_MS = 150;

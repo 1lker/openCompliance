@@ -603,7 +603,8 @@ test("renders the record page with breadcrumbs preserving search, tabs in URL, p
   await expect(page).toHaveURL("/vulnerabilities?timeliness=late");
 
   await page.goto("/vulnerabilities/99999");
-  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to vulnerabilities", exact: true })).toHaveAttribute("href", "/vulnerabilities");
 });
 
@@ -901,7 +902,8 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
     .getByRole("button", { name: "Go to next page" })
     .click();
-  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 2 })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   expect(historyCalls).toBe(1);

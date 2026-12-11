@@ -1329,8 +1329,15 @@ async fn a_slow_alert_listing_leaves_the_settings_and_the_other_listings_read() 
         "code-scanning-alerts",
         "secret-scanning-alerts",
     ] {
-        source.with(|github| github.stalled = BTreeSet::from([stalled]));
+        source.with(|github| {
+            github.stalled = BTreeSet::from([stalled]);
+            github.stalled_hits.clear();
+        });
         let (_, repository, _) = read_within(&source, READ_LIMIT).await;
+        assert!(
+            source.with(|github| github.stalled_hits.contains(stalled)),
+            "{stalled} endpoint was never reached before READ_LIMIT expired"
+        );
         let facts = repository.expect("the settings are read");
         assert_eq!(
             evaluate::repository(&facts).map(|evaluation| evaluation.outcome),
