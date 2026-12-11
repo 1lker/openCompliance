@@ -20,7 +20,7 @@ import {
   formatReviewInterval,
   legalBasisLabels,
   matchingCurrentDpia,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type ProcessingActivity,
   type ProcessingActivityDetail,
 } from "./types";
@@ -96,7 +96,7 @@ export default function ProcessingActivityPeek({
   const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
   const title = activity?.name ?? (notFound ? "Processing activity not found" : "Processing activity");
   const subtitle = activity
-    ? `Revision ${activity.revision} · ${processingRoleArticleLabels[activity.role]}`
+    ? `Revision ${activity.revision} · ${processingRoleLabels[activity.role]}`
     : undefined;
 
   const footer = activity ? (
@@ -171,12 +171,12 @@ export default function ProcessingActivityPeek({
               <MetadataListItem label="Legal basis">
                 {activity.legalBasis
                   ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
-                  : <Text color="secondary">Not recorded</Text>}
+                  : <Text color="secondary">Not set</Text>}
               </MetadataListItem>
               <MetadataListItem label="Retention">
                 {activity.retentionPeriod
                   ? <Text>{activity.retentionPeriod}</Text>
-                  : <Text color="secondary">Not recorded</Text>}
+                  : <Text color="secondary">Not set</Text>}
               </MetadataListItem>
             </Facts>
           </ContentStack>

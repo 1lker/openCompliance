@@ -209,7 +209,7 @@ for (const subject of dialogs) {
     expect(copied).toEqual([subject.expectedValue]);
   });
 
-  test(`${subject.name} promotes Done to the primary action once the stored checkbox is ticked`, { tag: "@matrix" }, async ({ page }) => {
+  test(`${subject.name} promotes Done to the primary action once the stored checkbox is ticked`, async ({ page }) => {
     const { dialog, primaryFill } = await subject.open(page);
 
     const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
