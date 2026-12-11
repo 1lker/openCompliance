@@ -538,8 +538,8 @@ const destinations: Array<[answer: Checklist, stage: string, action: string, url
   [fresh, "Vendors", "Add vendors", /\/vendors$/, "Vendors"],
   [underWay, "Vendors", "Tier vendors", /\/vendors$/, "Vendors"],
   [underWay, "Risks", "Assess risks", /\/risk-register$/, "Risks"],
-  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audits"],
-  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audits"],
+  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audit engagements"],
+  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audit engagements"],
 ];
 
 test("every action the checklist offers opens the page where its work is done", async ({ page }) => {

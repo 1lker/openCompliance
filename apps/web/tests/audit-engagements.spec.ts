@@ -638,6 +638,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
 
   await page.goto("/?view=engagements");
   await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "January audit", exact: true }).click();
   await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
@@ -845,7 +846,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
 
   const refresh = await listRefreshResponse;
   expect(refresh.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Permitted engagement", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Permitted engagement", exact: true })).toBeVisible();
   await expect(page.getByText("Revoked engagement", { exact: true })).toHaveCount(0);
 });
 

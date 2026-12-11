@@ -141,7 +141,7 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await api.install();
   await page.goto("/?view=evidence&section=documents");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "page");
 
   const first = Buffer.from("%PDF-1.7 Northwind access review, first quarter");
   await page.getByRole("button", { name: "Upload document" }).click();
@@ -306,7 +306,7 @@ test("operators reach documents from Evidence and upload there when the workspac
   await api.install();
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   // DESIGN.md 4.6: uploading belongs to the Documents section; the checks section has no such action.
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
@@ -327,7 +327,7 @@ test("operators reach documents from Evidence and upload there when the workspac
 
   await page.goto("/?view=evidence");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("retrying a failed upload sends the same request ID, and a new upload gets a new one", async ({ page }) => {
