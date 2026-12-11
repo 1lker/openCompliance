@@ -2596,7 +2596,10 @@ async fn tiering_questions_serve_plain_help_alongside_framework_sources() {
     let fx = fixture(None).await;
     let vendor = fx.create("tier-help", "Help Host", "none", "none").await;
 
-    for path in [VENDORS.to_owned(), format!("{VENDORS}/{}", vendor["id"].as_str().unwrap())] {
+    for path in [
+        VENDORS.to_owned(),
+        format!("{VENDORS}/{}", vendor["id"].as_str().unwrap()),
+    ] {
         let (status, body) = call(&fx.app, &path, Some(&fx.operator), None).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         assert_eq!(body["tiering"]["formatVersion"], 2, "{path}");
@@ -2612,7 +2615,10 @@ async fn tiering_questions_serve_plain_help_alongside_framework_sources() {
                 .as_str()
                 .expect("tier question source string");
             assert!(!help.trim().is_empty(), "{path}: empty help on {question}");
-            assert!(!source.trim().is_empty(), "{path}: empty source on {question}");
+            assert!(
+                !source.trim().is_empty(),
+                "{path}: empty source on {question}"
+            );
             assert_ne!(
                 help.trim(),
                 source.trim(),
