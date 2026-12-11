@@ -907,14 +907,22 @@ async fn bedrock_agentcore_unsupported_region_alongside_supported_region_is_not_
     // rules pass with Complete coverage, zero unread Regions, plain "not available in this Region"
     // observations, and overall connector run_health stays Verified.
     let mut fake = healthy();
-    fake.agent_runtimes
-        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
-    fake.agent_gateways
-        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
-    fake.agent_browsers
-        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
-    fake.agent_code_interpreters
-        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+    fake.agent_runtimes.insert(
+        (EU.to_owned(), None),
+        Ok(RegionalService::NotAvailableInRegion),
+    );
+    fake.agent_gateways.insert(
+        (EU.to_owned(), None),
+        Ok(RegionalService::NotAvailableInRegion),
+    );
+    fake.agent_browsers.insert(
+        (EU.to_owned(), None),
+        Ok(RegionalService::NotAvailableInRegion),
+    );
+    fake.agent_code_interpreters.insert(
+        (EU.to_owned(), None),
+        Ok(RegionalService::NotAvailableInRegion),
+    );
 
     let (evaluations, finished_at) = collect::run_all(
         &fake,
@@ -956,7 +964,11 @@ async fn bedrock_agentcore_unsupported_region_alongside_supported_region_is_not_
             "{}",
             rule.id
         );
-        assert!(check.collection().coverage.reasons().is_empty(), "{}", rule.id);
+        assert!(
+            check.collection().coverage.reasons().is_empty(),
+            "{}",
+            rule.id
+        );
         assert!(eval.unread.is_empty(), "{}", rule.id);
         assert!(
             region_fact(eval, EU).contains("not available in this Region"),
@@ -1008,7 +1020,12 @@ async fn bedrock_agentcore_unsupported_region_alongside_supported_region_is_not_
     for rule in agentcore_rules {
         let eval = evaluated(&fake, rule).await;
         assert_eq!(eval.outcome, Outcome::Failed, "{}", rule.id);
-        assert_eq!(eval.coverage.state(), CoverageState::Complete, "{}", rule.id);
+        assert_eq!(
+            eval.coverage.state(),
+            CoverageState::Complete,
+            "{}",
+            rule.id
+        );
         assert!(eval.unread.is_empty(), "{}", rule.id);
         assert!(region_fact(&eval, EU).contains("not available in this Region"));
     }
@@ -1030,18 +1047,29 @@ async fn bedrock_agentcore_real_failure_in_supported_region_still_fails_closed()
     ] {
         let mut fake = healthy();
         // EU does not deploy the service, while US is supported and suffers a genuine failure.
-        fake.agent_runtimes
-            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
-        fake.agent_gateways
-            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
-        fake.agent_browsers
-            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
-        fake.agent_code_interpreters
-            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+        fake.agent_runtimes.insert(
+            (EU.to_owned(), None),
+            Ok(RegionalService::NotAvailableInRegion),
+        );
+        fake.agent_gateways.insert(
+            (EU.to_owned(), None),
+            Ok(RegionalService::NotAvailableInRegion),
+        );
+        fake.agent_browsers.insert(
+            (EU.to_owned(), None),
+            Ok(RegionalService::NotAvailableInRegion),
+        );
+        fake.agent_code_interpreters.insert(
+            (EU.to_owned(), None),
+            Ok(RegionalService::NotAvailableInRegion),
+        );
 
-        fake.agent_runtimes.insert((US.to_owned(), None), Err(error));
-        fake.agent_gateways.insert((US.to_owned(), None), Err(error));
-        fake.agent_browsers.insert((US.to_owned(), None), Err(error));
+        fake.agent_runtimes
+            .insert((US.to_owned(), None), Err(error));
+        fake.agent_gateways
+            .insert((US.to_owned(), None), Err(error));
+        fake.agent_browsers
+            .insert((US.to_owned(), None), Err(error));
         fake.agent_code_interpreters
             .insert((US.to_owned(), None), Err(error));
 
@@ -1078,7 +1106,12 @@ async fn bedrock_agentcore_real_failure_in_supported_region_still_fails_closed()
                 fake.now_utc,
                 finished_at,
             );
-            assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{}", rule.id);
+            assert_eq!(
+                check.outcome(),
+                Outcome::InsufficientEvidence,
+                "{}",
+                rule.id
+            );
             assert_eq!(
                 check.collection().coverage.state(),
                 CoverageState::Partial,
@@ -1189,7 +1222,11 @@ async fn verify_connection_handles_unsupported_bedrock_agentcore_region_without_
         probed_agentcore: Mutex::new(Vec::new()),
     };
     let mixed_outcome = verify_with(&mixed, &cw_unset).await;
-    assert!(mixed_outcome.missing.is_empty(), "{:?}", mixed_outcome.missing);
+    assert!(
+        mixed_outcome.missing.is_empty(),
+        "{:?}",
+        mixed_outcome.missing
+    );
     assert_eq!(
         mixed_outcome.health,
         HealthChange {
@@ -1212,17 +1249,17 @@ async fn verify_connection_handles_unsupported_bedrock_agentcore_region_without_
     );
     let probed = mixed.probed_agentcore.lock().unwrap().clone();
     assert!(probed.iter().any(|(r, _)| r == "ap-northeast-3"));
-    assert_eq!(
-        probed.iter().filter(|(r, _)| r == "us-east-1").count(),
-        8
-    );
+    assert_eq!(probed.iter().filter(|(r, _)| r == "us-east-1").count(), 8);
 
     // 2. Real denial/failure in the supported Region still fails closed and degrades health.
     let denied_in_supported = AgentCoreRegionProbe {
         regions: vec!["ap-northeast-3".to_owned(), "us-east-1".to_owned()],
         unsupported_regions: BTreeSet::from(["ap-northeast-3".to_owned()]),
         agentcore_errors: BTreeMap::from([(
-            ("us-east-1".to_owned(), "bedrock-agentcore:GetGateway".to_owned()),
+            (
+                "us-east-1".to_owned(),
+                "bedrock-agentcore:GetGateway".to_owned(),
+            ),
             CallError::Denied,
         )]),
         probed_agentcore: Mutex::new(Vec::new()),
@@ -1246,7 +1283,11 @@ async fn verify_connection_handles_unsupported_bedrock_agentcore_region_without_
         probed_agentcore: Mutex::new(Vec::new()),
     };
     let only_outcome = verify_with(&unsupported_only, &cw_unset).await;
-    assert!(only_outcome.missing.is_empty(), "{:?}", only_outcome.missing);
+    assert!(
+        only_outcome.missing.is_empty(),
+        "{:?}",
+        only_outcome.missing
+    );
     assert_eq!(
         only_outcome.health,
         HealthChange {

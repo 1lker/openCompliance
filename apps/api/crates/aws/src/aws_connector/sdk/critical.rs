@@ -295,8 +295,8 @@ async fn post_amz_json(
     target: &str,
     payload: &Value,
 ) -> Result<Value, AwsRequestError> {
-    let url = service_url(host_prefix, region, "/")
-        .map_err(|_| AwsRequestError::transport(false))?;
+    let url =
+        service_url(host_prefix, region, "/").map_err(|_| AwsRequestError::transport(false))?;
     let request = JsonRequest {
         method: Method::POST,
         url: &url,
@@ -384,9 +384,9 @@ fn parse_describe_launch_configurations_xml(
                     .map_err(|()| CallError::Unavailable)?
                 {
                     None => None,
-                    Some(raw) => Some(
-                        xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?,
-                    ),
+                    Some(raw) => {
+                        Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?)
+                    }
                 };
             let mut security_groups = Vec::new();
             for sgs_xml in xml::direct_children(member_xml, "SecurityGroups")
@@ -400,8 +400,7 @@ fn parse_describe_launch_configurations_xml(
                     let Some(sg_inner) = sg_opt else {
                         continue;
                     };
-                    let decoded =
-                        xml::leaf_text(sg_inner).map_err(|()| CallError::Unavailable)?;
+                    let decoded = xml::leaf_text(sg_inner).map_err(|()| CallError::Unavailable)?;
                     let trimmed = decoded.trim();
                     if !trimmed.is_empty() {
                         security_groups.push(trimmed.to_owned());
@@ -439,11 +438,7 @@ pub(super) async fn launch_configurations(
 // Amazon Bedrock AgentCore Control Plane (REST-JSON)
 // ---------------------------------------------------------------------------
 
-fn agentcore_url(
-    region: &str,
-    path: &str,
-    query: &[(&str, &str)],
-) -> Result<Url, CallError> {
+fn agentcore_url(region: &str, path: &str, query: &[(&str, &str)]) -> Result<Url, CallError> {
     let mut url = service_url("bedrock-agentcore-control", region, path)?;
     if !query.is_empty() {
         let mut pairs = url.query_pairs_mut();
@@ -462,7 +457,11 @@ fn agentcore_resource_path(prefix: &str, resource_id: &str) -> Result<String, Ca
     Ok(format!("{prefix}/{}", sigv4::aws_uri_encode(trimmed, true)))
 }
 
-fn agent_runtimes_url(region: &str, max_results: u32, token: Option<&str>) -> Result<Url, CallError> {
+fn agent_runtimes_url(
+    region: &str,
+    max_results: u32,
+    token: Option<&str>,
+) -> Result<Url, CallError> {
     let limit = max_results.to_string();
     let mut query = vec![("maxResults", limit.as_str())];
     if let Some(next) = token {
@@ -471,7 +470,11 @@ fn agent_runtimes_url(region: &str, max_results: u32, token: Option<&str>) -> Re
     agentcore_url(region, "/runtimes", &query)
 }
 
-fn agent_gateways_url(region: &str, max_results: u32, token: Option<&str>) -> Result<Url, CallError> {
+fn agent_gateways_url(
+    region: &str,
+    max_results: u32,
+    token: Option<&str>,
+) -> Result<Url, CallError> {
     let limit = max_results.to_string();
     let mut query = vec![("maxResults", limit.as_str())];
     if let Some(next) = token {
@@ -480,7 +483,11 @@ fn agent_gateways_url(region: &str, max_results: u32, token: Option<&str>) -> Re
     agentcore_url(region, "/gateways", &query)
 }
 
-fn agent_browsers_url(region: &str, max_results: u32, token: Option<&str>) -> Result<Url, CallError> {
+fn agent_browsers_url(
+    region: &str,
+    max_results: u32,
+    token: Option<&str>,
+) -> Result<Url, CallError> {
     let limit = max_results.to_string();
     let mut query = vec![("maxResults", limit.as_str()), ("type", "CUSTOM")];
     if let Some(next) = token {
@@ -635,10 +642,13 @@ pub(super) async fn agent_runtimes(
     }
     let url = agent_runtimes_url(region, AGENT_RUNTIMES_PAGE, token.as_deref())?;
     match send_agentcore(session, Method::POST, &url, region).await {
-        Ok(body) => Ok(RegionalService::Available(parse_agent_runtimes_page(&body)?)),
+        Ok(body) => Ok(RegionalService::Available(parse_agent_runtimes_page(
+            &body,
+        )?)),
         Err(err) if token.is_none() => {
             let outcome =
-                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region))
+                    .await?;
             if matches!(outcome, RegionalService::NotAvailableInRegion) {
                 session.mark_agentcore_unavailable_in(region);
             }
@@ -699,10 +709,13 @@ pub(super) async fn agent_gateways(
     }
     let url = agent_gateways_url(region, AGENT_GATEWAYS_PAGE, token.as_deref())?;
     match send_agentcore(session, Method::GET, &url, region).await {
-        Ok(body) => Ok(RegionalService::Available(parse_agent_gateways_page(&body)?)),
+        Ok(body) => Ok(RegionalService::Available(parse_agent_gateways_page(
+            &body,
+        )?)),
         Err(err) if token.is_none() => {
             let outcome =
-                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region))
+                    .await?;
             if matches!(outcome, RegionalService::NotAvailableInRegion) {
                 session.mark_agentcore_unavailable_in(region);
             }
@@ -765,10 +778,13 @@ pub(super) async fn agent_browsers(
     }
     let url = agent_browsers_url(region, AGENT_BROWSERS_PAGE, token.as_deref())?;
     match send_agentcore(session, Method::POST, &url, region).await {
-        Ok(body) => Ok(RegionalService::Available(parse_agent_browsers_page(&body)?)),
+        Ok(body) => Ok(RegionalService::Available(parse_agent_browsers_page(
+            &body,
+        )?)),
         Err(err) if token.is_none() => {
             let outcome =
-                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region))
+                    .await?;
             if matches!(outcome, RegionalService::NotAvailableInRegion) {
                 session.mark_agentcore_unavailable_in(region);
             }
@@ -840,7 +856,8 @@ pub(super) async fn agent_code_interpreters(
         )),
         Err(err) if token.is_none() => {
             let outcome =
-                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region))
+                    .await?;
             if matches!(outcome, RegionalService::NotAvailableInRegion) {
                 session.mark_agentcore_unavailable_in(region);
             }
@@ -1448,11 +1465,8 @@ pub(super) async fn sagemaker_notebook_names(
     region: &str,
     token: Option<String>,
 ) -> Result<Page<String>, CallError> {
-    let payload = sagemaker_list_notebooks_payload(
-        SAGEMAKER_NOTEBOOKS_PAGE,
-        None,
-        token.as_deref(),
-    );
+    let payload =
+        sagemaker_list_notebooks_payload(SAGEMAKER_NOTEBOOKS_PAGE, None, token.as_deref());
     let body = post_amz_json(
         session,
         "api.sagemaker",
@@ -1547,11 +1561,9 @@ pub(super) async fn probe(
         | CriticalProbe::AgentBrowsers
         | CriticalProbe::AgentBrowser
         | CriticalProbe::AgentCodeInterpreters
-        | CriticalProbe::AgentCodeInterpreter => {
-            probe_bedrock_agentcore(session, probe, region)
-                .await
-                .map(drop)
-        }
+        | CriticalProbe::AgentCodeInterpreter => probe_bedrock_agentcore(session, probe, region)
+            .await
+            .map(drop),
         CriticalProbe::CodeBuildProjects => post_amz_json(
             session,
             "codebuild",
@@ -1584,7 +1596,9 @@ pub(super) async fn probe(
         )
         .await
         .map(drop)
-        .or_else(|err| sigv4::http_granted_or_not_found(&err.http, missing::DMS_REPLICATION_INSTANCE)),
+        .or_else(|err| {
+            sigv4::http_granted_or_not_found(&err.http, missing::DMS_REPLICATION_INSTANCE)
+        }),
         CriticalProbe::EmrClusters => post_amz_json(
             session,
             "elasticmapreduce",
@@ -1921,7 +1935,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn agentcore_error_classification_detects_unsupported_region_and_fails_closed_otherwise() {
+    async fn agentcore_error_classification_detects_unsupported_region_and_fails_closed_otherwise()
+    {
         // Authoritative DNS NXDOMAIN while the Region's EC2 DNS resolves -> NotAvailableInRegion.
         let dns_err = AwsRequestError::transport(true);
         assert_eq!(
