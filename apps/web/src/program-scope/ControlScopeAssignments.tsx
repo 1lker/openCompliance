@@ -4,17 +4,18 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useControlSectionLevel } from "../controls/outline";
 import type { Control } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
+import { InlineFacts, Region, Rows, TightStack } from "../ui/layout";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import ScopeAssignmentForm from "./ScopeAssignmentForm";
 import { ScopePageActions, ScopeRecordTime } from "./ScopeRecords";
 import { assignScopeEntry, listScopeAssignments, scopeKinds, type ScopeEntry } from "./transport";
 import { useScopeRecords } from "./useScopeRecords";
-import { useActionToast } from "../ui/feedback";
-import { Region, Rows, TightStack } from "../ui/layout";
-import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
-import { useControlSectionLevel } from "../controls/outline";
 
 export default function ControlScopeAssignments({
   access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
@@ -39,11 +40,17 @@ export default function ControlScopeAssignments({
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
   const cursor = records.page?.nextBefore ?? null;
+  const formVisible = !needsReload && formOpen;
+  const needsReloadRef = useRef(needsReload);
+  needsReloadRef.current = needsReload;
 
   useLayoutEffect(() => {
-    if (hadForm.current && !formOpen) (needsReload ? reloadButton : assignButton).current?.focus();
-    hadForm.current = formOpen;
-  }, [needsReload, formOpen]);
+    const wasOpen = hadForm.current;
+    hadForm.current = formVisible;
+    if (wasOpen && !formVisible) {
+      return focusAfterClosingModals(() => (needsReloadRef.current ? reloadButton.current : assignButton.current));
+    }
+  }, [formVisible]);
 
   async function act(run: (signal: AbortSignal) => Promise<unknown>, reload = false) {
     const signal = records.mutationSignal();
@@ -85,9 +92,14 @@ export default function ControlScopeAssignments({
       title="Scope assignments"
       level={sectionLevel}
       headingId="scope-assignments-heading"
-      actions={!needsReload && records.page && !formOpen && meets(access, MANAGE_CONTROL_REQUIRES) ? (
-        <Button ref={assignButton} label="Assign scope entry" isDisabled={records.status === "loading"}
-          onClick={() => { setError(""); setFormOpen(true); }} />
+      actions={!needsReload && records.page && meets(access, MANAGE_CONTROL_REQUIRES) ? (
+        <Button
+          ref={assignButton}
+          label="Assign scope entry"
+          variant="secondary"
+          isDisabled={records.status === "loading" || formOpen}
+          onClick={() => { setError(""); setFormOpen(true); }}
+        />
       ) : undefined}
     >
       {needsReload && (
@@ -96,16 +108,16 @@ export default function ControlScopeAssignments({
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
             isDisabled={records.status === "loading"} onClick={() => void act(onReloadControl, true)} />} />
       )}
-      {!needsReload && formOpen && (
+      <OverlayPresence value={formVisible}>
         <ScopeAssignmentForm access={access} revision={revision} busy={busy} error={error} onAccessError={onAccessError}
           save={save} cancel={() => setFormOpen(false)} />
-      )}
+      </OverlayPresence>
       {records.page?.items.length ? (
         <Rows aria-label="Control scope assignments">
           {records.page.items.map((link) => (
             <ListItem key={link.id} label={<Text weight="semibold">{link.scopeEntry.name}</Text>} description={(
               <TightStack>
-                <Text type="supporting">{scopeKinds[link.scopeEntry.kind]} · Control revision {link.controlRevision}</Text>
+                <InlineFacts items={[scopeKinds[link.scopeEntry.kind], `Control revision ${link.controlRevision}`]} />
                 <Text as="p">{link.scopeEntry.description}</Text>
                 <ScopeRecordTime member={link.linkedBy} timestamp={link.linkedAt} label="Assigned by" />
               </TightStack>

@@ -3131,10 +3131,10 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
             .into_bytes(),
         ),
     );
-    assert!(matches!(
+    assert_eq!(
         small_cap_client.projects(deadline).await.unwrap_err(),
-        SourceError::InvalidResponse { detail } if detail.contains("64-byte limit")
-    ));
+        SourceError::ResponseTooLarge
+    );
 
     // Required ValueList.value rejects `{}` and `{"value": null}` (325-7)
     fake.enqueue_path(projects_path, ScriptedResponse::ok_json(json!({})));

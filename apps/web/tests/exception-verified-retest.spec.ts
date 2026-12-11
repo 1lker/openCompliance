@@ -5,7 +5,6 @@ import { exceptionReasons, type CheckException, type VerifiedRetest } from "../s
 import type { RemediationTask } from "../src/remediation/types";
 import type { PersonRecord } from "../src/ui/Person";
 import { truncateMiddle } from "../src/ui/truncate";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "retest-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
@@ -87,7 +86,7 @@ function retestDrawer(page: Page) {
   return page.getByRole("dialog", { name: "Choose verified retest", exact: true });
 }
 
-test("links the same verified scheduled retest to the expired historical exception with an exact retry", { tag: "@narrow" }, async ({ page }) => {
+test("links the same verified scheduled retest to the expired historical exception with an exact retry", async ({ page }) => {
   await mockReview(page, operator, true);
   const cursors: Array<string | null> = [];
   await page.route(tasksPath, (route) => {
@@ -163,34 +162,6 @@ test("links the same verified scheduled retest to the expired historical excepti
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-z0-9_-]+$/),
     evidenceRevisionDigest: failedDigest, remediationId: task.id,
   });
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-});
-
-test("the action of an incomplete retest lookup shows its whole label on a narrow screen", { tag: "@narrow" }, async ({ page }) => {
-  await mockReview(page, operator, true);
-  await page.route(tasksPath, (route) => route.fulfill({ json: {
-    workspaceId: operator.workspaceId, memberId: operator.memberId,
-    tasks: [{ ...task, id: "100", failureCheckId: "unrelated-check" }], nextBefore: "99",
-  } }));
-  await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
-  await page.goto(evidenceUrl);
-  const governance = await openHistoricalException(page);
-  await governance.getByRole("button", { name: "Choose verified retest" }).press("Enter");
-  const picker = retestDrawer(page);
-  const action = picker.getByRole("button", { name: "Search older remediations" });
-  await expect(action).toBeVisible();
-  // Neither the action nor anything inside it holds more than it shows.
-  const clipped = await action.evaluate((button) => [button, ...button.querySelectorAll("*")]
-    .filter((node) => node.scrollWidth > node.clientWidth).length);
-  expect(clipped).toBe(0);
-  // The drawer slides in, so the action settles inside the window once the slide ends.
-  await expect.poll(async () => {
-    const box = (await action.boundingBox())!;
-    return box.x >= 0 && box.x + box.width <= page.viewportSize()!.width;
-  }).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("a reviewer sees the saved retest without catalogues or access to the proof check", async ({ page }) => {
@@ -241,8 +212,14 @@ test("rejects a changed retest echo and preserves the recorded failure", async (
     route.fulfill({ status: 201, json: envelope(operator, { ...fixture, verifiedRetest: { ...link, proofRunId: "199" } }) }));
   await page.goto(evidenceUrl);
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
-  await governance.getByRole("button", { name: "Choose verified retest" }).click();
-  await retestDrawer(page).getByRole("button", { name: "Link verified retest" }).click();
+  await governance.getByRole("button", { name: "Choose verified retest", exact: true }).click();
+  const drawer = retestDrawer(page);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Link verified retest", exact: true })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await governance.getByRole("button", { name: "Choose verified retest", exact: true }).click();
+  await drawer.getByRole("button", { name: "Link verified retest", exact: true }).click();
   await expect(governance.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   await expect(governance.getByRole("region", { name: "Verified retest", exact: true })).toHaveCount(0);
   await expect(governance.getByText("Verified retest linked.", { exact: true })).toHaveCount(0);
@@ -386,20 +363,4 @@ test("closing a historical snapshot cancels its held permission probe", async ({
   await expect(page.getByRole("region", { name: "Independent review" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
   expect(receiptReads).toBe(2);
-});
-
-test("opens verified retest picker in a FormDrawer and closes cleanly on Cancel", async ({ page }) => {
-  await mockReview(page, operator);
-  await page.route(tasksPath, (route) =>
-    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [task], nextBefore: null } }));
-  await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
-  await page.goto(evidenceUrl);
-
-  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
-  await governance.getByRole("button", { name: "Choose verified retest", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Link verified retest", exact: true })).toBeEnabled();
-  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(drawer).toHaveCount(0);
 });

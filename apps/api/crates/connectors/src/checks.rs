@@ -292,6 +292,17 @@ pub struct NextAuditMilestone {
     pub date: NaiveDate,
 }
 
+/// Paused-collection state exposed to internal workspace members on Home so non-administrators can
+/// see why collection is paused without calling the administrator-only installation identity route.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionPauseNotice {
+    pub mode: open_compliance_core::installation_identity::InstallationMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub restored_from_backup_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
@@ -313,6 +324,11 @@ pub struct Overview {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_audit_milestone: Option<NextAuditMilestone>,
+    /// Present for internal workspace members (excluding the public demo) when evidence collection
+    /// is paused after a backup restore.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_pause: Option<CollectionPauseNotice>,
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access: Option<Member>,

@@ -648,6 +648,10 @@ async fn fetch_oauth_incident_reviews(
             inputs.reviews_error = Some(SourceError::Unavailable);
             inputs.action_items_error = Some(SourceError::Unavailable);
         }
+        Err(TokenFailure::ResponseTooLarge) => {
+            inputs.reviews_error = Some(SourceError::ResponseTooLarge);
+            inputs.action_items_error = Some(SourceError::ResponseTooLarge);
+        }
     }
 }
 
@@ -684,6 +688,9 @@ async fn fetch_oauth_audit_records(
         }
         Err(TokenFailure::Unavailable) => {
             inputs.audit_records_error = Some(SourceError::Unavailable);
+        }
+        Err(TokenFailure::ResponseTooLarge) => {
+            inputs.audit_records_error = Some(SourceError::ResponseTooLarge);
         }
     }
 }
@@ -827,6 +834,10 @@ pub async fn observe(
                 }
                 Err(TokenFailure::Unavailable) => {
                     mark_all_errors(&mut inputs, SourceError::Unavailable);
+                    Some(Failure::TokenUnavailable)
+                }
+                Err(TokenFailure::ResponseTooLarge) => {
+                    mark_all_errors(&mut inputs, SourceError::ResponseTooLarge);
                     Some(Failure::TokenUnavailable)
                 }
                 Err(TokenFailure::ScopeDenied) => {

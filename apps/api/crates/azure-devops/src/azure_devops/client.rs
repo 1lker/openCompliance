@@ -177,8 +177,10 @@ pub enum SourceError {
     NotFound,
     /// Listing stopped short of `totalCount`, repeated a continuation token, or hit page cap.
     PaginationGap { detail: String },
-    /// Response could not be decoded as expected JSON or exceeded the body size cap.
+    /// Response could not be decoded as expected JSON.
     InvalidResponse { detail: String },
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
     /// Network, timeout, or upstream 5xx error.
     Unavailable { detail: String },
 }
@@ -1567,62 +1569,42 @@ enum NotFoundMode {
 }
 
 async fn read_body_capped(
-    mut response: Response,
+    response: Response,
     max_bytes: usize,
     deadline: Instant,
 ) -> Result<Vec<u8>, SourceError> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > max_bytes as u64)
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        Some(max_bytes),
+    )
+    .await
     {
-        return Err(SourceError::InvalidResponse {
-            detail: format!("Azure DevOps response exceeded {max_bytes}-byte limit"),
-        });
-    }
-    let mut body = Vec::new();
-    loop {
-        let chunk = match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => chunk,
-            Ok(Ok(None)) => return Ok(body),
-            Ok(Err(err)) => {
-                return Err(SourceError::Unavailable {
-                    detail: format!(
-                        "Azure DevOps response read failed: {}",
-                        sanitize_error(&err)
-                    ),
-                });
-            }
-            Err(_) => {
-                return Err(SourceError::Unavailable {
-                    detail: "Azure DevOps response timed out".to_owned(),
-                });
-            }
-        };
-        if body.len().saturating_add(chunk.len()) > max_bytes {
-            return Err(SourceError::InvalidResponse {
-                detail: format!("Azure DevOps response exceeded {max_bytes}-byte limit"),
-            });
+        Ok(body) => Ok(body),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(SourceError::ResponseTooLarge)
         }
-        body.extend_from_slice(&chunk);
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+            Err(SourceError::Unavailable {
+                detail: "Azure DevOps response timed out".to_owned(),
+            })
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+            Err(SourceError::Unavailable {
+                detail: "Azure DevOps response read failed".to_owned(),
+            })
+        }
     }
 }
 
-async fn read_body_prefix(mut response: Response, max_bytes: usize, deadline: Instant) -> Vec<u8> {
-    let mut body = Vec::new();
-    while body.len() < max_bytes {
-        match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => {
-                let remaining = max_bytes - body.len();
-                let take = chunk.len().min(remaining);
-                body.extend_from_slice(&chunk[..take]);
-                if take < chunk.len() {
-                    break;
-                }
-            }
-            _ => break,
-        }
-    }
-    body
+async fn read_body_prefix(response: Response, max_bytes: usize, deadline: Instant) -> Vec<u8> {
+    open_compliance_core::connector_response_limit::read_response_prefix(
+        response,
+        Some(deadline),
+        max_bytes,
+    )
+    .await
+    .unwrap_or_default()
 }
 
 /// Computes the backoff sleep duration for HTTP 429 retry `attempt`, enforcing both the

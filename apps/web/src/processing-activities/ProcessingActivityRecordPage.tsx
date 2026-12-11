@@ -14,6 +14,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { controlHref } from "../controls/links";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
@@ -282,7 +283,10 @@ function DpiaRecordMetadata({ record }: { record: DpiaRecord }) {
         <Person
           person={record.approver}
           inline
-          secondary={<>Decided <DateText value={record.decidedAt} withTime /></>}
+          secondary={[
+            record.singleOperator ? NO_INDEPENDENT_APPROVER : null,
+            <>Decided <DateText value={record.decidedAt} withTime /></>,
+          ]}
         />
       </MetadataListItem>
       <MetadataListItem label="Description">
@@ -423,7 +427,11 @@ function DpiaTab({
                 )}
                 {currentScreening.approver && (
                   <MetadataListItem label="Approver">
-                    <Person person={currentScreening.approver} />
+                    <Person
+                      person={currentScreening.approver}
+                      inline
+                      secondary={currentScreening.singleOperator ? NO_INDEPENDENT_APPROVER : undefined}
+                    />
                   </MetadataListItem>
                 )}
               </Facts>
@@ -512,6 +520,7 @@ interface ActivityTimelineEvent {
   atMs: number;
   title: string;
   actor: PersonRecord;
+  singleOperator?: boolean;
   detail?: string;
 }
 
@@ -573,6 +582,7 @@ function ActivityTab({
         atMs: Date.parse(screening.screenedAt),
         title: `DPIA screening · ${dpiaScreeningOutcomeLabels[screening.outcome]}`,
         actor: screening.screenedBy,
+        singleOperator: screening.singleOperator,
         detail: screening.reason ?? undefined,
       })),
     [screeningsQuery.screenings],
@@ -586,6 +596,7 @@ function ActivityTab({
         atMs: Date.parse(record.recordedAt),
         title: `DPIA version ${record.version} · ${dpiaDecisionLabels[record.decision]}`,
         actor: record.recordedBy,
+        singleOperator: record.singleOperator,
       })),
     [dpiaQuery.records],
   );
@@ -740,7 +751,10 @@ function ActivityTab({
                     <Person
                       person={event.actor}
                       inline
-                      secondary={<DateText value={event.at} withTime />}
+                      secondary={[
+                        event.singleOperator ? NO_INDEPENDENT_APPROVER : null,
+                        <DateText value={event.at} withTime />,
+                      ]}
                     />
                     {event.detail && <WrittenText>{event.detail}</WrittenText>}
                   </ItemLines>

@@ -112,6 +112,8 @@ pub enum SourceError {
     PaginationGap,
     Unavailable,
     InvalidResponse,
+    /// An Okta response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -119,7 +121,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::Authentication | SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
             CoverageReason::SourceUnavailable
         }
     }
@@ -775,6 +777,22 @@ pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc
             "are held to two factors by the Admin Console policy",
         ),
     ];
+    if [
+        inputs.discovery_error,
+        inputs.accounts_error,
+        inputs.policy_error,
+    ]
+    .contains(&Some(SourceError::ResponseTooLarge))
+    {
+        facts.push(Observation {
+            key: "response-too-large".to_owned(),
+            label: "Response exceeded size limit".to_owned(),
+            detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                .to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
     facts.extend(assessment.accounts.iter().map(|account| {
         Observation {
             key: format!("account-{}", account.user_id),

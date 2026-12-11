@@ -1314,3 +1314,48 @@ async fn resolves_extra_operator_sub_namespaces_single_root_ou_and_bounded_concu
     );
     assert_eq!(root_only_snap.org_units[0].policies.len(), 1);
 }
+
+#[tokio::test]
+async fn deployment_limit_propagates_across_chrome_policy_join_set_tasks() {
+    let app = Router::new()
+        .route(
+            "/admin/directory/v1/customer/Cfixture/orgunits",
+            get(async || {
+                Json(json!({
+                    "organizationUnits": [
+                        { "orgUnitId": "id:03phroot", "orgUnitPath": "/", "name": "Root" }
+                    ]
+                }))
+            }),
+        )
+        .route(
+            "/v1/customers/Cfixture/policies:resolve",
+            post(async || {
+                Json(json!({
+                    "resolvedPolicies": [{
+                        "targetKey": { "targetResource": "orgunits/03phroot" },
+                        "value": {
+                            "policySchema": SCHEMA_SITE_PER_PROCESS,
+                            "value": { "sitePerProcess": true },
+                            "padding": "x".repeat(512)
+                        }
+                    }]
+                }))
+            }),
+        );
+    let dir = directory_serving(app).await;
+
+    // Limit larger than the orgunits response (~95 bytes) but smaller than the policies:resolve
+    // response (~650 bytes) proves the limit crosses the JoinSet::spawn worker boundary.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(256), async {
+        let reading = dir
+            .read_essential_eight(
+                "Cfixture",
+                &[ORGUNIT_SCOPE.to_owned(), CHROME_POLICY_SCOPE.to_owned()],
+                "fixture-access",
+            )
+            .await;
+        assert_eq!(reading.chrome_policies, Err(SourceError::ResponseTooLarge));
+    })
+    .await;
+}

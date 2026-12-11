@@ -60,6 +60,12 @@ export async function listAssignmentMembers(
   if (query.after !== undefined && query.after !== "") {
     params.set("after", query.after);
   }
+  if (query.capability !== undefined) {
+    params.set("capability", query.capability);
+  }
+  if (query.reach !== undefined) {
+    params.set("reach", query.reach);
+  }
 
   const response = await fetch(`/api/workspace/members?${params.toString()}`, {
     method: "GET",

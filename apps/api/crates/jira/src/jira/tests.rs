@@ -8923,3 +8923,128 @@ fn receipt_build_with_access_single_pass_and_v2_change_only_copy() {
         "Jira Cloud change and access request approvals"
     );
 }
+
+#[test]
+fn response_too_large_on_remotelink_or_later_search_page_records_deployment_limit_reason() {
+    let as_of = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    let created = as_of - ChronoDuration::hours(6);
+    let approved_at = as_of - ChronoDuration::hours(4);
+    let impl_at = as_of - ChronoDuration::hours(2);
+    let alice = rules::Actor {
+        account_id: REQUESTER_ID.to_owned(),
+        display_name: Some("Alice Chen".to_owned()),
+    };
+    let priya = rules::Actor {
+        account_id: APPROVER_ID.to_owned(),
+        display_name: Some("Priya Shah".to_owned()),
+    };
+    let settings = settings_with_approved(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Done"]),
+        Some(30),
+    );
+    let base_ticket = |remote_links: RemoteLinksFetch| ObservedTicket {
+        issue_id: "501".to_owned(),
+        key: "CHG-501".to_owned(),
+        project_key: "CHG".to_owned(),
+        project_type_key: Some("software".to_owned()),
+        issue_type: "Change".to_owned(),
+        labels: Vec::new(),
+        title: "Production change".to_owned(),
+        current_status: "Done".to_owned(),
+        created_at: Some(created),
+        updated_at: Some(impl_at),
+        requester: Some(alice.clone()),
+        changelog: ChangelogFetch::Ok {
+            transitions: vec![
+                StatusTransition {
+                    created_at: approved_at,
+                    from_status: Some("Open".to_owned()),
+                    to_status: Some("Approved".to_owned()),
+                    author: Some(priya.clone()),
+                },
+                StatusTransition {
+                    created_at: impl_at,
+                    from_status: Some("Approved".to_owned()),
+                    to_status: Some("Done".to_owned()),
+                    author: Some(alice.clone()),
+                },
+            ],
+        },
+        approvals: ApprovalFetch::NotRequested,
+        remote_links,
+    };
+
+    // 1. /remotelink ResponseTooLarge on an otherwise approved ticket emits the deployment-limit
+    //    reason instead of printing `linked PRs: none.`.
+    let rl_inputs = Inputs {
+        observed_at: as_of,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: vec![base_ticket(RemoteLinksFetch::Error {
+            error: SourceError::ResponseTooLarge,
+        })],
+    };
+    let rl_receipt = Receipt::new(rl_inputs, &settings);
+    let rl_res = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &rl_receipt.inputs,
+        &rl_receipt.assessment,
+        &settings,
+        as_of,
+    );
+    assert_eq!(rl_res.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        rl_res.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert!(rl_res.observations().iter().any(|obs| {
+        obs.detail
+            .contains(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON)
+    }));
+    let ticket_obs = rl_res
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "ticket-CHG-501-501")
+        .unwrap();
+    assert!(!ticket_obs.detail.contains("linked PRs: none."));
+    assert!(
+        ticket_obs
+            .detail
+            .contains(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE)
+    );
+
+    // 2. Page 2+ search failure with ResponseTooLarge (sampled_tickets > 0) emits the
+    //    deployment-limit reason in stored observations.
+    let page2_inputs = Inputs {
+        observed_at: as_of,
+        queried: true,
+        listing_error: Some(SourceError::ResponseTooLarge),
+        missing_scopes: Vec::new(),
+        tickets: vec![base_ticket(RemoteLinksFetch::Ok { links: Vec::new() })],
+    };
+    let page2_receipt = Receipt::new(page2_inputs, &settings);
+    let page2_res = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud",
+        &page2_receipt.inputs,
+        &page2_receipt.assessment,
+        &settings,
+        as_of,
+    );
+    assert_eq!(page2_res.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        page2_res.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert!(page2_res.observations().iter().any(|obs| {
+        obs.detail
+            .contains(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON)
+    }));
+}

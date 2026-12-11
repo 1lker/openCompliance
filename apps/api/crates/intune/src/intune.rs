@@ -261,7 +261,7 @@ impl From<AuthError> for Failure {
             AuthError::Unreadable => Self::Unreadable,
             AuthError::NotRsaKey => Self::NotRsaKey,
             AuthError::Refused => Self::Refused,
-            AuthError::Unavailable => Self::Unavailable,
+            AuthError::Unavailable | AuthError::ResponseTooLarge => Self::Unavailable,
         }
     }
 }
@@ -399,9 +399,10 @@ pub async fn observe_with_client(
         }
         Err(error) => {
             let failure = Failure::from(error);
-            let source_error = match failure {
-                Failure::Refused => SourceError::ExpiredCredential,
-                Failure::Unreadable | Failure::NotRsaKey | Failure::Unavailable => {
+            let source_error = match error {
+                AuthError::Refused => SourceError::ExpiredCredential,
+                AuthError::ResponseTooLarge => SourceError::ResponseTooLarge,
+                AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
                     SourceError::Unavailable
                 }
             };

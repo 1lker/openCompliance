@@ -1197,6 +1197,10 @@ fn describe_source_error(endpoint: &str, permission: &str, error: SourceError) -
         SourceError::InvalidResponse => format!(
             "Microsoft Defender for Endpoint returned an unreadable response for {endpoint}."
         ),
+        SourceError::ResponseTooLarge => format!(
+            "Microsoft Defender for Endpoint returned a response for {endpoint}, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

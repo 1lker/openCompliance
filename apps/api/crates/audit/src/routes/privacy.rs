@@ -109,7 +109,7 @@ pub(super) fn routes() -> ApiRoutes {
                 processing_activities::routes::list_dpia_screenings,
             )
             .post(
-                Members(MANAGE_PROGRAM),
+                Members(processing_activities::DPIA_APPROVERS),
                 processing_activities::routes::record_dpia_screening,
             )
             .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
@@ -121,7 +121,7 @@ pub(super) fn routes() -> ApiRoutes {
                 processing_activities::routes::list_dpia_records,
             )
             .post(
-                Members(MANAGE_PROGRAM),
+                Members(processing_activities::DPIA_APPROVERS),
                 processing_activities::routes::record_dpia,
             )
             .layer(DefaultBodyLimit::max(

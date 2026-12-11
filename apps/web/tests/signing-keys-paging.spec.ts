@@ -57,6 +57,12 @@ const keyRotated: SigningKey = {
 async function mockSetupCheck(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access: operator, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, drills: [], nextBefore: null },
+  }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({
     json: {
       access: operator,

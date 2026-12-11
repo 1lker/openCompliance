@@ -469,7 +469,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     let req_mapping_rows = sqlx::query_as::<_, (i64, i64, i64)>(
         "SELECT requirement_id, control_id, id
          FROM framework_requirement_mappings
-         WHERE workspace_id = $1",
+         WHERE workspace_id = $1 AND unmapped_at IS NULL",
     )
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)

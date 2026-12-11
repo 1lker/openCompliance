@@ -1,20 +1,24 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
   DpiaApproverPicker,
   DpiaRisksPicker,
-  type DpiaApproverEligibility,
+  useDpiaApprovers,
   type LinkedRecordOption,
 } from "./ProcessingActivityLinksPicker";
 import { useCreateDpiaRecordMutation, useProcessingActivityDetailQuery } from "./queries";
@@ -52,6 +56,7 @@ interface DpiaRecordDraft {
   dpoAdvice: string;
   decision: DpiaDecision | "";
   approverMemberId: string;
+  singleOperator: boolean;
 }
 
 const DECISION_DESCRIPTIONS: Record<DpiaDecision, string> = {
@@ -65,8 +70,12 @@ function charLen(value: string): number {
   return [...value].length;
 }
 
-function initialDraft(latestDpia: DpiaRecord | null | undefined, selfMemberId: string): DpiaRecordDraft {
-  const existingApprover = latestDpia?.approverMemberId ?? "";
+function initialDraft(
+  latestDpia: DpiaRecord | null | undefined,
+  selfMemberId: string,
+  soloOperator: boolean,
+): DpiaRecordDraft {
+  const existingApprover = soloOperator ? "" : (latestDpia?.approverMemberId ?? "");
   return {
     description: latestDpia?.description ?? "",
     necessityAndProportionality: latestDpia?.necessityAndProportionality ?? "",
@@ -75,6 +84,7 @@ function initialDraft(latestDpia: DpiaRecord | null | undefined, selfMemberId: s
     dpoAdvice: latestDpia?.dpoAdvice ?? "",
     decision: latestDpia?.decision ?? "",
     approverMemberId: existingApprover && existingApprover !== selfMemberId ? existingApprover : "",
+    singleOperator: false,
   };
 }
 
@@ -91,6 +101,7 @@ function isDraftDirty(draft: DpiaRecordDraft, opened: DpiaRecordDraft): boolean 
     || draft.dpoAdvice !== opened.dpoAdvice
     || draft.decision !== opened.decision
     || draft.approverMemberId !== opened.approverMemberId
+    || draft.singleOperator !== opened.singleOperator
   );
 }
 
@@ -98,7 +109,11 @@ function errorStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
 }
 
-function validateRecord(draft: DpiaRecordDraft, selfMemberId: string): DpiaRecordErrors {
+function validateRecord(
+  draft: DpiaRecordDraft,
+  selfMemberId: string,
+  soloOperator: boolean,
+): DpiaRecordErrors {
   const errors: DpiaRecordErrors = {};
   const description = draft.description.trim();
   if (!description || description.includes("\0") || charLen(description) > POLICY_CONTENT_MAX) {
@@ -122,11 +137,17 @@ function validateRecord(draft: DpiaRecordDraft, selfMemberId: string): DpiaRecor
   if (!draft.decision) {
     errors.decision = "Choose a DPIA decision.";
   }
-  const approverId = draft.approverMemberId.trim();
-  if (!approverId) {
-    errors.approverMemberId = "Choose an active operator as the DPIA approver.";
-  } else if (approverId === selfMemberId) {
-    errors.approverMemberId = processingActivityErrorMessages.independent_approver_required;
+  if (soloOperator) {
+    if (!draft.singleOperator) {
+      errors.approverMemberId = "Ask another active operator to approve it, or confirm approval without an independent approver.";
+    }
+  } else {
+    const approverId = draft.approverMemberId.trim();
+    if (!approverId) {
+      errors.approverMemberId = "Choose an active operator as the DPIA approver.";
+    } else if (approverId === selfMemberId) {
+      errors.approverMemberId = processingActivityErrorMessages.independent_approver_required;
+    }
   }
   return errors;
 }
@@ -177,21 +198,20 @@ export function DpiaRecordDrawer({
     ? `${resolvedActivity.id}:${resolvedDpia?.id ?? "new"}:${resolvedDpia?.version ?? 0}:${access.memberId}`
     : null;
 
+  const approvers = useDpiaApprovers(access, isOpen && detailReady, onAccessChange);
+  const soloOperator = detailReady && approvers.ready && !approvers.hasOtherOperators;
+
   const [draftState, setDraftState] = useState<{
     key: string | null;
     opened: DpiaRecordDraft;
     draft: DpiaRecordDraft;
   }>(() => {
-    const init = initialDraft(resolvedDpia, access.memberId);
+    const init = initialDraft(resolvedDpia, access.memberId, soloOperator);
     return { key: formResetKey, opened: init, draft: init };
   });
   const [errors, setErrors] = useState<DpiaRecordErrors>({});
   const [serverError, setServerError] = useState("");
   const [focusInvalidCount, setFocusInvalidCount] = useState(0);
-  const [eligibility, setEligibility] = useState<DpiaApproverEligibility>({
-    ready: false,
-    hasOtherOperators: true,
-  });
 
   const formRef = useRef<HTMLFormElement>(null);
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
@@ -202,7 +222,9 @@ export function DpiaRecordDrawer({
     && draftState.key !== formResetKey
     && (draftState.key === null || !isDraftDirty(draftState.draft, draftState.opened));
 
-  const opened = shouldSyncDraft ? initialDraft(resolvedDpia, access.memberId) : draftState.opened;
+  const opened = shouldSyncDraft
+    ? initialDraft(resolvedDpia, access.memberId, soloOperator)
+    : draftState.opened;
   const draft = shouldSyncDraft ? opened : draftState.draft;
 
   function setDraft(updater: (current: DpiaRecordDraft) => DpiaRecordDraft) {
@@ -211,7 +233,9 @@ export function DpiaRecordDrawer({
         formResetKey !== null
         && current.key !== formResetKey
         && (current.key === null || !isDraftDirty(current.draft, current.opened));
-      const baseOpened = syncing ? initialDraft(resolvedDpia, access.memberId) : current.opened;
+      const baseOpened = syncing
+        ? initialDraft(resolvedDpia, access.memberId, soloOperator)
+        : current.opened;
       const baseDraft = syncing ? baseOpened : current.draft;
       return {
         key: formResetKey ?? current.key,
@@ -231,13 +255,25 @@ export function DpiaRecordDrawer({
       return;
     }
     if (shouldSyncDraft) {
-      const next = initialDraft(resolvedDpia, access.memberId);
+      const next = initialDraft(resolvedDpia, access.memberId, soloOperator);
       setDraftState({ key: formResetKey, opened: next, draft: next });
       setErrors({});
       setServerError("");
       requestTracker.current = null;
     }
-  }, [access.memberId, formResetKey, isOpen, resolvedDpia, shouldSyncDraft]);
+  }, [access.memberId, formResetKey, isOpen, resolvedDpia, shouldSyncDraft, soloOperator]);
+
+  useEffect(() => {
+    if (!soloOperator) return;
+    setDraftState((current) => {
+      if (!current.draft.approverMemberId && !current.opened.approverMemberId) return current;
+      return {
+        ...current,
+        opened: { ...current.opened, approverMemberId: "" },
+        draft: { ...current.draft, approverMemberId: "" },
+      };
+    });
+  }, [soloOperator]);
 
   useEffect(() => () => {
     submitController.current?.abort();
@@ -258,7 +294,7 @@ export function DpiaRecordDrawer({
   );
 
   const isUpdatingExisting = resolvedDpia !== null || (!detailReady && activity.dpiaStatus === "completed");
-  const singleOperatorBlocked = detailReady && eligibility.ready && !eligibility.hasOtherOperators;
+  const canOpenMembers = !lacksViewCapability(access, "members");
   const busy = recordMutation.isPending;
   const dirty = detailReady && isDraftDirty(draft, opened);
 
@@ -273,15 +309,15 @@ export function DpiaRecordDrawer({
 
   function validateFieldOnBlur(field: DpiaRecordField, valuePresent: boolean) {
     if (!valuePresent) return;
-    const found = validateRecord(draft, access.memberId);
+    const found = validateRecord(draft, access.memberId, soloOperator);
     if (found[field]) {
       setErrors((current) => ({ ...current, [field]: found[field] }));
     }
   }
 
   async function submit() {
-    if (busy || !detailReady || singleOperatorBlocked) return;
-    const found = validateRecord(draft, access.memberId);
+    if (busy || !detailReady) return;
+    const found = validateRecord(draft, access.memberId, soloOperator);
     if (Object.keys(found).length > 0 || !draft.decision) {
       setErrors(found);
       setFocusInvalidCount((count) => count + 1);
@@ -298,7 +334,8 @@ export function DpiaRecordDrawer({
       measures: draft.measures.trim(),
       dpoAdvice: draft.dpoAdvice.trim() || null,
       decision: draft.decision,
-      approverMemberId: draft.approverMemberId.trim(),
+      approverMemberId: soloOperator ? access.memberId : draft.approverMemberId.trim(),
+      ...(soloOperator ? { singleOperator: true } : {}),
     };
 
     const payloadKey = JSON.stringify({ activityId: resolvedActivity.id, input });
@@ -330,6 +367,10 @@ export function DpiaRecordDrawer({
         failure instanceof DpiaApproverRefusal
         || (failure instanceof ApiError && failure.code === "independent_approver_required")
       ) {
+        if (soloOperator) {
+          approvers.refetch();
+          setDraft((prev) => ({ ...prev, singleOperator: false }));
+        }
         setErrors({ approverMemberId: processingActivityErrorMessages.independent_approver_required });
         setFocusInvalidCount((count) => count + 1);
         return;
@@ -354,12 +395,7 @@ export function DpiaRecordDrawer({
       onSubmit={() => void submit()}
       submitLabel="Save DPIA record"
       isSubmitting={busy}
-      isSubmitDisabled={!detailReady || singleOperatorBlocked}
-      disabledReason={
-        singleOperatorBlocked
-          ? "Another active operator is required to approve a DPIA record. Add one in Members before saving."
-          : undefined
-      }
+      isSubmitDisabled={!detailReady}
       isDirty={dirty}
       error={detailReady ? (serverError || undefined) : undefined}
       onFormChange={() => {
@@ -399,9 +435,22 @@ export function DpiaRecordDrawer({
             />
           )}
 
-          <Text as="p" color="secondary">
-            Record the impact assessment, risks, safeguards, DPO advice, and approval (GDPR Art. 35(7)).
-          </Text>
+          {soloOperator && (
+            <Banner
+              status="warning"
+              collapsible={false}
+              title="No other active operator in this workspace"
+              description={canOpenMembers ? (
+                <Text as="span" type="supporting" color="inherit">
+                  Add one in{" "}
+                  <Link href={workspaceHref("members")} type="supporting" color="inherit" hasUnderline>Members</Link>{" "}
+                  for independent approval, or confirm approval without an independent approver below.
+                </Text>
+              ) : (
+                "Ask an administrator to add another active operator for independent approval, or confirm approval without an independent approver below."
+              )}
+            />
+          )}
 
           <TextArea
             label="Description of processing"
@@ -496,32 +545,34 @@ export function DpiaRecordDrawer({
             ))}
           </RadioList>
 
-          {singleOperatorBlocked && (
-            <Banner
-              status="warning"
-              collapsible={false}
-              title="Another active operator is required to approve this DPIA"
-              description="You cannot approve your own submission. Add another active operator in Members before saving."
+          {soloOperator ? (
+            <CheckboxInput
+              label="Approve without an independent approver"
+              description="Marked as no independent approver on the DPIA record."
+              value={draft.singleOperator}
+              isDisabled={busy}
+              status={errorStatus(errors.approverMemberId)}
+              onChange={(checked) => {
+                setDraft((prev) => ({ ...prev, singleOperator: checked }));
+                clearError("approverMemberId");
+              }}
+            />
+          ) : (
+            <DpiaApproverPicker
+              approvers={approvers}
+              label="Approver"
+              description="Another active operator signing off on this DPIA decision."
+              value={draft.approverMemberId}
+              onChange={(memberId) => {
+                setDraft((prev) => ({ ...prev, approverMemberId: memberId }));
+                clearError("approverMemberId");
+              }}
+              knownPeople={resolvedDpia && resolvedDpia.approver.id !== access.memberId ? [resolvedDpia.approver] : undefined}
+              isRequired
+              isDisabled={busy}
+              status={errorStatus(errors.approverMemberId)}
             />
           )}
-
-          <DpiaApproverPicker
-            access={access}
-            label="Approver"
-            description="Another active operator signing off on this DPIA decision."
-            value={draft.approverMemberId}
-            onChange={(memberId) => {
-              setDraft((prev) => ({ ...prev, approverMemberId: memberId }));
-              clearError("approverMemberId");
-            }}
-            onAuthFailure={onAccessChange}
-            onEligibilityChange={setEligibility}
-            knownPeople={resolvedDpia && resolvedDpia.approver.id !== access.memberId ? [resolvedDpia.approver] : undefined}
-            enabled={isOpen && detailReady}
-            isRequired
-            isDisabled={busy}
-            status={errorStatus(errors.approverMemberId)}
-          />
         </>
       )}
     </FormDrawer>

@@ -544,6 +544,8 @@ pub enum SourceError {
     Unavailable,
     /// Response body was malformed or lacked required fields.
     InvalidResponse,
+    /// A Supabase response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -554,7 +556,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PlanGated => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
             CoverageReason::SourceUnavailable
         }
     }
@@ -1079,6 +1081,10 @@ fn error_detail(permission: &str, error: SourceError, resource: &str) -> String 
         }
         SourceError::InvalidResponse => format!(
             "Could not read {resource}: Supabase returned an unexpected or incomplete response."
+        ),
+        SourceError::ResponseTooLarge => format!(
+            "Could not read {resource}: {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
         ),
     }
 }

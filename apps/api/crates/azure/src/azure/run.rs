@@ -216,6 +216,7 @@ pub(crate) fn unread_with_settings(
     let source_error = match error {
         AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
         AuthError::Unavailable => SourceError::Unavailable,
+        AuthError::ResponseTooLarge => SourceError::ResponseTooLarge,
     };
     let now = Utc::now();
     config
@@ -298,7 +299,7 @@ pub(crate) async fn execute_with_groups(
         }
         Err(error) => (
             unread_with_settings(config, error, &e8_settings),
-            error != AuthError::Unavailable,
+            matches!(error, AuthError::Unreadable | AuthError::Refused),
         ),
     };
     record_run(pool, config, claim, &results, refused).await

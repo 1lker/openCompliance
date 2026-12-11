@@ -30,7 +30,9 @@ function decodeRequirement(value: unknown): ControlRequirement {
   };
 }
 
-export function requirementKey({ origin, framework, edition, requirementIdentifier }: ControlRequirement) {
+export function requirementKey({
+  origin, framework, edition, requirementIdentifier,
+}: Pick<ControlRequirement, "origin" | "framework" | "edition" | "requirementIdentifier">) {
   return `${origin}/${framework}/${edition}/${requirementIdentifier}`;
 }
 
