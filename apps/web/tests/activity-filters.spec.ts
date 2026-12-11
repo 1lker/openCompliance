@@ -96,8 +96,25 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   const throttleEvent = activityEvent("195", "sign_in_throttled", "2026-12-07T14:30:00Z", priya, {
     signInThrottle: { scope: "member", attempts: 5, windowSeconds: 900, source: "203.0.113.10" },
   });
-  const oidcEvent = activityEvent("194", "oidc_policy_invalidated", "2026-12-07T14:20:00Z", systemActor);
-  const kindEvents = [throttleEvent, oidcEvent];
+  const docPublishedEvent = activityEvent("194", "trust_center_document_published", "2026-12-07T14:10:00Z", priya, {
+    documentId: "14",
+    documentVersion: 1,
+    documentTitle: "SOC 2 Type II Summary",
+  });
+  const docWithdrawnEvent = activityEvent("193", "trust_center_document_withdrawn", "2026-12-07T14:05:00Z", priya, {
+    documentId: "14",
+    documentVersion: 1,
+    documentTitle: "SOC 2 Type II Summary",
+  });
+  const oidcEvent = activityEvent("192", "oidc_policy_invalidated", "2026-12-05T14:20:00Z", systemActor);
+  const trustCenterSettingsEvent = activityEvent("191", "trust_center_settings_updated", "2026-12-05T14:00:00Z", priya);
+  const kindEvents = [
+    throttleEvent,
+    docPublishedEvent,
+    docWithdrawnEvent,
+    oidcEvent,
+    trustCenterSettingsEvent,
+  ];
 
   const seenUrls: URL[] = [];
   await page.route(activityPath, (route) => {
@@ -159,11 +176,17 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   await expect(table).toContainText("Incident response policy");
   expect(sessionRequests).toBe(sessionsAfterLoad);
 
-  // Opening and closing peek on page 2 keeps `before=198` and sends zero extra /api/session calls.
+  // Opening and closing peek on page 2 keeps `before=198`, formats timestamp without raw ISO, and sends zero extra /api/session calls.
   await table.getByRole("link", { name: "Policy revision published" }).click();
   await expect(page).toHaveURL(/before=198/);
   await expect(page).toHaveURL(/peek=197/);
-  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
+  const peek = page.getByRole("dialog", { name: "Policy revision published" });
+  await expect(peek).toBeVisible();
+  const recordedTime = peek.locator('time[datetime="2026-12-06T08:00:00Z"]').first();
+  await expect(recordedTime).toBeVisible();
+  await expect(recordedTime).toContainText("6 Dec 2026, 08:00 UTC");
+  await expect(peek.getByText("2026-12-06T08:00:00Z")).not.toBeVisible();
+  await expect(peek.getByRole("button", { name: "Filter by this actor" })).toBeVisible();
   await page.clock.runFor(500);
   expect(sessionRequests).toBe(sessionsAfterLoad);
   await page.keyboard.press("Escape");
@@ -209,6 +232,9 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   await expect(page).toHaveURL(/kind=sign_in_throttled/);
   await page.keyboard.press("Escape");
   await expect(table).toContainText("Sign-in attempts throttled");
+  await expect(table).toContainText("5 failed attempts in 15 minutes");
+  await expect(table).toContainText("203.0.113.10");
+  await expect(table).not.toContainText("sign_in_throttled");
 
   // Date fields sync `from` and `to` to the URL and API requests.
   await page.getByLabel("From (UTC)").fill("2026-12-01");
@@ -241,11 +267,54 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   await expect(table).not.toContainText("Backup policy");
   expect(seenUrls.some((url) => url.searchParams.get("recordType") === "control" && url.searchParams.get("recordId") === "12")).toBe(true);
 
-  // Multi-kind URL filter sorts `?kind=` canonically before calling the activity API.
-  await page.goto("/activity?kind=sign_in_throttled,oidc_policy_invalidated");
-  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
-  await expect(rows).toHaveCount(2);
-  expect(seenUrls.some((url) => url.searchParams.get("kind") === "oidc_policy_invalidated,sign_in_throttled")).toBe(true);
+  // Multi-kind URL filter sorts `?kind=` canonically, groups events across multiple UTC days,
+  // and links Trust Center documents and settings.
+  await page.goto(
+    "/activity?kind=sign_in_throttled,trust_center_document_published,trust_center_document_withdrawn,oidc_policy_invalidated,trust_center_settings_updated",
+  );
+  await expect(page.getByRole("heading", { level: 2, name: "7 Dec 2026" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "5 Dec 2026" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "2026-12-07" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "2026-12-05" })).toHaveCount(0);
+  const dec7Table = page.getByRole("table", { name: "Activity events on 7 Dec 2026", exact: true });
+  const dec5Table = page.getByRole("table", { name: "Activity events on 5 Dec 2026", exact: true });
+  const dec7Rows = dec7Table.getByRole("row").filter({ has: page.getByRole("cell") });
+  const dec5Rows = dec5Table.getByRole("row").filter({ has: page.getByRole("cell") });
+  await expect(dec7Rows).toHaveCount(3);
+  await expect(dec5Rows).toHaveCount(2);
+  await expect(dec7Table).not.toContainText("Recorded activity");
+  await expect(dec7Table).not.toContainText("sign_in_throttled");
+  await expect(dec7Table).not.toContainText("trust_center_document_published");
+  await expect(dec5Table).not.toContainText("oidc_policy_invalidated");
+  await expect(dec7Rows.nth(0)).toContainText("Sign-in attempts throttled");
+  await expect(dec7Rows.nth(0)).toContainText("5 failed attempts in 15 minutes");
+  await expect(dec7Rows.nth(0)).toContainText("203.0.113.10");
+  await expect(dec7Rows.nth(1)).toContainText("Trust Center document published");
+  await expect(dec7Rows.nth(1).getByRole("link", { name: "SOC 2 Type II Summary, version 1" })).toHaveAttribute(
+    "href",
+    "/evidence?section=documents&document=14",
+  );
+  await expect(dec7Rows.nth(2)).toContainText("Trust Center document withdrawn");
+  await expect(dec7Rows.nth(2).getByRole("link", { name: "SOC 2 Type II Summary, version 1" })).toHaveAttribute(
+    "href",
+    "/evidence?section=documents&document=14",
+  );
+  await expect(dec5Rows.nth(0)).toContainText("Sign-in sessions ended by identity provider policy change");
+  await expect(dec5Rows.nth(0)).toContainText("System");
+  await expect(dec5Rows.nth(0)).not.toContainText("Name not set");
+  await expect(dec5Rows.nth(0)).toContainText("Existing sign-in sessions and access codes ended");
+  await expect(dec5Rows.nth(1)).toContainText("Trust Center settings updated");
+  await expect(dec5Rows.nth(1).getByRole("link", { name: "Trust Center", exact: true })).toHaveAttribute(
+    "href",
+    "/trust-center",
+  );
+  expect(
+    seenUrls.some(
+      (url) =>
+        url.searchParams.get("kind")
+        === "oidc_policy_invalidated,sign_in_throttled,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated",
+    ),
+  ).toBe(true);
 });
 
 test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", async ({ page }) => {
@@ -1077,6 +1146,7 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
       auditItemId: "12",
       vendorName: "Payments processor",
     }),
+    activityEvent("304", "trust_center_settings_updated", "2026-12-07T13:30:00Z", priya),
     activityEvent("303", "custom_rule_created", "2026-12-07T13:00:00Z", priya, {
       customRuleId: "backup.verified",
       customRuleTitle: "Backup restore verified",
@@ -1084,6 +1154,19 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
     activityEvent("302", "nonconformity_created", "2026-12-07T12:30:00Z", priya, {
       auditItemId: "21",
       nonconformityTitle: "Missing MFA on staging",
+    }),
+    activityEvent("301", "sign_in_throttled", "2026-12-07T12:00:00Z", priya, {
+      signInThrottle: { scope: "source", attempts: 4, windowSeconds: 600, source: "198.51.100.4" },
+    }),
+    activityEvent("300", "restore_drill_recorded", "2026-12-07T11:30:00Z", priya, {
+      restoreDrill: {
+        id: "5",
+        performedAt: "2026-12-07T11:30:00Z",
+        sourceBackupDigest: `sha256:${"c".repeat(64)}`,
+        verifyRecoveryPassed: true,
+        durationSeconds: 1,
+        notes: "Verified cleanly",
+      },
     }),
     activityEvent("299", "api_token_created", "2026-12-07T11:00:00Z", priya, {
       apiTokenName: "CI deploy token",
@@ -1096,6 +1179,7 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
 
   const table = await gotoActivityWithPausedClock(page, "/activity?before=400");
   await expect(table).toContainText("Vendor viewed");
+  await expect(table).toContainText("4 failed attempts in 10 minutes from 198.51.100.4");
   await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
   const sessionsAfterLoad = sessionRequests;
 
@@ -1117,7 +1201,24 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
   await expect(vendorFilterLog.getByRole("button", { name: "Filter by this vendor" })).toBeVisible();
   await expect(vendorFilterLog.getByRole("button", { name: "Filter by this audit engagement" })).toBeVisible();
 
-  // Step forward with J (`replace: true`) through Custom rule, Nonconformity, and API token while keeping `before=400`.
+  // Step forward with J to Trust Center: footer link only, type-only quick filter uses plural copy, keeps `before=400`.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=304/);
+  const trustCenterPeek = page.getByRole("dialog", { name: "Trust Center settings updated" });
+  await expect(trustCenterPeek).toBeVisible();
+  await page.clock.runFor(500);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+  await expect(trustCenterPeek.getByRole("link", { name: "Open Trust Center", exact: true })).toHaveAttribute(
+    "href",
+    "/trust-center",
+  );
+  const trustCenterFilterLog = trustCenterPeek.getByRole("region", { name: "Filter log" });
+  await expect(trustCenterFilterLog.getByRole("link", { name: "Open Trust Center" })).toHaveCount(0);
+  await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by Trust Center", exact: true })).toBeVisible();
+  await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by this Trust Center" })).toHaveCount(0);
+
+  // Step forward with J (`replace: true`) through Custom rule, Nonconformity, Sign-in throttling, Restore drill, and API token while keeping `before=400`.
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=303/);
@@ -1139,6 +1240,31 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
   await expect(nonconformityLink).toHaveAttribute("href", /section=corrective-actions/);
   await expect(nonconformityLink).toHaveAttribute("href", /nonconformity=21/);
 
+  // Sign-in throttling: dedicated PeekBlock without duplicate collapsible in Record and details (`showExpandableDetails={false}`).
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=301/);
+  const throttlePeek = page.getByRole("dialog", { name: "Sign-in attempts throttled" });
+  await expect(throttlePeek).toBeVisible();
+  await page.clock.runFor(250);
+  const throttleRegion = throttlePeek.getByRole("region", { name: "Sign-in throttling" });
+  await expect(throttleRegion).toBeVisible();
+  await expect(throttleRegion).toContainText("10 minutes");
+  await expect(throttleRegion).toContainText("198.51.100.4");
+  await expect(throttlePeek.getByRole("region", { name: "Record and details" }).getByRole("button")).toHaveCount(0);
+
+  // Restore drill: singular "1 second" and no duplicate collapsible in Record and details.
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/before=400/);
+  await expect(page).toHaveURL(/peek=300/);
+  const drillPeek = page.getByRole("dialog", { name: "Restore drill recorded" });
+  await expect(drillPeek).toBeVisible();
+  await page.clock.runFor(250);
+  const drillRegion = drillPeek.getByRole("region", { name: "Restore drill" });
+  await expect(drillRegion).toContainText("1 second");
+  await expect(drillRegion).not.toContainText("1 seconds");
+  await expect(drillPeek.getByRole("region", { name: "Record and details" }).getByRole("button")).toHaveCount(0);
+
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=299/);
@@ -1149,11 +1275,11 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
   await expect(tokenFilterLog.getByRole("button", { name: "Filter by API tokens", exact: true })).toBeVisible();
   await expect(tokenFilterLog.getByRole("button", { name: "Filter by this API token" })).toHaveCount(0);
 
-  // Step back with K (zero extra /api/session calls), then single-step Browser Back closes peek while keeping `before=400`.
+  // Step back with K to Restore drill (zero extra /api/session calls), then single-step Browser Back closes peek while keeping `before=400`.
   await page.keyboard.press("k");
   await expect(page).toHaveURL(/before=400/);
-  await expect(page).toHaveURL(/peek=302/);
-  await expect(nonconformityPeek).toBeVisible();
+  await expect(page).toHaveURL(/peek=300/);
+  await expect(drillPeek).toBeVisible();
   await page.clock.runFor(500);
   expect(sessionRequests).toBe(sessionsAfterLoad);
   await page.clock.resume();
