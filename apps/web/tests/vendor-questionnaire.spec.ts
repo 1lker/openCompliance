@@ -980,7 +980,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
     await picker.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(main.locator("#vendor-questionnaire-document")).toBeFocused();
 
-    // Attach completed questionnaire version via reused VendorDocumentPicker and verify confirm-close focus restore.
+    // Attach completed questionnaire version via the reused document version picker and verify confirm-close focus restore.
     await main.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
     await picker.getByRole("combobox", { name: "Document" }).click();
     await page.getByRole("option", { name: questionnaireDocument.title }).click();

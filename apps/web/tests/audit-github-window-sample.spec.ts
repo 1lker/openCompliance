@@ -289,7 +289,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   await pinned.getByRole("button", { name: `Inspect sample ${check.title}` }).press("Enter");
   const selected = page.getByRole("region", { name: "Selected evidence (1)", exact: true });
   await expect(selected.getByRole("heading", { name: "Selected evidence (1)", exact: true })).toBeFocused();
-  const invalidEvidence = page.getByRole("alert").filter({ hasText: "Could not load pinned check evidence." });
+  const invalidEvidence = page.getByRole("alert").filter({ hasText: "Could not load pinned check evidence" });
   await expect(invalidEvidence).toBeVisible();
   await expect(page.getByRole("heading", { name: second.title })).toHaveCount(0);
   replyWithSelectedCheck = true;

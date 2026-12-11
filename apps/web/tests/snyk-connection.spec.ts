@@ -416,9 +416,11 @@ test("renders connected facts, test links, scanned repositories with stale proje
   await expect(findingsTable).toContainText("Request smuggling in undici HTTP client");
   await expect(findingsTable).toContainText("Within deadline");
 
-  // Disposed finding shows Open Compliance disposition ("Accepted") with no raw ignoreId UUID.
+  // Disposed finding shows Open Compliance disposition ("Accepted") with no raw ignoreId UUID. A risk accepted
+  // instead of fixed is a plain word, never the done form a fixed finding takes.
   const acceptedRow = findingsTable.getByRole("row").filter({ hasText: "Prototype pollution in build-time template helper" });
-  await expect(acceptedRow.locator('[data-status-form="done"]')).toContainText("Accepted");
+  await expect(acceptedRow.locator('[data-status-form="plain"]')).toContainText("Accepted");
+  await expect(acceptedRow.locator('[data-status-form="done"]')).toHaveCount(0);
   await expect(acceptedRow).not.toContainText("ign-88442211");
 
   // Lower-severity ignored issue shows plain "Ignored in Snyk" with no raw ignoreId UUID.
@@ -1709,7 +1711,7 @@ test("renders stacked responsive tables preserving actionable fields and Schedul
   await expect(snykIgnoredFindingRow).not.toContainText("ign-99990000");
 
   const acceptedFindingRow = findingsTable.getByRole("row").filter({ hasText: "Prototype pollution in build-time template helper" });
-  await expect(acceptedFindingRow.locator('[data-status-form="done"]')).toContainText("Accepted");
+  await expect(acceptedFindingRow.locator('[data-status-form="plain"]')).toContainText("Accepted");
   await expect(acceptedFindingRow).not.toContainText("ign-88442211");
 
   await openActionsMenu(page);

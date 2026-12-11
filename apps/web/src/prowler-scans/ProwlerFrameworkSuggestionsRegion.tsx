@@ -6,6 +6,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
@@ -490,7 +491,7 @@ export function ProwlerFrameworkSuggestionsRegion({
     ...(canDecide
       ? [{
         key: "actions",
-        header: "",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         width: COLUMN_WIDTHS.narrowActions,
         align: "end" as const,
         renderCell: narrowActionCell,

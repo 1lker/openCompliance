@@ -81,16 +81,39 @@ const progressBarComponents = {
   },
 } as const;
 
-/** The two status badges are tinted with the theme's muted pairs, so neither glares in dark mode. */
+/**
+ * The status badges are tinted, not solid, with the theme's muted pairs, and take the theme's smallest corner
+ * (`--radius-inner`), so a badge reads as a label and not as a pill. The surface-step dark fills (`statusFills`) vanish
+ * into the dark surface at badge size, so a badge's dark fill takes the hue's 25 stop, the stop the accent's muted
+ * fill uses in dark mode.
+ */
+const badgeDarkFillStep = "25";
 const badgeComponents = {
   badge: {
+    base: {
+      borderRadius: "var(--radius-inner)",
+    },
     "variant:warning": {
-      backgroundColor: "var(--color-warning-muted)",
+      backgroundColor: `light-dark(var(--color-warning-muted), ${neutralPalettes.yellow.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-warning-muted)",
     },
     "variant:error": {
-      backgroundColor: "var(--color-error-muted)",
+      backgroundColor: `light-dark(var(--color-error-muted), ${neutralPalettes.red.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-error-muted)",
+    },
+  },
+} as const;
+
+/**
+ * The in-progress dot never takes the accent: four of the eight accents (Amber, Orange, Pink, Teal) sit beside the
+ * warning, error and success hues, so the dot would read as one of those states. Like the On mark, it takes the
+ * primary ink in every accent, near black in light and near white in dark (DESIGN.md 2.1). The in-progress form is the
+ * only accent dot (`StatusDot` is drawn only by the status forms).
+ */
+const statusDotComponents = {
+  "status-dot": {
+    "variant:accent": {
+      backgroundColor: "var(--color-icon-primary)",
     },
   },
 } as const;
@@ -104,7 +127,7 @@ const skeletonComponents = {
   },
 } as const;
 
-const appComponents = { ...progressBarComponents, ...badgeComponents, ...skeletonComponents };
+const appComponents = { ...progressBarComponents, ...badgeComponents, ...statusDotComponents, ...skeletonComponents };
 
 /** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
 const appRadius = { base: 4, multiplier: 1.5 } as const;
@@ -131,20 +154,39 @@ function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
         "--oc-row-current-bg": currentFill,
         "--oc-row-saved-bg": selectedFill,
       },
-      "selected:selected": { backgroundColor: selectedFill },
+      "selected:selected": {
+        backgroundColor: selectedFill,
+        "--color-icon-warning": `light-dark(${warningMark.selectedRow}, ${warningMark.dark})`,
+      },
     },
   } as const;
 }
 
 /**
  * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
- * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner, a
- * destructive button and the two status badges read as the surface carrying the tone. Light mode keeps Neutral's pair.
+ * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner and a
+ * destructive button read as the surface carrying the tone; a badge takes its own stop (`badgeComponents`). Light mode
+ * keeps Neutral's pair.
  */
 const darkSurfaceStep = "15";
 const statusFills = {
   "--color-warning-muted": [neutralPalettes.yellow.dark["90"], neutralPalettes.yellow.dark[darkSurfaceStep]],
   "--color-error-muted": [neutralPalettes.red.light["85"], neutralPalettes.red.dark[darkSurfaceStep]],
+} satisfies Record<string, [string, string]>;
+
+/**
+ * Neutral's light warning icon (yellow 45) reads olive brown beside the gold warning badge, so the Attention mark takes
+ * yellow 55, which reads gold and keeps 3:1 on the surface, the body and the current row. On a checkbox-selected row
+ * (the accent's muted fill) yellow 55 falls under 3:1 in every accent, so there it takes yellow 50, which keeps 3:1 on
+ * all of them (`selectedRowComponents`). Dark mode keeps Neutral's stop.
+ */
+const warningMark = {
+  light: neutralPalettes.yellow.light["55"],
+  selectedRow: neutralPalettes.yellow.light["50"],
+  dark: neutralPalettes.yellow.light["80"],
+} as const;
+const statusMarks = {
+  "--color-icon-warning": [warningMark.light, warningMark.dark],
 } satisfies Record<string, [string, string]>;
 
 function accentColors(value: Accent): [string, string] {
@@ -163,6 +205,7 @@ const monochromeTheme = defineTheme({
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
     ...statusFills,
+    ...statusMarks,
   },
   components: { ...appComponents, ...selectedRowComponents(accents.monochrome.palette) },
 });
@@ -183,6 +226,7 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-icon-accent": accent,
       "--color-border-emphasized": emphasizedBorder,
       ...statusFills,
+      ...statusMarks,
     },
     components: { ...appComponents, ...selectedRowComponents(palette) },
   });

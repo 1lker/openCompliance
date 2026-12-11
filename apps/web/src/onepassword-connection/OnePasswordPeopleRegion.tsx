@@ -246,7 +246,7 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
 }
 
 const UNMATCHED_STANDING_SPEC: Readonly<Record<OnepasswordUnmatchedStanding, { form: Exclude<StatusForm, "badge">; label: string }>> = {
-  approved: { form: "on", label: "Approved" },
+  approved: { form: "done", label: "Approved" },
   unapproved_active: { form: "failure", label: "Unapproved active" },
   approval_not_set: { form: "attention", label: "Approval not set" },
   suspended: { form: "plain", label: "Suspended" },

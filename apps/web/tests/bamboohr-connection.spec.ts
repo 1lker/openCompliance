@@ -313,7 +313,7 @@ test("renders fresher run over stale catalog, roster anomalies, incomplete vs co
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("employee");
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(1);
 
   // Incomplete listings never claim zero employees, whereas a complete zero-employee listing does.
   catalogEntries = [];

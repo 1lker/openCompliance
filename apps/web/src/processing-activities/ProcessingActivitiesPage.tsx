@@ -8,6 +8,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../shared/requestId";
@@ -390,7 +391,7 @@ export default function ProcessingActivitiesPage({
     },
     {
       key: "actions",
-      header: "",
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
       width: pixel(96),
       renderCell: (activity) => (
         <MoreMenu

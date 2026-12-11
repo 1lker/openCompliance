@@ -5,14 +5,14 @@ import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import { hrefForViewSearch } from "../routes/paths";
 import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Page, SplitView } from "../ui/layout";
+import { ContentStack, Page, PageFailure, SplitView } from "../ui/layout";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
 
-function focusCompactDetail(heading: HTMLHeadingElement | null) {
-  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) heading?.focus();
+function focusCompactDetail(target: HTMLElement | null) {
+  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) target?.focus();
 }
 
 export default function EvidenceWorkspace({
@@ -23,6 +23,9 @@ export default function EvidenceWorkspace({
   check,
   retentionDueAt,
   openingId,
+  detailFailed = false,
+  failedCheckId,
+  onRetryDetail,
   followUpId,
   access,
   confirmedReview404,
@@ -48,6 +51,12 @@ export default function EvidenceWorkspace({
   retentionDueAt?: string | null;
   /** The check the URL names while its detail is read; the list stays and the detail shows a placeholder. */
   openingId?: string;
+  /** True when reading the opened check's detail failed while the Checks page itself loaded. */
+  detailFailed?: boolean;
+  /** The check whose detail failed to load, kept selected in the list beside the Retry banner. */
+  failedCheckId?: string;
+  /** Retries reading the failed check detail. */
+  onRetryDetail?: () => void;
   /** Optional auditor follow-up ID deep-linked from My work or a shared URL. */
   followUpId?: string | null;
   access?: WorkspaceAccess;
@@ -65,6 +74,7 @@ export default function EvidenceWorkspace({
 }) {
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const failedDetailRef = useRef<HTMLDivElement>(null);
   const selectedLinkRef = useRef<HTMLAnchorElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
@@ -98,6 +108,12 @@ export default function EvidenceWorkspace({
   }, [detailId, detailReady]);
 
   useEffect(() => {
+    if (!detailFailed || !focusDetailRef.current) return;
+    focusDetailRef.current = false;
+    focusCompactDetail(failedDetailRef.current);
+  }, [detailFailed, failedCheckId]);
+
+  useEffect(() => {
     if (!detailReady) return;
     if (restoreSelectionFocus) {
       if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) {
@@ -127,7 +143,7 @@ export default function EvidenceWorkspace({
           <CheckTable
             checks={checks}
             cursor={cursor}
-            selectedId={openingId ?? check?.id ?? ""}
+            selectedId={openingId ?? check?.id ?? failedCheckId ?? ""}
             filters={filters}
             newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
             olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
@@ -167,8 +183,18 @@ export default function EvidenceWorkspace({
           )
         ) : openingId ? (
           <CheckDetailPending />
+        ) : detailFailed ? (
+          <ContentStack as="section" aria-label="Could not load check" tabIndex={-1} containerRef={failedDetailRef}>
+            <PageFailure
+              kind="load"
+              headingLevel={2}
+              title="Could not load check"
+              description="This check could not be retrieved. Try again."
+              onRetry={onRetryDetail}
+            />
+          </ContentStack>
         ) : undefined}
-        detailKey={openingId ?? check?.id}
+        detailKey={openingId ?? check?.id ?? failedCheckId}
         detailLabel="Selected check"
       />
     </Page>

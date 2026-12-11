@@ -294,7 +294,7 @@ test("renders fresher run over stale catalog, separates grace from completed, an
   await expect(accessRegion).toContainText("GET /v1/users");
   await expect(accessRegion).toContainText("GET /v1/training/campaigns");
   await expect(accessRegion).toContainText("GET /v1/training/enrollments");
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(4);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(4);
 
   // Incomplete collection omits Completed/grace counts and reports HR roster incomplete in facts.
   catalogEntries = [];

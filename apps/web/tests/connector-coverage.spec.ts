@@ -273,7 +273,7 @@ test("a never run or failing connector's tests do not count", async ({ page }) =
     await page.goto("/connector-coverage?connector=github");
     const panel = page.getByRole("dialog", { name: "GitHub" });
     if (state === "failing") {
-      await expect(panel.locator('[data-status-form="failure"]', { hasText: "Needs attention" })).toBeVisible();
+      await expect(panel.locator('[data-status-tone="error"]', { hasText: "Needs attention" })).toBeVisible();
     }
     await expect(panel.getByText(reason)).toBeVisible();
     await expect(panel).not.toContainText(COUNTED_TEST);
@@ -284,7 +284,7 @@ test("a degraded connector still counts a test whose latest run read its whole s
   await mockSession(page);
   await mockConnectorCoverage(page, githubDegraded());
   await page.goto("/connector-coverage");
-  await expect(connectorRow(page, "GitHub").locator('[data-status-form="attention"]', { hasText: "Needs attention" })).toBeVisible();
+  await expect(connectorRow(page, "GitHub").locator('[data-status-tone="warning"]', { hasText: "Needs attention" })).toBeVisible();
   await page.goto("/connector-coverage?peek=connector%3Agithub");
   const panel = page.getByRole("dialog", { name: "GitHub" });
   const test = (title: string) => testOf(panel, page, title);
@@ -406,7 +406,7 @@ test("requirement automated tests show plain Not connected for an unconnected so
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.32");
   const failingTests = page.getByRole("region", { name: "Automated tests" });
-  await expect(failingTests.locator('[data-status-form="failure"]', { hasText: "Needs attention" })).toBeVisible();
+  await expect(failingTests.locator('[data-status-tone="error"]', { hasText: "Needs attention" })).toBeVisible();
   await expect(failingTests.locator('[data-status-form="plain"]')).toHaveCount(0);
 });
 
@@ -419,8 +419,8 @@ test("a failed read keeps the page with a retry, and the retry reads again", asy
   });
   await page.goto("/connector-coverage");
   const main = page.getByRole("main");
-  const failureAlert = main.getByRole("alert").filter({ hasText: "Could not load connector coverage." });
-  await expect(failureAlert.getByText("Could not load connector coverage.")).toBeVisible();
+  const failureAlert = main.getByRole("alert").filter({ hasText: "Could not load connector coverage" });
+  await expect(failureAlert.getByText("Could not load connector coverage", { exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
   await main.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub")).toBeVisible();

@@ -1,9 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Selector } from "@astryxdesign/core/Selector";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { SCOPE_DESCRIPTION_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -35,6 +37,20 @@ function sameRoute(left: ScopeRoute | null, right: ScopeRoute) {
   return left?.filter === right.filter && left.entryId === right.entryId;
 }
 
+function sanitizeScopeSearchInput(value: string): string {
+  return value.replace(/\0/g, "").slice(0, SCOPE_DESCRIPTION_MAX);
+}
+
+function normalizeScopeSearch(value: string): string {
+  return sanitizeScopeSearchInput(value).trim();
+}
+
+function entryMatchesSearch(entry: ScopeRegisterEntry, query: string): boolean {
+  const needle = normalizeScopeSearch(query).toLowerCase();
+  if (!needle) return true;
+  return entry.name.toLowerCase().includes(needle) || entry.description.toLowerCase().includes(needle);
+}
+
 export default function ProgramScope({ access, search, verifyingNavigation, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
@@ -49,9 +65,52 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const filter: ScopeFilter = route?.filter ?? requested.filter;
   const selectedId = route?.entryId ?? null;
   const listFilter = route?.filter ?? null;
+  const [searchDraft, setSearchDraft] = useState("");
+  const [committedSearch, setCommittedSearch] = useState("");
+  const debounceTimerRef = useRef<number | null>(null);
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+  const searchInputRef = useCallback((input: HTMLInputElement | null) => {
+    if (input) input.maxLength = SCOPE_DESCRIPTION_MAX;
+  }, []);
+  useEffect(() => () => {
+    cancelPendingSearch();
+  }, [cancelPendingSearch]);
+
+  function handleSearchChange(value: string) {
+    const next = sanitizeScopeSearchInput(value);
+    setSearchDraft(next);
+    cancelPendingSearch();
+    const trimmed = next.trim();
+    if (trimmed === "") {
+      setCommittedSearch("");
+      return;
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      setCommittedSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  function clearSearch() {
+    cancelPendingSearch();
+    setSearchDraft("");
+    setCommittedSearch("");
+  }
+
   const read = useMemo(() => listFilter
-    ? (before: string | null, signal: AbortSignal) => listScopeRegister(access, before, signal, listFilter)
-    : null, [access, listFilter]);
+    ? (before: string | null, signal: AbortSignal) => listScopeRegister(
+      access,
+      before,
+      signal,
+      listFilter,
+      committedSearch ? { search: committedSearch } : undefined,
+    )
+    : null, [access, committedSearch, listFilter]);
   const accessFailure = useCallback((failure: unknown) => {
     if (isAuthError(failure)) onAccessChange(failure);
   }, [onAccessChange]);
@@ -198,7 +257,16 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     } else {
       void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
         (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),
-        (entry) => { records.remember(entry); markSaved(entry.id, "active"); setForm(null); openEntry(entry, "active"); toast.done("Scope entry saved."); });
+        (entry) => {
+          if ((committedSearch || searchDraft.trim()) && !entryMatchesSearch(entry, committedSearch || searchDraft)) {
+            clearSearch();
+          }
+          records.remember(entry);
+          markSaved(entry.id, "active");
+          setForm(null);
+          openEntry(entry, "active");
+          toast.done("Scope entry saved.");
+        });
     }
   }
 
@@ -288,9 +356,14 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       </Page>
     );
   }
-  if (!route || (!records.page && records.status === "loading")) return <WorkspacePending view="program-scope" />;
-  const cursor = records.page?.nextBefore ?? null;
-  const items = records.page?.items ?? [];
+  if (!route || (!records.page && records.status === "loading" && !committedSearch)) {
+    return <WorkspacePending view="program-scope" />;
+  }
+  // Rows read for an earlier search or filter are not this list's rows: none show while the new list loads or after
+  // it fails, and Retry reads the new list from its first page.
+  const page = records.isPageCurrent ? records.page : undefined;
+  const cursor = page?.nextBefore ?? null;
+  const items = page?.items ?? [];
   const preview = selectedId ? items.find((item) => item.id === selectedId) : undefined;
   const peekIndex = selectedId ? items.findIndex((item) => item.id === selectedId) : -1;
   const previousId = peekIndex > 0 ? items[peekIndex - 1]?.id : undefined;
@@ -299,11 +372,35 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     ? { status: "loading" }
     : detail;
 
+  const hasSearch = committedSearch.length > 0;
+  const countText = items.length > 0
+    ? `Showing ${items.length} ${hasSearch ? "matching " : ""}${items.length === 1 ? "entry" : "entries"}`
+    : undefined;
+
   const toolbar = (
     <FilterBar
       label="Filter scope entries"
-      count={items.length > 0 ? `Showing ${items.length} ${items.length === 1 ? "entry" : "entries"}` : undefined}
+      count={countText}
     >
+      <TextInput
+        ref={searchInputRef}
+        label="Search scope entries"
+        isLabelHidden
+        placeholder="Search scope entries"
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        hasClear
+        value={searchDraft}
+        onChange={handleSearchChange}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            cancelPendingSearch();
+            setCommittedSearch(normalizeScopeSearch(searchDraft));
+          }
+        }}
+      />
       <Selector label="Show" options={filterOptions} value={filter}
         onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null }, { replace: true })} />
     </FilterBar>
@@ -326,7 +423,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const overlays = (
     <>
       <ScopeEntryDetail
-        isOpen={Boolean(selectedId) && !form}
+        isOpen={Boolean(selectedId) && !form && !correctingFirstDay}
         focusKey={selectedId}
         state={activeDetail}
         preview={preview}
@@ -400,13 +497,21 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         />
       ) : (
         <ContentStack>
-          {records.page && (
+          {page && (hasSearch ? (
+            <EmptyState
+              isCompact
+              headingLevel={2}
+              title="No scope entries match"
+              description="Change or clear the search to see more scope entries."
+              actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
+            />
+          ) : (
             <EmptyState headingLevel={2}
               title={filter === "active" ? "No scope entries yet" : "No retired scope entries"}
               description={filter === "active"
                 ? "Add the systems, organizational entities and environments the program covers."
                 : "Entries you retire appear here with their in-scope dates."} />
-          )}
+          ))}
           {pageActions}
         </ContentStack>
       )}

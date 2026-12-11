@@ -128,7 +128,7 @@ export function connectErrorMessage(error: unknown): string {
   if (paramError) return paramError;
   switch (code) {
     case "heroku_token_unreadable":
-      return "The server's Heroku OAuth token file could not be read or held no usable token. Check Setup check and try again.";
+      return "The server's Heroku OAuth token file could not be read or held no usable token. Check Workspace settings and try again.";
     case "heroku_token_refused":
       return "Heroku refused the OAuth token from the server token file. Confirm the token is active and try again.";
     case "heroku_scope_missing":
@@ -141,7 +141,7 @@ export function connectErrorMessage(error: unknown): string {
       return "Collection is paused until an administrator confirms this restored installation.";
     default:
       if (statusOf(error) === 404) {
-        return "Heroku is not configured for this workspace on the server. Open Setup check to review settings.";
+        return "Heroku is not configured for this workspace on the server. Open Workspace settings to review settings.";
       }
       return "Heroku could not be connected. Try again.";
   }
@@ -189,7 +189,7 @@ export function verifyFailureNotice(error: unknown): NoticeMessage {
       }
       return {
         title: "The Heroku connection could not be verified",
-        description: "Try again. Open Setup check to inspect server settings.",
+        description: "Try again. Open Workspace settings to inspect server settings.",
       };
   }
 }

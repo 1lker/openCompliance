@@ -314,7 +314,7 @@ test("a mismatched exact request never reveals another request or falls back to 
 
   // Mismatched request id keeps the plain Controls title and reveals neither request nor control.
   await page.goto(focusPath);
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   await expect(page.getByText("Unexpected request", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
   await expect(page).toHaveTitle(plainControlsTitle);
@@ -322,28 +322,28 @@ test("a mismatched exact request never reveals another request or falls back to 
   // Request belonging to another control also keeps the plain Controls title.
   outcome = "mismatched-control";
   await page.goto(focusPath);
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   await expect(page.getByText("Unexpected request", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
   await expect(page).toHaveTitle(plainControlsTitle);
 
   // Malformed duplicate request query parameter does not fetch the request and keeps the plain title.
   await page.goto(`${focusPath}&request=5`);
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   await expect(page).toHaveTitle(plainControlsTitle);
   expect(requested).toBe(2);
 
   // 404 after control revisions resolve keeps the plain Controls title.
   outcome = "not-found";
   await page.goto(focusPath);
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
   await expect(page).toHaveTitle(plainControlsTitle);
 
   // 500 after control revisions resolve keeps the plain Controls title.
   outcome = "server-error";
   await page.goto(focusPath);
-  const errorAlert = page.getByRole("alert").filter({ hasText: "Could not load the evidence request." });
+  const errorAlert = page.getByRole("alert").filter({ hasText: "Could not load the evidence request" });
   await expect(errorAlert).toBeVisible();
   await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
   await expect(page).toHaveTitle(plainControlsTitle);
@@ -389,7 +389,7 @@ test("a mismatched exact request never reveals another request or falls back to 
     holdRequest = undefined;
     backHold.resolve();
   }
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   await expect(page).toHaveTitle(plainControlsTitle);
 });
 

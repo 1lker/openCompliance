@@ -278,6 +278,9 @@ export default function Iso27001IsmsWorkspace({
     }
   }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, canManageObjectives, seedingSoa, handleSeedSoaFromOverview]);
 
+  const hasSoa = Boolean(data?.soaSummary.latestApproved || data?.soaSummary.activeDraft);
+  const showStandaloneGapsCount = Boolean(data && (hasSoa || data.gaps.length > 0));
+
   const tabs = embeddedInFramework ? undefined : (
     <TabList
       value={route.section}
@@ -291,7 +294,7 @@ export default function Iso27001IsmsWorkspace({
       <Tab value="risks" label="Risks" />
       <Tab value="clauses" label="Clauses 4–10" />
       <Tab value="traceability" label="Traceability" />
-      <Tab value="gaps" label={data ? `Gaps (${data.gaps.length})` : "Gaps"} />
+      <Tab value="gaps" label={showStandaloneGapsCount && data ? `Gaps (${data.gaps.length})` : "Gaps"} />
     </TabList>
   );
 
@@ -354,7 +357,7 @@ export default function Iso27001IsmsWorkspace({
       )}
 
       {route.section === "gaps" && (
-        <GapsSection gaps={data.gaps} route={route} onNavigate={navigate} />
+        <GapsSection gaps={data.gaps} hasSoa={hasSoa} route={route} onNavigate={navigate} />
       )}
     </>
   ) : null;

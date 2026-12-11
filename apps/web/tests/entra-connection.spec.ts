@@ -299,7 +299,7 @@ test("an unconfigured connection says it is not set up and lists the permissions
   const group = page.getByRole("group", { name: "Microsoft Entra ID" });
   await expectNotSetUp(group, { isOperator: true });
   const header = pageHeader(page);
-  const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+  const breadcrumbs = header.getByRole("navigation", { name: "Page location", exact: true });
   await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await expect(header).not.toContainText(firstTestTitle);
   await expect(header).not.toContainText("Administrator MFA");
@@ -613,7 +613,7 @@ test("lists every permission with the fact it unlocks and the licence it needs",
 
 test("shows the connection health in the header and the facts in the strip and Access section", async ({ page }) => {
   await openConnection(page, configured);
-  await expect(pageHeader(page).locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
+  await expect(pageHeader(page).locator('[data-status-tone="warning"]').first()).toContainText("Needs attention");
   const connection = connectionRegion(page);
   await expect(connection.getByRole("button", { name: "Copy tenant ID" })).toBeVisible();
   await expect(connection).toContainText("Every 24 hours");
@@ -1026,7 +1026,7 @@ test("the header menu links to Setup check and confirms Disconnect", async ({ pa
     });
   });
   await openConnectionMenu(page);
-  await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/settings/workspace");
+  await expect(menuItem(page, "Open Workspace settings")).toHaveAttribute("href", "/settings/workspace");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Microsoft Entra ID?" });
   await expect(confirm).toBeVisible();

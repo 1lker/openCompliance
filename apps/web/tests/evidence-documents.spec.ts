@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DocumentVersion, EvidenceDocument } from "../src/evidence-documents/transport";
+import type { components } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
@@ -134,10 +135,81 @@ test("a version a token uploaded names the token, and a member's upload does not
   await expect(member).not.toContainText(/API token/);
 });
 
-test("uploads a document, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
+test("uploads a document, pins it to a control on upload and from the peek, retries refused pins without a second upload or pin, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
   await sessions(page, operator);
   const api = documentApi(page);
   await api.install();
+  const control = {
+    id: "12",
+    title: "Quarterly access review",
+    objective: "Confirm timely access reviews.",
+    scope: "Production",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: person(operator.memberId, "Priya Shah"),
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-01-12",
+    createdByMemberId: operator.memberId,
+    createdAt: "2026-12-01T09:00:00Z",
+    revision: 2,
+    revisedByMemberId: operator.memberId,
+    revisedBy: person(operator.memberId, "Priya Shah"),
+    revisedAt: "2026-12-01T12:00:00Z",
+  } satisfies components["schemas"]["Control"];
+  const recertification = { ...control, id: "14", title: "Access recertification", revision: 5 };
+  const controls = [control, recertification];
+  const pinWrites: components["schemas"]["PinDocumentVersion"][] = [];
+  const pinnedControls: string[] = [];
+  // Each control changes once before its first pin lands: that pin is refused, and the revision read
+  // again after the refusal is the one a retry pins to.
+  const refuseFirstPin = new Set([control.id, recertification.id]);
+  const changedTo = new Map([[control.id, 3], [recertification.id, 6]]);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls, nextBefore: null } }));
+  await page.route(/\/api\/controls\/(\d+)\/revisions(?:\?|$)/, (route) => {
+    const id = /\/api\/controls\/(\d+)\//.exec(route.request().url())![1]!;
+    const current = controls.find((item) => item.id === id)!;
+    return route.fulfill({
+      json: { access: operator, revisions: [{ ...current, revision: changedTo.get(id) ?? current.revision }], nextBefore: null },
+    });
+  });
+  await page.route(/\/api\/controls\/(\d+)\/document-pins(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const controlId = /\/api\/controls\/(\d+)\//.exec(route.request().url())![1]!;
+    const body = route.request().postDataJSON() as components["schemas"]["PinDocumentVersion"];
+    pinWrites.push(body);
+    pinnedControls.push(controlId);
+    if (refuseFirstPin.delete(controlId)) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    const history = api.versions.get(body.documentId) ?? [];
+    const targetVersion = history.find((item) => item.version === body.version) ?? history[0]!;
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        pin: {
+          id: String(40 + pinWrites.length),
+          controlId,
+          controlRevision: body.expectedRevision,
+          documentId: body.documentId,
+          documentTitle: "Access review Q1",
+          version: body.version,
+          digest: targetVersion.digest,
+          fileName: targetVersion.fileName,
+          contentType: targetVersion.contentType,
+          sizeBytes: targetVersion.sizeBytes,
+          uploadedAt: targetVersion.uploadedAt,
+          evidenceOn: body.evidenceOn,
+          pinnedByMemberId: operator.memberId,
+          pinnedByName: "Priya Shah",
+          pinnedAt: "2026-12-10T10:00:00Z",
+          latestVersion: history[0]!.version,
+          newerVersionExists: false,
+        } satisfies components["schemas"]["DocumentPin"],
+      },
+    });
+  });
+
   await page.goto("/?view=evidence&section=documents");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "page");
@@ -150,8 +222,26 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   expect(api.uploads).toHaveLength(0);
   await drawer.locator("input[type=file]").setInputFiles({ name: "Access review Q1.pdf", mimeType: "application/pdf", buffer: first });
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Access review Q1");
+  const pinControls = drawer
+    .getByRole("combobox", { name: /^Pin to controls/ })
+    .or(drawer.getByRole("button", { name: /^Pin to controls/ }))
+    .first();
+  await expect(pinControls).toBeVisible();
+  await pinControls.click();
+  await expect(page.getByRole("option", { name: "Quarterly access review" })).toBeVisible();
+  await page.getByRole("option", { name: "Quarterly access review" }).click();
+  await page.keyboard.press("Escape");
+  const uploadDate = drawer.getByLabel("Evidence date");
+  await expect(uploadDate).toBeVisible();
+  await uploadDate.fill("2026-12-10");
   await drawer.getByRole("button", { name: "Upload" }).click();
+  // The control changed before the pin landed: the document is kept, and the drawer offers to pin it.
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  expect(api.uploads).toHaveLength(1);
+  expect(pinnedControls).toEqual(["12"]);
+  await drawer.getByRole("button", { name: "Pin to control", exact: true }).click();
   await expect(drawer).toBeHidden();
+  expect(api.uploads).toHaveLength(1);
   const region = notifications(page);
   await expect(region.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
   let message = "";
@@ -162,6 +252,16 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   expect(api.uploads[0]!.params.get("sha256")).toBe(sha256(first));
   expect(api.uploads[0]!.params.get("ownerMemberId")).toBe(operator.memberId);
   expect(api.uploads[0]!.contentType).toBe("application/pdf");
+  const uploadPin = {
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^pin-/),
+    documentId: "1",
+    version: 1,
+    evidenceOn: "2026-12-10",
+  };
+  expect(pinWrites).toEqual([{ ...uploadPin, expectedRevision: 2 }, { ...uploadPin, expectedRevision: 3 }]);
+  expect(pinnedControls).toEqual(["12", "12"]);
 
   const detail = page.getByRole("dialog", { name: "Access review Q1" });
   await expect(detail.getByRole("heading", { name: "Access review Q1" })).toBeVisible();
@@ -171,6 +271,7 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await versionDrawer.locator("input[type=file]").setInputFiles({ name: "Access review Q2.pdf", mimeType: "application/pdf", buffer: second });
   await versionDrawer.getByRole("button", { name: "Upload" }).click();
   await expect(versionDrawer).toBeHidden();
+  await dismissToasts(page);
   expect(api.uploads[1]!.path).toBe("/api/documents/1/versions");
 
   const versions = detail.getByRole("list", { name: "Versions" });
@@ -183,6 +284,44 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await expect(details.getByText(sha256(first))).toHaveCount(0);
   await expect(details.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
   await expect(details.getByRole("button", { name: "Copy version 2 fingerprint" })).toBeVisible();
+
+  const pinFromPeek = detail.getByRole("button", { name: "Pin to control" });
+  await expect(pinFromPeek).toBeVisible();
+  await pinFromPeek.click();
+  const pinDrawer = page.getByRole("dialog", { name: "Pin to control" });
+  await expect(pinDrawer).toBeVisible();
+  const controlsTrigger = pinDrawer
+    .getByRole("combobox", { name: /^Controls/ })
+    .or(pinDrawer.getByRole("button", { name: /^Controls/ }))
+    .first();
+  await expect(controlsTrigger).toBeVisible();
+  await controlsTrigger.click();
+  await expect(page.getByRole("option", { name: "Quarterly access review" })).toBeVisible();
+  await page.getByRole("option", { name: "Quarterly access review" }).click();
+  await page.getByRole("option", { name: "Access recertification" }).click();
+  await page.keyboard.press("Escape");
+  await pinDrawer.getByLabel("Evidence date").fill("2026-12-11");
+  await pinDrawer.getByRole("button", { name: "Pin to control", exact: true }).click();
+  // The second control changed: the first keeps its pin, and a retry pins only the second.
+  await expect(pinDrawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  expect(pinnedControls.slice(2)).toEqual(["12", "14"]);
+  await pinDrawer.getByRole("button", { name: "Pin to control", exact: true }).click();
+  await expect(pinDrawer).toBeHidden();
+  await expect(detail).toBeVisible();
+  const peekPin = {
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^pin-/),
+    documentId: "1",
+    version: 2,
+    evidenceOn: "2026-12-11",
+  };
+  expect(pinnedControls.slice(2)).toEqual(["12", "14", "14"]);
+  expect(pinWrites.slice(2)).toEqual([
+    { ...peekPin, expectedRevision: 2 },
+    { ...peekPin, expectedRevision: 5 },
+    { ...peekPin, expectedRevision: 6 },
+  ]);
 });
 
 test("refuses a file type outside the allow-list before uploading", async ({ page }) => {
@@ -234,7 +373,7 @@ test("says document storage is not set up instead of offering an upload that wou
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "Open Setup check" }).click();
+  await page.getByRole("link", { name: "Open Workspace settings" }).click();
   await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
   expect(posts).toEqual([]);
 
@@ -305,6 +444,116 @@ test("keeps reviewers out of the documents section", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   expect(documentRequests).toBe(0);
+});
+
+test("a 403 on Documents isolates the refusal to the tab and leaves Checks and Requests reachable", async ({ page }) => {
+  await sessions(page, operator);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [], nextCursor: null } }));
+  await page.route(/\/api\/workspace\/evidence-requests(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        asOf: "2026-12-11",
+        counts: { collected: 0, dueSoon: 0, overdue: 0, stale: 0, neverProvided: 0, total: 0 },
+        matching: 0,
+        requests: [],
+        nextAfter: null,
+        owners: [],
+        controls: [],
+        frameworks: [],
+      },
+    }));
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ status: 403, json: { error: "document_access_denied" } }));
+
+  await page.goto("/evidence?section=documents");
+
+  const denied = page.getByRole("alert").filter({
+    has: page.getByRole("heading", { level: 2, name: "Documents unavailable" }),
+  });
+  await expect(denied).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+
+  const checksTab = page.getByRole("link", { name: "Checks", exact: true });
+  const requestsTab = page.getByRole("link", { name: "Requests", exact: true });
+  await expect(checksTab).toBeVisible();
+  await expect(requestsTab).toBeVisible();
+
+  await checksTab.click();
+  await expect(page).toHaveURL(/\/evidence(?:\?|$)/);
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Requests", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]section=requests/);
+  await expect(page.getByRole("heading", { name: "No evidence requests yet" })).toBeVisible();
+});
+
+test("a Load more answer for a search that is no longer current is dropped, and its refusal leaves the current list", async ({ page }) => {
+  await sessions(page, operator);
+  // Reads in this test never time out, so only the page itself can end the older read it no longer needs.
+  await page.addInitScript(() => {
+    AbortSignal.timeout = () => new AbortController().signal;
+  });
+  const version: DocumentVersion = {
+    version: 1, digest: `sha256:${"1".repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf", fileName: "register.pdf",
+    uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"), uploadedAt: "2026-12-02T09:00:00Z",
+  };
+  const document = (id: string, title: string): EvidenceDocument => ({
+    id, title, classification: "internal", ownerMemberId: operator.memberId, owner: person(operator.memberId, "Priya Shah"),
+    createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"), createdAt: version.uploadedAt,
+    versionCount: 1, currentVersion: version,
+  });
+  const olderPages: Route[] = [];
+  let searchAnswered: Promise<void> = Promise.resolve();
+  await page.route(documentsPath, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has("before")) {
+      olderPages.push(route);
+      return;
+    }
+    const searched = params.has("search");
+    if (searched) await searchAnswered;
+    const documents = [searched ? document("2", "Access review") : document("1", "Backup policy")];
+    return route.fulfill({ json: { access: operator, limits, documents, total: documents.length, nextBefore: searched ? null : "1" } });
+  });
+  const isOlderPage = (request: { url(): string }) => new URL(request.url()).searchParams.has("before");
+
+  await page.goto("/?view=evidence&section=documents");
+  const table = page.getByRole("table", { name: "Documents" });
+  const search = page.getByRole("searchbox", { name: "Search documents" });
+  const loadMore = page.getByRole("button", { name: "Load more", exact: true });
+  const staleAnswers = [
+    { json: { access: operator, limits, documents: [document("3", "Change approval log")], total: 1, nextBefore: null } },
+    { status: 403, json: { error: "document_access_denied" } },
+  ];
+  for (const stale of staleAnswers) {
+    await search.fill("");
+    await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
+    const olderPage = page.waitForRequest(isOlderPage);
+    await loadMore.click();
+    await olderPage;
+    // A search typed while the older page loads replaces the list, so that page is dropped.
+    const dropped = page.waitForEvent("requestfailed", isOlderPage);
+    await search.fill("acc");
+    await dropped;
+    await olderPages.shift()!.fulfill(stale).catch(() => undefined);
+    await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+    await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Documents unavailable" })).toHaveCount(0);
+  }
+
+  // Load more pressed while the list for a new search is still loading pages nothing: the old list is on its way out.
+  await search.fill("");
+  await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
+  let answerSearch = () => {};
+  searchAnswered = new Promise((resolve) => { answerSearch = resolve; });
+  const searchRead = page.waitForRequest((request) => new URL(request.url()).searchParams.get("search") === "acc");
+  await search.fill("acc");
+  await searchRead;
+  await loadMore.click();
+  answerSearch();
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+  expect(olderPages).toHaveLength(0);
 });
 
 test("operators reach documents from Evidence and upload there when the workspace has no checks", async ({ page }) => {
@@ -587,7 +836,7 @@ test("a list that finds storage not set up while the upload form asks to discard
   // The page says storage is not set up, closes the form, and the question goes with it.
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "Open Setup check" }).click();
+  await page.getByRole("link", { name: "Open Workspace settings" }).click();
   await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
 });
 

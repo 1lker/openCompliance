@@ -102,6 +102,7 @@ test("a control keeps its pinned version, notes the newer one and token provenan
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as components["schemas"]["PinDocumentVersion"];
       writes.push(body);
+      if (writes.length === 1) return route.fulfill({ status: 404, json: { error: "not_found" } });
       return route.fulfill({ status: 201, json: { access: operator, pin: { ...pin, id: "43", version: 2, digest: digestTwo, evidenceOn: body.evidenceOn, newerVersionExists: false } } });
     }
     return route.fulfill({ json: { access: operator, pins: [tokenPin, pin], nextBefore: null } });
@@ -148,11 +149,17 @@ test("a control keeps its pinned version, notes the newer one and token provenan
   await page.getByRole("option", { name: /^Version 2/ }).click();
   await drawer.getByLabel("Evidence date").fill("2026-12-31");
   await drawer.getByRole("button", { name: "Pin version" }).click();
+  // A 404 names the document version, not the control: the drawer and the control stay open.
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  await expect(section).toBeVisible();
+  await drawer.getByRole("button", { name: "Pin version" }).click();
   await expect(page.getByRole("dialog", { name: "Pin document" })).toHaveCount(0);
-  expect(writes).toEqual([{
+  const sent = {
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^pin-/),
     expectedRevision: 2, documentId: "7", version: 2, evidenceOn: "2026-12-31",
-  }]);
+  };
+  expect(writes).toEqual([sent, sent]);
+  expect(writes[1]!.requestId).toBe(writes[0]!.requestId);
 });
 
 test("pinned document and audit engagement decoders reject null or blank uploadedThrough", async ({ page }) => {

@@ -34,10 +34,8 @@ export type PageHostOverrides = {
   areaTabs?: ReactNode;
   /** Below-1024 section picker (`Selector`) supplied by `InnerNavLayout`, rendered below `PageHeader` inside `Page`'s header. */
   sectionPicker?: ReactNode;
-  /** True while a desktop `InnerNavLayout` sidebar panel is mounted beside the hosted `Page`. */
-  hasInnerNav?: boolean;
-  /** Optional leading content rendered in `Page`'s region stack BEFORE top `facts` and `children`. */
-  leadingContent?: ReactNode;
+  /** True while the hosted content sits in a side-by-side `SplitView` pane narrower than 640 px (`NARROW_BREAKPOINT_PX`). */
+  isNarrowPane?: boolean;
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
   arrivalBack?: ArrivalBackLinkData;
 };
@@ -50,7 +48,7 @@ const PageHostContext = createContext<PageHostOverrides | undefined>(undefined);
 
 /**
  * Provides area-level host chrome to a hosted `<Page>` (breadcrumbs, area tabs, section picker,
- * arrival back link, page type/header overrides, and leading content). Nested providers merge
+ * arrival back link, and page type/header overrides). Nested providers merge
  * cleanly: explicitly supplied fields override parent values while omitted fields inherit.
  */
 export function PageHostProvider({
@@ -64,8 +62,7 @@ export function PageHostProvider({
   breadcrumbSuffix,
   areaTabs,
   sectionPicker,
-  hasInnerNav,
-  leadingContent,
+  isNarrowPane,
   arrivalBack,
   children,
 }: PageHostProviderProps) {
@@ -83,8 +80,7 @@ export function PageHostProvider({
       breadcrumbSuffix: breadcrumbSuffix !== undefined ? breadcrumbSuffix : parent?.breadcrumbSuffix,
       areaTabs: areaTabs !== undefined ? areaTabs : parent?.areaTabs,
       sectionPicker: sectionPicker !== undefined ? sectionPicker : parent?.sectionPicker,
-      hasInnerNav: hasInnerNav !== undefined ? hasInnerNav : parent?.hasInnerNav,
-      leadingContent: leadingContent !== undefined ? leadingContent : parent?.leadingContent,
+      isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
     }),
     [
@@ -99,8 +95,7 @@ export function PageHostProvider({
       breadcrumbSuffix,
       areaTabs,
       sectionPicker,
-      hasInnerNav,
-      leadingContent,
+      isNarrowPane,
       arrivalBack,
     ],
   );

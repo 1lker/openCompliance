@@ -1,5 +1,5 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
-import { buildEngagementsSearch } from "../audit-engagements/helpers";
+import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
 import { changeRecordHref } from "../change-records/route";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
@@ -63,6 +63,8 @@ const workActions: readonly WorkAction[] = [
   "decide_exception",
   "acknowledge_policy",
   "record_report",
+  "record_retest",
+  "assign_remediation",
   "review_audit",
   "record_vendor_review",
   "review_policy",
@@ -504,6 +506,9 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
   }
 }
 
+/** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
+const ENGAGEMENT_FOLLOW_UP = "engagement:";
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
   switch (item.kind) {
@@ -534,7 +539,10 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       }
       return workspaceHref("assigned-policies", { assignment: item.id });
     case "finding":
-      return hrefForViewSearch(buildFindingsSearch(item.id));
+      return hrefForViewSearch(buildFindingsSearch(
+        item.id,
+        item.primaryAction === "assign_remediation" ? "remediation" : undefined,
+      ));
     case "engagement":
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_review":
@@ -571,6 +579,10 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "corrective_action":
       return nonconformityHref(item.id);
     case "review_follow_up":
+      // A follow-up on an engagement record names its engagement and opens its thread there.
+      if (item.parentId && item.id.startsWith(ENGAGEMENT_FOLLOW_UP)) {
+        return engagementHref({ engagementId: item.parentId, followUpId: item.id.slice(ENGAGEMENT_FOLLOW_UP.length) });
+      }
       return item.checkId ? workspaceHref("evidence", { check: item.checkId, followUp: item.id }) : views.evidence.href;
     case "setup_evidence":
       return item.parentId ? controlRecordHref(item.parentId, { tab: "evidence" }) : views.controls.href;

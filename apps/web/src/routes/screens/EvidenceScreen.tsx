@@ -71,6 +71,7 @@ export default function EvidenceScreen() {
   if (
     session.selected
     || session.openingId !== null
+    || session.detailFailed
     || hasActiveEvidenceFilters(filters)
     || evidenceRoute.cursor !== null
     || waitingForClearedFilters
@@ -84,6 +85,9 @@ export default function EvidenceScreen() {
         check={session.selected}
         retentionDueAt={session.selectedRetentionDueAt}
         openingId={session.openingId ?? undefined}
+        detailFailed={session.detailFailed}
+        failedCheckId={session.failedCheckId ?? undefined}
+        onRetryDetail={session.refresh}
         followUpId={evidenceRoute.followUpId}
         access={access}
         confirmedReview404={session.confirmedReview404}

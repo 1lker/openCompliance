@@ -144,6 +144,6 @@ export function NotificationDecisionText({ decision }: { decision: NotificationD
     case "notify":
       return <StatusMark form="attention" label={NOTIFICATION_DECISION_LABELS.notify} />;
     case "not_required":
-      return <StatusMark form="done" label={NOTIFICATION_DECISION_LABELS.not_required} />;
+      return <StatusMark form="plain" label={NOTIFICATION_DECISION_LABELS.not_required} />;
   }
 }

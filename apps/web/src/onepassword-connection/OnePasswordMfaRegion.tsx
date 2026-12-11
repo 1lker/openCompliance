@@ -26,7 +26,7 @@ const VAULT_STATE_LABELS: Readonly<Record<OnepasswordVaultState, string>> = {
 };
 
 const MFA_STANDING_SPEC: Readonly<Record<OnepasswordMfaAccountStanding, { form: Exclude<StatusForm, "badge">; label: string }>> = {
-  no_disable_event: { form: "on", label: "No disable event" },
+  no_disable_event: { form: "done", label: "No disable event" },
   reenrolled: { form: "done", label: "Re-enrolled" },
   mfa_disabled: { form: "failure", label: "MFA disabled" },
   timestamp_ambiguous: { form: "attention", label: "Timestamps missing" },

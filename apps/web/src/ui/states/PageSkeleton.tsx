@@ -270,6 +270,51 @@ export function RegionSkeleton({
   );
 }
 
+/**
+ * Placeholder rows for a `DividerRows` list, or a table read as one, while it loads. The rows keep the list's own row
+ * padding and dividers and give each line of text its line box (`--spacing-5`; the two lines of an item sit `gap={1}`
+ * apart, as in `ItemLines`), so the region is as tall as the rows that replace it. `header` adds one single-line row
+ * for a table's column headings.
+ */
+export function DividerRowsSkeleton({
+  as = "ul",
+  kind = "records",
+  label,
+  rows,
+  lines = 2,
+  header = false,
+}: {
+  as?: "ul" | "ol";
+  kind?: "records" | "log";
+  label: string;
+  rows: number;
+  lines?: 1 | 2;
+  header?: boolean;
+}) {
+  return (
+    <>
+      <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
+      <VStack as={as} gap={0} aria-busy="true" aria-label={label} className="oc-divider-rows" data-rows-kind={kind}>
+        {header && (
+          <li className="oc-divider-row">
+            <VStack aria-hidden="true">
+              <Bar width="min(40%, 8.5rem)" height={5} />
+            </VStack>
+          </li>
+        )}
+        {Array.from({ length: rows }, (_, index) => (
+          <li key={index} className="oc-divider-row">
+            <VStack gap={1} aria-hidden="true">
+              <Bar width={index % 2 === 0 ? "min(82%, 15rem)" : "min(68%, 12.5rem)"} height={5} />
+              {lines === 2 && <Bar width={index % 2 === 0 ? "min(58%, 10rem)" : "min(50%, 8.5rem)"} height={5} />}
+            </VStack>
+          </li>
+        ))}
+      </VStack>
+    </>
+  );
+}
+
 /** Single-line inline row skeleton (e.g. a review's remediation item) matching a 28 px (`--spacing-7`) row height. */
 export function InlineRowSkeleton({ label }: { label: string }) {
   return (

@@ -1,14 +1,15 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Heading } from "@astryxdesign/core/Heading";
+import { useFocusTrap } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { useIsNarrow } from "../breakpoints";
+import { useIsCompact, useIsNarrow } from "../breakpoints";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
@@ -191,6 +192,23 @@ function isEditableTarget(target: EventTarget | null, isComposing = false) {
   ) !== null;
 }
 
+/**
+ * Keeps Tab and Shift+Tab inside a peek while it covers the list (below 1024 px), with Astryx's focus trap.
+ * It renders inside the `Drawer`, so the trap starts before the drawer moves focus in, and it holds the
+ * panel only while the peek covers the list, so crossing 1024 px never moves focus.
+ */
+function CoveringPeekFocusTrap({ isActive, isCovering, dialogRef }: {
+  isActive: boolean;
+  isCovering: boolean;
+  dialogRef: RefObject<HTMLDialogElement | null>;
+}): null {
+  const { containerRef } = useFocusTrap<HTMLDialogElement>({ isActive });
+  useLayoutEffect(() => {
+    containerRef.current = isCovering ? dialogRef.current : null;
+  });
+  return null;
+}
+
 export type PeekPanelProps = {
   /** Accessible name and heading of the peek. */
   title: string;
@@ -200,7 +218,7 @@ export type PeekPanelProps = {
   mark?: MarkRef;
   /** Optional supporting line under the title (such as `<reference> · <kind>`). */
   subtitle?: ReactNode;
-  /** Panel width: record peeks default to `wide` (`max(50%, 40rem)`); below 640 px every panel fills the width. */
+  /** Panel width: record peeks default to `wide` (`max(50%, 40rem)`); below 1024 px every panel fills the width. */
   size?: "default" | "wide";
   isOpen: boolean;
   onClose: () => void;
@@ -216,7 +234,11 @@ export type PeekPanelProps = {
   hasNavigation?: boolean;
   /** Additional controls placed before the close button (such as a `MoreMenu`). */
   headerEndContent?: ReactNode;
-  /** End-aligned footer actions (such as `Open full record` or `Open connection`). No footer shows when absent. */
+  /**
+   * End-aligned footer actions (such as `Open full record` or `Open connection`). No footer shows when absent.
+   * Below 640 px two actions share one row; with three or more, the primary stays and the other buttons
+   * move into a More menu.
+   */
   footer?: ReactNode;
   /** Optional record identifier; when it changes while the peek stays open, focus moves back to the drawer heading. */
   focusKey?: string | number | null;
@@ -227,7 +249,8 @@ export type PeekPanelProps = {
  * Non-modal side peek over a list (DESIGN.md 1.1, 1.3 and 1.5, LAYOUT-SPEC §2 and §3):
  * slides in from the end edge with `hasScrim={false}`, stacks `PeekBlock`s at `gap={4}` with dividers,
  * supports `Escape` to close, `K`/`J` stepping, opener focus restoration, retained closing content, and
- * full width below 640 px.
+ * full width below 1024 px, where a side panel would leave only a strip of the list beside it; there
+ * Tab stays inside the peek.
  */
 export function PeekPanel({
   title,
@@ -249,6 +272,10 @@ export function PeekPanel({
 }: PeekPanelProps) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const narrow = useIsNarrow();
+  const compact = useIsCompact();
+  // The focus trap runs from opening until `restore` has returned focus, so its own return never moves focus.
+  const [isTrapOn, setIsTrapOn] = useState(effectiveOpen);
+  if (effectiveOpen && !isTrapOn) setIsTrapOn(true);
   const headingElRef = useRef<HTMLElement | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const prevFocusKeyRef = useRef<string | number | null | undefined>(undefined);
@@ -421,6 +448,8 @@ export function PeekPanel({
 
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
+    // Applies after this call has moved focus: a state update never renders synchronously here.
+    setIsTrapOn(false);
     pendingRestoreRef.current = false;
     const opener = openerRef.current;
     const astryxTrigger = astryxTriggerRef.current;
@@ -755,7 +784,7 @@ export function PeekPanel({
       onOpenChange={close}
       label={retained.title}
       side="end"
-      width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
+      width={compact ? "100%" : retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
@@ -776,10 +805,11 @@ export function PeekPanel({
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider>
-              <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
+              <OverlayFooterActions foldBelowNarrow>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}
         />
+        <CoveringPeekFocusTrap isActive={isTrapOn} isCovering={compact} dialogRef={dialogElRef} />
       </OverlayPresenceReset>
     </Drawer>
   );

@@ -17,6 +17,7 @@ export function useSessionViewAccess({
   latestSession200SeqRef,
   accessRef,
   verifiedNavRevisionRef,
+  landAfterSignIn,
   consumeLanding,
   onScopeVerified,
   discardScope,
@@ -35,6 +36,8 @@ export function useSessionViewAccess({
   latestSession200SeqRef: RefObject<number>;
   accessRef: RefObject<WorkspaceAccess | undefined>;
   verifiedNavRevisionRef: RefObject<number>;
+  /** Called with the session just read after a code sign-in; true when it opened the role's start screen instead. */
+  landAfterSignIn: (admitted: WorkspaceAccess, attempt: number) => boolean;
   /** True once for the load that landed a code sign-in here: its session read already answered for this view. */
   consumeLanding: (attempt: number) => boolean;
   /** Records that `loadSession` confirmed `access` for `scopeName`, allowing revisits to stay on cached data while revalidating. */
@@ -58,6 +61,11 @@ export function useSessionViewAccess({
     if (consumeLanding(attempt)) {
       if (accessRef.current) onScopeVerified(accessRef.current, startedScope);
       setVerifiedNavRevision((current) => Math.max(current, startedNav));
+      setState((current) =>
+        current.kind === "session_ready"
+          ? { kind: "session_ready", loadedAt: current.loadedAt }
+          : { kind: "session_ready", loadedAt: new Date().toISOString() },
+      );
       return;
     }
     const controller = new AbortController();
@@ -70,11 +78,16 @@ export function useSessionViewAccess({
       (next) => {
         if (!active()) return;
         latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, requestSeq);
+        const landed = landAfterSignIn(next, attempt);
         const unchanged = accessRef.current !== undefined && sameAccess(accessRef.current, next);
-        onScopeVerified(next, startedScope);
+        if (!landed) onScopeVerified(next, startedScope);
         setAccess((current) => current && sameAccess(current, next) ? current : next);
         setSessionResolved(true);
         setVerifiedNavRevision((current) => Math.max(current, startedNav));
+        if (landed) {
+          setState({ kind: "loading" });
+          return;
+        }
         setState((current) =>
           current.kind === "session_ready" && unchanged
             ? { kind: "session_ready", loadedAt: current.loadedAt }
@@ -111,6 +124,7 @@ export function useSessionViewAccess({
     latestSession200SeqRef,
     accessRef,
     verifiedNavRevisionRef,
+    landAfterSignIn,
     consumeLanding,
     onScopeVerified,
     discardScope,

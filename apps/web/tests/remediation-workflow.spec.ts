@@ -1425,7 +1425,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     }).catch(() => undefined);
   });
 
-  // 1. Overview initial lookup timeout -> skeleton clears, shared Home banner reports it with Retry, `Refresh` is enabled and recovers!
+  // 1. Overview initial lookup timeout -> skeleton clears, shared Home banner reports it with Retry, no duplicate `Refresh` button, and Retry recovers!
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   const overviewFailure = page.getByRole("alert").filter({ hasText: /GitHub remediations/ });
@@ -1434,13 +1434,13 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   await expect(section.getByText("Not available", { exact: true })).toBeVisible();
   await expect(section.getByRole("status").filter({ hasText: "Loading GitHub remediations" })).toHaveCount(0);
   const overviewRefresh = section.getByRole("button", { name: "Refresh", exact: true });
-  await expect(overviewRefresh).toBeEnabled();
+  await expect(overviewRefresh).toHaveCount(0);
 
   await page.evaluate(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 5_000;
   });
   stallInitialRemediations = false;
-  await overviewRefresh.click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(overviewFailure).toHaveCount(0);
   await expect(section.getByText("Task 201")).toBeVisible();
   await expect(overviewRefresh).toBeEnabled();
@@ -2470,6 +2470,8 @@ test("owner membership history distinguishes rejoined, departed, and unowned tas
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   await expect(ownership.getByRole("button", { name: "Assign new owner" })).toBeVisible();
   await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  // No owner asks someone to act, so it is drawn in the Attention form like Overdue.
+  await expect(ownership.locator('.oc-person [data-status-form="attention"]', { hasText: "No owner" })).toHaveCount(1);
   await expect(ownership.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(0);
   await expect(ownership).not.toContainText("no longer a workspace member");
   await expect(ownership).not.toContainText("Left the workspace");

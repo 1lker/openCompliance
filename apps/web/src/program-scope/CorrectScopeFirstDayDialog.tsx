@@ -96,7 +96,6 @@ export default function CorrectScopeFirstDayDialog({
     >
       <DateField
         label="First day in scope (UTC)"
-        presentation="native"
         isRequired
         isDisabled={busy}
         value={(inScopeFrom || undefined) as DateInputProps["value"]}

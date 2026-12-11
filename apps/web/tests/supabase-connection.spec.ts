@@ -455,7 +455,7 @@ test("header menu links to Setup check, and Disconnect/Reconnect call inventory 
   await page.goto("/supabase");
   const menu = page.getByRole("button", { name: "Supabase connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const dialog = page.getByRole("alertdialog", { name: "Disconnect Supabase?" });

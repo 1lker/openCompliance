@@ -1,12 +1,13 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import "./icons";
 import "./ui.css";
+import { BreakAtSeparators } from "./BreakAtSeparators";
 import { InlineFacts } from "./layout/InlineFacts";
+import { StatusMark } from "./status/StatusMark";
 import { UNNAMED_PERSON_LABEL, personName } from "./personName";
 
 export { UNNAMED_PERSON_LABEL, personName };
@@ -52,6 +53,14 @@ function personSupporting(
   return [...fromSecondary, ...extra].filter(isPresentFact);
 }
 
+/** A sign-in name or email address used as a name: no spaces and one "@". */
+const ADDRESS_NAME = /^[^\s@]+@[^\s@]+$/;
+
+/** A name that is an address breaks only at its separators, so a table cell never splits it inside a word. */
+function NameText({ name }: { name: string }) {
+  return ADDRESS_NAME.test(name) ? <BreakAtSeparators value={name} /> : name;
+}
+
 function InlinePersonText({
   name,
   markers,
@@ -66,7 +75,7 @@ function InlinePersonText({
   const hasMarkers = markers.length > 0;
   const hasSecondary = secondary.length > 0;
   if (!hasMarkers && !hasSecondary) {
-    return <Text type={size} className="oc-person-text">{name}</Text>;
+    return <Text type={size} className="oc-person-text"><NameText name={name} /></Text>;
   }
   const secondaryNodes = secondary.map((part, index) => (
     <Fragment key={`s-${index}`}>
@@ -79,7 +88,7 @@ function InlinePersonText({
   if (!hasMarkers) {
     return (
       <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-        {name}
+        <NameText name={name} />
         {secondaryNodes}
       </Text>
     );
@@ -153,9 +162,8 @@ export function Person({
 }) {
   if (!person) {
     return (
-      <HStack gap={1.5} vAlign="center" className="oc-person">
-        <Icon icon="oc:noOwner" size="sm" color="warning" />
-        <Text type={size} color="secondary">{emptyLabel}</Text>
+      <HStack vAlign="center" className="oc-person">
+        <StatusMark form="attention" label={emptyLabel} size={size} />
       </HStack>
     );
   }
@@ -180,7 +188,7 @@ export function Person({
     <HStack gap={2} vAlign="center" className="oc-person">
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
       <VStack gap={0} className="oc-person-text">
-        <Text type={size}>{name}</Text>
+        <Text type={size}><NameText name={name} /></Text>
         {supporting.length > 0 && <InlineFacts items={supporting} />}
       </VStack>
     </HStack>

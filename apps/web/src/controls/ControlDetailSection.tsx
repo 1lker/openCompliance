@@ -185,6 +185,7 @@ export default function ControlDetailSection({
   const [localTab, setLocalTab] = useState<ControlTab>("evidence");
   const [documentPinsGeneration, setDocumentPinsGeneration] = useState(0);
   const [linkedChecksGeneration, setLinkedChecksGeneration] = useState(0);
+  const [requestsGeneration, setRequestsGeneration] = useState(0);
   const [evidenceGeneration, setEvidenceGeneration] = useState(0);
   const tab = activeTab ?? localTab;
   const selectTab = onTabChange ?? setLocalTab;
@@ -199,6 +200,11 @@ export default function ControlDetailSection({
   const handleItemEvidenceChange = useCallback((source: "document" | "check") => {
     if (source === "document") setDocumentPinsGeneration((n) => n + 1);
     else setLinkedChecksGeneration((n) => n + 1);
+    handleEvidenceChanged();
+  }, [handleEvidenceChanged]);
+  const handlePeriodEvidenceChange = useCallback((source: "document" | "request") => {
+    if (source === "document") setDocumentPinsGeneration((n) => n + 1);
+    else setRequestsGeneration((n) => n + 1);
     handleEvidenceChanged();
   }, [handleEvidenceChanged]);
   const handleCheckLinked = useCallback(() => {
@@ -220,6 +226,7 @@ export default function ControlDetailSection({
               control={control}
               refreshToken={evidenceGeneration}
               onAccessError={onAccessError}
+              onEvidenceChange={handlePeriodEvidenceChange}
             />
           )}
           <ControlEvidence
@@ -236,6 +243,7 @@ export default function ControlDetailSection({
             key={`requests:${pin}`}
             access={access}
             control={control}
+            refreshToken={requestsGeneration}
             needsReload={stalePins.requests.has(pin)}
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
