@@ -6,6 +6,7 @@ import ts from "typescript";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { askedDescription } from "../src/my-work/askedDescription";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
 
@@ -933,6 +934,19 @@ test("the EmptyState guard flags an aliased tag and a description that can resol
   );
   expect(count).toBe(12);
   expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16]);
+});
+
+test("askedDescription falls back to a non-empty description when no work kinds apply", () => {
+  const roles: ReadonlyArray<WorkspaceAccess["role"]> = ["operator", "reviewer", "tester", "participant"];
+  for (const role of roles) {
+    const fallback = askedDescription([], role);
+    expect(typeof fallback).toBe("string");
+    expect(fallback.trim().length).toBeGreaterThan(0);
+  }
+  const fallback = askedDescription([], "operator");
+  const specific = askedDescription(["control_review"], "operator");
+  expect(specific).not.toBe(fallback);
+  expect(specific.trim().length).toBeGreaterThan(0);
 });
 
 test("no screen file outside src/ui renders a loading Spinner", () => {
