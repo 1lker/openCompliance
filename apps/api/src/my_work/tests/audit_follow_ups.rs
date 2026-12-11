@@ -57,7 +57,15 @@ async fn shared_report(
     title: &str,
 ) -> (String, String) {
     let finding = seed::finding(pool, workspace, "tomas-novak", title).await;
-    seed::report(pool, workspace, &finding, 1, "tomas-novak", "finding_confirmed").await;
+    seed::report(
+        pool,
+        workspace,
+        &finding,
+        1,
+        "tomas-novak",
+        "finding_confirmed",
+    )
+    .await;
     let report: String = sqlx::query_scalar(
         "SELECT id FROM external_finding_reports WHERE workspace_id=$1 AND finding_id=$2 AND revision_number=1",
     )
@@ -187,8 +195,7 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
 
     let engagement =
         seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
-    let (tls, tls_report) =
-        shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+    let (tls, tls_report) = shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
     let (port, port_report) =
         shared_report(&pool, &workspace, &engagement, "Open admin port").await;
     let auditor = ("ines-ortega", "reviewer");
@@ -249,8 +256,13 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
     let operator_kinds = all["asked"].as_array().unwrap();
     assert!(operator_kinds.contains(&json!("review_follow_up")), "{all}");
     assert!(!operator_kinds.contains(&json!("engagement")), "{all}");
-    let (status, everyone) =
-        call(&app, &format!("{FOLLOW_UPS}&scope=everyone"), Some(&priya), None).await;
+    let (status, everyone) = call(
+        &app,
+        &format!("{FOLLOW_UPS}&scope=everyone"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{everyone}");
     assert_eq!(rows(&everyone, "waiting").len(), 2, "{everyone}");
     // The auditor who asked is not asked to answer.
@@ -297,9 +309,27 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
         seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
 
     seed_check(&pool, &workspace, "change-approval", "Change approval").await;
-    let (status, review) = call(&app, "/api/checks/change-approval/review", Some(&priya), None).await;
+    let (status, review) = call(
+        &app,
+        "/api/checks/change-approval/review",
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{review}");
-    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let digest = review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
+         VALUES ($1,'change-approval',$2,jsonb_build_object('title','Change approval'))",
+    )
+    .bind(&workspace)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO audit_engagement_checks (workspace_id,engagement_id,check_id,evidence_revision_digest,effective_on)
          VALUES ($1,$2,'change-approval',$3,DATE '2026-06-01')",
@@ -310,8 +340,7 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
     .execute(&pool)
     .await
     .unwrap();
-    let (finding, report) =
-        shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+    let (finding, report) = shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
 
     let on_check = ask(
         &app,
@@ -338,7 +367,9 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
         &app,
         &workspace,
         &priya,
-        &format!("/api/audit-engagements/{engagement}/checks/change-approval/revisions/{digest}/withdraw"),
+        &format!(
+            "/api/audit-engagements/{engagement}/checks/change-approval/revisions/{digest}/withdraw"
+        ),
         "withdraw-check",
     )
     .await;
@@ -347,7 +378,9 @@ async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn(
         &app,
         &workspace,
         &priya,
-        &format!("/api/audit-engagements/{engagement}/findings/{finding}/reports/{report}/withdraw"),
+        &format!(
+            "/api/audit-engagements/{engagement}/findings/{finding}/reports/{report}/withdraw"
+        ),
         "withdraw-report",
     )
     .await;
@@ -366,8 +399,7 @@ async fn a_follow_up_leaves_when_the_engagement_is_revoked_completed_or_its_acce
     let today = today(&pool).await;
     let engagement =
         seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
-    let (finding, report) =
-        shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+    let (finding, report) = shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
     let asked = ask(
         &app,
         &workspace,
@@ -408,8 +440,19 @@ async fn a_follow_up_leaves_when_the_engagement_is_revoked_completed_or_its_acce
     .await;
     assert!(listed(&app, &priya).await.is_empty(), "access ended");
     // Its last day of access still takes an answer.
-    update_engagement(&pool, &workspace, &engagement, "access_ends_on=$3", &[today]).await;
-    assert_eq!(listed(&app, &priya).await, ids(&[asked]), "last day of access");
+    update_engagement(
+        &pool,
+        &workspace,
+        &engagement,
+        "access_ends_on=$3",
+        &[today],
+    )
+    .await;
+    assert_eq!(
+        listed(&app, &priya).await,
+        ids(&[asked]),
+        "last day of access"
+    );
 }
 
 #[tokio::test]
@@ -522,8 +565,13 @@ async fn a_finding_asks_its_tester_for_the_next_report_and_its_owner_for_a_remed
     let (_, body) = call(&app, &findings, Some(&marta), None).await;
     assert!(rows(&body, "noDate").is_empty(), "{body}");
     // The workspace queue lists each finding once, for its tester.
-    let (status, everyone) =
-        call(&app, &format!("{findings}&scope=everyone"), Some(&priya), None).await;
+    let (status, everyone) = call(
+        &app,
+        &format!("{findings}&scope=everyone"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{everyone}");
     let mut team_rows = rows(&everyone, "noDate");
     team_rows.sort();
