@@ -205,7 +205,7 @@ function TestsTable({
     {
       key: "records",
       header: "Records",
-      width: pixel(96),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => (
         <Button
           label="Records"
