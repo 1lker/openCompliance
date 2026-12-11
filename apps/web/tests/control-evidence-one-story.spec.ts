@@ -533,35 +533,27 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
       const classification = url.searchParams.get("classification");
       uploads.push({ title, classification, fileName });
       const id = String(nextDocId++);
+      const uploaded = documentVersion({
+        version: 1,
+        digest: digestA,
+        sizeBytes: 128,
+        contentType: "application/pdf",
+        fileName,
+        uploadedByMemberId: operator.memberId,
+        uploadedAt: "2026-12-10T09:00:00Z",
+      });
+      const document: components["schemas"]["Document"] = {
+        ...apiDocument(id, title, uploaded),
+        classification:
+          classification === "confidential" || classification === "restricted" ? classification : "internal",
+      };
       return route.fulfill({
         status: 201,
         json: {
           access: operator,
-          document: {
-            id,
-            title,
-            classification: classification ?? "internal",
-            ownerMemberId: operator.memberId,
-            currentVersion: {
-              version: 1,
-              digest: digestA,
-              sizeBytes: 128,
-              contentType: "application/pdf",
-              fileName,
-              uploadedByMemberId: operator.memberId,
-              uploadedAt: "2026-12-10T09:00:00Z",
-            },
-          },
-          version: {
-            version: 1,
-            digest: digestA,
-            sizeBytes: 128,
-            contentType: "application/pdf",
-            fileName,
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-12-10T09:00:00Z",
-          },
-        },
+          document,
+          version: uploaded,
+        } satisfies components["schemas"]["DocumentUpload"],
       });
     }
     return route.fulfill({
