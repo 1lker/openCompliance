@@ -13,7 +13,7 @@ import { isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -353,6 +353,7 @@ export default function MyWork({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
   const canManageTeam = meets(access, TEAM_QUEUE_REQUIRES);
   const [localSearch, setLocalSearch] = useState("");
@@ -805,7 +806,7 @@ export default function MyWork({
           hasFilters={hasFilters}
         />
       )}
-      selectionToolbar={!narrow ? selectionToolbar : undefined}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
     />
   ) : undefined;
 
@@ -939,7 +940,7 @@ export default function MyWork({
         )
       ) : visibleViews.length === 0 ? (
         emptyState
-      ) : narrow && selectionToolbar ? (
+      ) : isAutoHeight && selectionToolbar ? (
         <ContentStack>
           {visibleViews.map((entry, index) => (
             <Fragment key={entry.key}>

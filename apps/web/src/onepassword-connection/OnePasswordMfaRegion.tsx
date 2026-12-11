@@ -6,7 +6,7 @@ import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import {
   ONEPASSWORD_MFA_RULE_ID,
@@ -57,7 +57,7 @@ function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
     parts.push(`${account.mfaDisableCount} ${account.mfaDisableCount === 1 ? "disable" : "disables"}`);
   }
   if (account.mfaCreateCount > 0) {
-    parts.push(`${account.mfaCreateCount} ${account.mfaCreateCount === 1 ? "re-enrolment" : "re-enrolments"}`);
+    parts.push(`${account.mfaCreateCount} ${account.mfaCreateCount === 1 ? "re-enrollment" : "re-enrollments"}`);
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
@@ -65,12 +65,12 @@ function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
 function mfaEventsCell(account: OnepasswordMfaAccountResult) {
   const summary = mfaEventSummary(account);
   if (!summary) {
-    return <Text color="secondary">No disable or re-enrolment events</Text>;
+    return <Text color="secondary">No disable or re-enrollment events</Text>;
   }
   const detailItems = [
     account.lastMfaDisableAt ? <>Disabled <DateText value={account.lastMfaDisableAt} withTime /></> : null,
     account.lastMfaCreateAt ? <>Re-enrolled <DateText value={account.lastMfaCreateAt} withTime /></> : null,
-    account.accountMfaDisableApplied ? "Includes account-level disable" : null,
+    account.accountMfaDisableApplied ? "Includes account-wide MFA disable" : null,
   ];
   return (
     <TightStack>
@@ -150,9 +150,9 @@ function unattributedDisableText(mfa: OnepasswordMfaAssessment): string | null {
   if (count <= 0 || mfa.outcome === "not_applicable") return null;
   const subject = count === 1 ? "1 MFA-disable event" : `${count} MFA-disable events`;
   if (mfa.outcome === "insufficient_evidence" && mfa.missingParameters.length === 0) {
-    return `${subject} had no user ID or email and left this check undecided.`;
+    return `${subject} could not be matched to a 1Password account and left this check undecided.`;
   }
-  return `${subject} had no user ID or email.`;
+  return `${subject} could not be matched to a 1Password account.`;
 }
 
 function notEvaluatedText(connection: OnepasswordConnection): string {
@@ -169,7 +169,7 @@ function notEvaluatedText(connection: OnepasswordConnection): string {
     return "Run again to evaluate active accounts against 120-day MFA-disable events.";
   }
   if (run.mfaAssessment.scimUnsupported) {
-    return "SCIM automated provisioning is active, so active accounts could not be listed to evaluate MFA-disable events.";
+    return "Automated account provisioning from your identity provider (SCIM) is active, so 1Password cannot list active accounts to evaluate MFA-disable events.";
   }
   return "The latest run did not read 1Password users and audit events in full, so MFA-disable events were not evaluated.";
 }
@@ -204,7 +204,7 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
         <MetadataListItem label="Audit lookback">{`${lookbackDays} days`}</MetadataListItem>
         {mfa && <MetadataListItem label="Active accounts">{String(mfa.activeAccounts)}</MetadataListItem>}
         {mfa && !notApplicable && (
-          <MetadataListItem label="Unremediated disables">{String(mfa.activeMfaDisabled)}</MetadataListItem>
+          <MetadataListItem label="MFA still disabled">{String(mfa.activeMfaDisabled)}</MetadataListItem>
         )}
         {mfa && !notApplicable && (
           <MetadataListItem label="Re-enrolled">{String(mfa.activeReenrolled)}</MetadataListItem>
@@ -214,17 +214,13 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
       {accountDisables > 0 && (
         <Region
           level={3}
-          title="Account MFA-disable events"
+          title="Account-wide MFA disabled"
           meta={accountDisables === 1 ? "1 event" : `${accountDisables} events`}
         >
           <Text>
             {accountDisables === 1
-              ? "1 account-level MFA-disable event ("
-              : `${accountDisables} account-level MFA-disable events (`}
-            <MachineText as="span"><BreakAtSeparators value="account.mfa.disable" /></MachineText>
-            {accountDisables === 1
-              ? `) was recorded in the last ${lookbackDays} days.`
-              : `) were recorded in the last ${lookbackDays} days.`}
+              ? `Account-wide MFA was disabled once in the last ${lookbackDays} days.`
+              : `Account-wide MFA was disabled ${accountDisables} times in the last ${lookbackDays} days.`}
           </Text>
         </Region>
       )}

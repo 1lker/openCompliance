@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../api";
+import { isCheckStatus, isOptionalSelfReported, type WorkspaceAccess } from "../api";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
 import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -19,10 +19,13 @@ export type EvidenceItemCadence = components["schemas"]["EvidenceItemCadence"];
 export type EvidenceItemNeed = components["schemas"]["EvidenceItemNeed"];
 export type EvidenceItemStatus = components["schemas"]["EvidenceItemStatus"];
 export type EvidenceItemState = components["schemas"]["EvidenceItemState"];
+export type LinkedEvidenceCheck = components["schemas"]["LinkedEvidenceCheck"];
 type AddInput = components["schemas"]["AddEvidenceItem"];
 type ReviseInput = components["schemas"]["ReviseEvidenceItem"];
 type LinkInput = components["schemas"]["LinkItemDocument"];
+type LinkCheckInput = components["schemas"]["LinkItemCheck"];
 export type ItemDocumentChoice = Pick<LinkInput, "documentId" | "version" | "evidenceOn">;
+export type ItemCheckChoice = Pick<LinkCheckInput, "checkId" | "evidenceRevisionDigest">;
 
 export const ITEM_TYPE_LABELS: Record<EvidenceItemType, string> = {
   document: "Document",
@@ -70,11 +73,24 @@ function isDefinition(value: Record<string, unknown>) {
     && (value.rule === null || isNonBlankString(value.rule));
 }
 
+const digestPattern = /^sha256:[a-f0-9]{64}$/;
+
 function isLinkedDocument(value: unknown) {
   return value === null || (isRecord(value) && typeof value.documentId === "string" && recordId.test(value.documentId)
     && isNonBlankString(value.title) && isPositiveSafeInteger(value.version)
     && isControlDate(value.evidenceOn)
     && (value.uploadedThrough === undefined || isNonBlankString(value.uploadedThrough)));
+}
+
+function isLinkedCheck(value: unknown) {
+  return value === null || (isRecord(value)
+    && typeof value.linkId === "string" && recordId.test(value.linkId)
+    && typeof value.checkId === "string" && value.checkId.length > 0 && !value.checkId.includes("\0")
+    && typeof value.checkTitle === "string"
+    && isCheckStatus(value.result)
+    && isTimestamp(value.checkedAt)
+    && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
+    && isOptionalSelfReported(value.selfReported));
 }
 
 export function isEvidenceItem(value: unknown): value is EvidenceItem {
@@ -90,6 +106,8 @@ export function isEvidenceItem(value: unknown): value is EvidenceItem {
     && (item.dueOn === null || isControlDate(item.dueOn))
     && isLinkedDocument(item.latestDocument)
     && isNonNegativeSafeInteger(item.documentCount)
+    && isLinkedCheck(item.latestCheck)
+    && isNonNegativeSafeInteger(item.checkCount)
     && isPerson(item.revisedBy) && isTimestamp(item.revisedAt);
 }
 
@@ -147,6 +165,15 @@ export async function linkEvidenceItemDocument(
 ) {
   const body: LinkInput = { ...choice, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
   const item = await write(`${itemsPath(controlId)}/${encodeURIComponent(itemId)}/documents`, access, body, signal);
+  if (item.id !== itemId) throw new ControlScopeError();
+  return item;
+}
+
+export async function linkEvidenceItemCheck(
+  access: WorkspaceAccess, controlId: string, itemId: string, choice: ItemCheckChoice, requestId: string, signal?: AbortSignal,
+) {
+  const body: LinkCheckInput = { ...choice, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
+  const item = await write(`${itemsPath(controlId)}/${encodeURIComponent(itemId)}/checks`, access, body, signal);
   if (item.id !== itemId) throw new ControlScopeError();
   return item;
 }

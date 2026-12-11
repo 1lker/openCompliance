@@ -810,12 +810,6 @@ async fn run_failed_version_write_removes_its_object_unless_a_version_names_it()
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
-    run_failed_version_write_removes_its_object_unless_a_version_names_it().await;
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn ddl_isolation_failed_version_write_does_not_block_shared_main_readers() {
     crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
         "evidence_document_versions",
         run_failed_version_write_removes_its_object_unless_a_version_names_it,

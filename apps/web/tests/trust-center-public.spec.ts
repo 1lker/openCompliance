@@ -422,11 +422,11 @@ test(
       await expect(spRegion.getByText("Beacon Mail Delivery")).toHaveCount(0);
       await expect(spRegion.getByText("Delta Payroll", { exact: true })).toBeVisible();
 
-      // When no vendors remain as active subprocessors, clean empty state appears.
+      // When no vendors remain as active subprocessors, the public Subprocessors section hides.
       harness.offboardVendor("v-delta");
 
       await visitorPage.reload();
-      await expect(spRegion.getByRole("heading", { name: "No subprocessors listed", level: 3 })).toBeVisible();
+      await expect(visitorPage.getByRole("region", { name: "Subprocessors" })).toHaveCount(0);
     } finally {
       await anonymous.close();
     }

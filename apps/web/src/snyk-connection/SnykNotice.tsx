@@ -64,7 +64,7 @@ const FAILURES: Record<SnykRunFailure, { status: "error" | "warning"; title: str
     status: "warning",
     title: "Snyk could not be reached",
     description:
-      "Nothing was read from Snyk. Confirm network reachability to Snyk in the configured region and run again.",
+      "Nothing was read from Snyk. Check that this server can reach Snyk in the configured region and run again.",
   },
 };
 
@@ -94,7 +94,7 @@ function missingParameterNotice(connection: SnykConnection): { title: string; de
     title: `${listFormat.format(labels)} not set`,
     description: (
       <>
-        Snyk checks record insufficient evidence until an operator sets the required parameters in {links}.
+        Snyk checks record insufficient evidence until an operator sets the required settings in {links}.
       </>
     ),
   };
@@ -202,8 +202,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="A Snyk listing ended before all pages were read"
-        description="Incomplete pagination recorded insufficient evidence rather than passing partial data. Run again to verify full coverage."
+        title="Snyk stopped before sending every page"
+        description="Not every page could be read, so the check recorded insufficient evidence instead of passing partial data. Run again to check full coverage."
       />
     );
   }

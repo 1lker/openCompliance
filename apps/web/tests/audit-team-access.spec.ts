@@ -183,9 +183,14 @@ test("a reviewer with no display name reads Name not set in the team, its menu, 
   await expect(page.getByRole("option", { name: unassigned, exact: true })).toHaveCount(0);
 });
 
-test("a reviewer with one engagement lands on it, with several on a list that counts what needs them", async ({ page }) => {
+test("a reviewer lands on their engagement list with counts and opens an engagement by link", async ({ page }) => {
   await mockReviewerWorld(page, reviewerEngagements(1));
   await page.goto("/?view=engagements");
+  const singleStart = page.getByRole("region", { name: "Your engagements" });
+  const singleLink = singleStart.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true });
+  await expect(singleLink).toHaveAttribute("href", "/audits/engagements?engagement=eng-1");
+  await singleLink.click();
+  await expect(page).toHaveURL(/engagement=eng-1/);
   await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
 
   const several = await page.context().newPage();
@@ -243,7 +248,7 @@ for (const { start, view, lands } of [
 
     await expect(page).toHaveURL(new RegExp(`${viewPaths[view]}(\\?|$)`));
     if (view === "engagements") {
-      await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true })).toBeVisible();
       await expect(page.getByText("No checks yet")).toHaveCount(0);
     }
     await page.clock.fastForward(750);

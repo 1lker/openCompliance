@@ -1500,12 +1500,9 @@ fn an_unset_list_leaves_undecided_only_the_verdicts_that_depend_on_it() {
 #[test]
 fn the_largest_lists_an_operator_can_save_keep_each_record_within_one_export() {
     // As many short user IDs as one change's body holds, none of them in the user list.
-    let ids = |count: usize| Value::Names {
-        names: (0..count).map(|n| format!("u{n:04}")).collect(),
-    };
-    let counts: Vec<usize> = (1..=BODY_LIMIT).collect();
-    let most = counts.partition_point(|count| EXCLUDED_ACCOUNTS.accepts(&ids(*count)));
-    let list = ids(most);
+    let ids = largest_valid_excluded_ids();
+    let most = ids.len();
+    let list = Value::Names { names: ids };
     let settings = UserTestSettings {
         enrollment: Settings::defaults(PARAMETERS[0].parameters)
             .with(EXCLUDED_ACCOUNTS.key, list.clone()),
@@ -1522,19 +1519,20 @@ fn the_largest_lists_an_operator_can_save_keep_each_record_within_one_export() {
         ]),
         policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
     };
-    for result in user_list_results(&run(&granted), &reading, &settings) {
+    let results = user_list_results(&run(&granted), &reading, &settings);
+    for result in &results {
         assert!(
-            portable::fits("northwind", &result),
+            portable::fits("northwind", result),
             "{}",
             result.collection().rule.id
         );
-        assert_eq!(result.settings().len(), settings_count(&result));
+        assert_eq!(result.settings().len(), settings_count(result));
         assert_eq!(
-            replayed_as(&result, result.collection().rule),
+            replayed_as(result, result.collection().rule),
             result.outcome()
         );
     }
-    let [enrollment, count, _] = user_list_results(&run(&granted), &reading, &settings);
+    let [enrollment, count, _] = results;
     // Every counted super admin stays in the record, ahead of the break-glass accounts.
     for id in ["1001", "1002"] {
         assert!(
@@ -1578,8 +1576,8 @@ fn settings_count(result: &CheckResult) -> usize {
 }
 
 /// One enrolled, enforced account plus `count` active accounts that are neither enrolled nor
-/// enforced, with 21-digit Directory user IDs.
-fn large_two_step_users(count: usize) -> Vec<User> {
+/// enforced, with `prefix`-prefixed Directory user IDs.
+fn two_step_users_with_prefix(count: usize, prefix: &str) -> Vec<User> {
     let account = |id: String, enabled: bool| User {
         user_id: id.clone(),
         customer_id: "Cfixture".to_owned(),
@@ -1598,12 +1596,23 @@ fn large_two_step_users(count: usize) -> Vec<User> {
         last_login_time: None,
     };
     let mut users = Vec::with_capacity(count + 1);
-    users.push(account("100000000000000000000".to_owned(), true));
+    users.push(account(format!("{prefix}00000"), true));
     for n in 1..=count {
-        users.push(account(format!("1000000000000000{n:05}"), false));
+        users.push(account(format!("{prefix}{n:05}"), false));
     }
     users
 }
+
+/// One enrolled, enforced account plus `count` active accounts that are neither enrolled nor
+/// enforced, with 21-digit Directory user IDs.
+fn large_two_step_users(count: usize) -> Vec<User> {
+    two_step_users_with_prefix(count, "1000000000000000")
+}
+
+/// 96-digit valid Directory user ID prefix (within the 128-byte limit) so ~800 accounts exceed the
+/// 64 KiB export limit in both enrollment observations and judged enforcement lists.
+const WIDE_USER_ID_PREFIX: &str =
+    "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
 #[test]
 fn five_thousand_unenrolled_and_unenforced_accounts_fit_one_export_and_replay() {
@@ -1709,9 +1718,11 @@ fn five_thousand_unenrolled_and_unenforced_accounts_fit_one_export_and_replay() 
 
 #[test]
 fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
+    const UNENROLLED: usize = 800;
     let excluded_in_list = "100000000000000090001";
     let excluded_missing = "100000000000000090002";
-    let mut users = large_two_step_users(5_000);
+    let base_users = two_step_users_with_prefix(UNENROLLED, WIDE_USER_ID_PREFIX);
+    let mut users = base_users.clone();
     let excluded_user = user(excluded_in_list, "/Service", false, false, false);
     users.push(excluded_user);
 
@@ -1750,9 +1761,10 @@ fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
     let omitted = enrollment_doc["judged"]["notEnrolledOmitted"]
         .as_u64()
         .unwrap() as usize;
+    assert!(omitted > 0, "expected enrollment trimming");
     assert!(not_enrolled.contains(&excluded_in_list));
     assert_eq!(not_enrolled.len(), listed_users + 1);
-    assert_eq!(listed_users + omitted, 5_000);
+    assert_eq!(listed_users + omitted, UNENROLLED);
     let note = enrollment
         .observations()
         .iter()
@@ -1775,8 +1787,9 @@ fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
     let omitted = enforcement_doc["judged"]["accounts"]["notEnforcedOmitted"]
         .as_u64()
         .unwrap() as usize;
+    assert!(omitted > 0, "expected enforcement trimming");
     assert!(not_enforced.contains(&excluded_in_list));
-    assert_eq!((not_enforced.len() - 1) + omitted, 5_000);
+    assert_eq!((not_enforced.len() - 1) + omitted, UNENROLLED);
     let note = enforcement
         .observations()
         .iter()
@@ -1790,7 +1803,7 @@ fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
 
     // With excluded accounts unset and policy in force, both wait for the setting and replay.
     let [enrollment_unset, _, enforcement_unset] = unset(&Reading {
-        users: Ok(large_two_step_users(5_000)),
+        users: Ok(base_users.clone()),
         policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
     });
     for result in [&enrollment_unset, &enforcement_unset] {
@@ -1815,7 +1828,7 @@ fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
 
     // With a policy off, enforcement fails regardless of excluded accounts and still replays.
     let [_, _, policy_off] = unset(&Reading {
-        users: Ok(large_two_step_users(5_000)),
+        users: Ok(base_users),
         policies: Ok(vec![policy("root", None)]),
     });
     assert_eq!(policy_off.outcome(), Outcome::Failed);
@@ -2074,12 +2087,17 @@ fn multi_unit_policies(units: usize, from: Option<&str>) -> Vec<Policy> {
 
 /// The largest list of short Directory user IDs accepted by `EXCLUDED_ACCOUNTS` (`BODY_LIMIT`).
 fn largest_valid_excluded_ids() -> Vec<String> {
-    let ids = |count: usize| Value::Names {
-        names: (0..count).map(|n| format!("u{n:04}")).collect(),
-    };
-    let counts: Vec<usize> = (1..=BODY_LIMIT).collect();
-    let most = counts.partition_point(|count| EXCLUDED_ACCOUNTS.accepts(&ids(*count)));
-    (0..most).map(|n| format!("u{n:04}")).collect()
+    static CACHED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let ids = |count: usize| Value::Names {
+                names: (0..count).map(|n| format!("u{n:04}")).collect(),
+            };
+            let counts: Vec<usize> = (1..=BODY_LIMIT).collect();
+            let most = counts.partition_point(|count| EXCLUDED_ACCOUNTS.accepts(&ids(*count)));
+            (0..most).map(|n| format!("u{n:04}")).collect()
+        })
+        .clone()
 }
 
 #[test]
@@ -2138,10 +2156,10 @@ fn multi_unit_enrollment_records_fit_one_export_and_replay_whether_passing_or_fa
             .is_none()
     );
 
-    // Failing 210-OU tenant with 5,040 unenrolled users: trims all failing accounts and excess
+    // Failing 210-OU tenant with 420 unenrolled users: trims all failing accounts and excess
     // units.
     let failing_reading = Reading {
-        users: Ok(multi_unit_users(210, 24, false)),
+        users: Ok(multi_unit_users(210, 2, false)),
         policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
     };
     let [failing, _, _] = user_list_results(&run(&granted), &failing_reading, &settings);
@@ -2162,7 +2180,7 @@ fn multi_unit_enrollment_records_fit_one_export_and_replay_whether_passing_or_fa
         failing.document().unwrap()["judged"]["notEnrolledOmitted"]
             .as_u64()
             .unwrap(),
-        5_040
+        420
     );
     let accounts_note = failing
         .observations()
@@ -2170,7 +2188,7 @@ fn multi_unit_enrollment_records_fit_one_export_and_replay_whether_passing_or_fa
         .find(|fact| fact.key == "accounts-not-listed")
         .unwrap();
     assert!(
-        accounts_note.detail.starts_with("5040 "),
+        accounts_note.detail.starts_with("420 "),
         "{}",
         accounts_note.detail
     );
@@ -2253,12 +2271,12 @@ fn multi_unit_and_policy_enforcement_records_fit_one_export_and_replay() {
             .all(|fact| fact.key != "accounts-not-listed" && fact.key != "units-not-listed")
     );
 
-    // Failing 110-OU + 110-policy tenant with 2,200 unenforced accounts and a failing policy
+    // Failing 110-OU + 110-policy tenant with 440 unenforced accounts and a failing policy
     // sorted last.
     let mut mixed_policies = multi_unit_policies(109, Some("2026-01-15T00:00:00Z"));
     mixed_policies.push(policy("division-110-team-110", None));
     let failing_110_reading = Reading {
-        users: Ok(multi_unit_users(110, 20, false)),
+        users: Ok(multi_unit_users(110, 4, false)),
         policies: Ok(mixed_policies),
     };
     let [_, _, failing_110] = user_list_results(&run(&granted), &failing_110_reading, &settings);
@@ -2295,7 +2313,7 @@ fn multi_unit_and_policy_enforcement_records_fit_one_export_and_replay() {
     let omitted_accounts = doc["judged"]["accounts"]["notEnforcedOmitted"]
         .as_u64()
         .unwrap() as usize;
-    assert_eq!(omitted_accounts, 2_200);
+    assert_eq!(omitted_accounts, 440);
     let accounts_note = failing_110
         .observations()
         .iter()
@@ -2386,17 +2404,15 @@ fn large_excluded_accounts_with_many_units_and_policies_trims_to_fit_and_replays
         enforcement: Settings::defaults(PARAMETERS[2].parameters)
             .with(EXCLUDED_ACCOUNTS.key, excluded_value),
     };
-    let excluded_users = || -> Vec<User> {
-        excluded_ids
-            .iter()
-            .map(|id| user(id, "/Service", false, false, false))
-            .collect()
-    };
+    let base_excluded_users: Vec<User> = excluded_ids
+        .iter()
+        .map(|id| user(id, "/Service", false, false, false))
+        .collect();
 
     // Passing run: every excluded account is active and unenrolled/unenforced (so it stays in
     // settings, setting-excluded_accounts, and judged for ~49 KiB base), paired with 70 OUs and
     // 70 policies that push untrimmed records over 64 KiB.
-    let mut passing_users = excluded_users();
+    let mut passing_users = base_excluded_users.clone();
     passing_users.extend(multi_unit_users(70, 1, true));
     let passing_reading = Reading {
         users: Ok(passing_users),
@@ -2442,7 +2458,7 @@ fn large_excluded_accounts_with_many_units_and_policies_trims_to_fit_and_replays
     );
 
     // Failing run: same ~49 KiB base plus 70 failing OUs and 70 policies.
-    let mut failing_users = excluded_users();
+    let mut failing_users = base_excluded_users;
     failing_users.extend(multi_unit_users(70, 2, false));
     let failing_reading = Reading {
         users: Ok(failing_users),
@@ -2477,10 +2493,10 @@ fn large_excluded_accounts_with_many_units_and_policies_trims_to_fit_and_replays
 fn smallest_record_that_cannot_fit_returns_insufficient_evidence_and_replays() {
     let granted = granted();
 
-    // 1. Valid reading & settings on super-admin-count with 3,000 active super admins: even with
-    //    every observation trimmed, judged.superAdmins alone exceeds MAX_BYTES.
-    let super_admin_users: Vec<User> = (1..=3_000)
-        .map(|n| admin(&format!("1000000000000000{n:05}"), "/", false, None))
+    // 1. Valid reading & settings on super-admin-count with 800 wide-ID active super admins: even
+    //    with every observation trimmed, judged.superAdmins alone exceeds MAX_BYTES.
+    let super_admin_users: Vec<User> = (1..=800)
+        .map(|n| admin(&format!("{WIDE_USER_ID_PREFIX}{n:05}"), "/", false, None))
         .collect();
     let super_admins_reading = Reading {
         users: Ok(super_admin_users),
@@ -2526,7 +2542,7 @@ fn smallest_record_that_cannot_fit_returns_insufficient_evidence_and_replays() {
     // 2. Oversized excluded_accounts beyond BODY_LIMIT passed to user_list_results: even at
     //    keeping(0) settings + setting-excluded_accounts + judged exceed MAX_BYTES, so both 2SV
     //    rules degrade to insufficient evidence that fits and replays offline.
-    let oversized_ids: Vec<String> = (0..2_500).map(|n| format!("ex{n:08}")).collect();
+    let oversized_ids: Vec<String> = (0..500).map(|n| format!("ex{n:062}")).collect();
     let oversized_value = Value::Names {
         names: oversized_ids.clone(),
     };

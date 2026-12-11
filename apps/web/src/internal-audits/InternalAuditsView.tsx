@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,7 +9,6 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Facts, Page } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -19,7 +18,6 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CadenceDialog from "./CadenceDialog";
-import { INTERNAL_AUDITS_DESCRIPTION } from "./constants";
 import { InternalAuditFormDrawer, RecordFindingDrawer } from "./InternalAuditDrawers";
 import InternalAuditRecord from "./InternalAuditRecord";
 import InternalAuditsSection from "./InternalAuditsSection";
@@ -81,7 +79,6 @@ export default function InternalAuditsView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const route = useMemo(() => parseGovernanceRoute(search), [search]);
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -479,49 +476,70 @@ export default function InternalAuditsView({
     );
   }
 
-  const cadenceFacts = canReadCadence ? (
+  const hasConfiguredCadence = Boolean(
+    cadence.data
+    && (
+      cadence.data.internalAudit.intervalMonths !== null
+      || cadence.data.internalAudit.nextDueOn !== null
+      || cadence.data.managementReview.intervalMonths !== null
+      || cadence.data.managementReview.nextDueOn !== null
+    ),
+  );
+
+  const cadenceFacts = canReadCadence && effectiveSection !== "corrective-actions" ? (
     cadence.isLoading && !cadence.data ? (
       <RegionSkeleton label="Loading review cadences" rows={1} />
     ) : cadence.data ? (
       <Facts placement="page" aria-label="Governance review cadences">
-        <MetadataListItem label="Internal audit cadence">
-          <CadenceIntervalText intervalMonths={cadence.data.internalAudit.intervalMonths} />
-        </MetadataListItem>
-        <MetadataListItem label="Next internal audit">
-          <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
-        </MetadataListItem>
-        <MetadataListItem label="Management review cadence">
-          <CadenceIntervalText intervalMonths={cadence.data.managementReview.intervalMonths} />
-        </MetadataListItem>
-        <MetadataListItem label="Next management review">
-          <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
-        </MetadataListItem>
+        {hasConfiguredCadence ? (
+          <>
+            <MetadataListItem label="Internal audit cadence">
+              <CadenceIntervalText intervalMonths={cadence.data.internalAudit.intervalMonths} />
+            </MetadataListItem>
+            <MetadataListItem label="Next internal audit">
+              <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
+            </MetadataListItem>
+            <MetadataListItem label="Management review cadence">
+              <CadenceIntervalText intervalMonths={cadence.data.managementReview.intervalMonths} />
+            </MetadataListItem>
+            <MetadataListItem label="Next management review">
+              <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
+            </MetadataListItem>
+          </>
+        ) : (
+          <MetadataListItem label="Review cadences">
+            <Text color="secondary">Not set</Text>
+          </MetadataListItem>
+        )}
       </Facts>
     ) : undefined
   ) : undefined;
 
-  const sectionSwitcher = canReadProgramRecords ? (
-    <SegmentedControl
-      label="Internal audit sections"
-      value={effectiveSection}
-      onChange={(value) => {
-        const next = value as GovernanceSection;
-        navigate({ section: next, status: "", source: "", q: "", page: 1, before: null, peek: null }, true);
-      }}
-    >
-      <SegmentedControlItem value="audits" label={narrow ? "Audits" : "Internal audits"} />
-      <SegmentedControlItem value="reviews" label={narrow ? "Reviews" : "Management reviews"} />
-      <SegmentedControlItem value="corrective-actions" label={narrow ? "Actions" : "Corrective actions"} />
-    </SegmentedControl>
-  ) : undefined;
+  const pageTitle = effectiveSection === "reviews"
+    ? "Management reviews"
+    : effectiveSection === "corrective-actions"
+      ? "Corrective actions"
+      : "Internal audits";
+
+  const pageDescription = effectiveSection === "reviews"
+    ? canManageProgram
+      ? "Periodic leadership reviews, governance inputs, and recorded decisions."
+      : "Management reviews shared with you."
+    : effectiveSection === "corrective-actions"
+      ? canManageProgram
+        ? "Nonconformities, corrective actions, and effectiveness reviews."
+        : canReadProgramRecords
+          ? "Corrective actions shared with you."
+          : "Nonconformities and corrective actions assigned to you."
+      : canManageProgram
+        ? "Plan and conduct internal audits and record findings."
+        : "Internal audits shared with you.";
 
   return (
     <Page
       type="register"
-      title={canReadProgramRecords ? "Internal audits" : "Corrective actions"}
-      description={canReadProgramRecords
-        ? INTERNAL_AUDITS_DESCRIPTION
-        : "Nonconformities and corrective actions assigned to you."}
+      title={pageTitle}
+      description={pageDescription}
       primaryAction={primaryAction}
       secondaryActions={canManageProgram ? (
         <PageHeaderMenu
@@ -529,7 +547,6 @@ export default function InternalAuditsView({
           items={[{ label: "Set review cadences", onClick: () => setDrawer({ kind: "cadence" }) }]}
         />
       ) : undefined}
-      toolbar={sectionSwitcher}
       facts={cadenceFacts}
       overlays={activeModal}
     >

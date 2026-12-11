@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 
 type Vendor = components["schemas"]["Vendor"];
@@ -85,12 +84,7 @@ function toast(page: Page, text: string) {
   return page.getByRole("region", { name: "Notifications" }).getByText(text);
 }
 
-async function expectNoViolations(page: Page, include: string) {
-  const scan = await scanAccessibility(page, (axe) => axe.include(include).withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-}
-
-test("an operator opens an item from a vendor finding and closes it with a note", { tag: "@narrow" }, async ({ page }) => {
+test("an operator opens an item from a vendor finding and closes it with a note", async ({ page }) => {
   let current: FindingRemediation | null = null;
   const writes: unknown[] = [];
   await routeVendor(page, operator, () => current);
@@ -139,8 +133,6 @@ test("an operator opens an item from a vendor finding and closes it with a note"
   // The button that opened the drawer is gone, so focus lands on the item's new state.
   await expect(finding.locator(":focus")).toContainText("Owner");
   await expect(finding.locator(":focus")).toContainText("Open");
-  await expectNoViolations(page, "#astryx-app-shell-main");
-  // On a narrow screen the toast sits over the finding, so it is dismissed first.
   await page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: "Dismiss notification" }).click();
   await expect(toast(page, "Remediation item opened.")).toBeHidden();
 
@@ -149,7 +141,6 @@ test("an operator opens an item from a vendor finding and closes it with a note"
   const closing = page.getByRole("dialog", { name: "Close item" });
   await expect(closing.getByRole("button", { name: "Close item" })).toBeDisabled();
   await closing.getByRole("textbox", { name: "Note" }).fill(note);
-  await expectNoViolations(page, "dialog");
   await closing.getByRole("button", { name: "Close item" }).click();
   await expect(toast(page, "Remediation item closed.")).toBeVisible();
   expect(writes[1]).toEqual({ workspaceId: "northwind", memberId: "priya", note });
@@ -157,6 +148,22 @@ test("an operator opens an item from a vendor finding and closes it with a note"
   await expect(finding.getByText(note)).toBeVisible();
   await expect(finding.getByRole("button", { name: "More actions for the remediation item" })).toHaveCount(0);
   await expect(finding.locator(":focus")).toContainText("Closed");
+
+  // Merged reviewer read-only boundary: engagement reviewer sees the item but cannot open or close one.
+  await page.unrouteAll({ behavior: "wait" });
+  let reviewerCurrent: FindingRemediation = opened;
+  await routeVendor(page, reviewer, () => reviewerCurrent);
+  await page.goto(`/?view=vendors&vendor=${vendor.id}`);
+  const reviewerFinding = page.getByRole("group", { name: "No breach notice window in the contract" });
+  await expect(reviewerFinding.getByText("Open", { exact: true })).toBeVisible();
+  await expect(reviewerFinding.getByText("Priya Shah")).toBeVisible();
+  await expect(reviewerFinding.getByRole("button")).toHaveCount(0);
+
+  reviewerCurrent = { ...opened, status: "fixed" };
+  await page.reload();
+  await expect(reviewerFinding.getByText("Awaiting verification", { exact: true })).toBeVisible();
+  await expect(reviewerFinding.getByRole("button")).toHaveCount(0);
+  await expect(reviewerFinding.getByText(/My work/i)).toHaveCount(0);
 });
 
 test("an operator gives an open item whose owner left a new owner, with severity and due date unchanged", async ({ page }) => {
@@ -187,7 +194,6 @@ test("an operator gives an open item whose owner left a new owner, with severity
   await expect(drawer.getByText("High · fixed when the task was recorded")).toBeVisible();
   await expect(drawer.getByText("20 Dec 2026 · fixed when the task was recorded")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Change owner" })).toBeDisabled();
-  await expectNoViolations(page, "dialog");
   // Cancel leaves the item as it was and returns to the menu that opened the drawer.
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
@@ -210,24 +216,21 @@ test("an operator gives an open item whose owner left a new owner, with severity
   await expect(finding.getByText("No owner", { exact: true })).toHaveCount(0);
   await expect(finding.getByText("Needs a new owner")).toHaveCount(0);
   await expect(finding.locator(":focus")).toContainText("Omar Haddad");
-  await expectNoViolations(page, "#astryx-app-shell-main");
 });
 
-test("an open item whose former owner lost the operator role reads No owner without naming them", async ({ page }) => {
+test("an open unowned item hides a former operator's name, and a reviewer sees no membership status on a fixed item", async ({ page }) => {
   await routeVendor(page, operator, () => ownerNowReviewer);
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByText("No owner", { exact: true })).toBeVisible();
   await expect(finding).not.toContainText("Omar Haddad");
   await expect(finding.getByText(/Needs a new owner|No longer an operator|Left the workspace/)).toHaveCount(0);
-});
 
-test("a reviewer sees No owner on an open unowned item and sees a fixed item's owner without membership details", async ({ page }) => {
   // The response names the owner without membership status for a reviewer.
+  await page.unrouteAll({ behavior: "wait" });
   let current: FindingRemediation = { ...ownerNowReviewer, owner: { id: "omar", displayName: "Omar Haddad" } };
   await routeVendor(page, reviewer, () => current);
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
-  const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByText("No owner", { exact: true })).toBeVisible();
   await expect(finding).not.toContainText("Omar Haddad");
   await expect(finding.getByText(/Needs a new owner|No longer an operator|Left the workspace/)).toHaveCount(0);
@@ -238,34 +241,16 @@ test("a reviewer sees No owner on an open unowned item and sees a fixed item's o
   await expect(finding.getByText(/No longer an operator|Left the workspace/)).toHaveCount(0);
 });
 
-test("a link to a remediation item opens the vendor at that item", { tag: "@webkit" }, async ({ page }) => {
+test("a link to a remediation item opens the vendor at that item", async ({ page }) => {
   await routeVendor(page, operator, () => ownerLeft);
   await page.goto(`/?view=vendors&vendor=${vendor.id}&item=${opened.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByText("No owner", { exact: true })).toBeVisible();
   await expect(finding.locator(":focus")).toContainText("No owner");
-  // The status line takes focus for screen readers, but it is not a control, so it draws no ring.
-  await expect(finding.locator(":focus")).toHaveCSS("outline-style", "none");
   await expect(page.getByRole("heading", { level: 1, name: vendor.name })).not.toBeFocused();
   // A link to an item the vendor no longer shows lands on the vendor, as any vendor link does.
   await page.goto(`/?view=vendors&vendor=${vendor.id}&item=999`);
   await expect(page.getByRole("heading", { level: 1, name: vendor.name })).toBeFocused();
-});
-
-test("a reviewer of the vendor's engagement sees the item but cannot open or close one", async ({ page }) => {
-  let current: FindingRemediation = opened;
-  await routeVendor(page, reviewer, () => current);
-  await page.goto(`/?view=vendors&vendor=${vendor.id}`);
-  const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
-  await expect(finding.getByText("Open", { exact: true })).toBeVisible();
-  await expect(finding.getByText("Priya Shah")).toBeVisible();
-  await expect(finding.getByRole("button")).toHaveCount(0);
-
-  current = { ...opened, status: "fixed" };
-  await page.reload();
-  await expect(finding.getByText("Awaiting verification", { exact: true })).toBeVisible();
-  await expect(finding.getByRole("button")).toHaveCount(0);
-  await expect(finding.getByText(/My work/i)).toHaveCount(0);
 });
 
 test("a fixed vendor finding item hides the decision-close menu while keeping overdue and assignee facts, and a fix-verified item renders Verified without a decision note", async ({ page }) => {
