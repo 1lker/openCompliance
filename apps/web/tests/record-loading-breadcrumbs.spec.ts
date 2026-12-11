@@ -315,7 +315,7 @@ test("RiskRecordPage keeps breadcrumbs mounted while loading and keeps an open R
   try {
     await page.goto("/risk-register?risk=29", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status", { name: "Loading risk" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks" })).toBeVisible();
 
     releaseInitialList();
     await expect(page.getByRole("heading", { level: 1, name: risk29.title })).toBeVisible();

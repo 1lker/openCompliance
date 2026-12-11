@@ -514,6 +514,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
     min-inline-size: calc(var(--spacing-12) * 5 + var(--spacing-6));
     max-inline-size: 100%;
   }
+
+  .oc-drawer-content .oc-filter-bar-controls > :has(input[type="search"]) {
+    flex: 1 1 auto;
+  }
 }
 
 @media (width < 40rem) {
@@ -544,6 +548,36 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-selection-cell > div {
   justify-content: flex-start;
+}
+
+/*
+ * RegisterTable selection checkboxes keep the 20 px visual indicator on the content line while
+ * expanding the centred invisible <input> hit box to at least 24 × 24 CSS px (--spacing-6,
+ * WCAG 2.5.8) at every width, and 44 × 44 CSS px (--spacing-11, DESIGN.md §4.4) below 40rem or
+ * on coarse pointers.
+ */
+.oc-selection-cell input[type="checkbox"] {
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+  min-inline-size: var(--spacing-6);
+  min-block-size: var(--spacing-6);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-selection-cell:has(input[type="checkbox"]) {
+    padding-block: 0;
+  }
+
+  .oc-selection-cell:has(input[type="checkbox"]) > div {
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-selection-cell input[type="checkbox"] {
+    inline-size: var(--spacing-11);
+    block-size: var(--spacing-11);
+    min-inline-size: var(--spacing-11);
+    min-block-size: var(--spacing-11);
+  }
 }
 
 /* Shared current-row state for a register row whose record is open in a peek (IAN-469, DESIGN.md §1.5).
