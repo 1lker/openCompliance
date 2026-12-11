@@ -677,6 +677,40 @@ fn event_summary(event: &ActivityEvent) -> String {
         event.entra_roster_expires_on,
         event.entra_roster_reason.as_deref(),
     );
+    if let Some(ra) = &event.risk_acceptance {
+        match event.kind.as_str() {
+            "risk_acceptance_proposed" => {
+                parts.push(format!("Reason: {}", exception_reason_label(ra.reason_code)));
+                parts.push(format!("Requested review on {}", ra.review_on));
+            }
+            "risk_acceptance_withdrawn" => {
+                parts.push(format!("Reason: {}", exception_reason_label(ra.reason_code)));
+            }
+            "risk_acceptance_approved" => {
+                let proposer = csv_person_name(&ra.proposed_by.id, &ra.proposed_by.display_name);
+                if !proposer.is_empty() {
+                    parts.push(format!("Proposed by {proposer}"));
+                }
+                parts.push(
+                    if ra.single_operator {
+                        "No independent approver"
+                    } else {
+                        "Independent approver"
+                    }
+                    .to_owned(),
+                );
+                parts.push(format!("Review on {}", ra.review_on));
+            }
+            "risk_acceptance_rejected" => {
+                let proposer = csv_person_name(&ra.proposed_by.id, &ra.proposed_by.display_name);
+                if !proposer.is_empty() {
+                    parts.push(format!("Proposed by {proposer}"));
+                }
+                parts.push("Independent approver".to_owned());
+            }
+            _ => {}
+        }
+    }
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
@@ -1184,5 +1218,56 @@ mod tests {
             event_summary(&entra),
             "Decision: Added to the roster; Reason: Confirmed admin"
         );
+    }
+
+    #[test]
+    fn primary_record_and_summary_cover_risk_acceptance_withdrawn() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
+        let mut withdrawn =
+            sample_event("40", "risk_acceptance_withdrawn", "proposer", "Priya Shah");
+        withdrawn.risk_id = Some("29".to_owned());
+        withdrawn.risk_title = Some("Legacy batch signing".to_owned());
+        withdrawn.risk_acceptance = Some(super::super::ActivityRiskAcceptance {
+            proposed_by: PersonRef {
+                id: "proposer".to_owned(),
+                display_name: "Priya Shah".to_owned(),
+                active: Some(true),
+            },
+            reason_code: crate::control_register::program_risks::acceptances::RiskAcceptanceReason::ProportionalityCostVsImpact,
+            review_on: chrono::NaiveDate::from_ymd_opt(2027, 4, 1).unwrap(),
+            single_operator: false,
+        });
+
+        assert_eq!(
+            primary_record(&withdrawn),
+            ("risk", "29".to_owned(), "Legacy batch signing".to_owned())
+        );
+        assert_eq!(
+            event_summary(&withdrawn),
+            "Reason: Mitigation cost grossly disproportionate to low impact"
+        );
+
+        let rendered = render_export_with_limit(
+            "ws-1",
+            ActivityExportFormat::Csv,
+            &filters,
+            &[withdrawn],
+            64 * 1024,
+        )
+        .unwrap();
+        let csv = String::from_utf8(rendered.bytes).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines.len(), 2, "{csv}");
+        assert!(
+            lines[1].contains(",risk_acceptance_withdrawn,Risk acceptance withdrawn,"),
+            "{csv}"
+        );
+        assert!(lines[1].contains(",risk,29,Legacy batch signing,,,"), "{csv}");
+        assert!(
+            lines[1].contains("Reason: Mitigation cost grossly disproportionate to low impact"),
+            "{csv}"
+        );
+        assert!(!lines[1].contains("2027-04-01"), "{csv}");
+        assert!(!lines[1].contains("Independent approver"), "{csv}");
     }
 }

@@ -17,12 +17,14 @@ import {
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
 type OwnerAcceptanceEndpoint = paths["/api/program/risks/{id}/owner-acceptance"];
+type ProposeAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances"];
 type WithdrawAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances/{acceptance_id}/withdraw"];
 type TreatmentItemsEndpoint = paths["/api/program/risks/{id}/treatment-items"];
 type TreatmentItemUpdateEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type OwnerAcceptanceRequest = OwnerAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
+type ProposeAcceptanceRequest = ProposeAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
 type WithdrawAcceptanceRequest = WithdrawAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
 type CreateTreatmentItemRequest = TreatmentItemsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type UpdateTreatmentItemRequest = TreatmentItemUpdateEndpoint["put"]["requestBody"]["content"]["application/json"];
@@ -61,7 +63,12 @@ export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions" | "acceptance" |
   ownerAcceptance: RiskOwnerAcceptance | null;
 };
 /** A proposal to accept the risk's current revision, as the proposal form collects it. */
-export type AcceptanceProposal = { reasonCode: RiskAcceptanceReason; reason: string; reviewOn: string };
+export type AcceptanceProposal = {
+  reasonCode: RiskAcceptanceReason;
+  reason: string;
+  reviewOn: string;
+  includeOwnerSignOff?: true;
+};
 /** An approver's decision on a pending acceptance; only the proposer or the risk owner marks an approval as their own. */
 export type AcceptanceDecision = { decision: "approved" | "rejected"; reason: string; singleOperator?: true };
 export type RiskDefinition = {
@@ -455,16 +462,40 @@ async function writeAcceptance(path: string, access: WorkspaceAccess, current: R
   return { risk, acceptance: risk.acceptance };
 }
 
-/** Proposes accepting the risk's current revision; the risk comes back with the new acceptance waiting for an approver. */
+/**
+ * Proposes accepting the risk's current revision; when `includeOwnerSignOff` is set, records the
+ * risk owner's residual-risk sign-off in the same server transaction.
+ */
 export async function proposeRiskAcceptance(
   access: WorkspaceAccess, current: Risk, input: AcceptanceProposal, requestId: string, signal: AbortSignal,
 ): Promise<Risk> {
-  const body = {
-    workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedRevision: current.revision, ...input,
+  const body: ProposeAcceptanceRequest = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    expectedRevision: current.revision,
+    reasonCode: input.reasonCode,
+    reason: input.reason,
+    reviewOn: input.reviewOn,
+    ...(input.includeOwnerSignOff === true ? { includeOwnerSignOff: true } : {}),
   };
-  const { risk, acceptance } = await writeAcceptance(acceptancesPath(current.id), access, current, body, signal);
+  const { risk, acceptance } = await writeAcceptance(acceptancesPath(current.id), access, current, body, signal)
+    .catch((failure: unknown) => {
+      if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_risk_owner") {
+        throw new NotRiskOwnerError();
+      }
+      throw failure;
+    });
   if (acceptance.proposedByMemberId !== access.memberId || acceptance.reasonCode !== input.reasonCode
     || acceptance.reason !== input.reason || acceptance.reviewOn !== input.reviewOn) throw new ControlScopeError();
+  if (input.includeOwnerSignOff === true && (
+    risk.ownerMemberId !== access.memberId
+    || !risk.ownerAcceptance
+    || risk.ownerAcceptance.riskRevision !== current.revision
+    || risk.ownerAcceptance.acceptedByMemberId !== access.memberId
+  )) {
+    throw new ControlScopeError();
+  }
   return risk;
 }
 

@@ -276,6 +276,10 @@ pub struct ProposeRiskAcceptance {
     reason: String,
     /// UTC date after today on which the acceptance is reviewed.
     review_on: NaiveDate,
+    /// Also record the risk owner's residual-risk sign-off for this revision in the same
+    /// transaction. Requires the caller to own the risk and have no owner sign-off on it yet.
+    #[serde(default)]
+    include_owner_sign_off: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -456,9 +460,9 @@ async fn record_event(
         (status = 201, description = "Acceptance of the risk's current revision proposed; an approver decides it", body = ProgramRiskResponse),
         (status = 400, description = "Invalid fields, reason (invalid_reason) or review date (invalid_review_date: not an ISO 4-digit year after today in UTC)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin or session binding refused, or a member who does not manage the program", body = ApiError),
+        (status = 403, description = "Origin or session binding refused, a member who does not manage the program, or (when includeOwnerSignOff is set) a caller who is not the risk owner (not_risk_owner)", body = ApiError),
         (status = 404, description = "Risk unavailable in this scope", body = ApiError),
-        (status = 409, description = "revision_changed, treatment_not_accept, acceptance_pending, acceptance_in_force or request_id_reused", body = ApiError),
+        (status = 409, description = "revision_changed, treatment_not_accept, already_accepted, acceptance_pending, acceptance_in_force or request_id_reused", body = ApiError),
         (status = 500, description = "The proposal could not be recorded", body = ApiError)
     )
 )]
@@ -499,18 +503,51 @@ pub async fn propose(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let owner_replay = sqlx::query_as::<_, (i64, i32)>(
+        "SELECT risk_id, risk_revision FROM program_risk_owner_acceptances
+         WHERE workspace_id=$1 AND accepted_by_member_id=$2 AND request_id=$3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved) = replay {
+        let owner_matches = if input.include_owner_sign_off {
+            owner_replay == Some((id, input.expected_revision))
+        } else {
+            owner_replay != Some((id, input.expected_revision))
+        };
         if saved.risk_id != id
             || saved.risk_revision != input.expected_revision
             || saved.reason_code != input.reason_code.as_str()
             || saved.reason != reason
             || saved.review_on != input.review_on
+            || !owner_matches
         {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
-        let current = current_revision(&mut tx, &member, id).await?;
+        if input.include_owner_sign_off && owner_replay.is_some() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        let (current, owner, strategy) = sqlx::query_as::<
+            _,
+            (i32, String, Option<super::RiskTreatmentStrategy>),
+        >(
+            "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
+             WHERE workspace_id=$1 AND risk_id=$2 ORDER BY revision DESC LIMIT 1",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if input.include_owner_sign_off && owner != member.member_id {
+            return Err(forbidden(ErrorCode::NotRiskOwner));
+        }
         if current != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
@@ -521,18 +558,23 @@ pub async fn propose(
         if !(1..=9999).contains(&input.review_on.year()) || input.review_on <= today {
             return Err(invalid_code(ErrorCode::InvalidReviewDate));
         }
-        let accepts = sqlx::query_scalar::<_, bool>(
-            "SELECT treatment_strategy IS NOT DISTINCT FROM 'accept'::risk_treatment_strategy
-             FROM program_risk_snapshots WHERE workspace_id=$1 AND risk_id=$2 AND revision=$3",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(current)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-        if !accepts {
+        if strategy != Some(super::RiskTreatmentStrategy::Accept) {
             return Err(conflict(ErrorCode::TreatmentNotAccept));
+        }
+        if input.include_owner_sign_off {
+            let already = sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM program_risk_owner_acceptances
+                 WHERE workspace_id=$1 AND risk_id=$2 AND risk_revision=$3)",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(current)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if already {
+                return Err(conflict(ErrorCode::AlreadyAccepted));
+            }
         }
         let open = sqlx::query_scalar::<_, Option<String>>(&format!(
             "SELECT CASE WHEN acceptance.withdrawn_at IS NULL AND decision.decision IS NULL AND NOT {overdue} THEN 'acceptance_pending'
@@ -558,6 +600,26 @@ pub async fn propose(
                 "acceptance_pending" => ErrorCode::AcceptancePending,
                 _ => ErrorCode::AcceptanceInForce,
             }));
+        }
+        if input.include_owner_sign_off {
+            let owner_inserted = sqlx::query_scalar::<_, i32>(
+                "INSERT INTO program_risk_owner_acceptances
+                     (workspace_id,risk_id,risk_revision,accepted_by_member_id,request_id)
+                 VALUES ($1,$2,$3,$4,$5)
+                 ON CONFLICT (workspace_id, accepted_by_member_id, request_id) DO NOTHING
+                 RETURNING risk_revision",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(current)
+            .bind(&member.member_id)
+            .bind(&input.request_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+            if owner_inserted.is_none() {
+                return Err(conflict(ErrorCode::RequestIdReused));
+            }
         }
         let acceptance = sqlx::query_scalar::<_, i64>(
             "INSERT INTO program_risk_acceptances
@@ -805,11 +867,21 @@ pub async fn withdraw(
     .bind(&input.request_id)
     .execute(&mut *tx)
     .await
-    .map_err(errors::database_input)?
+    .map_err(|error| {
+        if error
+            .as_database_error()
+            .is_some_and(|db| db.is_unique_violation())
+        {
+            conflict(ErrorCode::RequestIdReused)
+        } else {
+            errors::database_input(error)
+        }
+    })?
     .rows_affected();
     if updated != 1 {
         return Err(conflict(ErrorCode::AcceptanceWithdrawn));
     }
+    record_event(&mut tx, &member, "risk_acceptance_withdrawn", id, target.id).await?;
     let risk = current_risk(&state, &mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskResponse {

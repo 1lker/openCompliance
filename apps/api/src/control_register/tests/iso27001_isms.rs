@@ -1413,6 +1413,62 @@ async fn risk_assessment_method_treatment_plans_and_frozen_snapshots() {
     assert_eq!(readiness["riskSummary"]["acceptedWithoutApprovalCount"], 1);
     assert_eq!(readiness["riskSummary"]["overdueTreatmentItemCount"], 1);
 
+    // Propose and withdraw an acceptance on R2 -> risk_accepted_unapproved gap stays open and
+    // names "acceptance withdrawn".
+    let (status, withdrawn_proposal) = req_json(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{r2_id}/acceptances"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "prop-r2-withdraw",
+            "expectedRevision": 1,
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Draft proposal to be withdrawn.",
+            "reviewOn": next_month
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{withdrawn_proposal}");
+    let withdrawn_acc_id = withdrawn_proposal["risk"]["acceptance"]["id"]
+        .as_str()
+        .unwrap();
+    let (status, withdrawn_resp) = req_json(
+        &app,
+        Method::POST,
+        &format!("{RISKS}/{r2_id}/acceptances/{withdrawn_acc_id}/withdraw"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "withdraw-r2"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn_resp}");
+    let (status, readiness_withdrawn) =
+        req_json(&app, Method::GET, ISO_READINESS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{readiness_withdrawn}");
+    assert_eq!(
+        readiness_withdrawn["riskSummary"]["acceptedWithoutApprovalCount"],
+        1
+    );
+    let withdrawn_gap = readiness_withdrawn["gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["kind"] == "risk_accepted_unapproved" && g["targetId"] == r2_id)
+        .expect("withdrawn acceptance must keep risk_accepted_unapproved gap");
+    assert!(
+        withdrawn_gap["detail"]
+            .as_str()
+            .unwrap()
+            .contains("acceptance withdrawn"),
+        "expected 'acceptance withdrawn' in gap detail: {withdrawn_gap}"
+    );
+
     // Propose and independently approve R2 acceptance -> risk_accepted_unapproved gap clears!
     let (status, proposed) = req_json(
         &app,

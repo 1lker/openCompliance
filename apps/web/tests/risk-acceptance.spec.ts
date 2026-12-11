@@ -86,27 +86,30 @@ test("the risk owner records owner sign-off and proposes acceptance in one drawe
   const proposalWrites: Record<string, unknown>[] = [];
   const acceptedAt = "2026-12-04T14:20:00Z";
   const proposedAt = "2026-12-04T14:20:02Z";
+  const earlyReview = utcDay(1);
   const review = utcDay(120);
   let currentRisk: Risk = risk;
   await page.route(ownerAcceptancePath, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     ownerWrites.push(body);
-    currentRisk = {
-      ...currentRisk,
-      ownerAcceptance: {
-        riskRevision: risk.revision,
-        acceptedAt,
-        acceptedByMemberId: ownerApprover.memberId,
-        acceptedBy: person(ownerApprover.memberId, "Lena Fischer"),
-      },
-    };
-    return route.fulfill({ status: 201, json: { access: ownerApprover, risk: currentRisk } });
+    return route.fulfill({ status: 500, json: { error: "unexpected_separate_owner_call" } });
   });
   await page.route(proposalPath, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     proposalWrites.push(body);
+    if (body.reviewOn === earlyReview) {
+      return route.fulfill({ status: 400, json: { error: "invalid_review_date" } });
+    }
     currentRisk = {
       ...currentRisk,
+      ownerAcceptance: body.includeOwnerSignOff === true
+        ? {
+          riskRevision: risk.revision,
+          acceptedAt,
+          acceptedByMemberId: ownerApprover.memberId,
+          acceptedBy: person(ownerApprover.memberId, "Lena Fischer"),
+        }
+        : currentRisk.ownerAcceptance,
       acceptance: {
         ...pending,
         reasonCode: body.reasonCode as RiskAcceptance["reasonCode"],
@@ -136,26 +139,44 @@ test("the risk owner records owner sign-off and proposes acceptance in one drawe
   await expect(ownerCheck).toBeChecked();
   await drawer.getByRole("radio", { name: riskAcceptanceReasons.RESIDUAL_RISK_WITHIN_APPETITE.shortLabel }).check();
   await drawer.getByRole("textbox", { name: /^Proposal rationale/ }).fill("Within approved risk appetite.");
-  await drawer.getByLabel("Review on (UTC)").fill(review);
+
+  // If the single atomic request fails validation, owner sign-off stays uncommitted and checked for retry.
+  const reviewOnInput = drawer.getByLabel("Review on (UTC)");
+  await reviewOnInput.fill(earlyReview);
+  await drawer.getByRole("button", { name: "Sign off and propose", exact: true }).click();
+  await expect(reviewOnInput).toHaveAttribute("aria-invalid", "true");
+  await expect(ownerCheck).toBeVisible();
+  await expect(ownerCheck).toBeChecked();
+  expect(currentRisk.ownerAcceptance).toBeNull();
+
+  await reviewOnInput.fill(review);
   await drawer.getByRole("button", { name: "Sign off and propose", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
   await expect(notifications(page).getByText(/Owner sign-off recorded and acceptance proposed/)).toBeVisible();
-  expect(ownerWrites).toEqual([{
-    workspaceId,
-    memberId: ownerApprover.memberId,
-    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
-    expectedRevision: risk.revision,
-  }]);
-  expect(proposalWrites).toEqual([{
-    workspaceId,
-    memberId: ownerApprover.memberId,
-    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
-    expectedRevision: risk.revision,
-    reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
-    reason: "Within approved risk appetite.",
-    reviewOn: review,
-  }]);
+  expect(ownerWrites).toEqual([]);
+  expect(proposalWrites).toEqual([
+    {
+      workspaceId,
+      memberId: ownerApprover.memberId,
+      requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+      expectedRevision: risk.revision,
+      reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+      reason: "Within approved risk appetite.",
+      reviewOn: earlyReview,
+      includeOwnerSignOff: true,
+    },
+    {
+      workspaceId,
+      memberId: ownerApprover.memberId,
+      requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+      expectedRevision: risk.revision,
+      reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+      reason: "Within approved risk appetite.",
+      reviewOn: review,
+      includeOwnerSignOff: true,
+    },
+  ]);
 
   // Both separate audit facts (owner sign-off and proposal) show who and when.
   await expect(residual).toContainText("Lena Fischer");

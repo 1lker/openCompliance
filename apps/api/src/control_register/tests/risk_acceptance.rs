@@ -3080,7 +3080,68 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
         "withdrawnAt {withdrawn_at} < proposedAt {proposed_at}"
     );
 
-    // Exact replay with the same requestId is idempotent.
+    // Withdrawal records a risk_acceptance_withdrawn event in Workspace Activity with proposer,
+    // timestamp, risk target, and proposal metadata, filterable and searchable, and exportable.
+    let withdrawn_event = activity_event(&app, &proposer, "risk_acceptance_withdrawn").await;
+    assert_eq!(withdrawn_event["memberId"], "proposer");
+    assert_eq!(withdrawn_event["member"]["id"], "proposer");
+    assert!(withdrawn_event["recordedAt"].as_str().is_some());
+    assert_eq!(withdrawn_event["riskId"], risk_id);
+    assert_eq!(withdrawn_event["riskTitle"], risk["title"]);
+    assert_eq!(
+        withdrawn_event["riskAcceptance"]["proposedBy"]["id"],
+        "proposer"
+    );
+    assert_eq!(
+        withdrawn_event["riskAcceptance"]["reasonCode"],
+        "RESIDUAL_RISK_WITHIN_APPETITE"
+    );
+    assert_eq!(withdrawn_event["riskAcceptance"]["reviewOn"], review_on);
+    assert_eq!(withdrawn_event["riskAcceptance"]["singleOperator"], false);
+
+    let (status, filtered_kind) = call(
+        &app,
+        "/api/workspace/activity?kind=risk_acceptance_withdrawn",
+        Some(&proposer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{filtered_kind}");
+    assert_eq!(filtered_kind["events"].as_array().unwrap().len(), 1);
+    assert_eq!(filtered_kind["events"][0]["riskId"], risk_id);
+
+    let (status, searched) = call(
+        &app,
+        "/api/workspace/activity?q=Risk%20acceptance%20withdrawn",
+        Some(&proposer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{searched}");
+    assert_eq!(searched["events"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        searched["events"][0]["kind"],
+        "risk_acceptance_withdrawn"
+    );
+
+    let (export_status, export_bytes) = raw_get(
+        &app,
+        "/api/workspace/activity/export?format=csv&kind=risk_acceptance_withdrawn",
+        &proposer,
+    )
+    .await;
+    assert_eq!(export_status, StatusCode::OK);
+    let export_csv = String::from_utf8(export_bytes).unwrap();
+    assert!(
+        export_csv.contains("risk_acceptance_withdrawn,Risk acceptance withdrawn"),
+        "{export_csv}"
+    );
+    assert!(
+        export_csv.contains(&format!(",risk,{risk_id},Risk risk-w1,")),
+        "{export_csv}"
+    );
+
+    // Exact replay with the same requestId is idempotent and writes no duplicate activity event.
     let (status, replay) = call(
         &app,
         &withdraw_path,
@@ -3094,6 +3155,18 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
     assert_eq!(
         replay["risk"]["acceptance"]["withdrawal"]["withdrawnAt"],
         withdrawn_at
+    );
+    let (status, after_replay_activity) = call(
+        &app,
+        "/api/workspace/activity?kind=risk_acceptance_withdrawn",
+        Some(&proposer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after_replay_activity}");
+    assert_eq!(
+        after_replay_activity["events"].as_array().unwrap().len(),
+        1
     );
 
     // A new requestId on an already-withdrawn proposal returns 409 acceptance_withdrawn.
@@ -3166,6 +3239,31 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
     let second_id = reproposed["risk"]["acceptance"]["id"].as_str().unwrap();
     assert_ne!(second_id, acceptance_id);
     assert_eq!(reproposed["risk"]["acceptance"]["state"], "pending");
+
+    // Even after re-proposing on the same revision, Workspace Activity retains the withdrawal
+    // alongside both proposal events for the risk.
+    let (status, risk_activity) = call(
+        &app,
+        &format!("/api/workspace/activity?recordType=risk&recordId={risk_id}"),
+        Some(&proposer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{risk_activity}");
+    let risk_kinds: Vec<&str> = risk_activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        risk_kinds,
+        vec![
+            "risk_acceptance_proposed",
+            "risk_acceptance_withdrawn",
+            "risk_acceptance_proposed",
+        ]
+    );
 
     // Reusing the earlier withdraw requestId on a different acceptance returns 409 request_id_reused.
     assert_eq!(
@@ -3297,4 +3395,365 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
         .await,
         (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
     );
+
+    // Concurrent withdrawals across two distinct risks with the same requestId map any database
+    // unique violation to 409 request_id_reused (never generic 409 conflict).
+    let race_a = record_risk(
+        &app, &proposer, &workspace, "proposer", "risk-race-a", "owner", "accept",
+    )
+    .await;
+    let race_b = record_risk(
+        &app, &proposer, &workspace, "proposer", "risk-race-b", "owner", "accept",
+    )
+    .await;
+    let race_a_id = race_a["id"].as_str().unwrap();
+    let race_b_id = race_b["id"].as_str().unwrap();
+    let (s_a, prop_a) = call(
+        &app,
+        &format!("{RISKS}/{race_a_id}/acceptances"),
+        Some(&proposer),
+        Some(proposal(
+            &workspace,
+            "proposer",
+            "prop-race-a",
+            &race_a["revision"],
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(s_a, StatusCode::CREATED, "{prop_a}");
+    let (s_b, prop_b) = call(
+        &app,
+        &format!("{RISKS}/{race_b_id}/acceptances"),
+        Some(&proposer),
+        Some(proposal(
+            &workspace,
+            "proposer",
+            "prop-race-b",
+            &race_b["revision"],
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(s_b, StatusCode::CREATED, "{prop_b}");
+    let acc_a = prop_a["risk"]["acceptance"]["id"].as_str().unwrap();
+    let acc_b = prop_b["risk"]["acceptance"]["id"].as_str().unwrap();
+    let (res_a, res_b) = tokio::join!(
+        call(
+            &app,
+            &format!("{RISKS}/{race_a_id}/acceptances/{acc_a}/withdraw"),
+            Some(&proposer),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "proposer", "requestId": "w-race-shared"
+            })),
+        ),
+        call(
+            &app,
+            &format!("{RISKS}/{race_b_id}/acceptances/{acc_b}/withdraw"),
+            Some(&proposer),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "proposer", "requestId": "w-race-shared"
+            })),
+        )
+    );
+    let statuses = [res_a.0, res_b.0];
+    assert!(
+        statuses.contains(&StatusCode::OK) && statuses.contains(&StatusCode::CONFLICT),
+        "expected one 200 and one 409, got: {res_a:?} / {res_b:?}"
+    );
+    let conflict_body = if res_a.0 == StatusCode::CONFLICT {
+        res_a.1
+    } else {
+        res_b.1
+    };
+    assert_eq!(conflict_body, json!({"error": "request_id_reused"}));
+}
+
+/// Recording owner sign-off together with a risk acceptance proposal executes inside a single
+/// transaction: if the proposal step fails for any reason, no owner sign-off row is left behind;
+/// when both succeed, both separate audit rows are recorded and exact replays are idempotent.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn combined_owner_sign_off_and_proposal_is_atomic_and_replays_idempotently() {
+    let pool = database().await;
+    let app = signed_app(&pool);
+    let today = db_today_utc(&pool).await;
+    let workspace = access::random_token().unwrap();
+
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let other_manager = sign_in(&pool, &app, &workspace, "other-mgr", Role::Operator).await;
+
+    let risk = record_risk(
+        &app, &owner, &workspace, "owner", "risk-atomic-1", "owner", "accept",
+    )
+    .await;
+    let risk_id = risk["id"].as_str().unwrap();
+    let risk_id_num: i64 = risk_id.parse().unwrap();
+    let propose_path = format!("{RISKS}/{risk_id}/acceptances");
+    let review_on = plus_days(today, 90);
+
+    let owner_sign_off_count = |rid: i64| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM program_risk_owner_acceptances
+                 WHERE workspace_id = $1 AND risk_id = $2",
+            )
+            .bind(&workspace)
+            .bind(rid)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let proposal_count = |rid: i64| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM program_risk_acceptances
+                 WHERE workspace_id = $1 AND risk_id = $2",
+            )
+            .bind(&workspace)
+            .bind(rid)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+
+    // 1. A non-owner manager asking for includeOwnerSignOff gets 403 not_risk_owner; neither row
+    //    is written.
+    let mut non_owner_body = proposal(
+        &workspace,
+        "other-mgr",
+        "comb-non-owner",
+        &risk["revision"],
+        &review_on,
+    );
+    non_owner_body["includeOwnerSignOff"] = json!(true);
+    assert_eq!(
+        call(
+            &app,
+            &propose_path,
+            Some(&other_manager),
+            Some(non_owner_body)
+        )
+        .await,
+        (StatusCode::FORBIDDEN, json!({"error": "not_risk_owner"}))
+    );
+    assert_eq!(owner_sign_off_count(risk_id_num).await, 0);
+    assert_eq!(proposal_count(risk_id_num).await, 0);
+
+    // 2. When the proposal step fails with 400 invalid_review_date, NO owner sign-off is left behind.
+    let mut bad_date = proposal(
+        &workspace,
+        "owner",
+        "comb-bad-date",
+        &risk["revision"],
+        &today.to_string(),
+    );
+    bad_date["includeOwnerSignOff"] = json!(true);
+    assert_eq!(
+        call(&app, &propose_path, Some(&owner), Some(bad_date)).await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error": "invalid_review_date"})
+        )
+    );
+    assert_eq!(owner_sign_off_count(risk_id_num).await, 0);
+    assert_eq!(proposal_count(risk_id_num).await, 0);
+
+    // 3. When the proposal step fails with 409 revision_changed, NO owner sign-off is left behind.
+    let mut stale_rev = proposal(
+        &workspace,
+        "owner",
+        "comb-stale-rev",
+        &json!(99),
+        &review_on,
+    );
+    stale_rev["includeOwnerSignOff"] = json!(true);
+    assert_eq!(
+        call(&app, &propose_path, Some(&owner), Some(stale_rev)).await,
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+    assert_eq!(owner_sign_off_count(risk_id_num).await, 0);
+    assert_eq!(proposal_count(risk_id_num).await, 0);
+
+    // 4. When a pending proposal already exists on the risk (proposed by another manager) and the
+    //    owner attempts a combined sign-off + proposal, 409 acceptance_pending leaves NO owner
+    //    sign-off behind.
+    let risk_pending = record_risk(
+        &app, &owner, &workspace, "owner", "risk-atomic-pending", "owner", "accept",
+    )
+    .await;
+    let risk_pending_id = risk_pending["id"].as_str().unwrap();
+    let risk_pending_num: i64 = risk_pending_id.parse().unwrap();
+    let (s, _) = call(
+        &app,
+        &format!("{RISKS}/{risk_pending_id}/acceptances"),
+        Some(&other_manager),
+        Some(proposal(
+            &workspace,
+            "other-mgr",
+            "other-prop-1",
+            &risk_pending["revision"],
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let mut conflict_pending = proposal(
+        &workspace,
+        "owner",
+        "comb-pending",
+        &risk_pending["revision"],
+        &review_on,
+    );
+    conflict_pending["includeOwnerSignOff"] = json!(true);
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{risk_pending_id}/acceptances"),
+            Some(&owner),
+            Some(conflict_pending),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "acceptance_pending"}))
+    );
+    assert_eq!(owner_sign_off_count(risk_pending_num).await, 0);
+    assert_eq!(proposal_count(risk_pending_num).await, 1);
+
+    // 5. Happy path: combined request commits both separate audit rows in one transaction and
+    //    returns both ownerAcceptance and acceptance.
+    let mut combined = proposal(
+        &workspace,
+        "owner",
+        "comb-ok",
+        &risk["revision"],
+        &review_on,
+    );
+    combined["includeOwnerSignOff"] = json!(true);
+    let (status, created) = call(&app, &propose_path, Some(&owner), Some(combined.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["risk"]["ownerAcceptance"]["riskRevision"], 1);
+    assert_eq!(
+        created["risk"]["ownerAcceptance"]["acceptedByMemberId"],
+        "owner"
+    );
+    assert_eq!(created["risk"]["acceptance"]["state"], "pending");
+    assert_eq!(
+        created["risk"]["acceptance"]["proposedByMemberId"],
+        "owner"
+    );
+    let accepted_at = created["risk"]["ownerAcceptance"]["acceptedAt"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let proposed_at = created["risk"]["acceptance"]["proposedAt"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(owner_sign_off_count(risk_id_num).await, 1);
+    assert_eq!(proposal_count(risk_id_num).await, 1);
+
+    // 6. Exact replay with includeOwnerSignOff=true returns 200 OK with unchanged timestamps.
+    let (status, replayed) = call(&app, &propose_path, Some(&owner), Some(combined)).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(
+        replayed["risk"]["ownerAcceptance"]["acceptedAt"],
+        accepted_at
+    );
+    assert_eq!(replayed["risk"]["acceptance"]["proposedAt"], proposed_at);
+    assert_eq!(owner_sign_off_count(risk_id_num).await, 1);
+    assert_eq!(proposal_count(risk_id_num).await, 1);
+
+    // 7. Replaying the same requestId with includeOwnerSignOff omitted/false returns
+    //    409 request_id_reused.
+    assert_eq!(
+        call(
+            &app,
+            &propose_path,
+            Some(&owner),
+            Some(proposal(
+                &workspace,
+                "owner",
+                "comb-ok",
+                &risk["revision"],
+                &review_on,
+            )),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    // 8. If owner sign-off was already recorded standalone, a combined request returns
+    //    409 already_accepted and leaves no proposal behind.
+    let risk_signed = record_risk(
+        &app, &owner, &workspace, "owner", "risk-atomic-signed", "owner", "accept",
+    )
+    .await;
+    let risk_signed_id = risk_signed["id"].as_str().unwrap();
+    let risk_signed_num: i64 = risk_signed_id.parse().unwrap();
+    let (s, _) = call(
+        &app,
+        &format!("{RISKS}/{risk_signed_id}/owner-acceptance"),
+        Some(&owner),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "owner",
+            "requestId": "standalone-owner-1", "expectedRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let mut already_body = proposal(
+        &workspace,
+        "owner",
+        "comb-already",
+        &risk_signed["revision"],
+        &review_on,
+    );
+    already_body["includeOwnerSignOff"] = json!(true);
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{risk_signed_id}/acceptances"),
+            Some(&owner),
+            Some(already_body),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "already_accepted"}))
+    );
+    assert_eq!(owner_sign_off_count(risk_signed_num).await, 1);
+    assert_eq!(proposal_count(risk_signed_num).await, 0);
+
+    // 9. Reusing a standalone owner-acceptance requestId on another risk's combined proposal fails
+    //    with 409 request_id_reused and writes neither row on the second risk.
+    let risk_reuse = record_risk(
+        &app, &owner, &workspace, "owner", "risk-atomic-reuse", "owner", "accept",
+    )
+    .await;
+    let risk_reuse_id = risk_reuse["id"].as_str().unwrap();
+    let risk_reuse_num: i64 = risk_reuse_id.parse().unwrap();
+    let mut reuse_body = proposal(
+        &workspace,
+        "owner",
+        "standalone-owner-1",
+        &risk_reuse["revision"],
+        &review_on,
+    );
+    reuse_body["includeOwnerSignOff"] = json!(true);
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{risk_reuse_id}/acceptances"),
+            Some(&owner),
+            Some(reuse_body),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+    assert_eq!(owner_sign_off_count(risk_reuse_num).await, 0);
+    assert_eq!(proposal_count(risk_reuse_num).await, 0);
 }

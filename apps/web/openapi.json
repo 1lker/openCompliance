@@ -47724,7 +47724,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role",
+            "description": "Origin or session binding refused, a member who does not manage the program, or (when includeOwnerSignOff is set) a caller who is not the risk owner (not_risk_owner); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -47744,7 +47744,7 @@
             }
           },
           "409": {
-            "description": "revision_changed, treatment_not_accept, acceptance_pending, acceptance_in_force or request_id_reused",
+            "description": "revision_changed, treatment_not_accept, already_accepted, acceptance_pending, acceptance_in_force or request_id_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -60690,7 +60690,7 @@
               },
               {
                 "$ref": "#/components/schemas/ActivityRiskAcceptance",
-                "description": "The acceptance a risk acceptance event proposed or decided."
+                "description": "The acceptance a risk acceptance event proposed, decided, or withdrawn."
               }
             ]
           },
@@ -60943,7 +60943,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "An approval by the proposer or the risk owner without an independent approver; false on a\nproposal and a rejection."
+            "description": "An approval by the proposer or the risk owner without an independent approver; false on a\nproposal, withdrawal, and rejection."
           }
         }
       },
@@ -118000,6 +118000,10 @@
             "type": "integer",
             "format": "int32",
             "description": "The risk's current revision; its treatment must be \"accept\"."
+          },
+          "includeOwnerSignOff": {
+            "type": "boolean",
+            "description": "Also record the risk owner's residual-risk sign-off for this revision in the same\ntransaction. Requires the caller to own the risk and have no owner sign-off on it yet."
           },
           "memberId": {
             "type": "string"

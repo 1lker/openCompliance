@@ -23,7 +23,7 @@ export type NotIndependent = keyof typeof riskApproverRefusals;
 export type AcceptanceField = "rationale" | "reviewOn";
 
 type Write =
-  | { kind: "propose"; input: AcceptanceProposal; includeOwnerSignOff: boolean }
+  | { kind: "propose"; input: AcceptanceProposal }
   | { kind: "decide"; acceptanceId: string; input: AcceptanceDecision };
 
 /** What the risk register lends a risk's acceptance section: its list, its scope check and the risk's reload. */
@@ -187,34 +187,20 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     pending.current = true;
     setBusy(true);
     reset();
-    let activeKey = "";
-    let recordedOwnerSignOff = false;
+    const key = JSON.stringify([risk.id, risk.revision, next]);
+    const requestId = requests.current.get(key) ?? createRequestId();
+    requests.current.set(key, requestId);
     try {
-      let targetRisk = risk;
-      if (next.kind === "propose" && next.includeOwnerSignOff && canAcceptResidual) {
-        const ownerKey = JSON.stringify([risk.id, risk.revision, "owner-accept"]);
-        activeKey = ownerKey;
-        const ownerRequestId = requests.current.get(ownerKey) ?? createRequestId();
-        requests.current.set(ownerKey, ownerRequestId);
-        targetRisk = await ownerWrite.mutateAsync({ current: risk, requestId: ownerRequestId, signal: withRequestTimeout(signal) });
-        if (signal.aborted) return;
-        requests.current.delete(ownerKey);
-        recordedOwnerSignOff = true;
-      }
-      const key = JSON.stringify([targetRisk.id, targetRisk.revision, next.kind === "propose" ? { kind: "propose", input: next.input } : next]);
-      activeKey = key;
-      const requestId = requests.current.get(key) ?? createRequestId();
-      requests.current.set(key, requestId);
-      await write.mutateAsync({ current: targetRisk, write: next, requestId, signal: withRequestTimeout(signal) });
+      await write.mutateAsync({ current: risk, write: next, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
       setRefused(undefined);
       setDrawer(undefined);
       toast.done(next.kind === "propose"
-        ? (recordedOwnerSignOff ? "Owner sign-off recorded and acceptance proposed." : "Acceptance proposed.")
+        ? (next.input.includeOwnerSignOff ? "Owner sign-off recorded and acceptance proposed." : "Acceptance proposed.")
         : next.input.decision === "approved" ? "Acceptance approved." : "Acceptance rejected.");
     } catch (failure) {
-      if (!signal.aborted) failed(next, activeKey, failure);
+      if (!signal.aborted) failed(next, key, failure);
     } finally {
       if (!signal.aborted) {
         pending.current = false;
@@ -406,7 +392,10 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     ownerConfirmOpen, ownerBusy, ownerError, ownerConflict: ownerConflict?.message ?? "",
     withdrawConfirmOpen, withdrawBusy, withdrawError, withdrawConflict: withdrawConflict?.message ?? "",
     propose: (input: AcceptanceProposal, includeOwnerSignOff = false) =>
-      void save({ kind: "propose", input, includeOwnerSignOff }),
+      void save({
+        kind: "propose",
+        input: includeOwnerSignOff && canAcceptResidual ? { ...input, includeOwnerSignOff: true } : input,
+      }),
     decide: (input: AcceptanceDecision) => {
       if (acceptance) void save({ kind: "decide", acceptanceId: acceptance.id, input });
     },

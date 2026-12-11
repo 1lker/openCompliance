@@ -262,6 +262,7 @@ export const riskAcceptanceEventLabels = new Map([
   ["risk_acceptance_proposed", "Risk acceptance proposed"],
   ["risk_acceptance_approved", "Risk acceptance approved"],
   ["risk_acceptance_rejected", "Risk acceptance rejected"],
+  ["risk_acceptance_withdrawn", "Risk acceptance withdrawn"],
 ]);
 export const policyEventLabels = new Map([
   ["policy_revision_recorded", "Policy revision recorded"],
@@ -807,7 +808,9 @@ function decodeRiskAcceptanceEvent(
     if (title !== null && proposer && typeof reasonCode === "string" && Object.hasOwn(riskAcceptanceReasons, reasonCode)
       && isControlDate(reviewOn) && typeof singleOperator === "boolean"
       && (!singleOperator || kind === "risk_acceptance_approved")
-      && (kind === "risk_acceptance_proposed" ? proposer.id === memberId : singleOperator || proposer.id !== memberId)) {
+      && (kind === "risk_acceptance_proposed" || kind === "risk_acceptance_withdrawn"
+        ? proposer.id === memberId
+        : singleOperator || proposer.id !== memberId)) {
       return {
         riskId, riskTitle: title,
         riskAcceptance: { proposedBy: proposer, reasonCode: reasonCode as RiskAcceptanceReason, reviewOn, singleOperator },

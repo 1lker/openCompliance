@@ -497,7 +497,7 @@ impl ParsedActivityFilters {
             }
             if !matching_exception_reason_codes.is_empty() {
                 qb.push(
-                    " OR COALESCE(exception_proposal.reason_code, proposed_exception.reason_code) = ANY(",
+                    " OR COALESCE(exception_proposal.reason_code, proposed_exception.reason_code, risk_acceptance.reason_code) = ANY(",
                 );
                 qb.push_bind(matching_exception_reason_codes);
                 qb.push(")");
@@ -577,7 +577,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "due_change.reason",
     "scope_correction.reason",
     "COALESCE(exception_decision.reason, proposed_exception.reason)",
-    "COALESCE(exception_proposal.reason_code, proposed_exception.reason_code)",
+    "COALESCE(exception_proposal.reason_code, proposed_exception.reason_code, risk_acceptance.reason_code)",
     "COALESCE(google_account.primary_email, roster_decision.user_id)",
     "roster_decision.reason",
     "COALESCE(okta_account.login, okta_decision.user_id)",

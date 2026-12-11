@@ -9173,7 +9173,7 @@ export interface components {
             reviewOn: string;
             /**
              * @description An approval by the proposer or the risk owner without an independent approver; false on a
-             *     proposal and a rejection.
+             *     proposal, withdrawal, and rejection.
              */
             singleOperator: boolean;
         };
@@ -24791,6 +24791,11 @@ export interface components {
              * @description The risk's current revision; its treatment must be "accept".
              */
             expectedRevision: number;
+            /**
+             * @description Also record the risk owner's residual-risk sign-off for this revision in the same
+             *     transaction. Requires the caller to own the risk and have no owner sign-off on it yet.
+             */
+            includeOwnerSignOff?: boolean;
             memberId: string;
             /** @description Up to 2,000 characters after trimming. */
             reason: string;
@@ -69260,7 +69265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role */
+            /** @description Origin or session binding refused, a member who does not manage the program, or (when includeOwnerSignOff is set) a caller who is not the risk owner (not_risk_owner); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -69278,7 +69283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description revision_changed, treatment_not_accept, acceptance_pending, acceptance_in_force or request_id_reused */
+            /** @description revision_changed, treatment_not_accept, already_accepted, acceptance_pending, acceptance_in_force or request_id_reused */
             409: {
                 headers: {
                     [name: string]: unknown;
