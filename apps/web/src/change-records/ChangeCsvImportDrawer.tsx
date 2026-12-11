@@ -28,6 +28,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
+  CHANGE_ACTION_NOT_FOUND_MESSAGES,
   CHANGE_CATEGORY_SHORT_LABELS,
   CHANGE_SOURCE_NAME_MAX,
   CHANGE_TYPE_LABELS,
@@ -35,6 +36,7 @@ import {
 import {
   ChangeApiError,
   ChangeScopeError,
+  changeErrorMessage,
   commitChangeCsvImport,
   previewChangeCsvImport,
 } from "./transport";
@@ -65,25 +67,16 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
   }
 }
 
-function errorMessageForCode(error: ChangeApiError, stage: "preview" | "commit"): string {
-  if (error.status === 413 || error.code === "import_too_large") {
-    return "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.";
-  }
-  switch (error.code) {
-    case "empty_csv":
-      return "The CSV contains no data rows to import.";
-    case "csv_has_invalid_rows":
-      return "Fix the invalid rows shown in the preview before importing.";
-    case "request_id_reused":
-      return "This import request could not be reused. Try importing again.";
-    default:
-      return error.message || (
-        stage === "preview"
-          ? "Could not preview the CSV import. Check the columns and try again."
-          : "Could not import the changes. Try again."
-      );
-  }
-}
+const CSV_PREVIEW_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+  import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvPreview,
+};
+
+const CSV_IMPORT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+  import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  request_id_reused: "This import request could not be reused. Try importing again.",
+  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvImport,
+};
 
 function PreviewRowStatus({ status }: { status: CsvImportPreviewRow["status"] }) {
   switch (status) {
@@ -349,11 +342,13 @@ function ChangeCsvImportDrawerContent({
         onAccessChange();
         return;
       }
-      if (failure instanceof ChangeApiError) {
-        setErrorText(errorMessageForCode(failure, "preview"));
-      } else {
-        setErrorText("Could not preview the CSV import. Try again.");
-      }
+      setErrorText(
+        changeErrorMessage(
+          failure,
+          "Could not preview the CSV import. Check the columns and try again.",
+          CSV_PREVIEW_ERROR_OVERRIDES,
+        ),
+      );
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -399,14 +394,12 @@ function ChangeCsvImportDrawerContent({
         onAccessChange();
         return;
       }
-      if (failure instanceof ChangeApiError) {
-        if (failure.code === "request_id_reused") {
-          requestIdRef.current = createRequestId();
-        }
-        setErrorText(errorMessageForCode(failure, "commit"));
-      } else {
-        setErrorText("Could not import the changes. Try again.");
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
       }
+      setErrorText(
+        changeErrorMessage(failure, "Could not import the changes. Try again.", CSV_IMPORT_ERROR_OVERRIDES),
+      );
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
