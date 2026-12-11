@@ -499,6 +499,11 @@ test("shows sign-in or denied without looping when session revalidation confirms
   sessionStatus = 401;
   schedulePostStatus = 401;
   await enableSchedule(page, panel);
+  const enableDrawer = page.getByRole("dialog", { name: "Enable schedule" });
+  // FormDrawer keeps the drawer open on a 401 save error until dismissed.
+  await expect(enableDrawer).toBeVisible();
+  await expect(enableDrawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  await enableDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
 
   sessionStatus = 200;

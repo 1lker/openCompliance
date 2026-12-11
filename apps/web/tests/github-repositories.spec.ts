@@ -409,5 +409,12 @@ test("shows the denied state when listing, verification, or decisions is refused
   await drawer(page).getByRole("radio", { name: /Mark out of scope/ }).check();
   await drawer(page).getByLabel("Reason").fill("Not ours.");
   await drawer(page).getByRole("button", { name: "Mark out of scope" }).click();
+  // FormDrawer keeps typed input open on a 403 save refusal until the member dismisses it.
+  await expect(drawer(page)).toBeVisible();
+  await expect(drawer(page).getByLabel("Reason")).toHaveValue("Not ours.");
+  await expect(drawer(page).locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  await drawer(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawer(page)).toBeHidden();
   await expectDenied();
 });
