@@ -159,7 +159,7 @@ function TokenTable({ tokens, selfId, isWide, isFetching, pagination, onRevoke }
   const createdBy: TableColumn<ApiTokenRow> = {
     key: "createdBy",
     header: "Created by",
-    width: proportional(1),
+    width: isWide ? proportional(1) : proportional(1.5),
     renderCell: (token) => {
       const markers = token.createdBy.id === selfId ? "You" : undefined;
       return isWide
@@ -209,7 +209,7 @@ function TokenTable({ tokens, selfId, isWide, isFetching, pagination, onRevoke }
   ] : [
     wideIdentity,
     createdBy,
-    { key: "state", header: "Status", width: proportional(2), renderCell: (token) => <TokenState token={token} /> },
+    { key: "state", header: "Status", width: proportional(1.5), renderCell: (token) => <TokenState token={token} /> },
     actions,
   ];
   const narrowColumns: TableColumn<ApiTokenRow>[] = [stackedIdentity, actions];
