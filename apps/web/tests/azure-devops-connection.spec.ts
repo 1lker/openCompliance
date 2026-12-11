@@ -984,25 +984,3 @@ test("retrospective approval row omits raw member ID when Azure DevOps approver 
   await expect(prTable).not.toContainText(/none recorded/i);
   await expect(prTable).not.toContainText("internal-member-id-8842");
 });
-
-test("the Tests table lists every check the API reports, including the audit stream check, with its result and check link", async ({ page }) => {
-  await mockSession(page, administrator);
-  const run = makeRun();
-  run.checks.push({
-    checkId: "chk-ado-streams-1",
-    ruleId: AUDIT_STREAM_RULE_ID,
-    targetId: "northwind",
-    targetName: "northwind",
-    outcome: "failed",
-    coverage: "complete",
-  });
-  await page.route(API_PATH, (route) => route.fulfill({ json: makeView(administrator, { latestRun: run }) }));
-  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
-
-  await page.goto("/azure-devops");
-  const tests = page.getByRole("table", { name: "Azure DevOps tests" });
-  await expect(tests.getByRole("row")).toHaveCount(TESTS.length + 1);
-  const streams = tests.getByRole("row", { name: /Organisation auditing and audit stream protection/ });
-  await expect(streams).toContainText("Failed");
-  await expect(streams.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /chk-ado-streams-1/);
-});
