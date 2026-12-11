@@ -312,15 +312,15 @@ test("persists period and facet filters in the URL across reload and clears them
 
   await page.getByLabel("Search changes").fill("firewall");
   await page.getByRole("button", { name: /Filter by period/i }).click();
-  const fromInput = page.getByLabel("Period from (UTC)");
-  const toInput = page.getByLabel("Period to (UTC)");
+  const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
+  const toInput = page.getByLabel("Period to (UTC)", { exact: true });
   await fromInput.click();
   await fromInput.fill("2026-12-01");
   await expect(page).toHaveURL((url) => url.searchParams.get("from") === "2026-12-01");
   // Editing the first period date keeps the collapsible mounted and preserves focus on the input.
   await expect(fromInput).toBeFocused();
   // Clearing the only active period date leaves the period panel open for continued editing.
-  await page.getByRole("button", { name: /Clear.*Period from/i }).click();
+  await page.getByRole("button", { name: "Clear Period from (UTC)", exact: true }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("from") && !url.searchParams.has("to"));
   await expect(fromInput).toBeVisible();
   await expect(toInput).toBeVisible();
@@ -357,8 +357,8 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
   // Navigating to or reloading a URL with active period params opens the period filter panel.
-  await expect(page.getByLabel("Period from (UTC)")).toBeVisible();
-  await expect(page.getByLabel("Period to (UTC)")).toBeVisible();
+  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toBeVisible();
   const lastQuery = listRequests.at(-1)!;
   expect(lastQuery.get("from")).toBe("2026-12-01");
   expect(lastQuery.get("to")).toBe("2026-12-31");
@@ -854,10 +854,13 @@ test("shows only the refresh warning banner when a self-authored awaiting-approv
   // Initial load shows the top self-approval notice without duplicating Return to draft in More actions.
   await expect(awaitingNotice).toBeVisible();
   await expect(refreshNotice).toHaveCount(0);
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // Trigger a background detail refresh that fails: only the refresh banner renders (never two stacked
   // banners) and Return to draft stays reachable in More actions.
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect(refreshNotice).toBeVisible();
   await expect(awaitingNotice).toHaveCount(0);
 
@@ -869,6 +872,9 @@ test("shows only the refresh warning banner when a self-authored awaiting-approv
   await refreshNotice.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(refreshNotice).toHaveCount(0);
   await expect(awaitingNotice).toBeVisible();
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(attempts).toBe(3);
 });
 
