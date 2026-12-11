@@ -336,6 +336,80 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(notifications(page).getByText("Administrator excluded.", { exact: true })).toBeVisible();
   });
 
+  test("a consent start refused because the session ended can be closed, and holds no sign-out with nothing typed", async ({ page }) => {
+    let sessionStatus: 200 | 401 = 200;
+    let sessionReads = 0;
+    await page.route("**/api/connectors/google-workspace/start", (route) =>
+      route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await openScreen(page, () => googleStatusReply());
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return sessionStatus === 401
+        ? route.fulfill({ status: 401, json: { error: "sign_in_required" } })
+        : route.fulfill({ json: operatorAccess });
+    });
+
+    await pageHeader(page).getByRole("button", { name: "Connect Google Workspace", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Connect Google Workspace", exact: true });
+    const proceed = drawer.getByRole("button", { name: "Continue to Google", exact: true });
+    await proceed.click();
+    await expect(proceed).not.toHaveAttribute("aria-busy", "true");
+    await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
+
+    // A check already running ignores focus, so focus returns until a check reads the session that has ended.
+    sessionStatus = 401;
+    const before = sessionReads;
+    await expect.poll(async () => {
+      if (sessionReads === before) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      return sessionReads;
+    }).toBeGreaterThan(before);
+    await expect(page.getByRole("heading", { name: /^Sign in to / })).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+  });
+
+  test("a roster decision refused because the session ended reaches the server again on the next save", async ({ page }) => {
+    const newcomer = "114509812345678904001";
+    const status = googleStatusReply({
+      ...connected,
+      roster: {
+        ...connected.roster,
+        differences: [
+          {
+            userId: newcomer,
+            ...people[newcomer],
+            kind: "new",
+            administrator: { userId: newcomer, superAdmin: false, delegated: true, viaGroup: true },
+            exclusion: null,
+            cause: "became_administrator",
+            decisions: [],
+          },
+        ],
+      },
+    });
+    const decisions: unknown[] = [];
+    await page.route(`**/api/connectors/google-workspace/roster/${newcomer}`, (route) => {
+      decisions.push(route.request().postDataJSON());
+      return decisions.length === 1
+        ? route.fulfill({ status: 401, json: { error: "sign_in_required" } })
+        : route.fulfill({ status: 409, json: { error: "roster_roles_changed" } });
+    });
+    await openScreen(page, () => status);
+
+    const rosterSection = page.getByRole("region", { name: "Administrator roster", exact: true });
+    await rosterSection.getByRole("table", { name: "Differences", exact: true }).getByRole("button", { name: "Review", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Review administrator difference", exact: true });
+    await drawer.getByRole("radio", { name: /Exclude from the checked population/ }).check();
+    await drawer.getByRole("textbox", { name: "Reason" }).fill("Break-glass account kept offline");
+    const save = drawer.getByRole("button", { name: "Save decision", exact: true });
+    await save.click();
+    await expect.poll(() => decisions.length).toBe(1);
+    await expect(save).not.toHaveAttribute("aria-busy", "true");
+    await expect(drawer.getByRole("textbox", { name: "Reason" })).toHaveValue("Break-glass account kept offline");
+
+    await save.click();
+    await expect.poll(() => decisions.length).toBe(2);
+  });
+
   test("shows enrollment and enforcement separately, handles unread runs as Not read, and notes upgrade-seeded roster date without env vars", async ({ page }) => {
     const unreadRun = {
       ...wireRun(failedAdminRun),

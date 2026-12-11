@@ -298,6 +298,10 @@ export function selectWorkspaceChecks(
   openingId: string | null;
   /** The detail read for the check in the URL answered 404. */
   unavailable: boolean;
+  /** The detail read for the opened check failed (e.g. HTTP 500) while the Checks list itself loaded. */
+  detailFailed: boolean;
+  /** The check whose detail read failed, so the list keeps its selection while the detail pane offers Retry. */
+  failedCheckId: string | null;
 } {
   const requestedId = view === "evidence" ? new URLSearchParams(search).get("check") : null;
   const ready = state.kind === "ready" ? state : undefined;
@@ -308,6 +312,7 @@ export function selectWorkspaceChecks(
   });
   const opened = evidence?.selected && (reviewedByCheckId[evidence.selected.id] ?? evidence.selected);
   const detailRead = evidence !== undefined && (requestedId === null || evidence.openedId === requestedId);
+  const detailFailed = detailRead && evidence.detailFailed === true;
   const requested = requestedId !== null && detailRead ? opened : undefined;
   // When the read of the check in the URL failed, the last detail that loaded stays beside the list.
   const readFailed = requestedId !== null && ready?.stale === true && !detailRead;
@@ -315,9 +320,20 @@ export function selectWorkspaceChecks(
   const selectedRetentionDueAt = selected
     ? (evidence?.selectedRetentionDueAt ?? checks.find((entry) => entry.id === selected.id)?.retentionDueAt ?? null)
     : null;
-  const unavailable = requestedId !== null && detailRead && opened === undefined;
+  const unavailable = requestedId !== null && detailRead && opened === undefined && !detailFailed;
   const openingId = requestedId !== null && ready !== undefined && !detailRead && !readFailed ? requestedId : null;
-  return { checks, nextCursor: evidence?.nextCursor ?? null, requested, selected, selectedRetentionDueAt, openingId, unavailable };
+  const failedCheckId = detailFailed ? evidence.openedId : null;
+  return {
+    checks,
+    nextCursor: evidence?.nextCursor ?? null,
+    requested,
+    selected,
+    selectedRetentionDueAt,
+    openingId,
+    unavailable,
+    detailFailed,
+    failedCheckId,
+  };
 }
 
 export function resolveConfirmedReview404(

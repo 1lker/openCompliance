@@ -103,6 +103,41 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   await expect(policies.getByText("Version 2, in force from 1 Mar 2026")).toBeVisible();
 });
 
+test("a create refused because the session ended reaches the server again on the next save", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  const creates: Array<Record<string, unknown>> = [];
+  await page.route("**/api/audit-engagements", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    creates.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.goto("/?view=engagements");
+
+  await page.getByRole("button", { name: "New engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type I");
+  await choose(page, /^Audit type/, /^SOC 2 Type 1/);
+  await drawer.getByLabel("As of", { exact: true }).fill("2026-10-31");
+  await drawer.getByLabel("Auditor firm").fill("Halden & Partners LLP");
+  await choose(page, /^Framework pack/, /^SOC 2 Trust Services Criteria/);
+  const scopeTable = await openScopePicker(drawer);
+  await scopeTable.getByRole("checkbox", { name: "Payments API", exact: true }).check();
+  await scopeTable.getByRole("checkbox", { name: "Ledger", exact: true }).check();
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
+  await drawer.getByLabel("Access starts").fill("2027-01-04");
+  await drawer.getByLabel("Access ends").fill("2027-03-31");
+  const create = drawer.getByRole("button", { name: "Create engagement" });
+  await create.click();
+  await expect.poll(() => creates.length).toBe(1);
+  await expect(create).not.toHaveAttribute("aria-busy", "true");
+  await expect(drawer.getByLabel("Engagement title")).toHaveValue("FY2026 SOC 2 Type I");
+
+  await create.click();
+  await expect.poll(() => creates.length).toBe(2);
+  expect(creates[1]?.requestId).toBe(creates[0]?.requestId);
+});
+
 test("a GDPR review is judged over an operating period, not at an as-of date", async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
   await page.goto("/?view=engagements");
