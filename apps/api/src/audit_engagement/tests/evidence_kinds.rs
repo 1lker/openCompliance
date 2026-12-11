@@ -16,7 +16,7 @@ use crate::{
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
-const POLICIES: &str = "/api/policies";
+const POLICIES: &str = "/api/program/policies";
 const RISKS: &str = "/api/program/risks";
 const STATEMENTS: &str = "/api/program/applicability-statements";
 const CANDIDATES: &str = "/api/audit-engagements/evidence-candidates";
@@ -212,7 +212,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "requestId": "report-1",
             "assessedOn": evidence_day,
             "outcome": "finding_confirmed",
-            "documentReference": "https://vault.example/pentest-2026.pdf",
+            "documentReference": "pentest-2026.pdf",
             "documentDigest": sha256_prefixed(b"pentest-report-2026"),
             "summary": "No critical findings identified.",
         })),
@@ -496,7 +496,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "requestId": "man-1",
             "expectedRevision": 1,
             "title": "Quarterly Sign-off Ticket",
-            "documentReference": "https://tickets.example/SEC-442",
+            "documentReference": "SEC-442.pdf",
             "documentDigest": manual_digest,
             "evidenceOn": evidence_day,
         })),
@@ -595,12 +595,14 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     assert!(
         ctrl_items
             .iter()
-            .any(|item| item["detail"]["kind"] == "control" && item["detail"]["controlId"] == control_id),
+            .any(|item| item["detail"]["kind"] == "control"
+                && item["detail"]["controlId"] == control_id),
         "{ctrl_candidates}"
     );
     assert!(
         ctrl_items.iter().any(|item| {
-            item["detail"]["kind"] == "control" && item["detail"]["controlId"] == unpinned_control_id
+            item["detail"]["kind"] == "control"
+                && item["detail"]["controlId"] == unpinned_control_id
         }),
         "{ctrl_candidates}"
     );
@@ -1130,7 +1132,10 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(control_file, format!("controls/{control_id}/r1/control.json"));
+    assert_eq!(
+        control_file,
+        format!("controls/{control_id}/r1/control.json")
+    );
     let exported_control: Value = serde_json::from_slice(&read_entry(&control_file)).unwrap();
     assert_eq!(exported_control["revision"], 1);
     assert_eq!(
@@ -1167,7 +1172,10 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         bytes[mid] ^= 1;
         let bad_zip = archive(&tampered);
         let bad_report = verify(&mut Cursor::new(&bad_zip), Some(&fingerprint));
-        assert!(!bad_report.passed(), "tampered {target} unexpectedly passed");
+        assert!(
+            !bad_report.passed(),
+            "tampered {target} unexpectedly passed"
+        );
         assert!(
             bad_report
                 .problems

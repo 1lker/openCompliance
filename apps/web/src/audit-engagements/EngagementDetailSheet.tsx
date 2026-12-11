@@ -1005,14 +1005,15 @@ export function EngagementDetailSheet({
           ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
           : operator && !locked
             ? (
-              <Button
-                label="Set audit type"
-                variant="ghost"
+              <Link
+                hasUnderline
                 onClick={() => {
                   clearActiveDrawers();
                   setSettingType(true);
                 }}
-              />
+              >
+                Set audit type
+              </Link>
             )
             : <Text color="secondary">Not set</Text>}
       </MetadataListItem>

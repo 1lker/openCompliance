@@ -333,8 +333,14 @@ pub(super) async fn verify_selection(
         }) => {
             let control_id = positive_id(control_id)?;
             let prowler_id = positive_id(prowler_evidence_id)?;
-            prowler::verify_selected(&mut tx, engagement, control_id, prowler_id, *control_revision)
-                .await?;
+            prowler::verify_selected(
+                &mut tx,
+                engagement,
+                control_id,
+                prowler_id,
+                *control_revision,
+            )
+            .await?;
         }
     }
     Ok(tx)

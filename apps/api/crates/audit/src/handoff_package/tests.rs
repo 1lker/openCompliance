@@ -1962,10 +1962,9 @@ async fn resigned_package_rejects_mismatched_control_or_document_artifact_links(
     let ctrl_report = check(&bad_control, Some(&fp));
     assert!(!ctrl_report.passed(), "{}", ctrl_report.render());
     assert!(
-        ctrl_report
-            .problems
-            .iter()
-            .any(|line| line.contains("controls[0]") && line.contains("not listed in manifest.json")),
+        ctrl_report.problems.iter().any(
+            |line| line.contains("controls[0]") && line.contains("not listed in manifest.json")
+        ),
         "{}",
         ctrl_report.render()
     );
