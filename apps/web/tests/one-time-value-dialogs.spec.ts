@@ -155,7 +155,7 @@ const dialogs = [
 for (const subject of dialogs) {
   test(`${subject.name} reports failure when no clipboard is available, keeps the value selectable and labels it on a valid element`, async ({ page }) => {
     await disableClipboard(page);
-    const { dialog } = await subject.open(page);
+    const { dialog, primaryFill } = await subject.open(page);
 
     // Value is labelled on a grouping element that permits aria-labelledby, not on <code>.
     const valueGroup = dialog.getByRole("group", { name: subject.valueLabel, exact: true });
@@ -183,8 +183,25 @@ for (const subject of dialogs) {
     const selected = await page.evaluate(() => window.getSelection()?.toString() ?? "");
     expect(selected.trim()).toBe(subject.expectedValue);
 
-    await dialog.getByRole("checkbox", { name: subject.storedCheckboxLabel }).check();
-    await dialog.getByRole("button", { name: "Done" }).click();
+    // Done starts disabled and secondary, promotes to primary when the stored checkbox is ticked, and reverts when unticked.
+    const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
+    const storedCheckbox = dialog.getByRole("checkbox", { name: subject.storedCheckboxLabel });
+
+    await expect(doneButton).toBeDisabled();
+    await expect.poll(() => fillOf(doneButton)).not.toBe(primaryFill);
+
+    await storedCheckbox.check();
+    await page.mouse.move(0, 0);
+    await expect(doneButton).toBeEnabled();
+    await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
+
+    await storedCheckbox.uncheck();
+    await page.mouse.move(0, 0);
+    await expect(doneButton).toBeDisabled();
+    await expect.poll(() => fillOf(doneButton)).not.toBe(primaryFill);
+
+    await storedCheckbox.check();
+    await doneButton.click();
     await expect(dialog).toBeHidden();
   });
 
@@ -207,29 +224,5 @@ for (const subject of dialogs) {
     await expect(fieldError(dialog, /\S/)).toHaveCount(0);
     const copied = await page.evaluate(() => (window as unknown as { __clipboardState: { copied: string[] } }).__clipboardState.copied);
     expect(copied).toEqual([subject.expectedValue]);
-  });
-
-  test(`${subject.name} promotes Done to the primary action once the stored checkbox is ticked`, async ({ page }) => {
-    const { dialog, primaryFill } = await subject.open(page);
-
-    const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
-    const storedCheckbox = dialog.getByRole("checkbox", { name: subject.storedCheckboxLabel });
-
-    await expect(doneButton).toBeDisabled();
-    await expect.poll(() => fillOf(doneButton)).not.toBe(primaryFill);
-
-    await storedCheckbox.check();
-    await page.mouse.move(0, 0);
-    await expect(doneButton).toBeEnabled();
-    await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
-
-    await storedCheckbox.uncheck();
-    await page.mouse.move(0, 0);
-    await expect(doneButton).toBeDisabled();
-    await expect.poll(() => fillOf(doneButton)).not.toBe(primaryFill);
-
-    await storedCheckbox.check();
-    await doneButton.click();
-    await expect(dialog).toBeHidden();
   });
 }
