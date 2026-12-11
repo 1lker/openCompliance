@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -25,11 +26,14 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   FilterBar,
+  InlineFact,
   InlineFacts,
   InlineRow,
   ItemLines,
   Page,
   PageFailure,
+  PageHeaderActions,
+  PageHeaderMenu,
   RegisterTable,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -39,6 +43,7 @@ import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayP
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import BulkReassignOwnerDialog from "./BulkReassignOwnerDialog";
@@ -46,7 +51,7 @@ import ControlDefinitionForm from "./ControlDefinitionForm";
 import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
 import ControlPeek from "./ControlPeek";
 import { RequestEvidenceDrawer } from "./EvidenceRequestForm";
-import { evidenceTypeFilterOptions, evidenceTypeLabel } from "./evidenceType";
+import { evidenceTypeFilterOptions, registerEvidenceTypeLabel } from "./evidenceType";
 import {
   APPLICABILITY_OPTIONS,
   capSearchQuery,
@@ -135,8 +140,8 @@ export default function ControlRegister({
   /** A "New control" header press the screen has not handled yet; waits for mount and clears once handled. */
   createRequested?: boolean;
   onCreateRequestHandled?: () => void;
-  /** Opens the starter controls flow, which the empty register offers. */
-  onAddStarter: () => void;
+  /** Opens the starter controls or control-list import drawer. */
+  onAddStarter: (target?: StarterOpenTarget) => void;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -474,15 +479,25 @@ export default function ControlRegister({
               items={[
                 ownerSummary(control),
                 applicabilityLabel(control),
-                evidenceTypeLabel(control.evidenceCadence),
+                registerEvidenceTypeLabel(control.evidenceCadence),
               ]}
             />
           )}
         >
-          <InlineRow>
-            <ControlEvidenceState control={control} />
-            <NextReview control={control} />
-          </InlineRow>
+          <InlineFacts tone="body">
+            <InlineFact>
+              <InlineRow as="span">
+                <Text color="secondary">Evidence:</Text>
+                <ControlEvidenceState control={control} />
+              </InlineRow>
+            </InlineFact>
+            <InlineFact>
+              <InlineRow as="span">
+                <Text color="secondary">Next review:</Text>
+                <NextReview control={control} />
+              </InlineRow>
+            </InlineFact>
+          </InlineFacts>
         </ItemLines>
       ),
     },
@@ -496,7 +511,7 @@ export default function ControlRegister({
       renderCell: (control) => (
         <ItemLines
           lead={titleLink(control)}
-          supporting={evidenceTypeLabel(control.evidenceCadence)}
+          supporting={registerEvidenceTypeLabel(control.evidenceCadence)}
         />
       ),
     },
@@ -530,20 +545,14 @@ export default function ControlRegister({
   const countLabel = filtering
     ? "Loading controls"
     : controlsCountText(controls.length, route.page, state.hasMore, route.sort);
+  const secondaryFilterCount = (route.owner ? 1 : 0)
+    + (route.review ? 1 : 0)
+    + (route.applicability ? 1 : 0)
+    + (route.evidence ? 1 : 0)
+    + (route.sort ? 1 : 0);
 
-  const filterBar = showToolbar ? (
-    <FilterBar label="Filter controls" count={countLabel}>
-      <TextInput
-        label="Search controls"
-        isLabelHidden
-        type="search"
-        enterKeyHint="search"
-        startIcon="search"
-        placeholder="Search controls"
-        hasClear
-        value={route.q}
-        onChange={(value) => updateFilters({ q: capSearchQuery(value) })}
-      />
+  const secondaryFilterControls = (
+    <>
       <Selector
         label="Owner"
         isLabelHidden
@@ -594,6 +603,36 @@ export default function ControlRegister({
         isOptional
         onChange={(value) => updateFilters({ sort: parseControlSort(value) })}
       />
+    </>
+  );
+
+  const filterBar = showToolbar ? (
+    <FilterBar label="Filter controls" count={countLabel}>
+      <TextInput
+        label="Search controls"
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder="Search controls"
+        hasClear
+        value={route.q}
+        onChange={(value) => updateFilters({ q: capSearchQuery(value) })}
+      />
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={(
+            <Text as="span" type="label">
+              {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {secondaryFilterControls}
+          </FilterBar>
+        </Collapsible>
+      ) : secondaryFilterControls}
       {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
     </FilterBar>
   ) : undefined;
@@ -711,9 +750,22 @@ export default function ControlRegister({
     </>
   );
 
+  const canAdoptStarter = meets(access, ADOPT_STARTER_CONTROLS_REQUIRES);
+
   return (
     <>
       <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
+        {canAdoptStarter && (
+          <PageHeaderActions>
+            <PageHeaderMenu
+              label="More control register actions"
+              items={[
+                { label: "Add starter controls", onClick: () => onAddStarter("frameworks") },
+                { label: "Import a list", onClick: () => onAddStarter("import") },
+              ]}
+            />
+          </PageHeaderActions>
+        )}
         {controls.length > 0 ? (
           <ContentStack>
             <RegisterTable
@@ -761,8 +813,8 @@ export default function ControlRegister({
             title="No controls yet"
             headingLevel={2}
             description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
-            actions={meets(access, ADOPT_STARTER_CONTROLS_REQUIRES)
-              ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+            actions={canAdoptStarter
+              ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter("frameworks"); }} />
               : undefined}
           />
         ) : null}
