@@ -30,7 +30,6 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
-import { useDsrOwnerSave } from "../ui/people/ownerSaves";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -56,6 +55,7 @@ import {
   rightTypeLabel,
   verificationStatusLabel,
 } from "./format";
+import { useDsrOwnerSave } from "./ownerSave";
 import {
   buildDsrSearch,
   dsrApiQuery,

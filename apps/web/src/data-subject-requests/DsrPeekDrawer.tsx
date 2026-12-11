@@ -10,7 +10,6 @@ import { ContentStack, Facts, ItemLines, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
-import { useDsrOwnerSave } from "../ui/people/ownerSaves";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { dsrKeys, getDataSubjectRequest } from "./api";
@@ -29,6 +28,7 @@ import {
   isDsrClosed,
   processingRoleLabel,
 } from "./format";
+import { useDsrOwnerSave } from "./ownerSave";
 import type { DataSubjectRequestSummary, DsrWorkflowSteps } from "./types";
 
 function countCompletedSteps(steps: DsrWorkflowSteps): number {

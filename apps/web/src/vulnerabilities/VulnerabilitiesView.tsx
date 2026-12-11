@@ -31,7 +31,6 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { OwnerField } from "../ui/people/OwnerField";
-import { useVulnerabilityOwnerSave } from "../ui/people/ownerSaves";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -45,6 +44,7 @@ import {
   VULNERABILITY_STATUSES,
   VULNERABILITY_TIMELINESS_FILTERS,
 } from "./labels";
+import { useVulnerabilityOwnerSave } from "./ownerSave";
 import {
   buildVulnerabilityRegisterSearch,
   hasActiveVulnerabilityFilters,
