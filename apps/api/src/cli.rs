@@ -47,6 +47,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     if arguments == ["verify-recovery"] {
         let report = deployment_check::recovery::inspect().await;
+        if let Some(warning) = report.encryption_secret_warning() {
+            eprintln!("WARNING: {warning}");
+        }
         println!("{}", serde_json::to_string(&report)?);
         if !report.ready() {
             std::process::exit(1);
