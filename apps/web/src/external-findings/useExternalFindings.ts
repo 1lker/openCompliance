@@ -14,7 +14,7 @@ import {
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   buildFindingsRouteSearch,
-  filterFindings,
+  findingsFilterKey,
   mergeUniqueReports,
   parseFindingsRoute,
   type DetailState,
@@ -61,10 +61,18 @@ export function useExternalFindings({
   const route = useMemo(() => parseFindingsRoute(search), [search]);
   const activeFindingId = route.findingId ?? route.peekId;
   const showList = route.findingId === null;
+  const searchQuery = route.q.trim();
+  const statusKey = route.status.join(",");
+  const filterKey = findingsFilterKey(route.q, route.status);
 
   const [listState, setListState] = useState<ListState>({ kind: "loading" });
+  const [listFetching, setListFetching] = useState(false);
   const [listAttempt, setListAttempt] = useState(0);
-  const [pageCursors, setPageCursors] = useState<Array<string | null>>([null]);
+  const [pageCursorState, setPageCursorState] = useState<{
+    filterKey: string;
+    cursors: Array<string | null>;
+  }>({ filterKey: "", cursors: [null] });
+  const pageCursors = pageCursorState.filterKey === filterKey ? pageCursorState.cursors : [null];
 
   const [detailState, setDetailState] = useState<DetailState>({ kind: "idle" });
   const [detailAttempt, setDetailAttempt] = useState(0);
@@ -186,7 +194,8 @@ export function useExternalFindings({
     revalidationRef.current = null;
     detailReadyRef.current = { findingId: null, loadedPage: 1 };
     setListState({ kind: "loading" });
-    setPageCursors([null]);
+    setListFetching(false);
+    setPageCursorState({ filterKey: "", cursors: [null] });
     setDetailState({ kind: "idle" });
     setReportPaging({ findingId: null, loadedPage: 1, requestPage: 1, failedPage: null, attempt: 0 });
     reportCursorsRef.current = { findingId: null, cursors: [undefined] };
@@ -205,7 +214,8 @@ export function useExternalFindings({
       scopeEpochRef.current += 1;
       revalidationRef.current = null;
       setListState({ kind: "loading" });
-      setPageCursors([null]);
+      setListFetching(false);
+      setPageCursorState({ filterKey: "", cursors: [null] });
     }
     detailReadyRef.current = { findingId: null, loadedPage: 1 };
     setDetailState({ kind: "idle" });
@@ -221,31 +231,45 @@ export function useExternalFindings({
     const controller = new AbortController();
     const epoch = scopeEpochRef.current;
     const requestedAfter = route.after;
+    const statuses = statusKey ? (statusKey.split(",") as FindingStatus[]) : [];
     const signal = withRequestTimeout(controller.signal);
+    setListFetching(true);
 
-    void listExternalFindings(requestedAfter ?? undefined, signal).then(
+    void listExternalFindings(
+      {
+        after: requestedAfter ?? undefined,
+        q: searchQuery || undefined,
+        status: statuses.length > 0 ? statuses : undefined,
+      },
+      signal,
+    ).then(
       (page) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
+        setListFetching(false);
         if (page.findings.some((entry) => entry.workspaceId !== workspaceId)) {
           onAccessChange();
           return;
         }
-        setPageCursors((current) => {
-          if (requestedAfter === null) return [null];
-          const existingIndex = current.indexOf(requestedAfter);
-          if (existingIndex >= 0) return current.slice(0, existingIndex + 1);
-          return [...current, requestedAfter];
+        setPageCursorState((current) => {
+          const base = current.filterKey === filterKey ? current.cursors : [null];
+          if (requestedAfter === null) return { filterKey, cursors: [null] };
+          const existingIndex = base.indexOf(requestedAfter);
+          if (existingIndex >= 0) return { filterKey, cursors: base.slice(0, existingIndex + 1) };
+          return { filterKey, cursors: [...base, requestedAfter] };
         });
         setListState({
           kind: "ready",
           findings: page.findings,
+          total: page.total ?? null,
           nextAfter: page.nextAfter ?? null,
           loadedAfter: requestedAfter,
+          loadedFilterKey: filterKey,
           loadedAt: new Date().toISOString(),
         });
       },
       (failure: unknown) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
+        setListFetching(false);
         if (isAuthError(failure)) {
           void revalidateSession(failure, controller.signal);
           return;
@@ -262,8 +286,23 @@ export function useExternalFindings({
       },
     );
 
-    return () => controller.abort();
-  }, [accessKey, listAttempt, onAccessChange, revalidateSession, route.after, showList, verifyingNavigation, workspaceId]);
+    return () => {
+      controller.abort();
+      setListFetching(false);
+    };
+  }, [
+    accessKey,
+    filterKey,
+    listAttempt,
+    onAccessChange,
+    revalidateSession,
+    route.after,
+    searchQuery,
+    showList,
+    statusKey,
+    verifyingNavigation,
+    workspaceId,
+  ]);
 
   useEffect(() => {
     resetReportForm();
@@ -347,7 +386,13 @@ export function useExternalFindings({
             setListState((current) => {
               if (current.kind !== "ready") return current;
               const filtered = current.findings.filter((item) => item.id !== activeFindingId);
-              return filtered.length === current.findings.length ? current : { ...current, findings: filtered };
+              return filtered.length === current.findings.length
+                ? current
+                : {
+                    ...current,
+                    findings: filtered,
+                    total: current.total !== null ? Math.max(0, current.total - 1) : null,
+                  };
             });
           });
           return;
@@ -447,7 +492,7 @@ export function useExternalFindings({
     if (!focusIsRecoverable) return;
     if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
     if (listState.kind === "ready") {
-      const visible = filterFindings(listState.findings, route.q, route.status);
+      const visible = listState.findings;
       if (visible.length > 0) {
         const targetIndex = visible.findIndex((item) => item.id === targetId);
         const rows = document.querySelectorAll<HTMLTableRowElement>('table[aria-label="Findings"] tbody tr');
@@ -463,7 +508,7 @@ export function useExternalFindings({
     if (fallbackTarget) {
       focusFallbackTarget(fallbackTarget);
     }
-  }, [isTester, listState, route.peekId, route.q, route.status, showList, verifyingNavigation]);
+  }, [isTester, listState, route.peekId, showList, verifyingNavigation]);
 
   const loadedAfter = listState.kind === "ready" ? listState.loadedAfter : route.after;
 
@@ -566,6 +611,7 @@ export function useExternalFindings({
     isTester,
     route,
     listState,
+    listFetching,
     detailState,
     activeFindingId,
     pageNumber,

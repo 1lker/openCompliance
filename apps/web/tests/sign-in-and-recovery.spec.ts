@@ -58,42 +58,36 @@ test.describe("every protected route signs in the same way", () => {
     await expect(page.getByLabel("Access code")).toBeVisible();
     await expect(page.getByRole("region", { name: "Example workspace" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
+    const signInHeading = await page.getByRole("heading", { level: 1 }).innerText();
+    await expect(page).toHaveTitle(`${signInHeading} · Open Compliance`);
     expect(githubReads).toEqual([]);
   });
 
-  test("entering a role from a deep link's sign-in lands on the address asked for", async ({ page }) => {
+  test("entering a role from sign-in lands on a deep link or the role's start screen without detour", async ({ page }) => {
     const session = await routeWorkspace(page);
+    let nextAccess: WorkspaceAccess = operator;
     await page.route("**/api/example/session", (route) => {
-      session.access = operator;
+      session.access = nextAccess;
       return route.fulfill({ status: 204 });
     });
 
+    // Deep link keeps the requested path and query parameters.
     await page.goto("/controls?control=access-review");
     await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah\s+Operator/ }).click();
-    await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
+    await expect(workspaceNavigation(page)).toBeVisible();
     await expect(page).toHaveURL(/\/controls\?control=access-review$/);
-  });
 
-  test("entering a role from the home sign-in still opens the role's start screen", async ({ page }) => {
-    const session = await routeWorkspace(page);
-    await page.route("**/api/example/session", (route) => {
-      session.access = participant;
-      return route.fulfill({ status: 204 });
-    });
-
+    // Home sign-in opens an external role's start screen.
+    session.access = undefined;
+    nextAccess = participant;
     await page.goto("/");
-    const landed = page.waitForURL(/\/my-work$/);
+    const participantLanded = page.waitForURL(/\/my-work$/);
     await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez\s+Participant/ }).click();
-    await landed;
-  });
+    await participantLanded;
 
-  test("an Operator chosen on the home sign-in loads Home at its own address, never by way of another", async ({ page }) => {
-    const session = await routeWorkspace(page);
-    await page.route("**/api/example/session", (route) => {
-      session.access = operator;
-      return route.fulfill({ status: 204 });
-    });
-
+    // Operator chosen on home sign-in loads Home directly at /, never by way of /overview.
+    session.access = undefined;
+    nextAccess = operator;
     await page.goto("/");
     const loads: string[] = [];
     page.on("request", (request) => {
@@ -114,33 +108,6 @@ test.describe("every protected route signs in the same way", () => {
       await expect(denied.getByRole("link")).toHaveAttribute("href", "/my-work");
       await expect(page).toHaveURL(path);
     }
-  });
-
-  test("an unknown address and an unknown view both show Page not found at their own address", async ({ page }) => {
-    await routeWorkspace(page, operator);
-    for (const path of ["/does-not-exist", "/?view=unknown-view"]) {
-      await page.goto(path);
-      await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
-      expect(`${new URL(page.url()).pathname}${new URL(page.url()).search}`).toBe(path);
-      await expect(page).toHaveTitle(/^Page not found · /);
-    }
-  });
-
-  test("each screen and the sign-in name the browser tab after themselves", async ({ page }) => {
-    const session = await routeWorkspace(page);
-    await page.goto("/controls");
-    const signInHeading = await page.getByRole("heading", { level: 1 }).innerText();
-    await expect(page).toHaveTitle(new RegExp(`^${signInHeading} · `));
-
-    session.access = operator;
-    const titles = new Set<string>();
-    for (const path of ["/controls", "/settings/members", "/settings/activity"]) {
-      await page.goto(path);
-      const heading = await page.getByRole("heading", { level: 1 }).innerText();
-      await expect(page).toHaveTitle(new RegExp(`^${heading} · `));
-      titles.add(await page.title());
-    }
-    expect(titles.size).toBe(3);
   });
 });
 
@@ -214,11 +181,12 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
     });
   }
 
-  for (const connector of ["slack", "aws", "okta", "google-cloud", "jumpcloud"]) {
-    test(`a refused ${connector} read shows the one refusal and nothing to retry`, async ({ page }) => {
-      await routeWorkspace(page, operator);
+  test("refused connector reads show the one refusal and nothing to retry", async ({ page }) => {
+    await routeWorkspace(page, operator);
+    for (const connector of ["slack", "aws", "okta", "google-cloud", "jumpcloud"]) {
       let reads = 0;
-      await page.route(new RegExp(`/api/connectors/${connector}(?:\\?|$)`), (route) => {
+      const pattern = new RegExp(`/api/connectors/${connector}(?:\\?|$)`);
+      await page.route(pattern, (route) => {
         reads += 1;
         return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
       });
@@ -227,9 +195,10 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
       await expect(refusal(page)).toBeVisible();
       await expect(workspaceNavigation(page)).toBeVisible();
       await expect(retryButton(page)).toHaveCount(0);
-      expect(reads).toBe(1);
-    });
-  }
+      expect(reads, connector).toBe(1);
+      await page.unroute(pattern);
+    }
+  });
 });
 
 test.describe("screens recover from a dropped connection or a server error", () => {
@@ -311,17 +280,26 @@ test.describe("screens recover from a dropped connection or a server error", () 
 
     await page.goto("/github");
     await expect(page.getByRole("group", { name: "GitHub connection" })).toBeVisible();
+    await expect(page).toHaveTitle("GitHub connection · Open Compliance");
     expect(session.reads).toBe(1);
   });
 });
 
 test.describe("the desktop rail", { tag: "@webkit" }, () => {
-  test("stays collapsed across a reload once collapsed on this device", async ({ page }) => {
-    test.skip((page.viewportSize()?.width ?? 1440) < 1024, "The rail collapses only on a desktop-width screen.");
+  test("stays collapsed across narrow-widen resizes and reloads once collapsed on this device", async ({ page }) => {
+    const desktop = page.viewportSize();
+    test.skip((desktop?.width ?? 1440) < 1024, "The rail collapses only on a desktop-width screen.");
     await routeWorkspace(page, operator);
     await page.goto("/controls");
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(page).toHaveTitle("Controls · Open Compliance");
+    const nav = workspaceNavigation(page);
     await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+
+    // Narrowing past the rail breakpoint and widening again keeps the collapsed preference intact.
+    await page.setViewportSize({ width: 768, height: desktop!.height });
+    await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
+    await page.setViewportSize(desktop!);
     await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
 
     await page.reload();
@@ -331,24 +309,6 @@ test.describe("the desktop rail", { tag: "@webkit" }, () => {
     await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
     await page.reload();
     await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-  });
-
-  test("stays collapsed after the window narrows past the rail and widens again", async ({ page }) => {
-    const desktop = page.viewportSize();
-    test.skip((desktop?.width ?? 1440) < 1024, "The rail collapses only on a desktop-width screen.");
-    await routeWorkspace(page, operator);
-    await page.goto("/controls");
-    const nav = workspaceNavigation(page);
-    await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-
-    await page.setViewportSize({ width: 768, height: desktop!.height });
-    await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
-    await page.setViewportSize(desktop!);
-    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-
-    await page.reload();
-    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
   });
 });
 

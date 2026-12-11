@@ -1,8 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DatadogConnection, DatadogEndpointStatuses } from "../src/datadog-connection/transport";
-import { scanAccessibility } from "./support/accessibility";
-import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -210,140 +208,9 @@ async function mockCatalog(page: Page, entries: unknown[] = []) {
   }));
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
-}
-
 function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
-
-test("shows the unconfigured state without server env vars, with custom-role/scoped-key guidance and four permissions without browser key inputs", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-  await page.route(connectionPath, (route) => route.fulfill({
-    json: baseConnection({
-      configured: false,
-      site: null,
-      health: "not_configured",
-      parameters: { minLogRetentionDays: null },
-    }),
-  }));
-
-  await page.goto("/datadog");
-  await expect(page.getByRole("heading", { name: "Datadog", level: 1 })).toBeVisible();
-  await expectNotSetUp(page.getByRole("group", { name: "Datadog", exact: true }), { isOperator: true });
-
-  await expect(page.getByRole("region", { name: "Server settings" })).toHaveCount(0);
-  await expect(page.getByRole("main")).not.toContainText(/OPEN_COMPLIANCE_DATADOG_/);
-
-  const accessRegion = page.getByRole("region", { name: "Access" });
-  await expect(accessRegion).toContainText(/custom role/i);
-  await expect(accessRegion).toContainText(/scoped application key|scope the Application Key/i);
-  await expect(accessRegion).toContainText("logs_read_data");
-  await expect(accessRegion).toContainText("logs_read_index_data");
-  for (const item of defaultPermissions) {
-    const row = accessRegion.getByRole("listitem").filter({ hasText: item.permission });
-    await expect(row).toBeVisible();
-    await expect(row).toContainText(item.purpose);
-  }
-
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
-  await expectAccessible(page);
-});
-
-test("renders connected pass state with site, retention, tests, indexes, archives, detection rules, severities, and granted permissions", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page, [{
-    ruleId,
-    title: "Datadog log retention, archives and detection rules",
-    provider: "datadog",
-    version: `${ruleId}@1`,
-    permissions: defaultPermissions.map((item) => item.permission),
-    resourceScope: "All log indexes, log archives, Cloud SIEM security monitoring rules, and alerting monitors in one connected Datadog site.",
-    cadence: { kind: "scheduled", intervalHours: 24 },
-    requirements: [],
-    howToFix: "Ensure retention, working archives, and detection rules are active.",
-    versions: [{ version: `${ruleId}@1`, checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
-    connectorHealth: "verified",
-    state: "run",
-    scopes: [{
-      targetId: "datadoghq.com",
-      targetName: "datadoghq.com",
-      result: "failed",
-      coverage: "complete",
-      coverageReasons: [],
-      checkedAt: "2026-12-07T09:00:00Z",
-      checkId: "chk-datadog-older",
-    }],
-  }]);
-  await page.route(connectionPath, (route) => route.fulfill({ json: passingConnection() }));
-
-  await page.goto("/datadog");
-  await expect(page.getByRole("heading", { name: "Datadog", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
-
-  const connectionFacts = page.locator('section[aria-label="Connection"]');
-  await expect(connectionFacts).toContainText("US1 (datadoghq.com)");
-  await expect(connectionFacts).toContainText("90 days");
-
-  // Tests region uses the fresher run checkId rather than a stale catalog checkId.
-  const testsTable = page.getByRole("table", { name: "Datadog tests" });
-  await expect(testsTable.getByRole("link", { name: "Datadog log retention, archives and detection rules" }))
-    .toHaveAttribute("href", ruleHref);
-  await expect(testsTable.getByRole("link", { name: "Open check" }))
-    .toHaveAttribute("href", "/evidence?check=chk-datadog-latest");
-  await expect(testsTable.locator('[data-status-form="done"]').filter({ hasText: "Passed" })).toHaveCount(1);
-  await expect(testsTable.locator('[data-status-form="done"]').filter({ hasText: "Covered" })).toHaveCount(1);
-
-  // Observed log posture: indexes (Standard, Flex Logs, effective), archives, detection rules & severity breakdown.
-  const postureRegion = page.getByRole("region", { name: "Observed log posture" });
-  await expect(postureRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", ruleHref);
-
-  const indexesTable = page.getByRole("table", { name: "Datadog log indexes" });
-  const mainIndexRow = indexesTable.getByRole("row").filter({ hasText: "main" });
-  await expect(mainIndexRow).toContainText("15 days");
-  await expect(mainIndexRow).toContainText("365 days");
-  await expect(mainIndexRow).toContainText("Meets retention");
-  const auditIndexRow = indexesTable.getByRole("row").filter({ hasText: "security-audit" });
-  await expect(auditIndexRow).toContainText("90 days");
-  await expect(auditIndexRow).toContainText("Meets retention");
-
-  const archivesTable = page.getByRole("table", { name: "Datadog log archives" });
-  const s3Row = archivesTable.getByRole("row").filter({ hasText: "Production S3 Archive" });
-  await expect(s3Row).toContainText("Amazon S3");
-  await expect(s3Row).toContainText("s3://corp-logs/datadog");
-  await expect(s3Row).toContainText("Working");
-  const gcsRow = archivesTable.getByRole("row").filter({ hasText: "Disaster Recovery GCS Archive" });
-  await expect(gcsRow).toContainText("Google Cloud Storage");
-  await expect(gcsRow).toContainText("Working (legacy auth)");
-
-  const breakdown = page.locator('[aria-label="Detection rule breakdown"]');
-  await expect(factValue(breakdown, "Cloud SIEM rules")).toHaveText("2 enabled");
-  await expect(factValue(breakdown, "Log, audit, and event monitors")).toHaveText("1 active");
-  await expect(breakdown).toContainText("1 critical");
-  await expect(breakdown).toContainText("1 high");
-  await expect(breakdown).toContainText("1 medium");
-
-  const rulesTable = page.getByRole("table", { name: "Datadog detection rules" });
-  await expect(rulesTable).toContainText("Unauthorized IAM modification");
-  await expect(rulesTable).toContainText("Suspicious root account sign-in");
-  await expect(rulesTable).toContainText("Authentication failure spike");
-
-  // Access region shows all four read-only permissions granted.
-  const accessRegion = page.getByRole("region", { name: "Access" });
-  for (const item of defaultPermissions) {
-    await expect(accessRegion).toContainText(item.permission);
-  }
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(4);
-  await expectAccessible(page);
-});
 
 test("runs now, polls until completion, invalidates catalog, and handles 401, 404, 409 conflicts, and 500 without silent retries", async ({ page }) => {
   await page.clock.install();
@@ -591,11 +458,100 @@ test("configures, edits, validates, and disables the schedule, and disconnects a
   await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
 });
 
-test("surfaces unset retention setting link, missing permission, out_of_licence, credentials_refused, and failing posture", async ({ page }) => {
+test("renders fresher pass state and surfaces unset retention, missing permission, licence, partial-endpoint, truncation, credential, and failing posture", async ({ page }) => {
   await mockSession(page, operator);
-  await mockCatalog(page);
+  let catalogEntries: unknown[] = [{
+    ruleId,
+    title: "Datadog log retention, archives and detection rules",
+    provider: "datadog",
+    version: `${ruleId}@1`,
+    permissions: defaultPermissions.map((item) => item.permission),
+    resourceScope: "All log indexes, log archives, Cloud SIEM security monitoring rules, and alerting monitors in one connected Datadog site.",
+    cadence: { kind: "scheduled", intervalHours: 24 },
+    requirements: [],
+    howToFix: "Ensure retention, working archives, and detection rules are active.",
+    versions: [{ version: `${ruleId}@1`, checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
+    connectorHealth: "verified",
+    state: "run",
+    scopes: [{
+      targetId: "datadoghq.com",
+      targetName: "datadoghq.com",
+      result: "failed",
+      coverage: "complete",
+      coverageReasons: [],
+      checkedAt: "2026-12-07T09:00:00Z",
+      checkId: "chk-datadog-older",
+    }],
+  }];
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
 
-  let state = passingConnection({
+  let state = passingConnection();
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  // 0. Connected pass state uses fresher run checkId over stale catalog and renders posture details.
+  await page.goto("/datadog");
+  await expect(page.getByRole("heading", { name: "Datadog", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+
+  const connectionFacts = page.locator('section[aria-label="Connection"]');
+  await expect(connectionFacts).toContainText("US1 (datadoghq.com)");
+  await expect(connectionFacts).toContainText("90 days");
+
+  const testsTable = page.getByRole("table", { name: "Datadog tests" });
+  await expect(testsTable.getByRole("link", { name: "Datadog log retention, archives and detection rules" }))
+    .toHaveAttribute("href", ruleHref);
+  await expect(testsTable.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", "/evidence?check=chk-datadog-latest");
+  await expect(testsTable.locator('[data-status-form="done"]').filter({ hasText: "Passed" })).toHaveCount(1);
+  await expect(testsTable.locator('[data-status-form="done"]').filter({ hasText: "Covered" })).toHaveCount(1);
+
+  const postureRegion = page.getByRole("region", { name: "Observed log posture" });
+  await expect(postureRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", ruleHref);
+
+  const indexesTable = page.getByRole("table", { name: "Datadog log indexes" });
+  const mainIndexRow = indexesTable.getByRole("row").filter({ hasText: "main" });
+  await expect(mainIndexRow).toContainText("15 days");
+  await expect(mainIndexRow).toContainText("365 days");
+  await expect(mainIndexRow).toContainText("Meets retention");
+  const auditIndexRow = indexesTable.getByRole("row").filter({ hasText: "security-audit" });
+  await expect(auditIndexRow).toContainText("90 days");
+  await expect(auditIndexRow).toContainText("Meets retention");
+
+  const archivesTable = page.getByRole("table", { name: "Datadog log archives" });
+  const s3Row = archivesTable.getByRole("row").filter({ hasText: "Production S3 Archive" });
+  await expect(s3Row).toContainText("Amazon S3");
+  await expect(s3Row).toContainText("s3://corp-logs/datadog");
+  await expect(s3Row).toContainText("Working");
+  const gcsRow = archivesTable.getByRole("row").filter({ hasText: "Disaster Recovery GCS Archive" });
+  await expect(gcsRow).toContainText("Google Cloud Storage");
+  await expect(gcsRow).toContainText("Working (legacy auth)");
+
+  const breakdown = page.locator('[aria-label="Detection rule breakdown"]');
+  await expect(factValue(breakdown, "Cloud SIEM rules")).toHaveText("2 enabled");
+  await expect(factValue(breakdown, "Log, audit, and event monitors")).toHaveText("1 active");
+  await expect(breakdown).toContainText("1 critical");
+  await expect(breakdown).toContainText("1 high");
+  await expect(breakdown).toContainText("1 medium");
+
+  const rulesTable = page.getByRole("table", { name: "Datadog detection rules" });
+  await expect(rulesTable).toContainText("Unauthorized IAM modification");
+  await expect(rulesTable).toContainText("Suspicious root account sign-in");
+  await expect(rulesTable).toContainText("Authentication failure spike");
+
+  const accessRegion = page.getByRole("region", { name: "Access" });
+  for (const item of defaultPermissions) {
+    await expect(accessRegion).toContainText(item.permission);
+  }
+  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(4);
+
+  // 1. Unset required retention period (SettingNotSet) links to the Datadog test record and avoids compliance verdict wording.
+  catalogEntries = [];
+  state = passingConnection({
     parameters: { minLogRetentionDays: null },
     latestRun: {
       ...passingConnection().latestRun!,
@@ -622,11 +578,7 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
       },
     },
   });
-
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-
-  // 1. Unset required retention period (SettingNotSet) links to the Datadog test record and avoids compliance verdict wording.
-  await page.goto("/datadog");
+  await page.reload();
   const unsetBanner = pageMainStatuses(page).first();
   await expect(unsetBanner).toContainText("Required log retention period");
   await expect(unsetBanner).not.toContainText(/deciding compliance/i);

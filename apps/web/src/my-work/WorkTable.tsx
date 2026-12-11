@@ -22,7 +22,7 @@ import {
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Person } from "../ui/Person";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -194,12 +194,30 @@ export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boole
 }
 
 /**
+ * True when a work-list row has a full record peek (`ControlPeek`, `CheckPeek`, or
+ * `EvidenceRequestPeek`) that opens over the list via `?peek=`. All other rows open directly on
+ * their target record instead of a sparse summary peek.
+ */
+export function hasWorkItemPeek(item: WorkItem): boolean {
+  if (item.kind === "control_review" || item.kind === "control_owner") return true;
+  if (item.kind === "setup_evidence" || item.kind === "evidence_request") return Boolean(item.parentId);
+  return (
+    (item.kind === "failed_check"
+      || item.kind === "insufficient_evidence"
+      || item.kind === "exception_decision"
+      || item.kind === "expired_exception"
+      || item.kind === "review_follow_up")
+    && Boolean(item.checkId)
+  );
+}
+
+/**
  * True when a work-list row represents one record that opens in a read-only side peek (`?peek=`)
- * over the list. Grouped rows, setup steps, and remediation tasks handled directly in the
- * transient `RemediationTaskDrawer` form are excluded from URL-backed peeks.
+ * over the list. Grouped rows, setup steps, remediation tasks handled directly in the transient
+ * `RemediationTaskDrawer` form, and kinds without a full record peek are excluded.
  */
 export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boolean {
-  return !isGroupedRow(item) && item.kind !== "setup_step" && !opensTaskInPlace(item, access);
+  return !isGroupedRow(item) && !opensTaskInPlace(item, access) && hasWorkItemPeek(item);
 }
 
 export function opensInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
@@ -392,7 +410,6 @@ function ActionButton({ item, access, onOpen, id, describedBy, isCurrent }: {
   isCurrent?: boolean;
 }) {
   const inPlace = opensInPlace(item, access);
-  const peekable = !inPlace && isPeekableWorkItem(item, access);
   return (
     <Button
       id={id}
@@ -400,15 +417,7 @@ function ActionButton({ item, access, onOpen, id, describedBy, isCurrent }: {
       aria-current={isCurrent ? "true" : undefined}
       label={actionLabel(item, access)}
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
-      onClick={inPlace
-        ? () => onOpen(item, "action")
-        : peekable
-          ? (event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            onOpen(item, "peek");
-          }
-          : undefined}
+      onClick={inPlace ? () => onOpen(item, "action") : undefined}
       variant="secondary"
     />
   );
@@ -504,7 +513,7 @@ export function WorkTable({
     {
       key: "item",
       header: "Item",
-      width: showOwner ? proportional(2.2, { minWidth: 150 }) : proportional(2, { minWidth: 180 }),
+      width: showOwner ? proportional(2, { minWidth: 150 }) : proportional(2, { minWidth: 180 }),
       renderCell: (item: QueueRow) => (
         <ItemTitle
           item={item}
@@ -519,19 +528,21 @@ export function WorkTable({
     ...(showOwner ? [{
       key: "owner",
       header: "Owner",
-      width: proportional(1.2, { minWidth: 120 }),
+      width: proportional(1.1, { minWidth: 120 }),
       renderCell: (item: QueueRow) => <OwnerCell item={item} />,
     }] : []),
     ...(showWhy ? [{
       key: "why",
       header: "Why",
-      width: showOwner ? proportional(1.4, { minWidth: 140 }) : proportional(1.4, { minWidth: 180 }),
+      width: showOwner
+        ? proportional(1.7, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
+        : proportional(1.4, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} showOwner={showOwner} />,
     }] : []),
     {
       key: "action",
       header: "Action",
-      width: pixel(216),
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       align: "end" as const,
       renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
     },

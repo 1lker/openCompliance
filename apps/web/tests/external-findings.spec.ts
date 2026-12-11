@@ -937,12 +937,21 @@ test("closing a retest whose outcome was changed asks first, and an untouched re
 test("register opens without an inline detail panel, shows finding statuses, and persists search and status filters in the URL", async ({ page }) => {
   await setupCommonRoutes(page, operatorAccess);
   await page.route(/\/api\/external-findings(\?|$)/, (route) => {
-    const after = new URL(route.request().url()).searchParams.get("after");
+    const params = new URL(route.request().url()).searchParams;
+    const after = params.get("after");
     if (after === "stale-cursor") {
-      return route.fulfill({ json: { findings: [], nextAfter: null } });
+      return route.fulfill({ json: { findings: [], total: 3, nextAfter: null } });
     }
+    const q = (params.get("q") ?? "").trim().toLowerCase();
+    const statuses = (params.get("status") ?? "").split(",").filter(Boolean);
+    const matched = [sampleFinding1, sampleFinding2, sampleFinding3].filter((finding) => {
+      const effectiveStatus = finding.latestOutcome ?? "awaiting_report";
+      if (statuses.length > 0 && !statuses.includes(effectiveStatus)) return false;
+      if (q.length > 0 && !`${finding.title}\n${finding.scope}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
     return route.fulfill({
-      json: { findings: [sampleFinding1, sampleFinding2, sampleFinding3], nextAfter: null },
+      json: { findings: matched, total: matched.length, nextAfter: null },
     });
   });
 

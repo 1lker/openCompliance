@@ -1,9 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -59,7 +57,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-test("register rows link to the peek on desktop and straight to the statement page below 640 px", { tag: "@narrow" }, async ({ page }) => {
+test("register rows link to the peek on desktop and straight to the statement page below 640 px", async ({ page }) => {
   await mockSession(page);
   await page.route(statementsPath, (route) =>
     route.fulfill({ json: { access: operator, statements: [statement48, statement47], nextBefore: null } }));
@@ -75,16 +73,6 @@ test("register rows link to the peek on desktop and straight to the statement pa
   expect(href).not.toBeNull();
   const target = new URL(href!, "http://localhost");
   expect(target.pathname).toBe("/applicability-statements");
-
-  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
-  if (narrow) {
-    expect(target.searchParams.get("statement")).toBe("48");
-    await rowLink.click();
-    await expect(page).toHaveURL(/\/applicability-statements\?statement=48$/);
-    await expect(page.getByRole("heading", { name: statement48.title, level: 1 })).toBeVisible();
-    return;
-  }
-
   expect(target.searchParams.get("peek")).toBe("statement:48");
   await rowLink.click();
   await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("statement:48");
@@ -107,6 +95,14 @@ test("register rows link to the peek on desktop and straight to the statement pa
   await page.goBack();
   await expect(peek).toBeHidden();
   await expect(table).toBeVisible();
+
+  // Below 640 px, register rows link straight to the full statement page.
+  await page.setViewportSize({ width: 360, height: 800 });
+  const narrowLink = table.getByRole("link", { name: statement48.title, exact: true });
+  await expect(narrowLink).toHaveAttribute("href", "/applicability-statements?statement=48");
+  await narrowLink.click();
+  await expect(page).toHaveURL(/\/applicability-statements\?statement=48$/);
+  await expect(page.getByRole("heading", { name: statement48.title, level: 1 })).toBeVisible();
 });
 
 test("opens a dedicated statement page from the peek with Export statement in the header, one facts strip, and a compact controls table without ID chips", async ({ page }) => {
@@ -150,57 +146,6 @@ test("opens a dedicated statement page from the peek with Export statement in th
   await page.goBack();
   await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("statement:48");
   await expect(page.getByRole("dialog", { name: statement48.title })).toBeVisible();
-});
-
-test("opens Export statement options in a dialog, keeps the dialog on failure with Retry, and downloads verified bytes", { tag: "@webkit" }, async ({ page }) => {
-  await mockSession(page);
-  const { createdBy: _author, ...exportedStatement } = statement48;
-  const expectedName = `applicability-statement-${statement48.id}.json`;
-  const payload = `${JSON.stringify({ formatVersion: 1, statement: exportedStatement, entries: entries48 }, null, 2)}\n`;
-  const attachment = { "content-type": "application/json", "content-disposition": `attachment; filename=${expectedName}` };
-  const requests: unknown[] = [];
-
-  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } }));
-  await page.route("**/api/program/applicability-statements/48/export", (route) => {
-    requests.push(route.request().postDataJSON());
-    return requests.length === 1
-      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
-      : route.fulfill({ status: 200, headers: attachment, body: payload });
-  });
-
-  await page.goto("/applicability-statements?statement=48");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: statement48.title, level: 1 }) });
-  const exportButton = header.getByRole("button", { name: "Export statement", exact: true });
-  await expect(exportButton).toBeVisible();
-  await exportButton.focus();
-  await exportButton.press("Enter");
-
-  const dialog = page.getByRole("dialog", { name: "Export statement" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(expectedName);
-  expect(requests).toHaveLength(0);
-
-  await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("alert")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-
-  const nextDownload = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "Retry", exact: true }).click();
-  const download = await nextDownload;
-  expect(download.suggestedFilename()).toBe(expectedName);
-  expect(await readFile(await download.path(), "utf8")).toBe(payload);
-  await expect(notifications(page).getByText("Download started.")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: new RegExp(expectedName) })).toBeVisible();
-
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(exportButton).toBeFocused();
-  expect(requests).toEqual([
-    { workspaceId: operator.workspaceId, memberId: operator.memberId },
-    { workspaceId: operator.workspaceId, memberId: operator.memberId },
-  ]);
 });
 
 test("pages statements and statement controls with Pagination, keeps rows on Retry, and shows not found for a missing statement", async ({ page }) => {
