@@ -74,7 +74,7 @@ function normalizeLoadedAt(value: string | number | Date | undefined): string | 
  * sites). Strip a single trailing period on single-sentence titles while leaving ellipses (`...`)
  * and multi-sentence strings intact so callers never render a half-punctuated title.
  */
-export function normalizePageFailureTitle(title: string): string {
+function normalizePageFailureTitle(title: string): string {
   const trimmed = title.trim();
   if (!trimmed.endsWith(".") || trimmed.endsWith("..")) return trimmed;
   const withoutTrailing = trimmed.slice(0, -1);

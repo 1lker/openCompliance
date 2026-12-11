@@ -477,8 +477,8 @@ test("shows the page header description, a Connectors breadcrumb without a loose
 
   const notSetUp = page.getByRole("group", { name: "GitHub" });
   await expectNotSetUp(notSetUp, { isOperator: true });
-  await expect(notSetUp.getByRole("heading")).toHaveCount(0);
-  await expect(notSetUp.getByText("GitHub", { exact: true })).toHaveCount(0);
+  // The page title names the capability, so the block starts with its status and repeats no name.
+  await expect(notSetUp).toHaveText(/^Not connected/);
   const consequence = await notSetUp.getByText(/cannot be tested/i).innerText();
   expect(consequence.trim().split(/[.!?]+/).filter((part) => part.trim().length > 0)).toHaveLength(1);
 

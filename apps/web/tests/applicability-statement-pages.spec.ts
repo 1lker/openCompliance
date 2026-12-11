@@ -314,7 +314,7 @@ test("keeps paging and export verification working when opening a peek-cached st
   await expect(alert).toBeVisible();
   await expect(alert.locator("time")).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await expect(alert).not.toContainText("Could not load older statement controls.");
+  await expect(alert).not.toContainText("Could not load older statement controls");
   await expect(alert).toContainText(/refresh/i);
 
   const controlsTable = page.getByRole("table", { name: "Statement controls" });

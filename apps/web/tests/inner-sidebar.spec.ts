@@ -152,7 +152,7 @@ test(
     const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
     await expect(breadcrumb).toContainText("Evidence");
     await expect(breadcrumb).toContainText("Connectors");
-    await expect(breadcrumb).toContainText("GitHub");
+    await expect(breadcrumb.getByText("GitHub", { exact: true })).toHaveCount(1);
 
     // Return to All connectors via inner sidebar or section picker, then verify area tabs switch cleanly.
     if (width >= 1024) {
