@@ -238,8 +238,8 @@ function makeRosterResponse(
     effectiveFrom: revision === 1 ? "2026-01-01" : "2026-06-01",
     supersededOn: revision === 1 ? "2026-06-01" : null,
     asOfOn,
-    roundId: revision === 1 ? "801" : "802",
-    roundNumber: revision,
+    roundId: includeLegacyRow ? null : (revision === 1 ? "801" : "802"),
+    roundNumber: includeLegacyRow ? null : revision,
     rosterDigest: revision === 1 ? rosterDigestV1 : rosterDigestV2,
     counts: {
       total: rows.length,
@@ -410,7 +410,7 @@ test("operator queries policy timeline on a date and during a period and inspect
   await expect(drawer.getByLabel("Point-in-time roster summary")).toContainText("2 of 3");
   await expect(drawer).toContainText("Marco Alvarez");
   await expect(drawer).toContainText("Elena Rostova");
-  // Legacy "member:" personId row decodes and renders cleanly without scope failure.
+  // Legacy "member:" personId row and null roundId/roundNumber decode cleanly without scope failure.
   await expect(drawer).toContainText("Legacy Employee");
   await expect(page.getByRole("heading", { name: /Sign in/i })).toHaveCount(0);
 
