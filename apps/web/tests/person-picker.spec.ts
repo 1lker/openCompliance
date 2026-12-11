@@ -34,10 +34,6 @@ const tiering = {
 
 const PAGE = 30;
 
-/**
- * Serves `/api/workspace/members` like the server: one role, a prefix of the member ID or of the display name,
- * pages of thirty in member ID order. `answer` may replace a response.
- */
 async function routeMembers(
   page: Page,
   people: Partial<Record<Role, Person[]>>,
@@ -74,11 +70,9 @@ async function routeWorkspace(page: Page) {
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, tiering, vendors: [], total: 0, nextBefore: null },
   }));
-  // The vendor form also reads the starter catalog; these checks are about its owner field, so the catalog is empty.
   await page.route("**/api/vendors/catalog", (route) => route.fulfill({ json: catalogResponse(operator, []) }));
 }
 
-/** A form with one member picker, its label and the assignment role it offers. */
 const forms = [
   {
     form: "the external finding's tester",
@@ -97,7 +91,6 @@ const forms = [
     async open(page: Page): Promise<Page | Locator> {
       await page.goto("/?view=vendors");
       await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
-      // The owner starts as the signed-in operator; these checks start from an empty field.
       const drawer = page.getByRole("dialog", { name: "Add vendor" });
       await expect(chosenPerson(drawer, "Owner")).toBeVisible();
       await drawer.getByRole("button", { name: "Clear selection" }).click();
@@ -110,27 +103,28 @@ const forms = [
 for (const { form, role, field, open } of forms) {
   test.describe(form, () => {
     test("offers every person of a server page, and a narrower search reaches people past it", async ({ page }) => {
+      // 1. Server page & narrower prefix search reaching past page 1.
       await routeWorkspace(page);
       await routeMembers(page, { [role]: [...crowd(role), zoe, ...(role === "operator" ? [signedIn] : [])] });
-      const scope = await open(page);
-      const input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
+      let scope = await open(page);
+      let input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
       await input.click();
       await expect(page.getByRole("option")).toHaveCount(PAGE);
       await input.pressSequentially("Zoe");
       await expect(page.getByRole("option")).toHaveCount(1);
       await page.getByRole("option", { name: /^Zoe Arden/ }).click();
       await expect(chosenPerson(scope, field)).toHaveText("Zoe Arden");
-    });
 
-    test("tells two people of one name apart by their contact email", async ({ page }) => {
+      // 2. Folded: tells two people of one name apart by their contact email.
+      await page.unrouteAll({ behavior: "wait" });
       await routeWorkspace(page);
       await routeMembers(page, { [role]: [
         { memberId: `${role}-ar1`, displayName: "Alex Rivera", contactEmail: "alex.rivera@northwind.example" },
         { memberId: `${role}-ar2`, displayName: "Alex Rivera", contactEmail: "arivera@halden.example" },
         ...(role === "operator" ? [signedIn] : []),
       ] });
-      const scope = await open(page);
-      const input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
+      scope = await open(page);
+      input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
       await input.click();
       await input.pressSequentially("Alex");
       const namesakes = page.getByRole("option", { name: /^Alex Rivera/ });
@@ -139,21 +133,20 @@ for (const { form, role, field, open } of forms) {
       await expect(namesakes.nth(1)).toContainText("arivera@halden.example");
       await namesakes.nth(1).click();
       await expect(chosenPerson(scope, field)).toHaveText("Alex Rivera");
-    });
 
-    test("says when the role has nobody, and offers Retry when people could not be loaded", async ({ page }) => {
+      // 3. Folded: says when the role has nobody, and offers Retry when people could not be loaded.
+      await page.unrouteAll({ behavior: "wait" });
       await routeWorkspace(page);
       let failing = false;
       const people: Partial<Record<Role, Person[]>> = { [role]: [] };
       await routeMembers(page, people, (asked, prefix) => (failing && asked === role && prefix !== operator.memberId ? { status: 500 } : undefined));
-      const scope = await open(page);
-      const input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
+      scope = await open(page);
+      input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
       await input.click();
       await expect(page.getByText(/members in this workspace yet/).filter({ visible: true })).toHaveCount(1);
 
       people[role] = [...crowd(role).slice(0, 3), ...(role === "operator" ? [signedIn] : [])];
       failing = true;
-      // Leaving the field and coming back reads the first page again.
       await page.keyboard.press("Tab");
       await input.click();
       const retry = scope.getByRole("button", { name: "Retry", exact: true });
@@ -163,46 +156,44 @@ for (const { form, role, field, open } of forms) {
       await expect(page.getByRole("option")).toHaveCount(people[role]!.length);
       await expect(retry).toHaveCount(0);
 
-      // A failed search reports the failure, never that nobody matches.
       failing = true;
       await input.pressSequentially("Ad");
       await expect(scope.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
       await expect(page.getByText(/matches this name/)).toHaveCount(0);
-    });
 
-    test("a failed search leaves the list closed, so the banner and its Retry are not covered, and Retry reads the search again", async ({ page }) => {
+      // 4. Folded: a failed search leaves the list closed, so the banner and its Retry are not covered, and Retry reads the search again.
+      await page.unrouteAll({ behavior: "wait" });
       await routeWorkspace(page);
-      let failing = false;
-      const people = [...crowd(role).slice(0, 3), ...(role === "operator" ? [signedIn] : [])];
-      await routeMembers(page, { [role]: people }, (asked, prefix) => (
-        failing && asked === role && prefix !== "" && prefix !== operator.memberId ? { status: 500 } : undefined));
-      const scope = await open(page);
-      const input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
+      let searchFailing = false;
+      const searchPeople = [...crowd(role).slice(0, 3), ...(role === "operator" ? [signedIn] : [])];
+      await routeMembers(page, { [role]: searchPeople }, (asked, prefix) => (
+        searchFailing && asked === role && prefix !== "" && prefix !== operator.memberId ? { status: 500 } : undefined));
+      scope = await open(page);
+      input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
       await input.click();
-      await expect(page.getByRole("option")).toHaveCount(people.length);
+      await expect(page.getByRole("option")).toHaveCount(searchPeople.length);
 
-      failing = true;
+      searchFailing = true;
       await input.pressSequentially("Ad");
       const banner = scope.getByRole("alert").filter({ hasText: "People could not be loaded." });
       await expect(banner).toBeVisible();
-      // The failure is said once, by the banner: no list opens over it.
       await expect(page.getByRole("option")).toHaveCount(0);
       await expect(scope.getByText("People could not be loaded.", { exact: true }).filter({ visible: true })).toHaveCount(1);
 
-      failing = false;
+      searchFailing = false;
       await scope.getByRole("button", { name: "Retry", exact: true }).click();
       await expect(page.getByRole("option", { name: /^Ada/ })).toBeVisible();
       await expect(banner).toHaveCount(0);
-    });
 
-    test("a person the server lists without a name reads Unknown member, never the member ID", async ({ page }) => {
+      // 5. Folded: a person the server lists without a name reads Unknown member, never the member ID.
+      await page.unrouteAll({ behavior: "wait" });
       await routeWorkspace(page);
       const nameless = `${role}-nameless`;
       await page.route("**/api/workspace/members*", (route) => route.fulfill({
         json: { access: operator, memberIds: [nameless], nextAfter: null },
       }));
-      const scope = await open(page);
-      const input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
+      scope = await open(page);
+      input = scope.getByRole("combobox", { name: new RegExp(`^${field}`) });
       await input.click();
       const option = page.getByRole("option");
       await expect(option).toHaveCount(1);
@@ -260,30 +251,17 @@ test.describe("forms that open with the signed-in operator as owner", () => {
 
   for (const { form, open } of owners) {
     test(`${form} names the owner it starts with before anyone opens the list`, async ({ page }) => {
+      // 1. Names the owner it starts with before anyone opens the list.
       await routeOwnerForms(page, []);
-      const drawer = await open(page);
+      let drawer = await open(page);
       await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
       await expect(drawer.getByText(operator.memberId, { exact: true })).toHaveCount(0);
-    });
 
-    test(`${form} does not call its owner an unknown member when the lookup failed, and Retry names them`, async ({ page }) => {
-      let failing = true;
-      await routeOwnerForms(page, [], (_role, prefix) => (failing && prefix === operator.memberId ? { status: 503 } : undefined));
-      const drawer = await open(page);
-      const banner = drawer.getByRole("alert").filter({ hasText: "People could not be loaded." });
-      await expect(banner).toBeVisible();
-      await expect(drawer.getByText("Unknown member")).toHaveCount(0);
-
-      failing = false;
-      await drawer.getByRole("button", { name: "Retry", exact: true }).click();
-      await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
-      await expect(banner).toHaveCount(0);
-    });
-
-    test(`${form} does not submit once its owner is cleared`, async ({ page }) => {
+      // 2. Folded: does not submit once its owner is cleared.
       const writes: Request[] = [];
+      await page.unrouteAll({ behavior: "wait" });
       await routeOwnerForms(page, writes);
-      const drawer = await open(page);
+      drawer = await open(page);
       if (form === "Add vendor") {
         await drawer.getByRole("textbox", { name: /^Name/ }).fill("Courier Mail");
         await drawer.getByRole("textbox", { name: /^Service provided/ }).fill("Transactional email for receipts");
@@ -304,8 +282,21 @@ test.describe("forms that open with the signed-in operator as owner", () => {
       await submit.click({ force: true });
       await expect(drawer).toBeVisible();
       expect(writes).toHaveLength(0);
-      // The Owner field carries the failure itself, as the File and Title fields of the upload do.
       if (form === "Upload document") await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toHaveAttribute("aria-invalid", "true");
+
+      // 3. Folded: does not call its owner an unknown member when the lookup failed, and Retry names them.
+      await page.unrouteAll({ behavior: "wait" });
+      let failing = true;
+      await routeOwnerForms(page, [], (_role, prefix) => (failing && prefix === operator.memberId ? { status: 503 } : undefined));
+      drawer = await open(page);
+      const banner = drawer.getByRole("alert").filter({ hasText: "People could not be loaded." });
+      await expect(banner).toBeVisible();
+      await expect(drawer.getByText("Unknown member")).toHaveCount(0);
+
+      failing = false;
+      await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+      await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
+      await expect(banner).toHaveCount(0);
     });
   }
 });

@@ -1151,7 +1151,16 @@ async fn reviewer_records_disposition_and_follow_up_on_pinned_policy_and_roster(
     assert_eq!(initial["engagement"]["itemsToReview"], 2);
     assert_eq!(
         initial["reviewSummary"],
-        json!({"accepted": 0, "flagged": 0, "waitingForReview": 2})
+        json!({
+            "accepted": 0,
+            "flagged": 0,
+            "waitingForReview": 2,
+            "notProvided": 0,
+            "byKind": [
+                {"kind": "policy", "total": 1, "accepted": 0, "waitingForReview": 1, "flagged": 0, "notProvided": 0},
+                {"kind": "policy_roster", "total": 1, "accepted": 0, "waitingForReview": 1, "flagged": 0, "notProvided": 0}
+            ]
+        })
     );
     let roster_id = initial["policyRosters"][0]["id"]
         .as_str()
@@ -1224,7 +1233,16 @@ async fn reviewer_records_disposition_and_follow_up_on_pinned_policy_and_roster(
     assert_eq!(mid["engagement"]["itemsToReview"], 1);
     assert_eq!(
         mid["reviewSummary"],
-        json!({"accepted": 1, "flagged": 0, "waitingForReview": 1})
+        json!({
+            "accepted": 1,
+            "flagged": 0,
+            "waitingForReview": 1,
+            "notProvided": 0,
+            "byKind": [
+                {"kind": "policy", "total": 1, "accepted": 1, "waitingForReview": 0, "flagged": 0, "notProvided": 0},
+                {"kind": "policy_roster", "total": 1, "accepted": 0, "waitingForReview": 1, "flagged": 0, "notProvided": 0}
+            ]
+        })
     );
 
     // 2. Disposition follow_up_requested on policy_roster.
@@ -1251,7 +1269,16 @@ async fn reviewer_records_disposition_and_follow_up_on_pinned_policy_and_roster(
     assert_eq!(after_both["engagement"]["itemsToReview"], 0);
     assert_eq!(
         after_both["reviewSummary"],
-        json!({"accepted": 1, "flagged": 1, "waitingForReview": 0})
+        json!({
+            "accepted": 1,
+            "flagged": 1,
+            "waitingForReview": 0,
+            "notProvided": 0,
+            "byKind": [
+                {"kind": "policy", "total": 1, "accepted": 1, "waitingForReview": 0, "flagged": 0, "notProvided": 0},
+                {"kind": "policy_roster", "total": 1, "accepted": 0, "waitingForReview": 0, "flagged": 1, "notProvided": 0}
+            ]
+        })
     );
 
     // 3. Subsequent disposition exception_noted updates latest policy_version status to flagged.
@@ -1275,7 +1302,16 @@ async fn reviewer_records_disposition_and_follow_up_on_pinned_policy_and_roster(
     let (_, after_exc) = call(&f.app, &detail_url, &f.auditor, None).await;
     assert_eq!(
         after_exc["reviewSummary"],
-        json!({"accepted": 0, "flagged": 2, "waitingForReview": 0})
+        json!({
+            "accepted": 0,
+            "flagged": 2,
+            "waitingForReview": 0,
+            "notProvided": 0,
+            "byKind": [
+                {"kind": "policy", "total": 1, "accepted": 0, "waitingForReview": 0, "flagged": 1, "notProvided": 0},
+                {"kind": "policy_roster", "total": 1, "accepted": 0, "waitingForReview": 0, "flagged": 1, "notProvided": 0}
+            ]
+        })
     );
 
     // 4. Follow-up -> operator response -> reviewer resolution on BOTH policy_version and policy_roster.

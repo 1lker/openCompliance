@@ -156,3 +156,32 @@ pub(super) async fn named(
     .await
     .map_err(errors::database_unavailable)
 }
+
+/// Verifies that `(control_id, prowler_evidence_id, control_revision)` is pinned to `engagement`.
+pub(super) async fn verify_selected(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    control_id: i64,
+    prowler_evidence_id: i64,
+    control_revision: i32,
+) -> Result<(), AppError> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM audit_engagement_prowler_evidence
+             WHERE workspace_id = $1 AND engagement_id = $2
+               AND control_id = $3 AND prowler_evidence_id = $4 AND control_revision = $5
+         )",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(control_id)
+    .bind(prowler_evidence_id)
+    .bind(control_revision)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !exists {
+        return Err(not_found());
+    }
+    Ok(())
+}

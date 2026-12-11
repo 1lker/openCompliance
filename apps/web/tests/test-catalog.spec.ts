@@ -616,11 +616,14 @@ test("browser Back closes a switched test peek directly to the filtered page and
   await expect(page.getByRole("dialog", { name: "AWS control test 32" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("peek")).toBe("test:aws.rule-32");
 
-  // Browser Back closes the peek directly back to the same filtered page instead of reopening row 1.
+  // Browser Back closes the peek directly back to the same filtered page instead of reopening row 1,
+  // keeping the table mounted and restoring focus to the last-shown row link.
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
   await expect(row1Link).toBeVisible();
+  await expect.poll(readTableMountToken).toBe("tests-list-initial");
+  await expect(row2Link).toBeFocused();
 
   // Switching rows behind an open peek and closing with Escape keeps the list mounted, restores focus,
   // and leaves no extra history entry: one Back leaves /tests for /controls.
@@ -634,7 +637,7 @@ test("browser Back closes a switched test peek directly to the filtered page and
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
   await expect.poll(readTableMountToken).toBe("tests-list-initial");
-  await expect(row1Link).toBeFocused();
+  await expect(row2Link).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();

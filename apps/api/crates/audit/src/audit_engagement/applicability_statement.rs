@@ -78,6 +78,18 @@ pub(super) async fn selection_id(
     .map_err(errors::database_unavailable)
 }
 
+/// Verifies that `statement_id` is pinned to `engagement` for feedback targeting.
+pub(super) async fn verify_selected(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    statement_id: i64,
+) -> Result<(), AppError> {
+    if selection_id(connection, engagement).await? != Some(statement_id) {
+        return Err(not_found());
+    }
+    Ok(())
+}
+
 async fn selected_header(
     connection: &mut PgConnection,
     member: &Member,

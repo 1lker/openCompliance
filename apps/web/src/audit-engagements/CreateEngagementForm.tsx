@@ -89,7 +89,10 @@ function countEvidenceSelections(
     + pins.manualEvidence.length
     + pins.prowlerEvidence.length
     + pins.documents.length
+    + pins.requestUploads.length
+    + pins.controls.length
     + pins.policies.length
+    + pins.risks.length
     + pins.internalAudits.length
     + pins.managementReviews.length
     + pins.nonconformities.length
@@ -403,6 +406,23 @@ function CreateEngagementForm({
       .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.pinId.localeCompare(b.pinId)),
     [pinned.documents],
   );
+  const canonicalRequestUploadSelections = useMemo(
+    () => pinned.requestUploads
+      .map(({ controlId, evidenceRequestId, attempt }) => ({ controlId, evidenceRequestId, attempt }))
+      .sort((a, b) =>
+        a.controlId.localeCompare(b.controlId)
+        || a.evidenceRequestId.localeCompare(b.evidenceRequestId)
+        || (a.attempt - b.attempt)),
+    [pinned.requestUploads],
+  );
+  const sortedControlIds = useMemo(
+    () => pinned.controls.map(({ id }) => id).sort(),
+    [pinned.controls],
+  );
+  const sortedRiskIds = useMemo(
+    () => pinned.risks.map(({ id }) => id).sort(),
+    [pinned.risks],
+  );
   const canonicalPolicyVersionSelections = useMemo(
     () => canonicalizePolicyVersionSelections(
       policyVersions.map(({ policyId, revision }) => ({ policyId, revision })),
@@ -492,6 +512,12 @@ function CreateEngagementForm({
         controlId: doc.controlId,
         pinId: doc.pinId,
       })),
+      ...pinned.requestUploads.map((upload): PeriodRecord => ({
+        kind: "evidence_request_upload",
+        controlId: upload.controlId,
+        evidenceRequestId: upload.evidenceRequestId,
+        attempt: upload.attempt,
+      })),
       ...pinned.policies.map((policy): PeriodRecord => ({ kind: "policy", policyId: policy.id })),
       ...canonicalPolicyVersionSelections.map(policyVersionRecord),
       ...canonicalPolicyRosterSelections.map(policyRosterRecord),
@@ -504,6 +530,7 @@ function CreateEngagementForm({
       pinned.manualEvidence,
       pinned.policies,
       pinned.prowlerEvidence,
+      pinned.requestUploads,
     ],
   );
   const refused = useMemo(
@@ -653,6 +680,8 @@ function CreateEngagementForm({
         auditorFirm: firm,
         frameworkPack: pack,
         scopeEntryIds: sortedScopeIds,
+        controlIds: sortedControlIds,
+        riskIds: sortedRiskIds,
         policyIds: sortedPolicyIds,
         policyVersionSelections: canonicalPolicyVersionSelections,
         policyRosterSelections: canonicalPolicyRosterSelections,
@@ -669,6 +698,7 @@ function CreateEngagementForm({
         ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
+        evidenceRequestUploadSelections: canonicalRequestUploadSelections,
         restrictedExportClasses: canonicalRestrictedClasses,
       }),
     [
@@ -683,6 +713,7 @@ function CreateEngagementForm({
       canonicalPolicyRosterSelections,
       canonicalPolicyVersionSelections,
       canonicalProwlerSelections,
+      canonicalRequestUploadSelections,
       canonicalRestrictedClasses,
       canonicalSelections,
       canonicalWindow,
@@ -695,10 +726,12 @@ function CreateEngagementForm({
       periodUntil,
       pinned.statement?.id,
       pointInTime,
+      sortedControlIds,
       sortedInternalAuditIds,
       sortedManagementReviewIds,
       sortedNonconformityIds,
       sortedPolicyIds,
+      sortedRiskIds,
       sortedRiskSnapshotIds,
       sortedScopeIds,
     ],
@@ -728,6 +761,8 @@ function CreateEngagementForm({
           ...(firm ? { auditorFirm: firm } : {}),
           ...(pack ? { frameworkPack: pack } : {}),
           ...(sortedScopeIds.length ? { scopeEntryIds: sortedScopeIds } : {}),
+          ...(sortedControlIds.length ? { controlIds: sortedControlIds } : {}),
+          ...(sortedRiskIds.length ? { riskIds: sortedRiskIds } : {}),
           ...(sortedPolicyIds.length ? { policyIds: sortedPolicyIds } : {}),
           ...(canonicalPolicyVersionSelections.length ? { policyVersionSelections: canonicalPolicyVersionSelections } : {}),
           ...(canonicalPolicyRosterSelections.length ? { policyRosterSelections: canonicalPolicyRosterSelections } : {}),
@@ -744,6 +779,9 @@ function CreateEngagementForm({
           ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
+          ...(canonicalRequestUploadSelections.length
+            ? { evidenceRequestUploadSelections: canonicalRequestUploadSelections }
+            : {}),
           ...(canonicalRestrictedClasses.length ? { restrictedExportClasses: canonicalRestrictedClasses } : {}),
         },
         withRequestTimeout(signal),

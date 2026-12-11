@@ -2215,7 +2215,8 @@ mod token_origin {
         ] {
             assert_eq!(fetch.arm.get(url).await, Err(SourceError::Unavailable));
         }
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         assert_eq!(
             count.load(Ordering::SeqCst),
             0,
@@ -2238,7 +2239,8 @@ mod token_origin {
             .await
             .unwrap();
         assert_eq!(response.status(), reqwest::StatusCode::FOUND);
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         assert_eq!(count.load(Ordering::SeqCst), 1);
         assert!(seen.lock().unwrap()[0].contains("local-bearer-token"));
         assert_eq!(
@@ -2303,7 +2305,8 @@ mod token_origin {
             Err(SourceError::Unavailable)
         );
 
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         assert_eq!(
             count.load(Ordering::SeqCst),
             0,

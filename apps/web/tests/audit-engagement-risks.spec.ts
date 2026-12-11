@@ -186,8 +186,15 @@ test("the engagement's reviewer reads a selected risk's acceptance, its proposer
   await expect(risk).not.toContainText("samira-patel");
   await expect(risk).not.toContainText("lena-fischer");
 
-  // The acceptance is read-only: no control in the section, and the engagement offers the reviewer no way to add risks.
-  await expect(section.getByRole("button")).toHaveCount(0);
+  // The acceptance is read-only: only the reviewer feedback menu appears, with no risk-acceptance mutation or add controls.
+  const reviewMenu = section.getByRole("button", { name: `Review actions for ${independent.title}` });
+  await expect(section.getByRole("button")).toHaveCount(1);
+  await expect(reviewMenu).toBeVisible();
+  await reviewMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Record disposition" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open follow-up" })).toBeVisible();
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await page.keyboard.press("Escape");
   await expect(section.getByRole("link")).toHaveCount(0);
   await expect(section.getByRole("textbox")).toHaveCount(0);
   await expect(section.getByRole("combobox")).toHaveCount(0);
