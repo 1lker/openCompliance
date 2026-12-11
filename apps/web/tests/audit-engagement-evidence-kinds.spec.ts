@@ -876,7 +876,7 @@ test("Selected evidence count excludes policies and rosters across peek and reco
   // 3. Policy-only Selected evidence (0) renders a non-blank empty state linking to Policies & scope.
   await page.goto("/?view=engagements&engagement=eng-policy-only&section=evidence");
   const nav = page.getByRole("navigation", { name: "Audit engagement sections" });
-  await expect(nav.getByRole("link", { name: /^Selected evidence/ })).toContainText("0");
+  await expect(nav.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Selected evidence", exact: true }) })).toContainText("0");
   const selectedRegion = page.getByRole("region", { name: "Selected evidence (0)", exact: true });
   await expect(selectedRegion.getByRole("heading", { name: "No evidence items selected", exact: true })).toBeVisible();
   await selectedRegion.getByRole("link", { name: "Open Policies & scope", exact: true }).click();
