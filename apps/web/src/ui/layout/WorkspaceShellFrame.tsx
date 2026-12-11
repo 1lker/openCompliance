@@ -241,9 +241,8 @@ export function PublicRailDockSlot({
   );
 }
 
-function findRailScroller(container: HTMLElement): HTMLElement | null {
-  const items = container.querySelector<HTMLElement>(".workspace-rail-items");
-  if (!items) return null;
+function findRailScroller(container: HTMLElement, items: HTMLElement | null): HTMLElement | null {
+  if (!items || !container.contains(items)) return null;
   for (
     let node: HTMLElement | null = items;
     node;
@@ -255,6 +254,12 @@ function findRailScroller(container: HTMLElement): HTMLElement | null {
     }
   }
   return null;
+}
+
+function readPseudoBlockSize(element: Element | null, pseudo: "::before" | "::after"): number {
+  if (!element) return 0;
+  const value = Number.parseFloat(window.getComputedStyle(element, pseudo).height);
+  return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 function updateRailOverflowEdges(container: HTMLElement, scroller: HTMLElement) {
@@ -277,11 +282,17 @@ function RailSelectedItemAligner({
   navSignature,
   isCompact,
   mobileNavOpen,
+  sideNavRef,
+  railItemsRef,
+  railFooterRef,
 }: {
   selectedKey: string | undefined;
   navSignature: string;
   isCompact: boolean;
   mobileNavOpen: boolean;
+  sideNavRef: RefObject<HTMLElement | null>;
+  railItemsRef: RefObject<HTMLDivElement | null>;
+  railFooterRef: RefObject<HTMLDivElement | null>;
 }) {
   const { isCollapsed } = useSideNavCollapse();
 
@@ -298,7 +309,7 @@ function RailSelectedItemAligner({
 
     const alignSelectedRailItem = (container: HTMLElement, scroller: HTMLElement) => {
       if (selectedKey) {
-        const selected = scroller.querySelector<HTMLElement>('a[aria-current="page"]');
+        const selected = scroller.querySelector<HTMLElement>('[aria-current="page"]');
         if (selected) {
           const scrollerRect = scroller.getBoundingClientRect();
           const itemRect = selected.getBoundingClientRect();
@@ -312,22 +323,43 @@ function RailSelectedItemAligner({
               dockRect && dockRect.top > scrollerRect.top
                 ? Math.min(scrollerRect.bottom, dockRect.top)
                 : scrollerRect.bottom;
+            const topFade = isCompact
+              ? readPseudoBlockSize(scroller.closest("nav"), "::before")
+              : readPseudoBlockSize(container.firstElementChild, "::after");
+            const bottomFade = readPseudoBlockSize(railFooterRef.current?.parentElement ?? null, "::before");
+            const availableHeight = Math.max(0, visibleBottom - scrollerRect.top);
+            const fitsWithFades = itemRect.height + topFade + bottomFade + padTop + padBottom <= availableHeight;
+            const topClearance = fitsWithFades ? topFade + padTop : padTop;
+            const bottomClearance = fitsWithFades ? bottomFade + padBottom : padBottom;
             const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            const edgeSnapThreshold = itemRect.height / 2;
             let nextScrollTop = scroller.scrollTop;
 
-            if (itemRect.top < scrollerRect.top + padTop) {
-              nextScrollTop -= Math.ceil(scrollerRect.top + padTop - itemRect.top);
-            } else if (itemRect.bottom > visibleBottom - padBottom) {
-              nextScrollTop += Math.ceil(itemRect.bottom - (visibleBottom - padBottom));
+            if (itemRect.top < scrollerRect.top + topClearance) {
+              nextScrollTop = Math.max(
+                0,
+                scroller.scrollTop - Math.ceil(scrollerRect.top + topClearance - itemRect.top),
+              );
+              if (
+                nextScrollTop <= edgeSnapThreshold
+                && itemRect.bottom + scroller.scrollTop <= visibleBottom - bottomClearance
+              ) {
+                nextScrollTop = 0;
+              }
+            } else if (itemRect.bottom > visibleBottom - bottomClearance) {
+              nextScrollTop = Math.min(
+                maxScroll,
+                scroller.scrollTop + Math.ceil(itemRect.bottom - (visibleBottom - bottomClearance)),
+              );
+              if (
+                maxScroll - nextScrollTop <= edgeSnapThreshold
+                && itemRect.top - (maxScroll - scroller.scrollTop) >= scrollerRect.top + topClearance
+              ) {
+                nextScrollTop = maxScroll;
+              }
             }
 
             if (nextScrollTop !== scroller.scrollTop) {
-              const edgeSnapThreshold = itemRect.height / 2;
-              if (nextScrollTop <= edgeSnapThreshold) {
-                nextScrollTop = 0;
-              } else if (maxScroll - nextScrollTop <= edgeSnapThreshold) {
-                nextScrollTop = maxScroll;
-              }
               scroller.scrollTop = Math.min(maxScroll, Math.max(0, nextScrollTop));
             }
           }
@@ -350,15 +382,16 @@ function RailSelectedItemAligner({
 
     const attachAndAlign = (allowRetry: boolean) => {
       if (cancelled) return;
+      const items = railItemsRef.current;
       const container = isCompact
-        ? document.querySelector<HTMLElement>(".astryx-mobile-nav-drawer")
-        : document.querySelector<HTMLElement>("nav.workspace-sidebar");
-      if (!container) {
+        ? items?.closest<HTMLElement>(".astryx-mobile-nav-drawer") ?? null
+        : sideNavRef.current ?? items?.closest<HTMLElement>("nav.workspace-sidebar") ?? null;
+      if (!container || !container.isConnected) {
         scheduleRetry(allowRetry);
         return;
       }
 
-      const scroller = findRailScroller(container);
+      const scroller = findRailScroller(container, items);
       if (!scroller) {
         scheduleRetry(allowRetry);
         return;
@@ -391,7 +424,7 @@ function RailSelectedItemAligner({
       if (attachedScroller) attachedScroller.removeEventListener("scroll", onScroll);
       resizeObserver?.disconnect();
     };
-  }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed]);
+  }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed, sideNavRef, railItemsRef, railFooterRef]);
 
   return null;
 }
@@ -424,6 +457,9 @@ export function WorkspaceShellFrame({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const expandFocusPendingRef = useRef(false);
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const sideNavRef = useRef<HTMLElement>(null);
+  const railItemsRef = useRef<HTMLDivElement>(null);
+  const railFooterRef = useRef<HTMLDivElement>(null);
 
   const selectedKey =
     pinnedFooterNav?.isSelected
@@ -449,6 +485,7 @@ export function WorkspaceShellFrame({
 
   const sideNav = (
     <SideNav
+      ref={sideNavRef}
       aria-label="Workspace navigation"
       className="workspace-sidebar"
       collapsible={!isCompact ? { hasButton: false } : false}
@@ -469,12 +506,19 @@ export function WorkspaceShellFrame({
         />
       ) : undefined}
       footer={(
-        <div className="workspace-rail-footer" data-has-pinned-nav={pinnedFooterNav ? "true" : undefined}>
+        <div
+          ref={railFooterRef}
+          className="workspace-rail-footer"
+          data-has-pinned-nav={pinnedFooterNav ? "true" : undefined}
+        >
           <RailSelectedItemAligner
             selectedKey={selectedKey}
             navSignature={navSignature}
             isCompact={isCompact}
             mobileNavOpen={mobileNavOpen}
+            sideNavRef={sideNavRef}
+            railItemsRef={railItemsRef}
+            railFooterRef={railFooterRef}
           />
           {pinnedFooterNav && (
             <div className="workspace-rail-nav-scope" data-oc-nav="rail">
@@ -495,7 +539,7 @@ export function WorkspaceShellFrame({
         </div>
       )}
     >
-      <div className="workspace-rail-nav-scope workspace-rail-items" data-oc-nav="rail">
+      <div ref={railItemsRef} className="workspace-rail-nav-scope workspace-rail-items" data-oc-nav="rail">
         {publicLinks?.map((link) => (
           <SideNavItem
             key={link.href}

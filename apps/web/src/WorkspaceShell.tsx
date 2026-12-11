@@ -6,7 +6,7 @@ import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance
 import { providerOfScreen } from "./connectors/providerDisplay";
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
-import type { DataSubjectRequestPage } from "./data-subject-requests/types";
+import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster } from "./example-roles/useExampleRoster";
 import { packKeys } from "./framework-packs/queries";
@@ -14,8 +14,9 @@ import { listPacks, type PackSummary } from "./framework-packs/transport";
 import { presetLabels } from "./members/transport";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
+import type { ProcessingActivityDetail } from "./processing-activities/types";
 import { workspaceHref } from "./routes/paths";
-import { sessionScopeKey } from "./shared/access";
+import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { withRequestTimeout } from "./shared/timeouts";
 import { AccountMenu } from "./ui/AccountMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
@@ -48,12 +49,32 @@ const SHELL_PACKS_STALE_TIME_MS = 60_000;
 function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAccess | undefined): boolean {
   if (!access) return false;
   for (const [, data] of queryClient.getQueriesData<DataSubjectRequestPage>({ queryKey: dsrKeys.lists(access) })) {
-    if (data && data.counts.total > 0) return true;
+    if (data && sameMemberScope(data.access, access) && data.counts.total > 0) return true;
+  }
+  const dsrDetailsKey = dsrKeys.details(access);
+  for (const [key, data] of queryClient.getQueriesData<DataSubjectRequestDetailResponse>({ queryKey: dsrDetailsKey })) {
+    if (
+      key.length === dsrDetailsKey.length + 1
+      && data
+      && sameMemberScope(data.access, access)
+      && Boolean(data.request?.id)
+    ) {
+      return true;
+    }
   }
   for (const [, data] of queryClient.getQueriesData<{
     pages?: readonly { items: readonly unknown[] }[];
   }>({ queryKey: processingActivityKeys.lists(access) })) {
     if (data?.pages?.some((page) => page.items.length > 0)) return true;
+  }
+  if (queryClient.getQueryData<boolean>(processingActivityKeys.retiredPresence(access)) === true) {
+    return true;
+  }
+  const activityDetailsKey = processingActivityKeys.details(access);
+  for (const [key, data] of queryClient.getQueriesData<ProcessingActivityDetail>({ queryKey: activityDetailsKey })) {
+    if (key.length === activityDetailsKey.length + 1 && Boolean(data?.activity?.id)) {
+      return true;
+    }
   }
   const lastGood = queryClient.getQueryData<{
     items?: readonly unknown[];
@@ -198,6 +219,7 @@ export default function WorkspaceShell({
   // Isolated background fetch used only when neither the passive cache nor the current screen
   // reads `/api/framework-packs`; `meta.shellBackground` suppresses session expiry while letting
   // aborts and 5xx errors reject naturally instead of poisoning the 60 s cache.
+  const bgPacksEnabled = shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacks.data === undefined;
   const bgPacks = useQuery<PackSummary[]>({
     queryKey: access
       ? (["shell-privacy-packs", ...sessionScopeKey(access)] as const)
@@ -206,7 +228,7 @@ export default function WorkspaceShell({
       if (!access) return Promise.resolve([]);
       return listPacks(access, withRequestTimeout(signal));
     },
-    enabled: shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacks.data === undefined,
+    enabled: bgPacksEnabled,
     retry: false,
     staleTime: SHELL_PACKS_STALE_TIME_MS,
     meta: { shellBackground: true },
@@ -215,6 +237,12 @@ export default function WorkspaceShell({
   const activePacks = cachedPacks.data ?? bgPacks.data;
   const privacyActive = Boolean(
     activePacks?.some((pack) => pack.active && PRIVACY_FRAMEWORK_IDS.has(pack.framework)),
+  );
+  const packsSettled = Boolean(
+    activePacks !== undefined
+    || (!cachedPacks.isFetching
+      && !bgPacks.isFetching
+      && (bgPacksEnabled ? bgPacks.isError : cachedPacks.isError)),
   );
 
   const queryClient = useQueryClient();
@@ -243,12 +271,18 @@ export default function WorkspaceShell({
       const canReadActivities = !isRoleRestricted(access, "processing-activities");
       let dsrSucceeded = !canReadDsrs;
       if (canReadDsrs) {
+        let page: DataSubjectRequestPage | null = null;
         try {
-          const page = await listDataSubjectRequests(EMPTY_DSR_FILTERS, null, signal);
-          dsrSucceeded = true;
-          if (page.counts.total > 0) return true;
+          page = await listDataSubjectRequests(EMPTY_DSR_FILTERS, null, signal);
         } catch (error) {
           if (signal.aborted) throw error;
+        }
+        if (page) {
+          if (!sameMemberScope(page.access, access)) {
+            throw new Error("Data subject request scope mismatch");
+          }
+          dsrSucceeded = true;
+          if (page.counts.total > 0) return true;
         }
       }
       if (canReadActivities) {
@@ -260,12 +294,14 @@ export default function WorkspaceShell({
     },
     enabled: Boolean(
       shouldCheckPrivacyPacks
+      && packsSettled
       && !privacyActive
       && !isPrivacyViewActive
       && !cachedHasPrivacyRecords,
     ),
     retry: false,
-    staleTime: SHELL_PACKS_STALE_TIME_MS,
+    staleTime: (query) => (query.state.data === true ? Infinity : SHELL_PACKS_STALE_TIME_MS),
+    refetchOnWindowFocus: (query) => query.state.data !== true,
     meta: { shellBackground: true },
   });
 
