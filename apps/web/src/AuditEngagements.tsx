@@ -89,12 +89,7 @@ export default function AuditEngagements({
     if (access.role === "operator") setCreating(true);
   }, [access.role, createRequested, onCreateRequestHandled]);
 
-  // A reviewer with one engagement lands directly on its record page; with several (or on a later page), on the start list.
-  const autoOpenedReviewerId = access.role === "reviewer" && !requestedEngagementId && !verifyingNavigation && !loading
-    && page === 1 && !hasMore && engagements.length === 1
-    ? engagements[0]?.id
-    : undefined;
-  const recordEngagementId = requestedEngagementId ?? autoOpenedReviewerId;
+  const recordEngagementId = requestedEngagementId;
 
   useOwnPageHeader(Boolean(recordEngagementId) && !unavailableForRole && access.role !== "tester");
 
@@ -283,9 +278,13 @@ export default function AuditEngagements({
     </ContentStack>
   ) : undefined;
 
-  if (access.role === "reviewer" && (engagements.length > 1 || page > 1 || hasMore)) {
+  const reviewerDescription = access.role === "reviewer"
+    ? "Audit engagements you are invited to review."
+    : undefined;
+
+  if (access.role === "reviewer" && (engagements.length > 0 || page > 1 || hasMore)) {
     return (
-      <Page type="register" notice={notices}>
+      <Page type="register" description={reviewerDescription} notice={notices}>
         <ReviewerStartList
           engagements={engagements}
           page={page}
@@ -349,7 +348,7 @@ export default function AuditEngagements({
   );
 
   return (
-    <Page type="register" notice={notices} overlays={overlays}>
+    <Page type="register" description={reviewerDescription} notice={notices} overlays={overlays}>
       {engagements.length === 0 && page === 1 && !hasMore ? emptyState : (
         <EngagementList
           access={access}

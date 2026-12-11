@@ -1,27 +1,39 @@
-import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { governanceHref, parseGovernanceRoute } from "../internal-audits/route";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { useIsCompact } from "../ui/breakpoints";
+import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
 export type AuditsView = "engagements" | "internal-audits" | "findings";
 
-const AUDITS_TABS: readonly { view: AuditsView; label: string }[] = [
-  { view: "engagements", label: "Audit engagements" },
-  { view: "internal-audits", label: "Internal audits" },
-  { view: "findings", label: "External findings" },
-];
+type AuditsSectionId =
+  | "engagements"
+  | "internal-audits"
+  | "management-reviews"
+  | "corrective-actions"
+  | "findings";
 
-const AUDITS_LABELS: Record<AuditsView, string> = {
-  engagements: "Audit engagements",
-  "internal-audits": "Internal audits",
-  findings: "External findings",
+type AuditsNavItem = {
+  id: AuditsSectionId;
+  label: string;
+  href: string;
+  search: string;
 };
 
-const AUDITS_HREF = "/audits";
+const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
+  "engagements",
+  "internal-audits",
+  "findings",
+];
+
+const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
+const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Audits" }];
 
 export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
   return view === "engagements" || view === "internal-audits" || view === "findings";
@@ -29,7 +41,7 @@ export function isAuditsView(view: WorkspaceView | undefined): view is AuditsVie
 
 export function firstAllowedAuditsView(access: WorkspaceAccess | undefined): AuditsView | undefined {
   if (!access) return undefined;
-  return AUDITS_TABS.find((tab) => !isRoleRestricted(access, tab.view))?.view;
+  return AUDITS_VIEW_ORDER.find((view) => !isRoleRestricted(access, view));
 }
 
 export function firstAllowedAuditsHref(access: WorkspaceAccess | undefined): string | undefined {
@@ -37,30 +49,97 @@ export function firstAllowedAuditsHref(access: WorkspaceAccess | undefined): str
   return first ? workspaceHref(first) : undefined;
 }
 
-function AuditsTabs({
-  current,
-  tabs,
-  hasDivider = false,
-}: {
-  current: AuditsView;
-  tabs: readonly { view: AuditsView; label: string }[];
-  hasDivider?: boolean;
-}) {
-  if (tabs.length <= 1) return null;
-  return (
-    <TabList value={current} onChange={() => undefined} hasDivider={hasDivider} aria-label="Audits sections">
-      {tabs.map((tab) => (
-        <Tab key={tab.view} value={tab.view} label={tab.label} href={workspaceHref(tab.view)} />
-      ))}
-    </TabList>
+function visibleAuditsSections(access: WorkspaceAccess | undefined): readonly AuditsNavItem[] {
+  if (!access) return [];
+  const items: AuditsNavItem[] = [];
+  if (!isRoleRestricted(access, "engagements")) {
+    items.push({
+      id: "engagements",
+      label: "Audit engagements",
+      href: workspaceHref("engagements"),
+      search: "?view=engagements",
+    });
+  }
+  if (!isRoleRestricted(access, "internal-audits")) {
+    if (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")) {
+      items.push({
+        id: "internal-audits",
+        label: "Internal audits",
+        href: governanceHref({ section: "audits" }),
+        search: "?view=internal-audits",
+      });
+    }
+    if (access.role === "reviewer" || reachesSection(access, "managementReviewsRegister")) {
+      items.push({
+        id: "management-reviews",
+        label: "Management reviews",
+        href: governanceHref({ section: "reviews" }),
+        search: "?view=internal-audits&section=reviews",
+      });
+    }
+    items.push({
+      id: "corrective-actions",
+      label: "Corrective actions",
+      href: governanceHref({ section: "corrective-actions" }),
+      search: "?view=internal-audits&section=corrective-actions",
+    });
+  }
+  if (!isRoleRestricted(access, "findings")) {
+    items.push({
+      id: "findings",
+      label: "External findings",
+      href: workspaceHref("findings"),
+      search: "?view=findings",
+    });
+  }
+  return items;
+}
+
+function resolveActiveSectionId(
+  view: AuditsView,
+  search: string,
+  access: WorkspaceAccess | undefined,
+): AuditsSectionId {
+  if (view === "engagements") return "engagements";
+  if (view === "findings") return "findings";
+  const canReadProgramRecords = Boolean(
+    access && (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")),
   );
+  if (!canReadProgramRecords) return "corrective-actions";
+  const { section } = parseGovernanceRoute(search);
+  if (section === "reviews") return "management-reviews";
+  if (section === "corrective-actions") return "corrective-actions";
+  return "internal-audits";
+}
+
+function sectionLabel(id: AuditsSectionId): string {
+  switch (id) {
+    case "engagements":
+      return "Audit engagements";
+    case "internal-audits":
+      return "Internal audits";
+    case "management-reviews":
+      return "Management reviews";
+    case "corrective-actions":
+      return "Corrective actions";
+    case "findings":
+      return "External findings";
+  }
 }
 
 /**
- * Area host for Audits views (`Audit engagements`, `Internal audits`, and `External findings`).
- * On multi-tab list views, uses `"Audits"` as the page title, omits breadcrumbs, and lets the
- * active area tab name the list; single-tab roles keep their list title and `Audits / <List>`
- * breadcrumb, and record details keep their own title with an `Audits` ancestor breadcrumb.
+ * Area host for Audits views (`Audit engagements`, `Internal audits`, `Management reviews`,
+ * `Corrective actions`, and `External findings`):
+ * - List views on desktop (`>= 1024 px`): Astryx inner sidebar (`InnerNavLayout`) when the member
+ *   reaches more than one section, keeping each section's own `<h1>` and linkless `Audits / <Section>`
+ *   breadcrumbs so no breadcrumb loops back onto itself.
+ * - List views below `1024 px` with multiple sections: `"Audits"` page title, empty breadcrumbs, and
+ *   an Astryx `Selector` section picker below `PageHeader` (matching `SettingsShell`).
+ * - Single-section roles (Control owner, Tester): omits sidebar and picker, keeps the section's own
+ *   title and non-link `Audits / <Section>` breadcrumb.
+ * - Record details (`?engagement=`, `?audit=`, `?review=`, `?nonconformity=`, `?finding=`): omits the
+ *   Audits inner sidebar (allowing engagement detail to mount its own section nav) and provides a
+ *   linkless `Audits` breadcrumb prefix.
  */
 export default function AuditsShell({
   view,
@@ -69,7 +148,8 @@ export default function AuditsShell({
   view: AuditsView;
   children: ReactNode;
 }): ReactNode {
-  const { access, search } = useWorkspaceRoute();
+  const { access, search, onNavigateSearch } = useWorkspaceRoute();
+  const isCompact = useIsCompact();
 
   const isDetail = useMemo(() => {
     const params = new URLSearchParams(search);
@@ -86,33 +166,67 @@ export default function AuditsShell({
     return Boolean(params.get("finding")?.trim());
   }, [search, view]);
 
-  const allowedTabs = useMemo(
-    () => (access ? AUDITS_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : []),
-    [access],
+  const visibleSections = useMemo(() => visibleAuditsSections(access), [access]);
+  const activeId = useMemo(() => resolveActiveSectionId(view, search, access), [access, search, view]);
+  const activeLabel = useMemo(
+    () => visibleSections.find((item) => item.id === activeId)?.label ?? sectionLabel(activeId),
+    [activeId, visibleSections],
   );
 
-  const isMultiTabList = !isDetail && allowedTabs.length > 1;
-
-  const areaTabs = isMultiTabList
-    ? <AuditsTabs current={view} tabs={allowedTabs} />
-    : undefined;
-
-  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
-    () => (isDetail
-      ? [{ label: "Audits", href: AUDITS_HREF }]
-      : isMultiTabList
-        ? []
-        : [{ label: "Audits", href: AUDITS_HREF }, { label: AUDITS_LABELS[view] }]),
-    [isDetail, isMultiTabList, view],
+  const navGroups = useMemo<readonly InnerNavGroup[]>(
+    () => [
+      {
+        id: "audits",
+        items: visibleSections.map((section) => ({
+          id: section.id,
+          label: section.label,
+          href: section.href,
+        })),
+      },
+    ],
+    [visibleSections],
   );
+
+  const handleSelect = useCallback(
+    (id: string) => {
+      const selected = visibleSections.find((section) => section.id === id);
+      if (!selected || selected.id === activeId) return;
+      onNavigateSearch(selected.search);
+    },
+    [activeId, onNavigateSearch, visibleSections],
+  );
+
+  const compactTopLevel = !isDetail && isCompact && visibleSections.length > 1;
+
+  const listBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
+    () => (compactTopLevel
+      ? EMPTY_BREADCRUMBS
+      : [{ label: "Audits" }, { label: activeLabel }]),
+    [activeLabel, compactTopLevel],
+  );
+
+  if (isDetail) {
+    return (
+      <PageHostProvider areaBreadcrumbs={DETAIL_BREADCRUMBS}>
+        {children}
+      </PageHostProvider>
+    );
+  }
 
   return (
-    <PageHostProvider
-      title={isMultiTabList ? "Audits" : undefined}
-      areaTabs={areaTabs}
-      areaBreadcrumbs={areaBreadcrumbs}
+    <InnerNavLayout
+      label="Audits sections"
+      heading="Audits"
+      groups={navGroups}
+      activeId={activeId}
+      onSelect={handleSelect}
     >
-      {children}
-    </PageHostProvider>
+      <PageHostProvider
+        title={compactTopLevel ? "Audits" : undefined}
+        areaBreadcrumbs={listBreadcrumbs}
+      >
+        {children}
+      </PageHostProvider>
+    </InnerNavLayout>
   );
 }
