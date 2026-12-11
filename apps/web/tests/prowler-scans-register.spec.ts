@@ -221,7 +221,7 @@ test("lists imported scans newest-first, wires Monitoring & evidence nav after T
   const connectorsIndex = navLinks.findIndex((item) => item.href === "/connectors/coverage");
   expect(testsIndex).toBeGreaterThanOrEqual(0);
   expect(connectorsIndex).toBe(testsIndex + 1);
-  await expect(page.getByRole("main").getByRole("link", { name: "Prowler scans", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("main").getByRole("link", { name: "Prowler scans", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Newest-first row order and links to /connectors/prowler-scans/:id; never prints raw member IDs.
   const table = page.getByRole("table", { name: "Prowler scans" });

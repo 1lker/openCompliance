@@ -199,7 +199,7 @@ test("retains the authenticated workspace shell across native navigation links",
   let active = "Home";
   for (const [name, linkHref, expectedPath, expectedHeading] of [
     ["Evidence", "/evidence", "/evidence", "Evidence"],
-    ["Audits", "/audits", "/audits/engagements", "Audits"],
+    ["Audits", "/audits", "/audits/engagements", compact ? "Audits" : "Audit engagements"],
     ["Home", "/", "/", "Home"],
   ] as const) {
     const navigation = await openNavigation();
@@ -346,7 +346,8 @@ test("verifies session scope on protected links and history transitions without 
   // Navigating to Audit engagements and returning via Back after expiry must not flash cached Reviewer evidence.
   await clickNav("Audits");
   await expect(page).toHaveURL("/audits/engagements");
-  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+  const auditsHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "Audit engagements";
+  await expect(page.getByRole("heading", { name: auditsHeading, exact: true, level: 1 })).toBeVisible();
 
   activeSession = "expired";
   await page.evaluate(() => {

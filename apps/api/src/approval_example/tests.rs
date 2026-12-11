@@ -224,7 +224,7 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
     let operator = switch_to(&app, Some(&previous), roster::OPERATOR).await;
     let operator = session_cookie(&operator);
-    let activity = json_body(
+    let default_activity = json_body(
         send(
             &app,
             "GET",
@@ -235,11 +235,29 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
         .await,
     )
     .await;
-    assert!(activity["events"].as_array().unwrap().iter().any(|event| {
-        event["kind"] == "example_role_switched"
-            && event["memberId"] == roster::OPERATOR
-            && event["previousMemberId"] == roster::PARTICIPANT
-    }));
+    assert!(
+        !default_activity["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| event["kind"] == "example_role_switched"),
+        "default Changes activity must exclude example_role_switched: {default_activity}"
+    );
+
+    for path in [
+        "/api/workspace/activity?recordType=member",
+        "/api/workspace/activity?reads=include",
+    ] {
+        let activity = json_body(send(&app, "GET", path, Some(&operator), None).await).await;
+        assert!(
+            activity["events"].as_array().unwrap().iter().any(|event| {
+                event["kind"] == "example_role_switched"
+                    && event["memberId"] == roster::OPERATOR
+                    && event["previousMemberId"] == roster::PARTICIPANT
+            }),
+            "{path} must include example_role_switched: {activity}"
+        );
+    }
 
     let anonymous = switch_to(&app, None, roster::TESTER).await;
     assert_eq!(anonymous.status(), StatusCode::NO_CONTENT);
@@ -962,5 +980,101 @@ async fn signed_in_example_member_has_last_signed_in_at_in_members_directory() {
     assert!(
         member_row(&after_switch, roster::TESTER)["lastSignedInAt"].is_null(),
         "unvisited tester should still have null lastSignedInAt: {after_switch}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn example_controls_evidence_items_and_freshness_tell_one_story() {
+    let (pool, _turn) = example_pool().await;
+    let documents = tempfile::tempdir().unwrap();
+    let mut state = state(&pool, true);
+    state.evidence_store = Some(
+        crate::evidence_store::EvidenceStore::create(documents.path().join("evidence")).unwrap(),
+    );
+    content::seed(&state).await.unwrap();
+    let app = crate::app(state, Path::new("unused"));
+    let operator = operator(&app).await;
+
+    let control_for_entry = |entry: &str| {
+        let pool = pool.clone();
+        let entry = entry.to_owned();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT control_id::text FROM control_adoption_entries
+                 WHERE workspace_id = $1 AND library_entry_id = $2 AND control_id IS NOT NULL",
+            )
+            .bind(WORKSPACE)
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let access_review = control_for_entry("access-review").await;
+    let change_approval = control_for_entry("change-approval").await;
+
+    // Access review control has a pinned document linked to its primary evidence item:
+    // both the control's freshness and the evidence item report current, and Prowler has no scope.
+    let access_revisions = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/revisions"),
+    )
+    .await;
+    let access_ctrl = &items(&access_revisions, "revisions")[0];
+    assert_eq!(
+        access_ctrl["freshness"]["state"], "current",
+        "{access_ctrl}"
+    );
+    let access_items = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/evidence-items"),
+    )
+    .await;
+    let primary_access = items(&access_items, "items")
+        .iter()
+        .find(|row| row["libraryItemId"] == "access-review/access-review-records")
+        .unwrap();
+    assert_eq!(primary_access["state"], "current", "{primary_access}");
+    assert_eq!(primary_access["documentCount"], 1);
+    let access_prowler = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/prowler-findings"),
+    )
+    .await;
+    assert_eq!(
+        access_prowler["catalogRuleIds"],
+        json!([]),
+        "{access_prowler}"
+    );
+
+    // Change approval control has linked GitHub checks covering its automated evidence item:
+    // both the control's freshness and the automated item report current, and Prowler has no scope.
+    let change_items = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{change_approval}/evidence-items"),
+    )
+    .await;
+    let primary_change = items(&change_items, "items")
+        .iter()
+        .find(|row| row["libraryItemId"] == "change-approval/change-approval-check")
+        .unwrap();
+    assert_eq!(primary_change["state"], "current", "{primary_change}");
+    assert_eq!(primary_change["checkCount"], 3);
+    assert!(primary_change["latestCheck"]["checkId"].is_string());
+    let change_prowler = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{change_approval}/prowler-findings"),
+    )
+    .await;
+    assert_eq!(
+        change_prowler["catalogRuleIds"],
+        json!([]),
+        "{change_prowler}"
     );
 }
