@@ -1096,7 +1096,7 @@ async fn client_handles_huge_retry_after_zero_storm_429_recovery_and_slow_bodies
                 .unwrap();
         });
 
-        let unit = Duration::from_millis(5);
+        let unit = Duration::from_millis(2);
         let client = JumpCloud::new(origin.clone(), origin)
             .unwrap()
             .with_backoff_unit(unit);
@@ -1182,7 +1182,7 @@ async fn client_handles_huge_retry_after_zero_storm_429_recovery_and_slow_bodies
 
         let client = JumpCloud::new(origin.clone(), origin)
             .unwrap()
-            .with_backoff_unit(Duration::from_millis(5));
+            .with_backoff_unit(Duration::from_millis(1));
         let key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
 
@@ -1669,7 +1669,7 @@ async fn fake_jumpcloud_validates_method_insights_body_split_origins_and_429_rec
     fake.require_org_header(ORG_ID);
     let client = JumpCloud::new(fake.origin.clone(), fake.insights_origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
 
@@ -3402,7 +3402,7 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
 #[tokio::test]
 async fn client_retries_429_without_retry_after_with_exponential_backoff() {
     let fake = FakeJumpCloud::start().await;
-    let unit = Duration::from_millis(5);
+    let unit = Duration::from_millis(2);
     let client = JumpCloud::new(fake.origin.clone(), fake.insights_origin.clone())
         .unwrap()
         .with_backoff_unit(unit);
