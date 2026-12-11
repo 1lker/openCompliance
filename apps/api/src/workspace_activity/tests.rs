@@ -3478,7 +3478,7 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
         "INSERT INTO external_finding_reports
             (workspace_id, finding_id, id, revision_number, recorded_by_member_id, request_id,
              assessed_on, document_reference, document_digest, summary, outcome)
-         VALUES ($1, 'find-fb-1', 'rep-fb-1', 9, 'tester', 'other-rep-fb-req',
+         VALUES ($1, 'find-fb-1', 'rep-fb-1', 1, 'tester', 'other-rep-fb-req',
                  '2026-05-10', 'foreign-pentest.pdf', $2, 'Confirmed', 'finding_confirmed')",
     )
     .bind(&other_workspace)
@@ -3816,7 +3816,7 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     );
     assert_eq!(
         other_title_for(other_fb_report),
-        Some("External report · Foreign penetration test, revision 9")
+        Some("External report · Foreign penetration test, revision 1")
     );
     assert_eq!(
         other_title_for(fb_check),
@@ -3859,7 +3859,7 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     let other_csv = String::from_utf8(other_csv_bytes).unwrap();
     assert!(
         other_csv.contains("Item: Foreign check approval #999")
-            && other_csv.contains("Item: External report · Foreign penetration test, revision 9"),
+            && other_csv.contains("Item: External report · Foreign penetration test, revision 1"),
         "missing resolved feedback item labels in other workspace CSV: {other_csv}"
     );
     assert!(
