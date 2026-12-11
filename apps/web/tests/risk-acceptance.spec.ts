@@ -191,7 +191,7 @@ test("the risk owner records owner sign-off and proposes acceptance in one drawe
   await expect(history.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
 
   // Risk register table distinguishes owner sign-off alongside governance awaiting approval.
-  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }).click();
+  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true }).click();
   const table = page.getByRole("table", { name: "Recorded risks" });
   const row = table.getByRole("row").filter({ hasText: risk.title });
   await expect(row).toContainText("Awaiting approval");
@@ -835,7 +835,7 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
     return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
   await page.goto("/risk-register?risk=29&tab=acceptance");
-  await expect(page.getByRole("heading", { name: "Risk not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Risk not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
   expect(revisionReads).toBe(0);
@@ -1038,8 +1038,8 @@ test("a control owner who owns a risk opens it from My work, reads what they are
 
   // 5. Unowned risk returns 404 -> Risk not found without breaking the session.
   await page.goto("/risk-register?risk=99&tab=acceptance");
-  await expect(page.getByRole("heading", { level: 1, name: "Risk not found" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to risk register", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(page.getByRole("heading", { level: 2, name: "Risk not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to risks", exact: true })).toHaveAttribute("href", "/risk-register");
   await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
 
   // 6. If ownership moves away while viewing a risk from page 1, Reload risk after not_risk_owner drops stale list cache and shows Risk not found.
@@ -1057,6 +1057,6 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   await expect(movedDialog.getByRole("button", { name: "Reload risk", exact: true })).toBeVisible();
   await movedDialog.getByRole("button", { name: "Reload risk", exact: true }).click();
   await expect(movedDialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: "Risk not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Risk not found" })).toBeVisible();
   expect(revisionReads).toBe(0);
 });

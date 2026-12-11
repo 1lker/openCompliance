@@ -1592,7 +1592,6 @@ export function EngagementEvidencePicker({
 
       <RecordPicker
         label="Evidence records"
-        columns={mode === "add" ? { record: "Record", result: "Status", date: "Date" } : undefined}
         records={pickerRecords}
         selectedKeys={selectedRowKeys}
         pendingKeys={candidates.pendingRowKeys}
