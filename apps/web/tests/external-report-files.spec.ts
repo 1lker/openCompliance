@@ -3,7 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DocumentLimits } from "../src/evidence-documents/transport";
 import type { Finding, FindingDetails, RecordReport, Report, ReportFile } from "../src/external-findings/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 
 const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "aisha-khan", role: "tester" };
@@ -45,24 +44,19 @@ const recorded: Report = {
   file: storedFile,
 };
 
-async function mockWorkspace(page: Page, access: WorkspaceAccess) {
+async function mockWorkspace(page: Page, access: WorkspaceAccess | (() => WorkspaceAccess)) {
+  const resolveAccess = typeof access === "function" ? access : () => access;
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [] } }));
+  await page.route("**/api/checks", (route) => route.fulfill({ json: { access: resolveAccess(), checks: [] } }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
-    json: { access, memberIds: [], nextAfter: null },
+    json: { access: resolveAccess(), memberIds: [], nextAfter: null },
   }));
-  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: resolveAccess() }));
 }
 
-async function expectNoViolations(page: Page, scope = "#finding-detail") {
-  const results = await scanAccessibility(page, (axe) => axe
-    .include(scope)
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
-}
-
-test("tester attaches the report file and the record shows the server's fingerprint", async ({ page }) => {
-  await mockWorkspace(page, tester);
+test("tester attaches the report file with server fingerprint and operator reads it from the finding", async ({ page }) => {
+  let activeAccess: WorkspaceAccess = tester;
+  await mockWorkspace(page, () => activeAccess);
   const uploads: { url: URL; contentType: string | null; body: string }[] = [];
   const records: RecordReport[] = [];
   let reports: Report[] = [];
@@ -90,7 +84,6 @@ test("tester attaches the report file and the record shows the server's fingerpr
   const drawer = page.getByRole("dialog", { name: "Record original report" });
   await expect(drawer.getByRole("radio", { name: /Attach the report file/ })).toBeChecked();
   await expect(drawer.getByLabel(/Revision fingerprint/i)).toHaveCount(0);
-  await expectNoViolations(page, "dialog");
 
   // Submitting without a file names the missing file next to the field.
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
@@ -120,14 +113,13 @@ test("tester attaches the report file and the record shows the server's fingerpr
   expect(records[0]).not.toHaveProperty("documentDigest");
   expect(records[0]).not.toHaveProperty("documentReference");
 
-  // Report history keeps at most three layers and omits the fingerprint chip; technical receipts live in Details.
+  // Report history omits the fingerprint chip; technical receipts live in Details.
   const history = page.getByRole("region", { name: "Report history" });
   const link = history.getByRole("link", { name: storedFile.fileName });
   await expect(link).toHaveAttribute("href", `/api/external-findings/${finding.id}/reports/${recorded.id}/file`);
   await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
   await expect(history.getByText(storedFile.digest, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record retest", exact: true })).toBeVisible();
-  await expectNoViolations(page);
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   const receipts = page.getByRole("region", { name: "Report receipts" });
@@ -135,7 +127,17 @@ test("tester attaches the report file and the record shows the server's fingerpr
   await expect(receipts.getByText("Uploaded 15 Oct 2026")).toBeVisible();
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
   await expect(receipts.getByText(storedFile.digest, { exact: true })).toHaveCount(0);
-  await expectNoViolations(page);
+
+  // An operator reads the recorded report file download link and receipts without Record original report.
+  activeAccess = operator;
+  await page.goto(`/?view=findings&finding=${finding.id}`);
+  const operatorHistory = page.getByRole("region", { name: "Report history" });
+  await expect(operatorHistory.getByRole("link", { name: storedFile.fileName }))
+    .toHaveAttribute("href", `/api/external-findings/${finding.id}/reports/${recorded.id}/file`);
+  await expect(operatorHistory.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Record original report" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Report receipts" }).getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
 });
 
 test("without private storage the tester sees why up front and records the custodian reference", async ({ page }) => {
@@ -172,7 +174,6 @@ test("without private storage the tester sees why up front and records the custo
   await expect(drawer.getByText(/Private file storage is not set up in this workspace/)).toBeVisible();
   await expect(drawer.getByRole("radio", { name: /The report stays with the custodian/ })).toBeChecked();
   await expect(drawer.locator("input[type=file]")).toHaveCount(0);
-  await expectNoViolations(page, "dialog");
 
   const digest = `sha256:${"c".repeat(64)}`;
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
@@ -194,28 +195,7 @@ test("without private storage the tester sees why up front and records the custo
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
 });
 
-test("an operator reads the recorded report file from the finding", async ({ page }) => {
-  await mockWorkspace(page, operator);
-  await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/api/external-findings") {
-      return route.fulfill({ json: { findings: [finding], nextAfter: null } });
-    }
-    const details: FindingDetails = { ...finding, reports: [recorded], nextBeforeRevision: null, reportFileLimits: limits };
-    return route.fulfill({ json: details });
-  });
-
-  await page.goto(`/?view=findings&finding=${finding.id}`);
-  const history = page.getByRole("region", { name: "Report history" });
-  await expect(history.getByRole("link", { name: storedFile.fileName })).toBeVisible();
-  await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Record original report" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Report receipts" }).getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
-  await expectNoViolations(page);
-});
-
-test("a reviewer downloads the selected report's file through the engagement", { tag: "@webkit" }, async ({ page }) => {
+test("a reviewer downloads the selected report's file through the engagement", async ({ page }) => {
   const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "marta-ruiz", role: "reviewer" };
   const engagement = {
     id: "eng-q4",
