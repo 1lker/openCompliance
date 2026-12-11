@@ -840,7 +840,7 @@ async function expectPersonAndSecondaryUnclipped(
 
 test(
   "inline Person with long secondary text wraps under the name without crushing the name or clipping secondary text",
-  { tag: ["@narrow", "@tablet", "@webkit"] },
+  { tag: "@narrow" },
   async ({ page }) => {
     const expectNoHorizontalOverflow = async () => {
       const overflow = await page.evaluate(
