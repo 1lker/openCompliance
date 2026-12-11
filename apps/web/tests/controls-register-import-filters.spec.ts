@@ -319,16 +319,16 @@ test("starter controls drawer updates its subtitle for Import a list and documen
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await expect(drawer).toBeVisible();
 
-  const headerSubtitle = drawer.locator("header p, header span").filter({ hasText: /\S/ });
-  const starterHeaderText = await drawer.locator("header").innerText();
-  expect(await headerSubtitle.count()).toBeGreaterThan(0);
+  const headerBlock = drawer.getByRole("heading", { level: 2, name: "Add starter controls" }).locator("..");
+  const starterHeaderText = (await headerBlock.innerText()).trim();
+  expect(starterHeaderText.split("\n").filter((line) => line.trim().length > 0).length).toBeGreaterThanOrEqual(2);
 
   await drawer.getByRole("radio", { name: "Import a list" }).click();
-  const importHeaderText = await drawer.locator("header").innerText();
+  const importHeaderText = (await headerBlock.innerText()).trim();
   expect(importHeaderText).not.toBe(starterHeaderText);
 
   await drawer.getByRole("radio", { name: "JSON", exact: true }).click();
-  const codeBlock = drawer.locator("pre, code").filter({ hasText: "formatVersion" }).first();
+  const codeBlock = drawer.locator("code").filter({ hasText: "formatVersion" }).first();
   await expect(codeBlock).toBeVisible();
   const exampleText = (await codeBlock.innerText()).trim();
   const parsed = JSON.parse(exampleText) as {

@@ -9,22 +9,18 @@ import { ContentStack, DividerRows, ItemLines } from "../ui/layout";
 import type { ControlListFormat, ControlListProblem } from "./transport";
 
 /** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
-const JSON_IMPORT_EXAMPLE = JSON.stringify(
-  {
-    formatVersion: 1,
-    controls: [
-      {
-        title: "Backups and restore tests",
-        objective: "Production data is backed up and restores are tested.",
-        scope: "Production databases",
-        reviewInterval: "quarterly",
-        requirements: ["CC7.5"],
-      },
-    ],
-  },
-  null,
-  2,
-);
+const JSON_IMPORT_EXAMPLE = [
+  "{",
+  '  "formatVersion": 1,',
+  '  "controls": [{',
+  '    "title": "Database backups",',
+  '    "objective": "Back up data and test restores.",',
+  '    "scope": "Production databases",',
+  '    "reviewInterval": "quarterly",',
+  '    "requirements": ["CC7.5"]',
+  "  }]",
+  "}",
+].join("\n");
 
 const listProblemText: Record<ControlListProblem["code"], string> = {
   ...problemText,
@@ -68,7 +64,7 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
         onChange={(value) => onFileChange(Array.isArray(value) ? value[0] ?? null : value)} />
       {format === "json" && (
         <CodeBlock
-          title="Example JSON"
+          title="Example"
           language="json"
           isWrapped
           code={JSON_IMPORT_EXAMPLE}
