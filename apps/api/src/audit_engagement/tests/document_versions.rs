@@ -1637,7 +1637,7 @@ async fn adding_evidence_supports_checks_reports_manual_prowler_and_applicabilit
     let (status, added) = call(&f.app, &path, &f.operator, Some(all_five.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{added}");
     assert_eq!(added["id"], f.engagement);
-    assert_eq!(added["reviewItems"], 2, "{added}");
+    assert_eq!(added["reviewItems"], 6, "{added}");
 
     let (status, detail) = call(&f.app, &detail_path, &f.auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");

@@ -18,6 +18,7 @@ import {
   isRoleRestricted,
   isRouteRestricted,
   isSessionView,
+  parseView,
   resolveConfirmedReview404,
   roleStartView,
   selectWorkspaceChecks,
@@ -27,7 +28,90 @@ import { useDataViewLifecycle } from "./useDataViewLifecycle";
 import { useReviewScopeState } from "./useReviewScopeState";
 import { useSignInLanding } from "./useSignInLanding";
 import { useSessionViewAccess } from "./useSessionViewAccess";
-import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
+import { accessScope, useWorkspaceNavigation } from "./useWorkspaceNavigation";
+
+const EMPTY_PARAMS: ReadonlySet<string> = new Set();
+
+/**
+ * Per-view allowlist of list-only search parameters. Any parameter outside this set (including
+ * record, detail, peek, tab, create-drawer, OAuth return, or future parameters) defaults to
+ * blocking behind session verification until `/api/session` confirms access.
+ */
+const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
+  "evidence-retention": new Set(["tab", "evidenceClass", "status"]),
+  engagements: new Set(["after"]),
+  findings: new Set(["q", "status", "after"]),
+  "internal-audits": new Set(["section", "status", "source", "q", "before", "page"]),
+  controls: new Set(["evidence", "owner", "review", "q", "applicability", "sort", "page"]),
+  "program-scope": new Set(["show"]),
+  incidents: new Set(["q", "kind", "severity", "state", "mode", "before"]),
+  activity: new Set(["q", "actor", "recordType", "recordId", "kind", "from", "to", "reads", "before"]),
+  "my-work": new Set(["scope", "kind", "urgency"]),
+  vendors: new Set(["list", "q", "status", "tier", "owner", "before"]),
+  changes: new Set(["q", "from", "to", "state", "type", "category", "source", "after", "page"]),
+  notifications: new Set(["status", "after"]),
+  tests: new Set(["q", "provider", "status", "framework", "page"]),
+  "prowler-scans": new Set(["after", "page"]),
+  "processing-activities": new Set([
+    "q",
+    "role",
+    "status",
+    "reviewState",
+    "dpiaStatus",
+    "missingLegalBasis",
+    "missingRetention",
+    "before",
+    "page",
+  ]),
+  "data-subject-requests": new Set(["q", "queueState", "requestType", "verificationStatus", "outcome", "before"]),
+  vulnerabilities: new Set([
+    "q",
+    "status",
+    "severity",
+    "source",
+    "timeliness",
+    "scopeId",
+    "ownerMemberId",
+    "foundFrom",
+    "foundTo",
+    "before",
+    "page",
+  ]),
+  "trust-center": new Set(["status"]),
+};
+
+const EVIDENCE_DOCUMENTS_LIST_PARAMS: ReadonlySet<string> = new Set(["section"]);
+const EVIDENCE_REQUESTS_LIST_PARAMS: ReadonlySet<string> = new Set([
+  "section",
+  "state",
+  "owner",
+  "framework",
+  "control",
+  "afterDueOn",
+  "afterControlId",
+  "afterId",
+]);
+
+function allowedListParams(targetView: WorkspaceView, targetSearch: string): ReadonlySet<string> {
+  if (targetView === "evidence") {
+    if (isEvidenceDocumentsRoute(targetSearch)) return EVIDENCE_DOCUMENTS_LIST_PARAMS;
+    if (isEvidenceRequestsRoute(targetSearch)) return EVIDENCE_REQUESTS_LIST_PARAMS;
+    return EMPTY_PARAMS;
+  }
+  return LIST_ONLY_PARAMS[targetView] ?? EMPTY_PARAMS;
+}
+
+function isTopLevelListAddress(targetPathname: string, targetSearch: string, targetView: WorkspaceView): boolean {
+  const normalizedPath = targetPathname.length > 1 ? targetPathname.replace(/\/+$/, "") : targetPathname;
+  if (normalizedPath !== viewPaths[targetView]) return false;
+  const allowed = allowedListParams(targetView, targetSearch);
+  const params = new URLSearchParams(targetSearch);
+  for (const key of params.keys()) {
+    if (key === "view") continue;
+    if (!allowed.has(key)) return false;
+  }
+  return true;
+}
 
 export function useWorkspaceSession() {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
@@ -53,6 +137,9 @@ export function useWorkspaceSession() {
   const refusalRef = useRef<ViewRefusal | undefined>(undefined);
   const verifiedNavRevisionRef = useRef(verifiedNavRevision);
   verifiedNavRevisionRef.current = verifiedNavRevision;
+  /** Session-view scopes already confirmed by `/api/session` for the current session key. */
+  const verifiedSessionScopesRef = useRef<Set<string>>(new Set());
+  const sameScopeGateRef = useRef(false);
 
   const updateSessionGate = useCallback((active: boolean) => {
     sessionGateActiveRef.current = active;
@@ -61,8 +148,51 @@ export function useWorkspaceSession() {
 
   const hasProtectedScope = hasProtectedStateScope(access, state);
 
-  const handleCrossBoundaryProtectedNav = useCallback(() => {
-    setState((current) => current.kind === "loading" ? current : { kind: "loading" });
+  const needsSessionGate = useCallback((
+    currentAccess: WorkspaceAccess | undefined,
+    targetPathname: string,
+    targetSearch: string,
+    targetNotFound: boolean,
+  ): boolean => {
+    if (!currentAccess) return true;
+    const targetView = parseView(targetSearch);
+    const targetFocusedException = !targetNotFound && targetView === "evidence" && isFocusedExceptionRoute(targetSearch);
+    const targetEvidenceDocuments = !targetNotFound && targetView === "evidence" && isEvidenceDocumentsRoute(targetSearch);
+    const targetEvidenceRequests = !targetNotFound && targetView === "evidence" && isEvidenceRequestsRoute(targetSearch);
+    const targetEvidenceSession = targetFocusedException || targetEvidenceDocuments || targetEvidenceRequests;
+    if (!targetNotFound && isCheckView(targetView) && !targetEvidenceSession) return true;
+    if (targetNotFound) return true;
+    if (!isTopLevelListAddress(targetPathname, targetSearch, targetView)) return true;
+    if (isRouteRestricted(currentAccess, targetView, targetEvidenceSession, targetEvidenceRequests, targetEvidenceDocuments)) {
+      return true;
+    }
+    // External and non-operator roles always block behind session verification before mounting cached registers.
+    if (currentAccess.role !== "operator") return true;
+    const scope = accessScope(targetSearch);
+    return !verifiedSessionScopesRef.current.has(`${JSON.stringify(sessionScopeKey(currentAccess))}\0${scope}`);
+  }, []);
+
+  const canSkipSessionGate = useCallback(
+    (targetPathname: string, targetSearch: string, targetNotFound: boolean) =>
+      !needsSessionGate(accessRef.current, targetPathname, targetSearch, targetNotFound),
+    [needsSessionGate],
+  );
+
+  const handleCrossBoundaryProtectedNav = useCallback((nextPathname: string, nextSearch: string, nextNotFound: boolean) => {
+    sameScopeGateRef.current = false;
+    if (needsSessionGate(accessRef.current, nextPathname, nextSearch, nextNotFound)) {
+      setState((current) => current.kind === "loading" ? current : { kind: "loading" });
+      return;
+    }
+    setState((current) => (
+      isReadyWorkspaceState(current)
+        ? { kind: "session_ready", loadedAt: current.loadedAt }
+        : { kind: "loading" }
+    ));
+  }, [needsSessionGate]);
+
+  const handleSameScopeProtectedNav = useCallback(() => {
+    sameScopeGateRef.current = true;
   }, []);
 
   const handleUnauthenticatedViewChange = useCallback(() => {
@@ -77,8 +207,25 @@ export function useWorkspaceSession() {
   }, []);
 
   const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
+  const prevSessionKeyRef = useRef(sessionKey);
+  if (prevSessionKeyRef.current !== sessionKey) {
+    const previous = prevSessionKeyRef.current;
+    prevSessionKeyRef.current = sessionKey;
+    if (previous !== undefined || sessionKey === undefined) {
+      for (const entry of verifiedSessionScopesRef.current) {
+        if (!sessionKey || !entry.startsWith(`${sessionKey}\0`)) {
+          verifiedSessionScopesRef.current.delete(entry);
+        }
+      }
+    }
+  }
+
+  const recordVerifiedSessionScope = useCallback((confirmed: WorkspaceAccess, scopeName: string) => {
+    verifiedSessionScopesRef.current.add(`${JSON.stringify(sessionScopeKey(confirmed))}\0${scopeName}`);
+  }, []);
 
   const {
+    pathname,
     search,
     view: requestedView,
     notFound,
@@ -98,7 +245,9 @@ export function useWorkspaceSession() {
   } = useWorkspaceNavigation(
     hasProtectedScope,
     handleCrossBoundaryProtectedNav,
+    handleSameScopeProtectedNav,
     handleUnauthenticatedViewChange,
+    canSkipSessionGate,
     access,
     { sessionScope: sessionKey, sessionResolved },
   );
@@ -121,12 +270,17 @@ export function useWorkspaceSession() {
   } = useReviewScopeState(access, bumpNavRevision);
 
   const dataViewReady = isDataViewReady(view, state);
+  const sessionScopeName = notFound ? "not-found" : accessScope(search);
+  const sessionNavGated = sessionView && (
+    (sameScopeGateRef.current && verifiedNavRevision !== navRevision)
+    || needsSessionGate(access, pathname, search, notFound)
+  );
   const verifyingNavigation = protectedView && (
     (checkView && dataViewReady && hasProtectedScope && verifiedNavRevision !== navRevision)
-    || (sessionView && state.kind === "session_ready" && access !== undefined && verifiedNavRevision !== navRevision)
+    || (sessionNavGated && state.kind === "session_ready" && access !== undefined && verifiedNavRevision !== navRevision)
   );
   const hasReadyDataForAnotherView = protectedView && isReadyWorkspaceState(state)
-    && (checkView ? !dataViewReady : state.kind !== "session_ready");
+    && (checkView ? !dataViewReady : (sessionNavGated && state.kind !== "session_ready"));
   const hideProtectedContent = hasReadyDataForAnotherView || (checkView && (
     verifyingNavigation || (dataViewReady && hasProtectedScope && sessionGateActive)
   ));
@@ -139,6 +293,8 @@ export function useWorkspaceSession() {
 
   const resetScopeWatermarks = useCallback(() => {
     clearRefusal();
+    sameScopeGateRef.current = false;
+    verifiedSessionScopesRef.current.clear();
     scopeRevision.current += 1;
     inFlightDataControllerRef.current?.abort();
     inFlightDataControllerRef.current = undefined;
@@ -278,6 +434,8 @@ export function useWorkspaceSession() {
 
   useSessionViewAccess({
     sessionView,
+    sessionScopeName,
+    gatedNavigation: sessionNavGated,
     attempt,
     navRevision,
     scopeRevision,
@@ -286,6 +444,7 @@ export function useWorkspaceSession() {
     accessRef,
     verifiedNavRevisionRef,
     consumeLanding,
+    onScopeVerified: recordVerifiedSessionScope,
     discardScope,
     setAccess,
     setSessionResolved,

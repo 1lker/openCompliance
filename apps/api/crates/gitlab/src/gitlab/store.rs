@@ -1218,9 +1218,10 @@ fn error_priority(error: SourceError) -> u8 {
         SourceError::ScopeDenied => 2,
         SourceError::ProjectUnreachable => 3,
         SourceError::PaginationGap => 4,
-        SourceError::InvalidResponse => 5,
-        SourceError::Unavailable => 6,
-        SourceError::PlanUnavailable => 7,
+        SourceError::ResponseTooLarge => 5,
+        SourceError::InvalidResponse => 6,
+        SourceError::Unavailable => 7,
+        SourceError::PlanUnavailable => 8,
     }
 }
 

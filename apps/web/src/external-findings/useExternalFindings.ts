@@ -4,6 +4,13 @@ import { hrefForViewSearch } from "../routes/paths";
 import { sameAccess } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { ACTIVE_MODAL_SELECTOR } from "../ui/overlay/OverlayPresence";
+import {
+  findMainContainer,
+  findPageFallbackTarget,
+  focusFallbackTarget,
+  focusRestoredTarget,
+} from "../ui/overlay/useRestoreOverlayFocus";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   buildFindingsRouteSearch,
@@ -92,7 +99,7 @@ export function useExternalFindings({
   const newFindingButtonRef = useRef<HTMLButtonElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const lastFocusedFindingRef = useRef<string | null>(null);
-  const openedPeekIdRef = useRef<string | null>(route.peekId);
+  const lastShownPeekIdRef = useRef<string | null>(route.peekId);
   const prevPeekIdRef = useRef<string | null>(route.peekId);
   const pendingTesterCloseFocusIdRef = useRef<string | null>(null);
 
@@ -194,7 +201,7 @@ export function useExternalFindings({
     reportCursorsRef.current = { findingId: null, cursors: [undefined] };
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
-    openedPeekIdRef.current = null;
+    lastShownPeekIdRef.current = null;
     pendingTesterCloseFocusIdRef.current = null;
     resetCreateForm(true);
     resetReportForm();
@@ -445,20 +452,19 @@ export function useExternalFindings({
     }
   }, [route.findingId]);
 
-  // Remember the opening finding across a tester's peek session so post-close verification
-  // remounts the refreshed list and returns focus to that row (or the first remaining row if removed).
+  // Remember the last-shown finding across a tester's peek session (including J/K, Previous/Next,
+  // and row switches) so post-close verification remounts the refreshed list and returns focus to
+  // that row, the first remaining row if removed, or a visible on-page fallback if no rows remain.
   useEffect(() => {
     const prevPeekId = prevPeekIdRef.current;
     prevPeekIdRef.current = route.peekId;
     if (route.peekId !== null) {
-      if (prevPeekId === null) {
-        openedPeekIdRef.current = route.peekId;
-      }
+      lastShownPeekIdRef.current = route.peekId;
       pendingTesterCloseFocusIdRef.current = null;
       return;
     }
-    const closedFromId = openedPeekIdRef.current ?? prevPeekId;
-    openedPeekIdRef.current = null;
+    const closedFromId = lastShownPeekIdRef.current ?? prevPeekId;
+    lastShownPeekIdRef.current = null;
     if (isTester && showList && closedFromId !== null && verifyingNavigation) {
       pendingTesterCloseFocusIdRef.current = closedFromId;
     } else if (!showList) {
@@ -475,18 +481,32 @@ export function useExternalFindings({
     }
     if (verifyingNavigation || listState.kind === "loading") return;
     pendingTesterCloseFocusIdRef.current = null;
-    if (listState.kind !== "ready") return;
     const active = document.activeElement;
-    if (active && active !== document.body && active !== document.documentElement) return;
-    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
-    const visible = listState.findings;
-    if (visible.length === 0) return;
-    const targetIndex = visible.findIndex((item) => item.id === targetId);
-    const rows = document.querySelectorAll<HTMLTableRowElement>('table[aria-label="Findings"] tbody tr');
-    const targetLink = rows[targetIndex >= 0 ? targetIndex : 0]?.querySelector<HTMLElement>("a[href]")
-      ?? document.querySelector<HTMLElement>('table[aria-label="Findings"] tbody a[href]');
-    if (targetLink && !targetLink.closest("dialog")) {
-      targetLink.focus({ preventScroll: true });
+    const main = findMainContainer();
+    const mainHeading = main?.querySelector<HTMLElement>("h1") ?? null;
+    const focusIsRecoverable =
+      !active
+      || active === document.body
+      || active === document.documentElement
+      || active === mainHeading;
+    if (!focusIsRecoverable) return;
+    if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
+    if (listState.kind === "ready") {
+      const visible = listState.findings;
+      if (visible.length > 0) {
+        const targetIndex = visible.findIndex((item) => item.id === targetId);
+        const rows = document.querySelectorAll<HTMLTableRowElement>('table[aria-label="Findings"] tbody tr');
+        const targetLink = rows[targetIndex >= 0 ? targetIndex : 0]?.querySelector<HTMLElement>("a[href]")
+          ?? document.querySelector<HTMLElement>('table[aria-label="Findings"] tbody a[href]');
+        if (targetLink && !targetLink.closest("dialog")) {
+          focusRestoredTarget(targetLink);
+          return;
+        }
+      }
+    }
+    const fallbackTarget = findPageFallbackTarget(main);
+    if (fallbackTarget) {
+      focusFallbackTarget(fallbackTarget);
     }
   }, [isTester, listState, route.peekId, showList, verifyingNavigation]);
 

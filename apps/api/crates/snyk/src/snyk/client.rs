@@ -88,6 +88,7 @@ enum FetchError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    ResponseTooLarge,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -991,7 +992,7 @@ impl SnykClient {
                     )
                     .await
                     .map_err(|err| match err {
-                        BodyReadError::TooLarge => FetchError::InvalidResponse,
+                        BodyReadError::TooLarge => FetchError::ResponseTooLarge,
                         BodyReadError::TimedOut | BodyReadError::Transport => {
                             if rate_limited {
                                 FetchError::RateLimited
@@ -1075,6 +1076,7 @@ impl SnykClient {
                         FetchError::PermissionDenied => SourceError::PermissionDenied,
                         FetchError::RateLimited => SourceError::RateLimited,
                         FetchError::InvalidResponse => SourceError::InvalidResponse,
+                        FetchError::ResponseTooLarge => SourceError::ResponseTooLarge,
                         FetchError::NotFound | FetchError::Unavailable => {
                             if pages_fetched == 0 {
                                 SourceError::Unavailable
@@ -1183,6 +1185,7 @@ impl SnykClient {
                 FetchError::RateLimited => SourceError::RateLimited,
                 FetchError::Unavailable => SourceError::Unavailable,
                 FetchError::InvalidResponse => SourceError::InvalidResponse,
+                FetchError::ResponseTooLarge => SourceError::ResponseTooLarge,
             })?;
         let response: JsonApiSingle<RawOrg> =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;

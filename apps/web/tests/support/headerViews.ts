@@ -1610,6 +1610,12 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/workspace/setup-check", {
     access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, probes, nextStep: "open_github_connection",
   });
+  ok("/api/installation/identity", {
+    access: operator, identity: { mode: "production", collectionPaused: false },
+  });
+  ok("/api/recovery/drills", {
+    access: operator, drills: [], nextBefore: null,
+  });
   ok("/api/connector-coverage", coverage());
   ok("/api/workspace/setup-checklist", freshChecklist);
   // Home reads the operator's queue and the GitHub connection beside the overview.

@@ -232,6 +232,8 @@ pub enum SourceError {
     Unavailable,
     /// Unreadable JSON body or unexpected API error envelope.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a Falcon API error to a contract [`CoverageReason`]. Expired or invalid credentials
@@ -241,9 +243,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::Authentication
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -327,7 +330,9 @@ pub fn run_health(
             reason: Some(CoverageReason::PaginationGap),
         };
     }
-    if errors.contains(&SourceError::Unavailable) || errors.contains(&SourceError::InvalidResponse)
+    if errors.contains(&SourceError::Unavailable)
+        || errors.contains(&SourceError::InvalidResponse)
+        || errors.contains(&SourceError::ResponseTooLarge)
     {
         return HealthChange {
             state: HealthState::Degraded,
@@ -1656,6 +1661,10 @@ pub(crate) fn source_error_detail(
         SourceError::InvalidResponse => {
             format!("CrowdStrike Falcon returned an unreadable {resource} response.")
         }
+        SourceError::ResponseTooLarge => format!(
+            "CrowdStrike Falcon returned a {resource} response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 
@@ -1714,6 +1723,9 @@ fn hosts_error_detail(error: SourceError) -> &'static str {
         }
         SourceError::InvalidResponse => {
             "CrowdStrike Falcon returned an unreadable host listing response."
+        }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
         }
     }
 }

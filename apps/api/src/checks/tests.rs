@@ -1821,3 +1821,144 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
         assert!(summary_ids(&hidden).is_empty(), "{query:?}: {hidden}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn overview_reports_collection_pause_only_to_internal_members_while_paused() {
+    use chrono::{DateTime, Utc};
+    use open_compliance_core::{
+        capabilities::Preset,
+        installation_identity::{self, ConfirmableInstallationMode},
+        scratch_database::ScratchDatabase,
+    };
+
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&base_url, "oc_ian629", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let workspace = access::random_token().unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        };
+        let app = crate::app(state.clone(), Path::new("unused"));
+        let admin = sign_in(&app, &pool, &workspace, "admin", Role::Operator, None).await;
+        let manager = sign_in(&app, &pool, &workspace, "manager", Role::Operator, None).await;
+        let owner = sign_in(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+        let reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+        for (member_id, preset) in [
+            ("manager", Preset::ComplianceManager),
+            ("owner", Preset::ControlOwner),
+        ] {
+            sqlx::query(
+                "UPDATE workspace_members SET presets = $3
+                 WHERE workspace_id = $1 AND member_id = $2",
+            )
+            .bind(&workspace)
+            .bind(member_id)
+            .bind(&[preset][..])
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        // In normal production mode, collectionPause is omitted for everyone.
+        for cookie in [&admin, &manager, &owner, &reviewer] {
+            let (status, body) = get(&app, "/api/overview", Some(cookie)).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert!(body.get("collectionPause").is_none(), "{body}");
+        }
+
+        // After a restore, internal members see the paused state and backup time; reviewers and
+        // the public demo never do.
+        let backup_taken_at = DateTime::parse_from_rfc3339("2026-12-08T02:15:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        {
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::mark_restored(&mut tx, backup_taken_at, None)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+        let expected_unconfirmed = json!({
+            "mode": "unconfirmed",
+            "restoredFromBackupAt": "2026-12-08T02:15:00Z",
+        });
+        for cookie in [&admin, &manager, &owner] {
+            let (status, body) = get(&app, "/api/overview", Some(cookie)).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["collectionPause"], expected_unconfirmed);
+        }
+        let (status, reviewer_body) = get(&app, "/api/overview", Some(&reviewer)).await;
+        assert_eq!(status, StatusCode::OK, "{reviewer_body}");
+        assert!(
+            reviewer_body.get("collectionPause").is_none(),
+            "{reviewer_body}"
+        );
+
+        seed_demo(&pool).await.unwrap();
+        let demo = crate::app(
+            AppState {
+                access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
+                ..state
+            },
+            Path::new("unused"),
+        );
+        let (status, demo_body) = get(&demo, "/api/overview", None).await;
+        assert_eq!(status, StatusCode::OK, "{demo_body}");
+        assert!(demo_body.get("collectionPause").is_none(), "{demo_body}");
+
+        // Confirming drill keeps collectionPause visible in drill mode for internal members.
+        {
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::confirm(
+                &mut tx,
+                ConfirmableInstallationMode::Drill,
+                "admin",
+                Some(ORIGIN),
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+        let (status, drill_body) = get(&app, "/api/overview", Some(&manager)).await;
+        assert_eq!(status, StatusCode::OK, "{drill_body}");
+        assert_eq!(
+            drill_body["collectionPause"],
+            json!({
+                "mode": "drill",
+                "restoredFromBackupAt": "2026-12-08T02:15:00Z",
+            })
+        );
+
+        // Restoring again and confirming production clears collectionPause.
+        {
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::mark_restored(&mut tx, backup_taken_at, None)
+                .await
+                .unwrap();
+            installation_identity::confirm(
+                &mut tx,
+                ConfirmableInstallationMode::Production,
+                "admin",
+                Some(ORIGIN),
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+        let (status, resumed_body) = get(&app, "/api/overview", Some(&manager)).await;
+        assert_eq!(status, StatusCode::OK, "{resumed_body}");
+        assert!(
+            resumed_body.get("collectionPause").is_none(),
+            "{resumed_body}"
+        );
+    })
+    .await;
+}

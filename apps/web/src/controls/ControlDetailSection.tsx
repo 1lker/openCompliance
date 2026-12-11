@@ -240,6 +240,7 @@ export default function ControlDetailSection({
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onStaleControl={() => stalePins.markRequests(pin)}
+            onEvidenceChange={handleEvidenceChanged}
           />
           <ControlManualEvidence
             key={`manual:${pin}`}

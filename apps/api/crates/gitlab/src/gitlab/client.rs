@@ -139,8 +139,10 @@ pub(crate) enum SourceError {
     PaginationGap,
     /// Network, TLS certificate verification, timeout, DNS failure, or 5xx error.
     Unavailable,
-    /// Malformed JSON, oversized body, or unexpected response shape.
+    /// Malformed JSON or unexpected response shape.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 impl fmt::Display for SourceError {
@@ -158,6 +160,9 @@ impl fmt::Display for SourceError {
             Self::PaginationGap => "GitLab paginated listing did not finish",
             Self::Unavailable => "GitLab was unavailable or failed TLS verification",
             Self::InvalidResponse => "GitLab returned an unreadable response",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
         })
     }
 }
@@ -1089,54 +1094,38 @@ impl GitLabClient {
 }
 
 /// Streams a response body in chunks under `deadline` with a hard byte cap (`max_bytes`).
-/// When `truncate` is `false`, exceeding `max_bytes` fails with `SourceError::InvalidResponse`;
-/// when `truncate` is `true` (error diagnostics), streaming stops once `max_bytes` are read.
+/// When `truncate` is `false`, exceeding the effective limit fails with
+/// `SourceError::ResponseTooLarge`; when `truncate` is `true` (error diagnostics), streaming stops
+/// once `min(deployment_limit, max_bytes)` are read.
 async fn read_capped_body(
-    mut response: Response,
+    response: Response,
     max_bytes: usize,
     deadline: Option<Instant>,
     truncate: bool,
 ) -> Result<Vec<u8>, SourceError> {
-    if !truncate
-        && let Some(content_length) = response.content_length()
-        && u64::try_from(max_bytes).is_ok_and(|cap| content_length > cap)
-    {
-        return Err(SourceError::InvalidResponse);
-    }
-    let mut bytes = Vec::new();
-    loop {
-        let next_chunk = match deadline {
-            Some(limit) => {
-                if limit <= Instant::now() {
-                    return Err(SourceError::Unavailable);
-                }
-                tokio::time::timeout_at(limit, response.chunk())
-                    .await
-                    .map_err(|_| SourceError::Unavailable)?
-                    .map_err(|_| SourceError::Unavailable)?
-            }
-            None => response
-                .chunk()
-                .await
-                .map_err(|_| SourceError::Unavailable)?,
-        };
-        let Some(chunk) = next_chunk else {
-            break;
-        };
-        let remaining = max_bytes.saturating_sub(bytes.len());
-        if chunk.len() > remaining {
-            if truncate {
-                bytes.extend_from_slice(&chunk[..remaining]);
-                break;
-            }
-            return Err(SourceError::InvalidResponse);
+    let result = if truncate {
+        open_compliance_core::connector_response_limit::read_response_prefix(
+            response, deadline, max_bytes,
+        )
+        .await
+    } else {
+        open_compliance_core::connector_response_limit::read_response_body(
+            response,
+            deadline,
+            Some(max_bytes),
+        )
+        .await
+    };
+    match result {
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(SourceError::ResponseTooLarge)
         }
-        bytes.extend_from_slice(&chunk);
-        if truncate && bytes.len() >= max_bytes {
-            break;
-        }
+        Err(
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+        ) => Err(SourceError::Unavailable),
     }
-    Ok(bytes)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

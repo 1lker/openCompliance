@@ -442,6 +442,10 @@ pub(crate) fn source_health(error: SourceError) -> HealthChange {
                 reason: Some(CoverageReason::PaginationGap),
             }
         }
+        SourceError::ResponseTooLarge => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        },
         SourceError::Unavailable => HealthChange {
             state: HealthState::Revoked,
             reason: Some(CoverageReason::SourceUnavailable),
@@ -455,7 +459,7 @@ fn error_rank(error: SourceError) -> u8 {
         SourceError::RateLimited => 0,
         SourceError::ScopeDenied => 1,
         SourceError::PageLimit | SourceError::WindowLimit | SourceError::InvalidResponse => 2,
-        SourceError::Unavailable => 3,
+        SourceError::Unavailable | SourceError::ResponseTooLarge => 3,
         SourceError::Authentication | SourceError::Configuration => 4,
     }
 }

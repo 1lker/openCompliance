@@ -338,6 +338,8 @@ pub enum TokenFailure {
     RateLimited,
     /// Transient OAuth error, 5xx, network failure, timeout, or malformed token response.
     Unavailable,
+    /// Token response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// An issued OAuth 2.0 bearer token together with any requested scopes omitted from the server's
@@ -477,10 +479,26 @@ pub(crate) async fn request_oauth_token(
         };
         let status = response.status();
         if status.is_success() {
-            let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                Ok(Ok(bytes)) => bytes,
-                Err(_) if rate_limited => return Err(TokenFailure::RateLimited),
-                Ok(Err(_)) | Err(_) => return Err(TokenFailure::Unavailable),
+            let bytes = match open_compliance_core::connector_response_limit::read_response_body(
+                response,
+                Some(deadline),
+                None,
+            )
+            .await
+            {
+                Ok(bytes) => bytes,
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                    return Err(TokenFailure::ResponseTooLarge);
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+                    if rate_limited =>
+                {
+                    return Err(TokenFailure::RateLimited);
+                }
+                Err(
+                    open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                    | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                ) => return Err(TokenFailure::Unavailable),
             };
             let parsed: TokenResponse =
                 serde_json::from_slice(&bytes).map_err(|_| TokenFailure::Unavailable)?;
@@ -509,19 +527,27 @@ pub(crate) async fn request_oauth_token(
         match status {
             StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
             StatusCode::BAD_REQUEST => {
-                let bytes = tokio::time::timeout_at(deadline, response.bytes())
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .unwrap_or_default();
+                let bytes = open_compliance_core::connector_response_limit::read_error_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default();
                 return Err(classify_token_bad_request(&bytes));
             }
             StatusCode::FORBIDDEN => {
-                let bytes = tokio::time::timeout_at(deadline, response.bytes())
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .unwrap_or_default();
+                let bytes = open_compliance_core::connector_response_limit::read_error_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default();
                 return Err(classify_token_forbidden(&bytes));
             }
             StatusCode::TOO_MANY_REQUESTS => {

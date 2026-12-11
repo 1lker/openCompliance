@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
-import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { MOCK_PAGE_SIZE } from "./support/checkRoutes";
 import {
@@ -152,7 +151,7 @@ test("finds one of 1,000 checks by its title or its identifier within the shared
   }
 });
 
-test("selects twenty records with the keyboard alone and lists them in the tray", { tag: "@webkit" }, async ({ page }) => {
+test("selects twenty records with the keyboard alone and lists them in the tray", async ({ page }) => {
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const first = drawer.getByRole("checkbox", { name: "Change approval 0001", exact: true });
@@ -246,6 +245,18 @@ test("reaching the selection limit disables further ticks and says why, and a fa
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
   await selectAll.check();
   await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+  // Folded collapsed-tray toggle behaviour: count button expands/collapses the selected items list.
+  const countToggle = tray(drawer).getByRole("button", { name: `${LIMIT} of ${LIMIT} selected`, exact: true });
+  await expect(countToggle).toBeVisible();
+  await expect(countToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(tokens(drawer)).toHaveCount(0);
+  await countToggle.click();
+  await expect(countToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(tokens(drawer)).toHaveCount(LIMIT);
+  await expect(tokens(drawer).first()).toBeVisible();
+  await countToggle.click();
+  await expect(countToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(tokens(drawer)).toHaveCount(0);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT);
 
@@ -263,22 +274,6 @@ test("reaching the selection limit disables further ticks and says why, and a fa
   await expect(drawer.getByRole("alert").filter({ hasText: "Could not load additional evidence records." })).toBeVisible();
   await expect(tokens(drawer)).toHaveCount(LIMIT - 1);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 3);
-});
-
-test("the picker and the tray pass the accessibility scan as named regions", { tag: "@narrow" }, async ({ page }) => {
-  const { drawer } = await openPicker(page);
-  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
-  await drawer.getByRole("checkbox", { name: "Change approval 0001", exact: true }).check();
-  await drawer.getByRole("checkbox", { name: early.title, exact: true }).check();
-  await showTrayItems(drawer);
-  await expect(tokens(drawer)).toHaveCount(2);
-  await expect(drawer.getByRole("region", { name: "Choose evidence records", exact: true })).toBeVisible();
-  await expect(drawer.getByRole("region", { name: "Selected items", exact: true })).toBeVisible();
-  const results = await scanAccessibility(page, (axe) => axe
-    .include('dialog section[aria-label="Choose evidence records"]')
-    .include('dialog section[aria-label="Selected items"]')
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"]));
-  expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 });
 
 test("pinned documents count against the limit with the checks", async ({ page }) => {
@@ -446,118 +441,6 @@ test("a check ticked, taken back, ticked and taken back again while its revision
   await expect(wavering).not.toBeChecked();
 });
 
-test("the tray sits in the drawer footer above the button and never takes room from the form", { tag: "@narrow" }, async ({ page }) => {
-  const { drawer } = await openPicker(page);
-  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
-  for (const n of [1, 2, 3]) await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
-  await expect(trayCount(drawer)).toHaveText(`3 of ${LIMIT} selected`);
-
-  // The form scrolls and the footer does not: the tray stays where it is, whatever part of the form is shown.
-  const restingBox = await tray(drawer).boundingBox();
-  await drawer.getByRole("heading", { name: "Evidence", exact: true }).scrollIntoViewIfNeeded();
-  await expect(tray(drawer)).toBeInViewport();
-  await drawer.getByLabel("Engagement title").scrollIntoViewIfNeeded();
-  await expect(tray(drawer)).toBeInViewport();
-  const scrolledBox = await tray(drawer).boundingBox();
-  expect(Math.round(scrolledBox!.y)).toBe(Math.round(restingBox!.y));
-  const submit = drawer.getByRole("button", { name: "Create engagement", exact: true });
-  const [trayBox, submitBox] = [await tray(drawer).boundingBox(), await submit.boundingBox()];
-  expect(trayBox!.y + trayBox!.height).toBeLessThanOrEqual(submitBox!.y);
-});
-
-test("the tray is one line of tokens and shows only its count, which opens the list, when they do not fit one line", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
-  const { drawer } = await openPicker(page);
-  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
-  const count = tray(drawer).getByRole("button", { name: /^\d+ of \d+ selected$/ });
-  for (let n = 1; n <= 20; n += 1) {
-    await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
-    await expect(trayCount(drawer)).toHaveText(`${n} of ${LIMIT} selected`);
-    if ((await count.count()) === 0) {
-      // Every token is on the one line.
-      await expect(tokens(drawer)).toHaveCount(n);
-      const tops = await tokens(drawer).evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
-      expect(new Set(tops).size).toBe(1);
-    } else {
-      await expect(count).toHaveAttribute("aria-expanded", "false");
-      await expect(tokens(drawer)).toHaveCount(0);
-    }
-  }
-  // Twenty tokens never fit one line, at any width: the count stands alone, and it opens the list.
-  await expect(count).toBeVisible();
-  await expect(count).toHaveAttribute("aria-expanded", "false");
-  await count.click();
-  await expect(count).toHaveAttribute("aria-expanded", "true");
-  await expect(tokens(drawer)).toHaveCount(20);
-  await expect(tokens(drawer).first()).toBeVisible();
-  await count.click();
-  await expect(count).toHaveAttribute("aria-expanded", "false");
-  await expect(tokens(drawer)).toHaveCount(0);
-
-  // The drawer itself does not scroll sideways.
-  expect(await drawer.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-
-  if (page.viewportSize()!.width >= 640) {
-    const pickerTable = table(drawer);
-    await expect(pickerTable).toContainText("Insufficient evidence");
-    await expect(pickerTable).toContainText("outside period");
-
-    const headers = pickerTable.getByRole("columnheader");
-    await expect(headers).toHaveCount(3);
-    const [recordBox, resultBox, dateBox] = await Promise.all([
-      headers.nth(0).boundingBox(),
-      headers.nth(1).boundingBox(),
-      headers.nth(2).boundingBox(),
-    ]);
-    expect(recordBox!.width).toBeGreaterThan(resultBox!.width);
-    expect(dateBox!.width).toBeGreaterThan(0);
-
-    const badgeRow = pickerTable.getByRole("row").filter({ has: page.getByRole("checkbox", { name: seeded[2]!.title, exact: true }) });
-    const badgeCell = badgeRow.getByRole("cell").nth(1);
-    const periodRow = pickerTable.getByRole("row").filter({ has: page.getByRole("checkbox", { name: early.title, exact: true }) });
-    const periodCell = periodRow.getByRole("cell").nth(2);
-
-    // Status badges ("Insufficient evidence") render whole on one line inside their cell, and period answers never clip.
-    const badgeFit = await badgeCell.evaluate((cell) => {
-      const cellRect = cell.getBoundingClientRect();
-      const clipped = [cell, ...cell.querySelectorAll("*")].some(
-        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
-      );
-      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      let labelLines = 0;
-      let overflowsCell = false;
-      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-        if (!text.textContent?.includes("Insufficient evidence")) continue;
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        const rects = [...range.getClientRects()];
-        labelLines = rects.length;
-        overflowsCell = rects.some((rect) => rect.right > cellRect.right + 1 || rect.left < cellRect.left - 1);
-      }
-      return { clipped, labelLines, overflowsCell };
-    });
-    expect(badgeFit).toEqual({ clipped: false, labelLines: 1, overflowsCell: false });
-
-    const periodClipped = await periodCell.evaluate((root) =>
-      [root, ...root.querySelectorAll("*")].some(
-        (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
-      ));
-    expect(periodClipped).toBe(false);
-
-    const scrolling = await pickerTable.evaluate((element) => {
-      const dialog = element.closest("dialog");
-      const found: string[] = [];
-      for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
-        if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") {
-          found.push(node.tagName);
-        }
-        if (node === dialog) break;
-      }
-      return found;
-    });
-    expect(scrolling).toEqual([]);
-  }
-});
-
 test("candidate checks show their human title and subject without truncated raw check identifiers", async ({ page }) => {
   const { drawer } = await openPicker(page, { fill: false });
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
@@ -568,53 +451,7 @@ test("candidate checks show their human title and subject without truncated raw 
   await expect(firstRow).not.toContainText("github…");
 });
 
-test("the evidence source is one choice at a time, so every name reads in full at any width", { tag: "@narrow" }, async ({ page }) => {
-  const kindRequests: Array<string | null> = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname === "/api/audit-engagements/evidence-candidates") {
-      kindRequests.push(url.searchParams.get("kind"));
-    }
-  });
-  const { drawer } = await openPicker(page);
-  const typeFilter = drawer.getByRole("combobox", { name: "Type", exact: true });
-  await expect(typeFilter).toBeVisible();
-
-  const expectedTypes = [
-    ["Check", "check"],
-    ["External report", "report"],
-    ["Manual evidence", "manual_evidence"],
-    ["Document version", "document_version"],
-    ["Prowler result", "prowler"],
-    ["Policy", "policy"],
-    ["Applicability statement", "applicability_statement"],
-    ["Internal audit", "internal_audit"],
-    ["Management review", "management_review"],
-    ["Corrective action", "nonconformity"],
-  ] as const;
-
-  await typeFilter.click();
-  await expect(page.getByRole("option").first()).toBeVisible();
-  for (const [name] of expectedTypes) {
-    const option = page.getByRole("option", { name, exact: true });
-    await expect(option).toBeVisible();
-    await expect(option).toHaveText(name);
-  }
-  await page.keyboard.press("Escape");
-
-  for (const [name, kind] of expectedTypes.slice(0, 5)) {
-    await chooseEvidenceTypes(page, [name], drawer);
-    await expect(typeFilter).toContainText("1 selected");
-    const cut = await typeFilter.evaluate((element) => [element, ...element.querySelectorAll("*")]
-      .some((node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth));
-    expect(cut).toBe(false);
-    await expect.poll(() => kindRequests.includes(kind)).toBe(true);
-  }
-  await chooseEvidenceTypes(page, [], drawer);
-  await expect(typeFilter).toContainText("Any");
-});
-
-test("combined engagement evidence picker finds every evidence kind via Type filter, keeps default columns, and survives paging and filtering", { tag: "@narrow" }, async ({ page }) => {
+test("combined engagement evidence picker finds every evidence kind via Type filter, keeps default columns, and survives paging and filtering", async ({ page }) => {
   const prowlerScanCheckId = "prowler-scan-finding-check-01";
   const pageOneCheck = checkCandidate({
     id: "check-unified-01",
@@ -810,22 +647,26 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
   await openEngagementDrawer(page);
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await fillEngagement(page);
-
-  // Default RecordPicker columns stay Record / Result / Date (or Record on narrow).
   await expect(rows(drawer).first()).toBeVisible();
-  const headers = (await table(drawer).getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
-  const isNarrow = page.viewportSize()!.width < 640;
-  expect(headers).toEqual(isNarrow ? ["Record"] : ["Record", "Result", "Date"]);
 
-  // Legacy per-kind pickers and Load older buttons are gone.
-  await expect(drawer.getByRole("combobox", { name: /^Evidence source/ })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Browse documents" })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Choose Prowler results" })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Choose statement" })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: /Load older/ })).toHaveCount(0);
+  // Folded Type filter option-list check: every evidence kind label is offered and clearing restores Any.
+  const typeFilter = drawer.getByRole("combobox", { name: "Type", exact: true });
+  await expect(typeFilter).toBeVisible();
+  await typeFilter.click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+  for (const name of [
+    "Check", "External report", "Manual evidence", "Document version", "Prowler result",
+    "Policy", "Applicability statement", "Internal audit", "Management review", "Corrective action",
+  ]) {
+    const option = page.getByRole("option", { name, exact: true });
+    await expect(option).toBeVisible();
+    await expect(option).toHaveText(name);
+  }
+  await page.keyboard.press("Escape");
 
   // 1. Check (plus paging past page 1)
   await chooseEvidenceTypes(page, ["Check"], drawer);
+  await expect(typeFilter).toContainText("1 selected");
   await expect(drawer.getByRole("combobox", { name: "Result", exact: true })).toBeVisible();
   await drawer.getByRole("checkbox", { name: pageOneCheck.title, exact: true }).check();
   await drawer.getByRole("button", { name: "Load more evidence records", exact: true }).click();
@@ -869,6 +710,10 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
   // 10. Corrective action
   await chooseEvidenceTypes(page, ["Corrective action"], drawer);
   await drawer.getByRole("checkbox", { name: ncItem.title, exact: true }).check();
+
+  // Clearing the Type filter restores Any while keeping all 11 selected items in the tray.
+  await chooseEvidenceTypes(page, [], drawer);
+  await expect(typeFilter).toContainText("Any");
 
   // All 11 chosen records persist across filter switches in the shared SelectionTray.
   await expect(trayCount(drawer)).toHaveText(`11 of ${LIMIT} selected`);

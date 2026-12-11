@@ -1569,6 +1569,7 @@ test("assigns five selected items across urgency groups to a new owner in one st
   await dialog.getByRole("button", { name: "Assign 5 items", exact: true }).click();
   await expect(dialog.getByRole("alert").filter({ hasText: "cannot own all of the selected items" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(toolbar).toContainText("5 selected");
 
   // Retry succeeds and moves all 5 items to Omar Haddad.
@@ -1621,6 +1622,7 @@ test("assigns five selected items across urgency groups to a new owner in one st
   await expect(skippedList).toContainText("Already assigned to this owner");
   await expect(mixedDialog.getByRole("button", { name: "Assign 1 item", exact: true })).toBeVisible();
   await mixedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(mixedDialog).toHaveCount(0);
 });
 
@@ -1948,6 +1950,7 @@ test("reuses requestId across transient retries, recovers from 409 conflict with
   await expect(dueDialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(dueWrites).toHaveLength(1);
   await dueDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(dueDialog).toHaveCount(0);
 
   dueOutcome = "201";

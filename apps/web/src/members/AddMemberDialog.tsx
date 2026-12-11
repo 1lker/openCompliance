@@ -12,8 +12,8 @@ function fieldStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
 }
 
-export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit, onClose }: {
-  isOpen: boolean;
+export default function AddMemberDialog({ isOpen = true, method, busy, error, onSubmit, onClose }: {
+  isOpen?: boolean;
   method: SignInMethod;
   busy: boolean;
   error: string;
@@ -60,7 +60,12 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
     onSubmit(result.input);
   }
 
-  const isDirty = (Object.keys(emptyDraft) as (keyof AddMemberDraft)[]).some((field) => draft[field] !== emptyDraft[field]);
+  const isDirty = (Object.keys(emptyDraft) as (keyof AddMemberDraft)[]).some((field) =>
+    field === "presets"
+      ? draft.presets.length !== emptyDraft.presets.length
+        || draft.presets.some((preset, index) => preset !== emptyDraft.presets[index])
+      : draft[field] !== emptyDraft[field],
+  );
   return (
     <FormDrawer isOpen={isOpen} title="Add member" size="wide"
       subtitle={method === "accessCode"
@@ -68,7 +73,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
         : "They sign in through your identity provider."}
       onClose={onClose} onSubmit={submit} submitLabel="Add member" isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
-        isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
+        hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
       <TextInput label="Contact email" type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
         isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(errors.contactEmail)} />
       <Selector label="Role" options={roleOptions} value={draft.role} onChange={update("role")} isRequired

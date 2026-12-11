@@ -563,10 +563,23 @@ impl Netlify {
             match response.status() {
                 StatusCode::OK => {
                     let headers = response.headers().clone();
-                    let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => bytes.to_vec(),
-                        _ => return Err(SourceError::Unavailable),
-                    };
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(SourceError::ResponseTooLarge),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) if rate_limited => return Err(SourceError::RateLimited),
+                            Err(_) => return Err(SourceError::Unavailable),
+                        };
                     return Ok(Fetched { bytes, headers });
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
@@ -659,6 +672,7 @@ impl Netlify {
                 },
                 Err(error) if first => error,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
+                Err(SourceError::ResponseTooLarge) => SourceError::ResponseTooLarge,
                 Err(_) => SourceError::PaginationGap,
             };
             return Listing {

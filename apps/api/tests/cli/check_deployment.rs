@@ -2335,3 +2335,24 @@ fn offline_check_allows_multiple_hr_connectors_for_same_and_distinct_workspaces(
     assert_eq!(distinct["bamboohr"], "configured");
     assert_eq!(distinct["deel"], "configured");
 }
+
+#[test]
+fn invalid_connector_response_max_bytes_stops_server_startup() {
+    for bad in ["0", "-10", "abc", " 1024"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
+            .env_clear()
+            .env("OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES", bad)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "expected startup failure for OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES={bad:?}"
+        );
+        let stderr = std::str::from_utf8(&output.stderr).unwrap();
+        assert!(
+            stderr.contains("OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES"),
+            "stderr should name the invalid setting for {bad:?}: {stderr}"
+        );
+    }
+}

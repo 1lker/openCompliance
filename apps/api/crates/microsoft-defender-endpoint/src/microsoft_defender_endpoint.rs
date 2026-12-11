@@ -490,6 +490,7 @@ fn map_auth_error(auth_error: AuthError) -> (Failure, SourceError) {
         AuthError::Refused => (Failure::TokenRefused, SourceError::Authentication),
         AuthError::RateLimited => (Failure::RateLimited, SourceError::RateLimited),
         AuthError::Unavailable => (Failure::TokenUnavailable, SourceError::Unavailable),
+        AuthError::ResponseTooLarge => (Failure::TokenUnavailable, SourceError::ResponseTooLarge),
     }
 }
 

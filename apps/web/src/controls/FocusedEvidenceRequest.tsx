@@ -5,6 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
@@ -45,6 +46,7 @@ import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
+import { invalidateControlData } from "./useControlRegister";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 
 type Loaded = { control: Control; request: EvidenceRequest };
@@ -125,6 +127,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const [error, setError] = useState("");
   const [reviewSubject, setReviewSubject] = useState<EvidenceRequest>();
   const [reviewNeedsRefresh, setReviewNeedsRefresh] = useState(false);
+  const queryClient = useQueryClient();
   const toast = useActionToast();
   const heading = useRef<HTMLHeadingElement>(null);
   const mutation = useRef<AbortController | null>(null);
@@ -409,6 +412,9 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         if (signal.aborted) return;
         setRecord((loaded) => loaded && { ...loaded, request: current });
         if (stale || current.review) {
+          if (current.review?.decision === "accepted" || current.review?.decision === "follow_up_requested") {
+            invalidateControlData(queryClient, access);
+          }
           setReviewSubject(undefined);
           setAction(undefined);
           toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
@@ -418,6 +424,9 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         return;
       }
       if (signal.aborted) return;
+      if (draft.kind === "accepted" || draft.kind === "follow_up_requested") {
+        invalidateControlData(queryClient, access);
+      }
       requestKey.current = undefined;
       setRecord((loaded) => loaded && { ...loaded, request: saved });
       setReviewSubject(undefined);

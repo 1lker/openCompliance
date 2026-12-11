@@ -5,7 +5,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 
 use super::rules::{
-    COLLECTOR_VERSION, Inputs, SOURCE, TARGET, WORKERS_SCOPE, Worker, coverage_reason, latest_by_id,
+    COLLECTOR_VERSION, Inputs, SOURCE, SourceError, TARGET, WORKERS_SCOPE, Worker, coverage_reason,
+    latest_by_id,
 };
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider, RuleIdentity,
@@ -111,6 +112,16 @@ pub fn end_date_result(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
                 key: format!("scope-{WORKERS_SCOPE}"),
                 label: "Scope not granted".to_owned(),
                 detail: format!("Rippling refused the listing that needs {WORKERS_SCOPE}."),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
+        if error == SourceError::ResponseTooLarge {
+            facts.push(Observation {
+                key: "response-too-large".to_owned(),
+                label: "Response exceeded size limit".to_owned(),
+                detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                    .to_owned(),
                 source: SOURCE.to_owned(),
                 observed_at: finished_at,
             });

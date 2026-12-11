@@ -712,6 +712,13 @@ pub(crate) fn source_error_observation(
                 "Microsoft Graph could not be reached or returned an unexpected response when reading {endpoint}."
             ),
         ),
+        SourceError::ResponseTooLarge => (
+            "Response exceeded size limit",
+            format!(
+                "Reading {endpoint} stopped because {}.",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
+        ),
         SourceError::DeadlineExceeded => (
             "Run deadline reached",
             format!(
@@ -743,7 +750,7 @@ fn error_rank(error: SourceError) -> u8 {
         SourceError::MissingPermission => 1,
         SourceError::RateLimited => 2,
         SourceError::DeadlineExceeded => 3,
-        SourceError::Unavailable => 4,
+        SourceError::Unavailable | SourceError::ResponseTooLarge => 4,
         SourceError::FailedPage => 5,
     }
 }

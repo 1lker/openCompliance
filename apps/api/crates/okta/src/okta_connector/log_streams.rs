@@ -560,6 +560,10 @@ fn error_detail(error: SourceError) -> String {
         SourceError::InvalidResponse => {
             "Okta returned a malformed, duplicate, or invalid response for GET /api/v1/logStreams.".to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Okta Log Streams could not be read: {}",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        ),
     }
 }
 

@@ -775,33 +775,7 @@ test("operator reassigns a recipient, sends reminders, excludes with reason, and
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
 });
 
-test("404 deep-linked policy shows not-found state with a link back to the Policies register", async ({
-  page,
-}) => {
-  await routePolicyBase(page);
-  await page.route("**/api/program/policies/999999", (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
-  );
-
-  await page.goto("/policies?policy=999999&tab=acknowledgements");
-  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
-  const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
-  await expect(backLink).toHaveAttribute("href", "/policies");
-  await backLink.click();
-  await expect(page).toHaveURL(/\/policies$/);
-
-  const registerTable = page.getByRole("table", { name: "Policies" });
-  await expect(registerTable).toBeVisible();
-  await expect(registerTable).toContainText(POLICY_TITLE);
-  await registerTable.getByRole("button", { name: POLICY_TITLE, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: POLICY_TITLE, exact: true })).toBeVisible();
-});
-
-test(
-  "policy distribution overlays restore keyboard focus to their invoking triggers on close",
-  { tag: "@matrix" },
-  async ({ page }) => {
+test("policy distribution overlays restore keyboard focus to their invoking triggers on close", async ({ page }) => {
     await routePolicyBase(page);
 
     const recipients = makeRound1Recipients();
@@ -907,10 +881,9 @@ test(
     await page.keyboard.press("Escape");
     await expect(addDialog).toHaveCount(0);
     await expect(moreAckButton).toBeFocused();
-  },
-);
+});
 
-test("policy library deep-links to page 2 and closes cleanly via browser back and sidebar navigation", async ({
+test("policy library handles 404 and page-2 deep links and closes cleanly via browser back and sidebar navigation", async ({
   page,
 }) => {
   const newerPolicy: Policy = {
@@ -940,6 +913,9 @@ test("policy library deep-links to page 2 and closes cleanly via browser back an
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, required: [], nextAfter: null } }),
   );
+  await page.route("**/api/program/policies/999999", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
   await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
     route.fulfill({
       json: {
@@ -963,6 +939,28 @@ test("policy library deep-links to page 2 and closes cleanly via browser back an
     }),
   );
 
+  // 404 deep-linked policy shows not-found state with a link back to the Policies register.
+  await page.goto("/policies?policy=999999&tab=acknowledgements");
+  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
+  const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
+  await expect(backLink).toHaveAttribute("href", "/policies");
+  await backLink.click();
+  await expect(page).toHaveURL(/\/policies$/);
+
+  const registerTable = page.getByRole("table", { name: "Policies" });
+  await expect(registerTable).toBeVisible();
+  await expect(registerTable).toContainText("Data retention policy");
+  await registerTable.getByRole("button", { name: "Data retention policy", exact: true }).click();
+  await expect(page).toHaveURL(/\/policies\/50$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Data retention policy", exact: true }),
+  ).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/policies$/);
+  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
+
   // Direct deep-link to a page-2 policy loads that record immediately.
   await page.goto(`/policies?policy=${POLICY_ID}`);
   await expect(page.getByRole("heading", { level: 1, name: POLICY_TITLE, exact: true })).toBeVisible();
@@ -972,20 +970,6 @@ test("policy library deep-links to page 2 and closes cleanly via browser back an
     .getByRole("navigation", { name: "Workspace navigation", exact: true })
     .getByRole("link", { name: "Policies", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/policies$/);
-  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
-
-  // Opening a policy from the list and pressing browser Back closes the record cleanly.
-  await page
-    .getByRole("table", { name: "Policies" })
-    .getByRole("button", { name: "Data retention policy", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/policies\/50$/);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Data retention policy", exact: true }),
-  ).toBeVisible();
-
-  await page.goBack();
   await expect(page).toHaveURL(/\/policies$/);
   await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
 });
@@ -1404,7 +1388,9 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   await expect(settingsDialog.getByLabel("Due window (days)")).toHaveValue("14");
   await settingsDialog.getByLabel("Due window (days)").fill("400");
   await settingsDialog.getByLabel("Periodic renewal interval (months)").fill("72");
-  await settingsDialog.getByRole("button", { name: "Save settings", exact: true }).click();
+  const saveSettingsButton = settingsDialog.getByRole("button", { name: "Save settings", exact: true });
+  await expect(saveSettingsButton).toBeEnabled();
+  await saveSettingsButton.click();
   await expect(settingsDialog).toHaveCount(0);
   expect(settingsPayloads).toHaveLength(1);
   expect(settingsPayloads[0]).toMatchObject({

@@ -44,14 +44,15 @@ async function mockRules(page: Page, answer: (after: string | null, read: number
 }
 
 /** The register, and the creates it is sent; a create the server cannot take answers `createStatus` as plain text. */
-async function mockTokens(page: Page, known: Definition[], createStatus?: number) {
+async function mockTokens(page: Page, known: Definition[], createStatus?: number | (() => number | undefined)) {
   let tokens: Row[] = [];
   const writes: Create[] = [];
   await page.route(tokensPath, (route) => {
     if (route.request().method() === "POST") {
       const body: Create = route.request().postDataJSON();
       writes.push(body);
-      if (createStatus) return route.fulfill({ status: createStatus, contentType: "text/plain", body: "length limit exceeded" });
+      const status = typeof createStatus === "function" ? createStatus() : createStatus;
+      if (status) return route.fulfill({ status, contentType: "text/plain", body: "length limit exceeded" });
       const token: Row = {
         id: "8", name: body.name, scopes: body.scopes, hint: value.slice(0, 20), state: "active",
         customRules: (body.customRules ?? []).map((id) => ({ id, title: known.find((rule) => rule.id === id)!.title })),
@@ -107,10 +108,13 @@ test("a token that pushes results is not created while no custom rule can be cho
   await expect(submit).toBeEnabled();
 });
 
-test("a failed read of the custom rules shows a Retry that reads them again", async ({ page }) => {
+test("failed page-1 and page-2 reads of custom rules keep shown rules and recover on Retry", async ({ page }) => {
   await signIn(page);
-  const writes = await mockTokens(page, [backups]);
-  const reads = await mockRules(page, (_after, read) => read === 1 ? { status: 500 } : { rules: [backups], nextAfter: null });
+  const writes = await mockTokens(page, [backups, rotation]);
+  const reads = await mockRules(page, (after, read) => {
+    if (!after) return read === 1 ? { status: 500 } : { rules: [backups], nextAfter: backups.id };
+    return read === 3 ? { status: 500 } : { rules: [rotation], nextAfter: null };
+  });
   const drawer = await openPushForm(page, "Backup script");
   const failure = banner(drawer);
   await expect(failure).toBeVisible();
@@ -122,22 +126,11 @@ test("a failed read of the custom rules shows a Retry that reads them again", as
   await drawer.getByRole("button", { name: "Retry" }).click();
   await expect(ruleBox(drawer, backups)).toBeVisible();
   await expect(failure).toHaveCount(0);
-  expect(reads).toEqual([null, null]);
   await expect(submit).toBeEnabled();
   await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Backup script");
-});
 
-test("a failed read of the next custom rules keeps those shown and a Retry loads the rest", async ({ page }) => {
-  await signIn(page);
-  await mockTokens(page, [backups, rotation]);
-  const reads = await mockRules(page, (after, read) => {
-    if (!after) return { rules: [backups], nextAfter: backups.id };
-    return read === 2 ? { status: 500 } : { rules: [rotation], nextAfter: null };
-  });
-  const drawer = await openPushForm(page, "Backup script");
   await ruleBox(drawer, backups).check();
   await drawer.getByRole("button", { name: "Load more custom rules" }).click();
-  const failure = banner(drawer);
   await expect(failure).toBeVisible();
   await expect(ruleBox(drawer, backups)).toBeChecked();
   await expect(ruleBox(drawer, rotation)).toHaveCount(0);
@@ -146,7 +139,7 @@ test("a failed read of the next custom rules keeps those shown and a Retry loads
   await expect(ruleBox(drawer, rotation)).toBeVisible();
   await expect(failure).toHaveCount(0);
   await expect(ruleBox(drawer, backups)).toBeChecked();
-  expect(reads).toEqual([null, backups.id, backups.id]);
+  expect(reads).toEqual([null, null, backups.id, backups.id]);
 });
 
 test("custom rules the member can no longer read are withdrawn from the form, and no token is sent for them", async ({ page }) => {
@@ -182,9 +175,10 @@ test("custom rules read for another session are withdrawn from the form, and the
   await expect(ruleBox(drawer, rotation)).toHaveCount(0);
 });
 
-test("a token the server cannot take for its size is refused in the form, which keeps its input", async ({ page }) => {
+test("refuses an oversized token with plain wording while keeping input, clears refusal on edit, and shows created rules before and after reload", async ({ page }) => {
   await signIn(page);
-  const writes = await mockTokens(page, [backups, rotation], 413);
+  let nextStatus: number | undefined = 413;
+  const writes = await mockTokens(page, [backups, rotation], () => nextStatus);
   await mockRules(page, () => ({ rules: [backups, rotation], nextAfter: null }));
   const drawer = await openPushForm(page, "Backup script");
   await ruleBox(drawer, backups).check();
@@ -208,6 +202,27 @@ test("a token the server cannot take for its size is refused in the form, which 
   await ruleBox(drawer, rotation).uncheck();
   await expect(refusal).toHaveCount(0);
   expect(writes).toHaveLength(1);
+
+  // Submitting once accepted shows the token value once and names both chosen rules before and after reload.
+  await ruleBox(drawer, rotation).check();
+  nextStatus = undefined;
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  const valueDialog = page.getByRole("alertdialog", { name: "New API token" });
+  await valueDialog.getByRole("checkbox", { name: "I stored this API token" }).check();
+  await valueDialog.getByRole("button", { name: "Done" }).click();
+  await expect(valueDialog).toBeHidden();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toMatchObject({ scopes: ["push_results"], customRules: [backups.id, rotation.id] });
+
+  const row = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Backup script" });
+  await expect(row).toContainText(backups.title);
+  await expect(row).toContainText(rotation.title);
+
+  await page.reload();
+  const reloaded = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Backup script" });
+  await expect(reloaded).toContainText(backups.title);
+  await expect(reloaded).toContainText(rotation.title);
+  expect(writes).toHaveLength(2);
 });
 
 test("changing only the scope to push results asks before the form is closed", async ({ page }) => {
@@ -229,31 +244,4 @@ test("changing only the scope to push results asks before the form is closed", a
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(discard).toHaveCount(0);
-});
-
-test("the custom rules a new token reports for are named in the register, then and after a reload", async ({ page }) => {
-  await signIn(page);
-  const writes = await mockTokens(page, [backups, rotation]);
-  await mockRules(page, () => ({ rules: [backups, rotation], nextAfter: null }));
-  const drawer = await openPushForm(page, "Backup script");
-  await ruleBox(drawer, backups).check();
-  await ruleBox(drawer, rotation).check();
-  await drawer.getByRole("button", { name: "Create API token" }).click();
-  const valueDialog = page.getByRole("alertdialog", { name: "New API token" });
-  await valueDialog.getByRole("checkbox", { name: "I stored this API token" }).check();
-  await valueDialog.getByRole("button", { name: "Done" }).click();
-  await expect(valueDialog).toBeHidden();
-  expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({ scopes: ["push_results"], customRules: [backups.id, rotation.id] });
-
-  const row = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Backup script" });
-  await expect(row).toContainText(backups.title);
-  await expect(row).toContainText(rotation.title);
-
-  // The register the server answers next carries the same rules.
-  await page.reload();
-  const reloaded = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Backup script" });
-  await expect(reloaded).toContainText(backups.title);
-  await expect(reloaded).toContainText(rotation.title);
-  expect(writes).toHaveLength(1);
 });

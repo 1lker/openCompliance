@@ -1,12 +1,6 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useControlSubsectionLevel } from "../controls/outline";
-import { Actions, ContentStack } from "../ui/layout";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WrittenText } from "../ui/WrittenText";
 import { ScopeEntryPicker, type ScopeSelectionItem } from "./ScopeEntryPicker";
 import type { ScopeEntry } from "./transport";
@@ -35,46 +29,42 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
   cancel: () => void;
 }) {
   const [selection, setSelection] = useState<ScopeSelectionItem[]>([]);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const level = useControlSubsectionLevel();
-  useLayoutEffect(() => { heading.current?.focus(); }, []);
   const selected = toScopeEntry(selection[0]);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (!busy && selected) save(selected);
   }
 
   return (
-    <ContentStack as="section" aria-labelledby="assign-scope-entry-heading">
-      <Heading level={3} accessibilityLevel={level} id="assign-scope-entry-heading" ref={heading} tabIndex={-1}>Assign scope entry</Heading>
-      <form noValidate onSubmit={submit}>
-        <FormLayout>
-          <Text as="p" color="secondary">Control revision {revision}</Text>
-          <ScopeEntryPicker
-            access={access}
-            mode="register"
-            selected={selection}
-            onChange={setSelection}
-            limit={1}
-            trayPlacement="inline"
-            disabled={busy}
-            emptyText="No scope entries yet. Add an entry in Program scope."
-            onAccessError={onAccessError}
-          />
-          {selected && (
-            <WrittenText as="p" id="selected-scope-description">
-              {selected.description}
-            </WrittenText>
-          )}
-          {error && <Banner status="error" role="alert" title={error} />}
-          <Actions>
-            <Button type="submit" label="Save scope assignment" isDisabled={busy || !selected} isLoading={busy}
-              aria-describedby={selected ? "selected-scope-description" : undefined} />
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />
-          </Actions>
-        </FormLayout>
-      </form>
-    </ContentStack>
+    <FormDrawer
+      title="Assign scope entry"
+      subtitle={`Control revision ${revision}`}
+      size="wide"
+      submitLabel="Save scope assignment"
+      isSubmitting={busy}
+      isSubmitDisabled={!selected}
+      disabledReason={!selected ? "Choose a scope entry." : undefined}
+      isDirty={selected !== undefined}
+      error={error || undefined}
+      onSubmit={submit}
+      onClose={cancel}
+    >
+      <ScopeEntryPicker
+        access={access}
+        mode="register"
+        selected={selection}
+        onChange={setSelection}
+        limit={1}
+        trayPlacement="drawer-footer"
+        disabled={busy}
+        emptyText="No scope entries yet. Add an entry in Program scope."
+        onAccessError={onAccessError}
+      />
+      {selected && (
+        <WrittenText as="p" id="selected-scope-description">
+          {selected.description}
+        </WrittenText>
+      )}
+    </FormDrawer>
   );
 }

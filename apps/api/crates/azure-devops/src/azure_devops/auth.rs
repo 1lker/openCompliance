@@ -303,6 +303,8 @@ pub enum AuthError {
     Refused,
     /// Token endpoint could not be reached, timed out, or returned a transient error.
     Unavailable,
+    /// Token endpoint returned a `2xx` response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 /// Runtime credential descriptor used to acquire an [`AuthHeader`] for one collection run.
@@ -468,27 +470,28 @@ pub(crate) fn classify_token_error(
     }
 }
 
-/// Reads an HTTP token response body up to [`MAX_TOKEN_RESPONSE_BYTES`] under `deadline`.
-async fn read_token_body(mut response: Response, deadline: Instant) -> Result<Vec<u8>, AuthError> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > MAX_TOKEN_RESPONSE_BYTES as u64)
-    {
-        return Err(AuthError::Unavailable);
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = tokio::time::timeout_at(deadline, response.chunk())
-        .await
-        .map_err(|_| AuthError::Unavailable)?
-        .map_err(|_| AuthError::Unavailable)?
-    {
-        if chunk.len() > MAX_TOKEN_RESPONSE_BYTES.saturating_sub(body.len()) {
-            wipe_bytes(&mut body);
-            return Err(AuthError::Unavailable);
+/// Reads an HTTP token response status-first under the effective connector response limit
+/// (defaulting to [`MAX_TOKEN_RESPONSE_BYTES`] when unset) and `deadline`.
+async fn read_token_response(
+    response: Response,
+    deadline: Instant,
+) -> Result<open_compliance_core::connector_response_limit::CheckedResponseBody, AuthError> {
+    open_compliance_core::connector_response_limit::read_response_status_first(
+        response,
+        Some(deadline),
+        Some(MAX_TOKEN_RESPONSE_BYTES),
+        |_| true,
+    )
+    .await
+    .map_err(|error| match error {
+        open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+            AuthError::ResponseTooLarge
         }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+        | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+            AuthError::Unavailable
+        }
+    })
 }
 
 async fn exchange_client_credentials(
@@ -512,17 +515,26 @@ async fn exchange_client_credentials(
     .await
     .map_err(|_| AuthError::Unavailable)?
     .map_err(|_| AuthError::Unavailable)?;
-    let status = response.status();
-    let mut bytes = read_token_body(response, deadline).await?;
-    if !status.is_success() {
-        let error_body = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
-        wipe_bytes(&mut bytes);
-        return Err(classify_token_error(status, error_body.as_ref()));
+    match read_token_response(response, deadline).await? {
+        open_compliance_core::connector_response_limit::CheckedResponseBody::Success(mut bytes) => {
+            let token = serde_json::from_slice::<TokenResponse>(&bytes);
+            wipe_bytes(&mut bytes);
+            let token = token.map_err(|_| AuthError::Unavailable)?;
+            AuthHeader::bearer(&token.access_token)
+        }
+        open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+            status,
+            mut body,
+        } => {
+            let error_body = body
+                .as_deref()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok());
+            if let Some(bytes) = body.as_mut() {
+                wipe_bytes(bytes);
+            }
+            Err(classify_token_error(status, error_body.as_ref()))
+        }
     }
-    let token = serde_json::from_slice::<TokenResponse>(&bytes);
-    wipe_bytes(&mut bytes);
-    let token = token.map_err(|_| AuthError::Unavailable)?;
-    AuthHeader::bearer(&token.access_token)
 }
 
 async fn acquire_managed_identity_token(
@@ -554,17 +566,26 @@ async fn acquire_managed_identity_token(
     .await
     .map_err(|_| AuthError::Unavailable)?
     .map_err(|_| AuthError::Unavailable)?;
-    let status = response.status();
-    let mut bytes = read_token_body(response, deadline).await?;
-    if !status.is_success() {
-        let error_body = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
-        wipe_bytes(&mut bytes);
-        return Err(classify_token_error(status, error_body.as_ref()));
+    match read_token_response(response, deadline).await? {
+        open_compliance_core::connector_response_limit::CheckedResponseBody::Success(mut bytes) => {
+            let token = serde_json::from_slice::<TokenResponse>(&bytes);
+            wipe_bytes(&mut bytes);
+            let token = token.map_err(|_| AuthError::Unavailable)?;
+            AuthHeader::bearer(&token.access_token)
+        }
+        open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+            status,
+            mut body,
+        } => {
+            let error_body = body
+                .as_deref()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok());
+            if let Some(bytes) = body.as_mut() {
+                wipe_bytes(bytes);
+            }
+            Err(classify_token_error(status, error_body.as_ref()))
+        }
     }
-    let token = serde_json::from_slice::<TokenResponse>(&bytes);
-    wipe_bytes(&mut bytes);
-    let token = token.map_err(|_| AuthError::Unavailable)?;
-    AuthHeader::bearer(&token.access_token)
 }
 
 /// Resolves an [`AuthHeader`] for one collection run from the configured credentials under

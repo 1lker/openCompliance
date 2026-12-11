@@ -803,6 +803,7 @@ fn classify_run_failure(inputs: &RunInputs) -> Option<RunFailure> {
         | SourceError::PaginationGap
         | SourceError::Unavailable
         | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge
         | SourceError::WorkspaceAdminRequired => RunFailure::Unavailable,
     })
 }

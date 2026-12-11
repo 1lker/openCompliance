@@ -24,6 +24,8 @@ export interface VendorRoute {
   peekId: string | null;
   vendorId: string | null;
   tab: VendorTab;
+  /** True when viewing the vendor's full-page review questionnaire (`/vendors?vendor=<id>&tab=questionnaire`). */
+  questionnaire: boolean;
   /** The remediation item of a finding to bring into view on the reviews tab. */
   item: string | null;
 }
@@ -49,9 +51,10 @@ function parsePeek(raw: string | null): string | null {
  */
 export function parseVendorRoute(search: string): VendorRoute {
   const params = new URLSearchParams(search);
-  const tab = params.get("tab");
+  const rawTab = params.get("tab");
   const before = params.get("before");
   const vendorId = params.get("vendor");
+  const questionnaire = vendorId !== null && rawTab === "questionnaire";
   return {
     view: params.get("list") === "subprocessors" ? "subprocessors" : "all",
     search: params.get("q") ?? "",
@@ -61,8 +64,9 @@ export function parseVendorRoute(search: string): VendorRoute {
     before: isProgramRecordId(before) ? before : null,
     peekId: vendorId === null ? parsePeek(params.get("peek")) : null,
     vendorId,
-    tab: tabs.includes(tab as VendorTab) ? tab as VendorTab : "reviews",
-    item: params.get("item"),
+    tab: tabs.includes(rawTab as VendorTab) ? rawTab as VendorTab : "reviews",
+    questionnaire,
+    item: questionnaire ? null : params.get("item"),
   };
 }
 
@@ -76,7 +80,8 @@ export function buildVendorSearch(route: VendorRoute): string {
   if (route.before) params.set("before", route.before);
   if (route.vendorId !== null) {
     params.set("vendor", route.vendorId);
-    if (route.tab !== "reviews") params.set("tab", route.tab);
+    if (route.questionnaire) params.set("tab", "questionnaire");
+    else if (route.tab !== "reviews") params.set("tab", route.tab);
     else if (route.item) params.set("item", route.item);
   } else if (route.peekId) {
     params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
@@ -86,23 +91,28 @@ export function buildVendorSearch(route: VendorRoute): string {
 
 /** URL of the vendors list with optional route changes applied. */
 export function vendorListHref(route: VendorRoute, overrides: Partial<VendorRoute> = {}): string {
-  return hrefForViewSearch(buildVendorSearch({ ...route, ...overrides, vendorId: null, item: null }));
+  return hrefForViewSearch(buildVendorSearch({ ...route, ...overrides, vendorId: null, questionnaire: false, item: null }));
 }
 
 /** URL that opens one vendor in the side peek while keeping the current list filters and page. */
 export function vendorPeekHref(route: VendorRoute, id: string): string {
-  return hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null, peekId: id, item: null }));
+  return hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null, peekId: id, questionnaire: false, item: null }));
 }
 
 /** URL of one vendor's full record page (optionally on a named tab), keeping list filters for the breadcrumb. */
 export function vendorRecordHref(route: VendorRoute, id: string, tab: VendorTab = "reviews"): string {
-  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, item: null }));
+  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, questionnaire: false, item: null }));
+}
+
+/** URL of one vendor's dedicated review questionnaire page, keeping list filters for the breadcrumb. */
+export function vendorQuestionnaireHref(route: VendorRoute, id: string): string {
+  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab: "reviews", questionnaire: true, item: null }));
 }
 
 /** URL of one vendor record, or of one remediation item of its findings. */
 export function vendorHref(id: string, item: string | null = null): string {
   return hrefForViewSearch(buildVendorSearch({
     view: "all", search: "", status: [], tier: [], owner: [], before: null, peekId: null,
-    vendorId: id, tab: "reviews", item,
+    vendorId: id, tab: "reviews", questionnaire: false, item,
   }));
 }

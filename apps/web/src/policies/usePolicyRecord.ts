@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -11,6 +12,7 @@ import {
   type PolicyReceipt,
   type PolicyRecordHandoffData,
 } from "./policyHandoff";
+import { invalidatePolicyData } from "./queries";
 import { refusedPlaceholders } from "./templatesTransport";
 import {
   knownPublication,
@@ -86,6 +88,7 @@ export function usePolicyRecord(
   const [error, setError] = useState("");
   /** The placeholders the server listed when it refused to submit the open draft. */
   const [refusal, setRefusal] = useState<string[]>();
+  const queryClient = useQueryClient();
   const toast = useActionToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -222,6 +225,7 @@ export function usePolicyRecord(
     launch(async (signal) => {
       const revision = await writePolicy(access, write, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
+      invalidatePolicyData(queryClient, access);
       pendingRequest.current = undefined;
       const receipt = { revision, message: confirmations[write.kind](revision.revision) };
       const address: Address = { id: revision.policyId, minimum: revision.revision, receipt, publication };

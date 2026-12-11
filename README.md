@@ -332,6 +332,8 @@ The GitHub connector collects the repositories an operator selects in the app, n
 
 To get a first GitHub check and a first Google Workspace run from a fresh clone, follow [First result from a clean install](docs/connector-setup.md#first-result-from-a-clean-install). `compose.github.yaml` mounts the GitHub App's private key, `compose.google-workspace.yaml` the Google OAuth client secret and `compose.encryption-secret.yaml` the server encryption secret, each read-only as a Compose secret.
 
+Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes greater than zero to bound every HTTP connector response body (and OIDC provider responses) with one deployment-wide limit. When unset, nothing changes (readers with a built-in limit keep it and uncapped readers stay uncapped). When set, it replaces built-in reader limits; invalid values stop startup, and an oversized response ends only that read as incomplete with a reason stating that the response was larger than the deployment allows. See [Connector response size limit](docs/connector-setup.md#connector-response-size-limit).
+
 ## Built with
 
 The interface is built on [Astryx](https://github.com/meta/astryx), an open-source design system by Meta Open Source, through `@astryxdesign/core` and `@astryxdesign/theme-neutral`. Astryx is MIT licensed, and its license text ships with the app at `/licenses/astryx.txt`. Its documentation is at [astryx.atmeta.com/storybook](https://astryx.atmeta.com/storybook/). Open Compliance has one design language of its own on top of it; [DESIGN.md](DESIGN.md) is the guide. The same credit is in the app under `About` in the account area.

@@ -158,6 +158,14 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   },
   policy_control_linked: { withTarget: "linked a policy to", withoutTarget: "linked a policy to a control" },
   policy_control_unlinked: { withTarget: "unlinked a policy from", withoutTarget: "unlinked a policy from a control" },
+  framework_requirement_mapped: {
+    withTarget: "mapped a framework requirement to",
+    withoutTarget: "mapped a framework requirement to a control",
+  },
+  framework_requirement_unmapped: {
+    withTarget: "unmapped a framework requirement from",
+    withoutTarget: "unmapped a framework requirement from a control",
+  },
   control_created: { withTarget: "created", withoutTarget: "created a control" },
   control_revised: { withTarget: "revised", withoutTarget: "revised a control" },
   control_evidence_attached: { withTarget: "linked evidence to", withoutTarget: "linked evidence to a control" },

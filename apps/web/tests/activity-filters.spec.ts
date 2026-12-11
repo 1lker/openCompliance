@@ -1126,6 +1126,51 @@ test("never shows raw member IDs as person labels, renders System actor, and mar
   await expect(page.getByRole("main")).not.toContainText("ghost-member-99");
 });
 
+test("returns to the list in one Back from any event opened on it, and leaves no extra step after closing", async ({ page }) => {
+  await mockSession(page);
+  await page.route(activityPath, (route) => route.fulfill({
+    json: {
+      access: operator,
+      events: [
+        activityEvent("410", "policy_revision_published", "2026-12-07T11:00:00Z", priya, {
+          policyId: "7",
+          policyRevision: 1,
+          policyTitle: "Backup policy",
+        }),
+        activityEvent("409", "control_revised", "2026-12-07T10:00:00Z", omar, {
+          controlId: "12",
+          controlRevision: 2,
+          controlTitle: "Quarterly access review",
+        }),
+      ],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/settings/activity?before=500");
+  await expect(page.getByRole("link", { name: "Control revised" })).toBeVisible();
+  await page.goto("/settings/activity?before=450");
+
+  // Opening a second event while the first is open takes its place in history. The open event covers the list's links,
+  // so the second one is opened from the keyboard.
+  await page.getByRole("link", { name: "Policy revision published" }).click();
+  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
+  await page.getByRole("link", { name: "Control revised" }).press("Enter");
+  await expect(page.getByRole("dialog", { name: "Control revised" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/settings/activity?before=450");
+
+  // Closing an event goes back to the list's own entry, so the next Back leaves the list.
+  await page.getByRole("link", { name: "Policy revision published" }).click();
+  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/settings/activity?before=450");
+  await page.goBack();
+  await expect(page).toHaveURL("/settings/activity?before=500");
+});
+
 test("supports J/K peek stepping, Browser Back, peek links and quick filters, and unavailable peek state", async ({ page }) => {
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
