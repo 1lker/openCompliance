@@ -6,13 +6,14 @@ import { InlineRow } from "../ui/layout";
 import type { DocumentVersionChoice } from "./VendorDocumentPicker";
 
 /** A form field that holds one exact document version and opens the document picker or inline upload to change it. */
-export function DocumentField({ id, label, description, value, status, isDisabled, onChoose, onUpload, onClear }: {
+export function DocumentField({ id, label, description, value, status, isDisabled, isLabelHidden = false, onChoose, onUpload, onClear }: {
   id: string;
   label: string;
   description?: string;
   value: DocumentVersionChoice | null;
   status?: FieldStatusInput;
   isDisabled: boolean;
+  isLabelHidden?: boolean;
   onChoose: () => void;
   onUpload?: () => void;
   onClear: () => void;
@@ -20,7 +21,7 @@ export function DocumentField({ id, label, description, value, status, isDisable
   const labelId = `${id}-label`;
   const describedBy = [description && `${id}-desc`, status?.message && `${id}-status`].filter(Boolean).join(" ");
   return (
-    <Field label={label} inputID={id} labelID={labelId} isGroupLabel isOptional description={description}
+    <Field label={label} inputID={id} labelID={labelId} isGroupLabel isLabelHidden={isLabelHidden} isOptional description={description}
       status={status} isDisabled={isDisabled}>
       <InlineRow role="group" aria-labelledby={labelId} aria-describedby={describedBy || undefined}>
         <Text color={value ? undefined : "secondary"} dir="auto">

@@ -808,10 +808,11 @@ function LoadedQuestionnairePage({
       ) : (
         <>
           {!isVendorEnded && (
-            <Region title="Completed questionnaire" headingId={documentHeadingId}>
+            <Region title="Completed questionnaire" headingId={documentHeadingId} meta="Optional">
               <DocumentField
                 id={QUESTIONNAIRE_DOCUMENT_FIELD_ID}
                 label="Completed questionnaire"
+                isLabelHidden
                 value={vm.attachedDocument}
                 isDisabled={false}
                 onChoose={() => {
