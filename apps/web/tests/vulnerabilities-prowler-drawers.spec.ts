@@ -401,9 +401,10 @@ test("Prowler Import scan drawer collapses CLI steps by default and copies comma
   const drawer = page.getByRole("dialog", { name: "Import Prowler scan" });
   await expect(drawer).toBeVisible();
 
-  // Command-line steps start collapsed; neither raw command flags nor copy buttons are visible initially.
-  const toggle = drawer.locator('button[aria-expanded="false"]').first();
+  // Command-line steps start collapsed; copy buttons are hidden until expanded.
+  const toggle = drawer.locator("button[aria-expanded]").first();
   await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(drawer.getByRole("button", { name: /^Copy / })).toHaveCount(0);
 
   // Expanding reveals copyable commands and copying writes the Prowler CLI command to the clipboard.
