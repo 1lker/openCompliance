@@ -1590,8 +1590,8 @@ fn client_assertion_signs_and_verifies_ps256_signature() {
 #[tokio::test]
 async fn deployment_limit_bounds_microsoft_graph_responses() {
     let payload = json!({ "value": [{ "id": "rd-1", "padding": "x".repeat(512) }] });
-    let (origin, _, task) = spawn_scripted(vec![Scripted::ok(payload.clone()), Scripted::ok(payload)])
-        .await;
+    let (origin, _, task) =
+        spawn_scripted(vec![Scripted::ok(payload.clone()), Scripted::ok(payload)]).await;
     let target_url = format!("{GRAPH}/identityProtection/riskDetections");
     let graph = Graph::new(http_client().unwrap(), "synthetic-test-token".to_owned())
         .with_graph_origin(&origin)

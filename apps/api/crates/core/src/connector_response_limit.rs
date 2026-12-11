@@ -20,8 +20,7 @@ pub const SETTING: &str = "OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES";
 pub const RESPONSE_TOO_LARGE_PHRASE: &str = "the response was larger than the deployment allows";
 
 /// Plain reason sentence stored in check evidence when a provider response exceeds the allowed limit.
-pub const RESPONSE_TOO_LARGE_REASON: &str =
-    "The response was larger than the deployment allows.";
+pub const RESPONSE_TOO_LARGE_REASON: &str = "The response was larger than the deployment allows.";
 
 /// Why streaming an HTTP response body failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,10 +63,7 @@ pub fn configure_from(lookup: Lookup<'_>) -> io::Result<Option<usize>> {
                 .filter(|bytes| *bytes > 0)
                 .and_then(|bytes| usize::try_from(bytes).ok())
                 .ok_or_else(|| {
-                    invalid_setting(
-                        SETTING,
-                        "must be a whole number of bytes greater than zero",
-                    )
+                    invalid_setting(SETTING, "must be a whole number of bytes greater than zero")
                 })
         })
         .transpose()
@@ -198,7 +194,15 @@ mod tests {
             configure_from(&|key| (key == SETTING).then(|| "65536".to_owned())).unwrap(),
             Some(65_536)
         );
-        for bad in ["0", "-1", "abc", "10kb", " 100", "100 ", "999999999999999999999"] {
+        for bad in [
+            "0",
+            "-1",
+            "abc",
+            "10kb",
+            " 100",
+            "100 ",
+            "999999999999999999999",
+        ] {
             assert!(
                 configure_from(&|key| (key == SETTING).then(|| bad.to_owned())).is_err(),
                 "expected {bad:?} to be rejected"
@@ -237,13 +241,19 @@ mod tests {
         with_limit_for_tests(None, async {
             let response = client.get(&url).send().await.unwrap();
             assert_eq!(
-                read_response_body(response, None, None).await.unwrap().len(),
+                read_response_body(response, None, None)
+                    .await
+                    .unwrap()
+                    .len(),
                 200
             );
 
             let response = client.get(&url).send().await.unwrap();
             assert_eq!(
-                read_response_body(response, None, Some(200)).await.unwrap().len(),
+                read_response_body(response, None, Some(200))
+                    .await
+                    .unwrap()
+                    .len(),
                 200
             );
 
@@ -275,7 +285,10 @@ mod tests {
         with_limit_for_tests(Some(256), async {
             let response = client.get(&url).send().await.unwrap();
             assert_eq!(
-                read_response_body(response, None, Some(64)).await.unwrap().len(),
+                read_response_body(response, None, Some(64))
+                    .await
+                    .unwrap()
+                    .len(),
                 200
             );
         })
@@ -285,7 +298,10 @@ mod tests {
         with_limit_for_tests(Some(32), async {
             let response = client.get(&url).send().await.unwrap();
             assert_eq!(
-                read_response_prefix(response, None, 128).await.unwrap().len(),
+                read_response_prefix(response, None, 128)
+                    .await
+                    .unwrap()
+                    .len(),
                 32
             );
         })

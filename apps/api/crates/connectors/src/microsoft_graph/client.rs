@@ -519,24 +519,24 @@ impl Fetch for Graph {
             if self.allow_no_content && status == StatusCode::NO_CONTENT {
                 return Ok(Value::Object(serde_json::Map::new()));
             }
-            let bytes = match crate::http_support::read_response_body(response, Some(deadline), None)
-                .await
-            {
-                Ok(bytes) => bytes,
-                Err(crate::http_support::BodyReadError::TooLarge) => {
-                    return Err(SourceError::ResponseTooLarge);
-                }
-                Err(crate::http_support::BodyReadError::Transport) => {
-                    return Err(SourceError::Unavailable);
-                }
-                Err(crate::http_support::BodyReadError::TimedOut) => {
-                    return Err(if rate_limited {
-                        SourceError::RateLimited
-                    } else {
-                        SourceError::Unavailable
-                    });
-                }
-            };
+            let bytes =
+                match crate::http_support::read_response_body(response, Some(deadline), None).await
+                {
+                    Ok(bytes) => bytes,
+                    Err(crate::http_support::BodyReadError::TooLarge) => {
+                        return Err(SourceError::ResponseTooLarge);
+                    }
+                    Err(crate::http_support::BodyReadError::Transport) => {
+                        return Err(SourceError::Unavailable);
+                    }
+                    Err(crate::http_support::BodyReadError::TimedOut) => {
+                        return Err(if rate_limited {
+                            SourceError::RateLimited
+                        } else {
+                            SourceError::Unavailable
+                        });
+                    }
+                };
             return decode_response(status, &bytes, self.allow_no_content, self.refusal_policy);
         }
     }

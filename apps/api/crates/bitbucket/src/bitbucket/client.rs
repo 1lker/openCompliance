@@ -146,10 +146,9 @@ impl SourceError {
             }
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::NotFound
-            | Self::Unavailable
-            | Self::InvalidResponse
-            | Self::ResponseTooLarge => CoverageReason::SourceUnavailable,
+            Self::NotFound | Self::Unavailable | Self::InvalidResponse | Self::ResponseTooLarge => {
+                CoverageReason::SourceUnavailable
+            }
         }
     }
 }
@@ -882,14 +881,14 @@ impl BitbucketClient {
             StatusCode::FORBIDDEN => {
                 // Bound and deadline-cap the 403 error body so a stalled response never overruns
                 // the run deadline.
-                let body = match read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES).await
-                {
-                    Ok(bytes) => bytes,
-                    Err(failure) if failure.error == SourceError::ResponseTooLarge => {
-                        return Err(failure);
-                    }
-                    Err(_) => Vec::new(),
-                };
+                let body =
+                    match read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES).await {
+                        Ok(bytes) => bytes,
+                        Err(failure) if failure.error == SourceError::ResponseTooLarge => {
+                            return Err(failure);
+                        }
+                        Err(_) => Vec::new(),
+                    };
                 Err(classify_forbidden(
                     &headers,
                     &body,

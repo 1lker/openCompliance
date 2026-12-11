@@ -14588,7 +14588,7 @@ export interface components {
          * @description Why reading one DigitalOcean API surface did not complete.
          * @enum {string}
          */
-        DigitaloceanSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "not_supported";
+        DigitaloceanSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "not_supported" | "response_too_large";
         DigitaloceanSpacesGrant: {
             bucket: string;
             permission: string;
@@ -17405,7 +17405,7 @@ export interface components {
         /** @enum {string} */
         GoogleDirectoryRecordedCoverageV1: "complete" | "incomplete";
         /** @enum {string} */
-        GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response";
+        GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response" | "response_too_large";
         GoogleDisconnect: {
             /**
              * @description Whether Google confirmed the token is revoked. When it did not, the stored token is
@@ -19873,7 +19873,7 @@ export interface components {
          * @description Why a JumpCloud API read did not finish.
          * @enum {string}
          */
-        JumpcloudSourceError: "authentication" | "scope_denied" | "payment_required" | "not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        JumpcloudSourceError: "authentication" | "scope_denied" | "payment_required" | "not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /**
          * @description Full-disk encryption summary returned on `GET /api/systems` (`system.fde`).
          *     Never holds recovery key material.
@@ -20203,7 +20203,7 @@ export interface components {
          * @description Why reading KnowBe4's Reporting API did not finish cleanly.
          * @enum {string}
          */
-        Knowbe4SourceError: "authentication" | "access_denied" | "out_of_licence" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        Knowbe4SourceError: "authentication" | "access_denied" | "out_of_licence" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /**
          * @description Non-excluded active HR person who matched no active KnowBe4 user and no non-cancelled
          *     enrolment.
@@ -21106,7 +21106,7 @@ export interface components {
          * @description Why the Defender machines listing could not be read in full.
          * @enum {string}
          */
-        MicrosoftDefenderEndpointSourceError: "authentication" | "consent_missing" | "unauthorized" | "permission_denied" | "wrong_audience" | "no_machines_in_retention" | "out_of_licence" | "endpoint_not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        MicrosoftDefenderEndpointSourceError: "authentication" | "consent_missing" | "unauthorized" | "permission_denied" | "wrong_audience" | "no_machines_in_retention" | "out_of_licence" | "endpoint_not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /** @description A managed computer on the device roster with no matching Defender machine. */
         MicrosoftDefenderEndpointUnmatchedComputer: {
             deviceId: string;
@@ -21948,7 +21948,7 @@ export interface components {
          * @description Why a MongoDB Atlas Administration API read did not finish.
          * @enum {string}
          */
-        MongodbAtlasSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        MongodbAtlasSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         MongodbAtlasSupportGrant: {
             /** Format: date-time */
             expirationTime?: string | null;
@@ -22548,7 +22548,7 @@ export interface components {
          * @description Why a part of the collection did not finish.
          * @enum {string}
          */
-        OktaSourceError: "authentication" | "scope_denied" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        OktaSourceError: "authentication" | "scope_denied" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /**
          * @description Marker emitted in `handoff.json` when a selected check was withdrawn or deleted under retention
          *     so its payload is omitted while its immutable digest and withdrawal/tombstone metadata remain.
@@ -26401,7 +26401,7 @@ export interface components {
          * @description Why a Render API call did not finish cleanly.
          * @enum {string}
          */
-        RenderSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        RenderSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         RenderTeamMember: {
             email: string;
             mfaEnabled?: boolean | null;

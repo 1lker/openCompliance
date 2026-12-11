@@ -56,7 +56,9 @@ fn map_upstream_error(error: SourceError) -> AppError {
         SourceError::PaginationGap
         | SourceError::Unavailable
         | SourceError::InvalidResponse
-        | SourceError::ResponseTooLarge => AppError::bad_gateway(ErrorCode::MongodbAtlasUnavailable),
+        | SourceError::ResponseTooLarge => {
+            AppError::bad_gateway(ErrorCode::MongodbAtlasUnavailable)
+        }
     }
 }
 

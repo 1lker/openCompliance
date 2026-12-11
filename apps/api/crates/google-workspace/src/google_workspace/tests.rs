@@ -628,7 +628,9 @@ async fn deployment_limit_replaces_google_workspace_built_in_limit() {
     // Unset keeps the built-in 4 KiB cap: >4 KiB response is rejected as ResponseTooLarge.
     open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
         assert_eq!(
-            directory.collect(&scope(&["padded"]), "fixture-access").await,
+            directory
+                .collect(&scope(&["padded"]), "fixture-access")
+                .await,
             Err(SourceError::ResponseTooLarge)
         );
     })
@@ -647,7 +649,9 @@ async fn deployment_limit_replaces_google_workspace_built_in_limit() {
     // Setting a smaller deployment limit rejects normal account responses with ResponseTooLarge.
     open_compliance_core::connector_response_limit::with_limit_for_tests(Some(64), async {
         assert_eq!(
-            directory.collect(&scope(&["small"]), "fixture-access").await,
+            directory
+                .collect(&scope(&["small"]), "fixture-access")
+                .await,
             Err(SourceError::ResponseTooLarge)
         );
     })

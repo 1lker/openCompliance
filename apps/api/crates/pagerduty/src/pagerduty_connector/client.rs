@@ -641,14 +641,12 @@ impl PagerdutyClient {
                 .await
                 {
                     Ok(bytes) => Ok(bytes),
-                    Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
-                        Err(SourceError::ResponseTooLarge)
-                    }
-                    Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
-                        if rate_limited =>
-                    {
-                        Err(SourceError::RateLimited)
-                    }
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                    ) => Err(SourceError::ResponseTooLarge),
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                    ) if rate_limited => Err(SourceError::RateLimited),
                     Err(
                         open_compliance_core::connector_response_limit::BodyReadError::TimedOut
                         | open_compliance_core::connector_response_limit::BodyReadError::Transport,

@@ -1167,11 +1167,9 @@ mod tests {
                 .unwrap();
             assert_eq!(response.review_failure, Some(SourceError::ResponseTooLarge));
             assert_eq!(response.dismissal_failure, None);
-            assert!(
-                SourceError::ResponseTooLarge
-                    .to_string()
-                    .contains(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE)
-            );
+            assert!(SourceError::ResponseTooLarge.to_string().contains(
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ));
             assert_eq!(
                 evaluate(&response.snapshot).outcome,
                 Outcome::InsufficientEvidence

@@ -1659,9 +1659,9 @@ async fn oversized_response_ends_that_read_as_incomplete_and_keeps_other_reads_g
                 .join(" ")
         );
         assert!(
-            stored_text
-                .to_ascii_lowercase()
-                .contains(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE),
+            stored_text.to_ascii_lowercase().contains(
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
             "expected stored reason to mention deployment response limit, got: {stored_text}"
         );
     })

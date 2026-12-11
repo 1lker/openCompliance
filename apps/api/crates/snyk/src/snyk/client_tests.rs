@@ -936,10 +936,7 @@ async fn transient_500_recovers_redirect_is_refused_and_oversized_body_is_reject
         .unwrap()
         .with_max_response_body_bytes(128);
     let oversized_chunked = chunked_client.list_orgs(&token, long_deadline()).await;
-    assert_eq!(
-        oversized_chunked.error,
-        Some(SourceError::ResponseTooLarge)
-    );
+    assert_eq!(oversized_chunked.error, Some(SourceError::ResponseTooLarge));
     handle.join().unwrap();
 }
 

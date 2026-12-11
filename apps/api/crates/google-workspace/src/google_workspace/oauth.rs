@@ -309,7 +309,8 @@ impl BoundedOAuthHttp {
 
 impl<'a> AsyncHttpClient<'a> for BoundedOAuthHttp {
     type Error = OAuthTransportError;
-    type Future = Pin<Box<dyn Future<Output = Result<HttpResponse, OAuthTransportError>> + Send + 'a>>;
+    type Future =
+        Pin<Box<dyn Future<Output = Result<HttpResponse, OAuthTransportError>> + Send + 'a>>;
 
     fn call(&'a self, request: HttpRequest) -> Self::Future {
         Box::pin(self.send(request))

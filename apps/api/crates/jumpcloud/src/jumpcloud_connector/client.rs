@@ -927,7 +927,7 @@ impl JumpCloud {
                                 SourceError::Authentication
                                     | SourceError::ScopeDenied
                                     | SourceError::RateLimited
-                                | SourceError::ResponseTooLarge
+                                    | SourceError::ResponseTooLarge
                             ) {
                             SourceError::PaginationGap
                         } else {
