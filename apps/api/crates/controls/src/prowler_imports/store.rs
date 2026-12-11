@@ -2896,7 +2896,9 @@ pub async fn decide_framework_suggestion(
                      (workspace_id, requirement_id, control_id, control_revision,
                       mapped_by_member_id, request_id)
                  VALUES ($1, $2, $3, $4, $5, $6)
-                 ON CONFLICT (workspace_id, requirement_id, control_id) DO NOTHING",
+                 ON CONFLICT (workspace_id, requirement_id, control_id)
+                 DO UPDATE SET unmapped_at = NULL, unmapped_by_member_id = NULL
+                 WHERE framework_requirement_mappings.unmapped_at IS NOT NULL",
             )
             .bind(&member.workspace_id)
             .bind(requirement_id)

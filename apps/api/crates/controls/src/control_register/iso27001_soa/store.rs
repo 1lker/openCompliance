@@ -695,6 +695,7 @@ pub(crate) async fn read_iso_pack_mapped_controls(
            ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
          {LATEST_CONTROL_REVISION}
          WHERE m.workspace_id = $1
+           AND m.unmapped_at IS NULL
            AND p.origin = 'shipped'
            AND p.framework = $2
            AND p.edition = $3

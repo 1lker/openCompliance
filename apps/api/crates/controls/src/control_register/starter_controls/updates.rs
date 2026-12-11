@@ -187,7 +187,8 @@ async fn mapped(
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
-         WHERE m.workspace_id = $1 AND m.control_id = ANY($2) AND p.origin = 'shipped'",
+         WHERE m.workspace_id = $1 AND m.control_id = ANY($2)
+           AND m.unmapped_at IS NULL AND p.origin = 'shipped'",
     )
     .bind(&member.workspace_id)
     .bind(controls)
