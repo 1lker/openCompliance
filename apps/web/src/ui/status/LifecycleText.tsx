@@ -25,9 +25,10 @@ const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
  * product does not judge (rejected, changed, a risk accepted instead of fixed) is a plain word;
  * only a state where someone must act asks for attention.
  *
- * One rule picks between on and done: when the kind also has an attention or failure state, the state is the
- * good side of a judgement (in force next to missing, encrypted next to not encrypted), so it is done; when
- * every other state of the kind is plain or in progress, it is only in effect, so it is on.
+ * One rule picks between on and done: when an attention or failure state of the kind is the bad answer to the
+ * same question, the state is the good answer (in force next to missing, encrypted next to not encrypted), so it
+ * is done; a state that only says something is in effect is on, even when an unrelated state of its kind asks
+ * for attention (a redacted derivative beside an active hold, a person still within onboarding grace).
  */
 export const LIFECYCLES = {
   record: {
@@ -305,7 +306,7 @@ export const LIFECYCLES = {
   },
   knowbe4_person: {
     completed: done("Completed"),
-    within_onboarding_grace: done("Within onboarding grace"),
+    within_onboarding_grace: on("Within onboarding grace"),
     overdue: attention("Overdue"),
     not_enrolled: attention("Not enrolled"),
     incomplete: attention("Incomplete"),
@@ -405,11 +406,11 @@ export const LIFECYCLES = {
   retention: {
     active_hold: attention("Active hold"),
     released: plain("Released"),
-    redacted: done("Redacted derivative"),
+    redacted: on("Redacted derivative"),
     withdrawn: plain("Withdrawn"),
     tombstoned: plain("Tombstoned"),
     not_set: plain("Not set"),
-    restricted_export: done("Restricted export"),
+    restricted_export: on("Restricted export"),
   },
   trust_center_subprocessors: { shown: on("Shown"), hidden: plain("Hidden") },
   restore_drill: {
