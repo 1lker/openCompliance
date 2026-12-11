@@ -1,5 +1,5 @@
 import { DateInput, type DateInputProps } from "@astryxdesign/core/DateInput";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { isControlDate } from "../controls/transport";
 import { formatDate } from "./format";
 
@@ -8,7 +8,7 @@ export function toDateValue(value: string): DateInputProps["value"] {
   return isControlDate(value) ? (value as DateInputProps["value"]) : undefined;
 }
 
-export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "nativePicker"> & {
+export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "nativePicker" | "ref"> & {
   /**
    * @deprecated Ignored: every date field uses one responsive presentation, with no per-screen override.
    * Accepted only so existing call sites keep compiling until they drop it.
@@ -24,41 +24,42 @@ export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "n
  * `nativePicker` is ignored. DateInput shows "February 26, 2027" by default, so forms use this and cannot omit the
  * format.
  *
- * DateInput keeps text it rejects on screen and leaves the caller's last date in place. A caller that passes
- * `onEntryErrorChange` handles that itself. For every other caller, once Enter or leaving the field keeps rejected
- * text, the caller's date is cleared, so the form never submits a date other than the one shown.
+ * DateInput keeps text it rejects on screen and leaves the caller's last date in place, so a form would submit a day
+ * other than the one shown. A caller that passes `onEntryErrorChange` handles that itself. For every other caller, a
+ * form holds its submit while the field shows rejected text: the date is neither sent as it was nor cleared, the field
+ * keeps its error and takes focus. The caller's date is never changed.
  */
 export function DateField({
   presentation: _presentation,
   nativePicker: _nativePicker,
-  value,
-  onChange,
   onEntryErrorChange,
-  onBlur,
-  onKeyDown,
   ...props
 }: DateFieldProps) {
   void _presentation;
   void _nativePicker;
+  const input = useRef<HTMLInputElement | null>(null);
   const rejected = useRef(false);
-  // Runs after DateInput's own blur or Enter handling, which reports whether the text it keeps is rejected.
-  function clearRejectedDate() {
-    if (rejected.current && value !== undefined) onChange?.(undefined);
-  }
+  const handlesRejection = onEntryErrorChange !== undefined;
+
+  useEffect(() => {
+    if (handlesRejection) return;
+    // Stops the submit before the form's own handler runs, so every form is covered without code of its own.
+    const hold = (event: Event) => {
+      const field = input.current;
+      if (!rejected.current || !field || !(event.target instanceof HTMLFormElement) || !event.target.contains(field)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      field.focus();
+    };
+    document.addEventListener("submit", hold, true);
+    return () => document.removeEventListener("submit", hold, true);
+  }, [handlesRejection]);
+
   return (
     <DateInput
       {...props}
-      value={value}
-      onChange={onChange}
+      ref={input}
       onEntryErrorChange={onEntryErrorChange ?? ((entryError) => { rejected.current = entryError !== null; })}
-      onBlur={(event) => {
-        clearRejectedDate();
-        onBlur?.(event);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") clearRejectedDate();
-        onKeyDown?.(event);
-      }}
       format={formatDate}
     />
   );
