@@ -402,7 +402,9 @@ test("a retired policy's links can still be ended", async ({ page }) => {
   const linked = page.getByRole("table", { name: "Linked controls" });
   await expect(page.getByRole("button", { name: "Link controls" })).toBeDisabled();
   await linked.getByRole("button", { name: "More actions for Independent approval of production changes" }).click();
-  await page.getByRole("menuitem", { name: "Unlink" }).click();
+  const unlinkItem = page.getByRole("menuitem", { name: "Unlink" });
+  await expect(unlinkItem).toBeEnabled();
+  await unlinkItem.click();
   await expect.poll(() => unlinks.length).toBe(1);
 });
 
@@ -429,7 +431,9 @@ test("a failed required-policies load shows a titled error banner and Retry load
   await fixture(page, { requiredFailsOnce: true });
   const region = page.getByRole("region", { name: "Required policies", exact: true });
   await expect(region.getByRole("alert").getByRole("heading", { level: 3 })).toBeVisible();
-  await region.getByRole("button", { name: "Retry", exact: true }).click();
+  const retry = region.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
   const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
 });

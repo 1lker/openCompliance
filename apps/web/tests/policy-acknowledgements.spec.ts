@@ -243,6 +243,13 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
   const held = deferred();
   const settled = deferred();
   let holdOlder = true;
+  let heldStarted = false;
+  const pageTwoStatuses: number[] = [];
+  page.on("response", (response) => {
+    if (listPath.test(response.url()) && new URL(response.url()).searchParams.has("before")) {
+      pageTwoStatuses.push(response.status());
+    }
+  });
   await page.route(listPath, async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     const eligible = before ? live.filter(({ id }) => BigInt(id) < BigInt(before)) : live;
@@ -250,6 +257,7 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
     const json = { access: participant, assignments, nextBefore: eligible.length > 30 ? assignments.at(-1)?.id : null };
     if (before && holdOlder) {
       holdOlder = false;
+      heldStarted = true;
       await held.promise;
       try {
         await route.fulfill({ json });
@@ -266,23 +274,22 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
 
   await page.goto(assignedView);
   const older = page.getByRole("button", { name: assignment.title, exact: true });
-  const pageTwo = page.waitForRequest((request) => listPath.test(request.url()) && new URL(request.url()).searchParams.has("before"));
   try {
     await page.getByRole("button", { name: "Load older assignments", exact: true }).press("Enter");
-    await pageTwo;
+    await expect.poll(() => heldStarted).toBe(true);
     live = live.filter(({ id }) => id !== revokedDuringPaging.id);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(older).toBeVisible();
     await expect(page.getByRole("button", { name: revokedDuringPaging.title, exact: true })).toHaveCount(0);
   } finally {
     held.release();
-    await settled.promise;
+    if (heldStarted) await settled.promise;
   }
 
   await older.focus();
-  const checkedPageTwo = page.waitForResponse((response) => listPath.test(response.url()) && new URL(response.url()).searchParams.has("before"));
+  const checkedBeforeTick = pageTwoStatuses.length;
   await page.clock.runFor(15_000);
-  expect((await checkedPageTwo).status()).toBe(200);
+  await expect.poll(() => pageTwoStatuses.slice(checkedBeforeTick)).toEqual([200]);
   await expect(older).toBeFocused();
   await expect(page.getByRole("button", { name: revokedDuringPaging.title, exact: true })).toHaveCount(0);
 

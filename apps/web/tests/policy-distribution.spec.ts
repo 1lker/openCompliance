@@ -1388,7 +1388,9 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   await expect(settingsDialog.getByLabel("Due window (days)")).toHaveValue("14");
   await settingsDialog.getByLabel("Due window (days)").fill("400");
   await settingsDialog.getByLabel("Periodic renewal interval (months)").fill("72");
-  await settingsDialog.getByRole("button", { name: "Save settings", exact: true }).click();
+  const saveSettingsButton = settingsDialog.getByRole("button", { name: "Save settings", exact: true });
+  await expect(saveSettingsButton).toBeEnabled();
+  await saveSettingsButton.click();
   await expect(settingsDialog).toHaveCount(0);
   expect(settingsPayloads).toHaveLength(1);
   expect(settingsPayloads[0]).toMatchObject({

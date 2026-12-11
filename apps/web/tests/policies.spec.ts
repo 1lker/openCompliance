@@ -6,7 +6,6 @@ import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
-type PolicyControlLink = components["schemas"]["PolicyControlLink"];
 const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
 const inForce: Revision = {
   policyId: "49", revision: 1, title: "Deployment access policy", state: "in_force", change: null,
@@ -68,7 +67,6 @@ type FixtureOptions = {
   policies?: Policy[];
   currentRevision?: Revision;
   history?: Revision[];
-  controls?: PolicyControlLink[];
 };
 
 async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
@@ -76,7 +74,6 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
     policies: initialPolicies = [summary, overdue],
     currentRevision = draft,
     history,
-    controls,
   } = Array.isArray(options) ? { policies: options } : options;
   let policies = [...initialPolicies];
   const reviews: components["schemas"]["ReviewPolicy"][] = [];
@@ -96,7 +93,7 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   await page.route(/\/api\/program\/policies\/49\/comparison\?/, (route) =>
     route.fulfill({ json: { access: actor, from: inForce, to: currentRevision, changes } }));
   await page.route(/\/api\/program\/policies\/49\/controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, links: controls ?? [], nextBefore: null } }));
+    route.fulfill({ json: { access: actor, links: [], nextBefore: null } }));
   await page.route(/\/api\/program\/policies\/49\/revisions\/\d+\/acknowledgements/, (route) =>
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
   await page.route("**/api/program/policies/49/revisions/2/review", (route) => {

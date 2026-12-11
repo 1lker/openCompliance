@@ -294,7 +294,9 @@ test("closing with a template chosen asks before discarding, and an unadopted te
   await dialog.getByRole("button", { name: /^Template/ }).click();
   await page.getByRole("option", { name: "Incident Response Policy" }).click();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(startButton).toBeFocused();
   expect(creates).toEqual([]);
