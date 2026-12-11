@@ -468,13 +468,13 @@ test("starts a manual run, polls to completion refreshing test catalog, and hand
   await page.getByRole("button", { name: "Run now" }).click();
   await expect.poll(() => requests).toEqual([{ workspaceId: "northwind", memberId: "priya-shah" }]);
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await dismissToasts(page);
 
   const catalogBeforeComplete = catalogReads;
   state = completedConnection({ running: false });
   await page.clock.runFor(revalidateIntervalMs);
   await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
   await expect.poll(() => catalogReads).toBeGreaterThan(catalogBeforeComplete);
-  await dismissToasts(page);
 
   for (const [status, code] of [
     [409, "deel_run_in_progress"],

@@ -569,6 +569,7 @@ test("runs now with 202 polling, handles 409 conflicts, recovers from schedule 4
   await page.getByRole("button", { name: "Run now", exact: true }).click();
   expect(runPayloads).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
   await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeDisabled();
+  await dismissToasts(page);
 
   state = makeConnection({ schedule: null, nextRunAt: null, running: false, latestRun: makeRun() });
   const beforePoll = reads;
@@ -576,7 +577,6 @@ test("runs now with 202 polling, handles 409 conflicts, recovers from schedule 4
   await expect.poll(() => reads).toBeGreaterThan(beforePoll);
   await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeEnabled();
   await expect(page.getByRole("region", { name: "Tests" })).toContainText("1 of 5 encrypted");
-  await dismissToasts(page);
 
   // Enable schedule: recover from 400 invalid_schedule_interval and 500 inside the dialog, then save and disable.
   await page.getByRole("button", { name: "Enable schedule" }).click();
