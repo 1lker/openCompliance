@@ -8,6 +8,7 @@ import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import {
   requirementGroups, type LinkedRequirement, type PolicyNeed, type RequiredPolicy, type RequiredPolicyList,
@@ -153,26 +154,25 @@ function StackedRequiredPolicy({ title, needs, requirements, row, actions }: {
         <RowStatus row={row} />
       </InlineRow>
       <FrameworkLines needs={needs} requirements={requirements} />
-      <InlineRow>
-        <InlineFacts
-          items={[
-            policy ? <bdi key="policy">{policy.title}</bdi> : "No policy linked",
-            first?.acknowledgements && acknowledgementText(first.acknowledgements),
-            others.length > 0 && moreLinkedText(others.length),
-          ]}
-        />
-        {policy && policy.state !== "in_force" && <PolicyStatus state={policy.state} revision={policy.currentRevision} />}
-        {policy?.inForceRevision != null && <NextReview row={row} prefix="Next review" />}
-      </InlineRow>
+      <InlineFacts
+        items={[
+          policy ? <bdi key="policy">{policy.title}</bdi> : "No policy linked",
+          policy && policy.state !== "in_force"
+            && <PolicyStatus key="state" state={policy.state} revision={policy.currentRevision} size="supporting" />,
+          first?.acknowledgements && acknowledgementText(first.acknowledgements),
+          others.length > 0 && moreLinkedText(others.length),
+          policy?.inForceRevision != null && <NextReview key="review" row={row} prefix="Next review" size="supporting" />,
+        ]}
+      />
       {actions}
     </TightStack>
   );
 }
 
-function NextReview({ row, prefix }: { row: RequiredPolicy | undefined; prefix?: string }) {
+function NextReview({ row, prefix, size }: { row: RequiredPolicy | undefined; prefix?: string; size?: StatusTextSize }) {
   const source = row?.policies[0]?.policy;
-  if (!source) return <DueText date={null} state="none" noDateText="No review date" />;
-  return <PolicyNextReview policy={source} prefix={prefix} />;
+  if (!source) return <DueText date={null} state="none" noDateText="No review date" size={size} />;
+  return <PolicyNextReview policy={source} prefix={prefix} size={size} />;
 }
 
 /**
