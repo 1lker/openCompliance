@@ -520,22 +520,30 @@ async fn read_scoped(
     .await
 }
 
+/// Server-side filters applied to [`summaries`].
+#[derive(Default)]
+pub struct CheckSummaryFilters<'a> {
+    pub search: Option<&'a str>,
+    pub results: Option<&'a [CheckStatus]>,
+    pub providers: Option<&'a [Provider]>,
+    pub repository: Option<&'a str>,
+}
+
 /// One page of authorized check summaries, newest first. `search` keeps checks whose title,
-/// repository or identifier contains the text, ignoring case; `results`, when given, keeps checks
-/// with one of those results.
+/// repository, target name, rule ID or identifier contains the text, ignoring case; `results`,
+/// `providers` and `repository`, when given, keep matching checks.
 pub async fn summaries(
     connection: &mut PgConnection,
     member: Option<&Member>,
     limit: u16,
     cursor: Option<CheckCursor>,
-    search: Option<&str>,
-    results: Option<&[CheckStatus]>,
+    filters: CheckSummaryFilters<'_>,
 ) -> Result<CheckSummaries, sqlx::Error> {
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(CheckSummaries::default());
     };
     let after = if cursor.is_some() {
-        "AND checks.checked_at <= $6 AND (checks.checked_at < $6 OR checks.id > $7)"
+        "AND checks.checked_at <= $8 AND (checks.checked_at < $8 OR checks.id > $9)"
     } else {
         ""
     };
@@ -553,19 +561,42 @@ pub async fn summaries(
            AND ($4::text IS NULL
                 OR strpos(lower(checks.title), lower($4)) > 0
                 OR strpos(lower(checks.repository), lower($4)) > 0
-                OR strpos(lower(checks.id), lower($4)) > 0)
+                OR strpos(lower(checks.id), lower($4)) > 0
+                OR (record.rule_id IS NOT NULL AND strpos(lower(record.rule_id), lower($4)) > 0)
+                OR (record.target_name IS NOT NULL AND strpos(lower(record.target_name), lower($4)) > 0)
+                OR EXISTS (
+                    SELECT 1
+                    FROM custom_rule_results reported
+                    JOIN custom_rules rule
+                      ON (rule.workspace_id, rule.id) = (reported.workspace_id, reported.rule_id)
+                    WHERE reported.workspace_id = checks.workspace_id
+                      AND reported.check_id = checks.id
+                      AND (strpos(lower(reported.rule_id), lower($4)) > 0
+                           OR strpos(lower(rule.title), lower($4)) > 0)
+                ))
            AND ($5::check_status[] IS NULL OR checks.status = ANY($5))
+           AND ($6::text[] IS NULL OR record.provider = ANY($6))
+           AND ($7::text IS NULL
+                OR lower(checks.repository) = lower($7)
+                OR (record.target_name IS NOT NULL AND lower(record.target_name) = lower($7)))
            {after}
          ORDER BY checks.checked_at DESC, checks.id LIMIT $3",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
     );
+    let provider_names = filters.providers.map(|list| {
+        list.iter()
+            .map(|provider| provider.as_str().to_owned())
+            .collect::<Vec<_>>()
+    });
     let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
         .bind(workspace)
         .bind(reviewer)
         .bind(i64::from(limit) + 1)
-        .bind(search)
-        .bind(results.map(<[CheckStatus]>::to_vec));
+        .bind(filters.search)
+        .bind(filters.results.map(<[CheckStatus]>::to_vec))
+        .bind(provider_names)
+        .bind(filters.repository);
     let query = if let Some(cursor) = cursor {
         query.bind(cursor.checked_at).bind(cursor.id)
     } else {

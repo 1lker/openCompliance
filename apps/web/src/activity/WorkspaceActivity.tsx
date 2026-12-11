@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { isAuthError, type ApiError } from "../shared/apiError";
-import { TITLE_MAX } from "../shared/limits";
+import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -71,9 +71,6 @@ import {
   useActivityRecordChoices,
   useWorkspaceActivity,
 } from "./useWorkspaceActivity";
-
-/** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
-const SEARCH_DEBOUNCE_MS = 150;
 
 type NavigateOptions = {
   replace?: boolean;
