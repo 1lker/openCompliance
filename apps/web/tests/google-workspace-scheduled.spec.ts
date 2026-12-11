@@ -356,10 +356,13 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(proceed).not.toHaveAttribute("aria-busy", "true");
     await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
 
+    // A check already running ignores focus, so focus returns until a check reads the session that has ended.
     sessionStatus = 401;
     const before = sessionReads;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect.poll(() => sessionReads).toBeGreaterThan(before);
+    await expect.poll(async () => {
+      if (sessionReads === before) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      return sessionReads;
+    }).toBeGreaterThan(before);
     await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
     await expect(drawer).toHaveCount(0);
   });

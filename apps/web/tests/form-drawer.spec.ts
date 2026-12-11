@@ -363,19 +363,35 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   const formAlert = (drawer: ReturnType<Page["getByRole"]>) =>
     drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
 
-  /** Leaves the tab and comes back: the list reads again and the session is checked again. */
+  /** Leaves the tab and comes back until the list reads again; the session is checked again too. */
   async function returnToTab() {
     const before = listReads;
-    await page.evaluate(() => {
-      const show = (hidden: boolean) => {
-        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
-        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
-        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-      };
-      show(true);
-      show(false);
-    });
-    await expect.poll(() => listReads).toBeGreaterThan(before);
+    await expect.poll(async () => {
+      if (listReads === before) {
+        await page.evaluate(() => {
+          const show = (hidden: boolean) => {
+            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+            Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+            document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+          };
+          show(true);
+          show(false);
+        });
+      }
+      return listReads;
+    }).toBeGreaterThan(before);
+  }
+
+  /**
+   * Returns focus to the tab until the background check reads the session once more. A check already running ignores
+   * focus, so the read counted here starts after it and finds that check's answer applied.
+   */
+  async function checkSessionOnce() {
+    const before = sessionReads;
+    await expect.poll(async () => {
+      if (sessionReads === before) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      return sessionReads;
+    }).toBeGreaterThan(before);
   }
 
   /** Scrolls the drawer's form to its end, or only reads where it is scrolled. */
@@ -393,11 +409,8 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
 
   /** Runs two background session checks, so the first one's answer has been applied when this returns. */
   async function checkSessionInBackground() {
-    for (let check = 0; check < 2; check += 1) {
-      const before = sessionReads;
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect.poll(() => sessionReads).toBeGreaterThan(before);
-    }
+    await checkSessionOnce();
+    await checkSessionOnce();
   }
 
   // 1. 403 on save keeps the drawer open with typed input and an inline alert, then refuses once dismissed.
@@ -544,7 +557,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await page.goto("/changes");
   const drawerDraft = await openAndFillChange("Draft only", "Never saved.");
   sessionStatus = 401;
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await checkSessionOnce();
   await expect(page.getByLabel("Access code")).toBeVisible();
   await expect(drawerDraft).toHaveCount(0);
 });
