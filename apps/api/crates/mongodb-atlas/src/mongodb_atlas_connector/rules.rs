@@ -76,6 +76,8 @@ pub enum SourceError {
     Unavailable,
     /// Malformed or unexpected JSON payload.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -86,7 +88,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PlanNotIncluded => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
             CoverageReason::SourceUnavailable
         }
     }
@@ -114,6 +116,12 @@ pub(crate) fn error_detail(error: SourceError, required_role: &str, endpoint: &s
         }
         SourceError::InvalidResponse => {
             format!("MongoDB Atlas returned an unreadable payload from {endpoint}.")
+        }
+        SourceError::ResponseTooLarge => {
+            format!(
+                "MongoDB Atlas returned a response from {endpoint}, but {}.",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            )
         }
     }
 }

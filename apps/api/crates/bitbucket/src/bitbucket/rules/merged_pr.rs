@@ -275,6 +275,10 @@ pub(crate) fn describe_failure(failure: &CallFailure) -> String {
         SourceError::InvalidResponse => {
             "Bitbucket Cloud returned an unexpected or invalid response.".to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Bitbucket Cloud returned a response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

@@ -512,7 +512,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | Connectors | The sources evidence is collected from, and their health. |
 | A connection page (GitHub, Google Workspace, Google Cloud, AWS, Azure, Slack, Okta, Microsoft Entra ID) | What Open Compliance reads from `<name>`, when it runs and how its tests ran. |
 | Connector coverage | What each connector would test and which of your framework requirements that covers. |
-| Email domains | The domains you send mail from, checked for SPF, DKIM and DMARC. |
+| Email domains | Checks senders, signing and spoofing rules (SPF, DKIM, DMARC). |
 | Program scope | The systems, entities and environments the program covers. |
 | Activity | Who did what in this workspace, newest first. |
 | Notifications | Email and webhook messages about due, overdue and failed work. |

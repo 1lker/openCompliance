@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import {
@@ -26,35 +28,82 @@ function failureOf(error: unknown): DraftFailure {
   return "failed";
 }
 
-export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccessChange: (error?: ApiError) => void) {
-  const [load, setLoad] = useState<DraftLoad>({ kind: "loading" });
+export function useCheckDraft(
+  access: WorkspaceAccess,
+  checkId: string,
+  onAccessChange: (error?: ApiError) => void,
+  options?: { enabled?: boolean },
+) {
+  const enabled = options?.enabled ?? true;
+  const queryClient = useQueryClient();
+  const draftKey = useMemo(
+    () => ["check-draft", ...sessionScopeKey(access), checkId] as const,
+    [access, checkId],
+  );
+  const draftKeyRef = useRef(draftKey);
+  draftKeyRef.current = draftKey;
+  const scopeToken = enabled ? JSON.stringify(draftKey) : "";
+
+  const initialLoadForScope = (): DraftLoad => {
+    if (!enabled) return { kind: "loading" };
+    const cached = queryClient.getQueryData<CheckDraftState>(draftKey);
+    return cached ? { kind: "ready", state: cached } : { kind: "loading" };
+  };
+
+  const [activeScope, setActiveScope] = useState(scopeToken);
+  const [load, setLoad] = useState<DraftLoad>(initialLoadForScope);
   const [busy, setBusy] = useState<"generate" | DraftDecision | null>(null);
   const [failure, setFailure] = useState<DraftFailure | null>(null);
   const generationRequest = useRef<string | null>(null);
   const decisionRequests = useRef(new Map<string, string>());
   const lifetime = useRef<AbortController | null>(null);
 
+  const scopeChanged = activeScope !== scopeToken;
+  const effectiveLoad = scopeChanged ? initialLoadForScope() : load;
+  if (scopeChanged) {
+    setActiveScope(scopeToken);
+    setLoad(effectiveLoad);
+    setBusy(null);
+    setFailure(null);
+  }
+
   const refresh = useCallback(async () => {
     const controller = lifetime.current;
     if (!controller) return;
     try {
       const state = await loadCheckDraft(checkId, controller.signal);
-      if (!controller.signal.aborted) setLoad({ kind: "ready", state });
+      if (!controller.signal.aborted) {
+        queryClient.setQueryData<CheckDraftState>(draftKeyRef.current, state);
+        setLoad({ kind: "ready", state });
+      }
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (isAuthError(error)) onAccessChange(error);
-      setLoad((current) => ({ kind: "failed", last: current.kind === "ready" ? current.state : current.kind === "failed" ? current.last : undefined }));
+      if (isAuthError(error)) {
+        queryClient.removeQueries({ queryKey: draftKeyRef.current, exact: true });
+        onAccessChange(error);
+      }
+      setLoad((current) => ({
+        kind: "failed",
+        last: current.kind === "ready" ? current.state : current.kind === "failed" ? current.last : undefined,
+      }));
     }
-  }, [checkId, onAccessChange]);
+  }, [checkId, onAccessChange, queryClient]);
 
   useEffect(() => {
+    if (!enabled) {
+      lifetime.current = null;
+      return;
+    }
     const controller = new AbortController();
     lifetime.current = controller;
-    setLoad({ kind: "loading" });
+    generationRequest.current = null;
+    decisionRequests.current.clear();
+    const cached = queryClient.getQueryData<CheckDraftState>(draftKeyRef.current);
+    setLoad(cached ? { kind: "ready", state: cached } : { kind: "loading" });
     setFailure(null);
     void refresh();
     return () => controller.abort();
-  }, [refresh]);
+  }, [enabled, queryClient, refresh, scopeToken]);
 
   async function run(kind: "generate" | DraftDecision, action: (signal: AbortSignal) => Promise<CheckDraftState>) {
     const controller = lifetime.current;
@@ -64,11 +113,15 @@ export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccess
     try {
       const state = await action(controller.signal);
       if (controller.signal.aborted) return false;
+      queryClient.setQueryData<CheckDraftState>(draftKeyRef.current, state);
       setLoad({ kind: "ready", state });
       return true;
     } catch (error) {
       if (controller.signal.aborted) return false;
-      if (isAuthError(error)) onAccessChange(error);
+      if (isAuthError(error)) {
+        queryClient.removeQueries({ queryKey: draftKeyRef.current, exact: true });
+        onAccessChange(error);
+      }
       setFailure(failureOf(error));
       if (error instanceof ApiError && error.status === 409) void refresh();
       return false;
@@ -87,7 +140,7 @@ export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccess
   };
 
   const decide = (decision: DraftDecision, text?: string) => {
-    const state = load.kind === "ready" ? load.state : undefined;
+    const state = effectiveLoad.kind === "ready" ? effectiveLoad.state : undefined;
     const draft = state?.draft;
     if (!draft) return Promise.resolve(false);
     const key = JSON.stringify([draft.id, draft.version, decision, text ?? null]);
@@ -99,5 +152,15 @@ export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccess
     });
   };
 
-  return { load, busy, failure, generate, decide, retry: refresh, clearFailure: () => setFailure(null) };
+  return {
+    load: effectiveLoad,
+    busy: scopeChanged ? null : busy,
+    failure: scopeChanged ? null : failure,
+    generate,
+    decide,
+    retry: refresh,
+    clearFailure: () => setFailure(null),
+  };
 }
+
+export type CheckDraftController = ReturnType<typeof useCheckDraft>;

@@ -13,6 +13,7 @@ import {
   mergeUniqueReports,
   reportErrorMessage,
   resolveRequestId,
+  UNFILTERED_FINDINGS_KEY,
   validateCreateFinding,
   validateRecordReport,
   type DetailState,
@@ -187,9 +188,27 @@ export function useFindingMutations({
       }
       resetCreateForm(true);
       toast.done(`Finding "${created.title}" assigned to ${personInSentence(created.tester ?? created.testerMemberId)}.`);
-      setListState((current) => current.kind !== "ready"
-        ? { kind: "ready", findings: [created], nextAfter: null, loadedAfter: null, loadedAt: new Date().toISOString() }
-        : { ...current, findings: mergeUniqueFindings([created], current.findings), loadedAt: new Date().toISOString() });
+      setListState((current) => {
+        if (current.kind !== "ready") {
+          return {
+            kind: "ready",
+            findings: [created],
+            total: 1,
+            nextAfter: null,
+            loadedAfter: null,
+            loadedFilterKey: UNFILTERED_FINDINGS_KEY,
+            loadedAt: new Date().toISOString(),
+          };
+        }
+        const merged = mergeUniqueFindings([created], current.findings);
+        const added = merged.length - current.findings.length;
+        return {
+          ...current,
+          findings: merged,
+          total: current.total !== null ? current.total + added : null,
+          loadedAt: new Date().toISOString(),
+        };
+      });
       // DESIGN.md 1.6 & 1.2: open the newly created record in the peek on desktop, or its record page below 640 px.
       const narrow = typeof window !== "undefined" && window.matchMedia("(width < 40rem)").matches;
       const matchesFilters = filterFindings([created], route.q, route.status).length > 0;

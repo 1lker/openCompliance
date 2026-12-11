@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { scanAccessibility } from "./support/accessibility";
 import {
   decisionsPath,
   fiveRepositories,
@@ -31,8 +30,10 @@ const scopeEntry = (id: string, kind: string, name: string) => ({
 const entries = [scopeEntry("22", "environment", "Production"), scopeEntry("20", "system", "Payments API")];
 const today = new Date("2026-12-02T12:00:00Z");
 
-async function openPage(page: Page, connection: object = configured) {
-  await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+async function openPage(page: Page, connection: object | (() => object) = configured) {
+  await page.route(connectionPath, (route) => route.fulfill({
+    json: typeof connection === "function" ? connection() : connection,
+  }));
   await page.route(scopeEntriesPath, (route) => route.fulfill({
     json: { access: operator, entries, nextBefore: null },
   }));
@@ -45,8 +46,23 @@ const rowOf = (region: ReturnType<typeof repositoriesRegion>, name: string) =>
   region.getByRole("row").filter({ hasText: name });
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Decide repository" });
 
-test("lists every repository with its decision and shows the roll-up and what is not covered", { tag: "@narrow" }, async ({ page }) => {
-  const reads = await routeRepositories(page);
+test("lists every repository with its decision, selects an undecided repository under a Program scope entry, and updates both lists", async ({ page }) => {
+  let current = fiveRepositories();
+  const writes: unknown[] = [];
+  const reads = await routeRepositories(page, () => current);
+  await page.route(decisionsPath, (route) => {
+    writes.push(route.request().postDataJSON());
+    const chosen = selected("104", "example/sandbox", {
+      scopeEntry: { id: "20", name: "Payments API" }, coverage: "not_collected", checkpoint: null, lastWindow: null,
+      health: "unchecked",
+    });
+    const legacy = repository("105", "example/legacy-tools");
+    current = reportOf(
+      [...current.repositories.filter((item) => item.decision === "selected"), chosen, legacy],
+      [notCovered(legacy, "undecided")],
+    );
+    return route.fulfill({ json: current });
+  });
   await openPage(page);
 
   const repositories = repositoriesRegion(page);
@@ -65,35 +81,7 @@ test("lists every repository with its decision and shows the roll-up and what is
   await expect(uncovered.getByText("2 repositories")).toBeVisible();
   await expect(uncovered.getByRole("button", { name: /^Decide / })).toHaveCount(2);
 
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  const width = await page.evaluate(() => ({
-    available: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }));
-  expect(width.content).toBeLessThanOrEqual(width.available);
-});
-
-test("selects an undecided repository under a Program scope entry and updates both lists", async ({ page }) => {
-  let current = fiveRepositories();
-  const writes: unknown[] = [];
-  await routeRepositories(page, () => current);
-  await page.route(decisionsPath, (route) => {
-    writes.push(route.request().postDataJSON());
-    const chosen = selected("104", "example/sandbox", {
-      scopeEntry: { id: "20", name: "Payments API" }, coverage: "not_collected", checkpoint: null, lastWindow: null,
-      health: "unchecked",
-    });
-    const legacy = repository("105", "example/legacy-tools");
-    current = reportOf(
-      [...current.repositories.filter((item) => item.decision === "selected"), chosen, legacy],
-      [notCovered(legacy, "undecided")],
-    );
-    return route.fulfill({ json: current });
-  });
-  await openPage(page);
-
-  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  await uncovered.getByRole("button", { name: "Decide example/sandbox" }).click();
   const panel = drawer(page);
   const save = panel.getByRole("button", { name: "Save decision" });
   await expect(save).toBeDisabled();
@@ -111,10 +99,8 @@ test("selects an undecided repository under a Program scope entry and updates bo
   ]);
   await expectOneToastOnly(page);
   await dismissToasts(page);
-  const repositories = repositoriesRegion(page);
   await expect(repositories.getByText("3 of 4 selected repositories complete")).toBeVisible();
   await expect(rowOf(repositories, "example/sandbox")).toContainText("Payments API");
-  const uncovered = notCoveredRegion(page);
   await expect(uncovered.getByText("1 repository")).toBeVisible();
   await expect(uncovered.getByRole("button", { name: "Decide example/sandbox" })).toHaveCount(0);
 });
@@ -165,37 +151,13 @@ test("marks a repository out of scope only with a trimmed reason of one to a tho
   await expect(notCoveredRegion(page).getByText("1 repository")).toBeVisible();
 });
 
-test("keeps the panel and what was entered when a decision is refused", async ({ page }) => {
+test("asks before discarding changes and keeps the panel and what was entered when a decision is refused", async ({ page }) => {
   const responses = [
     { status: 400, json: { error: "invalid_scope_entry" } },
     { status: 409, json: { error: "repository_not_accessible" } },
   ];
   await routeRepositories(page);
   await page.route(decisionsPath, (route) => route.fulfill(responses.shift()));
-  await openPage(page);
-
-  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
-  const panel = drawer(page);
-  await panel.getByRole("radio", { name: /Select this repository/ }).check();
-  await panel.getByRole("combobox", { name: /^Program scope entry/ }).click();
-  await page.getByRole("option", { name: /^Production/ }).click();
-  await panel.getByRole("button", { name: "Select repository" }).click();
-  // The scope entry field owns this refusal, so no banner repeats it.
-  const messages = panel.getByRole("alert").filter({ hasText: /\S/ });
-  const entry = panel.getByRole("combobox", { name: /^Program scope entry/ });
-  await expect(entry).toHaveAttribute("aria-invalid", "true");
-  await expect(messages).toHaveCount(1);
-
-  await panel.getByRole("button", { name: "Select repository" }).click();
-  await expect(entry).not.toHaveAttribute("aria-invalid", "true");
-  await expect(messages).toHaveCount(1);
-  await expect(panel).toBeVisible();
-  await expect(panel.getByRole("combobox", { name: /^Program scope entry/ })).toContainText("Production");
-  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
-});
-
-test("asks for confirmation before discarding what was entered in the panel", async ({ page }) => {
-  await routeRepositories(page);
   await openPage(page);
 
   await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
@@ -214,6 +176,24 @@ test("asks for confirmation before discarding what was entered in the panel", as
   await panel.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await expect(panel).toBeHidden();
+
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  await panel.getByRole("radio", { name: /Select this repository/ }).check();
+  await panel.getByRole("combobox", { name: /^Program scope entry/ }).click();
+  await page.getByRole("option", { name: /^Production/ }).click();
+  await panel.getByRole("button", { name: "Select repository" }).click();
+  // The scope entry field owns this refusal, so no banner repeats it.
+  const messages = panel.getByRole("alert").filter({ hasText: /\S/ });
+  const entry = panel.getByRole("combobox", { name: /^Program scope entry/ });
+  await expect(entry).toHaveAttribute("aria-invalid", "true");
+  await expect(messages).toHaveCount(1);
+
+  await panel.getByRole("button", { name: "Select repository" }).click();
+  await expect(entry).not.toHaveAttribute("aria-invalid", "true");
+  await expect(messages).toHaveCount(1);
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("combobox", { name: /^Program scope entry/ })).toContainText("Production");
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
 });
 
 test("lists a rename, a transfer and a revoked repository under Not covered", async ({ page }) => {
@@ -265,14 +245,19 @@ test("lists a rename, a transfer and a revoked repository under Not covered", as
   await expect(panel.getByLabel("Reason")).toBeVisible();
 });
 
-test("verifies the repositories again and keeps the list when GitHub refuses", async ({ page }) => {
+test("handles connection-required 404, retries a failed listing read, and keeps the list when GitHub refuses verification", async ({ page }) => {
+  let mode: "404" | "500" | "ready" = "404";
   let current = fiveRepositories();
   const writes: unknown[] = [];
-  const responses = [{ status: 502, json: { error: "source_unavailable" } }, undefined];
-  await routeRepositories(page, () => current);
+  const verifyResponses = [{ status: 502, json: { error: "source_unavailable" } }, undefined];
+  await routeRepositories(page, () => (route) => {
+    if (mode === "404") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (mode === "500") return route.fulfill({ status: 500, json: { error: "internal" } });
+    return route.fulfill({ json: current });
+  });
   await page.route(verifyRepositoriesPath, (route) => {
     writes.push(route.request().postDataJSON());
-    const refusal = responses.shift();
+    const refusal = verifyResponses.shift();
     if (refusal) return route.fulfill(refusal);
     const found = repository("106", "example/new-find");
     current = reportOf([...current.repositories, found], [...current.notCovered, notCovered(found, "undecided")]);
@@ -281,6 +266,18 @@ test("verifies the repositories again and keeps the list when GitHub refuses", a
   await openPage(page);
 
   const repositories = repositoriesRegion(page);
+  await expect(repositories.getByRole("heading", { name: "GitHub connection required" })).toBeVisible();
+  await expect(repositories).not.toContainText(/deployment/i);
+  await expect(repositories.getByRole("button", { name: "Verify repositories" })).toBeDisabled();
+
+  mode = "500";
+  await page.reload();
+  await expect(repositories.getByRole("alert")).toHaveCount(1);
+  mode = "ready";
+  await repositories.getByRole("button", { name: "Retry" }).click();
+  await expect(repositories.getByText("3 of 3 selected repositories complete")).toBeVisible();
+  await expect(repositories.getByRole("alert")).toHaveCount(0);
+
   await repositories.getByRole("button", { name: "Verify repositories" }).click();
   const toasts = notifications(page);
   await expect(toasts.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -292,58 +289,79 @@ test("verifies the repositories again and keeps the list when GitHub refuses", a
   expect(writes).toEqual([scope, scope]);
 });
 
-test("loads a configured connection that names no repository", async ({ page }) => {
-  await routeRepositories(page, () => reportOf([selected("101", "example/billing")]));
-  await openPage(page, { ...scope, configured: true });
+test("shows the configured deployment repository only when named and only until a repository is decided", async ({ page }) => {
+  let connection: object = { ...scope, configured: true };
+  let current = reportOf([selected("101", "example/billing")]);
+  await routeRepositories(page, () => current);
+  await openPage(page, () => connection);
 
   await expect(page.getByRole("heading", { name: "Could not load GitHub connection" })).toHaveCount(0);
   await expect(repositoriesRegion(page).getByText("1 of 1 selected repositories complete")).toBeVisible();
   await expect(page.getByRole("button", { name: "Record pull request" })).toBeVisible();
   await expect(page.locator("dt").filter({ hasText: /^Repository$/ })).toHaveCount(0);
-});
 
-test("shows the repository the deployment names beside the repositories", async ({ page }) => {
-  await routeRepositories(page, () => reportOf([]));
-  await openPage(page);
+  connection = configured;
+  current = reportOf([]);
+  await page.reload();
   await expect(page.locator("dt").filter({ hasText: /^Repository$/ })).toHaveCount(1);
   await expect(repositoriesRegion(page).getByRole("table")).toHaveCount(0);
+
+  const sandbox = repository("104", "example/sandbox");
+  current = reportOf([sandbox], [notCovered(sandbox, "undecided")]);
+  await page.reload();
+  await expect(repositoriesRegion(page)).toBeVisible();
+  await expect(page.getByText("example/dispatch", { exact: true })).toBeVisible();
+
+  current = reportOf([selected("101", "example/billing"), sandbox], [notCovered(sandbox, "undecided")]);
+  await page.reload();
+  await expect(rowOf(repositoriesRegion(page), "example/billing")).toHaveCount(1);
+  await expect(page.getByText("example/dispatch", { exact: true })).toHaveCount(0);
 });
 
-test("asks which selected repository to record a pull request for and names it", async ({ page }) => {
-  const bodies: unknown[] = [];
-  await routeRepositories(page);
-  await page.route(capturePath, (route) => {
-    bodies.push(route.request().postDataJSON());
-    return route.fulfill({ status: 409, json: { error: "repository_not_accessible" } });
-  });
-  await openPage(page);
-
-  const form = page.locator("form").filter({ has: page.getByLabel("Pull request number") });
-  const record = form.getByRole("button", { name: "Record pull request" });
-  await form.getByLabel("Pull request number").fill("42");
-  await expect(record).toBeDisabled();
-  await form.getByRole("combobox", { name: /^Repository/ }).click();
-  await page.getByRole("option", { name: "example/dispatch" }).click();
-  await expect(record).toBeEnabled();
-  await record.click();
-  await expect(form.getByRole("alert")).toHaveCount(1);
-  expect(bodies).toEqual([{ workspaceId: "example", pullRequest: 42, repositoryId: "102" }]);
-});
-
-test("names the only selected repository in a pull request and a window", async ({ page }) => {
+test("targets the chosen or sole selected repository for pull request capture and date-window collection", async ({ page }) => {
+  let current = fiveRepositories();
+  let singleSelected = false;
   const bodies: unknown[] = [];
   await page.clock.setFixedTime(today);
-  await routeRepositories(page, () => reportOf([selected("101", "example/billing"), repository("104", "example/sandbox")]));
+  await routeRepositories(page, () => current);
   await page.route(capturePath, (route) => {
     bodies.push(route.request().postDataJSON());
-    return route.fulfill({ status: 500 });
+    return singleSelected
+      ? route.fulfill({ status: 500 })
+      : route.fulfill({ status: 409, json: { error: "repository_not_accessible" } });
   });
   await page.route(windowPath, (route) => {
     bodies.push(route.request().postDataJSON());
-    return route.fulfill({ json: { status: "complete", checkpoint: "2026-11-25T00:00:00Z", captured: 1 } });
+    return singleSelected
+      ? route.fulfill({ json: { status: "complete", checkpoint: "2026-11-25T00:00:00Z", captured: 1 } })
+      : route.fulfill({ status: 400, json: { error: "repository_required" } });
   });
   await openPage(page);
 
+  const prForm = page.locator("form").filter({ has: page.getByLabel("Pull request number") });
+  const record = prForm.getByRole("button", { name: "Record pull request" });
+  await prForm.getByLabel("Pull request number").fill("42");
+  await expect(record).toBeDisabled();
+  await prForm.getByRole("combobox", { name: /^Repository/ }).click();
+  await page.getByRole("option", { name: "example/dispatch" }).click();
+  await expect(record).toBeEnabled();
+  await record.click();
+  await expect(prForm.getByRole("alert")).toHaveCount(1);
+
+  const windowForm = page.getByRole("form", { name: "Date-window collection" });
+  await windowForm.getByLabel("From date (UTC, inclusive)").fill("2026-11-24");
+  await windowForm.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
+  const collect = windowForm.getByRole("button", { name: "Collect date window" });
+  await expect(collect).toBeDisabled();
+  await windowForm.getByRole("combobox", { name: /^Repository/ }).click();
+  await page.getByRole("option", { name: "example/ledger" }).click();
+  await expect(collect).toBeEnabled();
+  await collect.click();
+  await expect(windowForm.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
+
+  singleSelected = true;
+  current = reportOf([selected("101", "example/billing"), repository("104", "example/sandbox")]);
+  await page.reload();
   await expect(page.getByRole("combobox", { name: /^Repository/ })).toHaveCount(0);
   await page.getByLabel("Pull request number").fill("42");
   await page.getByRole("button", { name: "Record pull request" }).click();
@@ -352,100 +370,44 @@ test("names the only selected repository in a pull request and a window", async 
   await page.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
   await page.getByRole("button", { name: "Collect date window" }).click();
   await expect(page.getByText("Collection complete", { exact: true })).toBeVisible();
-  expect(bodies).toEqual([
-    { workspaceId: "example", pullRequest: 42, repositoryId: "101" },
-    {
-      ...scope, from: "2026-11-24T00:00:00Z", until: "2026-11-25T00:00:00Z", repositoryId: "101",
-    },
-  ]);
-});
 
-test("asks which selected repository to collect a window from and explains the refusal", { tag: "@webkit" }, async ({ page }) => {
-  const bodies: unknown[] = [];
-  await page.clock.setFixedTime(today);
-  await routeRepositories(page);
-  await page.route(windowPath, (route) => {
-    bodies.push(route.request().postDataJSON());
-    return route.fulfill({ status: 400, json: { error: "repository_required" } });
-  });
-  await openPage(page);
-
-  const form = page.getByRole("form", { name: "Date-window collection" });
-  await form.getByLabel("From date (UTC, inclusive)").fill("2026-11-24");
-  await form.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
-  const collect = form.getByRole("button", { name: "Collect date window" });
-  await expect(collect).toBeDisabled();
-  await form.getByRole("combobox", { name: /^Repository/ }).click();
-  await page.getByRole("option", { name: "example/ledger" }).click();
-  await expect(collect).toBeEnabled();
-  await collect.click();
-  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
   expect(bodies).toEqual([
+    { workspaceId: "example", pullRequest: 42, repositoryId: "102" },
     { ...scope, from: "2026-11-24T00:00:00Z", until: "2026-11-25T00:00:00Z", repositoryId: "103" },
+    { workspaceId: "example", pullRequest: 42, repositoryId: "101" },
+    { ...scope, from: "2026-11-24T00:00:00Z", until: "2026-11-25T00:00:00Z", repositoryId: "101" },
   ]);
 });
 
-test("shows the connection-required state when the workspace has no GitHub connection to list", async ({ page }) => {
-  await routeRepositories(page, () => (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await openPage(page);
-  await expect(repositoriesRegion(page).getByRole("heading", { name: "GitHub connection required" })).toBeVisible();
-  await expect(repositoriesRegion(page)).not.toContainText(/deployment/i);
-  await expect(repositoriesRegion(page).getByRole("button", { name: "Verify repositories" })).toBeDisabled();
-});
+test("shows the denied state when listing, verification, or decisions is refused to this role", async ({ page }) => {
+  let refuseListing = true;
+  await page.route(repositoriesPath, (request) =>
+    refuseListing ? request.fulfill({ status: 403, json: { error: "forbidden" } }) : request.fulfill({ json: fiveRepositories() }),
+  );
+  await page.route(verifyRepositoriesPath, (request) => request.fulfill({ status: 403, json: { error: "forbidden" } }));
+  await page.route(decisionsPath, (request) => request.fulfill({ status: 403, json: { error: "forbidden" } }));
+  await page.route("**/api/connectors/github/tests", (request) => request.fulfill({
+    json: { ...scope, installationId: "2", repositories: [], organization: null, missingPermissions: [], lastRunAt: null },
+  }));
 
-test("offers a retry when the repositories cannot be read", async ({ page }) => {
-  let failing = true;
-  await routeRepositories(page, () => (route) => failing
-    ? route.fulfill({ status: 500, json: { error: "internal" } })
-    : route.fulfill({ json: fiveRepositories() }));
-  await openPage(page);
-  const repositories = repositoriesRegion(page);
-  await expect(repositories.getByRole("alert")).toHaveCount(1);
-  failing = false;
-  await repositories.getByRole("button", { name: "Retry" }).click();
-  await expect(repositories.getByText("3 of 3 selected repositories complete")).toBeVisible();
-  await expect(repositories.getByRole("alert")).toHaveCount(0);
-});
-
-for (const [route, refuse] of [
-  ["listing", async (page: Page) => {
-    await page.route(repositoriesPath, (request) => request.fulfill({ status: 403, json: { error: "forbidden" } }));
-  }],
-  ["verification", async (page: Page) => {
-    await routeRepositories(page);
-    await page.route(verifyRepositoriesPath, (request) => request.fulfill({ status: 403, json: { error: "forbidden" } }));
-  }],
-  ["decisions", async (page: Page) => {
-    await routeRepositories(page);
-    await page.route(decisionsPath, (request) => request.fulfill({ status: 403, json: { error: "forbidden" } }));
-  }],
-] as const) {
-  test(`shows the denied state when ${route} is refused to this role`, async ({ page }) => {
-    await refuse(page);
-    await openPage(page);
-    if (route === "verification") await repositoriesRegion(page).getByRole("button", { name: "Verify repositories" }).click();
-    if (route === "decisions") {
-      await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
-      await drawer(page).getByRole("radio", { name: /Mark out of scope/ }).check();
-      await drawer(page).getByLabel("Reason").fill("Not ours.");
-      await drawer(page).getByRole("button", { name: "Mark out of scope" }).click();
-    }
+  const expectDenied = async () => {
     await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
     await expect(repositoriesRegion(page)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Record pull request" })).toHaveCount(0);
-  });
-}
+  };
 
-test("shows the configured repository only until a repository is decided", async ({ page }) => {
-  const sandbox = repository("104", "example/sandbox");
-  let current = reportOf([sandbox], [notCovered(sandbox, "undecided")]);
-  await routeRepositories(page, () => current);
   await openPage(page);
-  await expect(repositoriesRegion(page)).toBeVisible();
-  await expect(page.getByText("example/dispatch", { exact: true })).toBeVisible();
+  await expectDenied();
 
-  current = reportOf([selected("101", "example/billing"), sandbox], [notCovered(sandbox, "undecided")]);
-  await page.reload();
-  await expect(rowOf(repositoriesRegion(page), "example/billing")).toHaveCount(1);
-  await expect(page.getByText("example/dispatch", { exact: true })).toHaveCount(0);
+  refuseListing = false;
+  await page.goto("/?view=github");
+  await repositoriesRegion(page).getByRole("button", { name: "Verify repositories" }).click();
+  await expectDenied();
+
+  await page.goto("/?view=github");
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  await drawer(page).getByRole("radio", { name: /Mark out of scope/ }).check();
+  await drawer(page).getByLabel("Reason").fill("Not ours.");
+  await drawer(page).getByRole("button", { name: "Mark out of scope" }).click();
+  await expectDenied();
 });

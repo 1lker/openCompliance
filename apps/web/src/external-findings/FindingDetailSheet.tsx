@@ -30,6 +30,8 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -209,6 +211,7 @@ export function FindingDetailSheet({
   onAccessChange,
 }: FindingDetailSheetProps) {
   const people = useMemberPeople(access);
+  const host = usePageHostContext();
   const { state: roster } = useExampleRoster(true);
   const ready = detailState.kind === "ready";
   useOwnPageHeader(true);
@@ -225,7 +228,10 @@ export function FindingDetailSheet({
     return (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack id="finding-detail">
-          {crumbs}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs}
+          />
           <FindingRecordSkeleton />
         </ContentStack>
       </Page>
@@ -234,33 +240,27 @@ export function FindingDetailSheet({
 
   if (detailState.kind === "unavailable") {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack id="finding-detail">
-          {crumbs}
-          <EmptyState
-            title="Finding unavailable"
-            description="This finding is not available in your current workspace scope."
-            headingLevel={2}
-            actions={<Button label="Back to findings" variant="secondary" href={listHref} />}
-          />
-        </ContentStack>
+      <Page id="finding-detail" type="record" title="Finding" breadcrumbs={crumbs} overlays={overlays}>
+        <EmptyState
+          title="Finding unavailable"
+          description="This finding could not be found or you do not have access to it."
+          headingLevel={2}
+          actions={<Button label="Back to findings" variant="secondary" href={listHref} />}
+        />
       </Page>
     );
   }
 
   if (detailState.kind === "error") {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack id="finding-detail">
-          {crumbs}
-          <PageFailure
-            kind="load"
-            headingLevel={2}
-            title="Could not load finding details"
-            description="The finding and its report history could not be retrieved. Try again."
-            onRetry={onRetryDetail}
-          />
-        </ContentStack>
+      <Page id="finding-detail" type="record" title="Finding" breadcrumbs={crumbs} overlays={overlays}>
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load finding details"
+          description="The finding and its report history could not be retrieved. Try again."
+          onRetry={onRetryDetail}
+        />
       </Page>
     );
   }

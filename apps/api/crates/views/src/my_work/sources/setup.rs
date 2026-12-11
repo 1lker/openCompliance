@@ -157,6 +157,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                JOIN framework_packs p
                  ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
                WHERE (m.workspace_id, m.control_id) = ($1, c.id)
+                 AND m.unmapped_at IS NULL
                  AND {PACK_ACTIVE}
            )
            AND (

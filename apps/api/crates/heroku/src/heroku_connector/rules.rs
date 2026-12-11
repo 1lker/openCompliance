@@ -987,9 +987,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PlanNotIncluded => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::Authentication
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -1159,6 +1160,13 @@ impl<'a> EvalContext<'a> {
             SourceError::InvalidResponse => (
                 "Invalid response",
                 format!("Heroku returned an unexpected response payload for {endpoint}."),
+            ),
+            SourceError::ResponseTooLarge => (
+                "Response too large",
+                format!(
+                    "Heroku returned a response for {endpoint}, but {}.",
+                    open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+                ),
             ),
         };
         self.obs(key, label, detail, format!("{SOURCE} ({endpoint})"))

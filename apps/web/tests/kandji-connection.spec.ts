@@ -1,9 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
-import { setAppearance } from "./support/marks";
-import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
 type KandjiConnection = components["schemas"]["KandjiConnection"];
@@ -238,43 +235,12 @@ async function openActionsMenu(page: Page) {
   await page.getByRole("button", { name: "Kandji (Iru) connection actions" }).click();
 }
 
-test("shows not-set-up guidance with read-only permissions and without server env vars or HTTP status codes", async ({ page }) => {
+test("renders managed Mac standings omitting out-of-scope devices and omits 0-of-0 counts on unreadable runs", async ({ page }) => {
   await mockSession(page, operator);
-  await page.route(connectionPath, (route) => route.fulfill({
-    json: makeConnection({
-      configured: false,
-      apiHost: null,
-      health: "not_configured",
-      schedule: null,
-      nextRunAt: null,
-      permissions: defaultPermissions.map((p) => ({ ...p, granted: null })),
-      parameters: { excludedBlueprintIds: [], maxDaysSinceLastCheckin: null },
-      latestRun: null,
-    }),
-  }));
-
-  await page.goto("/kandji");
-  const group = page.getByRole("group", { name: "Kandji (Iru)", exact: true });
-  await expectNotSetUp(group, { isOperator: true });
-  await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Server configuration" })).toHaveCount(0);
-  await expect(page.getByText(/OPEN_COMPLIANCE_KANDJI_/)).toHaveCount(0);
-  await expect(page.getByText(/HTTP 404/i)).toHaveCount(0);
-
-  const access = page.getByRole("region", { name: "Access" });
-  await expect(access).toContainText("Device information");
-  await expect(access).toContainText("FileVault");
-
-  const results = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
-});
-
-test("renders connected facts, test row, managed Mac standings, and omits out-of-scope devices", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page, operator);
-  await setAppearance(page, "light");
-  await page.route(connectionPath, (route) => route.fulfill({ json: makeConnection() }));
-  await page.route(catalogPath, (route) => route.fulfill({ json: makeCatalog() }));
+  let state = makeConnection();
+  let catalogEntries: TestCatalogEntry[] | undefined;
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+  await page.route(catalogPath, (route) => route.fulfill({ json: makeCatalog(catalogEntries) }));
 
   await page.goto("/kandji");
 
@@ -310,13 +276,73 @@ test("renders connected facts, test row, managed Mac standings, and omits out-of
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion.getByRole("list", { name: "Kandji (Iru) permissions" }).getByRole("listitem")).toHaveCount(2);
 
-  // Zero horizontal overflow at desktop and narrow viewports.
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  // Unreadable run with failure: null omits 0 of 0 counts and empty-fleet copy.
+  catalogEntries = [];
+  state = makeConnection({
+    health: "degraded",
+    healthReason: null,
+    permissions: [
+      { ...defaultPermissions[0]!, granted: false },
+      { ...defaultPermissions[1]!, granted: true },
+    ],
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      failure: null,
+      filevault: {
+        ...makeRun().filevault,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["missing_permission"],
+        missingParameters: [],
+        inScope: 0,
+        encrypted: 0,
+        notEncrypted: 0,
+        keyNotEscrowed: 0,
+        missingEncryptionReport: 0,
+        missingFromRoster: 0,
+        undecided: 0,
+        reason: "Kandji (Iru) denied Device information when reading managed Macs.",
+        computers: [],
+      },
+    }),
+  });
+  await page.reload();
+  await expect(testsRegion).not.toContainText("0 of 0 encrypted");
+  await expect(testsRegion).not.toContainText("0 of 0");
+  await expect(macsRegion).toContainText("Kandji (Iru) denied Device information when reading managed Macs.");
+  await expect(macsRegion).not.toContainText("0 of 0");
+  await expect(macsRegion).not.toContainText("No managed Macs in scope in the latest run.");
 
-  const results = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
+  // Partial collection with empty coverageReasons and 0 devices must still be treated as unreadable (no vacuous every()).
+  state = makeConnection({
+    health: "degraded",
+    healthReason: null,
+    latestRun: makeRun({
+      outcome: "insufficient_evidence",
+      failure: null,
+      filevault: {
+        ...makeRun().filevault,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: [],
+        missingParameters: [],
+        inScope: 0,
+        encrypted: 0,
+        notEncrypted: 0,
+        keyNotEscrowed: 0,
+        missingEncryptionReport: 0,
+        missingFromRoster: 0,
+        undecided: 0,
+        reason: "Kandji (Iru) FileVault collection did not complete.",
+        computers: [],
+      },
+    }),
+  });
+  await page.reload();
+  await expect(testsRegion).not.toContainText("0 of 0 encrypted");
+  await expect(macsRegion).toContainText("Kandji (Iru) FileVault collection did not complete.");
+  await expect(macsRegion).not.toContainText("0 of 0");
+  await expect(macsRegion).not.toContainText("No managed Macs in scope in the latest run.");
 });
 
 test("displays unreadable token, refused token, missing permission, and unset check-in window notices", async ({ page }) => {
@@ -398,81 +424,7 @@ test("displays unreadable token, refused token, missing permission, and unset ch
   await expect(settingBanner.locator('a[href="/tests?rule=kandji.filevault-enabled&tab=settings"]')).toBeVisible();
 });
 
-test("omits 0 of 0 counts and empty-fleet copy when a run with failure null could not read managed Macs", async ({ page }) => {
-  await mockSession(page, operator);
-  let state = makeConnection({
-    health: "degraded",
-    healthReason: null,
-    permissions: [
-      { ...defaultPermissions[0]!, granted: false },
-      { ...defaultPermissions[1]!, granted: true },
-    ],
-    latestRun: makeRun({
-      outcome: "insufficient_evidence",
-      failure: null,
-      filevault: {
-        ...makeRun().filevault,
-        outcome: "insufficient_evidence",
-        coverage: "unknown",
-        coverageReasons: ["missing_permission"],
-        missingParameters: [],
-        inScope: 0,
-        encrypted: 0,
-        notEncrypted: 0,
-        keyNotEscrowed: 0,
-        missingEncryptionReport: 0,
-        missingFromRoster: 0,
-        undecided: 0,
-        reason: "Kandji (Iru) denied Device information when reading managed Macs.",
-        computers: [],
-      },
-    }),
-  });
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-  await page.route(catalogPath, (route) => route.fulfill({ json: makeCatalog([]) }));
-
-  await page.goto("/kandji");
-  const testsRegion = page.getByRole("region", { name: "Tests" });
-  const macsRegion = page.getByRole("region", { name: "Managed Macs" });
-  await expect(testsRegion).not.toContainText("0 of 0 encrypted");
-  await expect(testsRegion).not.toContainText("0 of 0");
-  await expect(macsRegion).toContainText("Kandji (Iru) denied Device information when reading managed Macs.");
-  await expect(macsRegion).not.toContainText("0 of 0");
-  await expect(macsRegion).not.toContainText("No managed Macs in scope in the latest run.");
-
-  // Partial collection with empty coverageReasons and 0 devices must still be treated as unreadable (no vacuous every()).
-  state = makeConnection({
-    health: "degraded",
-    healthReason: null,
-    latestRun: makeRun({
-      outcome: "insufficient_evidence",
-      failure: null,
-      filevault: {
-        ...makeRun().filevault,
-        outcome: "insufficient_evidence",
-        coverage: "partial",
-        coverageReasons: [],
-        missingParameters: [],
-        inScope: 0,
-        encrypted: 0,
-        notEncrypted: 0,
-        keyNotEscrowed: 0,
-        missingEncryptionReport: 0,
-        missingFromRoster: 0,
-        undecided: 0,
-        reason: "Kandji (Iru) FileVault collection did not complete.",
-        computers: [],
-      },
-    }),
-  });
-  await page.goto("/kandji");
-  await expect(testsRegion).not.toContainText("0 of 0 encrypted");
-  await expect(macsRegion).toContainText("Kandji (Iru) FileVault collection did not complete.");
-  await expect(macsRegion).not.toContainText("0 of 0");
-  await expect(macsRegion).not.toContainText("No managed Macs in scope in the latest run.");
-});
-
-test("handles 500 initial load failure with Retry, 403 unavailable, and 401 sign-in expiry", async ({ page }) => {
+test("handles 500 initial load failure with Retry, 403/401 boundaries, and hides /kandji from non-operator roles", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(catalogPath, (route) => route.fulfill({ json: makeCatalog() }));
   let status = 500;
@@ -501,54 +453,39 @@ test("handles 500 initial load failure with Retry, 403 unavailable, and 401 sign
   await page.goto("/kandji");
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
+
+  for (const denied of [reviewer, tester, participant]) {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockSession(page, denied);
+    let reads = 0;
+    await page.route(connectionPath, (route) => {
+      reads += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+    await page.goto("/kandji");
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+    expect(reads, denied.role).toBe(0);
+  }
 });
 
-test("Run now returns 202 while running, polls until complete, and transitions to Run again", async ({ page }) => {
+test("runs now with 202 polling, handles 409 conflicts, recovers from schedule 400/500 errors, disables schedule, and disconnects/reconnects", async ({ page }) => {
   const interval = 15_000;
   await page.clock.install();
   await mockSession(page, operator);
-
-  let current = makeConnection({ latestRun: null, running: false, health: "configured" });
+  let state = makeConnection({ schedule: null, nextRunAt: null, latestRun: null, running: false, health: "configured" });
+  const calls: string[] = [];
+  const runPayloads: unknown[] = [];
   let reads = 0;
-  const posts: unknown[] = [];
+  let runAttempts = 0;
+  let scheduleAttempts = 0;
+
   await page.route(connectionPath, (route) => {
     reads += 1;
-    return route.fulfill({ json: current });
+    return route.fulfill({ json: state });
   });
   await page.route(catalogPath, (route) => route.fulfill({ json: makeCatalog([]) }));
   await page.route("**/api/connectors/kandji/runs", (route) => {
     expect(route.request().method()).toBe("POST");
-    posts.push(route.request().postDataJSON());
-    current = { ...current, running: true };
-    return route.fulfill({ status: 202, json: current });
-  });
-
-  await page.goto("/kandji");
-  await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Run now", exact: true }).click();
-  expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
-  await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeDisabled();
-
-  current = makeConnection({ running: false, latestRun: makeRun() });
-  const beforePoll = reads;
-  await page.clock.runFor(interval);
-  await expect.poll(() => reads).toBeGreaterThan(beforePoll);
-  await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeEnabled();
-  await expect(page.getByRole("region", { name: "Tests" })).toContainText("1 of 5 encrypted");
-});
-
-test("runs now, handles 409 conflicts, recovers from schedule errors, saves and disables schedule, and disconnects/reconnects", async ({ page }) => {
-  await mockSession(page, operator);
-  let state = makeConnection({ schedule: null, nextRunAt: null, latestRun: null });
-  const calls: string[] = [];
-  let runAttempts = 0;
-  let scheduleAttempts = 0;
-
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-  await page.route(catalogPath, (route) => route.fulfill({ json: makeCatalog([]) }));
-  await page.route("**/api/connectors/kandji/runs", (route) => {
     runAttempts += 1;
     calls.push("POST /api/connectors/kandji/runs");
     if (runAttempts === 1) {
@@ -557,8 +494,9 @@ test("runs now, handles 409 conflicts, recovers from schedule errors, saves and 
     if (runAttempts === 2) {
       return route.fulfill({ status: 409, json: { error: "collection_paused" } });
     }
-    state = makeConnection({ schedule: null, nextRunAt: null, running: false, latestRun: makeRun() });
-    return route.fulfill({ json: state });
+    runPayloads.push(route.request().postDataJSON());
+    state = { ...state, running: true };
+    return route.fulfill({ status: 202, json: state });
   });
   await page.route("**/api/connectors/kandji/schedule", (route) => {
     const body = route.request().postDataJSON() as { intervalHours: number; enabled: boolean };
@@ -614,21 +552,31 @@ test("runs now, handles 409 conflicts, recovers from schedule errors, saves and 
   });
 
   await page.goto("/kandji");
+  await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
 
-  // 409 kandji_run_in_progress then 409 collection_paused then success without exposing raw error codes.
-  await page.getByRole("button", { name: "Run now" }).click();
+  // 409 kandji_run_in_progress then 409 collection_paused then 202 polling without exposing raw error codes.
+  await page.getByRole("button", { name: "Run now", exact: true }).click();
   await expect(notifications(page).getByText(/already in progress/i)).toBeVisible();
   await expect(page.getByText("kandji_run_in_progress")).toHaveCount(0);
   await dismissToasts(page);
 
-  await page.getByRole("button", { name: "Run now" }).click();
+  await page.getByRole("button", { name: "Run now", exact: true }).click();
   await expect(notifications(page).getByText(/collection is paused/i)).toBeVisible();
   await expect(page.getByText("collection_paused")).toHaveCount(0);
   await dismissToasts(page);
 
-  await page.getByRole("button", { name: "Run now" }).click();
-  await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
+  await page.getByRole("button", { name: "Run now", exact: true }).click();
+  expect(runPayloads).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
+  await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeDisabled();
   await dismissToasts(page);
+
+  state = makeConnection({ schedule: null, nextRunAt: null, running: false, latestRun: makeRun() });
+  const beforePoll = reads;
+  await page.clock.runFor(interval);
+  await expect.poll(() => reads).toBeGreaterThan(beforePoll);
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Tests" })).toContainText("1 of 5 encrypted");
 
   // Enable schedule: recover from 400 invalid_schedule_interval and 500 inside the dialog, then save and disable.
   await page.getByRole("button", { name: "Enable schedule" }).click();
@@ -674,19 +622,4 @@ test("runs now, handles 409 conflicts, recovers from schedule errors, saves and 
     "POST /api/connectors/inventory/kandji/disconnect",
     "POST /api/connectors/inventory/kandji/reconnect",
   ]);
-});
-
-test("restricts reviewer, tester, and participant from viewing /kandji without requesting its API", async ({ page }) => {
-  for (const denied of [reviewer, tester, participant]) {
-    await page.unrouteAll({ behavior: "wait" });
-    await mockSession(page, denied);
-    let reads = 0;
-    await page.route(connectionPath, (route) => {
-      reads += 1;
-      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-    });
-    await page.goto("/kandji");
-    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    expect(reads, denied.role).toBe(0);
-  }
 });

@@ -36,6 +36,7 @@ const PREVIEW_SECTION_LABELS: readonly { key: keyof HandoffPreviewSections; labe
   { key: "checks", label: "Checks" },
   { key: "reports", label: "External reports" },
   { key: "documentVersions", label: "Document versions" },
+  { key: "controls", label: "Controls" },
   { key: "manualEvidence", label: "Manual evidence" },
   { key: "prowlerEvidence", label: "Prowler evidence" },
   { key: "policies", label: "Policy versions" },

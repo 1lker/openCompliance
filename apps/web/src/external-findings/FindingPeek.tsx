@@ -121,7 +121,7 @@ export function FindingPeek({
         <EmptyState
           isCompact
           title="Finding unavailable"
-          description="This finding is not available in your current workspace scope."
+          description="This finding could not be found or you do not have access to it."
           headingLevel={2}
         />
       ) : activeDetailState.kind === "error" ? (

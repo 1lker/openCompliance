@@ -4,6 +4,10 @@
 use std::{fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
+pub use open_compliance_core::connector_response_limit::{
+    BodyReadError, CheckedResponseBody, RESPONSE_TOO_LARGE_PHRASE, RESPONSE_TOO_LARGE_REASON,
+    read_error_body, read_response_body, read_response_prefix, read_response_status_first,
+};
 pub use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
     Client, Response,
@@ -106,48 +110,15 @@ pub fn build_hardened_client(
         .build()
 }
 
-/// Why [`read_bounded_body`] failed to buffer an HTTP response body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BodyReadError {
-    /// Declared `Content-Length` or streamed body exceeded `max_bytes`.
-    TooLarge,
-    /// Streaming timed out at `deadline`.
-    TimedOut,
-    /// Underlying transport error while streaming response chunks.
-    Transport,
-}
-
-/// Streams a [`Response`] body up to `max_bytes` bytes before `deadline`, failing closed if the
-/// declared `Content-Length` or accumulated streamed bytes exceed `max_bytes`.
+/// Streams a [`Response`] body up to the effective limit (`OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES`
+/// when set, else `max_bytes`) before `deadline`, failing closed if the declared `Content-Length`
+/// or accumulated streamed bytes exceed that limit.
 pub async fn read_bounded_body(
-    mut response: Response,
+    response: Response,
     deadline: Instant,
     max_bytes: usize,
 ) -> Result<Vec<u8>, BodyReadError> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > max_bytes as u64)
-    {
-        return Err(BodyReadError::TooLarge);
-    }
-    let mut bytes = Vec::new();
-    loop {
-        match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => {
-                if bytes
-                    .len()
-                    .checked_add(chunk.len())
-                    .is_none_or(|total| total > max_bytes)
-                {
-                    return Err(BodyReadError::TooLarge);
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(Ok(None)) => return Ok(bytes),
-            Ok(Err(_)) => return Err(BodyReadError::Transport),
-            Err(_) => return Err(BodyReadError::TimedOut),
-        }
-    }
+    read_response_body(response, Some(deadline), Some(max_bytes)).await
 }
 
 /// Parses a `Ratelimit-Reset` / `X-RateLimit-Reset` integer header, distinguishing Unix epoch

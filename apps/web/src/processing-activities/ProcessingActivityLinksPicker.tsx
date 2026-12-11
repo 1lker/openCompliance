@@ -4,7 +4,11 @@ import { SelectorOption } from "@astryxdesign/core/Selector";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { listAssignmentMembers, type AssignmentRole } from "../assignment-members/transport";
+import {
+  listAssignmentMembers,
+  type AssignmentRole,
+  type ListAssignmentMembersQuery,
+} from "../assignment-members/transport";
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
@@ -17,6 +21,7 @@ import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { listVendors, processingRoleLabels, type Vendor } from "../vendors/transport";
 import { roleLabels } from "../workspace-nav";
+import { DPIA_APPROVAL_REQUIRES } from "../workspace-session/capabilities";
 
 /** A linked record option shown by title even before its register page loads. */
 export interface LinkedRecordOption {
@@ -61,7 +66,12 @@ async function loadAllPages<T>(
   return all;
 }
 
-async function loadAllActiveOperators(
+const [DPIA_APPROVER_CAPABILITY, DPIA_APPROVER_REACH] = DPIA_APPROVAL_REQUIRES.split(":") as [
+  NonNullable<ListAssignmentMembersQuery["capability"]>,
+  NonNullable<ListAssignmentMembersQuery["reach"]>,
+];
+
+async function loadAllDpiaApprovers(
   access: WorkspaceAccess,
   signal: AbortSignal,
 ): Promise<PickerPerson[]> {
@@ -74,6 +84,8 @@ async function loadAllActiveOperators(
         workspaceId: access.workspaceId,
         memberId: access.memberId,
         role: "operator",
+        capability: DPIA_APPROVER_CAPABILITY,
+        reach: DPIA_APPROVER_REACH,
         ...(after ? { after } : {}),
       },
       withRequestTimeout(signal),
@@ -496,47 +508,26 @@ export function ActivityPersonPicker({
   );
 }
 
-export interface DpiaApproverEligibility {
+export interface DpiaApproversState {
   ready: boolean;
   hasOtherOperators: boolean;
+  options: readonly PickerPerson[];
+  loading: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  outOfScope: boolean;
+  refetch: () => void;
 }
 
 /**
- * Independent DPIA approver picker backed by `PersonPicker` in `ListSource` mode.
- * Pages through all active workspace operators, disables the signed-in operator so they
- * cannot select themselves, and notifies the parent once operator eligibility is known.
+ * Loads all active workspace members eligible to approve DPIAs, disabling the signed-in member
+ * and reporting whether another eligible DPIA approver exists in the workspace.
  */
-export function DpiaApproverPicker({
-  access,
-  label = "Approver",
-  description,
-  placeholder,
-  value,
-  onChange,
-  onAuthFailure,
-  onEligibilityChange,
-  knownPeople,
-  enabled = true,
-  isRequired = false,
-  isOptional = false,
-  isDisabled = false,
-  status,
-}: {
-  access: WorkspaceAccess;
-  label?: string;
-  description?: string;
-  placeholder?: string;
-  value: string;
-  onChange: (memberId: string) => void;
-  onAuthFailure: (error?: ApiError) => void;
-  onEligibilityChange?: (state: DpiaApproverEligibility) => void;
-  knownPeople?: readonly PersonRecord[];
-  enabled?: boolean;
-  isRequired?: boolean;
-  isOptional?: boolean;
-  isDisabled?: boolean;
-  status?: LinkFieldStatus;
-}) {
+export function useDpiaApprovers(
+  access: WorkspaceAccess,
+  enabled: boolean,
+  onAuthFailure: (error?: ApiError) => void,
+): DpiaApproversState {
   const queryClient = useQueryClient();
   const queryKey = processingActivityLinkKeys.dpiaApprovers(access);
   const keyHash = JSON.stringify(queryKey);
@@ -544,8 +535,6 @@ export function DpiaApproverPicker({
   keyRef.current = queryKey;
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
-  const onEligibilityChangeRef = useRef(onEligibilityChange);
-  onEligibilityChangeRef.current = onEligibilityChange;
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
@@ -554,7 +543,7 @@ export function DpiaApproverPicker({
 
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => loadAllActiveOperators(access, signal),
+    queryFn: ({ signal }) => loadAllDpiaApprovers(access, signal),
     enabled: enabled && !unavailable,
   });
 
@@ -575,13 +564,53 @@ export function DpiaApproverPicker({
 
   const ready = !outOfScope && query.data !== undefined && !query.isError;
   const hasOtherOperators = ready && options.some((person) => person.memberId !== access.memberId);
+  const loading = enabled && !query.data && !query.isError;
 
-  useEffect(() => {
-    if (!enabled) return;
-    onEligibilityChangeRef.current?.({ ready, hasOtherOperators });
-  }, [enabled, ready, hasOtherOperators]);
+  return {
+    options,
+    ready,
+    hasOtherOperators,
+    loading,
+    isError: query.isError,
+    isFetching: query.isFetching,
+    outOfScope,
+    refetch: () => {
+      void query.refetch();
+    },
+  };
+}
 
-  if (outOfScope) {
+/**
+ * Independent DPIA approver picker backed by `PersonPicker` in `ListSource` mode.
+ * Renders the eligible DPIA approvers loaded by `useDpiaApprovers`, disabling the signed-in member
+ * so they cannot select themselves.
+ */
+export function DpiaApproverPicker({
+  approvers,
+  label = "Approver",
+  description,
+  placeholder,
+  value,
+  onChange,
+  knownPeople,
+  isRequired = false,
+  isOptional = false,
+  isDisabled = false,
+  status,
+}: {
+  approvers: DpiaApproversState;
+  label?: string;
+  description?: string;
+  placeholder?: string;
+  value: string;
+  onChange: (memberId: string) => void;
+  knownPeople?: readonly PersonRecord[];
+  isRequired?: boolean;
+  isOptional?: boolean;
+  isDisabled?: boolean;
+  status?: LinkFieldStatus;
+}) {
+  if (approvers.outOfScope) {
     return (
       <PageFailure
         kind="denied"
@@ -592,11 +621,9 @@ export function DpiaApproverPicker({
     );
   }
 
-  const loading = enabled && !query.data && !query.isError;
-
   return (
     <TightStack>
-      {query.isError && (
+      {approvers.isError && (
         <PageFailure
           kind="load"
           title="Could not load operators."
@@ -605,18 +632,18 @@ export function DpiaApproverPicker({
               label="Retry"
               aria-label="Retry loading operators"
               variant="secondary"
-              isLoading={query.isFetching}
+              isLoading={approvers.isFetching}
               isDisabled={isDisabled}
-              onClick={() => void query.refetch()}
+              onClick={approvers.refetch}
             />
           )}
         />
       )}
       <PersonPicker
-        people={options}
+        people={approvers.options}
         label={label}
         description={description}
-        placeholder={loading ? "Loading operators" : placeholder}
+        placeholder={approvers.loading ? "Loading operators" : placeholder}
         value={value}
         onChange={onChange}
         knownPeople={knownPeople}

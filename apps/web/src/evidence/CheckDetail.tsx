@@ -6,16 +6,13 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import type { Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
-import { useRecordRetentionStatus } from "../evidence-retention/queries";
-import { RetentionScopeError } from "../evidence-retention/transport";
 import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
 import { EvidenceRemediationWorkflow } from "../remediation";
@@ -27,42 +24,21 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import { meets, reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { observationDetail } from "./observationDetail";
 import { observationIdentifierItems } from "./observationIdentifiers";
-import { checkRedactionKeys, readCheckRevisionRedactions } from "./redactionTransport";
+import type { CheckDetailData } from "./useCheckDetailData";
 
 function CheckRedactionsRegion({
-  access,
-  checkId,
-  revisionDigest,
+  query,
   canCreate,
   onOpenCreate,
-  onAccessChange,
 }: {
-  access: WorkspaceAccess;
-  checkId: string;
-  revisionDigest: string;
+  query: CheckDetailData["redactions"];
   canCreate: boolean;
   onOpenCreate: () => void;
-  onAccessChange?: (error?: ApiError) => void;
 }) {
-  const query = useInfiniteQuery({
-    queryKey: checkRedactionKeys.revision(access, checkId, revisionDigest),
-    queryFn: ({ pageParam, signal }) =>
-      readCheckRevisionRedactions(access, checkId, revisionDigest, signal, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
-  });
-
-  useEffect(() => {
-    if (query.error instanceof RetentionScopeError) {
-      onAccessChange?.();
-    }
-  }, [query.error, onAccessChange]);
-
   const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
 
   return (
@@ -157,6 +133,7 @@ export function CheckDetail({
   access,
   followUpId,
   confirmedReview404,
+  detailData,
   headingRef,
   onBack,
   onEvidenceSynced,
@@ -170,19 +147,31 @@ export function CheckDetail({
   access?: WorkspaceAccess;
   followUpId?: string | null;
   confirmedReview404?: ConfirmedReview404;
+  detailData: CheckDetailData;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
   onEvidenceSynced?: (evidence: Check) => void;
   onReviewNotFound?: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
-  const notDemo = access !== undefined && access.workspaceId !== "demo";
-  const canReadRetention = notDemo && reachesSection(access, "recordRetentionStatus");
-  const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
-  const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
-  const canCreateRedactions = notDemo && meets(access, "program_management:workspace");
-  const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
+  const {
+    notDemo,
+    canPlaceLegalHold,
+    canReadRedactions,
+    canCreateRedactions,
+    showFollowUpDraft,
+    showConnectorRemediation,
+    showGithubRemediation,
+    showAuditorReview,
+    recordStatus,
+    review,
+    resetDraftsRef,
+    revisionDigest,
+    redactions,
+    draft,
+    connectorRemediation,
+    githubRemediation,
+  } = detailData;
   const [placingHold, setPlacingHold] = useState(false);
   const [creatingRedaction, setCreatingRedaction] = useState(false);
   const holdMenuRef = useRef<HTMLButtonElement | null>(null);
@@ -206,13 +195,6 @@ export function CheckDetail({
     restoreTriggerFocus(trigger);
   }
 
-  const recordStatus = useRecordRetentionStatus(
-    canReadRetention && access ? access : null,
-    "connector_receipts",
-    canReadRetention ? check.id : null,
-    onAccessChange,
-  );
-
   const effectiveRetentionDueAt =
     recordStatus.data?.retentionDueAt
     ?? retentionDueAt
@@ -220,11 +202,6 @@ export function CheckDetail({
     ?? null;
   const blockers = recordStatus.data?.blockers ?? [];
   const hasLegalHold = blockers.some((blocker) => blocker.kind === "legal_hold");
-
-  const syncEvidence = useCallback((evidence: Check, digest: string) => {
-    setShownRevision({ checkId: evidence.id, digest });
-    onEvidenceSynced?.(evidence);
-  }, [onEvidenceSynced]);
 
   return (
     <>
@@ -333,9 +310,9 @@ export function CheckDetail({
         <Facts placement="peek">
           <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
           {observationIdentifierItems(check.observations)}
-          {shownRevision?.checkId === check.id && (
+          {revisionDigest !== undefined && (
             <MetadataListItem label="Revision fingerprint">
-              <Identifier value={shownRevision.digest} label="revision fingerprint" />
+              <Identifier value={revisionDigest} label="revision fingerprint" />
             </MetadataListItem>
           )}
           {blockers.length > 0 && (
@@ -353,55 +330,50 @@ export function CheckDetail({
         </Facts>
       </Region>
 
-      {access && canReadRedactions && shownRevision?.checkId === check.id && (
+      {access && canReadRedactions && revisionDigest !== undefined && (
         <CheckRedactionsRegion
-          access={access}
-          checkId={check.id}
-          revisionDigest={shownRevision.digest}
+          query={redactions}
           canCreate={canCreateRedactions}
           onOpenCreate={() => setCreatingRedaction(true)}
-          onAccessChange={onAccessChange}
         />
       )}
 
-      {access?.role === "operator" && reachesSection(access, "checkDrafts") && onAccessChange
-        && check.status === "insufficient_evidence" && (
+      {showFollowUpDraft && access && onAccessChange && (
         <>
           <Divider />
           <FollowUpDraft
             key={`${access.workspaceId}:${access.memberId}:${check.id}`}
             access={access}
             checkId={check.id}
-            evidenceRevisionDigest={shownRevision?.checkId === check.id ? shownRevision.digest : undefined}
+            evidenceRevisionDigest={revisionDigest}
+            controller={draft}
             onAccessChange={onAccessChange}
           />
         </>
       )}
 
-      {access?.role === "operator" && reachesSection(access, "remediationTasks") && onAccessChange
-        && check.status === "failed" && check.source && check.source.provider !== "github" && (
+      {showConnectorRemediation && access && onAccessChange && (
         <ConnectorRemediation
           key={`${access.workspaceId}:${access.memberId}:${check.id}`}
           check={check}
           access={access}
+          controller={connectorRemediation}
           onAccessChange={onAccessChange}
         />
       )}
 
-      {canReviewCheck && access && onAccessChange && check.status === "failed"
-        && (access.role !== "operator"
-          || (reachesSection(access, "githubRemediations") && reachesSection(access, "githubSchedule")))
-        && !check.selfReported && (!check.source || check.source.provider === "github") && (
+      {showGithubRemediation && access && onAccessChange && (
         <EvidenceRemediationWorkflow
           key={JSON.stringify([...sessionScopeKey(access), check.id])}
           check={check}
           checks={checks}
           access={access}
+          controller={githubRemediation}
           onAccessChange={onAccessChange}
         />
       )}
 
-      {canReviewCheck && onAccessChange && onEvidenceSynced && onReviewNotFound && (
+      {showAuditorReview && access && onAccessChange && onEvidenceSynced && onReviewNotFound && (
         <>
           <Divider />
           <AuditorReview
@@ -410,7 +382,9 @@ export function CheckDetail({
             access={access}
             followUpId={followUpId}
             confirmed404={confirmedReview404}
-            onEvidenceSynced={syncEvidence}
+            controller={review}
+            resetDraftsRef={resetDraftsRef}
+            onEvidenceSynced={onEvidenceSynced}
             onReviewNotFound={onReviewNotFound}
             onAccessChange={onAccessChange}
           />
@@ -430,13 +404,13 @@ export function CheckDetail({
         />
       )}
 
-      {access && canReadRedactions && canCreateRedactions && shownRevision?.checkId === check.id && (
+      {access && canReadRedactions && canCreateRedactions && revisionDigest !== undefined && (
         <CreateCheckRedactionDrawer
           isOpen={creatingRedaction}
           access={access}
           checkId={check.id}
           checkTitle={check.title}
-          revisionDigest={shownRevision.digest}
+          revisionDigest={revisionDigest}
           onClose={() => setCreatingRedaction(false)}
           onCreated={() => setCreatingRedaction(false)}
           onAccessChange={onAccessChange}

@@ -546,16 +546,13 @@ export default function TestRecord({
 
   if (detail.status === "unavailable") {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {crumbs("Test")}
-          <EmptyState
-            title="Test unavailable"
-            description="This test is not in the catalog for your workspace."
-            headingLevel={1}
-            actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
-          />
-        </ContentStack>
+      <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
+        <EmptyState
+          title="Test unavailable"
+          description="This test is not in the catalog for your workspace."
+          headingLevel={2}
+          actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
+        />
       </Page>
     );
   }

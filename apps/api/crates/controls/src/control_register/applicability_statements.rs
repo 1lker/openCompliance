@@ -414,6 +414,7 @@ pub async fn create(
                                    ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
                                  WHERE m.workspace_id = $1
                                    AND m.control_id = authored.control_id
+                                   AND m.unmapped_at IS NULL
                                    AND COALESCE(
                                        (SELECT a.active FROM framework_pack_activations a
                                         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
