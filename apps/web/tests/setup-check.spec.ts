@@ -285,7 +285,7 @@ test("asks for sign-in before running the setup check", async ({ page }) => {
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("heading", { name: "Sign in to run the setup check" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to open Workspace settings" })).toBeVisible();
   expect(requests).toBe(0);
 });
 

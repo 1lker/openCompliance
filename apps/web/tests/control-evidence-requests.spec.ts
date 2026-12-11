@@ -128,8 +128,8 @@ async function chooseNewSubmission(panel: Locator) {
   await form.getByRole("radio", { name: "Reference a document kept elsewhere" }).check();
   await form.getByLabel("Evidence title").fill("Historical review memo");
   await form.getByLabel("Evidence date").fill("2026-12-04");
-  await form.getByLabel("Custodian document reference").fill("review_memo_21");
-  await form.getByLabel("SHA-256 checksum").fill("C".repeat(64));
+  await form.getByLabel("Document reference").fill("review_memo_21");
+  await form.getByLabel("File checksum").fill("C".repeat(64));
   return form;
 }
 
@@ -869,8 +869,8 @@ test("focused evidence request keeps the submission drawer and entered input whe
   await expect(form).toBeVisible();
   await expect(form.getByRole("alert").filter({ hasText: "The evidence date must fall within the period the evidence covers." })).toBeVisible();
   await expect(form.getByLabel("Evidence title")).toHaveValue("Historical review memo");
-  await expect(form.getByLabel("Custodian document reference")).toHaveValue("review_memo_21");
-  await expect(form.getByLabel("SHA-256 checksum")).toHaveValue("C".repeat(64));
+  await expect(form.getByLabel("Document reference")).toHaveValue("review_memo_21");
+  await expect(form.getByLabel("File checksum")).toHaveValue("C".repeat(64));
   await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
 
   await form.getByLabel("Evidence date").fill("2026-12-04");

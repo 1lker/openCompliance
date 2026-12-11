@@ -326,7 +326,7 @@ export function useControlProwlerEvidence({
       findingsCursorHistoryRef.current = [];
       setFindingsCursorHistory([]);
       setFailedFindingsPage(null);
-      void loadFindingsPage(null, [], next, true);
+      void loadFindingsPage(null, [], next, false);
     },
     [loadFindingsPage],
   );

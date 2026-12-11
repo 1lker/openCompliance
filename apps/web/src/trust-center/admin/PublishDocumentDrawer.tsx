@@ -7,12 +7,14 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
-import { listDocuments, loadDocument, type EvidenceDocument } from "../../evidence-documents/transport";
+import { classificationLabels, listDocuments, loadDocument, type EvidenceDocument } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { fieldStatus, useServerError, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
 import { Actions, PageFailure } from "../../ui/layout";
+import { ConfirmDialog } from "../../ui/overlay/Dialogs";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
@@ -23,6 +25,22 @@ import {
 } from "../types";
 
 type Field = "documentId" | "version" | "publicTitle" | "publicSummary";
+
+type PendingDisclosureConfirm = {
+  document: EvidenceDocument;
+  input: PublishDocumentInput;
+};
+
+function documentOptionLabel(doc: EvidenceDocument): string {
+  const classification = classificationLabels[doc.classification];
+  return classification ? `${doc.title} · ${classification}` : doc.title;
+}
+
+function requiresDisclosureConfirm(doc: EvidenceDocument): boolean {
+  return doc.classification === "internal"
+    || doc.classification === "confidential"
+    || doc.classification === "restricted";
+}
 
 function titleProblem(value: string): FieldProblem<Field> | null {
   const trimmed = value.trim();
@@ -74,20 +92,34 @@ export default function PublishDocumentDrawer({
   const [publicTitle, setPublicTitle] = useState("");
   const [publicSummary, setPublicSummary] = useState("");
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingDisclosureConfirm | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  const wasBusyRef = useRef(busy);
 
   const serverError = useServerError(error, problem);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setPendingConfirm(null);
+      return;
+    }
     setSearch("");
     setChosen(undefined);
     setVersion(undefined);
     setPublicTitle("");
     setPublicSummary("");
     setProblem(null);
+    setPendingConfirm(null);
   }, [isOpen]);
+
+  useEffect(() => {
+    const wasBusy = wasBusyRef.current;
+    wasBusyRef.current = busy;
+    if ((wasBusy && !busy) || error) {
+      setPendingConfirm(null);
+    }
+  }, [busy, error]);
 
   useEffect(() => {
     if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -126,12 +158,13 @@ export default function PublishDocumentDrawer({
   const documentOptions = [
     ...(chosen && !documents.some(({ id }) => id === chosen.id) ? [chosen] : []),
     ...documents,
-  ].map((doc) => ({ value: doc.id, label: doc.title }));
+  ].map((doc) => ({ value: doc.id, label: documentOptionLabel(doc) }));
 
   function selectDocument(id: string) {
     const next = documents.find((doc) => doc.id === id) ?? (chosen?.id === id ? chosen : undefined);
     setChosen(next);
     setVersion(undefined);
+    setPendingConfirm(null);
     if (problem?.field === "documentId" || problem?.field === "version") setProblem(null);
   }
 
@@ -155,15 +188,17 @@ export default function PublishDocumentDrawer({
         ? "Retry loading Evidence documents to choose one."
         : noDocumentsInWorkspace
           ? "Upload an evidence document before publishing to the Trust Center."
-          : versionsPending
-            ? "Wait for document versions to load."
-            : versionsFailed
-              ? "Retry loading document versions before publishing."
-              : versionsMissing
-                ? "This document has no uploaded versions to publish."
-                : chosen && version === undefined
-                  ? "Choose a version before publishing."
-                  : undefined;
+          : !chosen
+            ? "Choose an evidence document before publishing."
+            : versionsPending
+              ? "Wait for document versions to load."
+              : versionsFailed
+                ? "Retry loading document versions before publishing."
+                : versionsMissing
+                  ? "This document has no uploaded versions to publish."
+                  : version === undefined
+                    ? "Choose a version before publishing."
+                    : undefined;
 
   function submit() {
     if (busy || disabledReason || versionUnready) return;
@@ -178,35 +213,40 @@ export default function PublishDocumentDrawer({
       setFocusInvalid((count) => count + 1);
       return;
     }
-    serverError.submitted();
     const trimmedTitle = publicTitle.trim();
     const trimmedSummary = publicSummary.trim();
-    onSubmit({
+    const publishInput: PublishDocumentInput = {
       documentId: chosen.id,
       version,
       ...(trimmedTitle ? { publicTitle: trimmedTitle } : {}),
       ...(trimmedSummary ? { publicSummary: trimmedSummary } : {}),
-    });
+    };
+    if (requiresDisclosureConfirm(chosen)) {
+      setPendingConfirm({ document: chosen, input: publishInput });
+      return;
+    }
+    serverError.submitted();
+    onSubmit(publishInput);
   }
 
   const isDirty = search !== "" || chosen !== undefined || publicTitle !== "" || publicSummary !== "";
 
   return (
-    <FormDrawer
-      isOpen={isOpen}
-      size="wide"
-      title="Publish document"
-      subtitle="Selected evidence documents become readable on the public Trust Center."
-      submitLabel="Publish document"
-      isSubmitting={busy}
-      isDirty={isDirty}
-      disabledReason={disabledReason}
-      error={serverError.shown || undefined}
-      onFormChange={serverError.edited}
-      formRef={form}
-      onClose={onClose}
-      onSubmit={submit}
-    >
+    <>
+      <FormDrawer
+        isOpen={isOpen}
+        title="Publish document"
+        subtitle="Selected evidence documents become readable on the public Trust Center."
+        submitLabel="Publish document"
+        isSubmitting={busy}
+        isDirty={isDirty}
+        disabledReason={disabledReason}
+        error={serverError.shown || undefined}
+        onFormChange={serverError.edited}
+        formRef={form}
+        onClose={onClose}
+        onSubmit={submit}
+      >
       {!canReadDocuments ? (
         <PageFailure
           kind="denied"
@@ -222,7 +262,6 @@ export default function PublishDocumentDrawer({
             type="search"
             value={search}
             onChange={setSearch}
-            isOptional
             isDisabled={busy}
           />
           {documentsQuery.isPending ? (
@@ -313,7 +352,7 @@ export default function PublishDocumentDrawer({
           )}
           <TextInput
             label="Public title"
-            description="Shown to public visitors instead of the evidence document title when set."
+            description="Shown instead of the evidence document title."
             placeholder={chosen?.title}
             value={publicTitle}
             onChange={(value) => {
@@ -329,7 +368,7 @@ export default function PublishDocumentDrawer({
           />
           <TextArea
             label="Public summary"
-            description="Optional note shown under the document title on the public Trust Center."
+            description="Shown under the document title on the public Trust Center."
             value={publicSummary}
             onChange={(value) => {
               setPublicSummary(value);
@@ -346,6 +385,30 @@ export default function PublishDocumentDrawer({
           />
         </>
       )}
-    </FormDrawer>
+      </FormDrawer>
+      <OverlayPresence value={pendingConfirm}>
+        {(pending) => {
+          const classificationLabel = classificationLabels[pending.document.classification];
+          const displayTitle = pending.input.publicTitle ?? pending.document.title;
+          return (
+            <ConfirmDialog
+              isOpen
+              onClose={() => {
+                if (!busy) setPendingConfirm(null);
+              }}
+              title={`Publish ${classificationLabel} document publicly?`}
+              description={`"${displayTitle}" is classified ${classificationLabel}. Publishing makes it downloadable by anyone with the Trust Center link. You can withdraw it later.`}
+              actionLabel="Publish publicly"
+              actionVariant="primary"
+              isBusy={busy}
+              onConfirm={() => {
+                serverError.submitted();
+                onSubmit({ ...pending.input, confirmNonPublicDisclosure: true });
+              }}
+            />
+          );
+        }}
+      </OverlayPresence>
+    </>
   );
 }

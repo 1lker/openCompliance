@@ -46,10 +46,9 @@ const overdue: ControlReviewSchedule = {
   intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2, intervalMonthsMax: INTERVAL_MAX,
 };
 
-/** "Set interval" changes one fact, so it is an item of the region's menu. */
+/** "Set review interval" is a direct secondary action beside "Record review". */
 async function openIntervalDialog(page: Page, reviews: Locator) {
-  await reviews.getByRole("button", { name: "More review actions" }).click();
-  await page.getByRole("menuitem", { name: "Set interval" }).click();
+  await reviews.getByRole("button", { name: "Set review interval", exact: true }).click();
   return page.getByRole("dialog", { name: "Set review interval" });
 }
 
@@ -95,7 +94,8 @@ test("records a review that confirms the control and clears the overdue state", 
 
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toBeVisible();
+  const detail = page.getByRole("region", { name: control.title, exact: true });
+  await expect(detail.locator('time[datetime="2026-11-20"]')).toBeVisible();
   await expect(reviews.getByText("Every year")).toBeVisible();
   await expect(reviews.getByText("Tomás Reyes")).toBeVisible();
 
@@ -112,11 +112,9 @@ test("records a review that confirms the control and clears the overdue state", 
     note: "Releases still need a second approver; the rule matches what we do.",
   });
   expect(posted[0]!.definition).toBeUndefined();
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
-  await expect(reviews.locator('time[datetime="2027-12-05"]')).toBeVisible();
-  const detail = page.getByRole("region", { name: control.title, exact: true });
-  // The control's own "Next review" field moves with the Reviews section.
-  await expect(detail.locator('time[datetime="2027-12-05"]')).toHaveCount(2);
+  await expect(detail.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
+  // The control's own "Next review" field moves once with the recorded review.
+  await expect(detail.locator('time[datetime="2027-12-05"]')).toHaveCount(1);
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
@@ -350,7 +348,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
 
   await expect(await openIntervalDialog(page, reviews)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
 });
 
 test("the interval dialog keeps the next review within the date range", async ({ page }) => {
@@ -467,7 +465,7 @@ test("not applicable any more excludes the control with the note as its reason, 
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
   await expect(reviews.getByText("Every 6 months")).toBeVisible();
-  await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
 });
 
 test("the Reviews section holds its layout while it loads", async ({ page }) => {
@@ -516,7 +514,7 @@ test("a review of a control without an interval asks when the next review is due
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   const detail = page.getByRole("region", { name: control.title, exact: true });
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toBeVisible();
+  await expect(detail.locator('time[datetime="2026-11-20"]')).toBeVisible();
 
   // The old date is overdue, so the field starts empty: recording the review as it is clears the date.
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -527,10 +525,9 @@ test("a review of a control without an interval asks when the next review is due
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
   expect(posted[0]).toMatchObject({ outcome: "confirmed_unchanged", nextReviewOn: null });
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
-  // The schedule and the control's own Next review field read the same: no date.
-  await expect(reviews.getByText("No review date")).toBeVisible();
-  await expect(detail.getByText("No review date")).toHaveCount(2);
+  await expect(detail.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
+  // The control's header Next review fact reflects no date.
+  await expect(detail.getByText("No review date")).toHaveCount(1);
 
   // A date sets the next review.
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -539,7 +536,7 @@ test("a review of a control without an interval asks when the next review is due
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect.poll(() => posted.length).toBe(2);
   expect(posted[1]).toMatchObject({ nextReviewOn: "2027-03-01" });
-  await expect(reviews.locator('time[datetime="2027-03-01"]')).toBeVisible();
+  await expect(detail.locator('time[datetime="2027-03-01"]')).toBeVisible();
 
   // A next review that is still ahead is offered again, so recording a review does not drop it.
   await reviews.getByRole("button", { name: "Record review" }).click();
