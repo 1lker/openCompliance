@@ -288,7 +288,7 @@ test("picks active and retired scope entries across scope pages and pages throug
   await expect(table).toContainText("Corrected payroll cutover date before decommissioning.");
   await expect(table.getByRole("link", { name: "Legacy Payroll", exact: true })).toHaveAttribute(
     "href",
-    `/program-scope?entry=${LEGACY_PAYROLL_ID}`,
+    `/settings/program-scope?entry=${LEGACY_PAYROLL_ID}`,
   );
   await expect(table).not.toContainText("Quarterly access review");
   await expect(table).not.toContainText("Access control policy");

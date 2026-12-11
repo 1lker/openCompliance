@@ -485,7 +485,7 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   await expect(recipientsTable).toContainText("Elena Rostova");
   await expect(recipientsTable).toContainText("Samira Khan");
   await expect(
-    page.getByRole("table", { name: "Audience snapshot history" }),
+    page.getByRole("table", { name: "Round history" }),
   ).toContainText("Issued round 1");
 
   await page.getByRole("button", { name: "Assign", exact: true }).click();
@@ -1364,13 +1364,13 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   );
 
   await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
-  const historyRegion = page.getByRole("region", { name: "Snapshot history (3)", exact: true });
+  const historyRegion = page.getByRole("region", { name: "Round history (3)", exact: true });
   await expect(historyRegion).toBeVisible();
-  const historyTable = historyRegion.getByRole("table", { name: "Audience snapshot history" });
+  const historyTable = historyRegion.getByRole("table", { name: "Round history" });
   await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
   await expect(historyTable).not.toContainText("Issued round 2 initial snapshot");
 
-  const historyNav = historyRegion.getByRole("navigation", { name: "Snapshot history pages" });
+  const historyNav = historyRegion.getByRole("navigation", { name: "Round history pages" });
   await historyNav.getByRole("button", { name: "Go to next page" }).click();
   await expect(historyTable).toContainText("Issued round 2 initial snapshot");
   expect(historyCursors).toEqual([null, "702"]);
@@ -1391,7 +1391,7 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   await expect(round1Option).toBeVisible();
   await round1Option.click();
   await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
-  await expect(page.getByRole("table", { name: "Audience snapshot history" })).toContainText(
+  await expect(page.getByRole("table", { name: "Round history" })).toContainText(
     "Issued round 1 initial snapshot",
   );
 
@@ -1413,7 +1413,7 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   });
   await expect.poll(() => distributionCursors.length).toBeGreaterThanOrEqual(3);
   await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
-  await expect(page.getByRole("table", { name: "Audience snapshot history" })).toContainText(
+  await expect(page.getByRole("table", { name: "Round history" })).toContainText(
     "Issued round 1 initial snapshot",
   );
   await expect(loadOlderRoundsButton).toHaveCount(0);
@@ -1739,7 +1739,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(recipientsTable).toContainText("Elena Rostova");
 
   // 1. AudienceDirectoryDrawer cursor pagination across all 3 tabs, server-side People ?q= search, and 409 request_id_reused rotation.
-  await ackRegion.getByRole("button", { name: "More acknowledgement actions", exact: true }).click();
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Audience directory & exclusions" }).click();
   const dirDrawer = page.getByRole("dialog", { name: "Audience directory & exclusions" });
   await expect(dirDrawer).toBeVisible();
@@ -2020,7 +2020,7 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
   await expect(ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" })).toContainText(
     "Elena Rostova",
   );
-  await ackRegion.getByRole("button", { name: "More acknowledgement actions", exact: true }).click();
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Audience directory & exclusions" }).click();
 
   const dirDrawer = page.getByRole("dialog", { name: "Audience directory & exclusions" });

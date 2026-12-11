@@ -95,9 +95,11 @@ export function usePagedRecordsQuery<T extends { id: string }>(
       ? "loading"
       : query.isError ? "error" : data ? "ready" : "loading";
   const busy = query.isFetching;
+  const loadedAt = data && query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined;
 
   return {
     page,
+    loadedAt,
     status,
     /** Whether a read is in flight, the first page's refresh included, while `status` still says `ready`. */
     busy,

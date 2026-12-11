@@ -2,17 +2,20 @@
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use super::{
-    ACCOUNT, CallError, CoverageReason, CoverageState, Fake, Outcome, SecurityAlternateContact,
-    collect, details, eval_rule, healthy, regions, replayed, rules, settled_with,
+    CallError, CoverageReason, CoverageState, Fake, Outcome, SecurityAlternateContact, collect,
+    details, eval_rule,
+    fixtures::{
+        populated_security_contact as populated_contact, recorded_check,
+        verify_portable_bundle as verify_offline_bundle,
+    },
+    healthy, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
         APPROVED_SECURITY_CONTACTS, EssentialEightSettings, valid_aws_security_contact_entry,
     },
-    connector_contract::{CheckResult, portable},
     test_settings::Value as SettingValue,
 };
 
@@ -21,30 +24,6 @@ async fn evaluate_contact(
     settings: &EssentialEightSettings,
 ) -> (collect::Evaluation, DateTime<Utc>) {
     eval_rule(fake, settings, rules::ACCOUNT_SECURITY_CONTACT).await
-}
-
-fn verify_offline_bundle(check: &CheckResult) -> portable::Verification {
-    assert!(
-        portable::fits("northwind", check),
-        "exported aws-account-security-contact receipt must fit portable::MAX_BYTES"
-    );
-    let bundle = portable::export("northwind", check).unwrap();
-    let bytes = serde_json::to_vec(&bundle).unwrap();
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
-    let verified =
-        portable::verify_judged(&bytes[..], &digest, rules::ALL, &rules::JUDGES).unwrap();
-    assert_eq!(verified.outcome, check.outcome());
-    verified
-}
-
-fn populated_contact(email: &str) -> SecurityAlternateContact {
-    SecurityAlternateContact {
-        contact_type: Some("SECURITY".to_owned()),
-        email_address: Some(email.to_owned()),
-        title: Some("Chief Information Security Officer".to_owned()),
-        name_present: true,
-        phone_number_present: true,
-    }
 }
 
 #[tokio::test]
@@ -68,15 +47,7 @@ async fn populated_security_contact_passes_without_allowlist_and_records_evidenc
     );
     assert!(detail.contains("ISM-0123"), "{detail}");
 
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
-        rules::ACCOUNT_SECURITY_CONTACT,
-        eval,
-        fake.now_utc,
-        finished_at,
-    );
+    let check = recorded_check(&fake, rules::ACCOUNT_SECURITY_CONTACT, eval, finished_at);
     let receipt_json = serde_json::to_string(&check).unwrap();
     assert!(
         !receipt_json.contains("phoneNumber") && !receipt_json.contains("phone_number"),
@@ -107,13 +78,10 @@ async fn allowlist_matches_exact_email_and_domain_and_fails_mismatch_or_suffix_b
         "{}",
         details(&exact_eval)
     );
-    let exact_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let exact_check = recorded_check(
+        &fake,
         rules::ACCOUNT_SECURITY_CONTACT,
         exact_eval,
-        fake.now_utc,
         exact_finished,
     );
     verify_offline_bundle(&exact_check);
@@ -123,13 +91,10 @@ async fn allowlist_matches_exact_email_and_domain_and_fails_mismatch_or_suffix_b
         EssentialEightSettings::defaults().with_approved_security_contacts(&["@EXAMPLE.COM"]);
     let (domain_eval, domain_finished) = evaluate_contact(&fake, &domain).await;
     assert_eq!(domain_eval.outcome, Outcome::Passed);
-    let domain_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let domain_check = recorded_check(
+        &fake,
         rules::ACCOUNT_SECURITY_CONTACT,
         domain_eval,
-        fake.now_utc,
         domain_finished,
     );
     verify_offline_bundle(&domain_check);
@@ -145,13 +110,10 @@ async fn allowlist_matches_exact_email_and_domain_and_fails_mismatch_or_suffix_b
         "{}",
         details(&mismatch_eval)
     );
-    let mismatch_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let mismatch_check = recorded_check(
+        &fake,
         rules::ACCOUNT_SECURITY_CONTACT,
         mismatch_eval,
-        fake.now_utc,
         mismatch_finished,
     );
     verify_offline_bundle(&mismatch_check);
@@ -185,15 +147,7 @@ async fn http_404_not_found_evaluates_as_fail_not_insufficient_evidence() {
             "{}",
             details(&eval)
         );
-        let check = collect::recorded(
-            "northwind",
-            ACCOUNT,
-            &regions(),
-            rules::ACCOUNT_SECURITY_CONTACT,
-            eval,
-            fake.now_utc,
-            finished_at,
-        );
+        let check = recorded_check(&fake, rules::ACCOUNT_SECURITY_CONTACT, eval, finished_at);
         verify_offline_bundle(&check);
     }
 }
@@ -272,15 +226,7 @@ async fn empty_or_invalid_required_fields_fail_and_unexpected_contact_type_is_in
             "{label}: {}",
             details(&eval)
         );
-        let check = collect::recorded(
-            "northwind",
-            ACCOUNT,
-            &regions(),
-            rules::ACCOUNT_SECURITY_CONTACT,
-            eval,
-            fake.now_utc,
-            finished_at,
-        );
+        let check = recorded_check(&fake, rules::ACCOUNT_SECURITY_CONTACT, eval, finished_at);
         verify_offline_bundle(&check);
     }
 
@@ -297,13 +243,10 @@ async fn empty_or_invalid_required_fields_fail_and_unexpected_contact_type_is_in
         eval.coverage.reasons(),
         &[CoverageReason::SourceUnavailable]
     );
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let check = recorded_check(
+        &wrong_type,
         rules::ACCOUNT_SECURITY_CONTACT,
         eval,
-        wrong_type.now_utc,
         finished_at,
     );
     verify_offline_bundle(&check);
@@ -339,15 +282,7 @@ async fn denied_throttled_and_server_errors_return_insufficient_evidence_never_p
         assert!(detail.contains("GetAlternateContact"), "{detail}");
         assert!(detail.contains(expected_phrase), "{detail}");
 
-        let check = collect::recorded(
-            "northwind",
-            ACCOUNT,
-            &regions(),
-            rules::ACCOUNT_SECURITY_CONTACT,
-            eval,
-            fake.now_utc,
-            finished_at,
-        );
+        let check = recorded_check(&fake, rules::ACCOUNT_SECURITY_CONTACT, eval, finished_at);
         verify_offline_bundle(&check);
 
         // Tampering an unreadable receipt's outcome to Passed must be rejected on replay.
@@ -368,15 +303,7 @@ async fn offline_replay_rejects_tampering_and_re_evaluates_allowlist_changes() {
     let (eval, finished_at) = evaluate_contact(&fake, &settings).await;
     assert_eq!(eval.outcome, Outcome::Passed);
 
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
-        rules::ACCOUNT_SECURITY_CONTACT,
-        eval,
-        fake.now_utc,
-        finished_at,
-    );
+    let check = recorded_check(&fake, rules::ACCOUNT_SECURITY_CONTACT, eval, finished_at);
     let record = serde_json::to_value(&check).unwrap();
 
     // Unmodified receipt replays to Passed.
@@ -429,13 +356,10 @@ async fn offline_replay_rejects_tampering_and_re_evaluates_allowlist_changes() {
     let default_settings = EssentialEightSettings::defaults();
     let (default_eval, default_finished) = evaluate_contact(&fake, &default_settings).await;
     assert_eq!(default_eval.outcome, Outcome::Passed);
-    let default_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let default_check = recorded_check(
+        &fake,
         rules::ACCOUNT_SECURITY_CONTACT,
         default_eval,
-        fake.now_utc,
         default_finished,
     );
     let default_record = serde_json::to_value(&default_check).unwrap();

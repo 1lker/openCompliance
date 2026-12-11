@@ -127,12 +127,20 @@ export function sourceNoun(source: CheckSource | null | undefined): SourceNoun {
  * A single-source check: the source by its own noun, the connector's health and
  * the coverage of that one source, without a count.
  */
-export function CheckSourceFacts({ check, access }: { check: Check; access?: WorkspaceAccess }) {
+export function CheckSourceFacts({
+  check,
+  access,
+  omitSubject = false,
+}: {
+  check: Check;
+  access?: WorkspaceAccess;
+  omitSubject?: boolean;
+}) {
   const reported = check.selfReported;
   if (reported) {
     return (
       <>
-        <MetadataListItem label="Subject"><Text>{check.repository}</Text></MetadataListItem>
+        {!omitSubject && <MetadataListItem label="Subject"><Text>{check.repository}</Text></MetadataListItem>}
         <MetadataListItem label="Source">
           <Text>Self-reported through the API token <bdi>{reported.tokenName}</bdi></Text>
         </MetadataListItem>
@@ -144,7 +152,7 @@ export function CheckSourceFacts({ check, access }: { check: Check; access?: Wor
   }
   const source = check.source;
   const noun = sourceNoun(source);
-  const location = (
+  const location = omitSubject ? null : (
     <MetadataListItem label={noun.label}>
       {noun.identifier ? <Code>{check.repository}</Code> : <Text>{source?.targetName ?? check.repository}</Text>}
     </MetadataListItem>

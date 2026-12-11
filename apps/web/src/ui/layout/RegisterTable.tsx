@@ -1,8 +1,9 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, type HTMLAttributes, type ReactNode, type Ref } from "react";
-import { useIsNarrow } from "../breakpoints";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from "react";
+import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
+import { usePageHostContext } from "./PageHostContext";
 import "../ui.css";
 
 const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -18,7 +19,7 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   kind?: RegisterTableKind;
   data: readonly T[];
   columns: TableColumn<T>[];
-  /** Optional stacked single-column layout shown automatically below 640 px (DESIGN 4.3, LAYOUT-SPEC §6). */
+  /** Optional stacked single-column layout shown automatically below 640 px (or when an inner sidebar narrows the table below 640 px) (DESIGN 4.3, LAYOUT-SPEC §6). */
   narrowColumns?: TableColumn<T>[];
   idKey: (keyof T & string) | ((item: T) => string | number);
   plugins?: Record<string, TablePlugin<T>>;
@@ -108,7 +109,43 @@ export function RegisterTable<T extends Record<string, unknown>>({
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
-  const narrow = useIsNarrow();
+  const host = usePageHostContext();
+  const hasInnerNav = Boolean(host?.hasInnerNav);
+  const observeContainer = hasInnerNav && Boolean(narrowColumns);
+  const viewportNarrow = useIsNarrow();
+  const [containerNarrow, setContainerNarrow] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(false);
+  const seenSavedIdRef = useRef<string | number | null>(null);
+  const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
+  onRecentlySavedEndRef.current = onRecentlySavedEnd;
+
+  useLayoutEffect(() => {
+    if (!observeContainer) {
+      setContainerNarrow(false);
+      return;
+    }
+    const container = containerRef.current;
+    if (!container) return;
+
+    const update = () => {
+      const width = container.getBoundingClientRect().width;
+      if (width > 0) {
+        setContainerNarrow(width < NARROW_BREAKPOINT_PX);
+      }
+    };
+
+    update();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+    };
+  }, [observeContainer]);
+
+  const narrow = viewportNarrow || (observeContainer && containerNarrow);
   const activeColumns = useMemo(
     () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
     [narrow, narrowColumns, columns],
@@ -116,11 +153,6 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mountedRef = useRef(false);
-  const seenSavedIdRef = useRef<string | number | null>(null);
-  const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
-  onRecentlySavedEndRef.current = onRecentlySavedEnd;
 
   const hasSavedRow =
     recentlySavedRowId !== undefined

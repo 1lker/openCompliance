@@ -1,7 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -18,10 +16,11 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { FrameworkCoverage, frameworkCoverageFactItems } from "./FrameworkCoverage";
-import GapView from "./GapView";
-import { parseMissingPart, readinessWords } from "./Readiness";
+import FrameworkPageShell from "./FrameworkPageShell";
+import { readinessWords } from "./Readiness";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
@@ -29,13 +28,13 @@ import { isScopeFailure } from "./useFrameworkPacks";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { FilterBar, InlineFacts, Page, Region, RegisterTable, TightStack } from "../ui/layout";
+import { FilterBar, InlineFacts, Page, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 
 type Props = {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow, as the requirement gaps offer it. */
   onAddStarter: () => void;
@@ -66,9 +65,15 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   const selected = parsePackKey(params.get("pack"));
   if (selected) {
     return (
-      <GapView access={access} pack={selected} search={search} requirement={params.get("requirement")}
-        missing={parseMissingPart(params.get("missing"))} period={params.get("period")}
-        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} additions={additions} />
+      <FrameworkPageShell
+        access={access}
+        pack={selected}
+        search={search}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+        onAddStarter={onAddStarter}
+        additions={additions}
+      />
     );
   }
   // A link that names a framework in a form no framework has says so, instead of showing the list as if none were named.
@@ -201,8 +206,12 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   if (!packs.data) {
     return packs.isError ? (
       <Page type="register">
-        <Banner status="error" role="alert" title={<Heading level={2}>Could not load frameworks.</Heading>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load frameworks."
+          onRetry={() => void packs.refetch()}
+        />
       </Page>
     ) : <WorkspacePending view="frameworks" />;
   }
@@ -217,9 +226,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const name = (pack: PackSummary) => (
     <Mark kind="framework" id={pack.framework}>
-      {pack.active
-        ? <Text><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
-        : <Text weight="semibold">{pack.name}</Text>}
+      <Text><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
@@ -319,9 +326,13 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     ];
 
   const notice = packs.isError ? (
-    <Banner status="warning" role="status" title={<Heading level={2}>Could not refresh frameworks.</Heading>}
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      title="Could not refresh frameworks."
       description={<>Showing results loaded <CheckTimestamp value={new Date(packs.dataUpdatedAt).toISOString()} />.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
+      onRetry={() => void packs.refetch()}
+    />
   ) : undefined;
 
   const overlays = (

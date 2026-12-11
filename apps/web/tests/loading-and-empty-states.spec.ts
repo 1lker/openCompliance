@@ -234,28 +234,15 @@ const ALLOWED_ACTION_SPINNERS: Readonly<Record<string, GuardException>> = {
 };
 
 // Remaining screen files not yet migrated to PageFailure (tracked under IAN-611).
-// Upper-bound counts are pinned so adding a Banner fails immediately while open PRs may lower or remove Banners safely.
-const BUSY_BANNER_ALLOWLIST: Readonly<Record<string, number>> = {
-  "src/App.tsx": 4,
-  "src/GitHubConnection.tsx": 2,
-  "src/applicability-statements/ApplicabilityStatements.tsx": 1,
-  "src/applicability-statements/StatementDetail.tsx": 2,
-  "src/applicability-statements/StatementPeek.tsx": 2,
-  "src/audit-engagements/EngagementDetailSheet.tsx": 5,
-  "src/controls/ControlPeek.tsx": 2,
-  "src/framework-packs/FrameworkPacks.tsx": 2,
-  "src/iso27001-isms/Iso27001IsmsWorkspace.tsx": 3,
-  "src/my-work/MyWork.tsx": 6,
-  "src/remediation/RemediationTaskDrawer.tsx": 2,
-  "src/risk-register/RiskRecordPage.tsx": 1,
-  "src/routes/WorkspaceRouteOutlet.tsx": 2,
-  "src/routes/router.tsx": 1,
-};
+// All 14 files deferred for #416 have been migrated to PageFailure.
+const BUSY_BANNER_ALLOWLIST: Readonly<Record<string, number>> = {};
 
 // Verified non-load error/warning Banners outside src/ui: every file outside PageFailure and BUSY_BANNER_ALLOWLIST
 // must be pinned here by exact count with a one-line reason.
 const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
+  "src/App.tsx": { count: 1, reason: "Sign-out action failure notice." },
   "src/EvidenceAccess.tsx": { count: 1, reason: "Sign-in form submission error and rate-limit throttle notice." },
+  "src/GitHubConnection.tsx": { count: 1, reason: "Single pull request capture action error." },
   "src/GitHubSchedule.tsx": { count: 2, reason: "Connector setup prerequisite and changed-installation warnings." },
   "src/GitHubWindow.tsx": { count: 1, reason: "Manual window collection action error." },
   "src/WorkspaceSignIn.tsx": { count: 1, reason: "Session-ended sign-in notice." },
@@ -266,6 +253,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/audit-engagements/AddEvidenceDrawer.tsx": { count: 1, reason: "Bulk evidence selection refusal summary warning." },
   "src/audit-engagements/CreateEngagementForm.tsx": { count: 1, reason: "Engagement creation evidence refusal summary warning." },
   "src/audit-engagements/CreateEngagementWindow.tsx": { count: 2, reason: "Pinned window date-range and sample validation warnings." },
+  "src/audit-engagements/EngagementDetailSheet.tsx": { count: 3, reason: "Engagement revoke and lifecycle command action errors and revoked-status warning." },
   "src/audit-engagements/EngagementEvidencePicker.tsx": { count: 1, reason: "Manual evidence selection validation error." },
   "src/audit-engagements/EngagementGitHubWindow.tsx": { count: 2, reason: "Optimistic-concurrency conflict warning and attach action error." },
   "src/audit-engagements/FollowUpThreadPanel.tsx": { count: 2, reason: "Follow-up reply and resolve mutation errors." },
@@ -347,6 +335,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/microsoft-defender-endpoint-connection/MicrosoftDefenderEndpointNotice.tsx": { count: 16, reason: "Connector disconnected, run failure, token, throttling, roster, companion-check, and parameter notices." },
   "src/migrations/MigrationReportView.tsx": { count: 1, reason: "Migration report export action failure with export retry." },
   "src/mongodb-atlas-connection/MongoDbAtlasConnection.tsx": { count: 4, reason: "Connector disconnected, verify/run failure, and partial-scope notices." },
+  "src/my-work/MyWork.tsx": { count: 1, reason: "Bulk action skipped-items summary warning." },
   "src/netlify-connection/NetlifyConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, permission, and non-read-only token notices." },
   "src/notifications/NotificationsView.tsx": { count: 1, reason: "Send test notification action failure with send retry." },
   "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },

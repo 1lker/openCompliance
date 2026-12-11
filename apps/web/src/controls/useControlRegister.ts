@@ -432,13 +432,19 @@ export function useControlRegister(
   };
 }
 
+export type PeekedControlRefreshFailure = {
+  loadedAt?: number;
+  onRetry: () => void;
+  isRetrying?: boolean;
+};
+
 export type PeekedControlState =
   | { kind: "closed" }
   | { kind: "invalid" }
   | { kind: "loading" }
   | { kind: "unavailable" }
   | { kind: "error"; onRetry: () => void }
-  | { kind: "ready"; control: Control };
+  | { kind: "ready"; control: Control; refreshFailure?: PeekedControlRefreshFailure };
 
 /**
  * Resolves the control named by `peek=control:<id>`: uses the loaded register row immediately when present,

@@ -95,12 +95,32 @@ const controlUnconfigured: Control = {
   revision: 1,
 };
 
+const activeIsoPack: PackSummary = {
+  origin: "shipped",
+  framework: "iso-iec-27001",
+  edition: "2022",
+  name: "ISO/IEC 27001",
+  sourceNote: "ISO/IEC 27001:2022",
+  licenceNote: "Paraphrased",
+  requirementCount: 100,
+  mappedRequirementCount: 2,
+  active: true,
+  activation: { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+  recorded: { recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+};
+
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
     return access
       ? route.fulfill({ json: access })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => {
+    const access = getAccess();
+    return access
+      ? route.fulfill({ json: { access, packs: [activeIsoPack] } })
       : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
 }
@@ -674,13 +694,13 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   // 355-12: Leaving Overview while "Start first SoA from adopted ISO controls" is in flight aborts the request,
   // stays on the destination tab with zero toasts, and resets loading state on return.
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByRole("heading", { level: 1, name: "ISO 27001 ISMS" })).toBeVisible();
-  const sectionNav = page.getByRole("navigation", { name: "ISO 27001 ISMS sections" });
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  const sectionNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections" });
   const overviewSeedBtn = page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true }).first();
   await expect(overviewSeedBtn).toBeVisible();
   await overviewSeedBtn.click();
   await seedStarted;
-  await sectionNav.getByRole("button", { name: "Risks", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Risks", exact: true }).click();
   try {
     await expect.poll(() => seedAborted).toBe(true);
   } finally {
@@ -689,20 +709,20 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(page).toHaveURL(/section=risks/);
   await expect(page).not.toHaveURL(/section=soa/);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
-  await sectionNav.getByRole("button", { name: "Overview", exact: true }).click();
-  await expect(page).toHaveURL(/\/iso-27001(?:\?section=overview)?$/);
+  await sectionNav.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Fiso-iec-27001%2F2022(?:&section=overview)?$/);
   await expect(overviewSeedBtn).toBeVisible();
   await expect(overviewSeedBtn).toBeEnabled();
   await expect(overviewSeedBtn).not.toHaveAttribute("aria-busy", "true");
 
   // 355-17: SoA seed retries reuse requestId after transient 500 and rotate requestId after non-replayable 400 refusal.
-  await sectionNav.getByRole("button", { name: "SoA", exact: true }).click();
-  await expect(sectionNav.getByRole("button", { name: "Overview", exact: true })).toBeVisible();
-  await expect(sectionNav.getByRole("button", { name: "SoA", exact: true })).toHaveAttribute("aria-current", "true");
-  await expect(sectionNav.getByRole("button", { name: "Risks", exact: true })).toBeVisible();
-  await expect(sectionNav.getByRole("button", { name: "Clauses 4–10", exact: true })).toBeVisible();
-  await expect(sectionNav.getByRole("button", { name: "Traceability", exact: true })).toBeVisible();
-  await expect(sectionNav.getByRole("button", { name: /^Gaps/ })).toBeVisible();
+  await sectionNav.getByRole("link", { name: "SoA", exact: true }).click();
+  await expect(sectionNav.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("link", { name: "SoA", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sectionNav.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("link", { name: "Clauses 4–10", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("link", { name: "Traceability", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("link", { name: /^Gaps/ })).toBeVisible();
 
   const soaTable = page.getByRole("table", { name: "ISO 27001 Annex A Statement of Applicability" });
   const soaSeedBtn = page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true }).first();
@@ -971,7 +991,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect.poll(() => readMountToken(soaTable)).toBe("soa-approved-v1");
   await expect(readOnlyA72Link).toBeFocused();
   await page.goBack();
-  await expect(page).toHaveURL(/\/iso-27001(?:\?section=overview)?$/);
+  await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Fiso-iec-27001%2F2022(?:&section=overview)?$/);
 
   // 355-48 / 355-52: Invalid ?entry= Annex A code is rejected at parse time without opening a drawer,
   // and subsequent in-page navigation drops it from the URL rather than carrying an invalid route.entry.
@@ -1587,7 +1607,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
       ]),
     }));
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, packs: [] } }));
+    route.fulfill({ json: { access: operator, packs: [activeIsoPack] } }));
 
   await routeEvidenceCandidates(page, operator, [
     policyCandidate({
@@ -1771,7 +1791,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     }));
 
   // Part A: Operator selects approved ISO SoA v1 and frozen risk snapshot 10 on /audit-engagements
-  await page.goto(`/audit-engagements?engagement=${engagementId}`);
+  await page.goto(`/audit-engagements?engagement=${engagementId}&section=governance`);
   await expect(page.getByRole("heading", { level: 1, name: "ISO 27001 Stage 1 Audit" })).toBeVisible();
 
   await page.getByRole("button", { name: "Select version", exact: true }).click();
@@ -1792,7 +1812,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
 
   // Part B: Reviewer signs in on /audit-engagements — sees ONLY selected SoA & snapshot, zero operator endpoints called, records dispositions
   activeAccess = reviewer;
-  await page.goto(`/audit-engagements?engagement=${engagementId}`);
+  await page.goto(`/audit-engagements?engagement=${engagementId}&section=governance`);
   await expect(page.getByRole("heading", { level: 1, name: "ISO 27001 Stage 1 Audit" })).toBeVisible();
   await expect(page.getByText("Unselected Q3 Snapshot")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Replace version", exact: true })).toHaveCount(0);
@@ -1860,7 +1880,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   activeAccess = operator;
   selectedSnapshotIds = ["10", "12"];
   extraVendorIds = Array.from({ length: 46 }, (_, idx) => String(1001 + idx));
-  await page.goto(`/audit-engagements?engagement=${engagementId}`);
+  await page.goto(`/audit-engagements?engagement=${engagementId}&section=governance`);
   await expect(page.getByRole("heading", { level: 1, name: "ISO 27001 Stage 1 Audit" })).toBeVisible();
 
   const removeSoaMenuBtn = page.getByRole("button", { name: "More actions for ISO 27001 Statement of Applicability", exact: true });
@@ -1906,6 +1926,11 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
 
   // 355-41: AddEvidenceDrawer at 49/50 (heldIsoSoaVersionId = "1"): policy + SoA v2 replacement shows "2 of 2 selected"
   // with 2 removable tokens; partial commit brings engagement to 50/50 while keeping SoA replacement visible & submittable.
+  await page
+    .getByRole("navigation", { name: "Audit engagement sections", exact: true })
+    .getByRole("link", { name: /^Selected evidence/ })
+    .click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
   const openAddEvidenceBtn = page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true });
   await openAddEvidenceBtn.click();
   const addEvidenceDrawer = page.getByRole("dialog", { name: "Add evidence" });
@@ -1932,7 +1957,6 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await addEvidenceDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   await expect(addEvidenceDrawer.getByRole("alert")).toContainText(/Earlier selections were added/i);
   await expect.poll(() => engagementDetailFetches).toBeGreaterThan(fetchesBeforePartial);
-  await expect(page.locator("#engagement-detail").getByText("Information Security Policy")).toBeVisible();
   expect(addEvidencePayloads).toHaveLength(1);
   expect(addEvidencePayloads[0]).toMatchObject({ policyIds: ["7"] });
 
@@ -1970,6 +1994,11 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await expect(trayCount(addEvidenceDrawer)).toHaveText("1 of 1 selected");
   await submitAddEvidenceBtn.click();
   await expect(addEvidenceDrawer).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Audit engagement sections", exact: true })
+    .getByRole("link", { name: "Policies & scope", exact: true })
+    .click();
+  await expect(page.locator("#engagement-detail").getByText("Information Security Policy")).toBeVisible();
   expect(addEvidencePayloads).toHaveLength(1);
   expect(selectSoaPayloads).toEqual([
     expect.objectContaining({ soaVersionId: "1" }),
@@ -2201,14 +2230,14 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(clause6Row).toContainText("Met objectives: 1");
   await expect(clause6Row).toContainText("Total objectives: 2");
 
-  await expect(clausesRegion.getByRole("link", { name: /Program scope/ })).toHaveAttribute("href", "/program-scope");
+  await expect(clausesRegion.getByRole("link", { name: /Program scope/ })).toHaveAttribute("href", "/settings/program-scope");
   await expect(clausesRegion.getByRole("link", { name: /Policies/ })).toHaveAttribute("href", "/policies");
-  await expect(clausesRegion.getByRole("link", { name: /Members and roles/ })).toHaveAttribute("href", "/members");
+  await expect(clausesRegion.getByRole("link", { name: /Members and roles/ })).toHaveAttribute("href", "/settings/members");
   await expect(clausesRegion.getByRole("link", { name: /Risk register/ })).toHaveAttribute("href", "/risk-register");
-  await expect(clausesRegion.getByRole("link", { name: /Internal audits & reviews/ })).toHaveAttribute("href", "/internal-audits");
+  await expect(clausesRegion.getByRole("link", { name: /Internal audits & reviews/ })).toHaveAttribute("href", "/audits/internal");
   await expect(clausesRegion.getByRole("link", { name: /Corrective actions/ })).toHaveAttribute(
     "href",
-    "/internal-audits?section=corrective-actions",
+    "/audits/internal?section=corrective-actions",
   );
 
   const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });
@@ -2240,16 +2269,16 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   });
   await expect(objectivesTable).toContainText("100% production change peer approval");
 
-  // Switching tabs clears stale section-specific query params (version, domain, entry, snapshot, risk, gapKind) while preserving engagementId
-  const sectionNav = page.getByRole("navigation", { name: "ISO 27001 ISMS sections" });
+  // Switching sections clears stale section-specific query params (version, domain, entry, snapshot, risk, gapKind) while preserving engagementId
+  const sectionNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections" });
   await page.goto("/iso-27001?section=soa&version=1&domain=A.7&entry=A.7.1&engagementId=eng-iso-1");
-  await sectionNav.getByRole("button", { name: "Risks", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page).toHaveURL(/section=risks/);
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])(version|domain|entry)=/);
 
   await page.goto("/iso-27001?section=risks&snapshot=10&engagementId=eng-iso-1");
-  await sectionNav.getByRole("button", { name: "Traceability", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Traceability", exact: true }).click();
   await expect(page).toHaveURL(/section=traceability/);
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])snapshot=/);
@@ -2331,14 +2360,14 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await inspectTraceBtn.click();
   await expect(page).toHaveURL(/risk=1/);
 
-  // Switching tabs from Traceability clears risk while preserving engagementId; switching from Gaps clears gapKind while preserving engagementId
-  await sectionNav.getByRole("button", { name: /^Gaps/ }).click();
+  // Switching sections from Traceability clears risk while preserving engagementId; switching from Gaps clears gapKind while preserving engagementId
+  await sectionNav.getByRole("link", { name: /^Gaps/ }).click();
   await expect(page).toHaveURL(/section=gaps/);
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])risk=/);
 
   await page.goto("/iso-27001?section=gaps&gapKind=annex_a_unlinked&engagementId=eng-iso-1");
-  await sectionNav.getByRole("button", { name: "Overview", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])gapKind=/);
 });
@@ -2450,10 +2479,10 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(gapsTable).toContainText("Rotate staging signing key is overdue");
   await expect(gapsTable).not.toContainText("Security roles charter has no evidence defined");
 
-  // Overview canonical readiness phrasing and Link-only navigation
+  // Overview keeps canonical readiness summary without redundant ISO pack self-links.
   await page.goto("/iso-27001?section=overview");
   await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready · 0 of 100 requirements met");
-  await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 pack" })).toHaveCount(0);
 
   // C5.1-C5.4: ISO 27001 Framework Journey (/frameworks?pack=shipped%2Fiso-iec-27001%2F2022)
@@ -2590,10 +2619,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001" })).toBeVisible();
   await expect(page.getByText("Controls mapped", { exact: true })).toBeVisible();
   await expect(page.getByText("2 of 100 have a control")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveAttribute(
-    "href",
-    "/iso-27001",
-  );
+  await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 ISMS workspace" })).toHaveCount(0);
   await expect(page.getByText("0% ready · 0 of 100 requirements met")).toBeVisible();
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
@@ -2628,7 +2654,7 @@ test("Permission boundaries: participant, reviewer, contributor and server 403 a
     activeAccess = deniedMember;
     await page.goto("/iso-27001");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "ISO 27001 ISMS sections" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections" })).toHaveCount(0);
   }
   expect(readinessCalls).toBe(0);
 
@@ -2644,58 +2670,8 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   await page.clock.install();
   await mockSession(page, () => operator);
 
-  let holdInitialReadiness = true;
-  let releaseInitialReadiness = () => {};
-  const initialReadinessGate = new Promise<void>((resolve) => {
-    releaseInitialReadiness = resolve;
-  });
-  let gapCount = 2;
-
-  const buildGaps = (count: number) =>
-    Array.from({ length: count }, (_, index) => (
-      index % 2 === 0
-        ? {
-            id: `gap-${index + 1}`,
-            kind: "annex_a_unlinked" as const,
-            severity: "high" as const,
-            referenceCode: "A.5.3",
-            title: `Segregation of duties gap ${index + 1}`,
-            detail: "Link an applicable workspace control or exclude with justification.",
-            targetKind: "soa_entry" as const,
-            targetId: "A.5.3",
-            secondaryId: null,
-          }
-        : {
-            id: `gap-${index + 1}`,
-            kind: "annex_a_evidence_not_defined" as const,
-            severity: "high" as const,
-            referenceCode: "A.5.2",
-            title: `Security roles charter gap ${index + 1}`,
-            detail: "Define evidence items or checks so readiness can be assessed.",
-            targetKind: "control" as const,
-            targetId: "102",
-            secondaryId: null,
-          }
-    ));
-
-  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, async (route) => {
-    if (holdInitialReadiness) {
-      holdInitialReadiness = false;
-      await initialReadinessGate;
-    }
-    const readiness = baseReadinessResponse(operator, { gaps: buildGaps(gapCount) });
-    readiness.clauses = readiness.clauses.map((clause) =>
-      clause.clause === "8"
-        ? {
-            ...clause,
-            links: [
-              ...clause.links,
-              { label: "Traceability", view: "iso27001-isms", section: "traceability", count: 1 },
-            ],
-          }
-        : clause);
-    return route.fulfill({ json: readiness });
-  });
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
   await page.route(/\/api\/iso-27001\/objectives(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
   await page.route("**/api/controls/101/revisions*", (route) =>
@@ -2810,168 +2786,79 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     });
   }
 
+  // ISO/IEC 27001 below 1024 px uses the below-header section picker (InnerNavLayout) and keeps ISO/IEC 27001 as h1.
   await page.goto("/iso-27001?section=overview");
-  const isoNav = page.getByRole("navigation", { name: "ISO 27001 ISMS sections" });
-  const overviewTab = isoNav.getByRole("button", { name: "Overview", exact: true });
-  const clausesTab = isoNav.getByRole("button", { name: "Clauses 4–10", exact: true });
-  const traceabilityTab = isoNav.getByRole("button", { name: "Traceability", exact: true });
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections" })).toHaveCount(0);
+  const isoPicker = page.getByRole("combobox", { name: "ISO/IEC 27001 sections" });
+  await expect(isoPicker).toBeVisible();
+  await isoPicker.click();
+  await page.getByRole("option", { name: "Clauses 4–10", exact: true }).click();
+  await expect(page).toHaveURL(/section=clauses/);
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(isoPicker).toContainText("Clauses 4–10");
 
-  try {
-    // 1. Roving focus right after mount stays where the user put it (355-54).
-    await expect(overviewTab).toHaveAttribute("aria-current", "true");
-    await overviewTab.focus();
-    for (let i = 0; i < 3; i += 1) {
-      await page.keyboard.press("ArrowRight");
-    }
-    await expect(clausesTab).toBeFocused();
-    const mountRoveScroll = (await readTabGeometry(isoNav)).scrollLeft;
-    expect(mountRoveScroll).toBeGreaterThan(0);
-    await flushFrames();
-    await expect(clausesTab).toBeFocused();
-    expect(Math.abs((await readTabGeometry(isoNav)).scrollLeft - mountRoveScroll)).toBeLessThanOrEqual(1);
-
-    // 2. Activating a clipped tab aligns it clear of visible arrows (355-55),
-    // and roving focus right after a tab switch stays where the user put it (355-54).
-    await page.keyboard.press("Enter");
-    await expect(clausesTab).toHaveAttribute("aria-current", "true");
-    await expectActiveTabAligned(isoNav);
-
-    await overviewTab.click();
-    await expect(overviewTab).toHaveAttribute("aria-current", "true");
-    await expectActiveTabAligned(isoNav, "start");
-    await overviewTab.focus();
-    for (let i = 0; i < 3; i += 1) {
-      await page.keyboard.press("ArrowRight");
-    }
-    await expect(clausesTab).toBeFocused();
-    const switchRoveScroll = (await readTabGeometry(isoNav)).scrollLeft;
-    expect(switchRoveScroll).toBeGreaterThan(0);
-    await flushFrames();
-    await expect(clausesTab).toBeFocused();
-    expect(Math.abs((await readTabGeometry(isoNav)).scrollLeft - switchRoveScroll)).toBeLessThanOrEqual(1);
-
-    // 3. Switching to the clipped end tab aligns it clear of the start arrow (355-55);
-    // growing its label while keyboard focus sits on another tab does not pull the strip back (355-54).
-    const gapsTab = isoNav.getByRole("button", { name: "Gaps", exact: true });
-    await gapsTab.click();
-    await expect(gapsTab).toHaveAttribute("aria-current", "true");
-    await expectActiveTabAligned(isoNav, "end");
-
-    await gapsTab.focus();
-    await page.keyboard.press("Home");
-    await expect(overviewTab).toBeFocused();
-    await expect.poll(async () => (await readTabGeometry(isoNav)).scrollLeft).toBe(0);
-  } finally {
-    releaseInitialReadiness();
-  }
-
-  const gapsTwoTab = isoNav.getByRole("button", { name: "Gaps (2)", exact: true });
-  await expect(gapsTwoTab).toHaveAttribute("aria-current", "true");
-  await flushFrames();
-  await expect(overviewTab).toBeFocused();
-  expect((await readTabGeometry(isoNav)).scrollLeft).toBe(0);
-
-  // Active tab label growth realigns when the strip is still at the recorded position and focus is not on another tab.
-  await overviewTab.click();
-  await expect(overviewTab).toHaveAttribute("aria-current", "true");
-  await gapsTwoTab.click();
-  await expect(gapsTwoTab).toHaveAttribute("aria-current", "true");
-  await expectActiveTabAligned(isoNav, "end");
-  const beforeGrowth = await readTabGeometry(isoNav);
-
-  gapCount = 12;
-  const growthRefetch = page.waitForResponse(
-    (res) => res.request().method() === "GET" && /\/api\/iso-27001\/readiness(?:\?|$)/.test(res.url()) && res.status() === 200,
-  );
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await growthRefetch;
-
-  const gapsTwelveTab = isoNav.getByRole("button", { name: "Gaps (12)", exact: true });
-  await expect(gapsTwelveTab).toHaveAttribute("aria-current", "true");
-  await expect.poll(async () => {
-    const afterGrowth = await readTabGeometry(isoNav);
-    return afterGrowth.maxScroll > beforeGrowth.maxScroll
-      && afterGrowth.scrollLeft > beforeGrowth.scrollLeft
-      && Math.abs(afterGrowth.scrollLeft - afterGrowth.maxScroll) <= 2
-      && afterGrowth.fullyVisible
-      && afterGrowth.clearOfArrows;
-  }).toBe(true);
-
-  // Even when the strip is still at its recorded position, label growth leaves the strip alone if focus sits on another tab.
-  const beforeFocusedSiblingGrowth = await readTabGeometry(isoNav);
-  await gapsTwelveTab.focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(traceabilityTab).toBeFocused();
-  expect(Math.abs((await readTabGeometry(isoNav)).scrollLeft - beforeFocusedSiblingGrowth.scrollLeft)).toBeLessThanOrEqual(1);
-
-  gapCount = 100;
-  const siblingGrowthRefetch = page.waitForResponse(
-    (res) => res.request().method() === "GET" && /\/api\/iso-27001\/readiness(?:\?|$)/.test(res.url()) && res.status() === 200,
-  );
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await siblingGrowthRefetch;
-
-  await expect(isoNav.getByRole("button", { name: "Gaps (100)", exact: true })).toHaveAttribute("aria-current", "true");
-  await flushFrames();
-  await expect(traceabilityTab).toBeFocused();
-  const afterFocusedSiblingGrowth = await readTabGeometry(isoNav);
-  expect(afterFocusedSiblingGrowth.maxScroll).toBeGreaterThan(beforeFocusedSiblingGrowth.maxScroll);
-  expect(Math.abs(afterFocusedSiblingGrowth.scrollLeft - beforeFocusedSiblingGrowth.scrollLeft)).toBeLessThanOrEqual(1);
-
-  // 4. User scrolling (arrow button and direct scroll) stays put across a real re-render until the active tab changes.
-  const startArrow = isoNav.locator('button:not([role="tab"]):not([data-tab-value]):not([data-tab-menu])').first();
-  await expect(startArrow).toBeVisible();
-  const scrollBeforeArrow = (await readTabGeometry(isoNav)).scrollLeft;
-  await startArrow.click();
-  await expect.poll(async () => (await readTabGeometry(isoNav)).scrollLeft).toBeLessThan(scrollBeforeArrow);
-  await flushFrames();
-  expect((await readTabGeometry(isoNav)).scrollLeft).toBeLessThan(scrollBeforeArrow);
-
-  await scrollTabsToStart(isoNav);
-  await page.getByRole("combobox", { name: /^Gap kind/ }).click();
-  await page.getByRole("option", { name: "Evidence not defined", exact: true }).click();
-  await expect(page).toHaveURL(/gapKind=annex_a_evidence_not_defined/);
-  await flushFrames();
-  const beforeUserScrolledResize = await readTabGeometry(isoNav);
-  expect(beforeUserScrolledResize.scrollLeft).toBe(0);
-
-  // With focus outside the strip, an active tab resize leaves a user-scrolled strip alone.
-  gapCount = 9;
-  const userScrolledRefetch = page.waitForResponse(
-    (res) => res.request().method() === "GET" && /\/api\/iso-27001\/readiness(?:\?|$)/.test(res.url()) && res.status() === 200,
-  );
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await userScrolledRefetch;
-  await expect(isoNav.getByRole("button", { name: "Gaps (9)", exact: true })).toHaveAttribute("aria-current", "true");
-  await flushFrames();
-  const afterUserScrolledResize = await readTabGeometry(isoNav);
-  expect(afterUserScrolledResize.maxScroll).toBeGreaterThan(0);
-  expect(afterUserScrolledResize.maxScroll).toBeLessThan(beforeUserScrolledResize.maxScroll);
-  expect(afterUserScrolledResize.scrollLeft).toBe(0);
-
-  // Switching active tab (click, programmatic link, Browser Back) aligns clear of arrows again.
-  await clausesTab.click();
-  await expect(clausesTab).toHaveAttribute("aria-current", "true");
-  await expectActiveTabAligned(isoNav);
-
-  await page.getByRole("link", { name: "Traceability (1)", exact: true }).click();
-  await expect(traceabilityTab).toHaveAttribute("aria-current", "true");
-  await expectActiveTabAligned(isoNav);
-  await page.goBack();
-  await expect(clausesTab).toHaveAttribute("aria-current", "true");
-  await expectActiveTabAligned(isoNav);
-
-  // Second tabbed page (/controls/101): end-tab alignment, user scroll, and narrow -> wide -> narrow resize reset.
+  // Narrow overflowing tab strip (/controls/101): roving focus, clipped-tab alignment, manual scroll, and resize reset.
   await page.goto("/controls/101");
   const controlNav = page.getByRole("navigation", { name: "Control sections" });
   const evidenceTab = controlNav.getByRole("button", { name: "Evidence", exact: true });
+  const historyTab = controlNav.getByRole("button", { name: "History", exact: true });
   const activityTab = controlNav.getByRole("button", { name: "Activity", exact: true });
+
+  // 1. Roving focus right after mount stays where the user put it (355-54).
   await expect(evidenceTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav, "start");
+  await evidenceTab.focus();
+  for (let i = 0; i < 3; i += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(historyTab).toBeFocused();
+  const mountRoveScroll = (await readTabGeometry(controlNav)).scrollLeft;
+  expect(mountRoveScroll).toBeGreaterThan(0);
+  await flushFrames();
+  await expect(historyTab).toBeFocused();
+  expect(Math.abs((await readTabGeometry(controlNav)).scrollLeft - mountRoveScroll)).toBeLessThanOrEqual(1);
 
+  // 2. Activating a clipped tab aligns it clear of visible arrows (355-55),
+  // and roving focus right after a tab switch stays where the user put it (355-54).
+  await page.keyboard.press("Enter");
+  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav);
+
+  await evidenceTab.click();
+  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav, "start");
+  await evidenceTab.focus();
+  for (let i = 0; i < 3; i += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(historyTab).toBeFocused();
+  const switchRoveScroll = (await readTabGeometry(controlNav)).scrollLeft;
+  expect(switchRoveScroll).toBeGreaterThan(0);
+  await flushFrames();
+  await expect(historyTab).toBeFocused();
+  expect(Math.abs((await readTabGeometry(controlNav)).scrollLeft - switchRoveScroll)).toBeLessThanOrEqual(1);
+
+  // 3. Switching to the clipped end tab aligns it clear of the start arrow; Home moves focus back to start.
   await activityTab.click();
   await expect(activityTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav, "end");
+
+  await activityTab.focus();
+  await page.keyboard.press("Home");
+  await expect(evidenceTab).toBeFocused();
+  await expect.poll(async () => (await readTabGeometry(controlNav)).scrollLeft).toBe(0);
+
+  // 4. User scrolling (arrow button and direct scroll) stays put across frames until the active tab changes.
+  await activityTab.click();
+  await expectActiveTabAligned(controlNav, "end");
+  const startArrow = controlNav.locator('button:not([role="tab"]):not([data-tab-value]):not([data-tab-menu])').first();
+  await expect(startArrow).toBeVisible();
+  const scrollBeforeArrow = (await readTabGeometry(controlNav)).scrollLeft;
+  await startArrow.click();
+  await expect.poll(async () => (await readTabGeometry(controlNav)).scrollLeft).toBeLessThan(scrollBeforeArrow);
+  await flushFrames();
+  expect((await readTabGeometry(controlNav)).scrollLeft).toBeLessThan(scrollBeforeArrow);
 
   await scrollTabsToStart(controlNav);
   await flushFrames();
@@ -2979,6 +2866,84 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   const controlArrows = controlNav.locator('button:not([role="tab"]):not([data-tab-value]):not([data-tab-menu])');
   await expect(controlArrows).toHaveCount(1);
 
+  // 5. ResizeObserver guards while overflowing: realigns active end tab on resize when untouched,
+  //    leaves strip alone while focus sits on a sibling tab, and leaves a user-scrolled strip alone.
+  await activityTab.click();
+  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav, "end");
+  const at360 = await readTabGeometry(controlNav);
+
+  try {
+    await page.setViewportSize({ width: 400, height: 800 });
+    await expect.poll(async () => {
+      const geo = await readTabGeometry(controlNav);
+      return geo.maxScroll > 0 && geo.maxScroll < at360.maxScroll && Math.abs(geo.scrollLeft - geo.maxScroll) <= 2 && geo.fullyVisible && geo.clearOfArrows;
+    }).toBe(true);
+    await flushFrames();
+
+    // Sibling focus guard across active-tab growth at fixed width: focus stays on History and strip is not pulled away.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expectActiveTabAligned(controlNav, "end");
+    await activityTab.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(historyTab).toBeFocused();
+    const activityTabNode = controlNav.locator('[data-tab-value="activity"]');
+    const beforeSiblingResize = await readTabGeometry(controlNav);
+    await activityTabNode.evaluate((el) => {
+      el.textContent = "Activity (100)";
+    });
+    await flushFrames();
+    await expect(historyTab).toBeFocused();
+    const afterSiblingResize = await readTabGeometry(controlNav);
+    expect(afterSiblingResize.maxScroll).toBeGreaterThan(beforeSiblingResize.maxScroll);
+    expect(Math.abs(afterSiblingResize.scrollLeft - beforeSiblingResize.scrollLeft)).toBeLessThanOrEqual(1);
+
+    // User-scroll guard across active-tab resize at fixed width with focus outside the tab strip.
+    await scrollTabsToStart(controlNav);
+    await page.getByRole("heading", { level: 1 }).click();
+    await flushFrames();
+    const beforeUserScrolledResize = await readTabGeometry(controlNav);
+    expect(beforeUserScrolledResize.scrollLeft).toBe(0);
+    await activityTabNode.evaluate((el) => {
+      el.textContent = "Activity";
+    });
+    await flushFrames();
+    const afterUserScrolledResize = await readTabGeometry(controlNav);
+    expect(afterUserScrolledResize.maxScroll).toBeGreaterThan(0);
+    expect(afterUserScrolledResize.maxScroll).toBeLessThan(beforeUserScrolledResize.maxScroll);
+    expect(afterUserScrolledResize.scrollLeft).toBe(0);
+  } finally {
+    await controlNav.locator('[data-tab-value="activity"]').evaluate((el) => {
+      el.textContent = "Activity";
+    }).catch(() => undefined);
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
+
+  // 6. Switching active tab and Browser Back/Forward align the active tab clear of arrows.
+  await historyTab.click();
+  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav);
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "/controls/101?tab=activity";
+    link.textContent = "Jump to Activity";
+    link.setAttribute("data-test-tab-link", "1");
+    document.querySelector('[role="main"]')?.appendChild(link);
+  });
+  await page.locator('a[data-test-tab-link="1"]').click();
+  await page.evaluate(() => document.querySelector('a[data-test-tab-link="1"]')?.remove());
+  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav, "end");
+  await scrollTabsToStart(controlNav);
+  await page.goBack();
+  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav);
+  await scrollTabsToStart(controlNav);
+  await page.goForward();
+  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav, "end");
+
+  // 7. Narrow -> wide (no overflow) -> narrow resize realigns the end tab.
   try {
     await page.setViewportSize({ width: 1440, height: 800 });
     await expect.poll(async () => (await readTabGeometry(controlNav)).maxScroll).toBe(0);
@@ -2987,4 +2952,44 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     await page.setViewportSize({ width: 360, height: 800 });
   }
   await expectActiveTabAligned(controlNav, "end");
+});
+
+test("omits the stale-data refresh notice when a refetched engagement filter returns 404, while showing load time on transient 500", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let mode: "ok" | "500" | "404" = "ok";
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => {
+    if (mode === "500") return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    if (mode === "404") return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: baseReadinessResponse(operator) });
+  });
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=overview&engagementId=eng-1");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+
+  // Transient 500 keeps Overview visible with a refresh notice carrying the last load time and Retry.
+  mode = "500";
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/iso-27001/readiness") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  const refreshNotice = main.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshNotice).toBeVisible();
+  await expect(refreshNotice.locator("time")).toHaveCount(1);
+  const refreshRetry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeVisible();
+  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+
+  // Refetch returning 404 for the engagement replaces the body with not-found and shows NO refresh notice.
+  mode = "404";
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/iso-27001/readiness") && res.status() === 404),
+    refreshRetry.click(),
+  ]);
+  await expect(main.getByRole("button", { name: "Clear engagement filter", exact: true })).toBeVisible();
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(main.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(main.locator(".astryx-banner")).toHaveCount(1);
+  await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toHaveCount(0);
 });
