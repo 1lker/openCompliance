@@ -704,7 +704,11 @@ fn default_migration_upload_directory_uses_unpredictable_0700_temp_dir() {
             !meta.file_type().is_symlink(),
             "temp staging path must not be a symlink"
         );
-        assert_eq!(meta.uid(), uid, "temp staging directory must be owner-owned");
+        assert_eq!(
+            meta.uid(),
+            uid,
+            "temp staging directory must be owner-owned"
+        );
         assert_eq!(
             meta.permissions().mode() & 0o777,
             0o700,

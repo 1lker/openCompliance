@@ -311,16 +311,16 @@ pub fn entries(file: &mut (impl Read + Seek)) -> Result<Vec<Entry>, ReadError> {
     let tail_len = len.min(max_eocd_tail);
     let tail = read_at(file, len - tail_len, tail_len, max_eocd_tail)?;
     let end_len = usize::try_from(END_RECORD_LEN).map_err(|_| ReadError::Malformed)?;
-    let search_max = tail.len().checked_sub(end_len).ok_or(ReadError::Truncated)?;
+    let search_max = tail
+        .len()
+        .checked_sub(end_len)
+        .ok_or(ReadError::Truncated)?;
     let end = (0..=search_max)
         .rev()
         .find(|&at| {
             let comment_matches = get16(&tail, at + 20)
                 .ok()
-                .and_then(|comment| {
-                    at.checked_add(end_len)?
-                        .checked_add(usize::from(comment))
-                })
+                .and_then(|comment| at.checked_add(end_len)?.checked_add(usize::from(comment)))
                 .is_some_and(|total| total == tail.len());
             get32(&tail, at).ok() == Some(END_SIGNATURE) && comment_matches
         })
@@ -391,9 +391,7 @@ pub fn entries(file: &mut (impl Read + Seek)) -> Result<Vec<Entry>, ReadError> {
             .header(&entry.name, entry.size, entry.crc)
             .map_err(|_| ReadError::Malformed)?;
         let local_len = u64::try_from(local.len()).map_err(|_| ReadError::Malformed)?;
-        let data_offset = offset
-            .checked_add(local_len)
-            .ok_or(ReadError::Malformed)?;
+        let data_offset = offset.checked_add(local_len).ok_or(ReadError::Malformed)?;
         entries.push(Entry {
             data_offset,
             name: entry.name,
