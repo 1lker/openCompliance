@@ -108,8 +108,12 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   function save(control: Control) {
     if (!formOpen || needsReload || !links.page) return;
     void act(async (signal) => {
-      const result = await attach.mutateAsync({ control, signal: withRequestTimeout(signal) });
-      if (signal.aborted) return;
+      // The session answers a refused link (through the mutation cache); the open form keeps its choice for a retry.
+      const result = await attach.mutateAsync({ control, signal: withRequestTimeout(signal) }).catch((failure: unknown) => {
+        if (isAuthError(failure)) return null;
+        throw failure;
+      });
+      if (signal.aborted || result === null) return;
       setFormOpen(false);
       toast.done(result.status === 200 ? "Treatment control already linked." : "Treatment control linked.");
     }, (failure) => {

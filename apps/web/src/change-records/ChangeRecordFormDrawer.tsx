@@ -444,6 +444,7 @@ export function ChangeRecordFormDrawer({
       onSubmit={() => void runSave(false)}
       submitLabel="Save change"
       isSubmitting={busyMode === "save"}
+      isSecondarySubmitting={busyMode === "submit"}
       isSubmitDisabled={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
