@@ -61,14 +61,21 @@ export type InnerNavLayoutProps = {
 type SelectorOptions = ComponentProps<typeof Selector>["options"];
 
 /**
+ * The one desktop width every host shares, in CSS px: the Settings sidebar's natural Astryx
+ * `settings-sidebar` width with its longest section (`Evidence retention`) open, so no Settings label wraps.
+ */
+const INNER_NAV_WIDTH = 170;
+
+/**
  * Nested area navigation frame (`[T:settings-sidebar:270-343]`):
- * - >= 1024 px (`!useIsCompact()`): `Layout` with a fixed-width scrollable `LayoutPanel`
- *   (`--oc-inner-nav-width` from Astryx spacing tokens, `role="navigation"`) beside the child `Page`
- *   when `itemCount > 1` (passed directly in `content` so `scrollRestoration.ts` keeps finding the
- *   child `Page`'s `LayoutContent`). Scrolls the selected item into view when `activeId` changes.
+ * - >= 1024 px (`!useIsCompact()`): `Layout` with a scrollable `LayoutPanel` (`role="navigation"`,
+ *   `INNER_NAV_WIDTH` on every host) beside the child `Page` when `itemCount > 1` (passed directly in
+ *   `content` so `scrollRestoration.ts` keeps finding the child `Page`'s `LayoutContent`). Scrolls
+ *   the selected item into view when `activeId` changes.
  * - < 1024 px (`useIsCompact()`): omits the side panel, supplies an Astryx `Selector` section picker
  *   through `PageHostProvider` below the hosted `Page`'s header (`width="100%"` below 640 px) when
- *   `itemCount > 1 && !hideCompactPicker`, and forwards `mark` as `fallbackMark`.
+ *   `itemCount > 1 && !hideCompactPicker` (showing `heading` while the open page is not one of its
+ *   items), and forwards `mark` as `fallbackMark`.
  * - When `itemCount <= 1`: omits both panel and picker without remounting `children`.
  */
 export function InnerNavLayout({
@@ -148,6 +155,7 @@ export function InnerNavLayout({
           label={label}
           isLabelHidden={hideCompactPickerLabel}
           value={activeId}
+          placeholder={heading}
           options={selectorOptions}
           presentation="adaptive"
           width={isNarrow ? "100%" : undefined}
@@ -172,8 +180,7 @@ export function InnerNavLayout({
   const panel = isCompact || itemCount <= 1 ? undefined : (
     <LayoutPanel
       ref={panelRef}
-      className="oc-inner-nav-panel"
-      width="var(--oc-inner-nav-width)"
+      width={INNER_NAV_WIDTH}
       hasDivider
       isScrollable={!isAutoHeight}
       role="navigation"

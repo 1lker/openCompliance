@@ -8,10 +8,6 @@
   display: contents;
 }
 
-.oc-inner-nav-panel {
-  --oc-inner-nav-width: calc(var(--spacing-12) * 4 + var(--spacing-4));
-}
-
 .oc-inner-nav-body {
   padding-block: var(--spacing-4);
   padding-inline: var(--spacing-3);
