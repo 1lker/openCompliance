@@ -25,31 +25,16 @@ test.beforeEach(async ({ page }) => {
 test("collects a scoped UTC window and distinguishes source coverage from check outcomes", async ({ page }) => {
   await page.clock.setFixedTime(today);
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
-  const checkpoint = "2026-11-24T08:20:14.123456Z";
-  let mode: "window" | "conflict" = "window";
   let complete = false;
   let reason = "source_window_limit";
-  let conflictRequests = 0;
+  let errorStatus: 429 | 502 | undefined;
   await page.route(windowPath, async (route) => {
     expect(route.request().method()).toBe("POST");
-    if (mode === "conflict") {
-      conflictRequests += 1;
-      expect(route.request().postDataJSON()).toEqual({
-        workspaceId: "example",
-        memberId: "operator",
-        from: conflictRequests === 1 ? from : checkpoint,
-        until,
-      });
-      if (conflictRequests === 1) {
-        await route.fulfill({ status: 409, json: {
-          status: "incomplete", checkpoint, captured: 0, reason: "non_contiguous_window",
-        } });
-      } else {
-        await route.fulfill({ json: { status: "complete", checkpoint: until, captured: 1 } });
-      }
+    expect(route.request().postDataJSON()).toEqual({ workspaceId: "example", memberId: "operator", from, until });
+    if (errorStatus) {
+      await route.fulfill({ status: errorStatus, json: { error: "source_unavailable" } });
       return;
     }
-    expect(route.request().postDataJSON()).toEqual({ workspaceId: "example", memberId: "operator", from, until });
     await route.fulfill({ json: complete
       ? { status: "complete", checkpoint: until, captured: 3 }
       : { status: "incomplete", checkpoint: from, captured: 2, reason } });
@@ -83,20 +68,49 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await expect(page.getByText("3 pull requests captured.", { exact: true })).toBeVisible();
   await expect(page.getByText("Checkpoint is at 25 Nov 2026, 00:00 UTC.", { exact: true })).toBeVisible();
 
-  // Conflict recovery uses the exact microsecond checkpoint reported by 409 on a fresh page.
-  mode = "conflict";
+  errorStatus = 429;
+  await collect.click();
+  await expect(page.getByRole("alert").filter({ hasText: "GitHub rate limited collection. Try again later." })).toBeVisible();
+  errorStatus = 502;
+  await collect.click();
+  await expect(page.getByRole("alert").filter({ hasText: "GitHub is unavailable. Try again later." })).toBeVisible();
+});
+
+test("uses the exact checkpoint reported by a conflict on a fresh page", async ({ page }) => {
+  await page.clock.setFixedTime(today);
+  await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  const checkpoint = "2026-11-24T08:20:14.123456Z";
+  let requests = 0;
+  await page.route(windowPath, async (route) => {
+    requests += 1;
+    expect(route.request().postDataJSON()).toEqual({
+      workspaceId: "example",
+      memberId: "operator",
+      from: requests === 1 ? from : checkpoint,
+      until,
+    });
+    if (requests === 1) {
+      await route.fulfill({ status: 409, json: {
+        status: "incomplete", checkpoint, captured: 0, reason: "non_contiguous_window",
+      } });
+    } else {
+      await route.fulfill({ json: { status: "complete", checkpoint: until, captured: 1 } });
+    }
+  });
+
   await page.goto("/?view=github");
   await page.getByLabel("From date (UTC, inclusive)").fill(fromDay);
   await page.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
-  await page.getByRole("button", { name: "Collect date window" }).click();
+  const collect = page.getByRole("button", { name: "Collect date window" });
+  await collect.click();
   await expect(page.getByText("Start the next window at the checkpoint.", { exact: true })).toBeVisible();
   await expect(page.locator(`time[datetime="${checkpoint}"]`)).toHaveText("24 Nov 2026, 08:20 UTC");
   await page.getByRole("button", { name: "Use checkpoint as start" }).click();
   await expect(page.getByText("From checkpoint (UTC, inclusive)")).toBeVisible();
   await expect(page.getByLabel("Until date (UTC, exclusive)")).toBeFocused();
-  await page.getByRole("button", { name: "Collect date window" }).click();
+  await collect.click();
   await expect(page.getByText("1 pull request captured.", { exact: true })).toBeVisible();
-  expect(conflictRequests).toBe(2);
+  expect(requests).toBe(2);
 });
 
 test("clears both forms and cancels a pending window when the active operator changes", async ({ page }) => {
@@ -143,5 +157,60 @@ test("clears both forms and cancels a pending window when the active operator ch
     await expect(page.getByText("Collection complete", { exact: true })).toHaveCount(0);
   } finally {
     releaseWindow();
+  }
+});
+
+test("omits backfillRunId on manual windows, keeps non-checkpoint 409 out of recovery UI, and explains each refusal", async ({ page }) => {
+  await page.clock.install({ time: today });
+  await page.clock.pauseAt(today);
+  await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  const cases = [
+    {
+      response: { status: 409, json: { error: "backfill_scope_changed" } },
+      message: "Could not collect this window. Try again.",
+    },
+    {
+      response: { status: 409, json: { error: "connector_disconnected" } },
+      message: "This connector is disconnected. Reconnect it on Connectors to collect.",
+    },
+    {
+      response: { status: 409, json: { error: "connector_repository_not_selected" } },
+      message: "This repository is not selected for collection. Select it under Repositories, or on Connectors.",
+    },
+    {
+      response: { status: 500, json: { error: "source_unavailable" } },
+      message: "Could not collect this window. Try again.",
+    },
+  ] as const;
+  let nextResponse: (typeof cases)[number]["response"] = cases[0].response;
+  const payloads: Record<string, unknown>[] = [];
+  await page.route(windowPath, (route) => {
+    payloads.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill(nextResponse);
+  });
+
+  await page.goto("/?view=github");
+  // The paused clock stops the page's timers, and the settings test results render on one. Whether that
+  // section leaves its skeleton depends on which read lands first, and nothing below reads it, so the
+  // form is the only thing to wait for.
+  const form = page.getByRole("form", { name: "Date-window collection" });
+  await form.getByLabel("From date (UTC, inclusive)").fill(fromDay);
+  await form.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
+  const collect = form.getByRole("button", { name: "Collect date window" });
+  await expect(collect).toBeEnabled();
+  const alert = form.getByRole("alert").filter({ hasText: /\S/ });
+
+  for (const [index, { response, message }] of cases.entries()) {
+    nextResponse = response;
+    await collect.click();
+    await expect(alert).toHaveText(message);
+    await expect(alert).toHaveCount(1);
+    expect(payloads.length).toBe(index + 1);
+    expect(payloads[index]).toEqual({ workspaceId: "example", memberId: "operator", from, until });
+    expect(payloads[index]).not.toHaveProperty("backfillRunId");
+    if (index === 0) {
+      await expect(page.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
+    }
   }
 });
