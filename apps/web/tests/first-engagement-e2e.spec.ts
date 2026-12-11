@@ -116,6 +116,15 @@ async function navigateTo(page: Page, label: string, expectedUrl: RegExp) {
   await expect(page).toHaveURL(expectedUrl);
 }
 
+async function openConnector(page: Page, name: string, expectedUrl: RegExp) {
+  await page
+    .getByRole("table", { name: "Connectors", exact: true })
+    .getByRole("link", { name, exact: true })
+    .click();
+  await expect(page).toHaveURL(expectedUrl);
+  await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+}
+
 async function goHomeAndReadChecklist(page: Page): Promise<SetupChecklist> {
   const checklistRead = page.waitForResponse(
     (response) =>
@@ -462,7 +471,10 @@ test(
 
       // Upload a real PDF through Evidence -> Documents.
       await navigateTo(page, "Evidence", /\/evidence$/);
-      await page.getByRole("link", { name: "Documents", exact: true }).click();
+      await page
+        .getByRole("navigation", { name: "Evidence sections", exact: true })
+        .getByRole("link", { name: "Documents", exact: true })
+        .click();
       await expect(page).toHaveURL(/\/evidence\?section=documents/);
       await page.getByRole("button", { name: "Upload document", exact: true }).click();
       const uploadDrawer = page.getByRole("dialog", { name: "Upload document", exact: true });
@@ -676,8 +688,7 @@ test(
 
       // 9. Systems -> configure Email domains (parked RFC 6761 .invalid domain) and complete a real run.
       await clickStageAction(page, "Systems", /\/connectors$/);
-      await page.getByRole("link", { name: "Email domains", exact: true }).click();
-      await expect(page).toHaveURL(/\/email-domains$/);
+      await openConnector(page, "Email domains", /\/email-domains$/);
       await page.getByRole("button", { name: "Add domain", exact: true }).click();
       const domainDrawer = page.getByRole("dialog", { name: "Add domain", exact: true });
       await expect(domainDrawer).toBeVisible();
@@ -691,8 +702,7 @@ test(
       expect(stepOf(afterDomainAdded, "connectors_working").counts).toEqual([{ done: 0, total: 1 }]);
 
       await clickStageAction(page, "Systems", /\/connectors$/);
-      await page.getByRole("link", { name: "Email domains", exact: true }).click();
-      await expect(page).toHaveURL(/\/email-domains$/);
+      await openConnector(page, "Email domains", /\/email-domains$/);
       const runStarted = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/email-domains/run"
