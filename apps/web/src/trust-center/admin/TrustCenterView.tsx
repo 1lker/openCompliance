@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { publicTrustCenterHref } from "../../routes/paths";
 import { useActionToast } from "../../ui/feedback";
+import { CopyInline } from "../../ui/Identifier";
 import { Facts, Page, PageFailure, ProseMeasure } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
@@ -269,7 +270,11 @@ export default function TrustCenterView({
 
   const { overview } = vm;
   const publicUrl = publicTrustCenterHref(overview.settings.slug);
+  const fullPublicUrl = typeof window === "undefined"
+    ? publicUrl
+    : new URL(publicUrl, window.location.origin).href;
   const publicSummary = overview.settings.summary?.trim() || null;
+  const hasVisibleSubprocessors = overview.settings.subprocessorsEnabled && overview.subprocessors.length > 0;
   const filteredDocuments = route.status === "all"
     ? overview.documents
     : overview.documents.filter((doc) => doc.status === route.status);
@@ -306,7 +311,12 @@ export default function TrustCenterView({
               isDisabled: vm.isUpdatingSettings,
               onClick: openSettings,
             },
-            { label: "Open public page", href: publicUrl },
+            {
+              label: "Open public page",
+              href: publicUrl,
+              target: "_blank",
+              rel: "noopener noreferrer",
+            },
           ]}
         />
       )}
@@ -323,13 +333,24 @@ export default function TrustCenterView({
       facts={(
         <Facts placement="page">
           <MetadataListItem label="Public page">
-            <Link href={publicUrl} hasUnderline>{publicUrl}</Link>
+            <CopyInline
+              value={fullPublicUrl}
+              label="link"
+              announce="Copied public Trust Center link"
+              onCopyFailed={() => toast.failed("Could not copy the public link.")}
+            >
+              <Link href={publicUrl} target="_blank" rel="noopener noreferrer" hasUnderline>{publicUrl}</Link>
+            </CopyInline>
           </MetadataListItem>
           <MetadataListItem label="Published documents">
             <Text hasTabularNumbers>{overview.publishedCount}</Text>
           </MetadataListItem>
           <MetadataListItem label="Subprocessor list">
-            <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
+            <LifecycleText
+              kind="trust_center_subprocessors"
+              state={hasVisibleSubprocessors ? "shown" : "hidden"}
+              detail={overview.settings.subprocessorsEnabled && overview.subprocessors.length === 0 ? "Turned on" : undefined}
+            />
           </MetadataListItem>
           <MetadataListItem label="Active subprocessors">
             <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
@@ -433,7 +454,6 @@ export default function TrustCenterView({
         access={access}
         documentStorageAvailable={overview.documentStorageAvailable}
         documents={overview.documents}
-        publishedCount={overview.publishedCount}
         withdrawnCount={overview.withdrawnCount}
         filter={route.status}
         openedId={route.documentId}
