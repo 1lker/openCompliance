@@ -214,7 +214,8 @@ function fallbackViewOriginLabel(view: ArrivalView, access?: WorkspaceAccess): s
  * Derives the human label shown in the arrival back link:
  * 1. Explicit `[data-oc-origin]` ancestor (e.g. `<OriginScope>` inside portaled peeks).
  * 2. On Home (`overview`), the nearest enclosing labelled region/section heading -> `"Home · <Heading>"`.
- * 3. Fallback human label for the current area/view.
+ * 3. The human label for the current area/view, followed by the record's title on a record page
+ *    -> `"Controls · <Control title>"`.
  */
 export function deriveOriginLabel(
   linkEl: Element | null | undefined,

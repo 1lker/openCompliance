@@ -38,7 +38,6 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { reachesSection } from "../workspace-session/capabilities";
 import { characterCount } from "./catalog";
 import {
   DocumentVersionText,
@@ -71,6 +70,7 @@ import {
 import { useVendorQuestionnaire, type DraftSaveState } from "./useVendorQuestionnaire";
 import type { Loaded } from "./useVendors";
 import {
+  canUploadDocuments,
   DocumentVersionPickerFields,
   useDocumentVersionPicker,
   type DocumentPickerMode,
@@ -415,7 +415,7 @@ function LoadedQuestionnairePage({
 
   const today = todayUtc();
   const isVendorEnded = vendor.status === "ended";
-  const canUploadDocuments = access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
+  const canUpload = canUploadDocuments(access);
 
   const vm = useVendorQuestionnaire({
     access,
@@ -846,7 +846,7 @@ function LoadedQuestionnairePage({
                       setOverlay({ kind: "document", mode: "existing" });
                     }}
                   />
-                  {canUploadDocuments && (
+                  {canUpload && (
                     <Button
                       label="Upload file"
                       aria-label="Upload completed questionnaire"

@@ -89,7 +89,7 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
-    const revision = currentRevision.current ?? control.revision;
+    const revision = Math.max(currentRevision.current ?? 0, control.revision);
     const key = JSON.stringify([control.id, revision, choice.documentId, choice.version, choice.evidenceOn]);
     if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId("pin") };
     setBusy(true);

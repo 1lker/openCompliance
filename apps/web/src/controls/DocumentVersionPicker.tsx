@@ -479,11 +479,13 @@ export type DocumentVersionPickerState = ReturnType<typeof useDocumentVersionPic
  * `FormDrawer`, so picking or uploading never stacks a second drawer or detours to Evidence.
  * `children` are the caller's own fields, kept in the same stack below these.
  */
-export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, children }: {
+export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, documentProblem, children }: {
   picker: DocumentVersionPickerState;
   containerRef: RefObject<HTMLDivElement | null>;
   /** Locks every field, such as while the caller sends the chosen version. */
   isDisabled?: boolean;
+  /** Shown on the Document field after the caller's submit found no document chosen. */
+  documentProblem?: string | null;
   children?: ReactNode;
 }) {
   const narrow = useIsNarrow();
@@ -605,6 +607,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             options={picker.documentOptions}
             renderOption={renderWrappedOption}
             renderValue={renderWrappedValue}
+            status={documentProblem ? { type: "error", message: documentProblem } : undefined}
             isDisabled={locked || picker.documentOptions.length === 0}
           />
           {picker.olderDocuments && (

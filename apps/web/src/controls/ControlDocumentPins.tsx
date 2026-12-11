@@ -104,7 +104,7 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
     }
   }, [drawerOpen]);
 
-  const action = useDocumentPinAction({
+  const pinAction = useDocumentPinAction({
     access,
     control,
     onAccessError,
@@ -121,7 +121,7 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
       level={sectionLevel}
       headingId="document-pins-heading"
       actions={changesControl(access, control) ? (
-        <Button ref={opener} label="Pin document" variant="secondary" onClick={() => { action.clear(); setDrawerOpen(true); }} />
+        <Button ref={opener} label="Pin document" variant="secondary" onClick={() => { pinAction.clear(); setDrawerOpen(true); }} />
       ) : undefined}
     >
       {listBusy && !page && <DocumentPinsPending />}
@@ -156,9 +156,9 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
         isOpen={drawerOpen}
         access={access}
         onAccessError={onAccessError}
-        busy={action.busy}
-        error={action.error}
-        onPin={(next, source) => void action.pin(next, { afterUpload: source.uploaded })}
+        busy={pinAction.busy}
+        error={pinAction.error}
+        onPin={(next, source) => void pinAction.pin(next, { afterUpload: source.uploaded })}
         onClose={() => setDrawerOpen(false)}
       />
     </Region>

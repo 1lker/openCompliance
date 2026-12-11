@@ -72,6 +72,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
     setSubmitted(false);
   }, [isOpen]);
 
+  useEffect(() => setSubmitted(false), [picker.mode]);
+
   const upload = picker.mode === "upload";
   const locked = busy || picker.uploading;
   const dateProblem = !withDate
@@ -126,7 +128,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       disabledReason={submitted && missing && !isSubmitDisabled ? missing : undefined}
       error={error || (upload ? picker.uploadError : null) || undefined}
     >
-      <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}>
+      <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}
+        documentProblem={submitted && !picker.documentId ? "Choose a document." : null}>
         {showDateField && (
           <DateField
             label="Evidence date"

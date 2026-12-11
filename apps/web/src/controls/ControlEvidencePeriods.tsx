@@ -125,7 +125,7 @@ export default function ControlEvidencePeriods({
   const [localRefresh, setLocalRefresh] = useState(0);
   const [task, setTask] = useState<PeriodTask>();
   const canUpload = changesControl(access, control) && canUploadDocuments(access);
-  const action = useDocumentPinAction({
+  const pinAction = useDocumentPinAction({
     access,
     control,
     onAccessError,
@@ -135,7 +135,7 @@ export default function ControlEvidencePeriods({
       onEvidenceChange?.("document");
     },
   });
-  const busy = action.busy;
+  const busy = pinAction.busy;
 
   const { state, paging, loadOlder, retry } = useControlEvidencePeriods(
     access,
@@ -170,7 +170,7 @@ export default function ControlEvidencePeriods({
             variant="ghost"
             aria-describedby={describedBy}
             isDisabled={Boolean(task) || busy}
-            onClick={() => { action.clear(); setTask({ kind: "upload", period }); }}
+            onClick={() => { pinAction.clear(); setTask({ kind: "upload", period }); }}
           />
         );
       }
@@ -304,7 +304,7 @@ export default function ControlEvidencePeriods({
             access={access}
             onAccessError={onAccessError}
             busy={busy}
-            error={action.error}
+            error={pinAction.error}
             label="Upload evidence"
             subtitle={`${formatDate(activeTask.period.start)} – ${formatDate(activeTask.period.end)}`}
             submitLabel="Pin version"
@@ -314,7 +314,7 @@ export default function ControlEvidencePeriods({
               start: activeTask.period.start as ISODateString,
               end: activeTask.period.end as ISODateString,
             }}
-            onPin={(next, source) => void action.pin(next, { afterUpload: source.uploaded })}
+            onPin={(next, source) => void pinAction.pin(next, { afterUpload: source.uploaded })}
             onClose={() => { if (!busy) setTask(undefined); }}
           />
         )}

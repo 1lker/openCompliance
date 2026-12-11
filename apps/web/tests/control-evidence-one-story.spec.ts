@@ -746,7 +746,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   await pinDrawer.getByLabel("Evidence date").fill("2026-11-28");
   // The control changes before the pin lands: the upload is kept and a retry pins it to the current revision.
   await pinDrawer.getByRole("button", { name: "Upload and pin", exact: true }).click();
-  await expect(pinDrawer.getByRole("alert")).toBeVisible();
+  await expect(pinDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await pinDrawer.getByRole("button", { name: "Upload and pin", exact: true }).click();
   await expect(pinDrawer).toHaveCount(0);
   expect(uploads).toHaveLength(2);

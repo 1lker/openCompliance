@@ -60,6 +60,7 @@ import {
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
 import {
+  canUploadDocuments,
   DocumentVersionPickerFields,
   useDocumentVersionPicker,
   type DocumentPickerMode,
@@ -497,7 +498,7 @@ export function ReviewDrawer({
 }) {
   const queryClient = useQueryClient();
   const risks = useRiskChoices(access);
-  const canUploadDocuments = access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
+  const canUpload = canUploadDocuments(access);
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
   const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(initialQuestionnaire);
@@ -657,11 +658,11 @@ export function ReviewDrawer({
             onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
           <DocumentField id={reviewFieldIds.report} label="Report received" value={report} isDisabled={write.busy}
             status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
-            onUpload={canUploadDocuments ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
+            onUpload={canUpload ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
             onClear={() => { setReport(null); write.clearFieldReason(); }} />
           <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" value={questionnaire} isDisabled={write.busy}
             status={evidenceStatus("questionnaire")} onChoose={() => setPicker({ kind: "questionnaire", mode: "existing" })}
-            onUpload={canUploadDocuments ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
+            onUpload={canUpload ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
             onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
           <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
             value={certificateName} isDisabled={write.busy}
@@ -673,7 +674,7 @@ export function ReviewDrawer({
               <DocumentField id={reviewFieldIds.certificate} label="Certificate document" value={certificateDocument} isDisabled={write.busy}
                 description="Without its document, the certificate is kept as a note and does not count towards the tier."
                 status={evidenceStatus("certificate")} onChoose={() => setPicker({ kind: "certificate", mode: "existing" })}
-                onUpload={canUploadDocuments ? () => setPicker({ kind: "certificate", mode: "upload" }) : undefined}
+                onUpload={canUpload ? () => setPicker({ kind: "certificate", mode: "upload" }) : undefined}
                 onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
             </>
           )}
