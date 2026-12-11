@@ -530,13 +530,13 @@ Existing lines are kept; missing ones are written here. The navigation label equ
   | Register table | Columns | Columns | Stacked rows | `RegisterTable` (`narrowColumns`) |
   | Capped column (record, connection, settings) | `contentWidth` holds the line length | Fills | Fills | `Layout contentWidth` in `Page` |
   | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
-  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor) | Stacked with `Divider` | Stacked with `Divider` | `useIsCompact` (`useMediaQuery`) in `SplitView` |
+  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not (beside an inner sidebar at 1024 px) | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
   | Peek, drawer form | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
 - Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports `useIsNarrow` and `useIsCompact` for wrappers. Module CSS does not exist.
 - **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: Astryx's "Extra rounded" scale (`{ base: 4, multiplier: 1.5 }`) set once in `appearance.tsx`, read through components and `--radius-*` tokens only (see "Motion"). Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
 - Page inset is owned by `Page` (`LayoutHeader padding={6}`, `LayoutContent padding={6}`); `AppShell` keeps `contentPadding` at `0`. No selector reaches into Astryx internals (`.astryx-*`, `[data-testid]`, `> div:first-child`), except the documented shell exceptions in `ui/shell.css` (`astryx-app-shell-sidenav`, `astryx-layout-content`, `astryx-mobile-nav-drawer`) until the shell work removes them (`tests/design-language.spec.ts` guards `ui/ui.css` and pins those shell exceptions).
-- The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px.
+- The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px while its own width holds both 320 px pane floors, and stacked otherwise. A pane narrower than 640 px shows registers as stacked rows. With `compactLayout="replace"` the stacked detail replaces the whole list pane (pattern 14).
 
 ### 4.9 Page frames and rhythm
 

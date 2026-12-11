@@ -418,3 +418,50 @@ test("searches a framework's statements, keeps the search through a reload, and 
   await expect(page).not.toHaveURL(/[?&]q=/);
   await onlyShown(...titles);
 });
+
+test("opens a statement peek and its record page from the Frameworks Applicability tab and returns with Back", async ({ page }) => {
+  const statement: Header = { ...header, title: "Workspace applicability statement" };
+  await mockOperatorWorkspace(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: northwind,
+      packs: [{
+        origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", sourceNote: "",
+        licenceNote: "", requirementCount: 1, mappedRequirementCount: 0, active: true,
+        activation: { active: true, recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+        recorded: { recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+      }],
+    },
+  }));
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: northwind, statements: [statement], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => route.fulfill({
+    json: { access: northwind, statement, entries: [entry(current, { controlId: current.id, controlRevision: current.revision, rationale: "Reviewed each release." })], nextBefore: null },
+  }));
+
+  await page.goto("/frameworks?tab=applicability");
+  const table = page.getByRole("table", { name: "Applicability statements" });
+  await table.getByRole("link", { name: statement.title, exact: true }).click();
+
+  // The row opens the peek on the tab itself: the tab stays selected and no framework is named.
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("statement:48");
+  const inPeek = new URL(page.url());
+  expect(inPeek.pathname).toBe("/frameworks");
+  expect(inPeek.searchParams.get("tab")).toBe("applicability");
+  expect(inPeek.searchParams.get("pack")).toBeNull();
+  const peek = page.getByRole("dialog", { name: statement.title });
+  await expect(peek).toBeVisible();
+
+  // The peek links to the statement's record page on the same tab, and Back returns to the open peek.
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("statement")).toBe("48");
+  const onRecord = new URL(page.url());
+  expect(onRecord.pathname).toBe("/frameworks");
+  expect(onRecord.searchParams.get("tab")).toBe("applicability");
+  expect(onRecord.searchParams.get("pack")).toBeNull();
+  await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
+
+  await page.goBack();
+  await expect(peek).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("statement:48");
+});

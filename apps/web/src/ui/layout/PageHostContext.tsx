@@ -36,6 +36,8 @@ export type PageHostOverrides = {
   sectionPicker?: ReactNode;
   /** True while a desktop `InnerNavLayout` sidebar panel is mounted beside the hosted `Page`. */
   hasInnerNav?: boolean;
+  /** True while the hosted content sits in a side-by-side `SplitView` pane narrower than 640 px (`NARROW_BREAKPOINT_PX`). */
+  isNarrowPane?: boolean;
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
   arrivalBack?: ArrivalBackLinkData;
 };
@@ -63,6 +65,7 @@ export function PageHostProvider({
   areaTabs,
   sectionPicker,
   hasInnerNav,
+  isNarrowPane,
   arrivalBack,
   children,
 }: PageHostProviderProps) {
@@ -81,6 +84,7 @@ export function PageHostProvider({
       areaTabs: areaTabs !== undefined ? areaTabs : parent?.areaTabs,
       sectionPicker: sectionPicker !== undefined ? sectionPicker : parent?.sectionPicker,
       hasInnerNav: hasInnerNav !== undefined ? hasInnerNav : parent?.hasInnerNav,
+      isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
     }),
     [
@@ -96,6 +100,7 @@ export function PageHostProvider({
       areaTabs,
       sectionPicker,
       hasInnerNav,
+      isNarrowPane,
       arrivalBack,
     ],
   );
