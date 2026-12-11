@@ -624,9 +624,9 @@ test("enforces role boundaries: non-privacy admin redaction, reviewer pseudonymi
   expect(apiCalls).toBe(0);
 });
 
-test("at 1024 px with scrollbars that take up width, the register settles on one layout whether or not its height brings up the page's scrollbar", async ({ browserType, baseURL }) => {
+test("at 1024 px with scrollbars that take up width, the register settles on one layout whether or not its height brings up the page's scrollbar", async ({ playwright, baseURL }) => {
   // Headless Chromium hides scrollbars unless told not to; a desktop browser with classic scrollbars shows them.
-  const browser = await browserType.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   try {
     const page = await browser.newPage({ baseURL, viewport: { width: 1024, height: 768 } });
     const errors: string[] = [];
