@@ -89,6 +89,9 @@ export function FormDrawer({
 }) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const [confirming, setConfirming] = useState(false);
+  const [closeAfterLeave, setCloseAfterLeave] = useState(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   /** A link followed while input had changed: it is followed once the operator discards the input. */
   const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
@@ -170,13 +173,34 @@ export function FormDrawer({
     setConfirming(true);
   }
 
+  useEffect(() => {
+    if (!closeAfterLeave) return;
+    setCloseAfterLeave(false);
+    if (effectiveOpen) onCloseRef.current();
+  }, [closeAfterLeave, effectiveOpen]);
+
   function discard() {
     setConfirming(false);
     const pending = leaving.current;
     if (pending) {
-      pending.discarded = true;
-      pending.link.click();
-      leaving.current = null;
+      const beforePathname = window.location.pathname;
+      let browserDefaultAllowed = false;
+      const observeClick = (event: globalThis.MouseEvent) => {
+        if (event.target instanceof Node && pending.link.contains(event.target)) {
+          browserDefaultAllowed = !event.defaultPrevented;
+        }
+      };
+      window.addEventListener("click", observeClick);
+      try {
+        pending.discarded = true;
+        pending.link.click();
+      } finally {
+        window.removeEventListener("click", observeClick);
+        leaving.current = null;
+      }
+      if (browserDefaultAllowed || window.location.pathname !== beforePathname) return;
+      setCloseAfterLeave(true);
+      return;
     }
     onClose();
   }

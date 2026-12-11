@@ -13,7 +13,7 @@ export type Failure = { failed: true; message: string };
 export type NewDomain = { name: string; sendsMail: boolean; selectors: string[] };
 
 const refusals: Record<string, string> = {
-  invalid_domain: "Enter a domain such as example.com, and selectors as plain names such as google. A parked domain has no selectors.",
+  invalid_domain: "Enter a domain such as example.com, and signing key names (DKIM) such as google. Domains that never send mail have no signing keys.",
   domain_already_listed: "This domain is already listed.",
   invalid_schedule_interval: "Enter a whole number of hours from 1 to 168.",
   no_domain_listed: "Add a domain first.",
