@@ -51736,7 +51736,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding, or control ownership refused; or the route does not admit the member's role */
+            /** @description Workspace administrator, control ownership, origin, or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -71926,7 +71926,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            /** @description Workspace administrator required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -72072,7 +72072,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            /** @description Workspace administrator required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

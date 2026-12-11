@@ -25241,7 +25241,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding, or control ownership refused; or the route does not admit the member's role",
+            "description": "Workspace administrator, control ownership, origin, or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -25271,7 +25271,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace & contribution:own_controls"
       }
     },
     "/api/controls/{id}/review-interval": {
@@ -51181,7 +51181,7 @@
             }
           },
           "403": {
-            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "description": "Workspace administrator required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -51201,7 +51201,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace"
       },
       "post": {
         "tags": [
@@ -51352,7 +51352,7 @@
             }
           },
           "403": {
-            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "description": "Workspace administrator required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -51382,7 +51382,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/remediations": {
