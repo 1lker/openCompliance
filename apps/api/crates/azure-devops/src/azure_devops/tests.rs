@@ -4400,6 +4400,26 @@ fn stream_fixture(
     }
 }
 
+fn summary_observation(check: &CheckResult) -> &str {
+    check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "auditing-streams-summary")
+        .map(|obs| obs.detail.as_str())
+        .expect("auditing-streams-summary observation must exist")
+}
+
+fn required_consumer_settings(names: &[&str]) -> Settings {
+    let normalized =
+        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.normalized(ParamValue::Names {
+            names: names.iter().map(|s| (*s).to_owned()).collect(),
+        });
+    Settings::defaults(auditing_streams::PARAMETERS.parameters).with(
+        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
+        normalized,
+    )
+}
+
 #[test]
 fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
     let now = fixed_time();
@@ -4439,7 +4459,7 @@ fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
         now,
     );
     assert_portable_replay(&pass_check, Outcome::Passed);
-    let pass_summary = &pass_check.observations()[0].detail;
+    let pass_summary = summary_observation(&pass_check);
     assert!(pass_summary.contains("90-day"), "{pass_summary}");
     assert!(
         pass_summary.contains("verified at the destination"),
@@ -4472,11 +4492,7 @@ fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
         now,
     );
     assert_portable_replay(&disabled_api_check, Outcome::Failed);
-    assert!(
-        disabled_api_check.observations()[0]
-            .detail
-            .contains("turned off")
-    );
+    assert!(summary_observation(&disabled_api_check).contains("turned off"));
 
     // 3. Auditing confirmed off by operator -> Failed with plain reason.
     let confirmed_off_judged = JudgedAuditingStreams::from_observed(
@@ -4523,11 +4539,7 @@ fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
         now,
     );
     assert_portable_replay(&zero_streams_check, Outcome::Failed);
-    assert!(
-        zero_streams_check.observations()[0]
-            .detail
-            .contains("no Audit Stream is configured")
-    );
+    assert!(summary_observation(&zero_streams_check).contains("no Audit Stream is configured"));
 
     // 5. Auditing on + only disabledBySystem / disabledByUser / deleted streams -> Failed.
     let only_system_disabled = JudgedAuditingStreams::from_observed(
@@ -4555,12 +4567,10 @@ fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
         now,
     );
     assert_portable_replay(&sys_disabled_check, Outcome::Failed);
+    let sys_summary = summary_observation(&sys_disabled_check);
     assert!(
-        sys_disabled_check.observations()[0]
-            .detail
-            .contains("automatically disabled by Azure DevOps"),
-        "{}",
-        sys_disabled_check.observations()[0].detail
+        sys_summary.contains("automatically disabled by Azure DevOps"),
+        "{sys_summary}"
     );
 
     // 6. Auditing on + only backfilling / unknown stream -> InsufficientEvidence.
@@ -4594,12 +4604,7 @@ fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
 
     // 7. required_consumer_types matching, alias normalization (AzureEventGrid -> EventGrid),
     //    missing required type -> Failed, and non-final required type -> InsufficientEvidence.
-    let require_splunk = default_settings.clone().with(
-        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
-        ParamValue::Names {
-            names: vec!["Splunk".to_owned()],
-        },
-    );
+    let require_splunk = required_consumer_settings(&["Splunk"]);
     let (req_pass, _) = auditing_streams::auditing_and_streams_check(
         WORKSPACE,
         target.clone(),
@@ -4611,12 +4616,7 @@ fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
     );
     assert_portable_replay(&req_pass, Outcome::Passed);
 
-    let require_event_grid = default_settings.clone().with(
-        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
-        ParamValue::Names {
-            names: vec!["EventGrid".to_owned()],
-        },
-    );
+    let require_event_grid = required_consumer_settings(&["EventGrid"]);
     let (req_fail, _) = auditing_streams::auditing_and_streams_check(
         WORKSPACE,
         target.clone(),
@@ -4627,7 +4627,7 @@ fn auditing_and_streams_rule_evaluates_all_scenarios_and_replays_offline() {
         now,
     );
     assert_portable_replay(&req_fail, Outcome::Failed);
-    assert!(req_fail.observations()[0].detail.contains("EventGrid"));
+    assert!(summary_observation(&req_fail).contains("EventGrid"));
 
     let eg_alias_judged = JudgedAuditingStreams::from_observed(
         ORG.to_owned(),
@@ -4835,12 +4835,7 @@ fn auditing_and_streams_large_stream_list_fits_64kib_and_replays_identically() {
         None,
         &streams,
     );
-    let require_splunk = Settings::defaults(auditing_streams::PARAMETERS.parameters).with(
-        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
-        ParamValue::Names {
-            names: vec!["Splunk".to_owned()],
-        },
-    );
+    let require_splunk = required_consumer_settings(&["Splunk"]);
     let (check_pass, fitted_pass) = auditing_streams::auditing_and_streams_check(
         WORKSPACE,
         target.clone(),
@@ -4858,12 +4853,7 @@ fn auditing_and_streams_large_stream_list_fits_64kib_and_replays_identically() {
     assert_portable_replay(&check_pass, Outcome::Passed);
 
     // Even after Phase 2 trimming, requiring EventGrid (only disabledByUser) still fails offline.
-    let require_event_grid = Settings::defaults(auditing_streams::PARAMETERS.parameters).with(
-        auditing_streams::PARAM_REQUIRED_CONSUMER_TYPES.key,
-        ParamValue::Names {
-            names: vec!["EventGrid".to_owned()],
-        },
-    );
+    let require_event_grid = required_consumer_settings(&["EventGrid"]);
     let (check_fail, fitted_fail) = auditing_streams::auditing_and_streams_check(
         WORKSPACE,
         target,

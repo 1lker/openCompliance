@@ -2689,7 +2689,7 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
         "{starter_ids:?}"
     );
 
-    let (status, cov_view) = get(&app, "/api/connectors/coverage", &op).await;
+    let (status, cov_view) = get(&app, "/api/connector-coverage", &op).await;
     assert_eq!(status, StatusCode::OK, "{cov_view}");
     let ado_cov = cov_view["connectors"]
         .as_array()
