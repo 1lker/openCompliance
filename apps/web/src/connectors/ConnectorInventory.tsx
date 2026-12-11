@@ -1,18 +1,19 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineRow, Page, PageFailure, Region } from "../ui/layout";
+import { ContentStack, DividerRows, FilterBar, InlineRow, Page, PageFailure, Region } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { views } from "../workspace-nav";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { type ConnectorAction, type ConnectorLayout } from "./ConnectorTable";
@@ -82,8 +83,10 @@ function ValidationResult({ result }: { result: Result }) {
   );
 }
 
-export default function ConnectorInventory({ access, onAccessChange }: {
+export default function ConnectorInventory({ access, search = "", onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
+  search?: string;
+  onNavigateSearch?: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useConnectorInventory(access, onAccessChange);
@@ -95,6 +98,25 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   const [task, setTask] = useState<Task>();
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
+  const query = new URLSearchParams(search).get("q") ?? "";
+  const needle = query.trim().toLowerCase();
+  const filteredRows = needle
+    ? rows.filter((row) => {
+      const display = providerDisplay[row.provider];
+      return `${display.label} ${display.resources} ${row.provider.replaceAll("_", " ")}`.toLowerCase().includes(needle);
+    })
+    : rows;
+  const countText = needle
+    ? `${filteredRows.length} of ${rows.length} ${rows.length === 1 ? "connector" : "connectors"}`
+    : (rows.length === 1 ? "1 connector" : `${rows.length} connectors`);
+
+  function updateSearch(next: string) {
+    if (!onNavigateSearch) return;
+    const params = new URLSearchParams();
+    params.set("view", "connectors");
+    if (next) params.set("q", next);
+    onNavigateSearch(`?${params.toString()}`, { replace: true, settled: true });
+  }
   // The page's one header action validates the first connector the inventory lets an operator validate.
   const validatable = vm.connectors?.find((connector) => connector.actions.validate);
 
@@ -226,13 +248,31 @@ export default function ConnectorInventory({ access, onAccessChange }: {
       overlays={overlays}
     >
       <ContentStack>
-        <InlineRow justify="between">
-          <Text type="supporting" hasTabularNumbers>{rows.length === 1 ? "1 connector" : `${rows.length} connectors`}</Text>
-          {access.workspaceId !== "demo" && (
-            <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
+        <FilterBar label="Filter connectors" count={countText}>
+          <TextInput
+            label="Search connectors"
+            isLabelHidden
+            placeholder="Search connectors"
+            startIcon="search"
+            hasClear
+            value={query}
+            onChange={updateSearch}
+          />
+        </FilterBar>
+        <ConnectorTable
+          rows={filteredRows}
+          layout={layout}
+          onAction={act}
+          emptyState={(
+            <EmptyState
+              title="No connectors match"
+              headingLevel={2}
+              isCompact
+              description="Change or clear the search to see more connectors."
+              actions={<Button label="Clear search" variant="secondary" onClick={() => updateSearch("")} />}
+            />
           )}
-        </InlineRow>
-        <ConnectorTable rows={rows} layout={layout} onAction={act} />
+        />
       </ContentStack>
       {result && <ValidationResult result={result} />}
     </Page>

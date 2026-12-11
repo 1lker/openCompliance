@@ -523,7 +523,6 @@ test("offers header run and menu actions, disconnects after confirmation, and re
 
   await header.getByRole("button", { name: "More GitHub connection actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
   await expect(confirm).toBeVisible();

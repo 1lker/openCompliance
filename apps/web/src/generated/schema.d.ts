@@ -4925,7 +4925,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        put: operations["updateEmailDomain"];
         post?: never;
         delete: operations["removeEmailDomain"];
         options?: never;
@@ -30140,6 +30140,12 @@ export interface components {
             thirdPartyRightsRedacted?: boolean | null;
             verificationDone?: boolean | null;
             workspaceId: string;
+        };
+        UpdateEmailDomain: {
+            /** @description DKIM selectors the domain signs with; none for a parked domain. */
+            selectors: string[];
+            /** @description False for a parked domain that never sends mail. */
+            sendsMail: boolean;
         };
         /** @description Request body for `PUT /api/audit-engagements/{id}/export-restrictions`. */
         UpdateExportRestrictionsRequest: {
@@ -56022,6 +56028,78 @@ export interface operations {
                 };
             };
             /** @description The schedule could not be turned off */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateEmailDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The listed domain */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmailDomain"];
+            };
+        };
+        responses: {
+            /** @description The domain settings are updated; the next run reads them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomains"];
+                };
+            };
+            /** @description A selector is not a valid DNS name, or a parked domain lists selectors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The domain is not listed, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The domain could not be updated */
             500: {
                 headers: {
                     [name: string]: unknown;
