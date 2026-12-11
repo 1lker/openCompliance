@@ -60700,6 +60700,8 @@ export interface operations {
             query?: {
                 /** @description Copy nextAfter from the preceding page */
                 after?: string;
+                /** @description Text the display name or contact email contains, ignoring case */
+                search?: string;
             };
             header?: never;
             path?: never;
