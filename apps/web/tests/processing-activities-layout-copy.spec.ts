@@ -214,17 +214,21 @@ test("empty processing activities register hides filters and keeps one add actio
   await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
     if (route.request().method() === "GET") {
       const params = new URL(route.request().url()).searchParams;
+      const status = params.get("status") ?? "active";
       const q = params.get("q")?.toLowerCase() ?? "";
+      const byStatus = status === "all"
+        ? activities
+        : activities.filter((item) => item.status === status);
       const filtered = q
-        ? activities.filter((item) => item.name.toLowerCase().includes(q))
-        : activities;
+        ? byStatus.filter((item) => item.name.toLowerCase().includes(q))
+        : byStatus;
       return route.fulfill({
         json: {
           access: operator,
           summary: {
             ...emptySummary,
-            totalActive: activities.length,
-            controllerCount: activities.filter((item) => item.role === "controller").length,
+            totalActive: activities.filter((item) => item.status === "active").length,
+            controllerCount: activities.filter((item) => item.status === "active" && item.role === "controller").length,
           },
           activities: filtered,
           nextBefore: null,
@@ -287,6 +291,89 @@ test("empty processing activities register hides filters and keeps one add actio
   await searchBox.fill("Nonexistent");
   await expect(searchBox).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeVisible();
+});
+
+test("workspace whose only processing activity is retired shows skeleton while checking, keeps filters visible, and lists it under Retired", async ({ page }) => {
+  await mockBaseRoutes(page);
+  const retiredActivity = makeActivity({
+    id: "501",
+    name: "Legacy payroll archive",
+    role: "controller",
+    status: "retired",
+    overdue: false,
+    reviewState: "not_scheduled",
+    nextReviewDueOn: null,
+  });
+
+  let releaseRetiredCheck!: () => void;
+  const retiredCheckGate = new Promise<void>((resolve) => {
+    releaseRetiredCheck = resolve;
+  });
+  let retiredChecks = 0;
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const status = params.get("status") ?? "active";
+    if (status === "retired") {
+      retiredChecks += 1;
+      if (retiredChecks === 1) {
+        await retiredCheckGate;
+      }
+      return route.fulfill({
+        json: {
+          access: operator,
+          summary: emptySummary,
+          activities: [retiredActivity],
+          nextBefore: null,
+        },
+      });
+    }
+    if (status === "all") {
+      return route.fulfill({
+        json: {
+          access: operator,
+          summary: emptySummary,
+          activities: [retiredActivity],
+          nextBefore: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        summary: emptySummary,
+        activities: [],
+        nextBefore: null,
+      },
+    });
+  });
+
+  try {
+    await page.goto("/processing-activities");
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 1, name: "Processing activities" })).toBeVisible();
+
+    // While the retired-activity check is still loading, show the page skeleton rather than the empty state.
+    await expect.poll(() => retiredChecks).toBe(1);
+    await expect(main.getByRole("status", { name: "Loading processing activities" })).toBeAttached();
+    await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
+    await expect(main.getByRole("heading", { level: 2 })).toHaveCount(0);
+
+    releaseRetiredCheck();
+
+    // Once the retired activity is found, the filter bar stays visible and switching Lifecycle status to Retired lists it.
+    const statusFilter = page.getByRole("combobox", { name: "Lifecycle status" });
+    await expect(statusFilter).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search processing activities" })).toBeVisible();
+    expect(retiredChecks).toBe(1);
+
+    await statusFilter.click();
+    await page.getByRole("option", { name: "Retired", exact: true }).click();
+    await expect(page).toHaveURL(/status=retired/);
+    await expect(page.getByRole("link", { name: retiredActivity.name })).toBeVisible();
+  } finally {
+    releaseRetiredCheck();
+  }
 });
 
 test("processing activity record page shows Purpose and Role once and uses one empty-field value", async ({ page }) => {
