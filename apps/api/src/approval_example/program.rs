@@ -180,7 +180,20 @@ pub(super) async fn seed_document(
         .find(|entry| entry["id"] == text::ACCESS_REVIEW_ENTRY)
         .and_then(|entry| entry["controlId"].as_str())
         .ok_or_else(|| io::Error::other("the access review control was not adopted"))?;
-    let revision = current_revision(app, operator, control).await?;
+    let items = request(
+        app,
+        operator,
+        Method::GET,
+        &format!("/api/controls/{control}/evidence-items"),
+        None,
+    )
+    .await?;
+    let record_item = items["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|item| item["libraryItemId"] == "access-review/access-review-records")
+        .and_then(|item| item["id"].as_str());
 
     let bytes = text::DOCUMENT_CONTENT.as_bytes();
     let mut location = Url::parse(text::DOCUMENT_UPLOAD_URL)?;
@@ -209,22 +222,41 @@ pub(super) async fn seed_document(
         bytes.to_vec(),
     )
     .await?;
-    send(
-        app,
-        operator,
-        &format!("/api/controls/{control}/document-pins"),
-        write(
+    if let Some(item_id) = record_item {
+        send(
+            app,
             operator,
-            text::DOCUMENT_PIN_REQUEST,
-            json!({
-                "documentId": string(&uploaded["document"], "id")?,
-                "version": uploaded["version"]["version"],
-                "evidenceOn": first_day,
-                "expectedRevision": revision,
-            }),
-        ),
-    )
-    .await?;
+            &format!("/api/controls/{control}/evidence-items/{item_id}/documents"),
+            write(
+                operator,
+                text::DOCUMENT_PIN_REQUEST,
+                json!({
+                    "documentId": string(&uploaded["document"], "id")?,
+                    "version": uploaded["version"]["version"],
+                    "evidenceOn": first_day,
+                }),
+            ),
+        )
+        .await?;
+    } else {
+        let revision = current_revision(app, operator, control).await?;
+        send(
+            app,
+            operator,
+            &format!("/api/controls/{control}/document-pins"),
+            write(
+                operator,
+                text::DOCUMENT_PIN_REQUEST,
+                json!({
+                    "documentId": string(&uploaded["document"], "id")?,
+                    "version": uploaded["version"]["version"],
+                    "evidenceOn": first_day,
+                    "expectedRevision": revision,
+                }),
+            ),
+        )
+        .await?;
+    }
     Ok(())
 }
 
