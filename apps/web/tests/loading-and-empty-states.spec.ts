@@ -179,6 +179,11 @@ function typeMayOmitDescription(type: ts.Type, checker: ts.TypeChecker, seen = n
   return false;
 }
 
+/**
+ * Whether a description can be null, undefined, false or an empty literal. It reads types, not
+ * run-time text, so it lets through a `string` that happens to be empty, also on the left of `??`
+ * (`maybeImported() ?? "Fallback."`), where only `||` would show the fallback.
+ */
 function mayOmitDescription(expr: ts.Expression, checker?: ts.TypeChecker): boolean {
   const inner = unwrapExpr(expr);
   if (inner.kind === ts.SyntaxKind.NullKeyword || inner.kind === ts.SyntaxKind.FalseKeyword) {
@@ -252,7 +257,7 @@ function createVirtualProgram(files: Record<string, string>): { program: ts.Prog
     types: [],
   };
   const virtualRoot = join(webRoot, "__virtual__");
-  const norm = (filePath: string) => filePath.replace(/[\\/]+$/, "");
+  const norm = (filePath: string) => filePath.replaceAll("\\", "/").replace(/\/+$/, "");
   const pathFor = (rel: string) => norm(join(virtualRoot, rel));
   const byPath = new Map<string, string>();
   const virtualDirs = new Set<string>([norm(virtualRoot)]);
