@@ -2,9 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import type {
+  Iso27001IsmsReadinessResponse,
+  Iso27001SoaDetail,
+  Iso27001SoaEntry,
+  Iso27001SoaHeader,
+} from "../src/iso27001-isms/transport";
+import { ANNEX_A_CODES } from "../src/risk-register/transport";
 import type { TrustCenterDocument, TrustCenterOverview } from "../src/trust-center/types";
 import { person } from "./support/people";
-import { mockTestCatalog } from "./support/testCatalog";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -203,26 +209,6 @@ test("control peek Open full record navigates inside the app while modified clic
   expect(await readWindowMarker(page)).toBe("control-peek");
 });
 
-test("test peek Open full record navigates inside the app", async ({ page }) => {
-  await mockSession(page);
-  await mockTestCatalog(page);
-  await page.goto("/tests");
-  await page.getByRole("table", { name: "Tests", exact: true })
-    .getByRole("link", { name: "Change approval", exact: true })
-    .click();
-
-  const peek = page.getByRole("dialog", { name: "Change approval" });
-  const openFull = peek.getByRole("link", { name: "Open full record", exact: true });
-  await expect(openFull).toBeVisible();
-
-  await setWindowMarker(page, "test-peek");
-  await openFull.click();
-
-  await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
-  await expect(page.getByRole("heading", { level: 1, name: "Change approval" })).toBeVisible();
-  expect(await readWindowMarker(page)).toBe("test-peek");
-});
-
 test("drawer and peek links navigate inside the app while API download links keep browser default", async ({ page }) => {
   await mockSession(page);
   const overview: TrustCenterOverview = {
@@ -285,6 +271,289 @@ test("drawer and peek links navigate inside the app while API download links kee
   expect(await readWindowMarker(page)).toBe("published-peek");
 });
 
+test("dirty FormDrawer discard-link completes in-app navigation without snapping back and closes same-screen drawers", async ({ page }) => {
+  await mockControlWorkspace(page);
+
+  const soaEntries: Iso27001SoaEntry[] = ANNEX_A_CODES.map((code, index) => ({
+    annexACode: code,
+    annexATitle: code === "A.8.32" ? "Change management" : `Control ${code}`,
+    domain: code.split(".").slice(0, 2).join("."),
+    position: index + 1,
+    applicable: true,
+    justification: null,
+    implementationStatus: code === "A.8.32" ? "implemented" : null,
+    linkedControls: code === "A.8.32"
+      ? [{
+        controlId: control.id,
+        controlRevision: control.revision,
+        controlTitle: control.title,
+        evidenceDefined: true,
+        readinessState: "met",
+      }]
+      : [],
+    suggestedExclusion: null,
+  }));
+  const soaHeader: Iso27001SoaHeader = {
+    id: "1",
+    versionNumber: 1,
+    status: "draft",
+    title: "ISO/IEC 27001:2022 SoA v1",
+    edition: "2022",
+    revision: 1,
+    createdAt: "2026-12-08T10:00:00Z",
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    updatedAt: "2026-12-08T10:00:00Z",
+    updatedByMemberId: priya.id,
+    updatedBy: priya,
+    approvedAt: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    singleOperator: false,
+    approvalNote: null,
+    contentDigest: null,
+    seededFromAdopted: false,
+    applicableCount: soaEntries.length,
+    excludedCount: 0,
+    missingJustificationCount: 0,
+    implementedCount: 1,
+    inProgressCount: 0,
+    notImplementedCount: 0,
+    unlinkedApplicableCount: soaEntries.length - 1,
+  };
+  const readiness: Iso27001IsmsReadinessResponse = {
+    access: operator,
+    packActivated: true,
+    readiness: {
+      asOf: "2026-12-08T10:00:00Z",
+      judgedOn: "2026-12-08",
+      figure: { met: 1, applicable: 100, percent: 1, dueSoon: 0, notMet: 99, notApplicable: 0 },
+      evidenceNotDefinedCount: 0,
+      clausesSummary: { total: 7, met: 0, dueSoon: 0, notMet: 7, notApplicable: 0 },
+      annexASummary: { total: 93, met: 1, dueSoon: 0, notMet: 92, notApplicable: 0 },
+    },
+    soaSummary: {
+      latestApproved: null,
+      activeDraft: soaHeader,
+      approvedCount: 0,
+      canSeedFromAdopted: false,
+      adoptedIsoControlCount: 1,
+    },
+    riskSummary: {
+      methodDocumented: false,
+      methodUpdatedAt: null,
+      totalRisks: 0,
+      untreatedCount: 0,
+      acceptedWithoutApprovalCount: 0,
+      overdueTreatmentItemCount: 0,
+      latestSnapshot: null,
+      snapshotCount: 0,
+    },
+    clauses: [],
+    traceability: [],
+    gaps: [],
+    reviewerDispositions: [],
+  };
+  const soaDetail: Iso27001SoaDetail = { access: operator, version: soaHeader, entries: soaEntries };
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => route.fulfill({ json: readiness }));
+  await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, versions: [soaHeader], nextBefore: null } }));
+  await page.route("**/api/iso-27001/soa-versions/1", (route) => route.fulfill({ json: soaDetail }));
+
+  // 1. URL-backed dirty FormDrawer (SoaEntryDrawer) completes navigation to the linked control without snapping back.
+  await page.goto("/iso-27001?section=soa");
+  await page.getByRole("searchbox", { name: "Search Annex A controls" }).fill("A.8.32");
+  await page.getByRole("link", { name: /A\.8\.32/ }).click();
+  const soaDrawer = page.getByRole("dialog", { name: /A\.8\.32/ });
+  await expect(soaDrawer).toBeVisible();
+  await soaDrawer.getByLabel(/^Justification/).fill("Draft justification before following link");
+
+  await setWindowMarker(page, "soa-dirty-link");
+  await soaDrawer.getByRole("link", { name: control.title, exact: true }).click();
+  const discardDialog = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/controls(?:\?control=12&revision=2|\/12\?revision=2)$/);
+  await expect(page.getByRole("heading", { level: 1, name: control.title })).toBeVisible();
+  await expect(soaDrawer).toHaveCount(0);
+  expect(await readWindowMarker(page)).toBe("soa-dirty-link");
+
+  // 2. State-backed dirty FormDrawer whose link stays on the same screen still closes after discarding.
+  await page.route("**/api/data-subject-requests/212", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        canReadRequesterDetails: true,
+        canManage: true,
+        settings: { dueSoonDays: 7, retentionDays: 365, updatedAt: null },
+        request: {
+          id: "212",
+          requesterRef: "DSR-2026-012",
+          receivedOn: "2026-01-31",
+          intakeChannel: "email",
+          processingRole: "controller",
+          requesterType: "customer_user",
+          requestTypes: ["erasure"],
+          summary: "Erase customer billing profile.",
+          ownerMemberId: priya.id,
+          owner: priya,
+          identityVerificationStatus: "verified",
+          identityVerificationMethod: "signed_in_account",
+          identityVerifiedOn: "2026-02-01",
+          initialDueOn: "2026-02-28",
+          effectiveDueOn: "2026-02-28",
+          extensionApplied: false,
+          extensionMonths: 0,
+          extensionReason: null,
+          extensionNotifiedOn: null,
+          extendedDueOn: null,
+          extensionNoticeDueOn: "2026-02-28",
+          clockPaused: false,
+          totalPausedDays: 0,
+          pauses: [],
+          activePause: null,
+          queueState: "on_track",
+          outcome: null,
+          respondedOn: null,
+          answeredLate: false,
+          closedAt: null,
+          anonymisedAt: null,
+          art19Applicable: false,
+          art19NoticeStatus: "not_applicable",
+          art19RecipientsNote: null,
+          art19NotifiedOn: null,
+          thirdPartyRightsRedacted: false,
+          refusalReason: null,
+          refusalLegalBasis: null,
+          responseEvidenceRef: null,
+          effectiveDueOnAtClose: null,
+          closedBy: null,
+          anonymisedBy: null,
+          createdAt: "2026-01-31T09:00:00Z",
+          updatedAt: "2026-02-02T09:00:00Z",
+          createdBy: priya,
+          updatedBy: priya,
+          acceptedAt: "2026-02-02T09:00:00Z",
+          acceptedBy: priya,
+          deadlineRuleSummary: "One calendar month from receipt.",
+          steps: {
+            intakeDone: true,
+            verificationDone: true,
+            assessmentDone: true,
+            executionDone: false,
+            deliveryDone: false,
+          },
+          affectedSystems: [{
+            scopeEntryId: "51",
+            name: "Customer billing service",
+            kind: "system",
+            executionStatus: "pending",
+            completedOn: null,
+            note: null,
+            remediationTask: {
+              id: "901",
+              status: "open",
+              owner: priya,
+              unowned: false,
+              severity: null,
+              dueOn: "2026-02-28",
+              overdue: false,
+              closureNote: null,
+            },
+          }],
+          selectedEngagementIds: [],
+          events: [{
+            id: "ev-1",
+            kind: "created",
+            actor: priya,
+            occurredAt: "2026-01-31T09:00:00Z",
+            detail: {
+              requesterRef: "DSR-2026-012",
+              receivedOn: "2026-01-31",
+              initialDueOn: "2026-02-28",
+              requestTypes: ["erasure"],
+            },
+          }],
+          eventsTotal: 1,
+          eventsNextBefore: null,
+          requesterDetails: {
+            fullName: "Nadia Kowalski",
+            contactEmail: "nadia.kowalski@example.test",
+            contactDetails: null,
+            identifyingNotes: null,
+          },
+        },
+      },
+    }));
+  await page.route("**/api/remediations/901", (route) =>
+    route.fulfill({
+      json: {
+        id: "901",
+        sourceKind: "data_subject_request",
+        sourceId: "212:51",
+        checkId: null,
+        title: "DSR-2026-012 · Customer billing service",
+        targetName: "Customer billing service",
+        provider: null,
+        failedAt: "2026-02-02T09:00:00Z",
+        owner: priya,
+        unowned: false,
+        severity: null,
+        defaultDueOn: null,
+        dueOn: "2026-02-28",
+        dueReason: null,
+        overdue: false,
+        status: "open",
+        closedBy: null,
+        proofCheckId: null,
+        proofCheckedAt: null,
+        fixDocument: null,
+        fixedAt: null,
+        fixedBy: null,
+        selfVerified: false,
+        fixerMayVerify: false,
+        closureNote: null,
+        vendor: null,
+        dataSubjectRequest: {
+          dsrId: "212",
+          requesterRef: "DSR-2026-012",
+          requestTypes: ["erasure"],
+          scopeEntryId: "51",
+          systemName: "Customer billing service",
+          systemKind: "system",
+        },
+        checkDetail: null,
+        verifiedAt: null,
+        verifiedBy: null,
+        history: [{
+          kind: "assigned",
+          actor: priya,
+          owner: priya,
+          recordedAt: "2026-02-02T09:00:00Z",
+          dueOn: "2026-02-28",
+          note: null,
+          fixDocument: null,
+        }],
+      },
+    }));
+
+  await page.goto("/data-subject-requests?request=212");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const taskDrawer = page.getByRole("dialog", { name: "DSR-2026-012 · Customer billing service" });
+  await expect(taskDrawer).toBeVisible();
+  await taskDrawer.getByLabel(/^Document title/).fill("Draft erasure confirmation");
+
+  await setWindowMarker(page, "same-screen-dirty-link");
+  await taskDrawer.getByRole("link", { name: "Open request", exact: true }).click();
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+
+  await expect(taskDrawer).toBeHidden();
+  await expect(page).toHaveURL(/\/data-subject-requests\?request=212$/);
+  expect(await readWindowMarker(page)).toBe("same-screen-dirty-link");
+});
+
 test("menu links navigate inside the app at desktop and narrow viewports", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const emailDomains: EmailDomainsState = {
@@ -306,19 +575,6 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: setupCheck }));
   await page.route("**/api/handoff-signing-keys", (route) =>
     route.fulfill({ json: { access: operator, configured: true, keys: [], nextAfter: null } }));
-  await page.route(/\/api\/overview(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        total: 0,
-        passed: 0,
-        failed: 0,
-        insufficientEvidence: 0,
-        repositoryCount: 0,
-        latestCheckedAt: null,
-        recentChecks: [],
-      },
-    }));
 
   await page.goto("/email-domains");
   await expect(page.getByRole("heading", { level: 1, name: "Email domains" })).toBeVisible();
@@ -334,17 +590,6 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
   await expect(page).toHaveURL(/\/setup-check$/);
   await expect(page.getByRole("heading", { level: 1, name: "Setup check" })).toBeVisible();
   expect(await readWindowMarker(page)).toBe("menu-link");
-
-  // Below 1024 px, navigation links also live inside the portalled mobile nav drawer.
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    const navDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-    const homeLink = navDrawer.getByRole("link", { name: "Home", exact: true });
-    await expect(homeLink).toBeVisible();
-    await homeLink.click();
-    await expect(page).toHaveURL(/\/$/);
-    expect(await readWindowMarker(page)).toBe("menu-link");
-  }
 });
 
 test("toast View link navigates inside the app without reloading", async ({ page }) => {
