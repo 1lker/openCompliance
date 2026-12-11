@@ -288,7 +288,7 @@ export default function ConnectorsShell({
   const emailDomainsData = cachedEmailDomains.data ?? bgEmailDomains.data ?? null;
 
   const activeProvider = VIEW_TO_PROVIDER.get(view);
-  const activeInnerId = activeProvider ?? "all";
+  const activeInnerId = activeProvider ?? (view === "connectors" ? "all" : "");
   const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
   const isProwlerRecord = view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
 
@@ -432,7 +432,8 @@ export default function ConnectorsShell({
           groups={groups}
           activeId={activeInnerId}
           onSelect={selectInner}
-          hideCompactPicker={Boolean(activeProvider) && connectedProviders.length <= 1}
+          hideCompactPicker={(Boolean(activeProvider) && connectedProviders.length <= 1) || (view !== "connectors" && !activeProvider)}
+          hideCompactPickerLabel
         >
           {children}
         </InnerNavLayout>

@@ -53,6 +53,8 @@ export type InnerNavLayoutProps = {
   kind?: InnerNavKind;
   /** Suppresses the `< 1024 px` section picker while keeping the desktop sidebar when `itemCount > 1`. */
   hideCompactPicker?: boolean;
+  /** Visually hides the `< 1024 px` section picker's label while keeping `label` as its accessible name. */
+  hideCompactPickerLabel?: boolean;
   children: ReactNode;
 };
 
@@ -60,10 +62,10 @@ type SelectorOptions = ComponentProps<typeof Selector>["options"];
 
 /**
  * Nested area navigation frame (`[T:settings-sidebar:270-343]`):
- * - >= 1024 px (`!useIsCompact()`): `Layout` with a scrollable `LayoutPanel` (`role="navigation"`,
- *   sized naturally by Astryx) beside the child `Page` when `itemCount > 1` (passed directly in
- *   `content` so `scrollRestoration.ts` keeps finding the child `Page`'s `LayoutContent`). Scrolls
- *   the selected item into view when `activeId` changes.
+ * - >= 1024 px (`!useIsCompact()`): `Layout` with a fixed-width scrollable `LayoutPanel`
+ *   (`--oc-inner-nav-width` from Astryx spacing tokens, `role="navigation"`) beside the child `Page`
+ *   when `itemCount > 1` (passed directly in `content` so `scrollRestoration.ts` keeps finding the
+ *   child `Page`'s `LayoutContent`). Scrolls the selected item into view when `activeId` changes.
  * - < 1024 px (`useIsCompact()`): omits the side panel, supplies an Astryx `Selector` section picker
  *   through `PageHostProvider` below the hosted `Page`'s header (`width="100%"` below 640 px) when
  *   `itemCount > 1 && !hideCompactPicker`, and forwards `mark` as `fallbackMark`.
@@ -78,6 +80,7 @@ export function InnerNavLayout({
   onSelect,
   kind = "default",
   hideCompactPicker = false,
+  hideCompactPickerLabel = false,
   children,
 }: InnerNavLayoutProps) {
   const isCompact = useIsCompact();
@@ -143,6 +146,7 @@ export function InnerNavLayout({
       <div className="oc-inner-nav-picker">
         <Selector
           label={label}
+          isLabelHidden={hideCompactPickerLabel}
           value={activeId}
           options={selectorOptions}
           presentation="adaptive"
@@ -168,6 +172,8 @@ export function InnerNavLayout({
   const panel = isCompact || itemCount <= 1 ? undefined : (
     <LayoutPanel
       ref={panelRef}
+      className="oc-inner-nav-panel"
+      width="var(--oc-inner-nav-width)"
       hasDivider
       isScrollable={!isAutoHeight}
       role="navigation"
@@ -199,7 +205,8 @@ export function InnerNavLayout({
                     return (
                       <ListItem
                         key={item.id}
-                        label={item.label}
+                        label={<Text weight={isSelected ? "semibold" : undefined}>{item.label}</Text>}
+                        align="first-line"
                         href={item.href}
                         startContent={item.startContent}
                         endContent={item.endContent}
