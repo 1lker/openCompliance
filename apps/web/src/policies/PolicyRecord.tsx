@@ -14,6 +14,8 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerField } from "../ui/people/OwnerField";
+import { usePolicyOwnerSave } from "../ui/people/ownerSaves";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PolicyDate } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
@@ -157,6 +159,7 @@ export default function PolicyRecord({
   const main = mainAction(detail, { canManage, canReview, canPublish });
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
+  const saveOwner = usePolicyOwnerSave(access);
 
   function headerMenuButton(): HTMLButtonElement | null {
     return document.querySelector<HTMLButtonElement>('button[aria-label="More policy actions"]');
@@ -248,7 +251,18 @@ export default function PolicyRecord({
         placement="page"
         items={[
           { label: "Status", value: <PolicyStatus state={policy.currentState} /> },
-          { label: "Owner", value: <MemberPerson person={policy.owner} /> },
+          {
+            label: "Owner",
+            value: policy.owner ? (
+              <OwnerField
+                access={access}
+                owner={policy.owner}
+                canChange={canManage && !retired && !disabled}
+                onSave={(memberId) => saveOwner(policy, memberId)}
+                onAuthFailure={(failure) => { if (failure) vm.rejectScope(failure); }}
+              />
+            ) : <MemberPerson person={policy.owner} />,
+          },
           {
             label: sameAsInForce ? "Effective from" : "In force",
             value:

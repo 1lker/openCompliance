@@ -1,0 +1,8 @@
+/*
+ * The owner selector's trigger keeps Astryx's own inline padding (`--spacing-3`, ComplexSelector `triggerContainer`)
+ * for its hover and focus fill, drawn outside the content line, so the owner's avatar starts where the column's
+ * text, a fact's label or a stacked row's title does.
+ */
+.oc-owner-field {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}

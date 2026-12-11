@@ -1,0 +1,279 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { DataSubjectRequestPage, DataSubjectRequestSummary } from "../src/data-subject-requests/types";
+import type { Vulnerability, VulnerabilitySummary } from "../src/vulnerabilities/types";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
+
+const priya = person("priya-shah", "Priya Shah");
+const omar = person("omar-haddad", "Omar Haddad");
+
+const privacyOperator: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: priya.id,
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "privacy", reach: "workspace" },
+    { capability: "program_management", reach: "workspace" },
+  ],
+};
+const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: priya.id, role: "operator" };
+const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" };
+
+const people = [priya, omar] as const;
+
+async function routeSession(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/workspace/members*", (route) => {
+    const prefix = (new URL(route.request().url()).searchParams.get("prefix") ?? "").toLowerCase();
+    const found = people.filter((one) => one.id.startsWith(prefix) || one.displayName.toLowerCase().startsWith(prefix));
+    return route.fulfill({ json: memberPage(access, found.map((one) => [one.id, one.displayName] as const)) });
+  });
+}
+
+function notifications(page: Page) {
+  return page.getByRole("region", { name: "Notifications" });
+}
+
+function dsrRow(owner = priya): DataSubjectRequestSummary {
+  return {
+    id: "101",
+    requesterRef: "DSR-2026-001",
+    receivedOn: "2026-11-01",
+    intakeChannel: "email",
+    processingRole: "controller",
+    requesterType: "customer_user",
+    requestTypes: ["access"],
+    summary: "Copy of account profile and billing history.",
+    ownerMemberId: owner.id,
+    owner,
+    identityVerificationStatus: "verified",
+    initialDueOn: "2026-12-01",
+    effectiveDueOn: "2026-12-01",
+    extensionApplied: false,
+    extensionMonths: 0,
+    clockPaused: false,
+    totalPausedDays: 0,
+    queueState: "overdue",
+    outcome: null,
+    respondedOn: null,
+    answeredLate: false,
+    closedAt: null,
+    anonymisedAt: null,
+    art19Applicable: false,
+    art19NoticeStatus: "not_applicable",
+    createdAt: "2026-11-01T09:00:00Z",
+    updatedAt: "2026-11-02T10:00:00Z",
+  };
+}
+
+function dsrPage(access: WorkspaceAccess, row: DataSubjectRequestSummary, canManage: boolean): DataSubjectRequestPage {
+  return {
+    access,
+    canReadRequesterDetails: canManage,
+    canManage,
+    settings: { dueSoonDays: 7, retentionDays: 365, updatedAt: null },
+    counts: {
+      total: 1, open: 1, onTrack: 0, dueSoon: 0, overdue: 1, closedOnTime: 0, closedLate: 0, eligibleForRetention: 0,
+    },
+    requests: [row],
+    total: 1,
+    nextBefore: null,
+  };
+}
+
+function dsrDetail(access: WorkspaceAccess, row: DataSubjectRequestSummary) {
+  return {
+    access,
+    canReadRequesterDetails: true,
+    canManage: true,
+    settings: { dueSoonDays: 7, retentionDays: 365, updatedAt: null },
+    request: {
+      ...row,
+      identityVerificationMethod: "Authenticated account session",
+      identityVerifiedOn: "2026-11-02",
+      extensionReason: null,
+      extensionNotifiedOn: null,
+      extendedDueOn: null,
+      extensionNoticeDueOn: row.initialDueOn,
+      deadlineRuleSummary: "One calendar month from receipt under GDPR Art. 12(3).",
+      pauses: [],
+      activePause: null,
+      steps: { intakeDone: true, verificationDone: true, assessmentDone: true, executionDone: false, deliveryDone: false },
+      art19RecipientsNote: null,
+      art19NotifiedOn: null,
+      thirdPartyRightsRedacted: false,
+      refusalReason: null,
+      refusalLegalBasis: null,
+      responseEvidenceRef: null,
+      effectiveDueOnAtClose: null,
+      closedBy: null,
+      anonymisedBy: null,
+      createdBy: priya,
+      updatedBy: priya,
+      affectedSystems: [],
+      selectedEngagementIds: [],
+      events: [],
+      eventsTotal: 0,
+      eventsNextBefore: null,
+    },
+  };
+}
+
+function vulnerability(owner = priya): Vulnerability {
+  return {
+    id: "101",
+    source: "manual",
+    title: "OpenSSL TLS heap overflow in payments gateway",
+    description: "Unpatched OpenSSL library on the payments gateway image.",
+    affectedScopeId: null,
+    affectedScope: null,
+    severity: "high",
+    severityScale: "cvss_v3",
+    cvssScore: 8.1,
+    cvssVector: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    foundAt: "2026-11-01",
+    dueDate: "2026-12-01",
+    policyDaysAtRecording: 30,
+    ownerMemberId: owner.id,
+    owner,
+    ownerActive: true,
+    status: "in_progress",
+    timeliness: "open_past_due",
+    closedTimeliness: null,
+    everClosedLate: false,
+    closedAt: null,
+    closedByMemberId: null,
+    closedBy: null,
+    closureEvidenceNote: null,
+    closureEvidenceReference: null,
+    closureEvidenceDocumentId: null,
+    closureEvidenceDocumentTitle: null,
+    closureScanBatchId: null,
+    references: ["CVE-2026-41001"],
+    scannerName: null,
+    externalKey: null,
+    importBatchId: null,
+    acceptance: null,
+    acceptanceExpired: false,
+    falsePositiveProposal: null,
+    createdAt: "2026-11-01T09:00:00Z",
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    updatedAt: "2026-11-01T09:00:00Z",
+    updatedByMemberId: priya.id,
+    updatedBy: priya,
+  };
+}
+
+const vulnerabilitySummary: VulnerabilitySummary = {
+  total: 1, open: 0, inProgress: 1, openPastDue: 1, fixedOnTime: 0, fixedLate: 0, accepted: 0, falsePositive: 0,
+};
+
+async function routeVulnerabilities(page: Page, access: WorkspaceAccess, current: () => Vulnerability) {
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access, vulnerabilities: [current()], nextBefore: null, summary: vulnerabilitySummary } }),
+  );
+}
+
+test("@narrow a privacy request's owner is assigned by clicking it, and the choice survives a reload", async ({ page }) => {
+  await routeSession(page, privacyOperator);
+  let row = dsrRow();
+  const ownerPosts: unknown[] = [];
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: dsrPage(privacyOperator, row, true) }),
+  );
+  await page.route("**/api/data-subject-requests/101/owner", (route) => {
+    const body = route.request().postDataJSON() as { ownerMemberId: string };
+    ownerPosts.push(body);
+    row = { ...row, ownerMemberId: body.ownerMemberId, owner: body.ownerMemberId === omar.id ? omar : priya };
+    return route.fulfill({ json: dsrDetail(privacyOperator, row) });
+  });
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
+  await expect(owner).toBeVisible();
+
+  // Escape closes the picker and gives focus back to the owner.
+  await owner.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Owner" });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(owner).toBeFocused();
+
+  // Typing filters the people, and choosing one saves at once.
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeVisible();
+  await page.keyboard.type("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(picker).toBeHidden();
+  await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
+  expect(ownerPosts).toEqual([
+    { workspaceId: privacyOperator.workspaceId, memberId: privacyOperator.memberId, ownerMemberId: omar.id },
+  ]);
+  const reassigned = table.getByRole("combobox", { name: "Owner: Omar Haddad" });
+  await expect(reassigned).toBeVisible();
+  await expect(reassigned).toBeFocused();
+
+  await page.reload();
+  await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
+});
+
+test("a vulnerability's owner is assigned by clicking it, and a failed save keeps the old owner", async ({ page }) => {
+  await routeSession(page, operator);
+  let current = vulnerability();
+  const writes: Array<Record<string, unknown>> = [];
+  let failNext = true;
+  await routeVulnerabilities(page, operator, () => current);
+  await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    if (failNext) {
+      failNext = false;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    current = { ...current, ownerMemberId: String(body.ownerMemberId), owner: omar };
+    return route.fulfill({ json: { access: operator, vulnerability: current } });
+  });
+
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
+
+  await owner.click();
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(notifications(page).getByText("The owner could not be changed.")).toBeVisible();
+  await expect(owner).toBeVisible();
+
+  await owner.click();
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    ownerMemberId: omar.id,
+    title: current.title,
+    status: "in_progress",
+    severityScale: "cvss_v3",
+    references: ["CVE-2026-41001"],
+  });
+
+  await page.reload();
+  await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
+});
+
+test("viewers who may not change the owner read it as text", async ({ page }) => {
+  await routeSession(page, reviewer);
+  await routeVulnerabilities(page, reviewer, () => vulnerability());
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await expect(table.getByText("Priya Shah")).toBeVisible();
+  await expect(table.getByRole("combobox", { name: /^Owner:/ })).toHaveCount(0);
+});
