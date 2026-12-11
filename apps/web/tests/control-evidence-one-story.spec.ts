@@ -193,13 +193,15 @@ test("automated evidence items covered by linked checks are not missing and expo
     },
   ];
   const checkLinksPosted: Record<string, unknown>[] = [];
+  const checkSummaryResults: (string | null)[] = [];
 
   await mockBaseControlRoutes(page, {
     getControl: () => currentControl,
     getItems: () => items,
   });
-  await page.route("**/api/check-summaries*", (route) =>
-    route.fulfill({
+  await page.route("**/api/check-summaries*", (route) => {
+    checkSummaryResults.push(new URL(route.request().url()).searchParams.get("result"));
+    return route.fulfill({
       json: {
         access: operator,
         checks: [
@@ -220,8 +222,8 @@ test("automated evidence items covered by linked checks are not missing and expo
         ],
         nextCursor: null,
       },
-    }),
-  );
+    });
+  });
   await page.route("**/api/checks/chk-202/review", (route) =>
     route.fulfill({
       json: {
@@ -288,7 +290,8 @@ test("automated evidence items covered by linked checks are not missing and expo
 
   const drawer = page.getByRole("dialog", { name: "Link check", exact: true });
   await expect(drawer).toBeVisible();
-  // Not-applicable checks are excluded from the picker.
+  // Not-applicable checks are excluded both by the API result query and by the client guard.
+  expect(checkSummaryResults).toEqual(["passed,failed,insufficient_evidence"]);
   await expect(drawer.getByText("Not applicable check #200")).toHaveCount(0);
   await drawer.getByText("Branch protection #202").click();
   // A 409 error clears when going back to choose another check.

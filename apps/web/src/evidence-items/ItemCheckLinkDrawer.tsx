@@ -25,6 +25,12 @@ import type { EvidenceItem, ItemCheckChoice } from "./transport";
 
 type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
 
+const LINKABLE_CHECK_RESULTS: readonly CheckSummary["status"][] = [
+  "passed",
+  "failed",
+  "insufficient_evidence",
+];
+
 /** Lets an operator choose a retained check revision and link it to one evidence item. */
 export function ItemCheckLinkDrawer({
   isOpen,
@@ -63,7 +69,12 @@ export function ItemCheckLinkDrawer({
     setLoadError("");
     if (!cursor) setChoices(undefined);
     try {
-      const next = await listEvidenceChoices(access, cursor, withRequestTimeout(signal));
+      const next = await listEvidenceChoices(
+        access,
+        cursor,
+        withRequestTimeout(signal),
+        LINKABLE_CHECK_RESULTS,
+      );
       if (signal.aborted) return;
       setChoices((previous) => (cursor && previous ? {
         checks: [...previous.checks, ...next.checks.filter((check) => !previous.checks.some((old) => old.id === check.id))],
@@ -150,7 +161,7 @@ export function ItemCheckLinkDrawer({
                 />
               ))}
             </Rows>
-          ) : choices && <Text as="p" color="secondary">No checks available to link.</Text>}
+          ) : choices && !choices.nextCursor && <Text as="p" color="secondary">No checks available to link.</Text>}
           {choices?.nextCursor && (
             <Actions>
               <Button

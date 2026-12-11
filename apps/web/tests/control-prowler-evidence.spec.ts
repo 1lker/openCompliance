@@ -1046,7 +1046,7 @@ test("reads full-scan control findings from PR #330 endpoint, supports supersede
   await expect(section.getByText(FULL_SCAN_FINDING_1.checkTitle)).toBeVisible();
 
   // Toggle includeSuperseded query parameter and verify unified Excepted status form
-  // without unmounting the section during reload (452-7).
+  // without unmounting the section during reload.
   let releaseSuperseded: (() => void) | undefined;
   const supersededPaused = new Promise<void>((resolve) => {
     releaseSuperseded = resolve;
