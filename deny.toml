@@ -39,6 +39,8 @@ allow = [
     "0BSD",
     # Reason: Primary project license and majority of Rust ecosystem crates.
     "Apache-2.0",
+    # Reason: OSI-approved permissive Blue Oak Model License 1.0.0; used by minicbor (via aws-smithy-cbor -> aws-sdk-codebuild).
+    "BlueOak-1.0.0",
     # Reason: Permissive BSD-3-Clause; used by curve25519-dalek, ed25519-dalek, matchit, subtle.
     "BSD-3-Clause",
     # Reason: Permissive data license for Mozilla root certificates in webpki-roots.
