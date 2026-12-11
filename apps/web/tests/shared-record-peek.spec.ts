@@ -677,9 +677,21 @@ test.describe("IAN-450 shared record peek contract", () => {
     const row3Link = table.getByRole("link", { name: control3.title, exact: true });
     await expect(row1Link).toBeVisible();
 
-    // 1. Mouse click on row 1 -> Escape returns focus to row 1's link (never the outer <table> in WebKit).
+    // 1. Mouse click on row 1 (including when the enclosing `<table tabindex="-1">` holds focus on
+    // click, as in macOS WebKit) -> Escape returns focus to row 1's link, never the outer table.
     await row1Link.click();
     const row1Peek = page.getByRole("dialog", { name: control1.title });
+    await expect(row1Peek).toBeVisible();
+    await expect(row1Peek.getByRole("heading", { level: 2, name: control1.title })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row1Link).toBeFocused();
+
+    await table.evaluate((tableEl) => {
+      (tableEl as HTMLElement).focus();
+      const firstRowLink = tableEl.querySelector<HTMLAnchorElement>("tbody a[href]");
+      firstRowLink?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    });
     await expect(row1Peek).toBeVisible();
     await expect(row1Peek.getByRole("heading", { level: 2, name: control1.title })).toBeFocused();
     await page.keyboard.press("Escape");
