@@ -102,6 +102,21 @@ const control2: Control = {
   evidenceCadence: "periodic_manual",
 };
 
+const control3: Control = {
+  ...control1,
+  id: "18",
+  title: "Rotate production signing keys",
+  objective: "Rotate production signing keys on a documented schedule.",
+  scope: "Production key management",
+  ownerMemberId: priya.id,
+  owner: priya,
+  nextReviewOn: "2026-12-20",
+  reviewDueOn: "2026-12-20",
+  reviewState: "current",
+  freshness: { state: "current", date: "2026-12-01" },
+  evidenceCadence: "periodic_manual",
+};
+
 async function mockControls(page: Page, controls: Control[] = [control1, control2]) {
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -649,6 +664,70 @@ test.describe("IAN-450 shared record peek contract", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect.poll(() => readMountToken(table)).toBe("controls-shared-peek");
     await expect(firstLink).toBeFocused();
+  });
+
+  test("Escape returns focus to the last-shown row after J, K, Previous, and Next stepping and to the clicked link after mouse open", { tag: "@webkit" }, async ({ page }) => {
+    await mockSession(page);
+    await mockControls(page, [control1, control2, control3]);
+
+    await page.goto("/controls");
+    const table = page.getByRole("table", { name: "Control definitions", exact: true });
+    const row1Link = table.getByRole("link", { name: control1.title, exact: true });
+    const row2Link = table.getByRole("link", { name: control2.title, exact: true });
+    const row3Link = table.getByRole("link", { name: control3.title, exact: true });
+    await expect(row1Link).toBeVisible();
+
+    // 1. Mouse click on row 1 -> Escape returns focus to row 1's link (never the outer <table> in WebKit).
+    await row1Link.click();
+    const row1Peek = page.getByRole("dialog", { name: control1.title });
+    await expect(row1Peek).toBeVisible();
+    await expect(row1Peek.getByRole("heading", { level: 2, name: control1.title })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row1Link).toBeFocused();
+
+    // 2. Open row 1, press J twice to reach row 3, then Escape: focus lands on row 3's link.
+    await row1Link.focus();
+    await page.keyboard.press("Enter");
+    await expect(row1Peek).toBeVisible();
+    await expect(row1Peek.getByRole("heading", { level: 2, name: control1.title })).toBeFocused();
+
+    await page.keyboard.press("j");
+    const row2Peek = page.getByRole("dialog", { name: control2.title });
+    await expect(row2Peek).toBeVisible();
+    await expect(row2Peek.getByRole("heading", { level: 2, name: control2.title })).toBeFocused();
+
+    await page.keyboard.press("j");
+    const row3Peek = page.getByRole("dialog", { name: control3.title });
+    await expect(row3Peek).toBeVisible();
+    await expect(row3Peek.getByRole("heading", { level: 2, name: control3.title })).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row3Link).toBeFocused();
+
+    // 3. Reopen row 3 via keyboard, step with K -> Next -> Previous to row 2, then Escape: focus lands on row 2's link.
+    await page.keyboard.press("Enter");
+    await expect(row3Peek).toBeVisible();
+    await expect(row3Peek.getByRole("heading", { level: 2, name: control3.title })).toBeFocused();
+
+    await page.keyboard.press("k");
+    await expect(row2Peek).toBeVisible();
+    await expect(row2Peek.getByRole("heading", { level: 2, name: control2.title })).toBeFocused();
+
+    await row2Peek.getByRole("button", { name: "Next", exact: true }).click();
+    await page.mouse.move(0, 0);
+    await expect(row3Peek).toBeVisible();
+    await expect(row3Peek.getByRole("heading", { level: 2, name: control3.title })).toBeFocused();
+
+    await row3Peek.getByRole("button", { name: "Previous", exact: true }).click();
+    await page.mouse.move(0, 0);
+    await expect(row2Peek).toBeVisible();
+    await expect(row2Peek.getByRole("heading", { level: 2, name: control2.title })).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row2Link).toBeFocused();
   });
 
   test("PeekPanel hands focus cleanly to FormDrawer and falls back to a remaining row when the opening row is removed", async ({ page }) => {
