@@ -407,7 +407,10 @@ async fn a_close_waits_for_a_reassignment_of_the_same_item_and_the_finding_keeps
             "reassignment waiting for subject lock",
         )
         .await;
-    assert!(fx.finding_locked(&finding).await, "the reassignment never reached the finding");
+    assert!(
+        fx.finding_locked(&finding).await,
+        "the reassignment never reached the finding"
+    );
     // A close started now must queue behind the reassignment: finishing first would let the
     // reassignment open a second item for a finding whose item is already closed.
     let close = fx.post_later(
@@ -479,7 +482,10 @@ async fn a_reassignment_that_waited_for_a_close_is_refused_and_opens_no_second_i
             "close waiting for task lock",
         )
         .await;
-    assert!(fx.finding_locked(&finding).await, "the close never locked the finding");
+    assert!(
+        fx.finding_locked(&finding).await,
+        "the close never locked the finding"
+    );
     let mut reassignment = fx.opening("reassign", &finding);
     reassignment["ownerMemberId"] = json!("omar");
     let reassign = fx.post_later(TASKS.to_owned(), reassignment);

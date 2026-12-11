@@ -2327,7 +2327,10 @@ async fn an_organization_read_that_runs_out_of_time_is_recorded_against_the_orga
         .await
         .is_ok();
     server.abort();
-    assert!(reached_org, "organization endpoint was never reached before READ_LIMIT expired");
+    assert!(
+        reached_org,
+        "organization endpoint was never reached before READ_LIMIT expired"
+    );
     let ids: Vec<&str> = results
         .iter()
         .map(|result| result.collection().rule.id)

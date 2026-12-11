@@ -347,9 +347,15 @@ mod tests {
         }
         stop.store(true, Ordering::Relaxed);
         flipper.join().unwrap();
-        assert!(read_inside > 0, "expected valid inside reads during swap race");
+        assert!(
+            read_inside > 0,
+            "expected valid inside reads during swap race"
+        );
         assert!(refused > 0, "expected symlink refusals during swap race");
-        assert!(transitions > 0, "expected Ok <-> Refused transitions during swap race");
+        assert!(
+            transitions > 0,
+            "expected Ok <-> Refused transitions during swap race"
+        );
     }
 
     #[test]
