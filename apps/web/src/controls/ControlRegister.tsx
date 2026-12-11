@@ -20,7 +20,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
 import { MemberPerson } from "../people/useMemberPeople";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -173,6 +173,7 @@ export default function ControlRegister({
   } = useControlRegister(access, onAccessChange, listFilters);
 
   const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
   const canBulkReassign = reachesSection(access, "reassignControlOwners");
   const [form, setForm] = useState<"new" | Control>();
@@ -655,10 +656,10 @@ export default function ControlRegister({
     </SelectionToolbarFrame>
   ) : undefined;
 
-  const toolbar = filterBar || (!narrow && selectionToolbar) ? (
+  const toolbar = filterBar || (!isAutoHeight && selectionToolbar) ? (
     <SelectionToolbarSlot
       filterBar={filterBar}
-      selectionToolbar={!narrow ? selectionToolbar : undefined}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
     />
   ) : undefined;
 
@@ -792,7 +793,7 @@ export default function ControlRegister({
                 />
               ) : undefined}
             />
-            {narrow && selectionToolbar}
+            {isAutoHeight && selectionToolbar}
           </ContentStack>
         ) : route.page > 1 ? (
           <EmptyState

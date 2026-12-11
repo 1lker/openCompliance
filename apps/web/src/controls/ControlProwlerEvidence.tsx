@@ -9,7 +9,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -235,20 +235,53 @@ export default function ControlProwlerEvidence({
       || findingsData.scopeAssessments.length > 0
       || findingsData.catalogRuleIds.length > 0),
   );
+  const hasSummaryOrScope = Boolean(
+    findingsData
+    && (findingsData.findings.length > 0
+      || findingsData.scopeAssessments.length > 0
+      || findingsData.summary.passingCount > 0
+      || findingsData.summary.failingCount > 0
+      || findingsData.summary.exceptedCount > 0
+      || findingsData.summary.insufficientEvidenceCount > 0
+      || findingsData.summary.notAssessedCount > 0),
+  );
+  const hasFindingsError = vm.findingsState.kind === "error" || vm.findingsState.kind === "scope_unavailable";
+  const hasLegacyError = vm.listState.kind === "error";
+  const hasVisibleProwlerContent =
+    hasFullScanContent
+    || hasSummaryOrScope
+    || vm.includeSuperseded
+    || hasLegacyContent
+    || hasFindingsError
+    || hasLegacyError;
+  const scopeKey = `${control.id}:${control.revision}`;
+  const [revealedScope, setRevealedScope] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasVisibleProwlerContent && revealedScope !== scopeKey) {
+      setRevealedScope(scopeKey);
+    }
+  }, [hasVisibleProwlerContent, revealedScope, scopeKey]);
+  const isReloadingAfterReveal =
+    revealedScope === scopeKey
+    && (vm.findingsState.kind === "loading" || vm.listState.kind === "loading");
+  if (!hasVisibleProwlerContent && !isReloadingAfterReveal) {
+    return null;
+  }
+
   const showFindingsFilter = Boolean(
-    findingsData && (findingsData.findings.length > 0 || vm.includeSuperseded || findingsData.catalogRuleIds.length > 0),
+    findingsData && (findingsData.findings.length > 0 || vm.includeSuperseded),
   );
   const showFullScanEmpty = Boolean(
     findingsData
-    && findingsData.findings.length === 0
-    && findingsData.scopeAssessments.length === 0
+    && !hasSummaryOrScope
+    && !vm.includeSuperseded
     && vm.listState.kind !== "loading"
     && !hasLegacyContent,
   );
   const showScopedEmpty = Boolean(
     findingsData
     && findingsData.findings.length === 0
-    && (findingsData.scopeAssessments.length > 0 || findingsData.catalogRuleIds.length > 0)
+    && (hasSummaryOrScope || vm.includeSuperseded)
     && !showFullScanEmpty,
   );
 
@@ -280,10 +313,9 @@ export default function ControlProwlerEvidence({
       level={sectionLevel}
       headingId="prowler-evidence-heading"
       isFocusTarget
-      description="Prowler AWS scan findings, expected-scope coverage, and retained single-check outputs for this control. Scanner verdicts remain separate from control readiness and reviewer disposition."
       actions={regionActions}
     >
-      {(vm.findingsState.kind === "loading" || (vm.listState.kind === "loading" && !hasFullScanContent)) && (
+      {(vm.findingsState.kind === "loading" || (vm.listState.kind === "loading" && !hasSummaryOrScope)) && (
         <RegionSkeleton label="Loading Prowler scanner results" rows={2} />
       )}
 
@@ -311,7 +343,7 @@ export default function ControlProwlerEvidence({
 
       {findingsData && (
         <ContentStack>
-          {hasFullScanContent && (
+          {hasSummaryOrScope && (
             <ContentStack>
               <Facts aria-label="Prowler scan summary">
                 <MetadataListItem label="Passing">
@@ -366,7 +398,7 @@ export default function ControlProwlerEvidence({
             </ContentStack>
           )}
 
-          {(hasFullScanContent || showFindingsFilter || showScopedEmpty) && (
+          {(hasSummaryOrScope || showFindingsFilter || showScopedEmpty) && (
             <ContentStack aria-busy={findingsBusy || undefined}>
               <Heading level={3} accessibilityLevel={subsectionLevel}>Findings</Heading>
 
@@ -476,14 +508,9 @@ export default function ControlProwlerEvidence({
                   }
                   description={
                     canImportScans
-                      ? "Import a full Prowler AWS JSON-OCSF scan from Prowler scans to record findings for this control."
+                      ? "Import a Prowler AWS scan to record findings for this control."
                       : "Findings appear here after an administrator or program manager imports a Prowler AWS scan."
                   }
-                  actions={canReadScans ? (
-                    <Link href={workspaceHref("prowler-scans")} hasUnderline>
-                      {canImportScans ? "Open Prowler scans" : "View Prowler scans"}
-                    </Link>
-                  ) : undefined}
                 />
               )}
 
@@ -507,14 +534,9 @@ export default function ControlProwlerEvidence({
               title="No Prowler scan findings have been imported for this control yet."
               description={
                 canImportScans
-                  ? "Import a full Prowler AWS JSON-OCSF scan from Prowler scans to inspect findings and expected-scope coverage."
+                  ? "Import a Prowler AWS scan to record findings and expected-scope coverage for this control."
                   : "Prowler scan findings matching this control will appear here once imported."
               }
-              actions={canReadScans ? (
-                <Link href={workspaceHref("prowler-scans")} hasUnderline>
-                  {canImportScans ? "Open Prowler scans" : "View Prowler scans"}
-                </Link>
-              ) : undefined}
             />
           )}
         </ContentStack>
@@ -530,8 +552,8 @@ export default function ControlProwlerEvidence({
 
       {hasLegacyContent && vm.listState.kind === "ready" && (
         <ContentStack>
-          {hasFullScanContent && <Divider />}
-          {hasFullScanContent && (
+          {hasSummaryOrScope && <Divider />}
+          {hasSummaryOrScope && (
             <Heading level={3} accessibilityLevel={subsectionLevel}>Single-check Prowler attachments</Heading>
           )}
 
