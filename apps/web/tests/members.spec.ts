@@ -553,7 +553,7 @@ test("members page forward and back with Pagination instead of Load more", async
 
   await search.fill("nobody");
   await expect(table).toHaveCount(0);
-  await page.getByRole("button", { name: "Clear search" }).click();
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 });
 
