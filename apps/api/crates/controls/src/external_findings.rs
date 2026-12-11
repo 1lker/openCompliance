@@ -40,11 +40,7 @@ const FINDING_LATEST_OUTCOME_JOIN: &str = "LEFT JOIN LATERAL (
     WHERE r.workspace_id = f.workspace_id AND r.finding_id = f.id
     ORDER BY r.revision_number DESC LIMIT 1
 ) latest ON TRUE";
-const FINDING_FILTER: &str = "f.workspace_id = $1 AND ($2 OR EXISTS (
-    SELECT 1 FROM external_finding_assignments a
-    WHERE a.workspace_id = f.workspace_id AND a.finding_id = f.id AND a.member_id = $3
-))
-AND ($4::text IS NULL
+const FINDING_FILTER: &str = "($4::text IS NULL
      OR strpos(lower(f.title), lower($4)) > 0
      OR strpos(lower(f.scope), lower($4)) > 0)
 AND ($5::text[] IS NULL
@@ -367,7 +363,8 @@ pub async fn list(
     };
     let statuses = parse_status_filter(page.status.as_deref())?;
     let total = sqlx::query_scalar::<_, i64>(&format!(
-        "SELECT count(*) FROM external_findings f {FINDING_LATEST_OUTCOME_JOIN} WHERE {FINDING_FILTER}"
+        "SELECT count(*) FROM external_findings f {FINDING_LATEST_OUTCOME_JOIN}
+         WHERE {FINDING_SCOPE} AND {FINDING_FILTER}"
     ))
     .bind(&member.workspace_id)
     .bind(member.is_operator())
@@ -380,7 +377,7 @@ pub async fn list(
     let query = format!(
         "SELECT f.*, {FINDING_PEOPLE}, latest.outcome AS latest_outcome
          FROM external_findings f {FINDING_LATEST_OUTCOME_JOIN}
-         WHERE {FINDING_FILTER}
+         WHERE {FINDING_SCOPE} AND {FINDING_FILTER}
            AND ($6::text IS NULL OR f.id > $6)
          ORDER BY f.id LIMIT $7"
     );
