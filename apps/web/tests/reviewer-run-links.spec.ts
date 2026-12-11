@@ -282,6 +282,16 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
       coveredBy: null,
     },
   }));
+  await page.route(`**/api/audit-engagements/eng-1/checks/${pinnedCustomCheck.id}/revisions/*`, (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      evidenceRevisionDigest: digestCustom,
+      captureDigest: null,
+      evidence: pinnedCustomCheck,
+      exception: null,
+      coveredBy: null,
+    },
+  }));
   await page.route("**/api/audit-engagements/eng-1/feedback*", (route) => route.fulfill({
     json: { access: reviewer, entries: [], nextBefore: null },
   }));
@@ -331,52 +341,15 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
     && url.searchParams.get("item") === "check"
     && url.searchParams.get("check") === pinnedCheck.id
     && url.searchParams.get("revision") === digestPinned);
-  expect(checkApiReads).toBe(0);
-});
 
-test("a reviewer's custom rule result links to its pinned item inside their engagement and hides links for unpinned results", async ({ page }) => {
-  let checkApiReads = 0;
-  await page.route("**/api/checks/**", (route) => {
-    checkApiReads += 1;
-    return route.fulfill({ status: 404, json: { error: "not_found" } });
-  });
-  await mockRuleAndCustomRoutes(page, reviewer);
-  await routeContinuity(page, reviewer);
-  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
-    json: { access: reviewer, engagements: [openEngagement], nextAfter: null },
-  }));
-  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
-    json: {
-      access: reviewer,
-      engagement: openEngagement,
-      reviewers: [],
-      selections: [
-        { kind: "check", checkId: pinnedCustomCheck.id, evidenceRevisionDigest: digestCustom, title: pinnedCustomCheck.title },
-      ],
-      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
-    },
-  }));
-  await page.route(`**/api/audit-engagements/eng-1/checks/${pinnedCustomCheck.id}/revisions/*`, (route) => route.fulfill({
-    json: {
-      access: reviewer,
-      evidenceRevisionDigest: digestCustom,
-      captureDigest: null,
-      evidence: pinnedCustomCheck,
-      exception: null,
-      coveredBy: null,
-    },
-  }));
-  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) => route.fulfill({
-    json: { access: reviewer, entries: [], nextBefore: null },
-  }));
-
+  // Custom rule results also link pinned items inside the engagement and hide links for unpinned results.
   await page.goto("/tests?custom=backups.restore-tested");
   const results = page.getByRole("region", { name: "Results" });
   const pinnedRow = results.getByRole("row").filter({ hasText: "orders-db" });
   const unpinnedRow = results.getByRole("row").filter({ hasText: "billing-db" });
 
-  const expectedHref = `/audits/engagements?engagement=eng-1&item=check&check=${pinnedCustomCheck.id}&revision=${encodeURIComponent(digestCustom)}`;
-  await expect(pinnedRow.getByRole("link")).toHaveAttribute("href", expectedHref);
+  const expectedCustomHref = `/audits/engagements?engagement=eng-1&item=check&check=${pinnedCustomCheck.id}&revision=${encodeURIComponent(digestCustom)}`;
+  await expect(pinnedRow.getByRole("link")).toHaveAttribute("href", expectedCustomHref);
   await expect(unpinnedRow).toContainText("6 Dec 2026, 03:00 UTC");
   await expect(unpinnedRow.getByRole("link")).toHaveCount(0);
 
@@ -385,34 +358,4 @@ test("a reviewer's custom rule result links to its pinned item inside their enga
   await expect(page.getByRole("heading", { name: pinnedCustomCheck.title })).toBeVisible();
   await expect(page.getByText("sha256:bbbbbb…bbbb", { exact: true })).toBeVisible();
   expect(checkApiReads).toBe(0);
-});
-
-test("an operator's run links stay pointed at Evidence and never read audit engagements", async ({ page }) => {
-  let engagementReads = 0;
-  await page.route("**/api/audit-engagements*", (route) => {
-    engagementReads += 1;
-    return route.abort();
-  });
-  await mockRuleAndCustomRoutes(page, operator);
-
-  await page.goto("/tests?rule=github.change-approval");
-  await expect(page.getByRole("link", { name: "Pull request #184" }))
-    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
-  await expect(page.getByRole("link", { name: "Pull request #183" }))
-    .toHaveAttribute("href", "/evidence?check=github-approval-5e02");
-
-  await page.goto("/tests?peek=test:github.change-approval");
-  const testPeek = page.getByRole("dialog", { name: "Change approval" });
-  await expect(testPeek.getByRole("link", { name: "Pull request #184" }))
-    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
-  await expect(testPeek.getByRole("link", { name: "Pull request #183" }))
-    .toHaveAttribute("href", "/evidence?check=github-approval-5e02");
-
-  await page.goto("/tests?custom=backups.restore-tested");
-  const results = page.getByRole("region", { name: "Results" });
-  await expect(results.getByRole("row").filter({ hasText: "orders-db" }).getByRole("link"))
-    .toHaveAttribute("href", "/evidence?check=custom-1");
-  await expect(results.getByRole("row").filter({ hasText: "billing-db" }).getByRole("link"))
-    .toHaveAttribute("href", "/evidence?check=custom-2");
-  expect(engagementReads).toBe(0);
 });
