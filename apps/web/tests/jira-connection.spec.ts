@@ -1520,6 +1520,15 @@ test("displays separate Jira change and access-request checks, regions, Granted 
   await expect(lateEmergencyRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
   await expect(lateEmergencyRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(changeTable.getByRole("columnheader", { name: "Approval" })).toHaveCount(0);
+  await expect(lateEmergencyRow.locator('[data-status-form="failure"]')).toContainText("Approved after implementation");
+  await expect(lateEmergencyRow.locator('[data-status-form="failure"]')).toContainText("Emergency: emergency");
+  await expect(lateEmergencyRow).toContainText("Daniel Okafor");
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-12T10:30:00Z"]')).toHaveCount(1);
+  await expect(lateEmergencyRow).toContainText("Deadline");
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 });
 
 test("routes Jira access-request overlap, single-check or dual-check unset notices, and fails closed on invalid access payloads", async ({ page }) => {

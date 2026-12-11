@@ -1684,6 +1684,15 @@ test("renders stacked responsive tables preserving actionable fields and Schedul
   await expect(staleRepoRow).toContainText("Missing");
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(staleRepoRow).toContainText("Scan time missing");
+  await expect(staleRepoRow).toContainText("worker/requirements.txt");
+  await expect(paymentsRow).toContainText("2 active projects");
+  await expect(paymentsRow).toContainText("1 inactive");
+  await expect(paymentsRow).toContainText("2 critical");
+  await expect(paymentsRow).toContainText("1 high");
+  await expect(paymentsRow).toContainText("2 medium");
+  await expect(paymentsRow).toContainText("1 low");
+  await expect(paymentsRow).toContainText("3 ignored");
+  await expect(paymentsRow).not.toContainText("critical/high");
 
   const findingsTable = page.getByRole("table", { name: "Snyk findings and triage" });
   const overdueFindingRow = findingsTable.getByRole("row").filter({ hasText: "Signature verification bypass in fast-jwt" });
