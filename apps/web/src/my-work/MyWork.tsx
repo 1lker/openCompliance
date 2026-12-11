@@ -9,8 +9,6 @@ import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/cor
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
-import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -21,6 +19,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Page,
+  PageFailure,
   Region,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -54,18 +53,21 @@ import {
   type WorkState,
 } from "./transport";
 import { useMyWork, type GroupPageView } from "./useMyWork";
+import WorkItemPeek, { workItemPeekKey, workPeekSearch } from "./WorkItemPeek";
 import {
   hasReason,
   kindLabels,
+  opensTaskInPlace,
   queueRows,
   rowTitle,
   Why,
   WorkTable,
   type OpenItem,
+  type OpenMode,
   type QueueRow,
 } from "./WorkTable";
 
-export { kindLabels, queueRows, Why, WorkTable, type OpenItem, type QueueRow };
+export { kindLabels, queueRows, Why, WorkTable, type OpenItem, type OpenMode, type QueueRow };
 
 /** The one line under the page title, shared by every shell that hosts this view. */
 export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
@@ -148,10 +150,12 @@ function buildMyWorkViewSearch({
   scope,
   kinds,
   urgencies,
+  peek,
 }: {
   scope: WorkScope;
   kinds: readonly WorkKind[];
   urgencies: readonly WorkGroupKey[];
+  peek?: string | null;
 }): string {
   const params = new URLSearchParams({ view: "my-work" });
   if (scope !== "mine") {
@@ -166,6 +170,9 @@ function buildMyWorkViewSearch({
     .sort();
   if (sortedUrgencies.length > 0) {
     params.set("urgency", sortedUrgencies.join(","));
+  }
+  if (peek) {
+    params.set("peek", peek);
   }
   return `?${params.toString()}`;
 }
@@ -307,6 +314,7 @@ function WorkGroupSection({
   onPageChange,
   onRetryPage,
   onOpen,
+  activePeekKey,
   tableRef,
   isBusy,
 }: {
@@ -322,6 +330,7 @@ function WorkGroupSection({
   onPageChange: (key: WorkGroupKey, page: number) => void;
   onRetryPage: (key: WorkGroupKey) => void;
   onOpen: OpenItem;
+  activePeekKey: string | null;
   tableRef?: Ref<HTMLTableElement>;
   isBusy?: boolean;
 }) {
@@ -364,6 +373,7 @@ function WorkGroupSection({
           asOf={asOf}
           access={access}
           onOpen={onOpen}
+          activePeekKey={activePeekKey}
           showWhy={groupKey !== "noDate" || rows.some((row) => hasReason(row, showOwner))}
           showOwner={showOwner}
           selectedKeys={selectedKeys}
@@ -374,11 +384,10 @@ function WorkGroupSection({
         />
       )}
       {view.status === "error" && (
-        <Banner
-          status="warning"
-          role="status"
+        <PageFailure
+          kind="refresh"
           title="More items could not be loaded"
-          endContent={<Button label="Retry" variant="secondary" onClick={() => onRetryPage(groupKey)} />}
+          onRetry={() => onRetryPage(groupKey)}
         />
       )}
     </Region>
@@ -411,12 +420,13 @@ export default function MyWork({
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
   const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
+  const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<BulkDialogState>(null);
   const [bulkError, setBulkError] = useState("");
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
-  const [opened, setOpened] = useState<WorkItem>();
+  const [actionItem, setActionItem] = useState<WorkItem>();
   const [bulkRefreshToken, setBulkRefreshToken] = useState(0);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -429,6 +439,14 @@ export default function MyWork({
   onNavigateSearchRef.current = onNavigateSearch;
   useEffect(() => () => inflightRef.current?.abort(), []);
 
+  const navigateSearch = useCallback((nextSearch: string, options?: NavigateSearchOptions) => {
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(nextSearch, options);
+    } else {
+      setLocalSearch(nextSearch);
+    }
+  }, []);
+
   const sessionHash = useMemo(() => JSON.stringify(myWorkKeys.all(access)), [access]);
   const lastSessionAsked = useRef<{ session: string; asked: readonly WorkKind[] } | null>(null);
   if (lastSessionAsked.current !== null && lastSessionAsked.current.session !== sessionHash) {
@@ -437,6 +455,7 @@ export default function MyWork({
 
   const clearInteractionState = useCallback(() => {
     setSelectedKeys(new Set());
+    setActionItem(undefined);
     setDialog(null);
     setBulkError("");
     setSkippedNotice(null);
@@ -450,13 +469,10 @@ export default function MyWork({
       scope: "mine",
       kinds: selectedKinds,
       urgencies: selectedUrgencies,
+      peek: peekKey,
     });
-    if (onNavigateSearchRef.current) {
-      onNavigateSearchRef.current(normalized, { replace: true, settled: true });
-    } else {
-      setLocalSearch(normalized);
-    }
-  }, [needsScopeNormalization, selectedKinds, selectedUrgencies]);
+    navigateSearch(normalized, { replace: true, settled: true });
+  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, peekKey, navigateSearch]);
 
   const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
   useEffect(() => {
@@ -492,13 +508,34 @@ export default function MyWork({
   const hasLoaded = lastSessionAsked.current !== null;
 
   const toast = useActionToast();
+  const activePeekKey = actionItem || dialog !== null ? null : peekKey;
   const onAccessError = useCallback((failure: unknown) => {
     requestIdRef.current = null;
-    setOpened(undefined);
+    setActionItem(undefined);
     setDialog(null);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
-  const open = useCallback((item: WorkItem) => { toast.clearFailures(); setOpened(item); }, [toast]);
+  const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
+    toast.clearFailures();
+    if (mode === "action" || opensTaskInPlace(item, access)) {
+      if (peekKey !== null) {
+        navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+      }
+      setActionItem(item);
+      return;
+    }
+    setActionItem(undefined);
+    navigateSearch(workPeekSearch(activeSearch, workItemPeekKey(item)), {
+      replace: peekKey !== null,
+      settled: true,
+    });
+  }, [access, activeSearch, navigateSearch, peekKey, toast]);
+  const stepPeek = useCallback((nextKey: string) => {
+    navigateSearch(workPeekSearch(activeSearch, nextKey), { replace: true, settled: true });
+  }, [activeSearch, navigateSearch]);
+  const closePeek = useCallback(() => {
+    navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+  }, [activeSearch, navigateSearch]);
 
   const nonEmptyGroupKeys = useMemo(
     () => (data ? workGroupKeys.filter((key) => data.groups[key].total > 0) : []),
@@ -522,12 +559,6 @@ export default function MyWork({
   const allVisibleRows = useMemo(
     () => visibleViews.flatMap(({ key, view }) => queueRows(view.group.items, key)),
     [visibleViews],
-  );
-  const evidenceRequest = useMemo(
-    () => (opened?.kind === "evidence_request" && opened.parentId
-      ? { id: opened.id, parentId: opened.parentId }
-      : null),
-    [opened],
   );
 
   // Prune selection when visible rows change (for example after paging or refreshing).
@@ -639,11 +670,7 @@ export default function MyWork({
       kinds: next.kinds,
       urgencies: next.urgencies,
     });
-    if (onNavigateSearchRef.current) {
-      onNavigateSearchRef.current(nextSearch, { replace: true, settled: true });
-    } else {
-      setLocalSearch(nextSearch);
-    }
+    navigateSearch(nextSearch, { replace: true, settled: true });
   }
 
   function changeScope(next: WorkScope) {
@@ -669,12 +696,19 @@ export default function MyWork({
 
   function handleGroupPageChange(key: WorkGroupKey, page: number) {
     setSelectedKeys(new Set());
+    if (peekKey !== null) {
+      navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+    }
     goToGroupPage(key, page);
   }
 
   function openBulk(kind: "assign" | "due") {
     const items = kind === "assign" ? assignableChosen : movableChosen;
     if (items.length === 0) return;
+    if (peekKey !== null) {
+      navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+    }
+    setActionItem(undefined);
     setBulkError("");
     setDialog({ kind, items, totalSelectedCount: chosen.length });
   }
@@ -703,7 +737,7 @@ export default function MyWork({
   if (status === "unavailable") {
     return (
       <Page type="overview" description={scopeDescription} headingRef={headingRef}>
-        <Banner status="warning" role="alert" title="My work is not available in this workspace" />
+        <PageFailure kind="denied" title="My work is not available in this workspace" />
       </Page>
     );
   }
@@ -713,11 +747,10 @@ export default function MyWork({
   if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
     return (
       <Page type="overview" description={scopeDescription} headingRef={headingRef}>
-        <Banner
-          status="error"
-          role="alert"
+        <PageFailure
+          kind="load"
           title="Could not load your work"
-          endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
+          onRetry={() => { void retry(); }}
         />
       </Page>
     );
@@ -733,12 +766,11 @@ export default function MyWork({
   const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
 
   const refreshBanner = data && status === "error" && loadedAt ? (
-    <Banner
-      status="warning"
-      role="status"
+    <PageFailure
+      kind="refresh"
       title="Your work could not be refreshed"
       description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-      endContent={<Button label="Retry" variant="secondary" onClick={() => { void retry(); }} />}
+      onRetry={() => { void retry(); }}
     />
   ) : null;
 
@@ -858,34 +890,29 @@ export default function MyWork({
     />
   );
 
-  const remediationTask = opened?.kind === "remediation_task" ? opened : null;
   const assignDialog = dialog?.kind === "assign" ? dialog : null;
   const dueDialog = dialog?.kind === "due" ? dialog : null;
   const overlays = (
     <>
-      <OverlayPresence value={remediationTask}>
-        {(activeItem) => (
-          <RemediationTaskDrawer
-            access={access}
-            taskId={activeItem.id}
-            onClose={() => setOpened(undefined)}
-            onAccessError={onAccessError}
-            onFixed={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
-          />
-        )}
-      </OverlayPresence>
-      <OverlayPresence value={evidenceRequest}>
-        {(activeItem) => (
-          <RequestSubmissionDrawer
-            access={access}
-            controlId={activeItem.parentId}
-            requestId={activeItem.id}
-            onClose={() => setOpened(undefined)}
-            onAccessError={onAccessError}
-            onSubmitted={(message) => { setOpened(undefined); toast.done(message); void retry(); }}
-          />
-        )}
-      </OverlayPresence>
+      <WorkItemPeek
+        access={access}
+        rows={allVisibleRows}
+        asOf={data?.asOf ?? ""}
+        ready={Boolean(data)}
+        peekKey={dialog !== null ? null : peekKey}
+        actionItem={actionItem}
+        originLabel="My work"
+        onStepPeek={stepPeek}
+        onClosePeek={closePeek}
+        onStartAction={(item) => open(item, "action")}
+        onCloseAction={() => setActionItem(undefined)}
+        onAccessError={onAccessError}
+        onMutated={(message) => {
+          toast.done(message);
+          void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
+          void retry();
+        }}
+      />
       <OverlayPresence value={assignDialog}>
         {(activeDialog) => (
           <BulkAssignOwnerDialog
@@ -937,6 +964,7 @@ export default function MyWork({
       onPageChange={handleGroupPageChange}
       onRetryPage={retryGroupPage}
       onOpen={open}
+      activePeekKey={activePeekKey}
       tableRef={index === 0 ? firstTableRef : undefined}
       isBusy={isFetching}
     />
@@ -954,11 +982,10 @@ export default function MyWork({
     >
       {!data ? (
         status === "error" ? (
-          <Banner
-            status="error"
-            role="alert"
+          <PageFailure
+            kind="load"
             title="Could not load your work"
-            endContent={<Button label="Retry" onClick={() => { void retry(); }} />}
+            onRetry={() => { void retry(); }}
           />
         ) : (
           <RegionSkeleton label="Loading work queue" rows={5} />

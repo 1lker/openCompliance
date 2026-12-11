@@ -1,9 +1,24 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, EvidenceRetentionIcon, FrameworksIcon, InternalAuditsIcon, Iso27001IsmsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, ProwlerScansIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
+import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
+import {
+  AuditsIcon,
+  ChangesIcon,
+  ConnectorsIcon,
+  FrameworksIcon,
+  PoliciesIcon,
+  PrivacyIcon,
+  SettingsIcon,
+  TestsIcon,
+  TrustCenterIcon,
+  VendorsIcon,
+  VulnerabilitiesIcon,
+} from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
+import type { BreadcrumbSegment } from "./ui/layout/PageHostContext";
+import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
@@ -12,6 +27,13 @@ export const roleLabels: Record<WorkspaceAccess["role"], string> = {
   tester: "Tester",
   participant: "Participant",
 };
+
+/** Privacy framework IDs whose activation enables the conditional Privacy rail item (IAN-601). */
+export const PRIVACY_FRAMEWORK_IDS: ReadonlySet<string> = new Set([
+  "eu-gdpr",
+  "uk-gdpr",
+  "tr-kvkk",
+]);
 
 export const views = {
   "my-work": { label: "My work", href: workspaceHref("my-work") },
@@ -53,30 +75,33 @@ export const views = {
   jira: { label: "Jira Cloud", href: workspaceHref("jira") },
   linear: { label: "Linear", href: workspaceHref("linear") },
   snyk: { label: "Snyk", href: workspaceHref("snyk") },
+  audits: { label: "Audits", href: workspaceHref("audits") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
   "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
   controls: { label: "Controls", href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
-  "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
+  "risk-register": { label: "Risks", href: workspaceHref("risk-register") },
   incidents: { label: "Incidents", href: workspaceHref("incidents") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
   changes: { label: "Changes", href: workspaceHref("changes") },
   "applicability-statements": { label: "Statement of Applicability", href: workspaceHref("applicability-statements") },
   policies: { label: "Policies", href: workspaceHref("policies") },
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
+  settings: { label: "Settings", href: workspaceHref("settings") },
   members: { label: "Members", href: workspaceHref("members") },
   "api-tokens": { label: "API tokens", href: workspaceHref("api-tokens") },
-  activity: { label: "Activity", href: workspaceHref("activity") },
+  activity: { label: "Activity log", href: workspaceHref("activity") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
   "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
-  "setup-check": { label: "Setup check", href: workspaceHref("setup-check") },
-  migrations: { label: "Migrations", href: workspaceHref("migrations") },
+  "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
+  migrations: { label: "Import", href: workspaceHref("migrations") },
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
   notifications: { label: "Notifications", href: workspaceHref("notifications") },
   tests: { label: "Tests", href: workspaceHref("tests") },
   "prowler-scans": { label: "Prowler scans", href: workspaceHref("prowler-scans") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+  privacy: { label: "Privacy", href: workspaceHref("privacy") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
   vulnerabilities: { label: "Vulnerabilities", href: workspaceHref("vulnerabilities") },
@@ -151,7 +176,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   datadog: "What Open Compliance reads from Datadog, when it runs and how its test ran.",
   knowbe4: "What Open Compliance reads from KnowBe4, when it runs and how its test ran.",
   onepassword: "What Open Compliance reads from 1Password, when it runs and how its test ran.",
-  pagerduty: "What Open Compliance reads from PagerDuty, when it runs and how its tests ran.",
+  pagerduty: "What Open Compliance reads from PagerDuty, when it runs and how its test ran.",
   bamboohr: "What Open Compliance reads from BambooHR, when it runs and how its tests ran.",
   deel: "What Open Compliance reads from Deel, when it runs and how its tests ran.",
   jira: "What Open Compliance reads from Jira Cloud, when it runs and how its tests ran.",
@@ -213,6 +238,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "jira",
     "linear",
     "snyk",
+    "audits",
     "engagements",
     "findings",
     "internal-audits",
@@ -224,6 +250,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "changes",
     "applicability-statements",
     "policies",
+    "settings",
     "members",
     "api-tokens",
     "activity",
@@ -236,123 +263,424 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connector-coverage",
     "tests",
     "prowler-scans",
+    "privacy",
     "processing-activities",
     "data-subject-requests",
     "vulnerabilities",
     "trust-center",
   ],
-  reviewer: ["my-work", "evidence", "engagements", "internal-audits", "incidents", "vendors", "changes", "tests", "data-subject-requests", "vulnerabilities"],
-  tester: ["my-work", "findings"],
+  reviewer: [
+    "my-work",
+    "evidence",
+    "audits",
+    "engagements",
+    "internal-audits",
+    "incidents",
+    "vendors",
+    "changes",
+    "tests",
+    "privacy",
+    "data-subject-requests",
+    "vulnerabilities",
+  ],
+  tester: ["my-work", "audits", "findings"],
   participant: ["my-work", "assigned-policies", "changes"],
 };
 
 /**
- * The rail. A connector's own page is not an item: Connectors lists every connector and opens each
- * one's page, so a connector added later changes nothing here.
+ * The canonical outer rail map (IAN-601, DESIGN.md Navigation map, Check 16).
+ * Adding a rail item or group requires product owner approval and an update to the navigation map.
  */
 export const workflowNavGroups = [
   {
-    id: "work",
-    title: "Your work",
-    items: ["my-work"],
+    id: "primary",
+    title: "Workspace",
+    isHeaderHidden: true,
+    items: ["my-work", "overview"],
   },
   {
-    id: "monitoring",
-    title: "Monitoring & evidence",
-    items: ["overview", "evidence", "evidence-retention", "connectors", "connector-coverage", "tests", "prowler-scans"],
+    id: "evidence",
+    title: "Evidence",
+    isHeaderHidden: false,
+    items: ["evidence", "tests", "connectors", "vulnerabilities"],
   },
   {
-    id: "controls",
-    title: "Controls & governance",
+    id: "program",
+    title: "Program",
+    isHeaderHidden: false,
     items: [
       "controls",
-      "program-scope",
-      "risk-register",
-      "incidents",
-      "vendors",
-      "changes",
-      "applicability-statements",
+      "frameworks",
       "policies",
       "assigned-policies",
-      "frameworks",
-      "iso27001-isms",
-      "data-subject-requests",
-      "processing-activities",
-      "vulnerabilities",
+      "risk-register",
+      "vendors",
+      "incidents",
+      "changes",
     ],
   },
   {
-    id: "audits",
-    title: "Audits & review",
-    items: ["engagements", "findings", "internal-audits", "trust-center", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
+    id: "privacy",
+    title: "Privacy",
+    isHeaderHidden: false,
+    items: ["privacy"],
   },
-] as const satisfies readonly { id: string; title: string; items: readonly ViewKey[] }[];
+  {
+    id: "audits",
+    title: "Audits",
+    isHeaderHidden: false,
+    items: ["audits", "trust-center"],
+  },
+] as const satisfies readonly {
+  id: string;
+  title: string;
+  isHeaderHidden: boolean;
+  items: readonly ViewKey[];
+}[];
 
-type RailView = (typeof workflowNavGroups)[number]["items"][number];
+/** Foot-pinned rail item rendered directly above the account row when the member can open Settings. */
+export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
-/** One icon per rail item. A view the rail does not list, such as a connector's own page, has none. */
-export const viewIcons: Record<RailView, NavIcon> = {
+export type RailView = (typeof workflowNavGroups)[number]["items"][number];
+export type RailNavKey = RailView | typeof pinnedFooterItem;
+
+/** One icon per rail item (scrollable groups + foot-pinned Settings). */
+export const viewIcons: Record<RailNavKey, NavIcon> = {
   "my-work": "success",
   overview: "viewColumns",
   evidence: "copy",
-  "evidence-retention": EvidenceRetentionIcon,
+  tests: TestsIcon,
+  connectors: ConnectorsIcon,
+  vulnerabilities: VulnerabilitiesIcon,
   controls: "check",
-  "program-scope": "funnel",
-  "risk-register": "warning",
-  incidents: IncidentsIcon,
-  vendors: VendorsIcon,
-  changes: ChangesIcon,
-  "applicability-statements": ApplicabilityIcon,
+  frameworks: FrameworksIcon,
   policies: PoliciesIcon,
   "assigned-policies": "check",
-  engagements: "checkDouble",
-  findings: "search",
-  "internal-audits": InternalAuditsIcon,
-  members: MembersIcon,
-  "api-tokens": ApiTokensIcon,
-  activity: "clock",
-  frameworks: FrameworksIcon,
-  "iso27001-isms": Iso27001IsmsIcon,
-  "setup-check": SetupCheckIcon,
-  migrations: MigrationsIcon,
-  connectors: ConnectorsIcon,
-  notifications: NotificationsIcon,
-  tests: TestsIcon,
-  "prowler-scans": ProwlerScansIcon,
-  "connector-coverage": ConnectorCoverageIcon,
-  "processing-activities": ProcessingActivitiesIcon,
-  "data-subject-requests": DataSubjectRequestsIcon,
-  vulnerabilities: VulnerabilitiesIcon,
+  "risk-register": "warning",
+  vendors: VendorsIcon,
+  incidents: IncidentsIcon,
+  changes: ChangesIcon,
+  privacy: PrivacyIcon,
+  audits: AuditsIcon,
   "trust-center": TrustCenterIcon,
+  settings: SettingsIcon,
 };
 
+const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
+  "my-work": "my-work",
+  overview: "overview",
+  evidence: "evidence",
+  tests: "tests",
+  connectors: "connectors",
+  "connector-coverage": "connectors",
+  "prowler-scans": "connectors",
+  github: "connectors",
+  "google-workspace": "connectors",
+  "google-cloud": "connectors",
+  slack: "connectors",
+  "email-domains": "connectors",
+  azure: "connectors",
+  aws: "connectors",
+  entra: "connectors",
+  okta: "connectors",
+  rippling: "connectors",
+  jumpcloud: "connectors",
+  supabase: "connectors",
+  vercel: "connectors",
+  cloudflare: "connectors",
+  netlify: "connectors",
+  heroku: "connectors",
+  render: "connectors",
+  digitalocean: "connectors",
+  "mongodb-atlas": "connectors",
+  intune: "connectors",
+  "jamf-pro": "connectors",
+  kandji: "connectors",
+  "azure-devops": "connectors",
+  bitbucket: "connectors",
+  gitlab: "connectors",
+  "crowdstrike-falcon": "connectors",
+  "microsoft-defender-endpoint": "connectors",
+  datadog: "connectors",
+  knowbe4: "connectors",
+  onepassword: "connectors",
+  pagerduty: "connectors",
+  bamboohr: "connectors",
+  deel: "connectors",
+  jira: "connectors",
+  linear: "connectors",
+  snyk: "connectors",
+  vulnerabilities: "vulnerabilities",
+  controls: "controls",
+  frameworks: "frameworks",
+  "iso27001-isms": "frameworks",
+  "applicability-statements": "frameworks",
+  policies: "policies",
+  "assigned-policies": "assigned-policies",
+  "risk-register": "risk-register",
+  vendors: "vendors",
+  incidents: "incidents",
+  changes: "changes",
+  privacy: "privacy",
+  "data-subject-requests": "privacy",
+  "processing-activities": "privacy",
+  audits: "audits",
+  engagements: "audits",
+  "internal-audits": "audits",
+  findings: "audits",
+  "trust-center": "trust-center",
+  settings: "settings",
+  "setup-check": "settings",
+  members: "settings",
+  "api-tokens": "settings",
+  notifications: "settings",
+  "program-scope": "settings",
+  "evidence-retention": "settings",
+  activity: "settings",
+  migrations: "settings",
+};
+
+/** Maps any workspace view to the outer rail item that stays selected while viewing it. */
+export function activeRailKey(view: View | undefined): RailNavKey | undefined {
+  return view ? ACTIVE_RAIL_KEY_BY_VIEW[view] : undefined;
+}
+
 export type ResolvedNavItem = {
-  key: RailView;
+  key: RailNavKey;
   label: string;
   href: string;
   icon: NavIcon;
   isSelected: boolean;
 };
 
-export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: View | undefined) {
+export type ResolvedNavGroup = {
+  id: string;
+  title: string;
+  isHeaderHidden: boolean;
+  items: ResolvedNavItem[];
+};
+
+export type ResolveWorkflowNavOptions = {
+  /** True when at least one privacy framework (`eu-gdpr`, `uk-gdpr`, `tr-kvkk`) is active. */
+  privacyActive?: boolean;
+};
+
+function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
+  if (!isRoleRestricted(access, "connectors")) return workspaceHref("connectors");
+  if (!isRoleRestricted(access, "connector-coverage")) return workspaceHref("connector-coverage");
+  if (!isRoleRestricted(access, "prowler-scans")) return workspaceHref("prowler-scans");
+  return undefined;
+}
+
+function shouldShowPrivacyRailItem(
+  access: WorkspaceAccess,
+  privacyActive: boolean | undefined,
+  selectedKey: RailNavKey | undefined,
+): boolean {
+  if (isRoleRestricted(access, "privacy")) return false;
+  if (selectedKey === "privacy") return true;
+  if (access.role === "operator" && reachesSection(access, "frameworkCounts")) {
+    return Boolean(privacyActive);
+  }
+  return true;
+}
+
+export function resolveWorkflowNavGroups(
+  access: WorkspaceAccess,
+  currentView: View | undefined,
+  options?: ResolveWorkflowNavOptions,
+): ResolvedNavGroup[] {
   const allowedViews = new Set<ViewKey>(
     roleViewKeys[access.role].filter((key) => !isRoleRestricted(access, key)),
   );
+  const selectedKey = activeRailKey(currentView);
+  const showPrivacy = shouldShowPrivacyRailItem(access, options?.privacyActive, selectedKey);
+  const connectorsHref = resolveConnectorsRailHref(access);
 
   return workflowNavGroups
     .map((group) => {
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
-        if (!allowedViews.has(itemKey)) continue;
+        let href: string = views[itemKey].href;
+        if (itemKey === "privacy") {
+          if (!showPrivacy) continue;
+        } else if (itemKey === "connectors") {
+          if (!connectorsHref) continue;
+          href = connectorsHref;
+        } else if (!allowedViews.has(itemKey)) {
+          continue;
+        }
         items.push({
           key: itemKey,
           label: viewLabel(itemKey, access),
-          href: views[itemKey].href,
+          href,
           icon: viewIcons[itemKey],
-          isSelected: currentView === itemKey,
+          isSelected: selectedKey === itemKey,
         });
       }
-      return { id: group.id, title: group.title, items };
+      return {
+        id: group.id,
+        title: group.title,
+        isHeaderHidden: group.isHeaderHidden,
+        items,
+      };
     })
     .filter((group) => group.items.length > 0);
+}
+
+/** Resolves the foot-pinned Settings item above the account row when at least one Settings section is permitted. */
+export function resolvePinnedSettingsItem(
+  access: WorkspaceAccess,
+  currentView: View | undefined,
+): ResolvedNavItem | undefined {
+  if (isRoleRestricted(access, pinnedFooterItem)) return undefined;
+  return {
+    key: pinnedFooterItem,
+    label: views[pinnedFooterItem].label,
+    href: views[pinnedFooterItem].href,
+    icon: viewIcons[pinnedFooterItem],
+    isSelected: activeRailKey(currentView) === pinnedFooterItem,
+  };
+}
+
+const EVIDENCE_AREA_VIEWS: ReadonlySet<View> = new Set(["tests", "vulnerabilities"]);
+const PROGRAM_AREA_VIEWS: ReadonlySet<View> = new Set([
+  "controls",
+  "frameworks",
+  "policies",
+  "assigned-policies",
+  "risk-register",
+  "vendors",
+  "incidents",
+  "changes",
+]);
+const SETTINGS_AREA_VIEWS: ReadonlySet<View> = new Set([
+  "setup-check",
+  "members",
+  "api-tokens",
+  "notifications",
+  "program-scope",
+  "evidence-retention",
+  "activity",
+  "migrations",
+]);
+
+/**
+ * Area-down breadcrumb segments for every workspace view (IAN-601):
+ * - Root views (`Home`, `My work`) return `[]`.
+ * - Area/record views return segments from the outer rail group down so `WayfindingBreadcrumbs`
+ *   can deduplicate against any screen-supplied `<Breadcrumbs>` without repeating segments.
+ */
+export function areaBreadcrumbsForView(
+  view: View | undefined,
+  access: WorkspaceAccess | undefined,
+): readonly BreadcrumbSegment[] {
+  if (!view || view === "overview" || view === "my-work") return [];
+
+  if (view === "evidence") {
+    return [{ label: "Evidence", href: workspaceHref("evidence") }];
+  }
+  if (EVIDENCE_AREA_VIEWS.has(view)) {
+    const key = view as ViewKey;
+    return [{ label: "Evidence" }, { label: viewLabel(key, access), href: workspaceHref(key) }];
+  }
+  if (view === "connectors") {
+    return [{ label: "Evidence" }, { label: "Connectors", href: workspaceHref("connectors") }];
+  }
+  if (view === "connector-coverage") {
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: workspaceHref("connectors") },
+      { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+    ];
+  }
+  if (view === "prowler-scans") {
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: workspaceHref("connectors") },
+      { label: "Prowler scans", href: workspaceHref("prowler-scans") },
+    ];
+  }
+
+  if (PROGRAM_AREA_VIEWS.has(view)) {
+    const key = view as ViewKey;
+    return [{ label: "Program" }, { label: viewLabel(key, access), href: workspaceHref(key) }];
+  }
+  if (view === "iso27001-isms") {
+    return [
+      { label: "Program" },
+      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: "ISO/IEC 27001" },
+    ];
+  }
+  if (view === "applicability-statements") {
+    return [
+      { label: "Program" },
+      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: "Applicability" },
+    ];
+  }
+
+  if (view === "privacy") {
+    return [{ label: "Privacy" }];
+  }
+  if (view === "data-subject-requests") {
+    return [
+      { label: "Privacy", href: views.privacy.href },
+      { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
+    ];
+  }
+  if (view === "processing-activities") {
+    return [
+      { label: "Privacy", href: views.privacy.href },
+      { label: "Processing activities", href: workspaceHref("processing-activities") },
+    ];
+  }
+
+  if (view === "audits") {
+    return [{ label: "Audits" }];
+  }
+  if (view === "engagements") {
+    return [
+      { label: "Audits", href: views.audits.href },
+      { label: "Audit engagements", href: workspaceHref("engagements") },
+    ];
+  }
+  if (view === "internal-audits") {
+    return [
+      { label: "Audits", href: views.audits.href },
+      { label: "Internal audits", href: workspaceHref("internal-audits") },
+    ];
+  }
+  if (view === "findings") {
+    return [
+      { label: "Audits", href: views.audits.href },
+      { label: "External findings", href: workspaceHref("findings") },
+    ];
+  }
+  if (view === "trust-center") {
+    return [{ label: "Audits" }, { label: "Trust Center", href: workspaceHref("trust-center") }];
+  }
+
+  if (view === "settings") {
+    return [{ label: "Settings" }];
+  }
+  if (SETTINGS_AREA_VIEWS.has(view)) {
+    const key = view as ViewKey;
+    return [
+      { label: "Settings", href: views.settings.href },
+      { label: viewLabel(key, access), href: workspaceHref(key) },
+    ];
+  }
+
+  const provider = providerOfScreen(workspaceHref(view));
+  if (provider) {
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: workspaceHref("connectors") },
+      { label: providerDisplay[provider].label, href: workspaceHref(view) },
+    ];
+  }
+
+  return [];
 }

@@ -8,7 +8,12 @@ export function stageRow(page: Page, title: string): Locator {
   return checklistRegion(page).getByRole("listitem", { name: title, exact: true });
 }
 
-export async function clickStageAction(page: Page, stageTitle: string, expectedUrl: RegExp) {
+export async function clickStageAction(
+  page: Page,
+  stageTitle: string,
+  expectedUrl: RegExp,
+  landedUrl: RegExp = expectedUrl,
+) {
   const row = stageRow(page, stageTitle);
   const links = row.getByRole("link");
   await expect(links, `${stageTitle} should offer one action link`).toHaveCount(1);
@@ -18,5 +23,5 @@ export async function clickStageAction(page: Page, stageTitle: string, expectedU
     `${stageTitle} action link should point to ${expectedUrl}`,
   ).toHaveAttribute("href", expectedUrl);
   await links.first().click();
-  await expect(page).toHaveURL(expectedUrl);
+  await expect(page).toHaveURL(landedUrl);
 }

@@ -48,7 +48,10 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChangeRef.current(error);
     };
     const stopQueries = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type === "updated" && event.action.type === "error") expire(event.action.error);
+      if (event.type === "updated" && event.action.type === "error") {
+        if (event.query.meta?.shellBackground === true) return;
+        expire(event.action.error);
+      }
     });
     const stopMutations = queryClient.getMutationCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error") expire(event.action.error);

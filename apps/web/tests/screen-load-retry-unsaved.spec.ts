@@ -100,7 +100,7 @@ test.describe("code-load Retry checks for unsaved changes before reloading", () 
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(routeFailure(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
-    await expect(page).toHaveURL(/\/members$/);
+    await expect(page).toHaveURL(/\/settings\/members$/);
     await expect.poll(() => mainNavigations).toBeGreaterThan(navigationsBeforeRetry);
     await expect.poll(() => chunkReads).toBeGreaterThan(1);
     expect(await readPageMarker(page)).toBeNull();
@@ -177,7 +177,7 @@ test.describe("code-load Retry checks for unsaved changes before reloading", () 
 
     await expect(routeFailure(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
-    await expect(page).toHaveURL(/\/members$/);
+    await expect(page).toHaveURL(/\/settings\/members$/);
     await expect.poll(() => mainNavigations).toBeGreaterThan(navigationsBeforeRetry);
     expect(await readPageMarker(page)).toBeNull();
   });
@@ -204,6 +204,9 @@ test.describe("code-load Retry checks for unsaved changes before reloading", () 
     await expect(drawer).toBeHidden();
 
     await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+      .getByRole("link", { name: "Settings", exact: true })
+      .click();
+    await page.getByRole("navigation", { name: "Settings sections", exact: true })
       .getByRole("link", { name: "Members", exact: true })
       .click();
     await expect(routeFailure(page)).toBeVisible();
@@ -229,6 +232,6 @@ test.describe("code-load Retry checks for unsaved changes before reloading", () 
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(routeFailure(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
-    await expect(page).toHaveURL(/\/members$/);
+    await expect(page).toHaveURL(/\/settings\/members$/);
   });
 });

@@ -532,7 +532,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   });
 
   // Now open the engagement detail and verify Add Evidence freezes version 2 and a dated roster.
-  await page.goto(`/?view=engagements&engagement=${createdEngagement.id}`);
+  await page.goto(`/?view=engagements&engagement=${createdEngagement.id}&section=evidence`);
   await page.getByRole("button", { name: "Add evidence", exact: true }).click();
   const addDrawer = page.getByRole("dialog", { name: "Add evidence" });
   await expect(addDrawer).toBeVisible();
@@ -714,7 +714,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
       return route.fulfill({ json: { access: reviewer, entries: feedbackEvents, nextBefore: null } });
     });
 
-    await page.goto(`/?view=engagements&engagement=${engagement.id}`);
+    await page.goto(`/?view=engagements&engagement=${engagement.id}&section=governance`);
 
     // 1. Inspect pinned policy version and record disposition + follow-up without stacking drawers.
     await page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1`, exact: true }).click();
@@ -882,7 +882,7 @@ test("reviewer receives clean 403 refusal without content leakage or sign-out fo
     (route) => route.fulfill({ status: 403, json: { error: "policy_access_denied" } }),
   );
 
-  await page.goto(`/?view=engagements&engagement=${engagement.id}`);
+  await page.goto(`/?view=engagements&engagement=${engagement.id}&section=governance`);
   await expect(page.getByRole("heading", { level: 1, name: engagement.title })).toBeVisible();
 
   await page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1`, exact: true }).click();
@@ -1096,7 +1096,7 @@ test(
         }),
     );
 
-    await page.goto(`/?view=engagements&engagement=${engagement.id}`);
+    await page.goto(`/?view=engagements&engagement=${engagement.id}&section=governance`);
 
     const inspectPolicy = page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1`, exact: true });
     await inspectPolicy.click();

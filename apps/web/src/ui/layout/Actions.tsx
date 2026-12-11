@@ -9,7 +9,11 @@ const INLINE_WITH_COMPACT_ATTR = "data-oc-inline-with-compact";
 function collectEffectiveActionItems(container: Element): Element[] {
   const items: Element[] = [];
   for (const child of Array.from(container.children)) {
-    if (child.classList.contains("oc-portal-slot") || child.classList.contains("workspace-app")) {
+    if (
+      child.classList.contains("oc-portal-slot")
+      || child.classList.contains("workspace-app")
+      || child.classList.contains("oc-origin-scope")
+    ) {
       items.push(...collectEffectiveActionItems(child));
     } else {
       items.push(child);

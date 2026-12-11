@@ -7,6 +7,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chooseSectionPicker } from "./support/sectionPicker";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
 import {
@@ -622,6 +623,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
 
   await submit.click();
   await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Selected evidence (2)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pinned Prowler scanner results (2)" })).toBeVisible();
 
@@ -858,7 +860,7 @@ test("assigned reviewer inspects frozen Prowler projections with zero operator c
     }),
   );
 
-  await page.goto("/?view=engagements&engagement=audit-prowler-1");
+  await page.goto("/?view=engagements&engagement=audit-prowler-1&section=evidence");
   await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
 
@@ -929,7 +931,7 @@ test("preserves older pre-PR-112 engagements without Prowler items cleanly and b
     route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }),
   );
 
-  await page.goto("/?view=engagements&engagement=audit-prowler-1");
+  await page.goto("/?view=engagements&engagement=audit-prowler-1&section=evidence");
   await expect(page.getByRole("heading", { name: "Selected evidence (1)", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: legacyCheck.title, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Pinned Prowler scanner results/ })).toHaveCount(0);
@@ -966,7 +968,7 @@ test("rejects duplicate Prowler projections in detail payload", async ({ page })
     }),
   );
 
-  await page.goto("/?view=engagements&engagement=audit-prowler-1");
+  await page.goto("/?view=engagements&engagement=audit-prowler-1&section=evidence");
   await expect(page.getByRole("heading", { name: /Pinned Prowler scanner results/ })).toHaveCount(0);
   await expect(page.getByText(digestA)).toHaveCount(0);
 });
@@ -1204,11 +1206,19 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
     { kind: "check", checkId: prowlerCheckId2, evidenceRevisionDigest: digestB },
   ]);
 
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
+      .getByRole("link", { name: "Selected evidence", exact: true })
+      .click();
+  } else {
+    await chooseSectionPicker(page, "Audit engagement sections", "Selected evidence");
+  }
+
   const pinned = page.getByRole("region", { name: "Pinned Prowler scanner results (2)", exact: true });
   await expect(pinned).toBeVisible();
   await expect(pinned.getByText(pinnedProwlerCheck902.title, { exact: true })).toBeVisible();
   await expect(pinned.getByText("arn:aws:s3:us-west-2:111122223333:bucket/prod-logs")).toBeVisible();
-  await expect(pinned.locator('a[href="/prowler-scans/71"]')).toBeVisible();
+  await expect(pinned.locator('a[href="/connectors/prowler-scans/71"]')).toBeVisible();
   // Full-scan list rows keep identifiers out of list rows and surface them in the Inspect panel
   await expect(pinned.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toHaveCount(0);
   await pinned.getByRole("button", { name: "Inspect", exact: true }).first().click();
@@ -1266,7 +1276,7 @@ test("assigned reviewer reads pinned full-scan Prowler checks and legacy project
     route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }),
   );
 
-  await page.goto("/?view=engagements&engagement=audit-prowler-1");
+  await page.goto("/?view=engagements&engagement=audit-prowler-1&section=evidence");
   const pinned = page.getByRole("region", { name: "Pinned Prowler scanner results (2)", exact: true });
   await expect(pinned).toBeVisible();
   await expect(pinned.getByText(pinnedProwlerCheck902.title, { exact: true })).toBeVisible();
@@ -1373,7 +1383,7 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
     route.fulfill({ json: { access: currentAccess, entries: [], nextBefore: null } }),
   );
 
-  await page.goto("/?view=engagements&engagement=audit-prowler-1");
+  await page.goto("/?view=engagements&engagement=audit-prowler-1&section=evidence");
   const pinned = page.getByRole("region", { name: "Pinned Prowler scanner results (1)", exact: true });
   await expect(pinned.getByRole("alert")).toBeVisible();
   pinnedStatus = 404;
@@ -1400,7 +1410,7 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
   expect(scanReads).toBe(0);
 
   currentAccess = operator;
-  await page.goto("/?view=engagements&engagement=audit-prowler-1");
+  await page.goto("/?view=engagements&engagement=audit-prowler-1&section=evidence");
   const pinnedAfter403 = page.getByRole("region", { name: "Pinned Prowler scanner results (1)", exact: true });
   await expect(pinnedAfter403.getByText("arn:aws:s3:us-west-2:111122223333:bucket/prod-logs")).toBeVisible();
   await expect(pinnedAfter403.getByRole("link")).toHaveCount(0);
