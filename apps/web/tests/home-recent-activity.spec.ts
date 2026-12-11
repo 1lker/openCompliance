@@ -639,9 +639,9 @@ async function queueSkeletonRows(context: BrowserContext, access: WorkspaceAcces
 
 test("reserves the queue's last height per member, falls back for a damaged value and keeps members apart", async ({ context }) => {
   const daniel = { ...operator, memberId: "daniel-okafor" };
-  const fresh = await queueSkeletonRows(context, operator, 8);
-  const remembered = await queueSkeletonRows(context, operator, 8);
-  expect(remembered).toBeGreaterThan(fresh);
+  const fresh = await queueSkeletonRows(context, operator, 2);
+  const remembered = await queueSkeletonRows(context, operator, 2);
+  expect(remembered).toBeLessThan(fresh);
 
   // Another member on the same browser starts from the default, not from Priya's height.
   expect(await queueSkeletonRows(context, daniel, 1)).toBe(fresh);
@@ -651,11 +651,11 @@ test("reserves the queue's last height per member, falls back for a damaged valu
   await page.goto("/");
   await page.evaluate(() => {
     for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith("open-compliance.home-queue-rows:")) window.localStorage.setItem(key, "8abc");
+      if (key.startsWith("open-compliance.home-queue-rows:")) window.localStorage.setItem(key, "2abc");
     }
   });
   await page.close();
-  expect(await queueSkeletonRows(context, operator, 8)).toBe(fresh);
+  expect(await queueSkeletonRows(context, operator, 2)).toBe(fresh);
 });
 
 /** Opens Home as `access` with Recent activity held, reads how many skeleton rows it reserves, then lets it load. */
