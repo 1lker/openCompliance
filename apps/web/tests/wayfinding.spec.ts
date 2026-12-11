@@ -455,9 +455,10 @@ test("Home Needs attention titles open record peeks with Open full record while 
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
 
   // Path 1: Click control row title -> stays on "/" with Control peek open, and forwards revision on Open full record!
-  await page.getByRole("link", { name: reviewControl.title, exact: true }).click();
+  await needsAttention.getByRole("link", { name: reviewControl.title, exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe(`control_review:${reviewControl.id}`);
   const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
@@ -493,7 +494,7 @@ test("Home Needs attention titles open record peeks with Open full record while 
   await expect(page.getByRole("dialog", { name: reviewControl.title })).toHaveCount(0);
 
   // Path 2: Click check row title -> stays on "/" with Check peek open!
-  await page.getByRole("link", { name: failedCheck.title, exact: true }).click();
+  await needsAttention.getByRole("link", { name: failedCheck.title, exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe(`failed_check:${failedCheck.id}`);
   const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
@@ -1070,9 +1071,10 @@ test("Home record peeks keep loaded data and footer actions with a refresh notic
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
 
   // 1. CheckPeek keeps loaded check content and Open full record CTA on a failed refetch, showing the shared refresh notice.
-  await page.getByRole("link", { name: failedCheck.title, exact: true }).click();
+  await needsAttention.getByRole("link", { name: failedCheck.title, exact: true }).click();
   const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
   await expect(checkPeek).toBeVisible();
   await expect(checkPeek).toContainText(failedCheck.rule);
