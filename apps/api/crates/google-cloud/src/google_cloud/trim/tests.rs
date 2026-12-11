@@ -1956,11 +1956,10 @@ fn export_too_large_fallback_on_oversized_settings_and_unread_check_replays_clea
         .find(|r| r.collection().rule.id == rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id)
         .expect("unread_with_settings must produce STORAGE_BUCKET_LOCK_IMMUTABILITY result");
     assert_fits_and_replays(unread_bucket, Outcome::InsufficientEvidence);
+    let default_bucket_settings = EssentialEightSettings::defaults().storage_bucket_lock;
     assert_eq!(
         unread_bucket.settings(),
-        EssentialEightSettings::defaults()
-            .storage_bucket_lock
-            .all(),
+        default_bucket_settings.all(),
         "oversized settings on unread_with_settings must fall back to defaults"
     );
 
