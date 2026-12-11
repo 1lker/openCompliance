@@ -977,7 +977,7 @@ test("DPIA drawers refuse self-approval with two operators and allow explicit so
   await expect(screenDrawer).toBeHidden();
   expect(screeningBodies).toHaveLength(2);
   expect(screeningBodies[1]).toMatchObject({ outcome: "required", approverMemberId: null });
-  expect(screeningBodies[1].singleOperator).toBeUndefined();
+  expect(screeningBodies[1]?.singleOperator).toBeUndefined();
 });
 
 test("processing activity form accepts review interval above 3650 up to 65535 and rejects 65536", async ({ page }) => {
