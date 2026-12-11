@@ -177,6 +177,8 @@ pub enum TokenFailure {
     RateLimited,
     /// Transient OAuth error, 5xx, network failure, timeout or unreadable token response.
     Unavailable,
+    /// Token response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// One resource listing as far as it was read: the collected items and any error that stopped it.
@@ -560,7 +562,10 @@ fn page_error(error: SourceError, first: bool) -> SourceError {
     if first
         || matches!(
             error,
-            SourceError::Authentication | SourceError::ScopeDenied | SourceError::RateLimited
+            SourceError::Authentication
+                | SourceError::ScopeDenied
+                | SourceError::RateLimited
+                | SourceError::ResponseTooLarge
         )
     {
         error
@@ -865,9 +870,21 @@ impl Falcon {
             };
             let status = response.status();
             if status.is_success() {
-                let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                    Ok(Ok(bytes)) => bytes,
-                    _ => return Err(TokenFailure::Unavailable),
+                let bytes = match open_compliance_core::connector_response_limit::read_response_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                {
+                    Ok(bytes) => bytes,
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                        return Err(TokenFailure::ResponseTooLarge);
+                    }
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                    ) => return Err(TokenFailure::Unavailable),
                 };
                 let parsed: TokenResponse =
                     serde_json::from_slice(&bytes).map_err(|_| TokenFailure::Unavailable)?;
@@ -877,19 +894,43 @@ impl Falcon {
             match status {
                 StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
                 StatusCode::BAD_REQUEST => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
                         .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(TokenFailure::ResponseTooLarge),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => Vec::new(),
+                        };
                     return Err(classify_token_bad_request(&bytes));
                 }
                 StatusCode::FORBIDDEN => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
                         .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(TokenFailure::ResponseTooLarge),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => Vec::new(),
+                        };
                     return Err(classify_token_forbidden(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
@@ -927,10 +968,24 @@ impl Falcon {
             };
             match response.status() {
                 StatusCode::OK => {
-                    return match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-                        Err(_) if rate_limited => Err(SourceError::RateLimited),
-                        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
+                    return match open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    {
+                        Ok(bytes) => Ok(bytes),
+                        Err(
+                            open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                        ) => Err(SourceError::ResponseTooLarge),
+                        Err(
+                            open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                        ) if rate_limited => Err(SourceError::RateLimited),
+                        Err(
+                            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                        ) => Err(SourceError::Unavailable),
                     };
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),

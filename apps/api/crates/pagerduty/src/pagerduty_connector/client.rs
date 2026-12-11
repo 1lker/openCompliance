@@ -438,7 +438,8 @@ fn map_page_error(first: bool, error: SourceError) -> SourceError {
         SourceError::Authentication
         | SourceError::ScopeDenied
         | SourceError::PlanNotIncluded
-        | SourceError::RateLimited => error,
+        | SourceError::RateLimited
+        | SourceError::ResponseTooLarge => error,
         other if first => other,
         _ => SourceError::PaginationGap,
     }
@@ -632,10 +633,26 @@ impl PagerdutyClient {
             };
             let status = response.status();
             if status == StatusCode::OK {
-                return match tokio::time::timeout_at(deadline, response.bytes()).await {
-                    Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-                    Err(_) if rate_limited => Err(SourceError::RateLimited),
-                    Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
+                return match open_compliance_core::connector_response_limit::read_response_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                {
+                    Ok(bytes) => Ok(bytes),
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                        Err(SourceError::ResponseTooLarge)
+                    }
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+                        if rate_limited =>
+                    {
+                        Err(SourceError::RateLimited)
+                    }
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                    ) => Err(SourceError::Unavailable),
                 };
             }
             if status == StatusCode::TOO_MANY_REQUESTS {
@@ -651,11 +668,22 @@ impl PagerdutyClient {
                 retries += 1;
                 continue;
             }
-            let body = tokio::time::timeout_at(deadline, response.bytes())
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or_default();
+            let body = match open_compliance_core::connector_response_limit::read_response_body(
+                response,
+                Some(deadline),
+                None,
+            )
+            .await
+            {
+                Ok(bytes) => bytes,
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                    return Err(SourceError::ResponseTooLarge);
+                }
+                Err(
+                    open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                    | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                ) => Vec::new(),
+            };
             return Err(classify_http_error(status, &body));
         }
     }
