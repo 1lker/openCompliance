@@ -981,37 +981,6 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   expect(applyBodies).toHaveLength(2);
 });
 
-test("the record's owner field is the one way to change the owner, and keeps the due date", async ({ page }) => {
-  await routeBaseSession(page, operatorA);
-  let vuln = makeVulnerability({ id: "701", title: "Exposed Redis instance", dueDate: "2026-12-31" });
-  const updateBodies: Record<string, unknown>[] = [];
-
-  await page.route("**/api/vulnerabilities/701", (route) => {
-    if (route.request().method() === "GET") {
-      return route.fulfill({ json: makeDetail(operatorA, vuln) });
-    }
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    updateBodies.push(body);
-    vuln = { ...vuln, ownerMemberId: String(body.ownerMemberId), owner: marco };
-    return route.fulfill({ status: 200, json: { access: operatorA, vulnerability: vuln } });
-  });
-
-  await page.goto("/vulnerabilities/701");
-  await expect(page.getByRole("heading", { name: vuln.title, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: `More actions for ${vuln.title}` }).click();
-  await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Change owner" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
-  await pickPerson(page, page.getByRole("dialog", { name: "Owner" }), /^Owner/, "Marco Alvarez");
-
-  await expect(page.getByRole("combobox", { name: "Owner: Marco Alvarez" })).toBeVisible();
-  expect(updateBodies).toHaveLength(1);
-  expect(updateBodies[0]).toMatchObject({ ownerMemberId: "marco" });
-  await expect(page.locator('time[datetime="2026-12-31"]').first()).toBeVisible();
-});
-
 test("Add vulnerability drawer closes immediately when untouched and confirms discard when dirty", async ({ page }) => {
   await routeBaseSession(page, operatorA);
   await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
@@ -223,6 +224,39 @@ test("a record shows its facts strip, comparison diff, expandable history links,
   await expect(page.getByRole("main").getByText("In force", { exact: true })).toHaveCount(1);
   await expect(strip.getByText(/Revision 3/)).toHaveCount(1);
   await expect(strip).toContainText("1 Oct 2025");
+});
+
+test("changing a policy's owner sends back its review interval, shows the owner the reply names and keeps focus on the owner", async ({ page }) => {
+  const priya = person("priya-shah", "Priya Shah");
+  const omar = person("omar-haddad", "Omar Haddad");
+  const writes: unknown[] = [];
+  await page.route("**/api/workspace/members*", (route) => {
+    const prefix = (new URL(route.request().url()).searchParams.get("prefix") ?? "").toLowerCase();
+    const found = [priya, omar].filter((one) => one.displayName.toLowerCase().startsWith(prefix));
+    return route.fulfill({ json: memberPage(actor, found.map((one) => [one.id, one.displayName] as const)) });
+  });
+  await page.route("**/api/program/policies/49/governance", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { access: actor, policy: { ...summary, ownerMemberId: omar.id, owner: omar } } });
+  });
+  await fixture(page);
+  await open(page);
+
+  const owner = page.getByRole("combobox", { name: "Owner: Priya Shah" });
+  await owner.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Omar");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+
+  // The endpoint writes the review interval from the request, so the interval loaded with the page goes back.
+  const changed = page.getByRole("combobox", { name: "Owner: Omar Haddad" });
+  await expect(changed).toBeVisible();
+  expect(writes).toEqual([
+    { workspaceId: actor.workspaceId, memberId: actor.memberId, ownerMemberId: omar.id, reviewIntervalMonths: summary.reviewIntervalMonths },
+  ]);
+  // The save is a change to the record on screen, not a new record: focus stays where the person was.
+  await expect(changed).toBeFocused();
 });
 
 test("approving your own revision explains why Record review is disabled and confirms in an AlertDialog", async ({ page }) => {
