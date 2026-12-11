@@ -18,7 +18,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
-import { workspaceApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
+import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
 import { FrameworkCoverage, frameworkCoverageFactItems } from "./FrameworkCoverage";
 import FrameworkPageShell from "./FrameworkPageShell";
 import { readinessWords } from "./Readiness";
@@ -29,7 +29,7 @@ import { isScopeFailure } from "./useFrameworkPacks";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { AreaNav, FilterBar, InlineFacts, Page, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { AreaNav, ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 
@@ -46,6 +46,9 @@ type Props = {
 
 type StateFilter = "all" | "active" | "inactive";
 type PackRow = PackSummary & { key: string };
+
+/** Holds the summary line's place while the frameworks load or cannot be read, so the header and its tabs stay put. */
+const SUMMARY_PLACEHOLDER = "\u00a0";
 
 /**
  * Named column widths for the Frameworks register (DESIGN.md 4.3). Setting `minWidth: 0` on
@@ -98,7 +101,7 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
       hasDivider={false}
       items={[
         { id: "frameworks", label: "All frameworks", href: workspaceHref("frameworks") },
-        { id: "applicability", label: "Applicability statements", href: workspaceApplicabilityHref() },
+        { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref() },
       ]}
     />
   );
@@ -106,7 +109,6 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   if (activeTab === "applicability") {
     return (
       <PageHostProvider
-        mark={null}
         areaTabs={viewingStatement ? undefined : frameworksTabs}
         areaBreadcrumbs={[
           { label: "Program" },
@@ -135,11 +137,11 @@ function resultCount(shown: number, total: number) {
   return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
 }
 
-/** What the page says about the frameworks as they stand, so it never tells someone to activate one they already did. */
+/** The header's one line: how many frameworks are active, short enough to stay one line at every width. */
 export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
   const active = all.filter((pack) => pack.active).length;
-  if (active === 0) return "No framework is active. Activate one to see how ready you are and which requirements have no control.";
-  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active. Open one to see what is left before it is ready.`;
+  if (active === 0) return "No framework is active.";
+  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active.`;
 }
 
 /** An active framework's readiness as the list shows it: the percentage, always with its count. */
@@ -237,7 +239,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   if (scopeFailure) {
     return (
-      <Page type="register">
+      <Page type="register" description={SUMMARY_PLACEHOLDER}>
         <EmptyState title="Frameworks unavailable" headingLevel={2}
           description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
@@ -246,7 +248,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   }
   if (!packs.data) {
     return packs.isError ? (
-      <Page type="register">
+      <Page type="register" description={SUMMARY_PLACEHOLDER}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -254,7 +256,11 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
           onRetry={() => void packs.refetch()}
         />
       </Page>
-    ) : <WorkspacePending view="frameworks" />;
+    ) : (
+      <PageHostProvider description={SUMMARY_PLACEHOLDER}>
+        <WorkspacePending view="frameworks" />
+      </PageHostProvider>
+    );
   }
 
   const all = packs.data;
@@ -402,12 +408,12 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       notice={notice}
       overlays={overlays}
     >
-      <Region
-        title="All frameworks"
-        headingId="frameworks-register-heading"
-        actions={<Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>}
-      >
-        <FilterBar label="Filter frameworks" count={resultCount(rows.length, all.length)}>
+      <ContentStack as="section" aria-label="All frameworks">
+        <FilterBar
+          label="Filter frameworks"
+          count={resultCount(rows.length, all.length)}
+          endContent={<Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>}
+        >
           <TextInput
             label="Search frameworks"
             isLabelHidden
@@ -424,7 +430,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
           </SegmentedControl>
         </FilterBar>
         <RegisterTable
-          aria-labelledby="frameworks-register-heading"
+          aria-label="Frameworks"
           data={rows}
           idKey="key"
           columns={columns}
@@ -433,7 +439,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
             description="Change or clear the search and filters to see more frameworks."
             actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
         />
-      </Region>
+      </ContentStack>
     </Page>
   );
 }

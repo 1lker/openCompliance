@@ -349,8 +349,8 @@ export default function FrameworkPageShell({
       access.workspaceId !== "demo"
       && meets(access, "program_management:workspace");
     const inactiveDescription = isIso
-      ? `Activate ${packSummary.name} to track its ${packSummary.requirementCount} requirements, readiness, and Statement of Applicability.`
-      : `Activate ${packSummary.name} to track its ${packSummary.requirementCount} requirements and readiness.`;
+      ? `Activate ${packSummary.name} to track its requirements, readiness, and Statement of Applicability.`
+      : `Activate ${packSummary.name} to track its requirements and readiness.`;
 
     return (
       <PageHostProvider
@@ -469,9 +469,8 @@ export default function FrameworkPageShell({
           onSelect={selectIsoSection}
         >
           <PageHostProvider
-            mark={isCompact && activeIsoSection === "requirements" ? { kind: "framework", id: "iso-iec-27001" } : null}
-            fallbackTitle={activeIsoSection === "requirements" ? packSummary.name : undefined}
-            fallbackMark={isCompact && activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}
+            mark={null}
+            fallbackTitle={activeIsoSection === "requirements" ? activeIsoSectionLabel : undefined}
             areaBreadcrumbs={[
               { label: "Program" },
               { label: "Frameworks", href: workspaceHref("frameworks") },
@@ -485,6 +484,7 @@ export default function FrameworkPageShell({
                 pack={pack}
                 search={search}
                 section="requirements"
+                sectionTitle={activeIsoSectionLabel}
                 requirement={params.get("requirement")}
                 missing={parseMissingPart(params.get("missing"))}
                 period={params.get("period")}

@@ -38,6 +38,7 @@ import { FreshnessText } from "../ui/status/FreshnessText";
 import { PinnedChecksText } from "../ui/status/PinnedChecksText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { COMPACT_MEDIA_QUERY, isAutoHeightViewportNow, useIsNarrow } from "../ui/breakpoints";
+import { setElementScrollTop } from "../ui/scrollRestore";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
@@ -55,13 +56,13 @@ import {
   SplitView,
   TightStack,
 } from "../ui/layout";
-import { SplitCollapsedHidden } from "../ui/layout/SplitView";
 import { NO_OWNER_LABEL, Person, personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { useActionToast } from "../ui/feedback";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { findWorkspaceScrollContainers } from "../routes/scrollRestoration";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { controlHref } from "../controls/links";
@@ -73,43 +74,10 @@ function withSectionSearch(rawSearch: string, section?: string): string {
   return `?${next}`;
 }
 
-function findPageScrollContainer(anchor: HTMLElement | null): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  if (isAutoHeightViewportNow()) {
-    return document.querySelector<HTMLElement>('[role="main"]');
-  }
-  return anchor?.closest<HTMLElement>(".astryx-layout-content")
-    ?? document.querySelector<HTMLElement>('[role="main"] .astryx-layout-content')
-    ?? document.querySelector<HTMLElement>('[role="main"]');
-}
-
-function setScrollTopInstant(el: HTMLElement | null, top: number): void {
-  if (!el) return;
-  if (typeof el.scrollTo === "function") {
-    el.scrollTo({ top, behavior: "instant" });
-  } else {
-    el.scrollTop = top;
-  }
-}
-
-function focusRequirementTreeNode(identifier: string): void {
-  const byAttr = document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(identifier)}"]`);
-  if (byAttr) {
-    byAttr.focus({ preventScroll: true });
-    return;
-  }
-  const tree = document.querySelector<HTMLElement>('[role="tree"]');
-  if (tree) {
-    const items = tree.querySelectorAll<HTMLElement>('[role="treeitem"]');
-    for (const item of items) {
-      const text = item.textContent?.trim() ?? "";
-      if (text === identifier || text.startsWith(`${identifier} `)) {
-        item.focus({ preventScroll: true });
-        return;
-      }
-    }
-  }
-  document.getElementById("framework-requirements-heading")?.focus({ preventScroll: true });
+/** The element that scrolls the page: the shell below 640 px wide or tall, the page's own content above. */
+function pageScroller(): HTMLElement | null {
+  const { shell, page } = findWorkspaceScrollContainers();
+  return isAutoHeightViewportNow() ? shell : page;
 }
 
 /** True when a non-section requirement matches the active state, metadata facet, and search filters. */
@@ -301,7 +269,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   );
 }
 
-export default function GapView({ access, pack, requirement, missing, period, search = "", section, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
+export default function GapView({ access, pack, requirement, missing, period, search = "", section, sectionTitle, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
@@ -313,6 +281,8 @@ export default function GapView({ access, pack, requirement, missing, period, se
   search?: string;
   /** Optional framework section query param preserved on requirement navigation links (e.g. `"requirements"` on ISO 27001). */
   section?: string;
+  /** The framework section's name, used as the page title in place of the framework's (e.g. `"Requirements"` on ISO 27001). */
+  sectionTitle?: string;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow with this framework chosen. */
@@ -397,8 +367,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const open = useCallback((id: string | null) => {
     if (isSplitCollapsed && id !== null && !selectedId) {
-      const scroller = findPageScrollContainer(detailHeading.current);
-      savedTreeScroll.current = scroller?.scrollTop ?? 0;
+      savedTreeScroll.current = pageScroller()?.scrollTop ?? 0;
     }
     onNavigateSearch(buildRequirementSearch(id ?? undefined, undefined, period, filters));
   }, [buildRequirementSearch, filters, isSplitCollapsed, onNavigateSearch, period, selectedId]);
@@ -450,24 +419,24 @@ export default function GapView({ access, pack, requirement, missing, period, se
     if (detailShown && selectedId !== lastRequirement.current) {
       lastRequirement.current = selectedId;
       if (!document.querySelector("dialog[open]")) {
-        setScrollTopInstant(findPageScrollContainer(detailHeading.current), 0);
+        setElementScrollTop(pageScroller(), 0);
         detailHeading.current?.focus({ preventScroll: true });
       }
     } else if (!detailShown && lastRequirement.current) {
       const returnId = lastRequirement.current;
       lastRequirement.current = null;
       if (savedTreeScroll.current !== null) {
-        setScrollTopInstant(findPageScrollContainer(null), savedTreeScroll.current);
+        setElementScrollTop(pageScroller(), savedTreeScroll.current);
         savedTreeScroll.current = null;
       }
       if (!document.querySelector("dialog[open]")) {
-        focusRequirementTreeNode(returnId);
+        document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(returnId)}"]`)?.focus({ preventScroll: true });
       }
     }
   }, [isSplitCollapsed, selectedId, detailShown]);
 
   const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow]);
-  useRecordTitle(view && [selected && `${selected.identifier} ${selected.title}`, view.pack.name]
+  useRecordTitle(view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, view.pack.name]
     .filter(Boolean).join(" · "));
 
   const readinessFailure = readiness.error;
@@ -614,12 +583,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         ))}
       </FilterBar>
-      <SplitCollapsedHidden hidden={isCollapsedDetail}>
-        {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
-          : <EmptyState title="No requirements match" headingLevel={3}
-            description="Change or clear the search and filters to see more requirements."
-            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
-      </SplitCollapsedHidden>
+      {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
+        : <EmptyState title="No requirements match" headingLevel={3}
+          description="Change or clear the search and filters to see more requirements."
+          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
     </Region>
   );
 
@@ -785,7 +752,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <Page
       type="overview"
       breadcrumbs={breadcrumbs}
-      title={view.pack.name}
+      title={sectionTitle ?? view.pack.name}
       mark={{ kind: "framework", id: view.pack.framework }}
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
@@ -809,6 +776,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       {missingList ?? (
         <SplitView
           embedded
+          compactLayout="replace"
           onCollapsedChange={setIsSplitCollapsed}
           detailLabel="Selected requirement"
           list={requirementsRegion}

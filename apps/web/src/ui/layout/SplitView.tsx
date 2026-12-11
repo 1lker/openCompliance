@@ -3,30 +3,28 @@ import { LayoutContent, LayoutPanel } from "@astryxdesign/core/Layout";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { COMPACT_MEDIA_QUERY, isAutoHeightViewportNow, useIsAutoHeightViewport, useIsCompact } from "../breakpoints";
+import {
+  COMPACT_MEDIA_QUERY,
+  isAutoHeightViewportNow,
+  NARROW_BREAKPOINT_PX,
+  useIsAutoHeightViewport,
+  useIsCompact,
+} from "../breakpoints";
 import {
   SCROLL_EPSILON_PX,
   SCROLL_RESTORE_SETTLE_MS,
   SCROLL_RESTORE_TIMEOUT_MS,
+  setElementScrollTop,
   USER_SCROLL_KEYS,
 } from "../scrollRestore";
 import "../ui.css";
 import { useShellPageContext } from "./PageContext";
-import { PageHostProvider, usePageHostContext } from "./PageHostContext";
+import { PageHostProvider } from "./PageHostContext";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
-export const LIST_MIN_WIDTH = 320;
+const LIST_MIN_WIDTH = 320;
 const SPLIT_MIN_WIDTH = LIST_MIN_WIDTH + PANE_MIN_WIDTH;
-
-/** Keeps a collapsed split's list body mounted in React while hiding it from layout and assistive tech. */
-export function SplitCollapsedHidden({ hidden, children }: { hidden: boolean; children: ReactNode }) {
-  return (
-    <div className={hidden ? "oc-split-pane-hidden" : undefined} hidden={hidden || undefined}>
-      {children}
-    </div>
-  );
-}
 
 type SplitScrollMode = "desktop" | "compact" | "narrow";
 
@@ -35,16 +33,6 @@ function readLiveScrollMode(isTooNarrowForSplit: boolean): SplitScrollMode {
   if (isAutoHeightViewportNow()) return "narrow";
   if (window.matchMedia(COMPACT_MEDIA_QUERY).matches || isTooNarrowForSplit) return "compact";
   return "desktop";
-}
-
-function setElementScrollTop(element: HTMLElement | null, top: number): void {
-  if (!element) return;
-  if (Math.abs(element.scrollTop - top) <= 0.5) return;
-  if (typeof element.scrollTo === "function") {
-    element.scrollTo({ top, behavior: "instant" });
-  } else {
-    element.scrollTop = top;
-  }
 }
 
 export type SplitViewProps = {
@@ -70,11 +58,11 @@ export type SplitViewProps = {
    */
   detailKey?: string;
   /**
-   * How the list and detail arrange when the split collapses (below 1024 px, or when the split
-   * surface is narrower than `LIST_MIN_WIDTH + PANE_MIN_WIDTH`):
+   * How the list and detail arrange while the split is stacked (see the responsive contract below):
    * - `"stack"` (default): list, divider, and detail stack vertically in reading order.
-   * - `"replace"`: when `detail` is present, keeps the list mounted in React but hides it so the
-   *   detail replaces it at the top while preserving list state across resizes.
+   * - `"replace"`: while `detail` is present, the whole list pane (its heading, filters and list) stays
+   *   mounted in React but is hidden, so the detail replaces it (DESIGN.md pattern 14) and the list keeps
+   *   its state for the way back.
    */
   compactLayout?: "stack" | "replace";
   /** Notifies the caller when the split enters or leaves its collapsed (non-side-by-side) layout. */
@@ -88,11 +76,15 @@ export type SplitViewProps = {
  * open overlays (such as FormDrawers with unsaved input) and focus survive window resizes.
  *
  * Responsive contract:
- * - >= 1024 px (`!useIsCompact()`): list in `LayoutContent padding={6}`, resizable `LayoutPanel`
- *   at the inline end (`useResizable` seeded to 58% of the split surface width, clamped so the list
- *   keeps at least 320 px) with `ResizeHandle isReversed hasDivider`.
- * - < 1024 px (`useIsCompact()`): single scrolling stack ordering list, `Divider`, and detail in
- *   reading order so keyboard flow and auto-selected checks stay usable.
+ * - Side by side when the viewport is at least 1024 px (`!useIsCompact()`) and the split's own surface is
+ *   at least as wide as both pane floors (`LIST_MIN_WIDTH + PANE_MIN_WIDTH`, measured live): list in
+ *   `LayoutContent padding={6}`, resizable `LayoutPanel` at the inline end (`useResizable` seeded to 58% of
+ *   the surface width, clamped so the list keeps at least 320 px) with `ResizeHandle isReversed hasDivider`.
+ *   While that pane is narrower than 640 px (`NARROW_BREAKPOINT_PX`), registers inside it use their stacked
+ *   narrow rows (`isNarrowPane`).
+ * - Stacked below 1024 px, or when the surface is narrower than both pane floors (for example beside an
+ *   inner sidebar at 1024 px): one scrolling stack ordering list, `Divider`, and detail in reading order, or,
+ *   with `compactLayout="replace"`, the detail in place of the list.
  */
 export function SplitView({
   list,
@@ -108,7 +100,6 @@ export function SplitView({
   const isCompact = useIsCompact();
   const isAutoHeight = useIsAutoHeightViewport();
   const shell = useShellPageContext();
-  const host = usePageHostContext();
   const containerRef = useRef<HTMLDivElement>(null);
   const panesRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLDivElement>(null);
@@ -510,7 +501,7 @@ export function SplitView({
               role="complementary"
               label={detailLabel}
             >
-              <PageHostProvider hasInnerNav={!isStacked || host?.hasInnerNav}>
+              <PageHostProvider isNarrowPane={!isStacked && pane.size > 0 && pane.size < NARROW_BREAKPOINT_PX}>
                 {embedded ? (
                   <div className={isStacked ? undefined : "oc-split-embedded-detail"}>{detail}</div>
                 ) : (
