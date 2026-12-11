@@ -49,9 +49,14 @@ test(
     const rowTimeText = (await firstTime.textContent())?.trim() ?? "";
     expect(rowTimeText).toMatch(/^\d{2}:\d{2} UTC$/);
 
-    // No horizontal overflow at any viewport.
+    // No horizontal overflow at the document or table container level at any viewport.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow).toBe(false);
+    const tableScrollOverflow = await table.evaluate((el) => {
+      const container = el.parentElement;
+      return container ? container.scrollWidth > container.clientWidth + 1 : false;
+    });
+    expect(tableScrollOverflow).toBe(false);
 
     if (isNarrow) {
       // Default 360 px view keeps the first event row above the fold.

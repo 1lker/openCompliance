@@ -610,7 +610,7 @@ export default function WorkspaceActivity({
     {
       key: "time",
       header: "Time",
-      width: proportional(1.3),
+      width: proportional(2),
       renderCell: (event) => (
         <Tooltip content={event.recordedAt}>
           <Text hasTabularNumbers>
