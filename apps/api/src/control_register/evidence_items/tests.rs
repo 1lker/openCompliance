@@ -1635,3 +1635,638 @@ async fn adopting_the_eight_document_ref_controls_lists_each_added_shipped_item(
         assert_shipped_item(added, expected_item);
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn automated_item_is_covered_by_rule_matched_and_explicitly_linked_checks() {
+    let f = fixture().await;
+    let control = f.adopt("adopt-change", &["change-approval"]).await[0]
+        .1
+        .clone();
+    let rule_item = f
+        .item(&control, "change-approval/change-approval-check")
+        .await;
+    let branch_item = f
+        .item(&control, "change-approval/branch-protection-settings")
+        .await;
+    assert_eq!(rule_item["state"], "missing");
+    assert_eq!(rule_item["checkCount"], 0);
+    assert!(rule_item["latestCheck"].is_null());
+
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'approval-na','Approval check NA','Synthetic','fixture/app','2026-12-09T09:00:00Z','not_applicable','github.change-approval@1'),
+                ($1,'approval-pass','Approval check #101','Synthetic','fixture/app','2026-12-10T10:00:00Z','passed','github.change-approval@1'),
+                ($1,'branch-pass','Branch protection #201','Synthetic','fixture/app','2026-12-10T11:00:00Z','passed','github.branch-protection@1')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let digest_of = |check_id: &'static str| {
+        let app = f.app.clone();
+        let operator = f.operator.clone();
+        async move {
+            let (status, review) = call(
+                &app,
+                &format!("/api/checks/{check_id}/review"),
+                Some(&operator),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{review}");
+            review["evidenceRevisionDigest"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let na_digest = digest_of("approval-na").await;
+    let approval_digest = digest_of("approval-pass").await;
+    let branch_digest = digest_of("branch-pass").await;
+
+    // A not_applicable check linked to the control never covers the automated item.
+    let (status, linked_na) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+            "checkId": "approval-na", "evidenceRevisionDigest": na_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked_na}");
+    let after_na = f
+        .item(&control, "change-approval/change-approval-check")
+        .await;
+    assert_eq!(after_na["state"], "missing");
+    assert_eq!(after_na["checkCount"], 0);
+    assert!(after_na["latestCheck"].is_null());
+
+    // Linking a check matching the automated item's rule on the current revision covers it.
+    let (status, linked_pass) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+            "checkId": "approval-pass", "evidenceRevisionDigest": approval_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked_pass}");
+    let after_rule = f
+        .item(&control, "change-approval/change-approval-check")
+        .await;
+    assert_eq!(after_rule["state"], "current", "{after_rule}");
+    assert_eq!(after_rule["checkCount"], 1);
+    assert_eq!(after_rule["latestCheck"]["checkId"], "approval-pass");
+    assert_eq!(after_rule["latestCheck"]["result"], "passed");
+    // Sibling item without a matching rule stays missing until explicitly linked.
+    let sibling = f
+        .item(&control, "change-approval/branch-protection-settings")
+        .await;
+    assert_eq!(sibling["state"], "missing");
+    assert_eq!(sibling["checkCount"], 0);
+
+    // Explicitly linking a check to an item pins it on the control and covers that item.
+    let branch_item_id = branch_item["id"].as_str().unwrap();
+    let (status, linked_item) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{branch_item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-branch-check",
+            "checkId": "branch-pass", "evidenceRevisionDigest": branch_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked_item}");
+    assert_eq!(linked_item["item"]["state"], "current");
+    assert_eq!(linked_item["item"]["checkCount"], 1);
+    assert_eq!(linked_item["item"]["latestCheck"]["checkId"], "branch-pass");
+
+    // Replaying the same requestId returns 200 OK; reusing it for another check returns 409.
+    let (status, replay) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{branch_item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-branch-check",
+            "checkId": "branch-pass", "evidenceRevisionDigest": branch_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["item"]["checkCount"], 1);
+
+    let (status, reused) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{branch_item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-branch-check",
+            "checkId": "approval-pass", "evidenceRevisionDigest": approval_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{reused}");
+    assert_eq!(reused["error"], "request_id_reused");
+
+    // Explicitly linking the check also pinned it to the control's linked evidence list.
+    let (status, links) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-links"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{links}");
+    assert!(
+        links["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|link| link["checkId"] == "branch-pass")
+    );
+
+    // A retired item refuses new check links.
+    let (status, retired) = f
+        .revise(
+            &control,
+            &branch_item,
+            "retire-branch-item",
+            json!({"status": "retired"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+    let (status, refused) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{branch_item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-after-retire",
+            "checkId": "approval-pass", "evidenceRevisionDigest": approval_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "evidence_item_retired");
+}
+
+async fn post_raw(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn link_check_enforces_cross_workspace_not_applicable_tombstone_stale_digest_and_repeat_link()
+{
+    let f = fixture().await;
+    let control = f.adopt("adopt-link-bounds", &["change-approval"]).await[0]
+        .1
+        .clone();
+    let branch_item = f
+        .item(&control, "change-approval/branch-protection-settings")
+        .await;
+    let item_id = branch_item["id"].as_str().unwrap().to_owned();
+
+    // Seed checks in this workspace: passing, not_applicable (unpinned & pre-pinned), tombstoned.
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule,tombstoned_at)
+         VALUES ($1,'chk-pass','Branch protection pass','Synthetic','fixture/app','2026-12-10T10:00:00Z','passed','github.branch-protection@1',NULL),
+                ($1,'chk-na-unpinned','NA unpinned','Synthetic','fixture/app','2026-12-10T10:00:00Z','not_applicable','github.branch-protection@1',NULL),
+                ($1,'chk-na-pinned','NA pre-pinned','Synthetic','fixture/app','2026-12-10T10:00:00Z','not_applicable','github.branch-protection@1',NULL),
+                ($1,'chk-tomb','Tombstoned check','Synthetic','fixture/app','2026-12-10T10:00:00Z','passed','github.branch-protection@1',statement_timestamp())",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Seed a foreign workspace with its own control, item, and passing check.
+    let foreign_ws = access::random_token().unwrap();
+    let foreign_op = sign_in(&f.pool, &f.app, &foreign_ws, "operator", Role::Operator).await;
+    let (s, act) = call(
+        &f.app,
+        &format!("{SOC2}/activation"),
+        Some(&foreign_op),
+        Some(json!({"workspaceId":foreign_ws,"memberId":"operator","requestId":"foreign-act","active":true})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{act}");
+    let (s, adopted) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&foreign_op),
+        Some(json!({
+            "workspaceId": foreign_ws, "memberId": "operator", "requestId": "foreign-adopt",
+            "libraryVersion": library::require_valid().unwrap().version,
+            "packs": [{"framework": "aicpa-soc2-security", "edition": "2017"}],
+            "entryIds": ["change-approval"], "shownEntryIds": ["change-approval"], "ownerMemberId": "operator"
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{adopted}");
+    let foreign_control = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (s, f_items) = call(
+        &f.app,
+        &format!("/api/controls/{foreign_control}/evidence-items"),
+        Some(&foreign_op),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{f_items}");
+    let foreign_item = f_items["items"][0]["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'foreign-chk','Foreign check','Synthetic','foreign/app','2026-12-10T10:00:00Z','passed','github.branch-protection@1')",
+    )
+    .bind(&foreign_ws)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let digest_of = |cookie: String, check_id: &'static str| {
+        let app = f.app.clone();
+        async move {
+            let (status, review) = call(
+                &app,
+                &format!("/api/checks/{check_id}/review"),
+                Some(&cookie),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{review}");
+            review["evidenceRevisionDigest"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let pass_digest = digest_of(f.operator.clone(), "chk-pass").await;
+    let na_unpinned_digest = digest_of(f.operator.clone(), "chk-na-unpinned").await;
+    let na_pinned_digest = digest_of(f.operator.clone(), "chk-na-pinned").await;
+    let foreign_digest = digest_of(foreign_op.clone(), "foreign-chk").await;
+    let stale_digest = format!("sha256:{}", "9".repeat(64));
+
+    // Pre-pin chk-na-pinned directly on the control via /evidence-links to ensure link_check also
+    // refuses an already-pinned not_applicable check.
+    let (status, pinned_na) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+            "checkId": "chk-na-pinned", "evidenceRevisionDigest": na_pinned_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pinned_na}");
+
+    // 1. Cross-workspace 404 is byte-identical to missing record for check, item, and control.
+    let missing_control_resp = post_raw(
+        &f.app,
+        "/api/controls/999999999/evidence-items/999999999/checks",
+        &f.operator,
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "missing-ctrl",
+            "checkId": "chk-pass", "evidenceRevisionDigest": pass_digest,
+        }),
+    )
+    .await;
+    assert_eq!(missing_control_resp.0, StatusCode::NOT_FOUND);
+
+    let foreign_control_resp = post_raw(
+        &f.app,
+        &format!("/api/controls/{foreign_control}/evidence-items/{foreign_item}/checks"),
+        &f.operator,
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "foreign-ctrl",
+            "checkId": "chk-pass", "evidenceRevisionDigest": pass_digest,
+        }),
+    )
+    .await;
+    assert_eq!(foreign_control_resp, missing_control_resp);
+
+    let foreign_item_resp = post_raw(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{foreign_item}/checks"),
+        &f.operator,
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "foreign-item",
+            "checkId": "chk-pass", "evidenceRevisionDigest": pass_digest,
+        }),
+    )
+    .await;
+    assert_eq!(foreign_item_resp, missing_control_resp);
+
+    let missing_check_resp = post_raw(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{item_id}/checks"),
+        &f.operator,
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "missing-chk",
+            "checkId": "no-such-check", "evidenceRevisionDigest": foreign_digest,
+        }),
+    )
+    .await;
+    let foreign_check_resp = post_raw(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{item_id}/checks"),
+        &f.operator,
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "foreign-chk",
+            "checkId": "foreign-chk", "evidenceRevisionDigest": foreign_digest,
+        }),
+    )
+    .await;
+    assert_eq!(missing_check_resp.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_check_resp, missing_check_resp);
+
+    // 2. not_applicable checks (both unpinned and pre-pinned) are refused with 409
+    //    evidence_check_not_applicable and write zero rows to control_evidence_item_checks.
+    for (req_id, chk, dig) in [
+        ("link-na-unpinned", "chk-na-unpinned", &na_unpinned_digest),
+        ("link-na-pinned", "chk-na-pinned", &na_pinned_digest),
+    ] {
+        let (status, refused) = call(
+            &f.app,
+            &format!("/api/controls/{control}/evidence-items/{item_id}/checks"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace, "memberId": "operator", "requestId": req_id,
+                "checkId": chk, "evidenceRevisionDigest": dig,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{req_id}: {refused}");
+        assert_eq!(refused["error"], "evidence_check_not_applicable");
+    }
+    let item_check_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_evidence_item_checks WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(item_check_rows, 0);
+    let unpinned_na_links: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_evidence_links
+         WHERE workspace_id = $1 AND check_id = 'chk-na-unpinned'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(unpinned_na_links, 0);
+
+    // 3. Tombstoned check returns 409 evidence_tombstoned.
+    let (status, tomb) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-tomb",
+            "checkId": "chk-tomb", "evidenceRevisionDigest": stale_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{tomb}");
+    assert_eq!(tomb["error"], "evidence_tombstoned");
+
+    // 4. Stale evidenceRevisionDigest returns 409 evidence_revision_changed.
+    let (status, stale) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-stale",
+            "checkId": "chk-pass", "evidenceRevisionDigest": stale_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(stale["error"], "evidence_revision_changed");
+
+    // 5. Initial link returns 201 Created; repeat link with a new requestId returns 200 OK
+    //    without duplicating rows.
+    let (status, first) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-first",
+            "checkId": "chk-pass", "evidenceRevisionDigest": pass_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["item"]["checkCount"], 1);
+
+    let (status, repeat) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-repeat-new-id",
+            "checkId": "chk-pass", "evidenceRevisionDigest": pass_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{repeat}");
+    assert_eq!(repeat["item"]["checkCount"], 1);
+    let item_check_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_evidence_item_checks WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(item_check_rows, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn explicitly_linked_check_is_scoped_to_current_control_revision_and_excludes_tombstoned_checks()
+ {
+    let f = fixture().await;
+    let control = f.adopt("adopt-rev-scope", &["change-approval"]).await[0]
+        .1
+        .clone();
+    let rule_item = f
+        .item(&control, "change-approval/change-approval-check")
+        .await;
+    let branch_item = f
+        .item(&control, "change-approval/branch-protection-settings")
+        .await;
+    let branch_item_id = branch_item["id"].as_str().unwrap().to_owned();
+
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'rev-approval','Approval pass','Synthetic','fixture/app','2026-12-10T10:00:00Z','passed','github.change-approval@1'),
+                ($1,'rev-branch','Branch pass','Synthetic','fixture/app','2026-12-10T11:00:00Z','passed','github.branch-protection@1')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let digest_of = |check_id: &'static str| {
+        let app = f.app.clone();
+        let operator = f.operator.clone();
+        async move {
+            let (status, review) = call(
+                &app,
+                &format!("/api/checks/{check_id}/review"),
+                Some(&operator),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{review}");
+            review["evidenceRevisionDigest"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let approval_digest = digest_of("rev-approval").await;
+    let branch_digest = digest_of("rev-branch").await;
+
+    // Link rule-matched check to control rev 1 and explicit check to branch item on rev 1.
+    let (status, _) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+            "checkId": "rev-approval", "evidenceRevisionDigest": approval_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, linked) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{branch_item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "rev1-explicit",
+            "checkId": "rev-branch", "evidenceRevisionDigest": branch_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["item"]["state"], "current");
+    assert_eq!(
+        f.item(&control, "change-approval/change-approval-check")
+            .await["state"],
+        "current"
+    );
+    assert_eq!(rule_item["state"], "missing");
+
+    // Revise the control to revision 2: header freshness, rule-matched item, and explicitly
+    // linked item must all agree (never_provided / missing).
+    let (status, revs) = call(
+        &f.app,
+        &format!("/api/controls/{control}/revisions"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revs}");
+    let current = &revs["revisions"][0];
+    let (status, revised) = call(
+        &f.app,
+        &format!("/api/controls/{control}/revisions"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "revise-to-2",
+            "expectedRevision": 1,
+            "title": current["title"], "objective": "Updated approval objective.",
+            "scope": current["scope"], "ownerMemberId": current["ownerMemberId"],
+            "applicability": current["applicability"], "nextReviewOn": current["nextReviewOn"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(revised["control"]["revision"], 2);
+    assert_eq!(revised["control"]["freshness"]["state"], "never_provided");
+
+    let rule_after_rev2 = f
+        .item(&control, "change-approval/change-approval-check")
+        .await;
+    let branch_after_rev2 = f
+        .item(&control, "change-approval/branch-protection-settings")
+        .await;
+    assert_eq!(rule_after_rev2["state"], "missing", "{rule_after_rev2}");
+    assert_eq!(rule_after_rev2["checkCount"], 0);
+    assert!(rule_after_rev2["latestCheck"].is_null());
+    assert_eq!(branch_after_rev2["state"], "missing", "{branch_after_rev2}");
+    assert_eq!(branch_after_rev2["checkCount"], 0);
+    assert!(branch_after_rev2["latestCheck"].is_null());
+
+    // Re-link explicitly on revision 2 -> becomes current again; then tombstone the check ->
+    // both item coverage and header freshness stop counting it.
+    let (status, relinked) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items/{branch_item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "rev2-explicit",
+            "checkId": "rev-branch", "evidenceRevisionDigest": branch_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{relinked}");
+    assert_eq!(relinked["item"]["state"], "current");
+
+    sqlx::query(
+        "UPDATE checks SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = 'rev-branch'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let branch_after_tomb = f
+        .item(&control, "change-approval/branch-protection-settings")
+        .await;
+    assert_eq!(branch_after_tomb["state"], "missing", "{branch_after_tomb}");
+    assert_eq!(branch_after_tomb["checkCount"], 0);
+    assert!(branch_after_tomb["latestCheck"].is_null());
+
+    let (status, revs_after_tomb) = call(
+        &f.app,
+        &format!("/api/controls/{control}/revisions"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revs_after_tomb}");
+    assert_eq!(
+        revs_after_tomb["revisions"][0]["freshness"]["state"],
+        "never_provided"
+    );
+}

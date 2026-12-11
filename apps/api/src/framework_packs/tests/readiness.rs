@@ -3316,3 +3316,309 @@ async fn batched_and_shared_readiness_match_single_pack_figures_across_seeded_pa
         json!({"met":2,"applicable":5,"percent":40,"dueSoon":1,"notMet":3,"notApplicable":1})
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cutoff_and_revision_scope()
+ {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(3).await;
+
+    // R1: control with a rule-matched automated required item + an explicitly linked required item.
+    // R2: control with a required automated item covered only by a not_applicable check.
+    // R3: control whose covering checks are linked AFTER a closed audit period's last day (as_of).
+    let ctrl_covered = f.control("Check-covered control", "R1").await;
+    let ctrl_na = f.control("Not-applicable check control", "R2").await;
+    let ctrl_later = f.control("Linked-after-as-of control", "R3").await;
+
+    let add_auto_item =
+        |control: i64, req: &'static str, name: &'static str, rule: Option<&'static str>| {
+            let app = f.app.clone();
+            let ws = f.workspace.clone();
+            let op = f.operator.clone();
+            async move {
+                let (status, added) = call(
+                    &app,
+                    &format!("/api/controls/{control}/evidence-items"),
+                    Some(&op),
+                    Some(json!({
+                        "workspaceId": ws, "memberId": "operator", "requestId": req,
+                        "name": name, "description": "Automated check item.",
+                        "type": "automated", "cadence": "continuous", "interval": null,
+                        "providingRole": "Engineering", "need": "required",
+                        "requiredWhen": null, "rule": rule,
+                    })),
+                )
+                .await;
+                assert_eq!(status, StatusCode::CREATED, "{added}");
+                added["item"].clone()
+            }
+        };
+
+    let _rule_item = add_auto_item(
+        ctrl_covered,
+        "item-r1-rule",
+        "Change approval check",
+        Some("github.change-approval@1"),
+    )
+    .await;
+    let explicit_item = add_auto_item(
+        ctrl_covered,
+        "item-r1-explicit",
+        "Branch protection settings",
+        None,
+    )
+    .await;
+    let _na_item = add_auto_item(
+        ctrl_na,
+        "item-r2-na",
+        "Change approval NA check",
+        Some("github.change-approval@1"),
+    )
+    .await;
+    let later_explicit_item = add_auto_item(
+        ctrl_later,
+        "item-r3-explicit",
+        "Later branch protection",
+        None,
+    )
+    .await;
+    let _later_rule_item = add_auto_item(
+        ctrl_later,
+        "item-r3-rule",
+        "Later change approval",
+        Some("github.change-approval@1"),
+    )
+    .await;
+
+    // Give R3 control-level manual evidence before the closed period so its control freshness is
+    // Current at as_of = last_day; R3's standing in the closed period then depends strictly on
+    // whether its two required automated items have covering checks recorded before the cut-off.
+    f.evidence(ctrl_later, 1).await;
+
+    // Backdate controls, mappings, manual evidence, and items to 20 days ago so they exist before the closed period.
+    for (table, column) in [
+        ("program_controls", "created_at"),
+        ("program_control_revisions", "revised_at"),
+        ("framework_requirement_mappings", "mapped_at"),
+        ("control_manual_evidence", "recorded_at"),
+        ("control_evidence_items", "created_at"),
+        ("control_evidence_item_revisions", "revised_at"),
+    ] {
+        f.backdate(table, column, 20, "TRUE").await;
+    }
+
+    // Seed checks (passing rule-matched, passing explicit, not_applicable, later rule-matched, later explicit).
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'rdy-rule-pass','Approval pass','Synthetic','org/app',statement_timestamp() - interval '15 days','passed','github.change-approval@1'),
+                ($1,'rdy-exp-pass','Branch pass','Synthetic','org/app',statement_timestamp() - interval '15 days','passed','github.branch-protection@1'),
+                ($1,'rdy-na','Approval NA','Synthetic','org/app',statement_timestamp() - interval '15 days','not_applicable','github.change-approval@1'),
+                ($1,'rdy-later-rule','Later approval','Synthetic','org/app',statement_timestamp(),'passed','github.change-approval@1'),
+                ($1,'rdy-later-exp','Later branch','Synthetic','org/app',statement_timestamp(),'passed','github.branch-protection@1')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let digest_of = |check_id: &'static str| {
+        let app = f.app.clone();
+        let op = f.operator.clone();
+        async move {
+            let (status, review) = call(
+                &app,
+                &format!("/api/checks/{check_id}/review"),
+                Some(&op),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{review}");
+            review["evidenceRevisionDigest"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let rule_pass_digest = digest_of("rdy-rule-pass").await;
+    let exp_pass_digest = digest_of("rdy-exp-pass").await;
+    let na_digest = digest_of("rdy-na").await;
+    let later_rule_digest = digest_of("rdy-later-rule").await;
+    let later_exp_digest = digest_of("rdy-later-exp").await;
+
+    // Link R1 checks and R2 not_applicable check, then backdate those links to 15 days ago.
+    let (status, _) = call(
+        &f.app,
+        &format!("/api/controls/{ctrl_covered}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+            "checkId": "rdy-rule-pass", "evidenceRevisionDigest": rule_pass_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let explicit_item_id = explicit_item["id"].as_str().unwrap();
+    let (status, _) = call(
+        &f.app,
+        &format!("/api/controls/{ctrl_covered}/evidence-items/{explicit_item_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-r1-exp",
+            "checkId": "rdy-exp-pass", "evidenceRevisionDigest": exp_pass_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &f.app,
+        &format!("/api/controls/{ctrl_na}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+            "checkId": "rdy-na", "evidenceRevisionDigest": na_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    f.backdate("control_evidence_links", "linked_at", 15, "TRUE")
+        .await;
+    f.backdate("control_evidence_item_checks", "linked_at", 15, "TRUE")
+        .await;
+
+    // Closed audit period ending 10 days ago: R1 is met, R2 (not_applicable) and R3 (no checks yet) are not met.
+    let last_day = today - Days::new(10);
+    let closed = f
+        .engagement(
+            "closed-check-cov",
+            today - Days::new(100),
+            last_day + Days::new(1),
+            true,
+        )
+        .await;
+
+    // After the closed period (today): link rule-matched and explicitly linked passing checks to R3.
+    let (status, _) = call(
+        &f.app,
+        &format!("/api/controls/{ctrl_later}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+            "checkId": "rdy-later-rule", "evidenceRevisionDigest": later_rule_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let later_explicit_id = later_explicit_item["id"].as_str().unwrap();
+    let (status, _) = call(
+        &f.app,
+        &format!("/api/controls/{ctrl_later}/evidence-items/{later_explicit_id}/checks"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "link-r3-exp",
+            "checkId": "rdy-later-exp", "evidenceRevisionDigest": later_exp_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // 1. Live readiness: R1 and R3 are met; only R2 (not_applicable) is unmet.
+    let live = f.read(&f.app).await;
+    let live_unmet: Vec<&str> = live["readiness"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(live_unmet, ["R2"], "{live}");
+    assert_eq!(live["readiness"]["figure"]["met"], 2, "{live}");
+
+    // 2. Closed period (as_of = last_day): R1 is met; R2 and R3 are unmet because R3's checks
+    //    were linked after the cut-off (even though R3's control-level freshness is Current from
+    //    its backdated manual evidence, both of R3's required items are still uncollected).
+    let (status, then) = f.read_period(&closed).await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    let then_unmet: Vec<&str> = then["readiness"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(then_unmet, ["R2", "R3"], "{then}");
+    assert_eq!(then["readiness"]["figure"]["met"], 1, "{then}");
+    let ctrl_later_id = ctrl_later.to_string();
+    let r3_then_missing = then["readiness"]["controls"]["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["controlId"] == ctrl_later_id.as_str())
+        .unwrap();
+    assert_eq!(
+        r3_then_missing["documentsNotCollected"], 2,
+        "{r3_then_missing}"
+    );
+
+    // 3. Revise R1 to revision 2 (without re-linking checks) -> R1's revision-1 explicit and
+    //    rule-matched checks no longer cover revision 2, so live readiness flips R1 back to unmet
+    //    (and its documentsNotCollected reports both required items missing).
+    f.revise_at(
+        ctrl_covered,
+        2,
+        Utc::now(),
+        json!({"objective": "Revised control objective."}),
+    )
+    .await;
+    f.evidence(ctrl_covered, 2).await;
+    let after_rev2 = f.read(&f.app).await;
+    let after_rev2_unmet: Vec<&str> = after_rev2["readiness"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(after_rev2_unmet, ["R1", "R2"], "{after_rev2}");
+    let ctrl_covered_id = ctrl_covered.to_string();
+    let r1_missing = after_rev2["readiness"]["controls"]["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["controlId"] == ctrl_covered_id.as_str())
+        .unwrap();
+    assert_eq!(r1_missing["documentsNotCollected"], 2, "{r1_missing}");
+
+    // Revising R1 after the closed period leaves R1 met in the closed period (its revision as of
+    // last_day is still 1, so its revision-1 checks continue to cover its required items then).
+    let (status, then_after_rev2) = f.read_period(&closed).await;
+    assert_eq!(status, StatusCode::OK, "{then_after_rev2}");
+    let then_after_rev2_unmet: Vec<&str> = then_after_rev2["readiness"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(then_after_rev2_unmet, ["R2", "R3"], "{then_after_rev2}");
+    assert_eq!(
+        then_after_rev2["readiness"]["figure"]["met"], 1,
+        "{then_after_rev2}"
+    );
+
+    // 4. Tombstone R3's explicitly linked check -> R3 drops out of live readiness too.
+    sqlx::query(
+        "UPDATE checks SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = 'rdy-later-exp'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let after_tomb = f.read(&f.app).await;
+    let after_tomb_unmet: Vec<&str> = after_tomb["readiness"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(after_tomb_unmet, ["R1", "R2", "R3"], "{after_tomb}");
+}
