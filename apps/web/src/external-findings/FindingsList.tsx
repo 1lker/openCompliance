@@ -15,9 +15,9 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   buildFindingsRouteSearch,
-  filterFindings,
   FINDING_STATUS_OPTIONS,
   findingStatus,
+  normalizeFindingsSearch,
   type FindingsRoute,
   type FindingStatus,
 } from "./helpers";
@@ -25,6 +25,7 @@ import type { Finding } from "./transport";
 
 export interface FindingsListProps {
   findings: Finding[];
+  busy?: boolean;
   route: FindingsRoute;
   selectedPeekId: string | null;
   viewer: MemberViewer;
@@ -35,31 +36,49 @@ export interface FindingsListProps {
   onOpenPeek?: (findingId: string) => void;
 }
 
-function findingCountText(visibleCount: number, totalCount: number, narrowed: boolean): string {
-  const noun = totalCount === 1 ? "finding" : "findings";
-  if (narrowed) return `Showing ${visibleCount} of ${totalCount} ${noun}`;
-  return `${totalCount} ${noun}`;
+function findingCountText(
+  pageCount: number,
+  total: number | null,
+  pageNumber: number,
+  hasMore: boolean,
+): string {
+  const hasMultiplePages = pageNumber > 1 || hasMore;
+  if (total !== null) {
+    const noun = total === 1 ? "finding" : "findings";
+    if (hasMultiplePages || pageCount < total) {
+      return `Showing ${pageCount} of ${total} ${noun}`;
+    }
+    return `${total} ${noun}`;
+  }
+  const noun = pageCount === 1 ? "finding" : "findings";
+  if (hasMultiplePages) {
+    return `Showing ${pageCount} on page ${pageNumber}`;
+  }
+  return `${pageCount} ${noun}`;
 }
 
 export function FindingsFilterBar({
-  findings,
+  pageCount,
+  total,
+  pageNumber,
+  hasMore,
   route,
   onSearchChange,
   onStatusChange,
 }: {
-  findings: Finding[];
+  pageCount: number;
+  total: number | null;
+  pageNumber: number;
+  hasMore: boolean;
   route: FindingsRoute;
   onSearchChange: (q: string) => void;
   onStatusChange: (status: FindingStatus[]) => void;
 }) {
-  const narrowed = route.q.trim().length > 0 || route.status.length > 0;
-  const visible = filterFindings(findings, route.q, route.status);
-
   return (
     <FilterBar
       count={(
         <Text type="supporting" color="secondary" hasTabularNumbers aria-live="polite">
-          {findingCountText(visible.length, findings.length, narrowed)}
+          {findingCountText(pageCount, total, pageNumber, hasMore)}
         </Text>
       )}
     >
@@ -69,7 +88,7 @@ export function FindingsFilterBar({
         placeholder="Search findings"
         type="search"
         value={route.q}
-        onChange={onSearchChange}
+        onChange={(value) => onSearchChange(normalizeFindingsSearch(value))}
       />
       <MultiSelector
         label="Status"
@@ -87,6 +106,7 @@ export function FindingsFilterBar({
 /** Full-width register table of external findings with URL-persisted filters and Pagination. */
 export function FindingsList({
   findings,
+  busy = false,
   route,
   selectedPeekId,
   viewer,
@@ -98,7 +118,6 @@ export function FindingsList({
 }: FindingsListProps) {
   const compact = useIsCompact();
   const people = useMemberPeople(viewer);
-  const visible = filterFindings(findings, route.q, route.status);
 
   const peekHref = (findingId: string) =>
     hrefForViewSearch(buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }));
@@ -193,10 +212,10 @@ export function FindingsList({
     />
   ) : undefined;
 
-  if (visible.length === 0) {
-    return (
-      <ContentStack>
-        {route.after !== null && findings.length === 0 ? (
+  if (findings.length === 0) {
+    if (route.after !== null) {
+      return (
+        <ContentStack>
           <EmptyState
             isCompact
             title="No findings on this page"
@@ -204,17 +223,18 @@ export function FindingsList({
             headingLevel={2}
             actions={<Button label="Go to the first page" variant="secondary" href={getPageHref(1)} />}
           />
-        ) : (
-          <EmptyState
-            isCompact
-            title="No findings match"
-            description="Change or clear the filters to see more findings."
-            headingLevel={2}
-            actions={<Button label="Clear filters" variant="secondary" onClick={onClearFilters} />}
-          />
-        )}
-        {pagination}
-      </ContentStack>
+          {pagination}
+        </ContentStack>
+      );
+    }
+    return (
+      <EmptyState
+        isCompact
+        title="No findings match"
+        description="Change or clear the filters to see more findings."
+        headingLevel={2}
+        actions={<Button label="Clear filters" variant="secondary" onClick={onClearFilters} />}
+      />
     );
   }
 
@@ -222,7 +242,8 @@ export function FindingsList({
     <RegisterTable
       kind="records"
       aria-label="Findings"
-      data={visible}
+      aria-busy={busy || undefined}
+      data={findings}
       idKey="id"
       emptyState={false}
       columns={columns}

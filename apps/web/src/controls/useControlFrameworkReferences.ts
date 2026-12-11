@@ -92,13 +92,13 @@ export function useControlFrameworkReferences(
         ...previous, references: mergeReferences(previous.references, [result.reference]),
       });
       setFormOpen(false);
-      toast.done(result.status === 201 ? "Framework reference saved." : "Framework reference already recorded.");
+      toast.done(result.status === 201 ? "External reference saved." : "External reference already recorded.");
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleControl();
         setFormOpen(false);
       } else {
-        setError("Could not save the framework reference. Try again.");
+        setError("Could not save the external reference. Try again.");
       }
     });
   }

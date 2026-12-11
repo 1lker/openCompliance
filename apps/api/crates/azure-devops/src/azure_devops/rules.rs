@@ -150,6 +150,10 @@ pub(crate) fn coverage_from_source_error(err: &SourceError) -> (CoverageReason, 
         SourceError::InvalidResponse { detail } | SourceError::Unavailable { detail } => {
             (CoverageReason::SourceUnavailable, detail.clone())
         }
+        SourceError::ResponseTooLarge => (
+            CoverageReason::SourceUnavailable,
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON.to_owned(),
+        ),
     }
 }
 

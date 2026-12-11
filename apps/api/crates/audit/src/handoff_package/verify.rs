@@ -18,8 +18,8 @@ use sha2::{Digest, Sha256};
 
 use super::{
     format::{
-        ALGORITHM, DOCUMENTS_FOLDER, FORMAT, FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE,
-        SIGNATURE_FILE,
+        ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FORMAT, FORMAT_VERSION, HANDOFF_FILE,
+        MANIFEST_FILE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER, SIGNATURE_FILE,
     },
     manifest::{
         Manifest, SectionStatus, complete_sections, fingerprint, normalized_fingerprint,
@@ -236,6 +236,7 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
         redaction_included,
         &mut report,
     );
+    check_artifact_links(file, &manifest, &by_name, &verified_files, &mut report);
     report.verified.insert(
         0,
         format!(
@@ -936,6 +937,174 @@ fn verify_redacted_reverse_links(
             report.problem(format!(
                 "redaction: checks[{check_idx}] is unredacted while restrictedExportClasses restricts check_receipts"
             ));
+        }
+    }
+}
+
+/// Cross-checks that every evidence artifact referenced in `handoff.json` (`documentVersions`,
+/// `policies`, `policyRosters`, `controls`) is listed in `manifest.json`, verified in the archive,
+/// and (for document versions and pinned control records) matches its recorded SHA-256 digest.
+fn check_artifact_links(
+    file: &mut (impl Read + Seek),
+    manifest: &Manifest,
+    by_name: &BTreeMap<&str, &zip::Entry>,
+    verified_files: &BTreeSet<&str>,
+    report: &mut Report,
+) {
+    if !verified_files.contains(HANDOFF_FILE) {
+        return;
+    }
+    let Some(entry) = by_name.get(HANDOFF_FILE) else {
+        return;
+    };
+    let mut bytes = Vec::new();
+    if zip::read_entry(file, entry, |chunk| bytes.extend_from_slice(chunk)).is_err() {
+        return;
+    }
+    let Ok(handoff) = serde_json::from_slice::<Value>(&bytes) else {
+        return;
+    };
+    let manifest_files: BTreeMap<&str, &str> = manifest
+        .files
+        .iter()
+        .map(|item| (item.path.as_str(), item.sha256.as_str()))
+        .collect();
+
+    if let Some(doc_versions) = handoff.get("documentVersions").and_then(Value::as_array) {
+        let documents_prefix = format!("{DOCUMENTS_FOLDER}/");
+        for (idx, doc) in doc_versions.iter().enumerate() {
+            let is_redacted = doc.get("redacted").and_then(Value::as_bool) == Some(true);
+            if is_withdrawn(doc) || (is_tombstoned(doc) && !is_redacted) {
+                continue;
+            }
+            let Some(path) = doc
+                .get("file")
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty())
+            else {
+                report.problem(format!(
+                    "documentVersions[{idx}]: missing package file path for included document version"
+                ));
+                continue;
+            };
+            if !valid_path(path) || !path.starts_with(&documents_prefix) {
+                report.problem(format!(
+                    "documentVersions[{idx}]: file path \"{path}\" must be under {documents_prefix}"
+                ));
+                continue;
+            }
+            let Some(manifest_sha) = manifest_files.get(path) else {
+                report.problem(format!(
+                    "documentVersions[{idx}]: file \"{path}\" is not listed in {MANIFEST_FILE}"
+                ));
+                continue;
+            };
+            if !verified_files.contains(path) {
+                report.problem(format!(
+                    "documentVersions[{idx}]: file \"{path}\" did not pass archive integrity verification"
+                ));
+                continue;
+            }
+            let expected_digest = format!("sha256:{manifest_sha}");
+            if doc.get("digest").and_then(Value::as_str) != Some(expected_digest.as_str()) {
+                report.problem(format!(
+                    "documentVersions[{idx}]: digest in {HANDOFF_FILE} does not match manifest SHA-256 of \"{path}\""
+                ));
+            }
+        }
+    }
+
+    if let Some(policies) = handoff.get("policies").and_then(Value::as_array) {
+        let policies_prefix = format!("{POLICIES_FOLDER}/");
+        for (idx, policy) in policies.iter().enumerate() {
+            let Some(path) = policy
+                .get("file")
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty())
+            else {
+                report.problem(format!(
+                    "policies[{idx}]: missing package file path for pinned policy revision"
+                ));
+                continue;
+            };
+            if !valid_path(path) || !path.starts_with(&policies_prefix) {
+                report.problem(format!(
+                    "policies[{idx}]: file path \"{path}\" must be under {policies_prefix}"
+                ));
+            } else if !manifest_files.contains_key(path) || !verified_files.contains(path) {
+                report.problem(format!(
+                    "policies[{idx}]: file \"{path}\" is missing or did not verify in the package"
+                ));
+            }
+        }
+    }
+
+    if let Some(rosters) = handoff.get("policyRosters").and_then(Value::as_array) {
+        let rosters_prefix = format!("{POLICY_ROSTERS_FOLDER}/");
+        for (idx, roster) in rosters.iter().enumerate() {
+            for field in ["csvFile", "jsonFile"] {
+                let Some(path) = roster
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .filter(|path| !path.is_empty())
+                else {
+                    report.problem(format!(
+                        "policyRosters[{idx}]: missing {field} path for frozen policy roster"
+                    ));
+                    continue;
+                };
+                if !valid_path(path) || !path.starts_with(&rosters_prefix) {
+                    report.problem(format!(
+                        "policyRosters[{idx}]: {field} path \"{path}\" must be under {rosters_prefix}"
+                    ));
+                } else if !manifest_files.contains_key(path) || !verified_files.contains(path) {
+                    report.problem(format!(
+                        "policyRosters[{idx}]: {field} \"{path}\" is missing or did not verify in the package"
+                    ));
+                }
+            }
+        }
+    }
+
+    if let Some(controls) = handoff.get("controls").and_then(Value::as_array) {
+        let controls_prefix = format!("{CONTROLS_FOLDER}/");
+        for (idx, control) in controls.iter().enumerate() {
+            let Some(path) = control
+                .get("file")
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty())
+            else {
+                report.problem(format!(
+                    "controls[{idx}]: missing package file path for pinned control revision"
+                ));
+                continue;
+            };
+            if !valid_path(path) || !path.starts_with(&controls_prefix) {
+                report.problem(format!(
+                    "controls[{idx}]: file path \"{path}\" must be under {controls_prefix}"
+                ));
+                continue;
+            }
+            let Some(manifest_sha) = manifest_files.get(path) else {
+                report.problem(format!(
+                    "controls[{idx}]: file \"{path}\" is not listed in {MANIFEST_FILE}"
+                ));
+                continue;
+            };
+            if !verified_files.contains(path) {
+                report.problem(format!(
+                    "controls[{idx}]: file \"{path}\" did not pass archive integrity verification"
+                ));
+                continue;
+            }
+            let expected_digest = format!("sha256:{manifest_sha}");
+            if control.get("revisionDigest").and_then(Value::as_str)
+                != Some(expected_digest.as_str())
+            {
+                report.problem(format!(
+                    "controls[{idx}]: revisionDigest in {HANDOFF_FILE} does not match manifest SHA-256 of \"{path}\""
+                ));
+            }
         }
     }
 }

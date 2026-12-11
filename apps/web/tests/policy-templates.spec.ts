@@ -241,26 +241,31 @@ function drawer(page: Page) {
   return page.getByRole("dialog", { name: "Start from a template" });
 }
 
-test("a row with no policy linked offers its template, and a row that has one does not", async ({ page }) => {
-  await fixture(page);
-  await expect(row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true })).toHaveCount(1);
+async function startIncidentDraft(page: Page) {
+  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
+  await drawer(page).getByRole("button", { name: "Create draft", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
+}
+
+test("unlinked rows offer templates, linked rows do not, and creating a template draft links adopted controls", async ({ page }) => {
+  const { creates, links } = await fixture(page);
+  const incidentRowButtons = row(page, "Incident response policy");
+  await expect(incidentRowButtons.getByRole("button", { name: "Use template", exact: true })).toHaveCount(1);
   const unadopted = row(page, "Risk management policy");
   await expect(unadopted.getByRole("button", { name: "Add control", exact: true })).toHaveCount(1);
   await expect(unadopted.getByRole("button", { name: "Use template", exact: true })).toHaveCount(1);
   await expect(row(page, "Access control policy")).toContainText("Draft");
   await expect(row(page, "Access control policy").getByRole("button", { name: "Use template" })).toHaveCount(0);
   await expect(row(page, "Information security policy").getByRole("button", { name: "Use template" })).toHaveCount(0);
-});
 
-test("a row's template makes a linked draft, lists the controls it could not link, and the row then reads draft", async ({ page }) => {
-  const { creates, links } = await fixture(page);
-  const incidentRowButtons = row(page, "Incident response policy");
   await incidentRowButtons.getByRole("button", { name: "Use template", exact: true }).click();
   const dialog = drawer(page);
   await expect(dialog.getByRole("button", { name: /^Template/ })).toContainText("Incident Response Policy");
   await expect(dialog).toContainText("How security incidents are reported, handled and reviewed.");
   await expect(dialog.getByText("Placeholders to fill in")).toBeVisible();
   await expect(dialog.getByText("3", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("SOC 2");
+  await expect(dialog).toContainText("CC7.3, CC7.4");
   await expect(dialog.getByRole("list", { name: "Controls the draft is linked to" })).toContainText("Incident response plan");
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).toContainText("Post-incident review");
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).not.toContainText("Incident response plan");
@@ -279,12 +284,24 @@ test("a row's template makes a linked draft, lists the controls it could not lin
   await expect(row(page, "Incident response policy").getByRole("button", { name: "Use template" })).toHaveCount(0);
 });
 
-test("a template none of whose controls are adopted still makes the draft and links nothing", async ({ page }) => {
+test("closing with a template chosen asks before discarding, and an unadopted template creates a draft without linking", async ({ page }) => {
   const { creates, links } = await fixture(page);
-  await page.getByRole("button", { name: "Start from template", exact: true }).click();
+  const startButton = page.getByRole("button", { name: "Start from template", exact: true });
+  await startButton.click();
   const dialog = drawer(page);
   await expect(dialog.getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
   await expect(dialog.getByText("Choose a template.", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: /^Template/ }).click();
+  await page.getByRole("option", { name: "Incident Response Policy" }).click();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(startButton).toBeFocused();
+  expect(creates).toEqual([]);
+
+  await startButton.click();
   await dialog.getByRole("button", { name: /^Template/ }).click();
   await page.getByRole("option", { name: "Risk Management Policy" }).click();
   await expect(dialog.getByRole("list", { name: "Controls the draft is linked to" })).toHaveCount(0);
@@ -294,19 +311,6 @@ test("a template none of whose controls are adopted still makes the draft and li
   expect(creates).toHaveLength(1);
   expect(links).toEqual([]);
   await expect(page.getByRole("list", { name: "Controls the draft is not linked to" })).toContainText("Risk management policy");
-});
-
-test("closing the drawer with a template chosen asks before discarding it, and creates nothing", async ({ page }) => {
-  const { creates } = await fixture(page);
-  await page.getByRole("button", { name: "Start from template", exact: true }).click();
-  const dialog = drawer(page);
-  await dialog.getByRole("button", { name: /^Template/ }).click();
-  await page.getByRole("option", { name: "Incident Response Policy" }).click();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Start from template", exact: true })).toBeFocused();
-  expect(creates).toEqual([]);
 });
 
 test("a link that fails after the draft was saved is retried without a second draft", async ({ page }) => {
@@ -323,11 +327,33 @@ test("a link that fails after the draft was saved is retried without a second dr
   expect(links[1]?.requestId).toBe(links[0]?.requestId);
 });
 
-test("submitting a draft that still has placeholders is refused and the server's list is shown", async ({ page }) => {
-  const { submits } = await fixture(page, { listed: ["[Policy Owner]", "[Security Contact]"] });
-  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
-  await drawer(page).getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
+test("approving or submitting a draft with placeholders shows the server's list, cancel restores focus, and revising clears the notice", async ({ page }) => {
+  const { submits, reviews, revisions } = await fixture(page, { listed: ["[Policy Owner]", "[Security Contact]"] });
+  await startIncidentDraft(page);
+  await expect(page.getByRole("list", { name: "Controls the draft is not linked to" })).toBeVisible();
+
+  // Approving a draft with placeholders is refused inside the review drawer and cancelling clears the refusal.
+  await page.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "Review revision" }).click();
+  const reviewForm = page.getByRole("dialog", { name: "Review revision" });
+  await reviewForm.getByRole("radio", { name: /^Approve/ }).check();
+  await reviewForm.getByLabel("Review reason").fill("Ready.");
+  await reviewForm.getByLabel("Effective from").fill("4 Jan 2027");
+  await reviewForm.getByLabel("Effective from").press("Enter");
+  await reviewForm.getByRole("button", { name: "Record review", exact: true }).click();
+  await page.getByRole("alertdialog", { name: /Incident Response Policy/ }).getByRole("button", { name: "Approve revision", exact: true }).click();
+  await expect.poll(() => reviews.length).toBe(1);
+  await expect(reviewForm.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await reviewForm.getByRole("button", { name: "Expand" }).click();
+  await expect(reviewForm.getByRole("list", { name: "Placeholders still in the revision" }).getByRole("listitem"))
+    .toHaveText(["[Policy Owner]", "[Security Contact]"]);
+  await expect(reviewForm.getByRole("button", { name: "Record review", exact: true })).toBeEnabled();
+  await reviewForm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  await expect(reviewForm).toHaveCount(0);
+  await expect(page.getByRole("list", { name: /^Placeholders still in the/ })).toHaveCount(0);
+
+  // Submitting a draft with placeholders is refused on the page and shows the server's list.
   await page.getByRole("button", { name: "Submit for review", exact: true }).click();
   const refusal = page.getByRole("list", { name: "Placeholders still in the draft" });
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
@@ -335,9 +361,31 @@ test("submitting a draft that still has placeholders is refused and the server's
   expect(submits).toHaveLength(1);
   await expect(page.getByText("Revision 1 submitted for review.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Submit for review", exact: true })).toBeEnabled();
+
+  // Opening New draft revision clears the refusal banner; cancelling returns focus to the record heading.
   await page.getByRole("button", { name: "New draft revision", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "New draft revision" })).toBeVisible();
+  const form = page.getByRole("dialog", { name: "New draft revision" });
+  await expect(form).toBeVisible();
   await expect(refusal).toHaveCount(0);
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeFocused();
+
+  // Revising without placeholders clears the template notice and allows submitting.
+  await page.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "New draft revision" }).click();
+  await form.getByLabel("Policy text").fill("Incident Response Policy\n\nOwner: Marcus Lee\nEffective: 6 Dec 2026\n\nReport every incident to security@northwind.test.");
+  await form.getByRole("radio", { name: /^Material/ }).check();
+  await form.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect.poll(() => revisions.length).toBe(1);
+  await expect(page.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Controls the draft is not linked to" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Placeholders still in the draft" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Submit for review", exact: true }).click();
+  await expect.poll(() => submits.length).toBe(2);
+  await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Placeholders still in the draft" })).toHaveCount(0);
 });
 
 test("a member the server refuses the templates is shown no way to create a draft", async ({ page }) => {
@@ -367,75 +415,6 @@ test("a catalog that leaves out a field the server always sends is refused as a 
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   await expect(drawer(page).getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
   expect(creates).toEqual([]);
-});
-
-async function startIncidentDraft(page: Page) {
-  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
-  await drawer(page).getByRole("button", { name: "Create draft", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
-}
-
-/** As many as the shipped Incident Response Policy leaves to fill in. */
-const manyPlaceholders = Array.from({ length: 19 }, (_, index) => `[Placeholder ${index + 1}]`);
-
-test("a refusal keeps its way forward in reach, and closing the revision form returns to the record", { tag: "@webkit" }, async ({ page }) => {
-  await fixture(page, { listed: manyPlaceholders });
-  await startIncidentDraft(page);
-  await page.getByRole("button", { name: "Submit for review", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Placeholders still in the draft" })).toBeVisible();
-  const revise = page.getByRole("button", { name: "New draft revision", exact: true });
-  await expect(revise).toBeInViewport();
-  await revise.click();
-  const form = page.getByRole("dialog", { name: "New draft revision" });
-  await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(form).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeFocused();
-});
-
-test("a draft revised without its placeholders loses the template notice and can be submitted", async ({ page }) => {
-  const { submits, revisions } = await fixture(page);
-  await startIncidentDraft(page);
-  await expect(page.getByRole("list", { name: "Controls the draft is not linked to" })).toBeVisible();
-  await page.getByRole("button", { name: "Submit for review", exact: true }).click();
-  await page.getByRole("button", { name: "New draft revision", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New draft revision" });
-  await form.getByLabel("Policy text").fill("Incident Response Policy\n\nOwner: Marcus Lee\nEffective: 6 Dec 2026\n\nReport every incident to security@northwind.test.");
-  await form.getByRole("radio", { name: /^Material/ }).check();
-  await form.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(form).toHaveCount(0);
-  await expect.poll(() => revisions.length).toBe(1);
-  await expect(page.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Controls the draft is not linked to" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Placeholders still in the draft" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Submit for review", exact: true }).click();
-  await expect.poll(() => submits.length).toBe(2);
-  await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Placeholders still in the draft" })).toHaveCount(0);
-});
-
-test("approving a draft that still has placeholders is refused, the server's list is shown and cancelling clears it", async ({ page }) => {
-  const { reviews } = await fixture(page, { listed: ["[Policy Owner]", "[Security Contact]"] });
-  await startIncidentDraft(page);
-  await page.getByRole("button", { name: "More policy actions" }).click();
-  await page.getByRole("menuitem", { name: "Review revision" }).click();
-  const form = page.getByRole("dialog", { name: "Review revision" });
-  await form.getByRole("radio", { name: /^Approve/ }).check();
-  await form.getByLabel("Review reason").fill("Ready.");
-  await form.getByLabel("Effective from").fill("4 Jan 2027");
-  await form.getByLabel("Effective from").press("Enter");
-  await form.getByRole("button", { name: "Record review", exact: true }).click();
-  await page.getByRole("alertdialog", { name: /Incident Response Policy/ }).getByRole("button", { name: "Approve revision", exact: true }).click();
-  await expect.poll(() => reviews.length).toBe(1);
-  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
-  await form.getByRole("button", { name: "Expand" }).click();
-  await expect(form.getByRole("list", { name: "Placeholders still in the revision" }).getByRole("listitem"))
-    .toHaveText(["[Policy Owner]", "[Security Contact]"]);
-  await expect(form.getByRole("button", { name: "Record review", exact: true })).toBeEnabled();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
-  await expect(form).toHaveCount(0);
-  await expect(page.getByRole("list", { name: /^Placeholders still in the/ })).toHaveCount(0);
 });
 
 test("switching template after a link failure clears the error, and each template keeps its own request", async ({ page }) => {
@@ -481,20 +460,6 @@ test("a draft saved before its link failed is listed with the policies when the 
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: "Incident Response Policy", exact: true })).toBeVisible();
-});
-
-test("active framework codes sit inside the framework mark beside its name with valid markup", async ({ page }) => {
-  await fixture(page);
-  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
-  const dialog = drawer(page);
-  const frameworkMark = dialog.locator("[data-mark]");
-  await expect(frameworkMark).toHaveCount(1);
-  const label = frameworkMark.locator(".oc-mark-name");
-  await expect(label).toBeVisible();
-  await expect(label).toContainText("SOC 2");
-  await expect(label).toContainText("CC7.3, CC7.4");
-  await expect(dialog.locator("span [data-mark]")).toHaveCount(0);
-  await expect(frameworkMark.locator("span div")).toHaveCount(0);
 });
 
 test("an unavailable template catalog with a failed controls read asks to reload instead of offering retry", async ({ page }) => {

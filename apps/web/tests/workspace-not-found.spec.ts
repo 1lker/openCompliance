@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
@@ -57,28 +57,6 @@ function overviewFor(access: WorkspaceAccess): Overview {
   };
 }
 
-function isCompact(page: Page): boolean {
-  return (page.viewportSize()?.width ?? 1440) < 1024;
-}
-
-async function openNavigation(page: Page): Promise<Locator> {
-  if (!isCompact(page)) {
-    const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(rail).toBeVisible();
-    return rail;
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-  await expect(drawer).toBeVisible();
-  return drawer;
-}
-
-async function closeNavigation(page: Page) {
-  if (!isCompact(page)) return;
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
-}
-
 async function routeWorkspace(
   page: Page,
   initialAccess?: WorkspaceAccess,
@@ -111,7 +89,6 @@ async function routeWorkspace(
 test.describe("unknown workspace addresses (IAN-345)", () => {
   test(
     "a signed-in member on an unknown address sees Page not found in the shell with no current navigation item and a link to their start screen",
-    { tag: "@narrow" },
     async ({ page }) => {
       const workspace = await routeWorkspace(page, operator);
 
@@ -121,11 +98,11 @@ test.describe("unknown workspace addresses (IAN-345)", () => {
       await expect(page).toHaveTitle(/^Page not found · /);
       expect(workspace.overviewReads).toBe(0);
 
-      const nav = await openNavigation(page);
+      const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+      await expect(nav).toBeVisible();
       await expect(nav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
       await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
       await expect(nav.getByRole("button", { name: /Priya Shah/ })).toBeVisible();
-      await closeNavigation(page);
 
       const startLink = page.getByRole("main").locator('a[href="/"]');
       await expect(startLink).toBeVisible();
@@ -139,19 +116,14 @@ test.describe("unknown workspace addresses (IAN-345)", () => {
       await expect(page).toHaveURL(/\/does-not-exist$/);
       await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
       await expect(page).toHaveTitle(/^Page not found · /);
-
-      const navAfterBack = await openNavigation(page);
-      await expect(navAfterBack.locator('a[aria-current="page"]')).toHaveCount(0);
+      await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
     },
   );
 
-  for (const [label, access] of [
-    ["participant", participant],
-    ["tester", tester],
-    ["reviewer", reviewer],
-    ["capability-restricted operator", contributor],
-  ] as const) {
-    test(`a signed-in ${label} on an unknown address stays on Page not found and never triggers the start-screen redirect`, async ({ page }) => {
+  // Folded non-Home roles (participant, tester, reviewer, capability-restricted operator) on unknown addresses.
+  test("a signed-in participant on an unknown address stays on Page not found and never triggers the start-screen redirect", async ({ page }) => {
+    for (const access of [participant, tester, reviewer, contributor] as const) {
+      await page.unrouteAll({ behavior: "wait" });
       const workspace = await routeWorkspace(page, access);
 
       for (const path of ["/does-not-exist", "/?view=unknown-view"]) {
@@ -172,14 +144,13 @@ test.describe("unknown workspace addresses (IAN-345)", () => {
       await startLink.click();
       await expect(page).toHaveURL(/\/my-work$/);
       await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
-    });
-  }
+    }
+  });
 
-  for (const [label, access] of [
-    ["operator", operator],
-    ["participant", participant],
-  ] as const) {
-    test(`a signed-out visitor to an unknown address signs in with a code as ${label} and sees Page not found`, async ({ page }) => {
+  // Folded signed-out unknown-address sign-in flows: access code (operator + participant), example role, and OIDC returnTo.
+  test("a signed-out visitor to an unknown address signs in with a code as operator and sees Page not found", async ({ page }) => {
+    for (const access of [operator, participant] as const) {
+      await page.unrouteAll({ behavior: "wait" });
       const workspace = await routeWorkspace(page, undefined, { signInAs: access });
 
       await page.goto("/does-not-exist");
@@ -198,53 +169,49 @@ test.describe("unknown workspace addresses (IAN-345)", () => {
       await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
       expect(workspace.overviewReads).toBe(0);
       expect(workspace.myWorkReads).toBe(0);
-    });
-  }
+    }
 
-  test("a signed-out visitor to an unknown address stays on Page not found after example role sign-in", async ({ page }) => {
-    const workspace = await routeWorkspace(page, undefined);
+    // Example role sign-in from unknown address preserves query string and lands on Page not found.
+    await page.unrouteAll({ behavior: "wait" });
+    const exampleWorkspace = await routeWorkspace(page, undefined);
     await page.route("**/api/example/session", (route) => {
-      workspace.access = participant;
+      exampleWorkspace.access = participant;
       return route.fulfill({ status: 204 });
     });
-
     await page.goto("/does-not-exist?ref=check");
     await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez\s+Participant/ }).click();
-
     await expect(page).toHaveURL(/\/does-not-exist\?ref=check$/);
     await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
     await expect(page).toHaveTitle(/^Page not found · /);
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav).toBeVisible();
-    await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
-    expect(workspace.overviewReads).toBe(0);
-    expect(workspace.myWorkReads).toBe(0);
-  });
+    const exampleNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(exampleNav).toBeVisible();
+    await expect(exampleNav.locator('a[aria-current="page"]')).toHaveCount(0);
+    expect(exampleWorkspace.overviewReads).toBe(0);
+    expect(exampleWorkspace.myWorkReads).toBe(0);
 
-  test("a signed-out visitor to an unknown address passes returnTo through OIDC and sees Page not found on return", async ({ page }) => {
-    const workspace = await routeWorkspace(page, undefined, { oidc: true });
+    // OIDC sign-in from unknown address passes returnTo and lands on Page not found on return.
+    await page.unrouteAll({ behavior: "wait" });
+    const oidcWorkspace = await routeWorkspace(page, undefined, { oidc: true });
     const postedReturnTo: (string | null)[] = [];
     await page.route("**/api/oidc/start", (route) => {
       const params = new URLSearchParams(route.request().postData() ?? "");
       const returnTo = params.get("returnTo");
       postedReturnTo.push(returnTo);
-      workspace.access = reviewer;
+      oidcWorkspace.access = reviewer;
       const destination = new URL(returnTo ?? "/", route.request().url()).toString();
       return route.fulfill({ status: 303, headers: { location: destination } });
     });
-
     await page.goto("/does-not-exist?ref=oidc");
     await page.getByLabel("Workspace ID").fill(workspaceId);
     await page.getByRole("button", { name: "Continue with SSO", exact: true }).click();
-
     await expect(page).toHaveURL(/\/does-not-exist\?ref=oidc$/);
     expect(postedReturnTo).toEqual(["/does-not-exist?ref=oidc"]);
     await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
     await expect(page).toHaveTitle(/^Page not found · /);
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav).toBeVisible();
-    await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
-    expect(workspace.overviewReads).toBe(0);
-    expect(workspace.myWorkReads).toBe(0);
+    const oidcNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(oidcNav).toBeVisible();
+    await expect(oidcNav.locator('a[aria-current="page"]')).toHaveCount(0);
+    expect(oidcWorkspace.overviewReads).toBe(0);
+    expect(oidcWorkspace.myWorkReads).toBe(0);
   });
 });

@@ -326,6 +326,8 @@ pub enum SourceError {
     Unavailable,
     /// Unreadable JSON body or missing required response fields.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a PagerDuty [`SourceError`] to a contract [`CoverageReason`]. Expired or invalid
@@ -337,9 +339,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PlanNotIncluded => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::Authentication
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -396,7 +399,9 @@ pub fn run_health(inputs: &Inputs) -> HealthChange {
             reason: Some(CoverageReason::PaginationGap),
         };
     }
-    if errors.contains(&SourceError::Unavailable) || errors.contains(&SourceError::InvalidResponse)
+    if errors.contains(&SourceError::Unavailable)
+        || errors.contains(&SourceError::InvalidResponse)
+        || errors.contains(&SourceError::ResponseTooLarge)
     {
         return HealthChange {
             state: HealthState::Degraded,
@@ -1345,6 +1350,10 @@ fn service_error_detail(inputs: &Inputs) -> String {
             SourceError::InvalidResponse => {
                 format!("{name}: PagerDuty returned an unreadable response")
             }
+            SourceError::ResponseTooLarge => format!(
+                "{name}: {}",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
         })
         .collect();
     format!(
@@ -2149,6 +2158,10 @@ fn incident_timings_error_detail(
             SourceError::InvalidResponse => {
                 format!("{name}: PagerDuty returned an unreadable response")
             }
+            SourceError::ResponseTooLarge => format!(
+                "{name}: {}",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
         })
         .collect();
     format!(
@@ -2893,6 +2906,10 @@ fn post_incident_reviews_error_detail(
             SourceError::InvalidResponse => {
                 format!("{name}: PagerDuty returned an unreadable response")
             }
+            SourceError::ResponseTooLarge => format!(
+                "{name}: {}",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
         })
         .collect();
     if assessment.plan_gated {
@@ -3192,6 +3209,10 @@ fn audit_trail_error_summary(inputs: &Inputs) -> String {
         Some(SourceError::InvalidResponse) => {
             "PagerDuty returned an unreadable GET /audit/records response.".to_owned()
         }
+        Some(SourceError::ResponseTooLarge) => format!(
+            "PagerDuty returned a GET /audit/records response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
         None => "PagerDuty audit trail could not be verified.".to_owned(),
     }
 }

@@ -126,6 +126,8 @@ pub enum TokenFailure {
     /// The app is not granted every requested scope.
     Scope,
     Unavailable,
+    /// The token endpoint returned a `2xx` response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 impl Okta {
@@ -212,7 +214,13 @@ impl Okta {
             return Err(TokenFailure::Unavailable);
         }
         if status == StatusCode::BAD_REQUEST {
-            let error = response.json::<TokenError>().await.ok();
+            let error = open_compliance_core::connector_response_limit::read_error_body(
+                response, None, None,
+            )
+            .await
+            .ok()
+            .flatten()
+            .and_then(|bytes| serde_json::from_slice::<TokenError>(&bytes).ok());
             return Err(match error.as_ref().map(|error| error.error.as_str()) {
                 Some("invalid_scope") => TokenFailure::Scope,
                 _ => TokenFailure::Refused,
@@ -224,10 +232,21 @@ impl Okta {
         if !status.is_success() {
             return Err(TokenFailure::Unavailable);
         }
-        let token = response
-            .json::<TokenResponse>()
-            .await
-            .map_err(|_| TokenFailure::Unavailable)?;
+        let token_bytes = open_compliance_core::connector_response_limit::read_response_body(
+            response, None, None,
+        )
+        .await
+        .map_err(|error| match error {
+            open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                TokenFailure::ResponseTooLarge
+            }
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                TokenFailure::Unavailable
+            }
+        })?;
+        let token: TokenResponse =
+            serde_json::from_slice(&token_bytes).map_err(|_| TokenFailure::Unavailable)?;
         let mut value = header::HeaderValue::from_str(&format!("Bearer {}", token.access_token))
             .map_err(|_| TokenFailure::Unavailable)?;
         value.set_sensitive(true);
@@ -339,11 +358,22 @@ impl Okta {
             match status {
                 StatusCode::OK => {
                     let next = next_link(response.headers(), &url);
-                    let bytes = response
-                        .bytes()
-                        .await
-                        .map_err(|_| SourceError::Unavailable)?;
-                    return Ok(Some((bytes.to_vec(), next)));
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .map_err(|err| match err {
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                            SourceError::ResponseTooLarge
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                            SourceError::Unavailable
+                        }
+                    })?;
+                    return Ok(Some((bytes, next)));
                 }
                 StatusCode::NOT_FOUND => return Ok(None),
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
@@ -411,6 +441,7 @@ impl Okta {
                     return Err(SourceError::PaginationGap);
                 }
                 Err(SourceError::RateLimited) => return Err(SourceError::RateLimited),
+                Err(SourceError::ResponseTooLarge) => return Err(SourceError::ResponseTooLarge),
                 Err(_) => return Err(SourceError::PaginationGap),
             };
             first = false;

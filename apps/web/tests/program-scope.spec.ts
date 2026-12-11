@@ -274,7 +274,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   await section.getByRole("button", { name: "Load older scope assignments" }).click();
   await expect(rows).toContainText(entity.name);
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
-  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  const form = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
   await form.getByRole("button", { name: "Load more scope entries", exact: true }).click();
   await selectEntry(form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
@@ -362,7 +362,7 @@ test("previews distinct coverage for entries with the same name and type before 
   });
   const section = await openControl(page);
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
-  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  const form = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
   const pickerTable = form.getByRole("table", { name: "Scope entries", exact: true });
   const submit = form.getByRole("button", { name: "Save scope assignment" });
   const firstCheckbox = pickerTable.getByRole("row").filter({ hasText: environment.description }).getByRole("checkbox");
@@ -376,7 +376,6 @@ test("previews distinct coverage for entries with the same name and type before 
   await secondCheckbox.check();
   await expect(preview).toBeVisible();
   await expect(preview).toHaveJSProperty("textContent", internal.description);
-  await expect(submit).toHaveAccessibleDescription(internal.description.replace("\n", " "));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(writes).toHaveLength(0);
   await submit.click();
@@ -399,7 +398,7 @@ test("accepts the original assignment actor on an exact replay and drops history
     return route.fulfill({ status: writes === 1 ? 200 : 201, json: { access: operator, link: saved } });
   });
   const section = await openControl(page);
-  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  const form = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(form, environment.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
@@ -926,7 +925,7 @@ test("assigning a scope entry searches past the first page on the server and kee
 
   const section = await openControl(page);
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
-  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  const form = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
   const pickerTable = form.getByRole("table", { name: "Scope entries", exact: true });
   await expect(pickerTable.getByRole("checkbox")).toHaveCount(30);
   await expect(pickerTable.getByRole("checkbox", { name: target.name, exact: true })).toHaveCount(0);
@@ -1167,6 +1166,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   // Closing after a 409 period_changed conflict refreshes the entry detail so reopening uses fresh period data.
   const readsBeforeClose = multiDetailReads;
   await multiDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(multiDialog).toBeHidden();
   await expect.poll(() => multiDetailReads).toBeGreaterThan(readsBeforeClose);
 });

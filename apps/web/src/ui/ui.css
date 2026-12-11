@@ -282,10 +282,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-block-size: 0;
 }
 
+/* Keep Chromium scroll anchoring from shifting a restored desktop list scrollTop when the split pane
+ * settles across 1024 px and wrapped filter controls above the list change row count. */
 .oc-split-list-pane > * {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
+  overflow-anchor: none;
 }
 
 .oc-split-panes.oc-split-panes-compact {
@@ -1317,4 +1320,47 @@ a:has(.oc-break-at-separators) {
  */
 .oc-picker-checkbox {
   --color-text-disabled: var(--color-text-secondary);
+}
+
+/*
+ * Match Astryx BaseTypeahead's defaultItem sizing (minWidth: 0; width: 100%) on custom renderItem
+ * content and UnavailablePerson wrappers so TypeaheadItem truncates cleanly inside option slots.
+ */
+.oc-person-picker-option {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+/*
+ * Plain, non-live visual mirror of Astryx FieldStatus detached error styling (FieldStatus.tsx)
+ * shown aria-hidden at the top of an open PersonPicker menu while the one attached FieldStatus
+ * remains in flow under the input so nothing below shifts.
+ */
+.oc-person-picker-menu-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-1);
+  padding-block: var(--spacing-2);
+  padding-inline: var(--spacing-2);
+  border-radius: var(--radius-element);
+  background-color: var(--color-error-muted);
+  color: var(--color-on-error-muted);
+  font-family: var(--font-family-body);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .oc-person-picker-menu-error {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+.oc-person-picker-menu-error-icon {
+  display: inline-flex;
+  align-items: center;
+  block-size: calc(var(--text-supporting-size) * var(--text-supporting-leading));
+  flex-shrink: 0;
 }
