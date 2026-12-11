@@ -9,8 +9,10 @@ export type Evidence = {
   pageKey: string;
   /** The check the detail was read for: the one in the URL or, without one, the first on the page. */
   openedId: string | null;
-  /** The detail of `openedId`; absent only when that read found no such check. */
+  /** The detail of `openedId`; absent only when that read found no such check or failed. */
   selected?: Check;
+  /** True when reading the detail of `openedId` failed while the Checks page itself loaded. */
+  detailFailed?: boolean;
   /** Scheduled deletion date of `selected` under the `connector_receipts` retention rule, when configured. */
   selectedRetentionDueAt?: string | null;
   access?: WorkspaceAccess | null;

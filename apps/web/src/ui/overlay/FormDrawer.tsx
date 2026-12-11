@@ -15,6 +15,11 @@ import { clearToasts } from "../feedback";
 import { FormErrorSummary, harvestFormErrors, sameErrorSummary, type FormErrorSummaryItem } from "../forms/FormErrorSummary";
 import "../ui.css";
 import { ConfirmDialog } from "./Dialogs";
+import {
+  registerFormAuthGuard,
+  type FormAuthDeferred,
+  type FormAuthErrorKind,
+} from "./formAuthGuard";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import {
   ACTIVE_MODAL_SELECTOR,
@@ -102,7 +107,23 @@ export function FormDrawer({
   const [summaryActive, setSummaryActive] = useState(false);
   const [submitTick, setSubmitTick] = useState(0);
   const [focusSummaryTick, setFocusSummaryTick] = useState(0);
+  const [authError, setAuthError] = useState<FormAuthErrorKind | null>(null);
+  const [authErrorTick, setAuthErrorTick] = useState(0);
   const awaitingErrorsRef = useRef(0);
+  const effectiveOpenRef = useRef(effectiveOpen);
+  effectiveOpenRef.current = effectiveOpen;
+  const isDirtyRef = useRef(isDirty);
+  isDirtyRef.current = isDirty;
+  const isSubmittingRef = useRef(isSubmitting);
+  isSubmittingRef.current = isSubmitting;
+  const isSubmitDisabledRef = useRef(isSubmitDisabled);
+  isSubmitDisabledRef.current = isSubmitDisabled;
+  const authErrorRef = useRef<FormAuthErrorKind | null>(authError);
+  authErrorRef.current = authError;
+  const saveActionActiveRef = useRef(false);
+  const explicitDismissRef = useRef(false);
+  const retryStateRef = useRef<"none" | "failed" | "retrying">("none");
+  const deferredAuthRef = useRef<FormAuthDeferred | null>(null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
@@ -117,6 +138,49 @@ export function FormDrawer({
     syncDrawerDialog(dialog);
   }, [formRef, syncDrawerDialog]);
 
+  const settleDeferredAuth = useCallback(() => {
+    const deferred = deferredAuthRef.current;
+    deferredAuthRef.current = null;
+    const explicit = explicitDismissRef.current;
+    explicitDismissRef.current = false;
+    const retryState = retryStateRef.current;
+    retryStateRef.current = "none";
+    saveActionActiveRef.current = false;
+    if (!deferred) return;
+    if (!explicit && retryState === "retrying") {
+      deferred.onCancel?.();
+    } else {
+      deferred.onDismiss();
+    }
+  }, []);
+
+  useEffect(() => registerFormAuthGuard({
+    isGuardingSave: () =>
+      effectiveOpenRef.current
+      && (isSubmittingRef.current || saveActionActiveRef.current || authErrorRef.current !== null),
+    isGuardingDraft: () =>
+      effectiveOpenRef.current
+      && (isDirtyRef.current || isSubmittingRef.current || saveActionActiveRef.current || authErrorRef.current !== null),
+    defer: (kind, deferred, options) => {
+      if (options?.updateOnly && deferredAuthRef.current === null) return;
+      deferredAuthRef.current = deferred;
+      retryStateRef.current = "failed";
+      setAuthError(kind);
+      setAuthErrorTick((count) => count + 1);
+    },
+    clearDeferred: () => {
+      deferredAuthRef.current = null;
+      retryStateRef.current = "none";
+      explicitDismissRef.current = false;
+      saveActionActiveRef.current = false;
+      setAuthError(null);
+    },
+  }), []);
+
+  useEffect(() => () => {
+    settleDeferredAuth();
+  }, [settleDeferredAuth]);
+
   useEffect(() => {
     if (effectiveOpen) {
       clearToasts();
@@ -126,9 +190,31 @@ export function FormDrawer({
       setSummaryActive(false);
       setSubmitTick(0);
       setFocusSummaryTick(0);
+      setAuthError(null);
       awaitingErrorsRef.current = 0;
+      settleDeferredAuth();
     }
-  }, [effectiveOpen]);
+  }, [effectiveOpen, settleDeferredAuth]);
+
+  useEffect(() => {
+    if (isSubmitting || isSubmitDisabled || !saveActionActiveRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (!isSubmittingRef.current && !isSubmitDisabledRef.current) {
+        saveActionActiveRef.current = false;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isSubmitting, isSubmitDisabled, submitTick]);
+
+  useEffect(() => {
+    if (authErrorTick === 0 || !effectiveOpen || authError === null) return;
+    const frame = window.requestAnimationFrame(() => {
+      formNodeRef.current
+        ?.querySelector<HTMLElement>('[role="alert"]:not([data-astryx-modal-live-region])')
+        ?.scrollIntoView({ block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [authErrorTick, effectiveOpen, authError]);
 
   useEffect(() => {
     if (!isSubmitting) return;
@@ -257,7 +343,10 @@ export function FormDrawer({
   function requestClose() {
     if (isSubmitting || !effectiveOpen) return;
     if (isDirty) setConfirming(true);
-    else onClose();
+    else {
+      explicitDismissRef.current = true;
+      onClose();
+    }
   }
 
   const requestCloseRef = useRef(requestClose);
@@ -304,6 +393,7 @@ export function FormDrawer({
 
   function discard() {
     setConfirming(false);
+    explicitDismissRef.current = true;
     const pending = leaving.current;
     if (pending) {
       const beforePathname = window.location.pathname;
@@ -328,9 +418,29 @@ export function FormDrawer({
     onClose();
   }
 
+  function beginSaveAttempt() {
+    saveActionActiveRef.current = true;
+    if (deferredAuthRef.current !== null) {
+      retryStateRef.current = "retrying";
+    }
+    setAuthError(null);
+  }
+
+  function handleFooterSecondaryClick(event: MouseEvent) {
+    if (!effectiveOpen || isSubmitting) return;
+    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
+    if (!button || button.disabled || button.type === "submit") return;
+    if (button.hasAttribute("aria-haspopup") || button.closest(".oc-drawer-footer-slot")) return;
+    if (button.textContent?.trim() === retained.cancelLabel) return;
+    if (isDirty || deferredAuthRef.current !== null) {
+      beginSaveAttempt();
+    }
+  }
+
   function submit(event: SyntheticEvent) {
     event.preventDefault();
     if (effectiveOpen && !isSubmitting && !blocked) {
+      beginSaveAttempt();
       setSubmitTick((count) => count + 1);
       onSubmit?.();
     }
@@ -355,14 +465,26 @@ export function FormDrawer({
                     {effectiveOpen && summaryErrors.length > 0 && (
                       <FormErrorSummary items={summaryErrors} summaryRef={summaryRef} />
                     )}
-                    {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+                    {effectiveOpen && authError ? (
+                      <Banner
+                        status="error"
+                        role="alert"
+                        collapsible={false}
+                        title={authError === 401 ? "Your session ended" : "You do not have permission to save this"}
+                        description={authError === 401
+                          ? "Copy what you need, or sign in in another tab and save again."
+                          : "Copy what you need before closing, or ask an administrator to check your role."}
+                      />
+                    ) : retained.error ? (
+                      <Banner status="error" role="alert" title={retained.error} />
+                    ) : null}
                     <FooterSlot.Provider value={footerSlot}>{retained.children}</FooterSlot.Provider>
                   </FormLayout>
                 </LayoutContent>
               )}
               footer={(
                 <LayoutFooter hasDivider>
-                  <VStack gap={2}>
+                  <VStack gap={2} onClickCapture={handleFooterSecondaryClick}>
                     <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
                     {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
                     <OverlayFooterActions

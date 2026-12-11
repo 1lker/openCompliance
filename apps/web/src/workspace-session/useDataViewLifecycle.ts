@@ -3,6 +3,7 @@ import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAcce
 import { pageKey, parseEvidenceRoute } from "../evidence/route";
 import { sameAccess } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import { deferFormAuthFailure } from "../ui/overlay/formAuthGuard";
 import { readEvidence } from "./readEvidence";
 import { accessFailure, isRoleRestricted } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
@@ -183,6 +184,7 @@ export function useDataViewLifecycle({
         setSessionResolved(true);
         setState(failure);
       } else {
+        if (!accessRef.current && confirmed) setAccess(confirmed);
         setSessionResolved(true);
         setState((current) => {
           const sameViewReady =
@@ -210,10 +212,8 @@ export function useDataViewLifecycle({
         }
         if (isSuperseded()) return;
         admittedForLoad = admitted;
-        if (admitted && (
-          landAfterSignIn(admitted, attempt)
-          || isRoleRestricted(admitted, targetView)
-        )) {
+        const landed = admitted ? landAfterSignIn(admitted, attempt) : false;
+        if (admitted && (landed || isRoleRestricted(admitted, targetView))) {
           settleInFlight();
           if (!known || !sameAccess(known, admitted)) {
             resetScopeWatermarks();
@@ -222,7 +222,7 @@ export function useDataViewLifecycle({
           }
           setSessionResolved(true);
           setVerifiedNavRevision((current) => Math.max(current, startedNav));
-          setState({ kind: "session_ready", loadedAt: new Date().toISOString() });
+          setState(landed ? { kind: "loading" } : { kind: "session_ready", loadedAt: new Date().toISOString() });
           return;
         }
       }
@@ -372,7 +372,18 @@ export function useDataViewLifecycle({
               discardScope({ kind: "loading" });
               setAttempt((value) => value + 1);
             }
-            : () => discardScope(accessFailure(error));
+            : () => {
+              const failure = accessFailure(error);
+              const kind = error.status === 401 ? 401 : 403;
+              if (deferFormAuthFailure(kind, {
+                onDismiss: () => {
+                  if (revision === scopeRevision.current) discardScope(failure);
+                },
+              }, "draft")) {
+                return;
+              }
+              discardScope(failure);
+            };
           if (inFlightDataSeq.current > sessionSeq) {
             if (!pendingSessionDenialRef.current || sessionSeq >= pendingSessionDenialRef.current.seq) {
               pendingSessionDenialRef.current = { seq: sessionSeq, apply: applyDenial };
