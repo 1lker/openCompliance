@@ -1,6 +1,6 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
@@ -52,7 +52,6 @@ export function CreateFindingForm({
   onSubmit,
   onCancel,
 }: CreateFindingFormProps) {
-  const formRef = useRef<HTMLFormElement | null>(null);
   const [touched, setTouched] = useState<{ title?: boolean; scope?: boolean }>({});
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (isOpen !== wasOpen) {
@@ -61,28 +60,17 @@ export function CreateFindingForm({
   }
   const isDirty = title !== "" || scope !== "" || testerId !== "" || ownerId !== "";
 
-  function handleSubmit() {
-    void onSubmit().then(() => {
-      if (!validation.isValid) {
-        window.requestAnimationFrame(() => {
-          formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-        });
-      }
-    });
-  }
-
   return (
     <FormDrawer
       isOpen={isOpen}
       title="New finding"
       size="wide"
       onClose={onCancel}
-      onSubmit={handleSubmit}
+      onSubmit={() => void onSubmit()}
       submitLabel="Create finding"
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
-      formRef={formRef}
     >
       <TextInput
         label="Title"
