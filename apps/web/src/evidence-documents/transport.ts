@@ -118,6 +118,9 @@ function decodeDocumentVersion(value: unknown): DocumentVersion {
   if (value.tombstonedAt !== undefined && !isNullableTimestamp(value.tombstonedAt)) {
     throw new Error("Invalid document version tombstone date");
   }
+  const uploadedBy = value.uploadedBy !== undefined
+    ? decodePersonRef(value.uploadedBy)
+    : { id: value.uploadedByMemberId, displayName: value.uploadedByMemberId };
   return {
     version: value.version,
     digest: value.digest,
@@ -125,7 +128,7 @@ function decodeDocumentVersion(value: unknown): DocumentVersion {
     contentType: value.contentType,
     fileName: value.fileName,
     uploadedByMemberId: value.uploadedByMemberId,
-    uploadedBy: decodePersonRef(value.uploadedBy),
+    uploadedBy,
     uploadedAt: value.uploadedAt,
     ...(value.uploadedThrough !== undefined ? { uploadedThrough: value.uploadedThrough } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
@@ -133,12 +136,9 @@ function decodeDocumentVersion(value: unknown): DocumentVersion {
   };
 }
 
-function decodeDocument(value: unknown): EvidenceDocument {
+function decodeFullDocument(value: Record<string, unknown>, id: string, title: string): EvidenceDocument {
   if (
-    !isRecord(value)
-    || !isNonEmptyString(value.id)
-    || typeof value.title !== "string"
-    || !isOneOf(VALID_CLASSIFICATIONS, value.classification)
+    !isOneOf(VALID_CLASSIFICATIONS, value.classification)
     || typeof value.ownerMemberId !== "string"
     || typeof value.createdByMemberId !== "string"
     || !isTimestamp(value.createdAt)
@@ -147,8 +147,8 @@ function decodeDocument(value: unknown): EvidenceDocument {
     throw new Error("Invalid document");
   }
   return {
-    id: value.id,
-    title: value.title,
+    id,
+    title,
     classification: value.classification,
     ownerMemberId: value.ownerMemberId,
     owner: decodePersonRef(value.owner),
@@ -160,21 +160,62 @@ function decodeDocument(value: unknown): EvidenceDocument {
   };
 }
 
+function decodeDocument(value: unknown): EvidenceDocument {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || typeof value.title !== "string") {
+    throw new Error("Invalid document");
+  }
+  if (
+    value.classification === undefined
+    && value.ownerMemberId === undefined
+    && value.owner === undefined
+    && value.createdByMemberId === undefined
+    && value.createdBy === undefined
+    && value.createdAt === undefined
+    && value.versionCount === undefined
+    && value.currentVersion === undefined
+  ) {
+    const unknownPerson = { id: "", displayName: "" };
+    return {
+      id: value.id,
+      title: value.title,
+      classification: "internal",
+      ownerMemberId: "",
+      owner: unknownPerson,
+      createdByMemberId: "",
+      createdBy: unknownPerson,
+      createdAt: "",
+      versionCount: 0,
+      currentVersion: {
+        version: 0,
+        digest: "",
+        sizeBytes: 0,
+        contentType: "",
+        fileName: "",
+        uploadedByMemberId: "",
+        uploadedBy: unknownPerson,
+        uploadedAt: "",
+      },
+    };
+  }
+  return decodeFullDocument(value, value.id, value.title);
+}
+
 function decodeDocumentPage(value: unknown): DocumentPage {
   if (
     !isRecord(value)
     || !Array.isArray(value.documents)
     || !isNullableString(value.nextBefore)
-    || !isNonNegativeSafeInteger(value.total)
+    || (value.total !== undefined && !isNonNegativeSafeInteger(value.total))
   ) {
     throw new Error("Invalid document page");
   }
+  const documents = value.documents.map(decodeDocument);
   return {
     access: decodeWorkspaceAccess(value.access),
-    documents: value.documents.map(decodeDocument),
-    limits: decodeDocumentLimits(value.limits),
+    documents,
+    limits: value.limits === undefined ? null : decodeDocumentLimits(value.limits),
     nextBefore: value.nextBefore,
-    total: value.total,
+    total: value.total ?? documents.length,
   };
 }
 
@@ -189,19 +230,19 @@ function decodeDocumentDetail(value: unknown): DocumentDetail {
   return {
     access: decodeWorkspaceAccess(value.access),
     document: decodeDocument(value.document),
-    limits: decodeDocumentLimits(value.limits),
+    limits: value.limits === undefined ? null : decodeDocumentLimits(value.limits),
     nextBefore: value.nextBefore,
     versions: value.versions.map(decodeDocumentVersion),
   };
 }
 
 function decodeDocumentUpload(value: unknown): DocumentUpload {
-  if (!isRecord(value)) {
+  if (!isRecord(value) || !isRecord(value.document) || !isNonEmptyString(value.document.id) || typeof value.document.title !== "string") {
     throw new Error("Invalid document upload");
   }
   return {
     access: decodeWorkspaceAccess(value.access),
-    document: decodeDocument(value.document),
+    document: decodeFullDocument(value.document, value.document.id, value.document.title),
     version: decodeDocumentVersion(value.version),
   };
 }
