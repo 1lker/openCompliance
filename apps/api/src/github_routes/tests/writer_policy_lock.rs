@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 149] {
+fn writers() -> [Writer; 150] {
     [
         Writer {
             name: "record a remediation fix",
@@ -699,6 +699,18 @@ fn writers() -> [Writer; 149] {
                 })
             },
             event: None,
+        },
+        Writer {
+            name: "withdraw a pending risk acceptance proposal",
+            method: Method::POST,
+            path: "/api/program/risks/1/acceptances/1/withdraw",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "withdraw-acceptance-1",
+                })
+            },
+            event: Some("risk_acceptance_withdrawn"),
         },
         Writer {
             name: "unlink a treatment control",

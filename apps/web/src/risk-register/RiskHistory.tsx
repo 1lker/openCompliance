@@ -31,6 +31,9 @@ function RevisionEntry({ risk }: { risk: Risk }) {
   const governanceDecision = risk.acceptance && risk.acceptance.riskRevision === risk.revision && risk.acceptance.decision
     ? risk.acceptance.decision
     : null;
+  const governanceWithdrawal = risk.acceptance && risk.acceptance.riskRevision === risk.revision && risk.acceptance.withdrawal
+    ? risk.acceptance.withdrawal
+    : null;
   const ownerAccepted = risk.ownerAcceptance ?? null;
 
   return (
@@ -65,7 +68,14 @@ function RevisionEntry({ risk }: { risk: Risk }) {
                 <DateText value={governanceDecision.decidedAt} withTime />
               </InlineFact>
             )}
-            {!ownerAccepted && !governanceDecision && summary ? (
+            {governanceWithdrawal && (
+              <InlineFact>
+                Withdrawn by{" "}
+                {personInSentence(governanceWithdrawal.withdrawnBy ?? governanceWithdrawal.withdrawnByMemberId)}{" "}
+                <DateText value={governanceWithdrawal.withdrawnAt} withTime />
+              </InlineFact>
+            )}
+            {!ownerAccepted && !governanceDecision && !governanceWithdrawal && summary ? (
               <InlineFact>{summary}</InlineFact>
             ) : null}
           </InlineFacts>

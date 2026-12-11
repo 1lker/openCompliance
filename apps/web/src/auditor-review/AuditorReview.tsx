@@ -4,7 +4,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Check, WorkspaceAccess } from "../api";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { sessionScopeKey } from "../shared/access";
@@ -19,7 +19,7 @@ import { FollowUpComposer } from "./FollowUpComposer";
 import { FollowUpThreadList } from "./FollowUpThreadList";
 import { RevisionHistorySection } from "./RevisionHistorySection";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "./types";
-import { useAuditorReview } from "./useAuditorReview";
+import { useAuditorReview, type AuditorReviewController } from "./useAuditorReview";
 
 export type { ConfirmedReview404, ReviewNotFoundScope };
 
@@ -28,6 +28,8 @@ export default function AuditorReview({
   access,
   followUpId,
   confirmed404,
+  controller,
+  resetDraftsRef,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -36,6 +38,9 @@ export default function AuditorReview({
   access: WorkspaceAccess;
   followUpId?: string | null;
   confirmed404?: ConfirmedReview404;
+  /** Pre-created review controller from `CheckDetail` so the pane renders in one step. */
+  controller?: AuditorReviewController;
+  resetDraftsRef?: MutableRefObject<(() => void) | undefined>;
   /** Receives the evidence now on screen and its revision. */
   onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
@@ -54,6 +59,25 @@ export default function AuditorReview({
     setDispositionFormOpen(false);
   }, []);
 
+  useEffect(() => {
+    if (!resetDraftsRef) return;
+    resetDraftsRef.current = handleResetDrafts;
+    return () => {
+      if (resetDraftsRef.current === handleResetDrafts) resetDraftsRef.current = undefined;
+    };
+  }, [handleResetDrafts, resetDraftsRef]);
+
+  const internalController = useAuditorReview({
+    checkId,
+    access,
+    confirmed404,
+    enabled: controller === undefined,
+    onEvidenceSynced,
+    onReviewNotFound,
+    onAccessChange,
+    onResetDrafts: handleResetDrafts,
+  });
+
   const {
     state,
     busy,
@@ -71,15 +95,7 @@ export default function AuditorReview({
     submitFollowUp,
     respondToFollowUp,
     resolveFollowUp,
-  } = useAuditorReview({
-    checkId,
-    access,
-    confirmed404,
-    onEvidenceSynced,
-    onReviewNotFound,
-    onAccessChange,
-    onResetDrafts: handleResetDrafts,
-  });
+  } = controller ?? internalController;
 
   // The disposition form belongs to a ready review: when the review is reloading, unavailable or failed, it closes,
   // so a review that comes back does not return with the form already open.

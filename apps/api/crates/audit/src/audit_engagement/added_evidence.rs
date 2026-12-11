@@ -14,8 +14,8 @@ use utoipa::ToSchema;
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    applicability_statement,
-    document_versions::{self, DocumentVersionSelection},
+    applicability_statement, controls,
+    document_versions::{self, DocumentVersionSelection, EvidenceRequestUploadSelection},
     engagement_in_scope, event, governance_records,
     manual_evidence::{self, ManualEvidenceSelection},
     period::{self, PeriodRecord},
@@ -27,6 +27,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    control_register::manual_evidence::ACCEPTING_DECISIONS,
     errors::{self, conflict, invalid},
     validation::positive_id,
 };
@@ -62,6 +63,12 @@ pub struct AddEngagementEvidence {
     /// Document versions pinned to controls, dated inside the engagement's period.
     #[serde(default)]
     document_version_selections: Vec<DocumentVersionSelection>,
+    /// Document versions uploaded on evidence requests, dated inside the engagement's period.
+    #[serde(default)]
+    evidence_request_upload_selections: Vec<EvidenceRequestUploadSelection>,
+    /// Control register records, each pinned at its current revision.
+    #[serde(default)]
+    control_ids: Vec<String>,
     /// Risks of the register, each pinned at its current revision; the audit team reads them with
     /// their acceptance.
     #[serde(default)]
@@ -91,6 +98,7 @@ impl AddEngagementEvidence {
             .map(|id| positive_id(id))
             .collect::<Result<Vec<_>, _>>()?;
         risk_ids.sort_unstable();
+        let control_ids = governance_records::normalize_ids(&mut self.control_ids)?;
         let internal_audit_ids = governance_records::normalize_ids(&mut self.internal_audit_ids)?;
         let management_review_ids =
             governance_records::normalize_ids(&mut self.management_review_ids)?;
@@ -102,6 +110,7 @@ impl AddEngagementEvidence {
         self.manual_evidence_selections.sort();
         self.prowler_evidence_selections.sort();
         self.document_version_selections.sort();
+        self.evidence_request_upload_selections.sort();
         self.policy_version_selections.sort();
         self.policy_roster_selections.sort();
         let total = self.selections.len()
@@ -112,6 +121,8 @@ impl AddEngagementEvidence {
             + self.policy_version_selections.len()
             + self.policy_roster_selections.len()
             + self.document_version_selections.len()
+            + self.evidence_request_upload_selections.len()
+            + control_ids.len()
             + risk_ids.len()
             + internal_audit_ids.len()
             + management_review_ids.len()
@@ -162,6 +173,14 @@ impl AddEngagementEvidence {
                 .document_version_selections
                 .windows(2)
                 .any(|pair| pair[0] == pair[1])
+            || self
+                .evidence_request_upload_selections
+                .iter()
+                .any(|selection| !selection.valid())
+            || self
+                .evidence_request_upload_selections
+                .windows(2)
+                .any(|pair| pair[0] == pair[1])
         {
             return Err(invalid());
         }
@@ -193,6 +212,37 @@ async fn holds_document(
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)
+}
+
+/// Whether the engagement already holds the document version uploaded on this accepted submission.
+async fn holds_request_upload(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    selection: &EvidenceRequestUploadSelection,
+) -> Result<bool, AppError> {
+    let (control_id, request_id, attempt) = selection.ids()?;
+    let query = format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM audit_engagement_document_versions held
+             JOIN control_evidence_request_submissions s
+               ON (s.workspace_id, s.document_id, s.document_version)
+                = (held.workspace_id, held.document_id, held.document_version)
+             JOIN control_evidence_request_reviews rev
+               ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
+                = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
+             WHERE held.workspace_id = $1 AND held.engagement_id = $2
+               AND s.control_id = $3 AND s.evidence_request_id = $4 AND s.attempt = $5
+               AND rev.decision IN ({ACCEPTING_DECISIONS}))"
+    );
+    sqlx::query_scalar(&query)
+        .bind(&engagement.workspace_id)
+        .bind(&engagement.id)
+        .bind(control_id)
+        .bind(request_id)
+        .bind(attempt)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -362,6 +412,21 @@ pub async fn add(
             documents.push(selection);
         }
     }
+    let mut request_uploads = Vec::new();
+    for selection in &input.evidence_request_upload_selections {
+        if !holds_request_upload(&mut tx, &engagement, selection).await? {
+            request_uploads.push(selection);
+        }
+    }
+    let held_controls = controls::held(&mut tx, &engagement).await?;
+    let control_ids: Vec<i64> = input
+        .control_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|control_id| !held_controls.contains(control_id))
+        .collect();
     let held_risks = risks::held(&mut tx, &engagement).await?;
     let risk_ids: Vec<i64> = input
         .risk_ids
@@ -407,6 +472,8 @@ pub async fn add(
         && policy_versions.is_empty()
         && policy_rosters_to_add.is_empty()
         && documents.is_empty()
+        && request_uploads.is_empty()
+        && control_ids.is_empty()
         && risk_ids.is_empty()
         && internal_audit_ids.is_empty()
         && management_review_ids.is_empty()
@@ -423,6 +490,8 @@ pub async fn add(
         + policy_versions.len()
         + policy_rosters_to_add.len()
         + documents.len()
+        + request_uploads.len()
+        + control_ids.len()
         + risk_ids.len()
         + internal_audit_ids.len()
         + management_review_ids.len()
@@ -445,6 +514,11 @@ pub async fn add(
         )
         .chain(
             documents
+                .iter()
+                .map(|selection| PeriodRecord::from(*selection)),
+        )
+        .chain(
+            request_uploads
                 .iter()
                 .map(|selection| PeriodRecord::from(*selection)),
         )
@@ -492,6 +566,10 @@ pub async fn add(
         .iter()
         .map(|selection| positive_id(&selection.pin_id))
         .collect::<Result<Vec<_>, _>>()?;
+    let upload_request_ids = request_uploads
+        .iter()
+        .map(|selection| positive_id(&selection.evidence_request_id))
+        .collect::<Result<Vec<_>, _>>()?;
     super::prelock_checks_for_share(
         &mut tx,
         &member.workspace_id,
@@ -501,7 +579,7 @@ pub async fn add(
         None,
     )
     .await?;
-    if !doc_pin_ids.is_empty() || !nonconformity_ids.is_empty() {
+    if !doc_pin_ids.is_empty() || !upload_request_ids.is_empty() || !nonconformity_ids.is_empty() {
         sqlx::query(
             "SELECT v.document_id, v.version
              FROM evidence_document_versions v
@@ -511,9 +589,14 @@ pub async fn add(
                    FROM control_document_pins p
                    WHERE p.workspace_id = $1 AND p.id = ANY($2::bigint[])
                    UNION
+                   SELECT s.document_id, s.document_version
+                   FROM control_evidence_request_submissions s
+                   WHERE s.workspace_id = $1 AND s.evidence_request_id = ANY($3::bigint[])
+                     AND s.document_id IS NOT NULL AND s.document_version IS NOT NULL
+                   UNION
                    SELECT ner.evidence_document_id, ner.evidence_document_version
                    FROM nonconformity_effectiveness_reviews ner
-                   WHERE ner.workspace_id = $1 AND ner.nonconformity_id = ANY($3::bigint[])
+                   WHERE ner.workspace_id = $1 AND ner.nonconformity_id = ANY($4::bigint[])
                      AND ner.evidence_document_id IS NOT NULL
                      AND ner.evidence_document_version IS NOT NULL
                )
@@ -522,6 +605,7 @@ pub async fn add(
         )
         .bind(&member.workspace_id)
         .bind(&doc_pin_ids)
+        .bind(&upload_request_ids)
         .bind(&nonconformity_ids)
         .execute(&mut *tx)
         .await
@@ -542,6 +626,12 @@ pub async fn add(
     }
     for selection in documents {
         document_versions::attach(&mut tx, &engagement, selection).await?;
+    }
+    for selection in request_uploads {
+        document_versions::attach_request_upload(&mut tx, &engagement, selection).await?;
+    }
+    if !controls::attach(&mut tx, &member, &engagement, &control_ids).await? {
+        return Err(selection_unavailable());
     }
     for policy_id in policy_ids {
         policies::attach(&mut tx, &engagement, policy_id).await?;

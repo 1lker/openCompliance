@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { invalidateControlData } from "../controls/useControlRegister";
 import { checkRedactionKeys } from "../evidence/redactionTransport";
 import { documentRedactionKeys } from "../evidence-documents/transport";
 import { sessionScopeKey } from "../shared/access";
@@ -62,6 +63,7 @@ export function invalidateRetentionRunQueries(queryClient: QueryClient, access: 
   void queryClient.invalidateQueries({ queryKey: checkRedactionKeys.all(access) });
   void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
   void queryClient.invalidateQueries({ queryKey: ["members", ...sessionScopeKey(access)] });
+  invalidateControlData(queryClient, access);
 }
 
 export function invalidateLegalHoldQueries(queryClient: QueryClient, access: WorkspaceAccess) {

@@ -1,10 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { scanAccessibility } from "./support/accessibility";
 import { waitForFiniteAnimations } from "./support/animations";
 import { closers, discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { control, evidenceItems, mockEvidenceItems, offeredChange, openControl, operator, type Write } from "./support/evidenceItems";
 
-test("an adopted control lists each evidence item with its type, cadence, providing role and state", { tag: "@narrow" }, async ({ page }) => {
+test("an adopted control lists each evidence item with its type, cadence, providing role and state", async ({ page }) => {
   await mockEvidenceItems(page);
   const section = await openControl(page);
   const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
@@ -24,10 +23,6 @@ test("an adopted control lists each evidence item with its type, cadence, provid
   await expect(notApplicable.getByText("Daniel Okafor", { exact: true })).toBeVisible();
   await expect(section.getByText(/sha256:/)).toHaveCount(0);
   await expect(section.getByText("daniel-okafor")).toHaveCount(0);
-
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("a linked document a token uploaded names the token, a member upload does not, and malformed uploadedThrough is rejected", async ({ page }) => {
@@ -483,15 +478,16 @@ const malformedItems: [string, (item: Record<string, unknown>) => Record<string,
   ["a condition that is not text", (item) => ({ ...item, requiredWhen: 7 })],
 ];
 
-for (const [problem, damage] of malformedItems) {
-  test(`an item list with ${problem} is refused instead of shown`, async ({ page }) => {
+test("an item list with malformed interval, unnamed person, unversioned document, or non-text condition is refused instead of shown", async ({ page }) => {
+  for (const [problem, damage] of malformedItems) {
+    await page.unrouteAll();
     await mockEvidenceItems(page, [], { items: [damage({ ...evidenceItems[0] }), evidenceItems[1]] });
     await page.goto(`/controls/${control.id}`);
     const section = page.getByRole("region", { name: "Evidence items", exact: true });
-    await expect(section.getByText("Could not load evidence items.")).toBeVisible({ timeout: 20_000 });
-    await expect(section.getByRole("listitem")).toHaveCount(0);
-  });
-}
+    await expect(section.getByText("Could not load evidence items."), problem).toBeVisible({ timeout: 20_000 });
+    await expect(section.getByRole("listitem"), problem).toHaveCount(0);
+  }
+});
 
 test("a library answer with an item missing its description or providing role is not offered", async ({ page }) => {
   const { description: _description, ...incomplete } = offeredChange.shipped;

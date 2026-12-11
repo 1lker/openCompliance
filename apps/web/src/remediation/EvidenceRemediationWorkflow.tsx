@@ -12,12 +12,13 @@ import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
 import { RemediationStatusText, RemediationTimeline } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
 import type { CheckRemediationRetryAction, RemediationCheckRef } from "./types";
-import { useCheckRemediation } from "./useCheckRemediation";
+import { useCheckRemediation, type CheckRemediationController } from "./useCheckRemediation";
 
 export interface EvidenceRemediationWorkflowProps {
   check: Check;
   checks: readonly RemediationCheckRef[];
   access: WorkspaceAccess;
+  controller?: CheckRemediationController;
   onAccessChange: (error?: ApiError) => void;
 }
 
@@ -25,8 +26,16 @@ export function EvidenceRemediationWorkflow({
   check,
   checks,
   access,
+  controller,
   onAccessChange,
 }: EvidenceRemediationWorkflowProps) {
+  const internalController = useCheckRemediation({
+    check,
+    checks,
+    access,
+    onAccessChange,
+    enabled: controller === undefined,
+  });
   const {
     isOperator,
     state,
@@ -59,7 +68,7 @@ export function EvidenceRemediationWorkflow({
     fetchCheckScheduleRuns,
     submitOwner,
     submitProof,
-  } = useCheckRemediation({ check, checks, access, onAccessChange });
+  } = controller ?? internalController;
 
   const narrow = useIsNarrow();
   const dialogFeedback = editing && task && (feedback?.source === "assign" || feedback?.source === "permission")

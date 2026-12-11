@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { EMAIL_MAX } from "../src/shared/limits";
 import { scanAccessibility } from "./support/accessibility";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -149,10 +150,10 @@ test("operators add an operator with the permissions they choose", async ({ page
   await dialog.getByRole("textbox", { name: /Display name/ }).fill("Omar Haddad");
   await dialog.getByRole("combobox", { name: /Role/ }).click();
   await page.getByRole("option", { name: "Operator" }).click();
-  await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).toBeChecked();
-  await dialog.getByRole("checkbox", { name: /Administrator/ }).uncheck();
-  await dialog.getByRole("checkbox", { name: /Compliance manager/ }).uncheck();
+  await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Contributor/ })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: /Contributor/ }).uncheck();
   await dialog.getByRole("button", { name: "Add member" }).click();
   expect(writes).toHaveLength(0);
   await dialog.getByRole("checkbox", { name: /Control owner/ }).check();
@@ -168,6 +169,39 @@ test("operators add an operator with the permissions they choose", async ({ page
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner, Approver", { exact: true })).toBeVisible();
+});
+
+test("adding an operator without changing the default permissions grants no admin permission", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await expect(dialog.getByRole("textbox", { name: /Display name/ })).toBeFocused();
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Nadia Contributor");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Operator" }).click();
+
+  await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).not.toBeChecked();
+
+  await dialog.getByRole("button", { name: "Add member" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Nadia Contributor" });
+  await expect(codeDialog).toBeVisible();
+
+  expect(writes).toHaveLength(1);
+  const body = writes[0]!.body as Add;
+  expect(body.role).toBe("operator");
+  expect(body.presets).toEqual(["contributor"]);
+  expect(body.presets).not.toContain("administrator");
+  expect(body.presets).not.toContain("compliance_manager");
+
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(table.getByRole("row").filter({ hasText: "Nadia Contributor" }).getByText("Contributor", { exact: true })).toBeVisible();
 });
 
 test("operators change an operator's permissions from the row menu", async ({ page }) => {
@@ -452,11 +486,26 @@ for (const presets of [["auditor_admin"], "administrator"]) {
 test("members page forward and back with Pagination instead of Load more", async ({ page }) => {
   await mockSession(page);
   const reads: string[] = [];
+  const allMembers = [omar, owner, tester];
   await page.route(membersPath, (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const url = new URL(route.request().url());
     reads.push(url.search);
     const after = url.searchParams.get("after");
+    const search = url.searchParams.get("search")?.trim().toLowerCase() ?? "";
+    if (search) {
+      const matched = allMembers
+        .filter((row) =>
+          (row.displayName?.toLowerCase().includes(search) ?? false)
+          || (row.contactEmail?.toLowerCase().includes(search) ?? false))
+        .filter((row) => !after || row.memberId > after);
+      return route.fulfill({ json: {
+        access: operator,
+        signInMethod: "accessCode",
+        members: matched,
+        nextAfter: null,
+      } });
+    }
     return route.fulfill({ json: {
       access: operator,
       signInMethod: "accessCode",
@@ -486,6 +535,51 @@ test("members page forward and back with Pagination instead of Load more", async
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
   await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+
+  // Searching from page 1 queries the server, updates ?q= with replace history, survives reload,
+  // and finds a member beyond page 1.
+  const search = page.getByRole("searchbox", { name: "Search members" });
+  await expect(search).toHaveAttribute("maxlength", String(EMAIL_MAX));
+  const historyBeforeSearch = await page.evaluate(() => window.history.length);
+  await search.fill("Tess");
+  await expect(page).toHaveURL(/\/settings\/members\?q=Tess$/);
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  expect(reads.at(-1)).toBe("?search=Tess");
+  expect(await page.evaluate(() => window.history.length)).toBe(historyBeforeSearch);
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/settings\/members\?q=Tess$/);
+  await expect(search).toHaveValue("Tess");
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  expect(reads.at(-1)).toBe("?search=Tess");
+
+  // Starting a search from page 2 resets to page 1 (no stale `after` cursor) and zero matches can be cleared.
+  await search.fill("");
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await search.fill("Omar");
+  await expect(page).toHaveURL(/\/settings\/members\?q=Omar$/);
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  expect(reads.at(-1)).toBe("?search=Omar");
+
+  await search.fill("nobody");
+  await expect(page).toHaveURL(/\/settings\/members\?q=nobody$/);
+  await expect(table).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await expect(search).toHaveValue("");
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  // Deep links carrying a NUL byte or an over-limit `q` are sanitized and clamped to EMAIL_MAX.
+  const clamped = `a${"b".repeat(EMAIL_MAX - 1)}`;
+  await page.goto(`/settings/members?q=${encodeURIComponent(`a\0${"b".repeat(EMAIL_MAX + 10)}`)}`);
+  await expect(search).toHaveValue(clamped);
+  await expect.poll(() => reads.at(-1)).toBe(`?search=${clamped}`);
 });
 
 test("a failed members page keeps the rows already shown, offers Retry, and recovers on Retry", async ({ page }) => {

@@ -351,7 +351,7 @@ mod tests {
         script: VecDeque<Step>,
         attempted: Vec<(DateTime<Utc>, DateTime<Utc>)>,
         recorded: Vec<(DateTime<Utc>, DateTime<Utc>)>,
-        delay: Duration,
+        delays: VecDeque<Duration>,
         /// Whether a refusal names where the window fits.
         names_fit: bool,
     }
@@ -362,7 +362,9 @@ mod tests {
             from: DateTime<Utc>,
             until: DateTime<Utc>,
         ) -> Result<Step, sqlx::Error> {
-            tokio::time::sleep(self.delay).await;
+            if let Some(delay) = self.delays.pop_front().filter(|delay| !delay.is_zero()) {
+                tokio::time::sleep(delay).await;
+            }
             self.attempted.push((from, until));
             if let Some(step) = self.script.pop_front() {
                 return Ok(step);
@@ -405,7 +407,7 @@ mod tests {
             script: script.into(),
             attempted: Vec::new(),
             recorded: Vec::new(),
-            delay: Duration::ZERO,
+            delays: VecDeque::new(),
             names_fit: false,
         }
     }
@@ -505,7 +507,7 @@ mod tests {
         // only when it names none.
         let settings = CatchUpSettings::defaults(&LIMITS);
         let limited = || Step::RateLimited {
-            wait: Some(Duration::from_millis(50)),
+            wait: Some(Duration::from_millis(5)),
             reason: "limited",
         };
         let mut brief = source(1, 50, vec![limited()]);
@@ -570,14 +572,14 @@ mod tests {
         assert_eq!(result.resume, Resume::Interval);
         assert!(busy.recorded.is_empty());
 
-        // Each attempt takes 200 ms of a 760 ms budget bounded at 400 ms per attempt:
-        // a third attempt would overrun it.
+        // Attempt 1 finishes without sleeping, leaving 180 ms of scheduling headroom before
+        // Attempt 2; Attempt 2 sleeps 210 ms so a third attempt overruns the 380 ms budget.
         let mut progressing = source(180, 120, vec![]);
-        progressing.delay = Duration::from_millis(200);
+        progressing.delays = VecDeque::from([Duration::ZERO, Duration::from_millis(210)]);
         let short = RunBudget {
             started: Instant::now(),
-            total: Duration::from_millis(760),
-            attempt: Duration::from_millis(400),
+            total: Duration::from_millis(380),
+            attempt: Duration::from_millis(200),
         };
         let result = catch_up(&mut progressing, at(0), at(24), &settings, &short)
             .await

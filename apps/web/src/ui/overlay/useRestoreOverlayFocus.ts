@@ -22,7 +22,12 @@ function isOpenerReachable(element: HTMLElement | null | undefined): element is 
   return !dialog || isDialogElementOpen(dialog);
 }
 
-function isElementVisible(element: HTMLElement): boolean {
+const MAIN_CONTAINER_SELECTOR = 'main, [role="main"]';
+const REGION_ACTION_SELECTOR = "button:not(:disabled), a[href]";
+const FILTER_CONTROL_SELECTOR =
+  '.oc-filter-bar input:not(:disabled):not([type="hidden"]), .oc-filter-bar select:not(:disabled), .oc-filter-bar textarea:not(:disabled), .oc-filter-bar [role="combobox"], .oc-filter-bar button:not(:disabled)';
+
+export function isElementVisible(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return true;
   if (rect.top < 0 || rect.bottom > window.innerHeight || rect.left < 0 || rect.right > window.innerWidth) {
@@ -43,11 +48,64 @@ function isElementVisible(element: HTMLElement): boolean {
   return true;
 }
 
-function focusRestoredTarget(target: HTMLElement): void {
+export function focusRestoredTarget(target: HTMLElement): void {
   target.focus({ preventScroll: true });
   if (!isElementVisible(target)) {
     target.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
+}
+
+export function findMainContainer(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return document.querySelector<HTMLElement>(MAIN_CONTAINER_SELECTOR);
+}
+
+export function isUsableFallbackTarget(element: HTMLElement | null): element is HTMLElement {
+  if (!element || !element.isConnected) return false;
+  if (element.closest('dialog, [inert], [hidden], [aria-hidden="true"]')) return false;
+  return true;
+}
+
+export function findRegionActionTarget(container: HTMLElement | null): HTMLElement | null {
+  if (!isUsableFallbackTarget(container)) return null;
+  for (const candidate of container.querySelectorAll<HTMLElement>(REGION_ACTION_SELECTOR)) {
+    if (!isUsableFallbackTarget(candidate)) continue;
+    if (candidate.closest(".oc-filter-bar, .oc-region-header")) continue;
+    return candidate;
+  }
+  return null;
+}
+
+export function findFilterControlTarget(container: HTMLElement | null): HTMLElement | null {
+  if (!isUsableFallbackTarget(container)) return null;
+  for (const candidate of container.querySelectorAll<HTMLElement>(FILTER_CONTROL_SELECTOR)) {
+    if (isUsableFallbackTarget(candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Finds the best on-page fallback target inside `main` when no register row or table remains:
+ * an empty-state/region action, then a filter/search control, then the page's `<h1>`.
+ */
+export function findPageFallbackTarget(
+  main: HTMLElement | null = findMainContainer(),
+): HTMLElement | null {
+  if (!main) return null;
+  const pageRegions = main.querySelector<HTMLElement>(".oc-page-regions");
+  const pageAction = findRegionActionTarget(pageRegions);
+  if (pageAction) return pageAction;
+  const mainFilter = findFilterControlTarget(main);
+  if (mainFilter) return mainFilter;
+  const heading = main.querySelector<HTMLElement>("h1");
+  return isUsableFallbackTarget(heading) ? heading : null;
+}
+
+export function focusFallbackTarget(target: HTMLElement): void {
+  if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) {
+    target.tabIndex = -1;
+  }
+  focusRestoredTarget(target);
 }
 
 /**

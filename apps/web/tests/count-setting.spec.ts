@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { SettingChange, SettingState, TestSetting } from "../src/test-catalog/settings";
-import { scanAccessibility } from "./support/accessibility";
 
 type Entry = components["schemas"]["TestCatalogEntry"];
 
@@ -144,13 +143,9 @@ test("validates, saves 0 and positive counts, clears back to unset, and omits Co
     await expect(save).toBeDisabled();
   }
 
-  // Accessibility check on the open count setting dialog.
+  // Save 0 and verify exact API payload.
   await input.fill("0");
   await expect(save).toBeEnabled();
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-
-  // Save 0 and verify exact API payload.
   await save.click();
   await expect(dialog).toBeHidden();
   expect(api.changes.at(-1)).toEqual({

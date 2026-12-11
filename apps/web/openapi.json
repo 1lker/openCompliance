@@ -629,7 +629,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nprowler, policy, risk, internal_audit, management_review, nonconformity,\napplicability_statement. Absent keeps every kind.",
+            "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nevidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,\nnonconformity, applicability_statement. Absent keeps every kind.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6659,7 +6659,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace",
+            "description": "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace",
             "required": false,
             "schema": {
               "type": "string"
@@ -6669,6 +6669,24 @@
             "name": "result",
             "in": "query",
             "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "description": "Repository or target name to keep, ignoring case and surrounding whitespace.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6706,7 +6724,7 @@
             }
           },
           "400": {
-            "description": "Invalid page size, result or exclusive cursor",
+            "description": "Invalid page size, result, provider, repository or exclusive cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -25378,7 +25396,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding, or control ownership refused; or the route does not admit the member's role",
+            "description": "Workspace administrator, control ownership, origin, or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -25408,7 +25426,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace & contribution:own_controls"
       }
     },
     "/api/controls/{id}/review-interval": {
@@ -30422,6 +30440,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across finding title and scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated statuses: awaiting_report, finding_confirmed, still_open, inconclusive, resolved",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -30436,7 +30472,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor",
+            "description": "Invalid cursor or filter",
             "content": {
               "application/json": {
                 "schema": {
@@ -31635,6 +31671,134 @@
           },
           "500": {
             "description": "The mapping could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/mappings/{requirement_identifier}/{control_id}": {
+      "delete": {
+        "tags": [
+          "framework_packs::gaps"
+        ],
+        "operationId": "unmapControlFromFrameworkRequirement",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirement_identifier",
+            "in": "path",
+            "description": "Requirement identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "control_id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mapping removed from this active framework pack",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack, requirement, control or mapping unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pack inactive or requirement is a section",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The mapping could not be removed",
             "content": {
               "application/json": {
                 "schema": {
@@ -36848,6 +37012,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -36862,7 +37035,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search",
             "content": {
               "application/json": {
                 "schema": {
@@ -41269,7 +41442,7 @@
             }
           },
           "400": {
-            "description": "Invalid DPIA fields or IDs",
+            "description": "Invalid DPIA fields, IDs, or singleOperator flag",
             "content": {
               "application/json": {
                 "schema": {
@@ -41289,7 +41462,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -41470,7 +41643,7 @@
             }
           },
           "400": {
-            "description": "Invalid screening fields",
+            "description": "Invalid screening fields or singleOperator flag",
             "content": {
               "application/json": {
                 "schema": {
@@ -41490,7 +41663,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -47861,7 +48034,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role",
+            "description": "Origin or session binding refused, a member who does not manage the program, or (when includeOwnerSignOff is set) a caller who is not the risk owner (not_risk_owner); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -47881,7 +48054,7 @@
             }
           },
           "409": {
-            "description": "revision_changed, treatment_not_accept, acceptance_pending, acceptance_in_force or request_id_reused",
+            "description": "revision_changed, treatment_not_accept, already_accepted, acceptance_pending, acceptance_in_force or request_id_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -47992,7 +48165,7 @@
             }
           },
           "409": {
-            "description": "acceptance_already_decided, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused",
+            "description": "acceptance_already_decided, acceptance_withdrawn, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -48013,6 +48186,117 @@
           }
         },
         "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/program/risks/{id}/acceptances/{acceptance_id}/withdraw": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::acceptances"
+        ],
+        "operationId": "withdrawRiskAcceptance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "acceptance_id",
+            "in": "path",
+            "description": "Acceptance ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawRiskAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pending acceptance proposal withdrawn by its proposer, keeping who withdrew it and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk, acceptance or request identifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member who does not manage the program, or a member other than the proposer (not_acceptance_proposer); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or acceptance unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "acceptance_withdrawn, acceptance_already_decided, acceptance_lapsed, revision_changed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The withdrawal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/risks/{id}/owner-acceptance": {
@@ -51318,7 +51602,7 @@
             }
           },
           "403": {
-            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "description": "Workspace administrator required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -51338,7 +51622,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace"
       },
       "post": {
         "tags": [
@@ -51489,7 +51773,7 @@
             }
           },
           "403": {
-            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "description": "Workspace administrator required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -51519,7 +51803,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/remediations": {
@@ -56413,6 +56697,278 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/review-questions/draft": {
+      "get": {
+        "tags": [
+          "vendors::questionnaire_draft"
+        ],
+        "operationId": "getVendorReviewQuestionnaireDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved in-progress review questionnaire draft for this vendor, or null when none is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorQuestionnaireDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read vendor review questionnaire drafts; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::questionnaire_draft"
+        ],
+        "operationId": "saveVendorReviewQuestionnaireDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVendorQuestionnaireDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "In-progress questionnaire draft saved (or cleared when empty)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorQuestionnaireDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID, question ID, answer value, or document version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor or document version unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has no tier yet, has ended, or the document version is tombstoned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "delete": {
+        "tags": [
+          "vendors::questionnaire_draft"
+        ],
+        "operationId": "deleteVendorReviewQuestionnaireDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In-progress questionnaire draft cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorQuestionnaireDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft could not be cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/reviews": {
       "post": {
         "tags": [
@@ -59409,10 +59965,28 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page using the same role and prefix",
+            "description": "Copy nextAfter from the preceding page using the same role, prefix, and capability filter",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "description": "Restrict operator results to members whose presets grant this capability (requires role=operator)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          {
+            "name": "reach",
+            "in": "query",
+            "description": "Minimum reach required for capability; defaults to workspace (requires capability)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Reach"
             }
           }
         ],
@@ -59428,7 +60002,7 @@
             }
           },
           "400": {
-            "description": "Invalid role, prefix or cursor",
+            "description": "Invalid role, capability, reach, prefix or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -60744,7 +61318,7 @@
               },
               {
                 "$ref": "#/components/schemas/ActivityRiskAcceptance",
-                "description": "The acceptance a risk acceptance event proposed or decided."
+                "description": "The acceptance a risk acceptance event proposed, decided, or withdrawn."
               }
             ]
           },
@@ -60997,7 +61571,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "An approval by the proposer or the risk owner without an independent approver; false on a\nproposal and a rejection."
+            "description": "An approval by the proposer or the risk owner without an independent approver; false on a\nproposal, withdrawal, and rejection."
           }
         }
       },
@@ -61069,12 +61643,26 @@
                 ],
                 "description": "Optional saved applicability statement, counted as one selection."
               },
+              "controlIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Control register records, each pinned at its current revision."
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
                 "description": "Document versions pinned to controls, dated inside the engagement's period."
+              },
+              "evidenceRequestUploadSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EvidenceRequestUploadSelection"
+                },
+                "description": "Document versions uploaded on evidence requests, dated inside the engagement's period."
               },
               "internalAuditIds": {
                 "type": "array",
@@ -63362,6 +63950,13 @@
               }
             ]
           },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedControl"
+            },
+            "description": "Control register records pinned at their exact revision when added."
+          },
           "documentVersions": {
             "type": "array",
             "items": {
@@ -63370,6 +63965,17 @@
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "frameworkReadiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EngagementFrameworkReadiness",
+                "description": "Framework readiness figure for the engagement's linked active pack (operators only,\njudged as of the period's last day once ended or today while open)."
+              }
+            ]
           },
           "githubWindowSample": {
             "oneOf": [
@@ -63380,6 +63986,10 @@
                 "$ref": "#/components/schemas/GitHubWindowSample"
               }
             ]
+          },
+          "hasFeedback": {
+            "type": "boolean",
+            "description": "True when at least one reviewer disposition, follow-up, response, or resolution is recorded\nin this engagement's feedback ledger."
           },
           "internalAudits": {
             "type": "array",
@@ -69998,6 +70608,25 @@
           }
         }
       },
+      "CollectionPauseNotice": {
+        "type": "object",
+        "description": "Paused-collection state exposed to internal workspace members on Home so non-administrators can\nsee why collection is paused without calling the administrator-only installation identity route.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/InstallationMode"
+          },
+          "restoredFromBackupAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "CommitCsvImportRequest": {
         "type": "object",
         "required": [
@@ -72793,12 +73422,26 @@
                   "null"
                 ]
               },
+              "controlIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Control register records pinned at their current revision, included in the shared 50-item limit."
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
                 "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
+              },
+              "evidenceRequestUploadSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EvidenceRequestUploadSelection"
+                },
+                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit."
               },
               "frameworkPack": {
                 "oneOf": [
@@ -72916,6 +73559,13 @@
                   "null"
                 ],
                 "description": "Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement."
+              },
+              "riskIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Risk register records pinned at their current revision, included in the shared 50-item limit."
               },
               "riskSnapshotIds": {
                 "type": "array",
@@ -80535,7 +81185,8 @@
           "pagination_gap",
           "unavailable",
           "invalid_response",
-          "not_supported"
+          "not_supported",
+          "response_too_large"
         ]
       },
       "DigitaloceanSpacesGrant": {
@@ -80803,10 +81454,16 @@
             "$ref": "#/components/schemas/AuditSelection"
           },
           {
+            "$ref": "#/components/schemas/ManualFeedbackTarget"
+          },
+          {
             "$ref": "#/components/schemas/Iso27001FeedbackTarget"
           },
           {
             "$ref": "#/components/schemas/PolicyFeedbackTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EvidenceKindFeedbackTarget"
           }
         ]
       },
@@ -81361,6 +82018,7 @@
           "decision",
           "approverMemberId",
           "approver",
+          "singleOperator",
           "decidedAt",
           "recordedByMemberId",
           "recordedBy",
@@ -81419,6 +82077,10 @@
           },
           "screeningId": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approved without an independent approver in a workspace with one active operator."
           },
           "version": {
             "type": "integer",
@@ -81482,6 +82144,7 @@
           "reason",
           "approverMemberId",
           "approver",
+          "singleOperator",
           "screenedByMemberId",
           "screenedBy",
           "screenedAt"
@@ -81534,6 +82197,10 @@
           },
           "screenedByMemberId": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approved without an independent approver in a workspace with one active operator."
           }
         }
       },
@@ -83169,6 +83836,24 @@
           }
         }
       },
+      "EngagementFrameworkReadiness": {
+        "type": "object",
+        "description": "Framework readiness figure attached to an engagement detail for operators.",
+        "required": [
+          "judgedOn",
+          "figure"
+        ],
+        "properties": {
+          "figure": {
+            "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "judgedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC day the readiness figure was judged on: the last day of a closed period or today."
+          }
+        }
+      },
       "EngagementIso27001SoaResponse": {
         "type": "object",
         "required": [
@@ -84270,6 +84955,7 @@
           "acceptance_in_force",
           "acceptance_lapsed",
           "acceptance_pending",
+          "acceptance_withdrawn",
           "access_ended",
           "access_unavailable",
           "access_window_too_long",
@@ -84679,6 +85365,7 @@
           "no_library_update",
           "nonconformity_already_closed",
           "nonconformity_already_exists",
+          "not_acceptance_proposer",
           "not_found",
           "not_risk_owner",
           "note_required",
@@ -85148,6 +85835,104 @@
           {
             "type": "object",
             "required": [
+              "controlId",
+              "controlTitle",
+              "controlRevision",
+              "evidenceRequestId",
+              "attempt",
+              "documentId",
+              "version",
+              "fileName",
+              "evidenceOn",
+              "reviewDecision",
+              "kind"
+            ],
+            "properties": {
+              "attempt": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlTitle": {
+                "type": "string"
+              },
+              "documentId": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "evidenceRequestId": {
+                "type": "string"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "evidence_request_upload"
+                ]
+              },
+              "reviewDecision": {
+                "type": "string"
+              },
+              "uploadedThrough": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "revision",
+              "applicability",
+              "nextReviewOn",
+              "revisedAt",
+              "kind"
+            ],
+            "properties": {
+              "applicability": {
+                "$ref": "#/components/schemas/PinnedControlApplicability"
+              },
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "control"
+                ]
+              },
+              "nextReviewOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "checkId",
               "scanId",
               "findingId",
@@ -85547,6 +86332,8 @@
           "report",
           "manual_evidence",
           "document_version",
+          "evidence_request_upload",
+          "control",
           "prowler_finding",
           "prowler_evidence",
           "policy",
@@ -86016,6 +86803,124 @@
           "record",
           "recurring",
           "automated"
+        ]
+      },
+      "EvidenceKindFeedbackTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "documentId",
+              "version",
+              "kind"
+            ],
+            "properties": {
+              "documentId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "document_version"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "control"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "riskId",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "risk"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "riskId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "statementId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "applicability_statement"
+                ]
+              },
+              "statementId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "prowlerEvidenceId",
+              "controlRevision",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prowler_evidence"
+                ]
+              },
+              "prowlerEvidenceId": {
+                "type": "string"
+              }
+            }
+          }
         ]
       },
       "EvidenceLink": {
@@ -86686,6 +87591,28 @@
             "type": "string"
           }
         }
+      },
+      "EvidenceRequestUploadSelection": {
+        "type": "object",
+        "description": "A document version uploaded on an evidence request submission, frozen into the engagement.",
+        "required": [
+          "controlId",
+          "evidenceRequestId",
+          "attempt"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "evidenceRequestId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "EvidenceRetentionClass": {
         "type": "string",
@@ -87493,6 +88420,9 @@
           },
           {
             "$ref": "#/components/schemas/PolicyFeedbackTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EvidenceKindFeedbackTarget"
           }
         ]
       },
@@ -87661,7 +88591,8 @@
       "FindingPage": {
         "type": "object",
         "required": [
-          "findings"
+          "findings",
+          "total"
         ],
         "properties": {
           "findings": {
@@ -87675,6 +88606,10 @@
               "string",
               "null"
             ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -90715,7 +91650,8 @@
           "scope_denied",
           "rate_limited",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "GoogleDisconnect": {
@@ -91409,6 +92345,13 @@
               "$ref": "#/components/schemas/HandoffCheck"
             }
           },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffControl"
+            },
+            "description": "Selected control register records at their pinned revisions, each with its canonical JSON\nfile path inside the package."
+          },
           "documentVersions": {
             "type": "array",
             "items": {
@@ -91560,6 +92503,25 @@
           },
           {
             "$ref": "#/components/schemas/OmittedSelectedCheck"
+          }
+        ]
+      },
+      "HandoffControl": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SelectedControl"
+          },
+          {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "Path of the canonical control revision JSON record inside the package."
+              }
+            }
           }
         ]
       },
@@ -91843,6 +92805,7 @@
           "checks",
           "reports",
           "documentVersions",
+          "controls",
           "manualEvidence",
           "prowlerEvidence",
           "policies",
@@ -91872,6 +92835,11 @@
             "minimum": 0
           },
           "checks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "controls": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -99889,7 +100857,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "JumpcloudSystemFde": {
@@ -101089,7 +102058,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "Knowbe4UnmatchedRosterPerson": {
@@ -104280,7 +105250,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "MicrosoftDefenderEndpointUnmatchedComputer": {
@@ -107900,7 +108871,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "MongodbAtlasSupportGrant": {
@@ -110052,7 +111024,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "OmittedSelectedCheck": {
@@ -111275,6 +112248,17 @@
               },
               {
                 "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "collectionPause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionPauseNotice",
+                "description": "Present for internal workspace members (excluding the public demo) when evidence collection\nis paused after a backup restore."
               }
             ]
           },
@@ -113760,6 +114744,34 @@
           },
           {
             "type": "object",
+            "description": "A document version uploaded on an evidence request submission, judged by its evidence date.",
+            "required": [
+              "controlId",
+              "evidenceRequestId",
+              "attempt",
+              "kind"
+            ],
+            "properties": {
+              "attempt": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlId": {
+                "type": "string"
+              },
+              "evidenceRequestId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "evidence_request_upload"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "A policy, judged by the published revisions in force in the window.",
             "required": [
               "policyId",
@@ -114027,6 +115039,13 @@
           }
         },
         "additionalProperties": false
+      },
+      "PinnedControlApplicability": {
+        "type": "string",
+        "enum": [
+          "applicable",
+          "excluded"
+        ]
       },
       "PinnedExceptionCheckResult": {
         "type": "string",
@@ -118131,6 +119150,10 @@
             "format": "int32",
             "description": "The risk's current revision; its treatment must be \"accept\"."
           },
+          "includeOwnerSignOff": {
+            "type": "boolean",
+            "description": "Also record the risk owner's residual-risk sign-off for this revision in the same\ntransaction. Requires the caller to own the risk and have no owner sign-off on it yet."
+          },
           "memberId": {
             "type": "string"
           },
@@ -119745,6 +120768,20 @@
         },
         "additionalProperties": false
       },
+      "QuestionnaireDraftAnswer": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
+      },
       "Reach": {
         "type": "string",
         "description": "How far a capability reaches. A wider reach admits every route a narrower one does.",
@@ -120334,6 +121371,10 @@
               "type": "string"
             }
           },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve a DPIA record without an independent approver when the caller is the sole\nactive operator in the workspace. Refused when another active operator exists or when\n`approverMemberId` names someone else."
+          },
           "workspaceId": {
             "type": "string"
           }
@@ -120375,6 +121416,10 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve a DPIA screening without an independent approver when the caller is the sole\nactive operator in the workspace. Refused when another active operator exists or when\n`approverMemberId` is absent or names someone else."
           },
           "workspaceId": {
             "type": "string"
@@ -124064,7 +125109,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "RenderTeamMember": {
@@ -125822,6 +126868,25 @@
           }
         }
       },
+      "ReviewEvidenceKind": {
+        "type": "string",
+        "description": "Evidence kind bucket reported inside [`ReviewSummary::by_kind`].",
+        "enum": [
+          "check",
+          "report",
+          "policy",
+          "policy_roster",
+          "document_version",
+          "evidence_request_upload",
+          "control",
+          "manual_evidence",
+          "prowler_evidence",
+          "applicability_statement",
+          "iso27001_soa",
+          "risk",
+          "risk_snapshot"
+        ]
+      },
       "ReviewEvidenceRequest": {
         "type": "object",
         "required": [
@@ -126062,6 +127127,43 @@
           "yearly"
         ]
       },
+      "ReviewKindSummary": {
+        "type": "object",
+        "description": "Review-state breakdown for one evidence kind present in the engagement.",
+        "required": [
+          "kind",
+          "total",
+          "accepted",
+          "waitingForReview",
+          "flagged",
+          "notProvided"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "flagged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReviewEvidenceKind"
+          },
+          "notProvided": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingForReview": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ReviewMutationResponse": {
         "oneOf": [
           {
@@ -126233,18 +127335,30 @@
       },
       "ReviewSummary": {
         "type": "object",
-        "description": "The selected checks, external reports, pinned policies, frozen policy rosters, ISO 27001\nStatements of Applicability, and frozen risk assessment snapshots by the latest disposition the\naudit team recorded on each: `accepted`, `flagged` (follow-up requested or exception noted) or\n`waitingForReview` (none yet). Other kinds carry no disposition, so they are not counted.",
+        "description": "Every pinned reviewable evidence item by the latest disposition the audit team recorded in the\nfeedback ledger (`accepted`, `flagged`, `waitingForReview`), plus items currently unavailable\nto the reviewer (`notProvided`: withdrawn, tombstoned without redaction, or awaiting a required\nredacted copy), and the same counts broken down by evidence kind.",
         "required": [
           "accepted",
           "flagged",
-          "waitingForReview"
+          "waitingForReview",
+          "notProvided",
+          "byKind"
         ],
         "properties": {
           "accepted": {
             "type": "integer",
             "format": "int64"
           },
+          "byKind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewKindSummary"
+            }
+          },
           "flagged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notProvided": {
             "type": "integer",
             "format": "int64"
           },
@@ -127402,7 +128516,7 @@
       },
       "RiskAcceptance": {
         "type": "object",
-        "description": "The newest acceptance of a risk: the proposal and, once an approver decided it, the decision.",
+        "description": "The newest acceptance of a risk: the proposal and, once decided or withdrawn, that outcome.",
         "required": [
           "id",
           "riskRevision",
@@ -127458,6 +128572,16 @@
           },
           "state": {
             "$ref": "#/components/schemas/RiskAcceptanceState"
+          },
+          "withdrawal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceWithdrawal"
+              }
+            ]
           }
         }
       },
@@ -127520,9 +128644,31 @@
           "approved",
           "review_due",
           "rejected",
+          "withdrawn",
           "lapsed",
           "superseded"
         ]
+      },
+      "RiskAcceptanceWithdrawal": {
+        "type": "object",
+        "description": "Record of the proposer withdrawing a pending acceptance before any decision was made.",
+        "required": [
+          "withdrawnAt",
+          "withdrawnByMemberId",
+          "withdrawnBy"
+        ],
+        "properties": {
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "withdrawnByMemberId": {
+            "type": "string"
+          }
+        }
       },
       "RiskAssessmentMethod": {
         "type": "object",
@@ -128154,6 +129300,48 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveVendorQuestionnaireDraft": {
+        "type": "object",
+        "description": "Request body for saving or replacing a vendor's in-progress review questionnaire draft.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuestionnaireDraftAnswer"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "excludedRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "questionnaire": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentVersionRef"
+              }
+            ]
           },
           "workspaceId": {
             "type": "string"
@@ -129312,12 +130500,80 @@
           }
         ]
       },
+      "SelectedControl": {
+        "type": "object",
+        "description": "A control register record pinned into an audit engagement at an exact revision.",
+        "required": [
+          "controlId",
+          "revision",
+          "title",
+          "objective",
+          "scope",
+          "ownerMemberId",
+          "owner",
+          "applicability",
+          "applicabilityRationale",
+          "nextReviewOn",
+          "revisedAt",
+          "selectedAt",
+          "revisionDigest"
+        ],
+        "properties": {
+          "applicability": {
+            "$ref": "#/components/schemas/PinnedControlApplicability"
+          },
+          "applicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "nextReviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Exact control revision frozen when the control was pinned to this engagement."
+          },
+          "revisionDigest": {
+            "type": "string",
+            "description": "Deterministic `sha256:<hex>` digest of the canonical control revision record exported in\n`controls/{controlId}/r{revision}/control.json`."
+          },
+          "scope": {
+            "type": "string"
+          },
+          "selectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "SelectedDocumentVersion": {
         "type": "object",
         "description": "The exact version and digest frozen when the engagement was created (or its immutable redacted\nderivative when restricted export applies).",
         "required": [
           "controlId",
-          "pinId",
           "documentId",
           "documentTitle",
           "version",
@@ -129357,6 +130613,10 @@
             "format": "date",
             "description": "The date the evidence is about; the period check uses it."
           },
+          "evidenceRequestId": {
+            "type": "string",
+            "description": "Evidence request ID when pinned from an evidence-request upload; absent for control pins."
+          },
           "fileName": {
             "type": "string"
           },
@@ -129368,7 +130628,8 @@
             "description": "Original immutable SHA-256 digest when `redacted` is true."
           },
           "pinId": {
-            "type": "string"
+            "type": "string",
+            "description": "Control document pin ID when pinned from control documents; absent for evidence-request uploads."
           },
           "redacted": {
             "type": "boolean",
@@ -129392,6 +130653,11 @@
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "submissionAttempt": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Submission attempt number when pinned from an evidence-request upload."
           },
           "tombstonedAt": {
             "type": [
@@ -137214,6 +138480,78 @@
           }
         }
       },
+      "VendorQuestionnaireDraft": {
+        "type": "object",
+        "description": "The saved in-progress questionnaire draft for one vendor.",
+        "required": [
+          "answers",
+          "excludedRuleIds",
+          "questionnaire",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuestionnaireDraftAnswer"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "excludedRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "questionnaire": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExaminedDocument"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "VendorQuestionnaireDraftResponse": {
+        "type": "object",
+        "description": "Response wrapping a vendor's saved questionnaire draft, or null when none is saved.",
+        "required": [
+          "access",
+          "vendorId",
+          "draft"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VendorQuestionnaireDraft"
+              }
+            ]
+          },
+          "vendorId": {
+            "type": "string"
+          }
+        }
+      },
       "VendorResponse": {
         "type": "object",
         "required": [
@@ -139102,6 +140440,29 @@
           }
         ],
         "description": "Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.\n`reason` is optional for backward compatibility with earlier callers; when provided it must\ncontain 1..=2000 non-whitespace characters."
+      },
+      "WithdrawRiskAcceptance": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WithdrawSharedRecordRequest": {
         "type": "object",

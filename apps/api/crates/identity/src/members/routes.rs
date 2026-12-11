@@ -20,7 +20,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState,
     access::{self, AccessPolicy, Member},
-    assignment_members, errors,
+    assignment_members, errors, limits,
     members::example_roster as roster,
     valid_id,
 };
@@ -29,6 +29,7 @@ use crate::{
 #[serde(deny_unknown_fields)]
 pub struct DirectoryQuery {
     after: Option<String>,
+    search: Option<String>,
 }
 
 fn body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, AppError> {
@@ -93,10 +94,13 @@ async fn finish(
 
 #[utoipa::path(
     get, path = "/api/members", operation_id = "listWorkspaceMembers",
-    params(("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page")),
+    params(
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page"),
+        ("search" = Option<String>, Query, description = "Text the display name or contact email contains, ignoring case; at most 254 characters")
+    ),
     responses(
         (status = 200, description = "Up to 30 active and deactivated members of the operator workspace in member ID order", body = MemberDirectory),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or search", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members", body = ApiError),
         (status = 404, description = "Member management unavailable in this mode", body = ApiError),
@@ -113,12 +117,22 @@ pub async fn list(
     if query.after.as_deref().is_some_and(|id| !valid_id(id)) {
         return Err(errors::invalid());
     }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
+    if search.is_some_and(|value| value.contains('\0') || value.chars().count() > limits::EMAIL_MAX)
+    {
+        return Err(errors::invalid());
+    }
     let page_size = assignment_members::PAGE_SIZE;
     let mut members = store::page(
         &mut tx,
         &actor.workspace_id,
         query.after.as_deref(),
         None,
+        search,
         (page_size + 1) as i64,
     )
     .await

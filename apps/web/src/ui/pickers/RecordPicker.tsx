@@ -13,7 +13,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "../overlay/widths";
 import "../ui.css";
 
@@ -83,6 +83,47 @@ export function limitReason(limit: number): string {
 /** Why the rows shown cannot all be added at once while there is still room for some of them. */
 export function roomReason(room: number, limit: number): string {
   return `Only ${room} more fit within the limit of ${limit}.`;
+}
+
+/** Updates an ordered list of selected picker keys when one row is toggled. */
+export function togglePickerKey(current: readonly string[], key: string, checked: boolean): string[] {
+  if (checked) return current.includes(key) ? [...current] : [...current, key];
+  return current.filter((item) => item !== key);
+}
+
+/** Updates an ordered list of selected picker keys when a batch of rows is toggled. */
+export function togglePickerKeys(current: readonly string[], keys: readonly string[], checked: boolean): string[] {
+  if (checked) {
+    const next = [...current];
+    for (const key of keys) {
+      if (!next.includes(key)) next.push(key);
+    }
+    return next;
+  }
+  const removed = new Set(keys);
+  return current.filter((item) => !removed.has(item));
+}
+
+/** Multi-select key state and row/batch toggle handlers for `RecordPicker`. */
+export function usePickerSelection() {
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const toggleOne = useCallback(
+    (record: PickerRecord, checked: boolean) =>
+      setSelectedIds((current) => togglePickerKey(current, record.key, checked)),
+    [],
+  );
+  const toggleMany = useCallback(
+    (rows: PickerRecord[], checked: boolean) =>
+      setSelectedIds((current) => togglePickerKeys(current, rows.map((row) => row.key), checked)),
+    [],
+  );
+  const removeKey = useCallback(
+    (key: string) => setSelectedIds((current) => current.filter((item) => item !== key)),
+    [],
+  );
+  const clear = useCallback(() => setSelectedIds([]), []);
+  return { selectedIds, selectedSet, setSelectedIds, toggleOne, toggleMany, removeKey, clear };
 }
 
 /** Skeleton rows while the first page loads, one row tall each. */

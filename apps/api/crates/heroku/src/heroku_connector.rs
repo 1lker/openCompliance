@@ -375,10 +375,12 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             reason: Some(CoverageReason::PaginationGap),
         };
     }
-    if errors
-        .iter()
-        .any(|err| matches!(err, SourceError::Unavailable | SourceError::InvalidResponse))
-    {
+    if errors.iter().any(|err| {
+        matches!(
+            err,
+            SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge
+        )
+    }) {
         return HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::SourceUnavailable),

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadSession, type Check, type WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { describeWriteError, sameSession } from "./selectors";
@@ -32,6 +33,7 @@ export function useAuditorReview({
   checkId,
   access,
   confirmed404,
+  enabled = true,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -40,6 +42,7 @@ export function useAuditorReview({
   checkId: string;
   access: WorkspaceAccess;
   confirmed404?: ConfirmedReview404;
+  enabled?: boolean;
   /** Receives the evidence now on screen and its revision. */
   onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
@@ -55,15 +58,49 @@ export function useAuditorReview({
   const sessionRef = useRef(access);
   sessionRef.current = access;
 
-  const [state, setState] = useState<ReviewLoadState>(() =>
-    confirmed404?.kind === "review" ? { kind: "unavailable" } : { kind: "loading" },
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const scopeKeyParts = sessionScopeKey(access);
+  const scopeToken = enabled ? JSON.stringify([...scopeKeyParts, checkId, confirmed404?.kind ?? "", confirmed404?.navRevision ?? ""]) : "";
+  const reviewKey = useMemo(
+    () => ["auditor-review", ...sessionScopeKey(access), checkId] as const,
+    [access, checkId],
   );
+  const reviewKeyRef = useRef(reviewKey);
+  reviewKeyRef.current = reviewKey;
+
+  const initialStateForScope = (): ReviewLoadState => {
+    if (!enabled) return { kind: "loading" };
+    if (confirmed404?.kind === "review") return { kind: "unavailable" };
+    const cached = queryClient.getQueryData<ReviewResponse>(reviewKey);
+    if (cached) {
+      const updatedAt = queryClient.getQueryState(reviewKey)?.dataUpdatedAt;
+      return {
+        kind: "ready",
+        review: cached,
+        loadedAt: new Date(updatedAt && updatedAt > 0 ? updatedAt : Date.now()).toISOString(),
+      };
+    }
+    return { kind: "loading" };
+  };
+
+  const [activeScope, setActiveScope] = useState(scopeToken);
+  const [state, setState] = useState<ReviewLoadState>(initialStateForScope);
   const [attempt, setAttempt] = useState(0);
   const [reloadGeneration, setReloadGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<ActionFeedback>();
-  const queryClient = useQueryClient();
-  const toast = useActionToast();
+
+  const scopeChanged = activeScope !== scopeToken;
+  const effectiveState = scopeChanged ? initialStateForScope() : state;
+  if (scopeChanged) {
+    setActiveScope(scopeToken);
+    setState(effectiveState);
+    setAttempt(0);
+    setReloadGeneration(0);
+    setBusy(false);
+    setFeedback(undefined);
+  }
 
   const resetDraftsRef = useRef(onResetDrafts);
   resetDraftsRef.current = onResetDrafts;
@@ -78,7 +115,7 @@ export function useAuditorReview({
       lifetime.abort();
       writeAbortRef.current?.abort();
     };
-  }, []);
+  }, [scopeToken]);
 
   const revalidateSession = useCallback(async (fallbackError?: ApiError, callerSignal?: AbortSignal): Promise<boolean> => {
     const lifetime = lifetimeRef.current;
@@ -111,12 +148,13 @@ export function useAuditorReview({
   }, [expectedAccess, onAccessChange]);
 
   const triggerScopeRecheck = useCallback((scope: ReviewNotFoundScope) => {
+    queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
     clearAllSnapshotsRef.current();
     setFeedback(undefined);
     resetDraftsRef.current?.();
     setState({ kind: "loading" });
     onReviewNotFound(checkId, scope);
-  }, [checkId, onReviewNotFound]);
+  }, [checkId, onReviewNotFound, queryClient]);
 
   const {
     snapshot,
@@ -129,6 +167,7 @@ export function useAuditorReview({
     retrySnapshot,
   } = useReviewSnapshots({
     checkId,
+    scopeToken,
     confirmed404,
     revalidateSession,
     triggerScopeRecheck,
@@ -136,11 +175,12 @@ export function useAuditorReview({
   clearAllSnapshotsRef.current = clearAllSnapshots;
 
   const applyLiveReview = useCallback((review: ReviewResponse) => {
+    queryClient.setQueryData<ReviewResponse>(reviewKeyRef.current, review);
     onEvidenceSynced(review.evidence, review.evidenceRevisionDigest);
     setState({ kind: "ready", review, loadedAt: new Date().toISOString() });
-  }, [onEvidenceSynced]);
+  }, [onEvidenceSynced, queryClient]);
 
-  const skipInitialReviewFetch = confirmed404?.kind === "review" && attempt === 0;
+  const skipInitialReviewFetch = !enabled || (confirmed404?.kind === "review" && attempt === 0);
 
   useEffect(() => {
     if (skipInitialReviewFetch) return;
@@ -151,6 +191,7 @@ export function useAuditorReview({
       async (review) => {
         if (controller.signal.aborted) return;
         if (!reviewMatchesAccess(review, expectedAccess, checkId)) {
+          queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
           const redirected = await revalidateSession();
           if (!controller.signal.aborted && !redirected) {
             setState({ kind: "error" });
@@ -163,10 +204,12 @@ export function useAuditorReview({
         if (controller.signal.aborted) return;
         if (error instanceof ApiError) {
           if (error.status === 401) {
+            queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
             await revalidateSession(error);
             return;
           }
           if (error.status === 403) {
+            queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
             const redirected = await revalidateSession(error);
             if (!controller.signal.aborted && !redirected) {
               setState({ kind: "forbidden" });
@@ -174,6 +217,7 @@ export function useAuditorReview({
             return;
           }
           if (error.status === 404) {
+            queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
             if (error.code === "route_unmounted") {
               setState({ kind: "unavailable" });
               return;
@@ -196,7 +240,9 @@ export function useAuditorReview({
     expectedAccess,
     attempt,
     skipInitialReviewFetch,
+    scopeToken,
     applyLiveReview,
+    queryClient,
     revalidateSession,
     triggerScopeRecheck,
   ]);
@@ -223,6 +269,7 @@ export function useAuditorReview({
       const live = await loadCheckReview(checkId, signal);
       if (controller.signal.aborted) return "committed_refresh_failed";
       if (!reviewMatchesAccess(live, expectedAccess, checkId)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession();
         if (!controller.signal.aborted && !redirected) {
           setState({ kind: "error", acknowledgedBeforeError: true });
@@ -242,6 +289,7 @@ export function useAuditorReview({
     } catch (refreshFailure) {
       if (controller.signal.aborted) return "committed_refresh_failed";
       if (refreshFailure instanceof ApiError && refreshFailure.status === 404) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         if (refreshFailure.code === "route_unmounted") {
           setState({ kind: "unavailable" });
           return "committed_refresh_failed";
@@ -250,6 +298,7 @@ export function useAuditorReview({
         return "committed_refresh_failed";
       }
       if (isAuthError(refreshFailure)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession(refreshFailure);
         if (redirected || controller.signal.aborted) return "committed_refresh_failed";
         if (refreshFailure.status === 403) {
@@ -261,7 +310,7 @@ export function useAuditorReview({
       setState({ kind: "error", acknowledgedBeforeError: true });
       return "committed_refresh_failed";
     }
-  }, [applyLiveReview, checkId, clearActiveSnapshot, expectedAccess, revalidateSession, toast, triggerScopeRecheck]);
+  }, [applyLiveReview, checkId, clearActiveSnapshot, expectedAccess, queryClient, revalidateSession, toast, triggerScopeRecheck]);
 
   const runWrite = useCallback(async (
     operation: (signal: AbortSignal) => Promise<ParsedMutationResult>,
@@ -285,6 +334,7 @@ export function useAuditorReview({
 
       if (result.kind === "acknowledged") {
         if (!acknowledgementMatchesAccess(result.acknowledgement, expectedAccess, checkId, tracker.id)) {
+          queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
           const redirected = await revalidateSession();
           if (!controller.signal.aborted && !redirected) {
             setFeedback({
@@ -308,6 +358,7 @@ export function useAuditorReview({
       }
 
       if (!reviewMatchesAccess(result.response, expectedAccess, checkId)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession();
         if (!controller.signal.aborted && !redirected) {
           setFeedback({
@@ -340,6 +391,7 @@ export function useAuditorReview({
         return "failed";
       }
       if (isAuthError(error)) {
+        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession(error);
         if (redirected || controller.signal.aborted) return "failed";
       }
@@ -349,7 +401,7 @@ export function useAuditorReview({
       if (writeAbortRef.current === controller) writeAbortRef.current = undefined;
       if (!controller.signal.aborted) setBusy(false);
     }
-  }, [applyLiveReview, busy, checkId, expectedAccess, refreshCommittedLiveReview, revalidateSession, toast, triggerScopeRecheck]);
+  }, [applyLiveReview, busy, checkId, expectedAccess, queryClient, refreshCommittedLiveReview, revalidateSession, toast, triggerScopeRecheck]);
 
   const submitDisposition = useCallback((
     disposition: RecordedDisposition,
@@ -453,13 +505,13 @@ export function useAuditorReview({
   }, [checkId, memberId, queryClient, runWrite, state, workspaceId]);
 
   return {
-    state,
-    busy,
-    feedback,
+    state: effectiveState,
+    busy: scopeChanged ? false : busy,
+    feedback: scopeChanged ? undefined : feedback,
     snapshot,
     loadedReceipts,
     inspectedDigest,
-    reloadGeneration,
+    reloadGeneration: scopeChanged ? 0 : reloadGeneration,
     reloadReview,
     revalidateSession,
     toggleSnapshot,
@@ -471,3 +523,5 @@ export function useAuditorReview({
     resolveFollowUp,
   };
 }
+
+export type AuditorReviewController = ReturnType<typeof useAuditorReview>;

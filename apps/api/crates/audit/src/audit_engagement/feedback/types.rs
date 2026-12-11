@@ -35,6 +35,69 @@ pub(super) enum ManualFeedbackTarget {
     },
 }
 
+impl ManualFeedbackTarget {
+    fn valid(&self) -> bool {
+        match self {
+            Self::ManualEvidence {
+                control_id,
+                manual_evidence_id,
+                control_revision,
+                document_digest,
+            } => {
+                positive_id(control_id).is_ok()
+                    && positive_id(manual_evidence_id).is_ok()
+                    && *control_revision > 0
+                    && crate::check_review::valid_revision(document_digest)
+            }
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(super) enum EvidenceKindFeedbackTarget {
+    #[serde(rename_all = "camelCase")]
+    DocumentVersion { document_id: String, version: i32 },
+    #[serde(rename_all = "camelCase")]
+    Control { control_id: String, revision: i32 },
+    #[serde(rename_all = "camelCase")]
+    Risk { risk_id: String, revision: i32 },
+    #[serde(rename_all = "camelCase")]
+    ApplicabilityStatement { statement_id: String },
+    #[serde(rename_all = "camelCase")]
+    ProwlerEvidence {
+        control_id: String,
+        prowler_evidence_id: String,
+        control_revision: i32,
+    },
+}
+
+impl EvidenceKindFeedbackTarget {
+    fn valid(&self) -> bool {
+        match self {
+            Self::DocumentVersion {
+                document_id,
+                version,
+            } => positive_id(document_id).is_ok() && *version > 0,
+            Self::Control {
+                control_id,
+                revision,
+            } => positive_id(control_id).is_ok() && *revision > 0,
+            Self::Risk { risk_id, revision } => positive_id(risk_id).is_ok() && *revision > 0,
+            Self::ApplicabilityStatement { statement_id } => positive_id(statement_id).is_ok(),
+            Self::ProwlerEvidence {
+                control_id,
+                prowler_evidence_id,
+                control_revision,
+            } => {
+                positive_id(control_id).is_ok()
+                    && positive_id(prowler_evidence_id).is_ok()
+                    && *control_revision > 0
+            }
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum Iso27001FeedbackTarget {
@@ -78,16 +141,20 @@ impl PolicyFeedbackTarget {
 #[serde(untagged)]
 pub(super) enum DispositionSelection {
     Existing(AuditSelection),
+    Manual(ManualFeedbackTarget),
     Iso27001(Iso27001FeedbackTarget),
     Policy(PolicyFeedbackTarget),
+    Evidence(EvidenceKindFeedbackTarget),
 }
 
 impl DispositionSelection {
     fn valid(&self) -> bool {
         match self {
             Self::Existing(selection) => selection.valid(),
+            Self::Manual(target) => target.valid(),
             Self::Iso27001(target) => target.valid(),
             Self::Policy(target) => target.valid(),
+            Self::Evidence(target) => target.valid(),
         }
     }
 }
@@ -96,8 +163,10 @@ impl From<DispositionSelection> for FeedbackSelection {
     fn from(selection: DispositionSelection) -> Self {
         match selection {
             DispositionSelection::Existing(existing) => Self::Existing(existing),
+            DispositionSelection::Manual(target) => Self::Manual(target),
             DispositionSelection::Iso27001(target) => Self::Iso27001(target),
             DispositionSelection::Policy(target) => Self::Policy(target),
+            DispositionSelection::Evidence(target) => Self::Evidence(target),
         }
     }
 }
@@ -109,25 +178,17 @@ pub(super) enum FeedbackSelection {
     Manual(ManualFeedbackTarget),
     Iso27001(Iso27001FeedbackTarget),
     Policy(PolicyFeedbackTarget),
+    Evidence(EvidenceKindFeedbackTarget),
 }
 
 impl FeedbackSelection {
     fn valid(&self) -> bool {
         match self {
             Self::Existing(selection) => selection.valid(),
-            Self::Manual(ManualFeedbackTarget::ManualEvidence {
-                control_id,
-                manual_evidence_id,
-                control_revision,
-                document_digest,
-            }) => {
-                positive_id(control_id).is_ok()
-                    && positive_id(manual_evidence_id).is_ok()
-                    && *control_revision > 0
-                    && crate::check_review::valid_revision(document_digest)
-            }
+            Self::Manual(target) => target.valid(),
             Self::Iso27001(target) => target.valid(),
             Self::Policy(target) => target.valid(),
+            Self::Evidence(target) => target.valid(),
         }
     }
 }

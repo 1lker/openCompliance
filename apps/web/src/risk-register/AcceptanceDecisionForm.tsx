@@ -57,6 +57,17 @@ export default function AcceptanceDecisionForm({
   const refusalStatus = refusal ? { type: "error" as const, message: refusal } : undefined;
   const rationaleProblem: FieldProblem<string> | null = problem ?? serverField;
   const showsApprover = notIndependent !== undefined && decision === "approved";
+  const rejectUnavailableReason = notIndependent === "approver_is_proposer"
+    ? "Ask another approver to reject it, or withdraw your proposal instead."
+    : notIndependent === "approver_is_risk_owner"
+      ? "Ask another approver to reject it."
+      : undefined;
+
+  useEffect(() => {
+    if (notIndependent && decision === "rejected") {
+      setDecision(undefined);
+    }
+  }, [notIndependent, decision]);
 
   /** A new choice answers an error about the old one. */
   function choiceChanged() {
@@ -69,7 +80,7 @@ export default function AcceptanceDecisionForm({
     const rationale = normalizeAcceptanceReason(reason);
     const alone = notIndependent !== undefined && decision === "approved" && singleOperator;
     const next: FieldProblem<"rationale" | "decision" | "approver"> | null = !decision
-      ? { field: "decision", message: "Choose Approve or Reject." }
+      ? { field: "decision", message: notIndependent ? "Choose Approve." : "Choose Approve or Reject." }
       : notIndependent && decision === "rejected"
         ? { field: "decision", message: "Ask another approver to reject it." }
         : !rationale
@@ -99,14 +110,16 @@ export default function AcceptanceDecisionForm({
       )}
       <RadioList label="Decision" value={decision ?? ""} isDisabled={busy}
         description={notIndependent ? riskApproverRefusals[notIndependent] : undefined}
-        status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
+        status={fieldStatus(problem, "decision") ?? (decision !== "approved" ? refusalStatus : undefined)}
         onChange={(value) => {
           if (value !== "approved" && value !== "rejected") return;
+          if (notIndependent && value === "rejected") return;
           setDecision(value);
           choiceChanged();
         }}>
         <RadioListItem value="approved" label="Approve" />
-        <RadioListItem value="rejected" label="Reject" />
+        <RadioListItem value="rejected" label="Reject" isDisabled={Boolean(notIndependent)}
+          description={rejectUnavailableReason} />
       </RadioList>
       <TextArea label="Decision rationale" value={reason} rows={3} isDisabled={busy}
         onChange={(value) => {

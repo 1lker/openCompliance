@@ -18,10 +18,11 @@ use open_compliance_azure::azure::{
     schedule as azure_schedule,
     source::SourceError as AzureSourceError,
 };
+use open_compliance_connectors::microsoft_graph::auth::{
+    self as graph_auth, AuthError as GraphAuthError,
+};
 use open_compliance_entra::entra::{
-    self,
-    auth::{self as entra_auth, AuthError as EntraAuthError},
-    collect as entra_collect,
+    self, collect as entra_collect,
     source::{self as entra_source, Fetch as EntraFetch, Graph, SourceError as EntraSourceError},
 };
 
@@ -47,13 +48,15 @@ fn map_entra_error(error: EntraSourceError) -> AzureSourceError {
         EntraSourceError::RateLimited => AzureSourceError::RateLimited,
         EntraSourceError::PaginationGap => AzureSourceError::PaginationGap,
         EntraSourceError::Unavailable => AzureSourceError::Unavailable,
+        EntraSourceError::ResponseTooLarge => AzureSourceError::ResponseTooLarge,
     }
 }
 
-fn map_auth_error(error: EntraAuthError) -> AzureSourceError {
+fn map_auth_error(error: GraphAuthError) -> AzureSourceError {
     match error {
-        EntraAuthError::Unavailable => AzureSourceError::Unavailable,
-        EntraAuthError::Unreadable | EntraAuthError::NotRsaKey | EntraAuthError::Refused => {
+        GraphAuthError::Unavailable => AzureSourceError::Unavailable,
+        GraphAuthError::ResponseTooLarge => AzureSourceError::ResponseTooLarge,
+        GraphAuthError::Unreadable | GraphAuthError::NotRsaKey | GraphAuthError::Refused => {
             AzureSourceError::CredentialExpired
         }
     }
@@ -205,7 +208,7 @@ fn resolve_without_fetch(
 async fn acquire_entra_graph(config: &entra::Config) -> Result<Graph, GroupResolutionError> {
     let client = azure_schedule::client()
         .map_err(|_| GroupResolutionError::ReadFailed(AzureSourceError::Unavailable))?;
-    let token = entra_auth::token(&client, &config.tenant_id, &config.credentials)
+    let token = graph_auth::graph_token(&client, &config.tenant_id, &config.credentials)
         .await
         .map_err(|error| GroupResolutionError::ReadFailed(map_auth_error(error)))?;
     Ok(Graph::new(client, token))

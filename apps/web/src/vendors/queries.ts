@@ -3,8 +3,10 @@ import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import {
   encodeReviewQuestionAnswers,
+  loadVendorQuestionnaireDraft,
   loadVendorReviewQuestions,
   readVendorCatalog,
+  type VendorQuestionnaireDraftResponse,
   type VendorReviewQuestionsResponse,
 } from "./transport";
 
@@ -17,6 +19,9 @@ export const vendorKeys = {
     [...vendorKeys.all(access), "review-questions", vendorId, vendorRevision] as const,
   reviewQuestions: (access: WorkspaceAccess, vendorId: string, vendorRevision: number, answersQuery: string) =>
     [...vendorKeys.reviewQuestionsForRevision(access, vendorId, vendorRevision), answersQuery] as const,
+  /** Server-saved in-progress review questionnaire draft for one vendor. */
+  reviewQuestionnaireDraft: (access: WorkspaceAccess, vendorId: string) =>
+    [...vendorKeys.all(access), "review-questionnaire-draft", vendorId] as const,
 };
 
 /**
@@ -55,5 +60,18 @@ export function vendorReviewQuestionsQuery(
       previousQuery && JSON.stringify(previousQuery.queryKey.slice(0, -1)) === revisionScope
         ? previous
         : undefined,
+  });
+}
+
+type QuestionnaireDraftKey = ReturnType<typeof vendorKeys.reviewQuestionnaireDraft>;
+
+/** Reads the server-saved in-progress review questionnaire draft for one vendor. */
+export function vendorQuestionnaireDraftQuery(access: WorkspaceAccess, vendorId: string) {
+  return queryOptions<VendorQuestionnaireDraftResponse, Error, VendorQuestionnaireDraftResponse, QuestionnaireDraftKey>({
+    queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendorId),
+    queryFn: ({ signal }) => loadVendorQuestionnaireDraft(vendorId, signal),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
   });
 }

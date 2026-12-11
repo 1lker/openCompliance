@@ -40,6 +40,8 @@ pub enum SlackError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    /// A Slack response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
     /// A member list with no active person: the person who installed the app is always one, so
     /// the read went wrong.
     NoActiveMembers,
@@ -79,6 +81,9 @@ impl fmt::Display for SlackError {
             Self::RateLimited => "Slack limited requests",
             Self::Unavailable => "Slack was unavailable",
             Self::InvalidResponse => "Slack returned an answer the connector could not read",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
             Self::NoActiveMembers => "Slack listed no active member",
         })
     }
@@ -470,10 +475,19 @@ impl Slack {
             .get(GRANTED_SCOPES_HEADER)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .bytes()
-            .await
-            .map_err(|_| SlackError::Unavailable)?;
+        let body = open_compliance_core::connector_response_limit::read_response_body(
+            response, None, None,
+        )
+        .await
+        .map_err(|err| match err {
+            open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                SlackError::ResponseTooLarge
+            }
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                SlackError::Unavailable
+            }
+        })?;
         let envelope: Envelope =
             serde_json::from_slice(&body).map_err(|_| SlackError::InvalidResponse)?;
         if !envelope.ok {

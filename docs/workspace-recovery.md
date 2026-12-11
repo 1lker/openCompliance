@@ -136,9 +136,9 @@ Reading identity via API (`GET /api/installation/identity`) also requires `works
 ## Record restore drills as control evidence
 
 After running a restore drill and `verify-recovery`, an administrator can record the drill result (`who`, `when`, `sourceBackupDigest`, `verifyRecoveryResult`, `durationSeconds`, and optional `notes`):
-- `POST /api/recovery/drills` (administrator only) records the drill and emits a `restore_drill_recorded` entry in Workspace Activity (`GET /api/workspace/activity`).
-- `GET /api/recovery/drills` and `GET /api/recovery/drills/{id}` allow administrators, compliance managers, and control owners to review drill records. **External reviewers are refused (`403 role_not_allowed`).**
-- `POST /api/controls/{id}/restore-drills` and `GET /api/controls/{id}/restore-drills` attach a drill record to a control as evidence (refused to reviewers). Attached drills whose `verifyRecoveryResult` passed count toward control evidence freshness and readiness.
+- `POST /api/recovery/drills` (requires `workspace_administration:workspace`) records the drill and emits a `restore_drill_recorded` entry in Workspace Activity (`GET /api/workspace/activity`).
+- `GET /api/recovery/drills` and `GET /api/recovery/drills/{id}` require `workspace_administration:workspace` so workspace administrators can review drill records. Members without workspace administration and external reviewers are refused (`403 role_not_allowed`).
+- `POST /api/controls/{id}/restore-drills` (requires `workspace_administration:workspace` and `contribution:own_controls`, plus control ownership when contribution reach is limited to `own_controls`) attaches a drill record to a control as evidence. `GET /api/controls/{id}/restore-drills` (requires `contribution:own_controls`) lists drills attached to a control. Callers who do not meet these requirements—including external reviewers—are refused (`403 role_not_allowed`). Attached drills whose `verifyRecoveryResult` passed count toward control evidence freshness and readiness.
 
 ## Testing recovery
 

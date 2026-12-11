@@ -108,7 +108,7 @@ async function mockShipped(page: Page, files: ShippedFile[], writes: { framework
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-test("each framework row says whether its identifiers are the source's own or assigned by Open Compliance", async ({ page }) => {
+test("framework register identifies official vs Open Compliance identifiers and filters frameworks by search", async ({ page }) => {
   const files = shippedFiles();
   expect(files.some((file) => file.framework === assigned)).toBe(true);
   await mockSession(page);
@@ -122,13 +122,6 @@ test("each framework row says whether its identifiers are the source's own or as
     await expect(row.getByText("Open Compliance identifiers", { exact: true }), file.framework).toHaveCount(own ? 1 : 0);
     await expect(row.getByText("Official identifiers", { exact: true }), file.framework).toHaveCount(own ? 0 : 1);
   }
-});
-
-test("searching the register finds the United Kingdom frameworks by name and leaves the rest out", async ({ page }) => {
-  const files = shippedFiles();
-  await mockSession(page);
-  await mockShipped(page, files, []);
-  await page.goto("/?view=frameworks");
 
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("UK");
   const wanted = files.filter((file) => file.framework.startsWith("uk-"));
@@ -139,16 +132,27 @@ test("searching the register finds the United Kingdom frameworks by name and lea
   }
 });
 
-for (const framework of newPacks) {
-  test(`activates ${framework} and opens its requirement tree with a no-control count that includes parents marked as requirements`, async ({ page }) => {
-    const files = shippedFiles();
+test("activates shipped packs with mappable parents and assigned identifiers and verifies attribution metadata across all six packs", async ({ page }) => {
+  const files = shippedFiles();
+  for (const framework of newPacks) {
+    const file = files.find((item) => item.framework === framework);
+    expect(file, framework).toBeDefined();
+    expect(file!.requirements.some((item) => !isSection(file!, item)), framework).toBe(true);
+    const attribution = packAttributions[framework];
+    expect(attribution?.source, framework).toBeTruthy();
+    expect(attribution?.edition, framework).toBeTruthy();
+    expect(attribution?.licence, framework).toBeTruthy();
+  }
+
+  const writes: { framework: string; body: unknown }[] = [];
+  await mockSession(page);
+  await mockConnectorCoverage(page);
+  await mockShipped(page, files, writes);
+
+  for (const framework of ["eu-dora", assigned] as const) {
     const file = files.find((item) => item.framework === framework)!;
     const mappable = file.requirements.filter((item) => !isSection(file, item));
     const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
-    const writes: { framework: string; body: unknown }[] = [];
-    await mockSession(page);
-    await mockConnectorCoverage(page);
-    await mockShipped(page, files, writes);
 
     await page.goto("/?view=frameworks");
     await page.getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
@@ -183,6 +187,6 @@ for (const framework of newPacks) {
     await expect(notes.getByText(file.licenceNote, { exact: true })).toBeVisible();
     await expect(notes.getByText(file.sourceNote, { exact: true })).toBeVisible();
     await expect(notes.getByText(file.sourceEdition ?? file.edition, { exact: true })).toBeVisible();
-    expect(writes.map((write) => write.framework)).toEqual([framework]);
-  });
-}
+  }
+  expect(writes.map((write) => write.framework)).toEqual(["eu-dora", assigned]);
+});

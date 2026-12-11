@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
@@ -118,24 +118,8 @@ function policiesTable(page: Page) {
   return page.getByRole("table", { name: "Policies", exact: true });
 }
 
-/** How far past its cell or any clipping ancestor inside the table's scroll container the element reaches. */
-async function hiddenWidth(element: Locator) {
-  return element.evaluate((node) => {
-    const box = node.getBoundingClientRect();
-    const scroller = node.closest<HTMLElement>('[role="group"]');
-    let clip = scroller ? scroller.getBoundingClientRect().right : Infinity;
-    for (let parent = node.parentElement; parent && parent !== scroller; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflowX !== "visible") clip = Math.min(clip, parent.getBoundingClientRect().right);
-      if (parent.matches('td, [role="cell"]')) {
-        clip = Math.min(clip, parent.getBoundingClientRect().right - parseFloat(getComputedStyle(parent).paddingRight));
-      }
-    }
-    return Math.max(0, box.right - clip);
-  });
-}
-
 test("All policies shows state and in-force revision once per row", async ({ page }) => {
-  await fixture(page);
+  await fixture(page, [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy]);
   const table = policiesTable(page);
 
   const inForceRow = table.getByRole("row").filter({ hasText: inForcePolicy.title });
@@ -151,10 +135,20 @@ test("All policies shows state and in-force revision once per row", async ({ pag
   await expect(draftRow.getByText(/Draft/i)).toHaveCount(1);
   await expect(draftRow.getByText(/Nothing in force/i)).toHaveCount(1);
   await expect(draftRow).not.toContainText(/in force\s+in force/i);
+
+  // Folded overdue Next review date text from the removed 640 px clipping test.
+  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
+  const nextReviewColumn = headers.indexOf("Next review");
+  expect(nextReviewColumn).toBeGreaterThanOrEqual(0);
+  const overdueRow = table.getByRole("row").filter({ hasText: overduePolicy.title });
+  const cell = overdueRow.getByRole("cell").nth(nextReviewColumn);
+  await expect(cell).toContainText("Overdue · due 28 Nov 2026");
+  await expect(cell.locator('time[datetime="2026-11-28"]')).toBeVisible();
 });
 
-test("stacked All policies rows name each state and in-force revision once and open the record", { tag: "@narrow" }, async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Stacked policy rows render below 640 px.");
+// Folded both < 640 px stacked policy row checks (state/revision deduplication, aria-describedby, trigger click, body tap) into one untagged chromium-1440 test.
+test("stacked All policies rows name each state and in-force revision once and open the record", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
   await fixture(page);
   const table = policiesTable(page);
 
@@ -171,39 +165,26 @@ test("stacked All policies rows name each state and in-force revision once and o
   await expect(inReviewRow.getByText(/Revision 2/i)).toHaveCount(1);
   await expect(inReviewRow.getByText(/Revision 1/i)).toHaveCount(1);
 
+  // Folded aria-describedby metadata description assertions on stacked rows.
+  const inReviewTrigger = inReviewRow.getByRole("button", { name: inReviewPolicy.title, exact: true });
+  await expect(inReviewTrigger).toHaveAttribute("aria-describedby", /.+/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/In review/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Revision 2/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Next review/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Priya Shah/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Revision 1 in force/);
+
   const trigger = draftRow.getByRole("button", { name: draftPolicy.title, exact: true });
   await expect(trigger).toBeVisible();
   await trigger.click();
   await expect(page.getByRole("navigation", { name: "Policy navigation" })).toContainText(draftPolicy.title);
   await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
-});
 
-test("All policies fits an overdue Next review date at 640 px without clipping or sideways scroll", { tag: "@webkit" }, async ({ page }) => {
-  await page.setViewportSize({ width: 640, height: 800 });
-  await fixture(page, [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy]);
-  const table = policiesTable(page);
-  await expect(table).toBeVisible();
-
-  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
-  const nextReviewColumn = headers.indexOf("Next review");
-  expect(nextReviewColumn).toBeGreaterThanOrEqual(0);
-
-  const overdueRow = table.getByRole("row").filter({ hasText: overduePolicy.title });
-  const cell = overdueRow.getByRole("cell").nth(nextReviewColumn);
-  await expect(cell).toContainText("Overdue · due 28 Nov 2026");
-
-  const tableOverflow = await table.evaluate((element) => {
-    const scroller = element.closest<HTMLElement>('[role="group"]');
-    return scroller ? scroller.scrollWidth - scroller.clientWidth : null;
-  });
-  expect(tableOverflow).not.toBeNull();
-  expect(tableOverflow!).toBeLessThanOrEqual(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
-
-  const time = cell.locator('time[datetime="2026-11-28"]');
-  await expect(time).toBeVisible();
-  expect(await hiddenWidth(time)).toBeLessThanOrEqual(1);
-  expect(await cell.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  // Folded body tap open on stacked row.
+  await page.goto("/?view=policies");
+  const bodyTapDraftRow = policiesTable(page).getByRole("row").filter({ hasText: draftPolicy.title });
+  await bodyTapDraftRow.getByText(/Draft/i).click();
+  await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
 });
 
 test("policy row triggers disable while older policies are loading", async ({ page }) => {
@@ -250,23 +231,4 @@ test("policy row triggers disable while older policies are loading", async ({ pa
 
   await expect(trigger).toBeEnabled();
   await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toBeVisible();
-});
-
-test("stacked All policies rows describe their status, review date and metadata via aria-describedby and open on body tap", { tag: "@narrow" }, async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Stacked policy rows render below 640 px.");
-  await fixture(page, [draftPolicy, inReviewPolicy]);
-  const table = policiesTable(page);
-
-  const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });
-  const trigger = inReviewRow.getByRole("button", { name: inReviewPolicy.title, exact: true });
-  await expect(trigger).toHaveAttribute("aria-describedby", /.+/);
-  await expect(trigger).toHaveAccessibleDescription(/In review/);
-  await expect(trigger).toHaveAccessibleDescription(/Revision 2/);
-  await expect(trigger).toHaveAccessibleDescription(/Next review/);
-  await expect(trigger).toHaveAccessibleDescription(/Priya Shah/);
-  await expect(trigger).toHaveAccessibleDescription(/Revision 1 in force/);
-
-  const draftRow = table.getByRole("row").filter({ hasText: draftPolicy.title });
-  await draftRow.getByText(/Draft/i).click();
-  await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
 });

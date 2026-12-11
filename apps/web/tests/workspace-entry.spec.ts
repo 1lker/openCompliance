@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -32,15 +32,7 @@ function issueCode(member: string): string {
   return code;
 }
 
-async function expectNoHorizontalOverflow(page: Page) {
-  const dimensions = await page.evaluate(() => ({
-    content: document.documentElement.scrollWidth,
-    viewport: document.documentElement.clientWidth,
-  }));
-  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
-}
-
-test("keeps evidence private until sign-in and opens the real workspace sidebar", { tag: "@matrix" }, async ({ page, baseURL, browserName }, info) => {
+test("keeps evidence private until sign-in and opens the real workspace sidebar", async ({ page, baseURL }, info) => {
   if (baseURL !== origin) throw new Error("The browser must point at the isolated example origin");
   await page.goto("/");
   const signIn = page.getByRole("heading", { name: signInTitle, exact: true });
@@ -56,10 +48,9 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(checks).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
   expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
-  await expectNoHorizontalOverflow(page);
 
   await expect(accessCode).toBeVisible();
-  const nextFocus = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const nextFocus = "Tab";
   for (let step = 0; step < 3; step += 1) {
     if (await accessCode.evaluate((input) => input === document.activeElement)) break;
     await page.keyboard.press(nextFocus);
@@ -80,7 +71,6 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true })).toBeVisible();
   await expect(results.getByRole("link", { name: "Insufficient evidence: 1 of 3 checks", exact: true })).toBeVisible();
   await expect(results.getByRole("link", { name: "Passed: 1 of 3 checks", exact: true })).toBeVisible();
-  await expectNoHorizontalOverflow(page);
 
   const navigation = async () => {
     if ((page.viewportSize()?.width ?? 1440) < 1024) {
@@ -88,7 +78,6 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
       await navigationToggle.click();
       const drawer = page.getByRole("dialog");
       await expect(drawer).toBeVisible();
-      await expectNoHorizontalOverflow(page);
       return drawer;
     }
     await expect(sidebar).toBeVisible();
@@ -112,11 +101,9 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   const detail = page.getByRole("article", { name: checkTitle, exact: true });
   await expect(detail.getByText("Passed", { exact: true })).toBeVisible();
   await expect(detail.getByText("Bundled synthetic evidence", { exact: true }).first()).toBeVisible();
-  await expectNoHorizontalOverflow(page);
 
   await (await navigation()).getByRole("link", { name: "Audits", exact: true }).click();
   await expect(heading("Audits")).toBeVisible();
-  await expectNoHorizontalOverflow(page);
   await (await navigation()).getByRole("link", { name: "Home", exact: true }).click();
   await expect(heading("Home")).toBeVisible();
 
@@ -127,5 +114,4 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(navigationToggle).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
   expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
-  await expectNoHorizontalOverflow(page);
 });

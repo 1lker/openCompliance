@@ -632,7 +632,7 @@ async fn freeze_workspace_risks(
              SELECT pairs.control_id, pairs.control_revision, upper(r.identifier) AS code
              FROM pairs
              JOIN framework_requirement_mappings m
-               ON m.workspace_id = $1 AND m.control_id = pairs.control_id
+               ON m.workspace_id = $1 AND m.control_id = pairs.control_id AND m.unmapped_at IS NULL
              JOIN framework_pack_requirements r
                ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
              JOIN framework_packs p

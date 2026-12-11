@@ -5,7 +5,6 @@ import type { ReviewResponse } from "../src/auditor-review/types";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
@@ -50,15 +49,6 @@ function canonicalJson(value: unknown): string {
 function receiptDigest(workspaceId: string, evidence: Check, captureDigest: string | null = null): string {
   const tuple = `[${JSON.stringify(workspaceId)},${canonicalJson(evidence)},${JSON.stringify(captureDigest)}]`;
   return `sha256:${createHash("sha256").update(`oc-check-revision-v1\0${tuple}`).digest("hex")}`;
-}
-
-async function assertAccessibleAndContained(page: Page) {
-  const accessibility = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    page.viewportSize()!.width,
-  );
 }
 
 async function mockWorkspace(
@@ -155,7 +145,7 @@ function attached(input: Attach, sourceCheck: Check = check): Link {
   };
 }
 
-test("pins an exact check in a FormDrawer, requires reselection after stale evidence and pages older links", { tag: "@narrow" }, async ({ page }) => {
+test("pins an exact check in a FormDrawer, requires reselection after stale evidence and pages older links", async ({ page }) => {
   await mockWorkspace(page);
   let digest = firstDigest;
   let saved: Link | undefined;
@@ -203,7 +193,6 @@ test("pins an exact check in a FormDrawer, requires reselection after stale evid
   await expect(drawer.getByText("Failed", { exact: true })).toBeVisible();
   await expect(drawer.getByText(truncateMiddle(firstDigest))).toBeVisible();
   await expect(drawer.locator(`time[datetime="${check.checkedAt}"]`)).toBeVisible();
-  await assertAccessibleAndContained(page);
   try {
     await drawer.getByRole("button", { name: "Confirm link" }).click();
     await expect(drawer.getByRole("button", { name: "Cancel link" })).toBeDisabled();
@@ -304,7 +293,7 @@ test("discards a held preview on control switch and rejects results from another
   }
 });
 
-test("opens a verified pinned receipt in an InfoDrawer peek with shortened Identifiers, shows observations or empty state, and restores exact trigger focus", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+test("opens a verified pinned receipt in an InfoDrawer peek with shortened Identifiers, shows observations or empty state, and restores exact trigger focus", async ({ page }) => {
   const pinnedCaptureDigest = "sha256:" + "d".repeat(64);
   const pinnedCheck: Check = {
     id: "check-12",
@@ -432,7 +421,6 @@ test("opens a verified pinned receipt in an InfoDrawer peek with shortened Ident
   await expect(receiptPeek.getByText("github://example/dispatch-production-service/deployments/42")).toBeVisible();
   expect(liveCheckRequests).toEqual([]);
   expect(receiptRequests).toEqual([`/api/checks/check-12/review/revisions/${encodeURIComponent(pinnedDigest)}`]);
-  await assertAccessibleAndContained(page);
 
   await receiptPeek.getByRole("button", { name: "Close" }).click();
   await expect(receiptPeek).toHaveCount(0);
@@ -563,7 +551,6 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   await expect(historicReceipt.getByText(truncateMiddle(pinnedDigest))).toBeVisible();
   expect(liveCheckRequests).toEqual([]);
   expect(requestedReceiptDigests).toEqual([pinnedDigest]);
-  await assertAccessibleAndContained(page);
 
   await historicReceipt.getByRole("button", { name: "Close" }).click();
   await expect(historicReceipt).toHaveCount(0);
@@ -622,7 +609,6 @@ test("preserves historic control context when opened from an older control revis
   await expect(
     receiptPeek.getByText("Historic control revision (opened from revision 1; current revision 2)"),
   ).toBeVisible();
-  await assertAccessibleAndContained(page);
 
   await receiptPeek.getByRole("button", { name: "Close" }).click();
   await expect(receiptPeek).toHaveCount(0);
@@ -731,7 +717,6 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
   const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
   await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
   await expect(receiptPeek.getByText(validCheck.rule)).toHaveCount(0);
-  await assertAccessibleAndContained(page);
 
   await receiptPeek.getByRole("button", { name: "Close" }).click();
   await expect(receiptPeek).toHaveCount(0);

@@ -44,7 +44,10 @@ pub fn reason(error: Option<SourceError>) -> CoverageReason {
         Some(SourceError::RateLimited) => CoverageReason::RateLimit,
         Some(SourceError::PageLimit | SourceError::WindowLimit) => CoverageReason::PaginationGap,
         Some(
-            SourceError::Configuration | SourceError::Unavailable | SourceError::InvalidResponse,
+            SourceError::Configuration
+            | SourceError::Unavailable
+            | SourceError::InvalidResponse
+            | SourceError::ResponseTooLarge,
         )
         | None => CoverageReason::SourceUnavailable,
     }

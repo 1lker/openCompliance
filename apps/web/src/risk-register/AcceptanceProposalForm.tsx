@@ -1,6 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { isControlDate } from "../controls/transport";
@@ -8,6 +11,7 @@ import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { ContentStack, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason } from "./acceptance";
 import type { AcceptanceProposal, Risk } from "./transport";
@@ -44,9 +48,17 @@ function reviewOnProblem(value: DateValue, rejected: boolean): FieldProblem<Prop
   return null;
 }
 
-/** Proposes accepting the risk's current revision until a review date, for an approver to decide. */
-export default function AcceptanceProposalForm({ risk, busy, error, serverProblem, conflict, onReload, save, cancel }: {
+/**
+ * Proposes accepting the risk's current revision until a review date, for an approver to decide.
+ * When the signed-in member is also the risk owner and has not yet signed off on this revision,
+ * owner sign-off and proposal submit together in this one drawer.
+ */
+export default function AcceptanceProposalForm({
+  risk, canAcceptResidual = false, busy, error, serverProblem, conflict, onReload, save, cancel,
+}: {
   risk: Risk;
+  /** True when the signed-in member owns this risk and has not yet recorded owner sign-off on this revision. */
+  canAcceptResidual?: boolean;
   busy: boolean;
   error: string;
   /** A server refusal that names a field: shown under it until the person edits that field. */
@@ -54,9 +66,10 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
   /** What changed on the server since the drawer opened; the input is kept while the risk reloads. */
   conflict: string;
   onReload: () => void;
-  save: (proposal: AcceptanceProposal) => void;
+  save: (proposal: AcceptanceProposal, includeOwnerSignOff: boolean) => void;
   cancel: () => void;
 }) {
+  const [includeOwnerSignOff, setIncludeOwnerSignOff] = useState(canAcceptResidual);
   const [reasonCode, setReasonCode] = useState<RiskAcceptanceReason>();
   const [reason, setReason] = useState("");
   const [reviewOn, setReviewOn] = useState<DateValue>();
@@ -68,6 +81,9 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
+    if (!canAcceptResidual) setIncludeOwnerSignOff(false);
+  }, [canAcceptResidual]);
+  useEffect(() => {
     setServerField(serverProblem);
     if (serverProblem) setFocusInvalid((count) => count + 1);
   }, [serverProblem]);
@@ -76,6 +92,7 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
   }, [focusInvalid]);
   const serverError = useServerError(error, problem);
   const shownProblem: FieldProblem<ProposalField> | null = problem ?? serverField;
+  const recordingOwnerSignOff = canAcceptResidual && includeOwnerSignOff;
 
   function clear(field: ProposalField) {
     setProblem((current) => (current?.field === field ? null : current));
@@ -97,17 +114,38 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
     }
     setServerField(null);
     serverError.submitted();
-    save({ reasonCode, reason: rationale, reviewOn });
+    save({ reasonCode, reason: rationale, reviewOn }, recordingOwnerSignOff);
   }
 
   return (
-    <FormDrawer title="Propose acceptance" subtitle={`Proposes accepting risk revision ${risk.revision} for an approver to decide`} size="wide"
-      submitLabel="Propose acceptance" isSubmitting={busy} isSubmitDisabled={Boolean(conflict)} error={conflict ? "" : serverError.shown}
-      onFormChange={serverError.edited} formRef={form}
-      isDirty={reasonCode !== undefined || reason !== "" || reviewOn !== undefined || dateRejected} onSubmit={submit} onClose={cancel}>
+    <FormDrawer
+      title="Propose acceptance"
+      subtitle={recordingOwnerSignOff
+        ? `Records your owner sign-off and proposes accepting revision ${risk.revision}`
+        : `Proposes accepting risk revision ${risk.revision} for an approver to decide`}
+      size="wide"
+      submitLabel={recordingOwnerSignOff ? "Sign off and propose" : "Propose acceptance"}
+      isSubmitting={busy}
+      isSubmitDisabled={Boolean(conflict)}
+      error={conflict ? "" : serverError.shown}
+      onFormChange={serverError.edited}
+      formRef={form}
+      isDirty={includeOwnerSignOff !== canAcceptResidual || reasonCode !== undefined || reason !== "" || reviewOn !== undefined || dateRejected}
+      onSubmit={submit}
+      onClose={cancel}
+    >
       {conflict && (
         <Banner status="warning" role="alert" title={conflict} description={error || undefined}
           endContent={<Button type="button" label="Reload risk" variant="secondary" isLoading={busy} onClick={onReload} />} />
+      )}
+      {canAcceptResidual && (
+        <CheckboxInput
+          label="Record my owner sign-off on this residual risk"
+          description={`Records your acceptance as risk owner for revision ${risk.revision}.`}
+          value={includeOwnerSignOff}
+          isDisabled={busy}
+          onChange={setIncludeOwnerSignOff}
+        />
       )}
       <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy} status={fieldStatus(shownProblem, "reasonCode")}
         onChange={(value) => {
@@ -117,10 +155,23 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
           }
         }}>
         {riskAcceptanceReasonCodes.map((code) => (
-          <RadioListItem key={code} value={code} label={riskAcceptanceReasons[code].label}
-            description={riskAcceptanceReasons[code].whenValid} align="first-line" />
+          <RadioListItem key={code} value={code} label={riskAcceptanceReasons[code].shortLabel}
+            description={riskAcceptanceReasons[code].summary} align="first-line" />
         ))}
       </RadioList>
+      <Collapsible
+        defaultIsOpen={false}
+        trigger={<Text as="span" type="supporting" color="secondary">Full reason definitions</Text>}
+      >
+        <ContentStack>
+          {riskAcceptanceReasonCodes.map((code) => (
+            <TightStack key={code}>
+              <Text type="label">{riskAcceptanceReasons[code].label}</Text>
+              <Text color="secondary">{riskAcceptanceReasons[code].whenValid}</Text>
+            </TightStack>
+          ))}
+        </ContentStack>
+      </Collapsible>
       <TextArea label="Proposal rationale" value={reason} rows={4} isDisabled={busy}
         onChange={(value) => { setReason(value); clear("rationale"); }}
         onBlur={() => {
@@ -130,7 +181,7 @@ export default function AcceptanceProposalForm({ risk, busy, error, serverProble
         }}
         status={fieldStatus(shownProblem, "rationale")} />
       <DateField label="Review on (UTC)"
-        description="After today. The acceptance stays in force through this date (UTC) and returns to the queue the day after."
+        description="After today (UTC). Returns to the queue the day after."
         value={reviewOn} isDisabled={busy}
         onChange={(value) => {
           committedDate.current.value = value;

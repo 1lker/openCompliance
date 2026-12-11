@@ -30,7 +30,7 @@ import {
 import { OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource } from "./useFrameworkPacks";
-import { packKeys, readinessQuery } from "./queries";
+import { invalidatePackReads, readinessQuery } from "./queries";
 import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
@@ -275,8 +275,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const readiness = useQuery(readinessQuery(access, pack, period));
   // A mapping and the controls the starter flow added change this framework's figure and the list's figures.
   const readAgain = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) });
-    void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+    void invalidatePackReads(queryClient, access, pack);
   }, [queryClient, access, pack.origin, pack.framework, pack.edition]);
   const seenAdditions = useRef(additions);
   useEffect(() => {

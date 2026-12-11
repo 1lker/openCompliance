@@ -50,9 +50,10 @@ pub(super) fn reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication | SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
-        SourceError::Configuration | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::Configuration
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -176,6 +177,20 @@ pub fn admin_result(
             observed_at: finished_at,
         }
     }));
+    if matches!(
+        collection.administrators,
+        Err(SourceError::ResponseTooLarge)
+    ) || matches!(collection.accounts, Err(SourceError::ResponseTooLarge))
+    {
+        facts.push(Observation {
+            key: "response-too-large".to_owned(),
+            label: "Response exceeded size limit".to_owned(),
+            detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                .to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
     let mut requested_scope = vec![customer.to_owned()];
     requested_scope.extend(expected.iter().cloned());
     let result = CheckResult::new(
@@ -222,7 +237,7 @@ pub fn result(
         directory::Outcome::InsufficientEvidence => Outcome::InsufficientEvidence,
     };
     let customer = scope.customer_id();
-    let facts = observations
+    let mut facts: Vec<Observation> = observations
         .iter()
         .map(|account| Observation {
             key: format!("account-{}", account.user_id),
@@ -232,6 +247,16 @@ pub fn result(
             observed_at: finished_at,
         })
         .collect();
+    if error == Some(SourceError::ResponseTooLarge) {
+        facts.push(Observation {
+            key: "response-too-large".to_owned(),
+            label: "Response exceeded size limit".to_owned(),
+            detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                .to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
     CheckResult::new(
         Collection {
             rule: RULE,
@@ -346,4 +371,56 @@ pub async fn record_stored_runs(pool: &PgPool) -> Result<(), sqlx::Error> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON;
+    use open_compliance_google_workspace::{Scope, SourceError, admins};
+
+    use super::{admin_result, result};
+    use crate::connector_contract::{CoverageReason, Outcome};
+
+    #[test]
+    fn response_too_large_records_deployment_limit_reason_in_google_results() {
+        let now = Utc::now();
+        let admin = admin_result(
+            "C0123abcd",
+            &["u-1".to_owned()],
+            &admins::Collection {
+                administrators: Err(SourceError::ResponseTooLarge),
+                accounts: Err(SourceError::ResponseTooLarge),
+            },
+            &[],
+            now,
+            now,
+        );
+        assert_eq!(admin.result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            admin.result.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable]
+        );
+        assert!(
+            admin
+                .result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(RESPONSE_TOO_LARGE_REASON))
+        );
+
+        let scope = Scope::new("C0123abcd".to_owned(), vec!["u-1".to_owned()]).unwrap();
+        let selected = result(&scope, now, now, &[], Some(SourceError::ResponseTooLarge));
+        assert_eq!(selected.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            selected.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable]
+        );
+        assert!(
+            selected
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(RESPONSE_TOO_LARGE_REASON))
+        );
+    }
 }
