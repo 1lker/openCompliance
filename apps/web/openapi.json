@@ -41298,7 +41298,7 @@
             }
           },
           "400": {
-            "description": "Invalid DPIA fields or IDs",
+            "description": "Invalid DPIA fields, IDs, or singleOperator flag",
             "content": {
               "application/json": {
                 "schema": {
@@ -41318,7 +41318,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -41499,7 +41499,7 @@
             }
           },
           "400": {
-            "description": "Invalid screening fields",
+            "description": "Invalid screening fields or singleOperator flag",
             "content": {
               "application/json": {
                 "schema": {
@@ -41519,7 +41519,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -59710,10 +59710,28 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page using the same role and prefix",
+            "description": "Copy nextAfter from the preceding page using the same role, prefix, and capability filter",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "description": "Restrict operator results to members whose presets grant this capability (requires role=operator)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          {
+            "name": "reach",
+            "in": "query",
+            "description": "Minimum reach required for capability; defaults to workspace (requires capability)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Reach"
             }
           }
         ],
@@ -59729,7 +59747,7 @@
             }
           },
           "400": {
-            "description": "Invalid role, prefix or cursor",
+            "description": "Invalid role, capability, reach, prefix or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -81726,6 +81744,7 @@
           "decision",
           "approverMemberId",
           "approver",
+          "singleOperator",
           "decidedAt",
           "recordedByMemberId",
           "recordedBy",
@@ -81784,6 +81803,10 @@
           },
           "screeningId": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approved without an independent approver in a workspace with one active operator."
           },
           "version": {
             "type": "integer",
@@ -81847,6 +81870,7 @@
           "reason",
           "approverMemberId",
           "approver",
+          "singleOperator",
           "screenedByMemberId",
           "screenedBy",
           "screenedAt"
@@ -81899,6 +81923,10 @@
           },
           "screenedByMemberId": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approved without an independent approver in a workspace with one active operator."
           }
         }
       },
@@ -121052,6 +121080,10 @@
               "type": "string"
             }
           },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve a DPIA record without an independent approver when the caller is the sole\nactive operator in the workspace. Refused when another active operator exists or when\n`approverMemberId` names someone else."
+          },
           "workspaceId": {
             "type": "string"
           }
@@ -121093,6 +121125,10 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve a DPIA screening without an independent approver when the caller is the sole\nactive operator in the workspace. Refused when another active operator exists or when\n`approverMemberId` is absent or names someone else."
           },
           "workspaceId": {
             "type": "string"

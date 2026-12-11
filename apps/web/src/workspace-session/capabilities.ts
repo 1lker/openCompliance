@@ -123,6 +123,9 @@ export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";
 /** What recording and managing incidents requires: `POST /api/incidents` and all incident write routes. */
 export const MANAGE_INCIDENTS_REQUIRES = "program_management:workspace";
 
+/** What approving a DPIA screening override or DPIA record requires: `POST /api/processing-activities/{id}/dpia/screenings` and `POST /api/processing-activities/{id}/dpia/records`. */
+export const DPIA_APPROVAL_REQUIRES = "program_management:workspace";
+
 /**
  * What each section a view shows beside its first read requires, as the contract names the route
  * the section reads or writes first. A member whose capabilities do not reach a section never sees

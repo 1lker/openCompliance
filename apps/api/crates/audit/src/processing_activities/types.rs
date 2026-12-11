@@ -367,6 +367,8 @@ pub struct DpiaScreening {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     pub approver: Option<PersonRef>,
+    /// Approved without an independent approver in a workspace with one active operator.
+    pub single_operator: bool,
     pub screened_by_member_id: String,
     #[sqlx(json)]
     pub screened_by: PersonRef,
@@ -392,6 +394,8 @@ pub struct DpiaRecord {
     pub approver_member_id: String,
     #[sqlx(json)]
     pub approver: PersonRef,
+    /// Approved without an independent approver in a workspace with one active operator.
+    pub single_operator: bool,
     pub decided_at: DateTime<Utc>,
     pub recorded_by_member_id: String,
     #[sqlx(json)]
@@ -669,6 +673,11 @@ pub struct RecordDpiaScreening {
     pub reason: Option<String>,
     #[serde(default)]
     pub approver_member_id: Option<String>,
+    /// Approve a DPIA screening without an independent approver when the caller is the sole
+    /// active operator in the workspace. Refused when another active operator exists or when
+    /// `approverMemberId` is absent or names someone else.
+    #[serde(default)]
+    pub single_operator: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -691,6 +700,11 @@ pub struct RecordDpia {
     pub dpo_advice: Option<String>,
     pub decision: DpiaDecision,
     pub approver_member_id: String,
+    /// Approve a DPIA record without an independent approver when the caller is the sole
+    /// active operator in the workspace. Refused when another active operator exists or when
+    /// `approverMemberId` names someone else.
+    #[serde(default)]
+    pub single_operator: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
