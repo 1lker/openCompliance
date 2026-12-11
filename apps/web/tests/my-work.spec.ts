@@ -1622,6 +1622,7 @@ test("assigns five selected items across urgency groups to a new owner in one st
   await expect(skippedList).toContainText("Already assigned to this owner");
   await expect(mixedDialog.getByRole("button", { name: "Assign 1 item", exact: true })).toBeVisible();
   await mixedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(mixedDialog).toHaveCount(0);
 });
 
