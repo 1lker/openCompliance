@@ -6,14 +6,13 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { focusFirstInvalid } from "./AcceptanceProposalForm";
 import RiskScopePicker from "./RiskScopePicker";
 import {
   ANNEX_A_CODES, normalizeRisk, riskLevels, treatmentStrategies,
@@ -50,9 +49,10 @@ export default function RiskForm({
   reload: () => void;
   cancel: () => void;
 }) {
+  const defaultOwnerId = initial ? (initial.ownerActive ? initial.ownerMemberId : "") : access.memberId;
   const [title, setTitle] = useState(initial?.title ?? "");
   const [riskStatement, setRiskStatement] = useState(initial?.riskStatement ?? "");
-  const [ownerMemberId, setOwnerMemberId] = useState(initial?.ownerActive ? initial.ownerMemberId : "");
+  const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
   const [owners, setOwners] = useState<ReadonlySet<string>>(() => new Set());
   const [scopeEntries, setScopeEntries] = useState<RiskScopeSelection[]>(initial?.scopeEntries ?? []);
   const [likelihood, setLikelihood] = useState<string | null>(initial?.likelihood ?? null);
@@ -62,27 +62,23 @@ export default function RiskForm({
   const [annexACodes, setAnnexACodes] = useState<string[]>(initial?.annexACodes ?? []);
   const [strategy, setStrategy] = useState<string | null>(initial?.treatment?.strategy ?? null);
   const [rationale, setRationale] = useState(initial?.treatment?.rationale ?? "");
-  const [problem, setProblem] = useState<FieldProblem<RiskField> | null>(null);
-  const [focusInvalid, setFocusInvalid] = useState(0);
-  const form = useRef<HTMLFormElement>(null);
-  const serverError = useServerError(error, problem);
+  const [problems, setProblems] = useState<FieldProblems<RiskField>>({});
+  const serverError = useServerError(error, problems);
   const locked = busy || conflict;
 
-  useEffect(() => {
-    if (focusInvalid) focusFirstInvalid(form.current);
-  }, [focusInvalid]);
-
   function clearProblem(field: RiskField) {
-    setProblem((current) => (current?.field === field ? null : current));
+    setProblems((current) => clearFieldProblem(current, field));
   }
 
   function submit() {
     if (locked) return;
-    const currentOwner = initial?.ownerActive && initial.ownerMemberId === ownerMemberId;
+    const keptDefaultOwner = initial
+      ? initial.ownerActive && initial.ownerMemberId === ownerMemberId
+      : ownerMemberId === access.memberId;
     const input = normalizeRisk({
       title,
       riskStatement,
-      ownerMemberId: currentOwner || owners.has(ownerMemberId) ? ownerMemberId : "",
+      ownerMemberId: keptDefaultOwner || owners.has(ownerMemberId) ? ownerMemberId : "",
       scopeEntryIds: scopeEntries.map(({ id }) => id),
       likelihood,
       impact,
@@ -92,20 +88,18 @@ export default function RiskForm({
       rationale,
       annexACodes,
     });
-    if ("error" in input) {
-      setProblem(input.error);
-      setFocusInvalid((count) => count + 1);
+    if ("errors" in input) {
+      setProblems(input.errors);
       return;
     }
-    setProblem(null);
+    setProblems({});
     serverError.submitted();
     save(input.value);
   }
 
-  const initialOwner = initial?.ownerActive ? initial.ownerMemberId : "";
   const isDirty = title !== (initial?.title ?? "")
     || riskStatement !== (initial?.riskStatement ?? "")
-    || ownerMemberId !== initialOwner
+    || ownerMemberId !== defaultOwnerId
     || !sameScopeIds(scopeEntries, initial?.scopeEntries ?? [])
     || likelihood !== (initial?.likelihood ?? null)
     || impact !== (initial?.impact ?? null)
@@ -126,7 +120,6 @@ export default function RiskForm({
       isDirty={isDirty}
       error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited}
-      formRef={form}
       onSubmit={submit}
       onClose={cancel}
     >
@@ -141,11 +134,11 @@ export default function RiskForm({
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
         onBlur={() => {
           if (title !== "" && title.trim() === "") {
-            setProblem((current) => current ?? { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` });
+            setProblems((current) => current.title ? current : { ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` });
           }
         }}
         isDisabled={locked}
-        status={fieldStatus(problem, "title")}
+        status={fieldStatus(problems, "title")}
       />
       <TextArea
         label="Risk statement"
@@ -153,15 +146,15 @@ export default function RiskForm({
         onChange={(value) => { setRiskStatement(value); clearProblem("riskStatement"); }}
         onBlur={() => {
           if (riskStatement !== "" && riskStatement.trim() === "") {
-            setProblem((current) => current ?? {
-              field: "riskStatement",
-              message: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`,
+            setProblems((current) => current.riskStatement ? current : {
+              ...current,
+              riskStatement: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`,
             });
           }
         }}
         rows={3}
         isDisabled={locked}
-        status={fieldStatus(problem, "riskStatement")}
+        status={fieldStatus(problems, "riskStatement")}
       />
       <PersonPicker
         access={access}
@@ -173,7 +166,7 @@ export default function RiskForm({
         onAuthFailure={onOwnerAccessError}
         isDisabled={locked}
         knownPeople={initial?.owner ? [initial.owner] : undefined}
-        status={fieldStatus(problem, "owner")}
+        status={fieldStatus(problems, "owner")}
       />
       <RiskScopePicker
         access={access}
@@ -182,7 +175,7 @@ export default function RiskForm({
         onAccessError={onScopeAccessError}
         disabled={locked}
       />
-      {problem?.field === "scope" && <FieldStatus type="error" variant="detached" message={problem.message} />}
+      {problems.scope && <FieldStatus type="error" variant="detached" message={problems.scope} />}
       <ContentStack as="section" aria-labelledby="risk-assessment-heading">
         <Heading id="risk-assessment-heading" level={3} accessibilityLevel={2}>Assessment</Heading>
         <Selector
@@ -193,7 +186,7 @@ export default function RiskForm({
           hasClear
           isOptional
           isDisabled={locked}
-          status={fieldStatus(problem, "likelihood")}
+          status={fieldStatus(problems, "likelihood")}
         />
         <Selector
           label="Impact"
@@ -203,7 +196,7 @@ export default function RiskForm({
           hasClear
           isOptional
           isDisabled={locked}
-          status={fieldStatus(problem, "impact")}
+          status={fieldStatus(problems, "impact")}
         />
         <Selector
           label="Residual likelihood"
@@ -215,7 +208,7 @@ export default function RiskForm({
           hasClear
           isOptional
           isDisabled={locked}
-          status={fieldStatus(problem, "residualLikelihood")}
+          status={fieldStatus(problems, "residualLikelihood")}
         />
         <Selector
           label="Residual impact"
@@ -227,7 +220,7 @@ export default function RiskForm({
           hasClear
           isOptional
           isDisabled={locked}
-          status={fieldStatus(problem, "residualImpact")}
+          status={fieldStatus(problems, "residualImpact")}
         />
         <MultiSelector
           label="ISO 27001 Annex A codes"
@@ -238,7 +231,7 @@ export default function RiskForm({
           onChange={(codes) => { setAnnexACodes(codes); clearProblem("annexACodes"); }}
           isOptional
           isDisabled={locked}
-          status={fieldStatus(problem, "annexACodes")}
+          status={fieldStatus(problems, "annexACodes")}
         />
       </ContentStack>
       <ContentStack as="section" aria-labelledby="risk-treatment-heading">
@@ -263,15 +256,15 @@ export default function RiskForm({
             onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
             onBlur={() => {
               if (rationale !== "" && rationale.trim() === "") {
-                setProblem((current) => current ?? {
-                  field: "rationale",
-                  message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
+                setProblems((current) => current.rationale ? current : {
+                  ...current,
+                  rationale: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
                 });
               }
             }}
             rows={3}
             isDisabled={locked}
-            status={fieldStatus(problem, "rationale")}
+            status={fieldStatus(problems, "rationale")}
           />
         )}
       </ContentStack>

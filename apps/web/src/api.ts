@@ -412,13 +412,21 @@ export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
   return decodeOverview(await response.json());
 }
 
-export type CheckPageRequest = { cursor?: CheckCursor | null; search?: string; results?: readonly CheckSummary["status"][] };
+export type CheckPageRequest = {
+  cursor?: CheckCursor | null;
+  search?: string;
+  results?: readonly CheckSummary["status"][];
+  providers?: readonly CheckSource["provider"][];
+  repository?: string;
+};
 
 /** One page of check summaries, newest first, from the cursor of the page before it. */
 export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
   const params = new URLSearchParams();
   if (request.search) params.set("search", request.search);
   if (request.results?.length) params.set("result", request.results.join(","));
+  if (request.providers?.length) params.set("provider", request.providers.join(","));
+  if (request.repository) params.set("repository", request.repository);
   if (request.cursor) {
     params.set("afterCheckedAt", request.cursor.checkedAt);
     params.set("afterId", request.cursor.id);

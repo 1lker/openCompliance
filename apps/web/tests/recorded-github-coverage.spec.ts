@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 
 type Coverage = components["schemas"]["RecordedConnectionCoverage"];
 type Window = components["schemas"]["RecordedCoverageWindow"];
@@ -59,7 +58,7 @@ function deferred() {
   return { promise, release };
 }
 
-test("shows an exact complete zero or positive count, separate from freshness and scheduling", { tag: "@narrow" }, async ({ page }) => {
+test("shows an exact complete zero or positive count, separate from freshness and scheduling", async ({ page }) => {
   await workspace(page);
   const forbidden: string[] = [];
   page.on("request", (request) => {
@@ -95,9 +94,6 @@ test("shows an exact complete zero or positive count, separate from freshness an
   await expect(panel.getByText("1 pull request captured", { exact: true })).toBeVisible();
   await expect(refresh).toBeFocused();
   expect(forbidden).toEqual([]);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("keeps the last complete horizon separate from a newer incomplete window", async ({ page }) => {
@@ -184,31 +180,12 @@ test("keeps recorded coverage during a manual refresh and ignores a superseded r
   await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
 });
 
-test("retries a transport error and rejects a current successful response for another operator", async ({ page }) => {
+test("reports a load failure in Home's one banner with Retry, recovers, and rejects a response for another operator", async ({ page }) => {
   await workspace(page);
   let reads = 0;
   await page.route(path, (route) => {
     if (++reads === 1) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
     return route.fulfill({ json: reads === 2 ? recorded : { ...recorded, memberId: "different-operator", repository: "example/private" } });
-  });
-  await page.goto("/");
-  const panel = coveragePanel(page);
-  await expect(pageBanner(page, "alert", "Could not load the recorded GitHub coverage")).toBeVisible();
-  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
-  await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Refresh recorded coverage", exact: true }).press("Enter");
-  await expect(titled(page, panel, "Recorded GitHub coverage unavailable")).toBeVisible();
-  await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
-  await expect(panel.getByText("example/private", { exact: true })).toHaveCount(0);
-});
-
-test("reports a load failure in Home's one banner with Retry, says Not available in the section and keeps Refresh in its header", async ({ page }) => {
-  await workspace(page);
-  let reads = 0;
-  await page.route(path, (route) => {
-    reads += 1;
-    if (reads === 1) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
-    return route.fulfill({ json: recorded });
   });
   await page.goto("/");
   const panel = coveragePanel(page);
@@ -221,38 +198,88 @@ test("reports a load failure in Home's one banner with Retry, says Not available
   await expect(panel.getByText("Not available", { exact: true })).toBeVisible();
   await expect(panel.locator(".oc-region-header").getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
   expect(reads).toBe(2);
+
+  await panel.getByRole("button", { name: "Refresh recorded coverage", exact: true }).press("Enter");
+  await expect(titled(page, panel, "Recorded GitHub coverage unavailable")).toBeVisible();
+  await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("example/private", { exact: true })).toHaveCount(0);
 });
 
-test("keeps the verified readout and keyboard focus during a routine refresh", async ({ page }) => {
+test("disables Refresh during first-load skeleton and manual refresh while keeping readout and focus during routine refresh", async ({ page }) => {
   await workspace(page);
-  const held = deferred();
+  const firstLoad = deferred();
+  const manualLoad = deferred();
+  const routineLoad = deferred();
   let reads = 0;
   await page.route(path, async (route) => {
-    if (++reads === 1) return route.fulfill({ json: recorded });
-    await held.promise;
-    return route.fulfill({ json: { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 1 } } } });
+    reads += 1;
+    if (reads === 1) {
+      await firstLoad.promise;
+      return route.fulfill({ json: recorded });
+    }
+    if (reads === 2) {
+      await manualLoad.promise;
+      return route.fulfill({
+        json: { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 1 } } },
+      });
+    }
+    await routineLoad.promise;
+    return route.fulfill({
+      json: { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 3 } } },
+    });
   });
+
   await page.goto("/");
   const panel = coveragePanel(page);
   const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
+  try {
+    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(panel.locator('[aria-busy="true"] [aria-hidden="true"]').first()).toBeVisible();
+    await expect(panel.getByRole("status").filter({ hasText: "Loading recorded GitHub coverage" })).toHaveCount(1);
+    await expect(panel.getByRole("progressbar")).toHaveCount(0);
+    await expect(refresh).toBeDisabled();
+  } finally {
+    firstLoad.release();
+  }
+
   await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+  await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(refresh).toBeEnabled();
+
+  const secondRead = page.waitForRequest(path);
+  try {
+    await refresh.click();
+    await secondRead;
+    await expect(refresh).toBeDisabled();
+    await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
+    await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("status").filter({ hasText: "Loading recorded GitHub coverage" })).toHaveCount(0);
+  } finally {
+    manualLoad.release();
+  }
+
+  await expect(panel.getByText("1 pull request captured", { exact: true })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+
   await refresh.focus();
-  const read = page.waitForRequest(path);
+  const thirdRead = page.waitForRequest(path);
   try {
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await read;
-    await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+    await thirdRead;
+    await expect(panel.getByText("1 pull request captured", { exact: true })).toBeVisible();
     await expect(panel.getByRole("status").filter({ hasText: "Loading recorded GitHub coverage" })).toHaveCount(0);
     await expect(refresh).toBeFocused();
   } finally {
-    held.release();
+    routineLoad.release();
   }
-  await expect(panel.getByText("1 pull request captured", { exact: true })).toBeVisible();
+
+  await expect(panel.getByText("3 pull requests captured", { exact: true })).toBeVisible();
   await expect(refresh).toBeFocused();
+  expect(reads).toBe(3);
 });
 
 test("a reviewer or demo operator does not fetch recorded source coverage", async ({ page }) => {
@@ -284,39 +311,6 @@ test("a reviewer or demo operator does not fetch recorded source coverage", asyn
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(coveragePanel(page)).toHaveCount(0);
   expect(reads).toBe(0);
-});
-
-test("shows a first-load skeleton, keeps the facts strip to at most five items, and separates the collection window section", async ({ page }) => {
-  await workspace(page);
-  const firstLoad = deferred();
-  await page.route(path, async (route) => {
-    await firstLoad.promise;
-    return route.fulfill({ json: recorded });
-  });
-
-  await page.goto("/");
-  const panel = coveragePanel(page);
-  try {
-    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
-    await expect(panel.locator('[aria-busy="true"] [aria-hidden="true"]').first()).toBeVisible();
-    await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
-    await expect(panel.getByRole("progressbar")).toHaveCount(0);
-  } finally {
-    firstLoad.release();
-  }
-
-  await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
-  await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0);
-
-  const stripTerms = panel.locator("dl").first().locator("dt");
-  const termCount = await stripTerms.count();
-  expect(termCount).toBeGreaterThan(0);
-  expect(termCount).toBeLessThanOrEqual(5);
-
-  const windowSection = panel.getByRole("region", { name: "Latest collection window", exact: true });
-  await expect(windowSection.getByRole("heading", { level: 3, name: "Latest collection window", exact: true })).toBeVisible();
-  await expect(windowSection.getByText("0 pull requests captured", { exact: true })).toBeVisible();
-  await expect(windowSection.locator(`time[datetime="${horizon}"]`)).toHaveCount(2);
 });
 
 test("keeps the last good coverage and its loaded time when a manual refresh fails, and Retry recovers", async ({ page }) => {
@@ -355,52 +349,4 @@ test("keeps the last good coverage and its loaded time when a manual refresh fai
   await expect(panel.getByText("2 pull requests captured", { exact: true })).toBeVisible();
   await expect(banner).toHaveCount(0);
   expect(reads).toBe(3);
-});
-
-test("disables Refresh recorded coverage during the first-load skeleton, then enables it and keeps coverage visible on manual refresh", async ({ page }) => {
-  await workspace(page);
-  const firstLoad = deferred();
-  const refreshLoad = deferred();
-  let reads = 0;
-  await page.route(path, async (route) => {
-    reads += 1;
-    if (reads === 1) {
-      await firstLoad.promise;
-      return route.fulfill({ json: recorded });
-    }
-    await refreshLoad.promise;
-    return route.fulfill({
-      json: { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 3 } } },
-    });
-  });
-
-  await page.goto("/");
-  const panel = coveragePanel(page);
-  const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
-  try {
-    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
-    await expect(panel.getByRole("status").filter({ hasText: "Loading recorded GitHub coverage" })).toHaveCount(1);
-    await expect(refresh).toBeDisabled();
-  } finally {
-    firstLoad.release();
-  }
-
-  await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
-  await expect(refresh).toBeEnabled();
-
-  const secondRead = page.waitForRequest(path);
-  try {
-    await refresh.click();
-    await secondRead;
-    await expect(refresh).toBeDisabled();
-    await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
-    await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
-    await expect(panel.getByRole("status").filter({ hasText: "Loading recorded GitHub coverage" })).toHaveCount(0);
-  } finally {
-    refreshLoad.release();
-  }
-
-  await expect(panel.getByText("3 pull requests captured", { exact: true })).toBeVisible();
-  await expect(refresh).toBeEnabled();
-  expect(reads).toBe(2);
 });

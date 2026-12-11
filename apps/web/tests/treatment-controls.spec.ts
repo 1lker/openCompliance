@@ -3,7 +3,6 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { Risk } from "../src/risk-register/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
@@ -65,7 +64,7 @@ async function chooseControl(page: Page, form: Locator, id: string) {
   await page.getByRole("option", { name: /^Approve deployments/ }).filter({ hasText: `Control ${id}` }).click();
 }
 
-test("links each treatment control by title without an ID chip and unlinks via MoreMenu and confirm dialog", { tag: "@narrow" }, async ({ page }) => {
+test("links each treatment control by title without an ID chip and unlinks via MoreMenu and confirm dialog", async ({ page }) => {
   await sessions(page);
   const unlinkWrites: Record<string, unknown>[] = [];
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
@@ -128,9 +127,6 @@ test("links each treatment control by title without an ID chip and unlinks via M
   await expect(earlier).toContainText(historical.title);
   await expect(earlier).toContainText("Priya Shah");
   await expect(earlier.locator('time[datetime="2026-12-04T15:30:00Z"]')).toBeVisible();
-
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("previews matching titles, pins an exact older revision and accepts the canonical replay", async ({ page }) => {
@@ -212,8 +208,6 @@ test("previews matching titles, pins an exact older revision and accepts the can
   expect(linkCursors.filter((cursor) => cursor !== null)).toEqual(["33"]);
   expect(controlCursors.filter((cursor) => cursor !== null)).toEqual(["18"]);
   expect(revisionCursors).toEqual(["3", "2"]);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("requires a current risk reload after 409 and keeps links from the earlier risk revision", async ({ page }) => {

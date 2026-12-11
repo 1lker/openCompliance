@@ -248,7 +248,7 @@ export function useDataViewLifecycle({
         });
       } else {
         const route = parseEvidenceRoute(evidenceSearch);
-        const key = pageKey(route.cursor, route.result);
+        const key = pageKey(route);
         const held = heldPageRef.current;
         const sameVisit = held !== undefined && held.attempt === attempt && held.revision === revision;
         // Only the opened check changed since the held page was read: read that check, not the page again.
