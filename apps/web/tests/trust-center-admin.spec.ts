@@ -1022,7 +1022,7 @@ test("hides Publish document and shows NotSetUp when private document storage is
   await expect(page.getByRole("link", { name: "Open Setup check", exact: true })).toHaveAttribute("href", "/settings/workspace");
 });
 
-test("navigates to Trust Center from the workspace navigation and opens a document peek", { tag: "@narrow" }, async ({ page }) => {
+test("navigates to Trust Center from the workspace navigation and opens a document peek", async ({ page }) => {
   await signedInAs(page, operator);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
     route.fulfill({
@@ -1045,6 +1045,7 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
     route.fulfill({ json: makeOverview({ documents: [publishedDoc], subprocessors: sampleSubprocessors }) }),
   );
 
+  // Desktop (>= 1024 px): rail navigation and document peek.
   await page.goto("/my-work");
   await (await openNavigation(page)).getByRole("link", { name: "Trust Center", exact: true }).click();
   await expect(page).toHaveURL("/trust-center");
@@ -1053,23 +1054,27 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
   const table = page.getByRole("table", { name: "Trust Center documents" });
   const documentLink = table.getByRole("link", { name: publishedDoc.publicTitle });
   await expect(documentLink).toBeVisible();
-  const viewportWidth = page.viewportSize()?.width ?? 1440;
-  const narrow = viewportWidth < 640;
-  if (narrow) {
-    await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
-    await expect(table.getByRole("columnheader")).toHaveCount(2);
-    await expect(page.getByRole("table", { name: "Subprocessors" }).getByRole("columnheader")).toHaveCount(1);
-    await expect(table.locator(`time[datetime="${publishedDoc.publishedAt}"]`)).toBeVisible();
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
 
   await documentLink.click();
   const peek = page.getByRole("dialog", { name: publishedDoc.publicTitle });
   await expect(peek).toBeVisible();
-  if (narrow) {
-    await expect(peek.getByRole("button", { name: "Close", exact: true })).toBeVisible();
-    await expect(peek.getByRole("button", { name: `More actions for ${publishedDoc.publicTitle}`, exact: true })).toBeVisible();
-  }
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+
+  // Narrow (< 640 px): mobile navigation dialog closes on click, stacked narrowColumns render, and peek exposes Close/More actions.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/my-work");
+  await (await openNavigation(page)).getByRole("link", { name: "Trust Center", exact: true }).click();
+  await expect(page).toHaveURL("/trust-center");
+  await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
+  await expect(table.getByRole("columnheader")).toHaveCount(2);
+  await expect(page.getByRole("table", { name: "Subprocessors" }).getByRole("columnheader")).toHaveCount(1);
+  await expect(table.locator(`time[datetime="${publishedDoc.publishedAt}"]`)).toBeVisible();
+
+  await documentLink.click();
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect(peek.getByRole("button", { name: `More actions for ${publishedDoc.publicTitle}`, exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
 });

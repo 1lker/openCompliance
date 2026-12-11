@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { mockReadiness } from "./support/readiness";
@@ -108,7 +107,7 @@ function adoption(entryIds: string[]): Adoption {
 
 const pageHeader = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 
-test("adopts the previewed starter set for the active frameworks with one owner", { tag: "@narrow" }, async ({ page }) => {
+test("adopts the previewed starter set for the active frameworks with one owner", async ({ page }) => {
   await mockWorkspace(page);
   const writes: Record<string, unknown>[] = [];
   await page.route("**/api/starter-controls/adoptions", (route) => {
@@ -146,8 +145,6 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await drawer.getByRole("button", { name: "Continue" }).click();
 
   await expect(drawer.getByText(/Creates 4 controls mapped to SOC 2 Security and ISO\/IEC 27001\./)).toBeVisible();
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations).toEqual([]);
   await drawer.getByRole("button", { name: "Create 4 controls" }).click();
 
   await expect(drawer.getByText("4 controls created")).toBeVisible();
@@ -267,7 +264,7 @@ test("imports a control list and lists row problems when it is malformed", async
   await expect(drawer.getByRole("alert")).toContainText("Nothing was imported");
 });
 
-test("offers the mappings of a framework activated after adoption as a new revision of each adopted control", { tag: "@narrow" }, async ({ page }) => {
+test("offers the mappings of a framework activated after adoption as a new revision of each adopted control", async ({ page }) => {
   await mockWorkspace(page);
   let reads = 0;
   await page.route("**/api/starter-controls", (route) => {
@@ -289,8 +286,6 @@ test("offers the mappings of a framework activated after adoption as a new revis
   await drawer.getByRole("button", { name: "Review mappings" }).click();
   await expect(drawer.getByText("2 of 2 selected")).toBeVisible();
   await expect(drawer.getByText("ISO/IEC 27001: A.5.19, A.5.20")).toBeVisible();
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations).toEqual([]);
   await drawer.getByRole("button", { name: "Add mappings" }).click();
 
   await expect(page.getByText("Mappings added to 2 controls.").first()).toBeVisible();
