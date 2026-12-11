@@ -39,7 +39,9 @@ export function checkSummaryPage(body: ChecksBody, requestUrl: string) {
     ))
     && (!results || results.includes(String(check.status)))
     && (!providers || (typeof check.source?.provider === "string" && providers.includes(check.source.provider)))
-    && (!repository || (typeof check.repository === "string" && check.repository.toLowerCase() === repository))
+    && (!repository || [check.repository, check.source?.targetName].some(
+      (text) => typeof text === "string" && text.toLowerCase() === repository,
+    ))
   ));
   const start = afterId === null ? 0 : matching.findIndex((check) => check.id === afterId) + 1;
   const checks = matching.slice(start, start + limit);

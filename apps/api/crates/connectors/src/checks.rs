@@ -576,7 +576,9 @@ pub async fn summaries(
                 ))
            AND ($5::check_status[] IS NULL OR checks.status = ANY($5))
            AND ($6::text[] IS NULL OR record.provider = ANY($6))
-           AND ($7::text IS NULL OR lower(checks.repository) = lower($7))
+           AND ($7::text IS NULL
+                OR lower(checks.repository) = lower($7)
+                OR (record.target_name IS NOT NULL AND lower(record.target_name) = lower($7)))
            {after}
          ORDER BY checks.checked_at DESC, checks.id LIMIT $3",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),

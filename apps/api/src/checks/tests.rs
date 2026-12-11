@@ -1470,6 +1470,121 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
     )
     .await;
 
+    let insert_self_reported_check = |ws: String,
+                                      check_id: &'static str,
+                                      title: &'static str,
+                                      repository: &'static str,
+                                      checked_at: &'static str,
+                                      status: &'static str,
+                                      rule_id: &'static str,
+                                      rule_title: &'static str,
+                                      request_key: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let token_public_id = access::random_token().unwrap()[..16].to_owned();
+            let token_id: i64 = sqlx::query_scalar(
+                "INSERT INTO api_tokens
+                     (workspace_id, public_id, secret_digest, name, scopes, created_by_member_id,
+                      created_at, expires_at, request_id)
+                 VALUES ($1, $2, decode(repeat('ab', 32), 'hex'), 'ci-reporter',
+                         ARRAY['push_results']::text[], 'operator',
+                         '2026-01-01T00:00:00Z'::timestamptz, '2099-01-01T00:00:00Z'::timestamptz, $3)
+                 RETURNING id",
+            )
+            .bind(&ws)
+            .bind(&token_public_id)
+            .bind(request_key)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO custom_rules
+                     (workspace_id, id, title, description, passes_when, fails_when,
+                      cadence_hours, created_by_member_id, request_id)
+                 VALUES ($1, $2, $3, 'Synthetic self-reported rule',
+                         'Script reported pass', 'Script reported fail', 24, 'operator', $4)",
+            )
+            .bind(&ws)
+            .bind(rule_id)
+            .bind(rule_title)
+            .bind(request_key)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO checks
+                     (workspace_id, id, title, description, repository, checked_at, status, rule)
+                 VALUES ($1, $2, $3, 'Synthetic fixture', $4, $5::timestamptz, $6::check_status, 'Fixture')",
+            )
+            .bind(&ws)
+            .bind(check_id)
+            .bind(title)
+            .bind(repository)
+            .bind(checked_at)
+            .bind(status)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO custom_rule_results
+                     (workspace_id, check_id, rule_id, api_token_id, idempotency_key, request_digest,
+                      subject, reported_outcome, observed_at, coverage, coverage_reason)
+                 VALUES ($1, $2, $3, $4, $5, decode(repeat('cd', 32), 'hex'),
+                         $6, $7::text::check_status, $8::timestamptz, 'complete', NULL)",
+            )
+            .bind(&ws)
+            .bind(check_id)
+            .bind(rule_id)
+            .bind(token_id)
+            .bind(request_key)
+            .bind(repository)
+            .bind(status)
+            .bind(checked_at)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    // Self-reported check whose check title/repository/id do not contain its custom rule id or title.
+    insert_self_reported_check(
+        workspace.clone(),
+        "chk-self-reported",
+        "Nightly database check",
+        "billing-primary-db",
+        "2026-10-01T09:59:00Z",
+        "passed",
+        "custom.dr-restore-drill",
+        "Quarterly Disaster Recovery Verification",
+        "sr-own",
+    )
+    .await;
+    // Foreign workspace mirrors the same custom rule id/title, plus a colliding check_id with a foreign-only rule.
+    insert_self_reported_check(
+        foreign_workspace.clone(),
+        "foreign-self-reported",
+        "Nightly database check",
+        "billing-primary-db",
+        "2026-12-10T10:01:00Z",
+        "passed",
+        "custom.dr-restore-drill",
+        "Quarterly Disaster Recovery Verification",
+        "sr-foreign",
+    )
+    .await;
+    insert_self_reported_check(
+        foreign_workspace.clone(),
+        "chk-no-provider",
+        "Foreign workspace check",
+        "foreign/repo",
+        "2026-12-10T10:02:00Z",
+        "passed",
+        "foreign.only-rule",
+        "Foreign Workspace Secret Rule",
+        "sr-foreign-collide",
+    )
+    .await;
+
     let reviewer = sign_in(
         &app,
         &pool,
@@ -1506,6 +1621,43 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
     assert_eq!(status, StatusCode::OK, "{by_target}");
     assert_eq!(summary_ids(&by_target), ["chk-aws-s3"]);
 
+    // Search matches self-reported checks by custom rule ID and title within workspace scope only.
+    let (status, by_custom_rule_id) = get(
+        &app,
+        &read(&[("search", "CUSTOM.DR-RESTORE-DRILL")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_custom_rule_id}");
+    assert_eq!(summary_ids(&by_custom_rule_id), ["chk-self-reported"]);
+
+    let (status, by_custom_rule_title) = get(
+        &app,
+        &read(&[("search", "disaster recovery verification")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_custom_rule_title}");
+    assert_eq!(summary_ids(&by_custom_rule_title), ["chk-self-reported"]);
+
+    for query in ["foreign.only-rule", "Foreign Workspace Secret Rule"] {
+        let (status, body) = get(&app, &read(&[("search", query)]), Some(&operator)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(summary_ids(&body).is_empty(), "{query}: {body}");
+    }
+
+    let (status, custom_with_provider) = get(
+        &app,
+        &read(&[
+            ("search", "custom.dr-restore-drill"),
+            ("provider", "github"),
+        ]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{custom_with_provider}");
+    assert!(summary_ids(&custom_with_provider).is_empty());
+
     // 2. Connector filter (`provider`) keeps only checks from the named connector(s).
     let (status, aws_only) = get(&app, &read(&[("provider", "aws")]), Some(&operator)).await;
     assert_eq!(status, StatusCode::OK, "{aws_only}");
@@ -1540,7 +1692,7 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
         );
     }
 
-    // 3. Repository filter matches exact repository case-insensitively (never prefix matches).
+    // 3. Repository filter matches exact repository or target_name case-insensitively (never prefix matches).
     let (status, by_repo) = get(
         &app,
         &read(&[("repository", "  northwind/payments-api  ")]),
@@ -1552,6 +1704,24 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
         summary_ids(&by_repo),
         ["chk-gh-payments", "chk-no-provider"]
     );
+
+    let (status, by_target_name) = get(
+        &app,
+        &read(&[("repository", "  aws production account  ")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_target_name}");
+    assert_eq!(summary_ids(&by_target_name), ["chk-aws-s3"]);
+
+    let (status, target_prefix) = get(
+        &app,
+        &read(&[("repository", "AWS Production")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{target_prefix}");
+    assert!(summary_ids(&target_prefix).is_empty());
 
     let (status, repo_and_provider) = get(
         &app,
@@ -1628,10 +1798,22 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
     assert_eq!(status, StatusCode::OK, "{rev_aws}");
     assert_eq!(summary_ids(&rev_aws), ["chk-aws-s3"]);
 
+    let (status, rev_target) = get(
+        &app,
+        &read(&[("repository", "AWS Production Account")]),
+        Some(&reviewer),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rev_target}");
+    assert_eq!(summary_ids(&rev_target), ["chk-aws-s3"]);
+
     for query in [
         &[("provider", "github")][..],
         &[("repository", "northwind/payments-api")][..],
+        &[("repository", "Workspace Tenant C01abc")][..],
         &[("search", "github.change-approval")][..],
+        &[("search", "custom.dr-restore-drill")][..],
+        &[("search", "disaster recovery verification")][..],
     ] {
         let (status, hidden) = get(&app, &read(query), Some(&reviewer)).await;
         assert_eq!(status, StatusCode::OK, "{hidden}");
