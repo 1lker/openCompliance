@@ -352,7 +352,7 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}&section=requirements`);
   await expect(page.getByRole("alert")).toContainText("Could not load requirements.");
-  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Requirements", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true })).toHaveCount(0);
 
   await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Overview");

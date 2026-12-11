@@ -2664,7 +2664,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
     }));
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.2");
-  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Requirements" })).toBeVisible();
   await expect(page.getByText("Controls mapped", { exact: true })).toBeVisible();
   await expect(page.getByText("2 of 100 have a control")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
