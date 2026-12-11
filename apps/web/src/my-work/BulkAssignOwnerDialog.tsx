@@ -124,6 +124,7 @@ export default function BulkAssignOwnerDialog({
     ownerMemberId && !allAlreadyOwnedByChosen
       ? items.filter((item) => item.ownerActive === true && item.owner?.id === ownerMemberId)
       : [];
+  const assignCount = items.length - alreadyOwnedByChosen.length;
   const skippedEntries: BulkSkippedEntry[] = [
     ...skippedItems.map((item) => ({
       key: workItemKey(item),
@@ -144,7 +145,7 @@ export default function BulkAssignOwnerDialog({
       subtitle={subtitle}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel={items.length === 1 ? "Assign 1 item" : `Assign ${items.length} items`}
+      submitLabel={`Assign ${itemCount(assignCount)}`}
       isSubmitting={busy}
       isSubmitDisabled={items.length === 0 || tooMany}
       disabledReason={disabledReason}
