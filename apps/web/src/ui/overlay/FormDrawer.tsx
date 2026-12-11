@@ -112,6 +112,8 @@ export function FormDrawer({
   const awaitingErrorsRef = useRef(0);
   const effectiveOpenRef = useRef(effectiveOpen);
   effectiveOpenRef.current = effectiveOpen;
+  const isDirtyRef = useRef(isDirty);
+  isDirtyRef.current = isDirty;
   const isSubmittingRef = useRef(isSubmitting);
   isSubmittingRef.current = isSubmitting;
   const isSubmitDisabledRef = useRef(isSubmitDisabled);
@@ -126,6 +128,8 @@ export function FormDrawer({
   const explicitDismissRef = useRef(false);
   const retryStateRef = useRef<"none" | "failed" | "retrying">("none");
   const deferredAuthRef = useRef<FormAuthDeferred | null>(null);
+  /** The same member's new session, applied when the drawer closes. */
+  const heldSessionChangeRef = useRef<(() => void) | null>(null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
@@ -149,6 +153,9 @@ export function FormDrawer({
     retryStateRef.current = "none";
     saveActionActiveRef.current = false;
     secondarySaveRef.current = null;
+    const sessionChange = heldSessionChangeRef.current;
+    heldSessionChangeRef.current = null;
+    sessionChange?.();
     if (!deferred) return;
     if (!explicit && retryState === "retrying") {
       deferred.onCancel?.();
@@ -172,18 +179,23 @@ export function FormDrawer({
       isGuardingSave: () =>
         effectiveOpenRef.current
         && (saving() || authErrorRef.current !== null || deferredAuthRef.current !== null),
-      isGuardingSessionEnd: () => effectiveOpenRef.current && (saving() || authErrorRef.current === 401),
+      isGuardingSessionEnd: () =>
+        effectiveOpenRef.current && (saving() || (authErrorRef.current === 401 && isDirtyRef.current)),
+      isGuardingDraft: () =>
+        effectiveOpenRef.current
+        && (isDirtyRef.current || saving() || authErrorRef.current !== null || deferredAuthRef.current !== null),
       defer: (kind, deferred, options) => {
         if (options?.updateOnly && deferredAuthRef.current === null) return;
         deferredAuthRef.current = deferred;
         retryStateRef.current = "failed";
-        if (kind === null) {
-          if (authErrorRef.current === 401) showAuthError(null);
-          return;
-        }
         bannersShownRef.current += 1;
+        // A refusal repeated while its banner shows leaves the drawer where the member is.
+        const changed = authErrorRef.current !== kind;
         showAuthError(kind);
-        setAuthErrorTick((count) => count + 1);
+        if (changed) setAuthErrorTick((count) => count + 1);
+      },
+      holdSessionChange: (apply) => {
+        heldSessionChangeRef.current = apply;
       },
       releaseSignIn: (sessionSeq) => {
         const since = deferredAuthRef.current?.signInSince;
@@ -198,6 +210,7 @@ export function FormDrawer({
         explicitDismissRef.current = false;
         saveActionActiveRef.current = false;
         secondarySaveRef.current = null;
+        heldSessionChangeRef.current = null;
         showAuthError(null);
       },
     });

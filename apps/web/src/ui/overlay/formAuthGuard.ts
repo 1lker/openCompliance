@@ -15,13 +15,14 @@ export type FormAuthDeferred = {
 type GuardEntry = {
   /** True while this drawer is saving or holds a refused save. */
   isGuardingSave: () => boolean;
-  /** True while this drawer is saving or holds a save refused because the session ended. */
+  /** True while this drawer is saving or holds typed input whose save was refused because the session ended. */
   isGuardingSessionEnd: () => boolean;
-  /**
-   * Defers teardown until the drawer closes. A kind shows the recovery banner; `null` keeps the 403 banner already
-   * shown and drops a 401 one, because the member is signed in again.
-   */
-  defer: (kind: FormAuthErrorKind | null, deferred: FormAuthDeferred, options?: { updateOnly?: boolean }) => void;
+  /** True while this drawer holds typed input, is saving, or holds a refused save. */
+  isGuardingDraft: () => boolean;
+  /** Shows the recovery banner inside the drawer and defers teardown until the drawer closes. */
+  defer: (kind: FormAuthErrorKind, deferred: FormAuthDeferred, options?: { updateOnly?: boolean }) => void;
+  /** Applies the same member's new session when the drawer closes, ahead of any teardown the drawer defers. */
+  holdSessionChange: (apply: () => void) => void;
   /** Ends a deferred sign-in once a session check started after `sessionSeq`'s failure confirms the same member. */
   releaseSignIn: (sessionSeq: number) => void;
   /** Clears any deferred teardown (for example, on explicit Sign out). */
@@ -38,22 +39,24 @@ export function registerFormAuthGuard(entry: GuardEntry): () => void {
   };
 }
 
-function activeEntry(kind: FormAuthErrorKind): GuardEntry | undefined {
+function activeEntry(guards: (entry: GuardEntry) => boolean): GuardEntry | undefined {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
-    if (kind === 401 ? entry.isGuardingSessionEnd() : entry.isGuardingSave()) return entry;
+    if (guards(entry)) return entry;
   }
   return undefined;
 }
 
+const guardsSave = (entry: GuardEntry) => entry.isGuardingSave();
+
 /**
  * Keeps an open `FormDrawer` mounted with its typed input when a 401 or 403 reaches the session, deferring the
  * sign-in or view refusal until the member dismisses the drawer without a successful retry. A 403 is held while the
- * drawer saves or holds a refused save; a 401 only while it saves or holds a save refused because the session
- * ended, so a sign-out found any other way still reaches the sign-in at once.
+ * drawer saves or holds a refused save; a 401 only while it saves or holds typed input whose save was refused
+ * because the session ended, so a sign-out found any other way still reaches the sign-in at once.
  */
 export function deferFormAuthFailure(kind: FormAuthErrorKind, deferred: FormAuthDeferred): boolean {
-  const entry = activeEntry(kind);
+  const entry = activeEntry(kind === 401 ? (candidate) => candidate.isGuardingSessionEnd() : guardsSave);
   if (!entry) return false;
   entry.defer(kind, deferred);
   return true;
@@ -67,26 +70,26 @@ export function updateDeferredFormAuthFailure(
   kind: FormAuthErrorKind,
   deferred: FormAuthDeferred,
 ): boolean {
-  const entry = activeEntry(403);
+  const entry = activeEntry(guardsSave);
   if (!entry) return false;
   entry.defer(kind, deferred, { updateOnly: true });
   return true;
 }
 
 /**
- * Holds a changed role or scope of the same member until the drawer that saves or holds a refused save closes:
- * applying it now would unmount the drawer with what was typed.
+ * Holds a changed role or scope of the same member until the drawer that holds typed input, saves or holds a refused
+ * save closes: applying it now would unmount the drawer with what was typed.
  */
 export function deferFormSessionChange(apply: () => void): boolean {
-  const entry = activeEntry(403);
+  const entry = activeEntry((candidate) => candidate.isGuardingDraft());
   if (!entry) return false;
-  entry.defer(null, { onDismiss: apply, onCancel: apply });
+  entry.holdSessionChange(apply);
   return true;
 }
 
 /** Whether an open drawer holds a refused save, so the screen behind it stays mounted. */
 export function isFormAuthFailureDeferred(): boolean {
-  return activeEntry(403) !== undefined;
+  return activeEntry(guardsSave) !== undefined;
 }
 
 /** Ends deferred sign-ins once a session check started after `sessionSeq` confirms the same member again. */

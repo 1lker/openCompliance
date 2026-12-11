@@ -30,7 +30,6 @@ import {
   TightStack,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { isFormAuthFailureDeferred } from "../ui/overlay/formAuthGuard";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -680,9 +679,10 @@ export default function ChangeRegisterView({
   );
 
   if (list.status === "unavailable") {
-    // A drawer holding a refused save stays over the withdrawn register, with what the member typed.
+    // An open form stays over the withdrawn register with what the member typed; the session decides whether the
+    // screen stays.
     return (
-      <Page type="register" overlays={isFormAuthFailureDeferred() ? overlays : undefined}>
+      <Page type="register" overlays={formDrawerOpen || activeAction !== null ? overlays : undefined}>
         <PageFailure
           kind="denied"
           title="Changes unavailable"

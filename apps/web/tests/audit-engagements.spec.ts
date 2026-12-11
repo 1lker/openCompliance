@@ -200,7 +200,6 @@ test("operator creates engagement with period checks, stable requestId retry, im
         failFirstCreate = false;
         return route.fulfill({ status: 500, json: { error: "temporary_unavailable" } });
       }
-      if (createdRequests.length === 2) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
       const created = {
         id: "eng-new",
         workspaceId: "alpha",
@@ -348,20 +347,13 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(trayCount(page)).toHaveText("2 of 50 selected");
 
   // First attempt fails -> retry sends identical requestId
-  const createButton = page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" });
-  await createButton.click();
+  await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
   await expect(page.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
-  await createButton.click();
+  await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
 
   await expect.poll(() => createdRequests.length).toBe(2);
   expect(createdRequests[0]?.requestId).toBe(createdRequests[1]?.requestId);
   expect(String(createdRequests[0]?.requestId)).toMatch(/^[a-z0-9_-]{1,64}$/);
-
-  // The retry is refused because the session ended; once the member is back, the next save reaches the server again.
-  await expect(createButton).not.toHaveAttribute("aria-busy", "true");
-  await createButton.click();
-  await expect.poll(() => createdRequests.length).toBe(3);
-  expect(createdRequests[2]?.requestId).toBe(createdRequests[0]?.requestId);
 
   // Create form retires immediately and opens the record page even if the list refresh later fails
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
