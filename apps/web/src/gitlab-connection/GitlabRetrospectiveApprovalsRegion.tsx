@@ -7,6 +7,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -70,9 +71,13 @@ export function GitlabRetrospectiveApprovalsRegion({
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => (
         <TightStack>
-          <MachineText>{item.receipt.approverGitlabUsername ? `@${item.receipt.approverGitlabUsername}` : "Verified approver"}</MachineText>
+          <MachineText>
+            {item.receipt.approverGitlabUsername
+              ? <BreakAtSeparators value={`@${item.receipt.approverGitlabUsername}`} />
+              : "Verified approver"}
+          </MachineText>
           {item.receipt.approverEmail && (
-            <Text type="supporting" color="secondary">{item.receipt.approverEmail}</Text>
+            <Text type="supporting" color="secondary"><BreakAtSeparators value={item.receipt.approverEmail} /></Text>
           )}
         </TightStack>
       ),

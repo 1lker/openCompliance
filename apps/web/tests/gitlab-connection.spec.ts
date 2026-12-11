@@ -620,7 +620,7 @@ test("records retrospective approval without client approvedAt and shows 400 sel
     }
     const receipt: GitlabRetrospectiveApprovalReceipt = {
       approvedAt: "2026-12-07T16:45:00Z",
-      approverEmail: "bob@northwind.example",
+      approverEmail: "alexandra.konstantinopoulou@northwindindustries.example",
       approverGitlabUsername: String(body.approverGitlabUsername),
       approverMemberId: "priya-shah",
       reason: String(body.reason),
@@ -661,6 +661,9 @@ test("records retrospective approval without client approvedAt and shows 400 sel
   await expect(receiptsTable).toContainText("!42");
   await expect(receiptsTable).toContainText("@bob-reviewer");
   await expect(receiptsTable.locator("time[datetime='2026-12-07T16:45:00Z']")).toBeVisible();
+  // A long approver address breaks at its separators, so the table keeps its columns at desktop width.
+  await expect(receiptsTable).toContainText("alexandra.konstantinopoulou@northwindindustries.example");
+  await expect(receiptsTable.getByRole("columnheader", { name: "Approver", exact: true })).toBeVisible();
 });
 
 test("runs collection, updates schedule and token expiry warning, shows expiry warning banner, and disconnects via confirm dialog", async ({ page }) => {
