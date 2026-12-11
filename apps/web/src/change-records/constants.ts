@@ -3,6 +3,7 @@ import type {
   ChangeCategory,
   ChangeHistoryAction,
   ChangeOutcome,
+  ChangeRecord,
   ChangeSource,
   ChangeState,
   ChangeSystemKind,
@@ -31,9 +32,9 @@ export const CHANGE_TYPE_LABELS: Record<ChangeType, string> = {
 };
 
 export const CHANGE_TYPE_DESCRIPTIONS: Record<ChangeType, string> = {
-  standard: "Standard (Pre-Approved Low-Risk)",
-  normal: "Normal (Requires Independent Pre-Approval)",
-  emergency: "Emergency (Break-Glass / Active Incident)",
+  standard: "Pre-approved low-risk change.",
+  normal: "Requires approval from another operator before running.",
+  emergency: "Urgent change approved after running.",
 };
 
 export const CHANGE_CATEGORIES: readonly ChangeCategory[] = [
@@ -115,6 +116,7 @@ export const CHANGE_HISTORY_ACTION_LABELS: Record<ChangeHistoryAction, string> =
   created: "Created change record",
   edited: "Updated change details",
   submitted: "Submitted for approval",
+  returned_to_draft: "Returned to draft",
   approved: "Approved change",
   rejected: "Rejected change",
   implemented: "Recorded implementation",
@@ -130,16 +132,53 @@ export const CHANGE_SYSTEM_KIND_LABELS: Record<ChangeSystemKind, string> = {
   environment: "Environment",
 };
 
-/** Exact 6-step approval and rollback checklist from the 5 Dec research preset. */
+export const CHANGE_DRAFT_CHECKLIST_COUNT = 3;
+
+/**
+ * Six-step change management checklist. Steps 1–3 are ticked while preparing a draft;
+ * steps 4–6 reflect recorded approval, implementation and closure stages on the record.
+ */
 export const CHANGE_CHECKLIST_STEPS: readonly string[] = [
-  "1. Record change title, category, target system(s) from Program Scope, business reason, and change type (Standard, Normal, or Emergency).",
-  "2. Document security and privacy impact analysis (does this touch authentication, encryption, network boundaries, logging, or personal data? Trigger risk reassessment or DPIA screening if significant per CC3.4 / A.5.8).",
-  "3. Document pre-change test/validation results (or why non-prod testing is infeasible) and an explicit step-by-step rollback plan.",
-  "4. Capture pre-change state (screenshot, config export, or audit trail baseline) and obtain independent approval from someone other than the requester/executor (before execution for Normal; within operator SLA post-hoc for Emergency).",
-  "5. Execute within approved maintenance window, run post-change verification (including relevant Open Compliance connector checks), capture after-state proof, and backfill IaC if console drift occurred.",
-  "6. Close the change record cleanly so the full period population is ready for auditor sampling.",
+  "1. Record the title, category, affected system, business reason and change type.",
+  "2. Note security and privacy impact, and trigger a risk or privacy review if needed.",
+  "3. Record pre-change testing or validation results and a rollback plan.",
+  "4. Obtain independent approval from another operator (or pre-approval for a standard change).",
+  "5. Record implementation, post-change verification and supporting evidence.",
+  "6. Close the change record once review and verification are complete.",
 ];
+
+export const CHANGE_DRAFT_CHECKLIST_STEPS: readonly string[] = CHANGE_CHECKLIST_STEPS.slice(
+  0,
+  CHANGE_DRAFT_CHECKLIST_COUNT,
+);
 
 export function emptyChecklist(): boolean[] {
   return CHANGE_CHECKLIST_STEPS.map(() => false);
+}
+
+/**
+ * Derives the effective 6-step checklist state for a change record:
+ * - Steps 1–3 come from the draft form checkboxes.
+ * - Step 4 is complete once an approval is recorded (or for a pre-approved standard change).
+ * - Step 5 is complete once implementation is recorded.
+ * - Step 6 is complete once the change record is closed.
+ */
+export function effectiveChecklist(
+  record: Pick<ChangeRecord, "checklist" | "changeType" | "state" | "approvedAt" | "implementedAt" | "closedAt">,
+): boolean[] {
+  const approved = record.approvedAt !== null
+    || (
+      record.changeType === "standard"
+      && (record.state === "approved" || record.state === "implemented" || record.state === "closed")
+    );
+  const implemented = record.implementedAt !== null;
+  const closed = record.closedAt !== null || record.state === "closed";
+  return [
+    Boolean(record.checklist[0]),
+    Boolean(record.checklist[1]),
+    Boolean(record.checklist[2]),
+    approved,
+    implemented,
+    closed,
+  ];
 }

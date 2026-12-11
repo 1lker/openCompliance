@@ -421,8 +421,8 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
     });
   });
 
-  await page.route(/\/api\/changes\/(\d+)\/(submit|approve|reject|implement|close)$/, (route) => {
-    const match = /\/api\/changes\/(\d+)\/(submit|approve|reject|implement|close)$/.exec(route.request().url());
+  await page.route(/\/api\/changes\/(\d+)\/(submit|return-to-draft|approve|reject|implement|close)$/, (route) => {
+    const match = /\/api\/changes\/(\d+)\/(submit|return-to-draft|approve|reject|implement|close)$/.exec(route.request().url());
     const id = match![1]!;
     const action = match![2]!;
     const existing = changes.get(id);
@@ -442,6 +442,23 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
       };
       changes.set(id, updated);
       pushHistory(id, "submitted", existing.state, nextState, null, updated.updatedAt);
+      return route.fulfill({ json: { access: currentAccess, change: updated } });
+    }
+
+    if (action === "return-to-draft") {
+      if (existing.state !== "awaiting_approval") {
+        return route.fulfill({ status: 409, json: { error: "invalid_state_transition" } });
+      }
+      const note = typeof body.note === "string" ? body.note : null;
+      const updated: ChangeRecord = {
+        ...existing,
+        state: "draft",
+        submittedAt: null,
+        submittedBy: null,
+        updatedAt: "2026-12-06T10:15:00Z",
+      };
+      changes.set(id, updated);
+      pushHistory(id, "returned_to_draft", existing.state, "draft", note, updated.updatedAt);
       return route.fulfill({ json: { access: currentAccess, change: updated } });
     }
 
@@ -653,7 +670,10 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
       changes.set(id, created);
       evidenceByChange.set(id, []);
       historyByChange.set(id, []);
-      pushHistory(id, "created", null, state, null, created.createdAt);
+      pushHistory(id, "created", null, "draft", null, created.createdAt);
+      if (submitNow) {
+        pushHistory(id, "submitted", "draft", state, null, created.createdAt);
+      }
       return route.fulfill({ status: 201, json: { access: currentAccess, change: created } });
     }
     const list = [...changes.values()].sort((a, b) => Number(b.id) - Number(a.id));
@@ -1287,4 +1307,111 @@ test("emergency window settings dialog has no client-side cap and surfaces API 4
   await saveButton.click();
   await expect(settingDialog).toBeHidden();
   expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 48)).toBe(true);
+});
+
+test("keeps draft checklist to steps 1 to 3 and automatically updates steps 4 to 6 after approval, implementation, and closure", async ({ page }) => {
+  const api = await installWorkflowApi(page, { initialAccess: operatorPriya });
+
+  await page.goto("/changes");
+  await page.getByRole("button", { name: "New change", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New change record" });
+  await expect(drawer).toBeVisible();
+
+  // Only steps 1 to 3 are manual draft checkboxes; steps 4 to 6 come from lifecycle state.
+  await expect(drawer.getByRole("checkbox")).toHaveCount(3);
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Restrict prod database security group");
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Limit ingress to app tier subnets.");
+  await drawer.getByRole("combobox", { name: /^Category/ }).click();
+  await page.getByRole("option", { name: new RegExp(CHANGE_CATEGORY_LABELS["cloud-console-and-iam"]) }).click();
+  await drawer.getByRole("checkbox").nth(0).check();
+  await drawer.getByRole("checkbox").nth(1).check();
+  await drawer.getByRole("button", { name: "Save & submit", exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  // Submitted: steps 1–2 completed, steps 4–6 not completed yet.
+  await page.goto("/changes/200");
+  const checklistList = page.getByRole("list", { name: "Approval and rollback checklist" });
+  await expect(checklistList.getByRole("listitem")).toHaveCount(6);
+  await expect(checklistList.getByRole("listitem").nth(0).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(1).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(3).getByText("Not completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(4).getByText("Not completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(5).getByText("Not completed", { exact: true })).toBeVisible();
+
+  // Independent approval completes step 4 automatically; non-author operator does not see the self-approval notice.
+  api.setAccess(operatorAlex);
+  await page.goto("/changes/200");
+  await expect(page.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ has: page.getByRole("button", { name: "Return to draft", exact: true }) }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Approve change", exact: true }).click();
+  const approveDialog = page.getByRole("dialog", { name: "Approve change" });
+  await approveDialog.getByRole("button", { name: "Approve change", exact: true }).click();
+  await expect(approveDialog).toBeHidden();
+  await expect(checklistList.getByRole("listitem").nth(3).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(4).getByText("Not completed", { exact: true })).toBeVisible();
+
+  // Recording implementation completes step 5 automatically.
+  await page.getByRole("button", { name: "Record implementation", exact: true }).click();
+  const implDrawer = page.getByRole("dialog", { name: "Record implementation" });
+  await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-10");
+  await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("10:00");
+  await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
+  await expect(implDrawer).toBeHidden();
+  await expect(checklistList.getByRole("listitem").nth(4).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(5).getByText("Not completed", { exact: true })).toBeVisible();
+
+  // Closing the change completes step 6 automatically.
+  await page.getByRole("button", { name: "Close change", exact: true }).click();
+  const closeDialog = page.getByRole("dialog", { name: "Close change" });
+  await closeDialog.getByRole("button", { name: "Close change", exact: true }).click();
+  await expect(closeDialog).toBeHidden();
+  await expect(checklistList.getByRole("listitem").nth(5).getByText("Completed", { exact: true })).toBeVisible();
+});
+
+test("shows a top self-approval notice with Return to draft, unlocks editing, and preserves both submission and return in history", async ({ page }) => {
+  const api = await installWorkflowApi(page, { initialAccess: operatorPriya });
+
+  await page.goto("/changes");
+  await page.getByRole("button", { name: "New change", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New change record" });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Update production KMS key policy");
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Remove unused IAM principal from key policy.");
+  await drawer.getByRole("combobox", { name: /^Category/ }).click();
+  await page.getByRole("option", { name: new RegExp(CHANGE_CATEGORY_LABELS["cloud-console-and-iam"]) }).click();
+  await drawer.getByRole("button", { name: "Save & submit", exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  // Requester viewing their own awaiting-approval change sees a top notice with Return to draft above the facts strip.
+  await page.goto("/changes/200");
+  const topNotice = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Return to draft", exact: true }) });
+  await expect(topNotice).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve change", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toHaveCount(0);
+
+  // Return to draft via the top notice action.
+  await topNotice.getByRole("button", { name: "Return to draft", exact: true }).click();
+  const returnDialog = page.getByRole("dialog", { name: "Return change to draft?" });
+  await expect(returnDialog).toBeVisible();
+  await returnDialog.getByRole("textbox", { name: /^Reason/ }).fill("Adding rollback verification step.");
+  await returnDialog.getByRole("button", { name: "Return to draft", exact: true }).click();
+  await expect(returnDialog).toBeHidden();
+
+  expect(api.writes.some((entry) =>
+    entry.method === "POST"
+    && entry.path === "/api/changes/200/return-to-draft"
+    && entry.body.note === "Adding rollback verification step.",
+  )).toBe(true);
+
+  // Record returns to draft, notice disappears, and Edit details + Submit for approval are available again.
+  await expect(topNotice).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit for approval", exact: true })).toBeVisible();
+
+  // History preserves both the original submission and the return-to-draft entry.
+  await page.getByRole("tab", { name: /History/ }).click();
+  const historyList = page.getByRole("list", { name: "Change history" });
+  await expect(historyList.getByRole("listitem")).toHaveCount(3);
+  await expect(historyList.getByText("Adding rollback verification step.", { exact: true })).toBeVisible();
 });

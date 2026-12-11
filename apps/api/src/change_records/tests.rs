@@ -3603,3 +3603,666 @@ async fn put_settings_rejects_overflowing_emergency_window_and_preserves_saved_s
         8760
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn return_to_draft_enforces_roles_state_history_and_replay() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+
+    let operator = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        "Priya Operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let approver = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alex",
+        "Alex Approver",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let admin_only = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "ada",
+        "Ada Admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let author = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "sam",
+        "Sam Participant",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    let other_participant = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "mira",
+        "Mira Participant",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    let reviewer = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "daniel",
+        "Daniel Reviewer",
+        Role::Reviewer,
+        &[],
+    )
+    .await;
+    let tester = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "lena",
+        "Lena Tester",
+        Role::Tester,
+        &[],
+    )
+    .await;
+    let outsider = sign_in_member(
+        &pool,
+        &app,
+        &other_workspace,
+        "carol",
+        "Carol Outsider",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // 1. Participant author creates and submits a normal change -> awaiting_approval.
+    let created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&author),
+        Some(json!({
+            "requestId": "rtd-create-1",
+            "title": "Tighten egress firewall",
+            "description": "Limit outbound traffic to approved payment CIDRs.",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let change_id = created.body["change"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(created.body["change"]["state"], "awaiting_approval");
+
+    // 2. Disallowed roles receive 403 role_not_allowed.
+    for (label, cookie) in [
+        ("admin-only", &admin_only),
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+    ] {
+        let denied = send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/{change_id}/return-to-draft"),
+            Auth::Session(cookie),
+            Some(json!({ "requestId": format!("rtd-denied-{label}") })),
+        )
+        .await;
+        assert_eq!(
+            (denied.status, denied.error()),
+            (StatusCode::FORBIDDEN, "role_not_allowed"),
+            "{label}: {}",
+            denied.text
+        );
+    }
+
+    // 3. Another participant and a cross-workspace operator receive byte-identical 404.
+    let missing_resp = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/999999999/return-to-draft"),
+        Auth::Session(&outsider),
+        Some(json!({ "requestId": "rtd-missing" })),
+    )
+    .await;
+    assert_eq!(missing_resp.status, StatusCode::NOT_FOUND);
+
+    let cross_ws = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&outsider),
+        Some(json!({ "requestId": "rtd-cross-ws" })),
+    )
+    .await;
+    assert_eq!(cross_ws.status, StatusCode::NOT_FOUND);
+    assert_eq!(cross_ws.text, missing_resp.text);
+
+    let other_part = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&other_participant),
+        Some(json!({ "requestId": "rtd-other-part" })),
+    )
+    .await;
+    assert_eq!(other_part.status, StatusCode::NOT_FOUND);
+    assert_eq!(other_part.text, missing_resp.text);
+
+    // 4. Author returns the change to draft with a note; history preserves submission + return.
+    let returned = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&author),
+        Some(json!({
+            "requestId": "rtd-author-1",
+            "note": "Adding staging rollback verification details.",
+        })),
+    )
+    .await;
+    assert_eq!(returned.status, StatusCode::OK, "{}", returned.text);
+    assert_eq!(returned.body["change"]["state"], "draft");
+    assert!(returned.body["change"]["submittedAt"].is_null());
+    assert!(returned.body["change"]["submittedBy"].is_null());
+
+    // Exact replay returns 200; reused requestId with different note returns 409 request_id_reused.
+    let replayed = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&author),
+        Some(json!({
+            "requestId": "rtd-author-1",
+            "note": "Adding staging rollback verification details.",
+        })),
+    )
+    .await;
+    assert_eq!(replayed.status, StatusCode::OK, "{}", replayed.text);
+    assert_eq!(replayed.body["change"]["state"], "draft");
+
+    let reused = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&author),
+        Some(json!({
+            "requestId": "rtd-author-1",
+            "note": "Different note",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (reused.status, reused.error()),
+        (StatusCode::CONFLICT, "request_id_reused"),
+        "{}",
+        reused.text
+    );
+
+    // Returning again while already in draft is refused with 409 invalid_state_transition.
+    let from_draft = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&author),
+        Some(json!({ "requestId": "rtd-from-draft" })),
+    )
+    .await;
+    assert_eq!(
+        (from_draft.status, from_draft.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "{}",
+        from_draft.text
+    );
+
+    // History keeps created -> submitted -> returned_to_draft (newest first) and Activity logs it.
+    let detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(detail.status, StatusCode::OK, "{}", detail.text);
+    let history = detail.body["history"].as_array().unwrap();
+    let actions: Vec<&str> = history
+        .iter()
+        .map(|entry| entry["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(actions, vec!["returned_to_draft", "submitted", "created"]);
+    assert_eq!(history[0]["fromState"], "awaiting_approval");
+    assert_eq!(history[0]["toState"], "draft");
+    assert_eq!(
+        history[0]["note"],
+        "Adding staging rollback verification details."
+    );
+
+    let activity = send(&app, Method::GET, ACTIVITY, Auth::Session(&operator), None).await;
+    assert_eq!(activity.status, StatusCode::OK, "{}", activity.text);
+    let activity_kinds: Vec<&str> = activity.body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["kind"].as_str().unwrap())
+        .collect();
+    assert!(
+        activity_kinds.contains(&"change_record_returned_to_draft"),
+        "expected change_record_returned_to_draft in {activity_kinds:?}"
+    );
+
+    // 5. Draft is editable again, can be re-submitted, and an operator can return it to draft too.
+    let edited = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&author),
+        Some(json!({
+            "title": "Tighten egress firewall (updated)",
+            "description": "Limit outbound traffic to approved payment CIDRs with verified rollback.",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+            "rollbackPlan": "Restore previous security group rule set.",
+            "checklist": [true, true, true, false, false, false],
+        })),
+    )
+    .await;
+    assert_eq!(edited.status, StatusCode::OK, "{}", edited.text);
+
+    let resubmitted = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/submit"),
+        Auth::Session(&author),
+        Some(json!({ "requestId": "rtd-resubmit-1" })),
+    )
+    .await;
+    assert_eq!(resubmitted.status, StatusCode::OK, "{}", resubmitted.text);
+    assert_eq!(resubmitted.body["change"]["state"], "awaiting_approval");
+
+    let operator_return = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "rtd-operator-1", "note": "Need target system selected." })),
+    )
+    .await;
+    assert_eq!(
+        operator_return.status,
+        StatusCode::OK,
+        "{}",
+        operator_return.text
+    );
+    assert_eq!(operator_return.body["change"]["state"], "draft");
+
+    // 6. Re-submit and move through approved -> implemented -> closed: return-to-draft is refused in every post-approval state.
+    let resubmit2 = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/submit"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "rtd-resubmit-2" })),
+    )
+    .await;
+    assert_eq!(resubmit2.status, StatusCode::OK, "{}", resubmit2.text);
+
+    let approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/approve"),
+        Auth::Session(&approver),
+        Some(json!({ "requestId": "rtd-approve-1" })),
+    )
+    .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
+
+    let from_approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "rtd-from-approved" })),
+    )
+    .await;
+    assert_eq!(
+        (from_approved.status, from_approved.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition")
+    );
+
+    let implemented = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/implement"),
+        Auth::Session(&operator),
+        Some(json!({
+            "requestId": "rtd-impl-1",
+            "actualAt": "2026-12-10T10:00:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
+
+    let from_implemented = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "rtd-from-implemented" })),
+    )
+    .await;
+    assert_eq!(
+        (from_implemented.status, from_implemented.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition")
+    );
+
+    let closed = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/close"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "rtd-close-1" })),
+    )
+    .await;
+    assert_eq!(closed.status, StatusCode::OK, "{}", closed.text);
+
+    let from_closed = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/return-to-draft"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "rtd-from-closed" })),
+    )
+    .await;
+    assert_eq!(
+        (from_closed.status, from_closed.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition")
+    );
+
+    // 7. Rejected change cannot be returned to draft either.
+    let rejected_seed = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&operator),
+        Some(json!({
+            "requestId": "rtd-create-rej",
+            "title": "Rejected test change",
+            "description": "Will be rejected.",
+            "category": "dns-tls-and-email-auth",
+            "changeType": "normal",
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(rejected_seed.status, StatusCode::CREATED);
+    let rej_id = rejected_seed.body["change"]["id"].as_str().unwrap();
+    let rejected = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{rej_id}/reject"),
+        Auth::Session(&approver),
+        Some(json!({ "requestId": "rtd-rej-1", "reason": "Incomplete rollback plan." })),
+    )
+    .await;
+    assert_eq!(rejected.status, StatusCode::OK);
+    let from_rejected = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{rej_id}/return-to-draft"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "rtd-from-rejected" })),
+    )
+    .await;
+    assert_eq!(
+        (from_rejected.status, from_rejected.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn checklist_steps_four_to_six_derive_from_approval_implementation_and_closure() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice Operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let bob = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "bob",
+        "Bob Approver",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // 1. Normal change: draft steps 1-2 ticked; steps 4-6 start false even if caller sent true.
+    let created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "chk-normal-create",
+            "title": "Rotate SSO certificate",
+            "description": "Replace expiring SAML signing certificate.",
+            "category": "idp-and-sso-policies",
+            "changeType": "normal",
+            "checklist": [true, true, false, true, true, true],
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let id = created.body["change"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        created.body["change"]["checklist"],
+        json!([true, true, false, false, false, false])
+    );
+
+    let submitted = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id}/submit"),
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "chk-normal-submit" })),
+    )
+    .await;
+    assert_eq!(submitted.status, StatusCode::OK, "{}", submitted.text);
+    assert_eq!(
+        submitted.body["change"]["checklist"],
+        json!([true, true, false, false, false, false])
+    );
+
+    // After independent approval -> step 4 becomes true.
+    let approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id}/approve"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "chk-normal-approve" })),
+    )
+    .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
+    assert_eq!(
+        approved.body["change"]["checklist"],
+        json!([true, true, false, true, false, false])
+    );
+
+    // After implementation -> step 5 becomes true.
+    let implemented = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "chk-normal-impl",
+            "actualAt": "2026-12-10T11:00:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
+    assert_eq!(
+        implemented.body["change"]["checklist"],
+        json!([true, true, false, true, true, false])
+    );
+
+    // After closure -> step 6 becomes true.
+    let closed = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id}/close"),
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "chk-normal-close" })),
+    )
+    .await;
+    assert_eq!(closed.status, StatusCode::OK, "{}", closed.text);
+    assert_eq!(
+        closed.body["change"]["checklist"],
+        json!([true, true, false, true, true, true])
+    );
+
+    // 2. Normal change implemented without approval: step 4 stays false, step 5 is true, step 6 becomes true on close.
+    let unapproved_created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "chk-unapp-create",
+            "title": "Direct firewall rule edit",
+            "description": "Applied without pre-approval.",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+            "checklist": [true, false, false, false, false, false],
+        })),
+    )
+    .await;
+    let unapp_id = unapproved_created.body["change"]["id"].as_str().unwrap();
+    let unapp_impl = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{unapp_id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "chk-unapp-impl",
+            "actualAt": "2026-12-10T11:30:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(unapp_impl.status, StatusCode::OK, "{}", unapp_impl.text);
+    assert_eq!(
+        unapp_impl.body["change"]["checklist"],
+        json!([true, false, false, false, true, false])
+    );
+
+    // 3. Pre-approved standard change gets step 4 true upon submission.
+    let std_created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "chk-std-create",
+            "title": "Routine DNS record update",
+            "description": "Pre-approved low-risk DNS edit.",
+            "category": "dns-tls-and-email-auth",
+            "changeType": "standard",
+            "checklist": [false, true, false, false, false, false],
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(
+        std_created.status,
+        StatusCode::CREATED,
+        "{}",
+        std_created.text
+    );
+    assert_eq!(
+        std_created.body["change"]["checklist"],
+        json!([false, true, false, true, false, false])
+    );
+
+    // 4. Emergency change implemented before approval: step 5 turns true first, step 4 turns true on post-hoc approval.
+    let em_created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "chk-em-create",
+            "title": "Emergency egress block",
+            "description": "Block compromised endpoint.",
+            "category": "cloud-console-and-iam",
+            "changeType": "emergency",
+            "checklist": [true, false, true, false, false, false],
+        })),
+    )
+    .await;
+    let em_id = em_created.body["change"]["id"].as_str().unwrap();
+    let em_impl = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{em_id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "chk-em-impl",
+            "actualAt": "2026-12-10T12:00:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(em_impl.status, StatusCode::OK, "{}", em_impl.text);
+    assert_eq!(
+        em_impl.body["change"]["checklist"],
+        json!([true, false, true, false, true, false])
+    );
+
+    let em_approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{em_id}/approve"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "chk-em-approve" })),
+    )
+    .await;
+    assert_eq!(em_approved.status, StatusCode::OK, "{}", em_approved.text);
+    assert_eq!(
+        em_approved.body["change"]["checklist"],
+        json!([true, false, true, true, true, false])
+    );
+}
