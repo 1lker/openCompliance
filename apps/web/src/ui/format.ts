@@ -49,6 +49,14 @@ export function formatDateTime(value: string): string {
   return `${dayText(date)}, ${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())} UTC`;
 }
 
+/** "09:00 UTC"; a calendar date with no time reads "3 Dec 2026". */
+export function formatTime(value: string): string {
+  const date = parseInstant(value);
+  if (!date) return UNAVAILABLE_DATE_TEXT;
+  if (CALENDAR_DATE.test(value)) return dayText(date);
+  return `${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())} UTC`;
+}
+
 /**
  * How many whole UTC days a governing date lies behind `asOf`: "1 day late",
  * "5 days late". Null when the date is not behind. The caller passes the
