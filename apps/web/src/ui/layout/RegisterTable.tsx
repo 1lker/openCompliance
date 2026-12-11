@@ -30,6 +30,15 @@ const WHOLE_WORD_CELL_STYLE = {
   "--_astryx-text-overflow-wrap": "normal",
 } as CSSProperties;
 
+/** Least room between the text of two neighbouring columns. */
+const COLUMN_GAP = "var(--spacing-8)";
+
+/** Astryx `Table`'s own inline cell padding for each density (`balanced` and `compact`). */
+const CELL_PADDING: Record<RegisterTableKind, string> = {
+  records: "var(--spacing-3)",
+  log: "var(--spacing-2)",
+};
+
 /**
  * The one header cell of a stacked list keeps naming its column for screen readers but takes no
  * height: its text renders at zero size and the cell drops its block padding and borders.
@@ -292,6 +301,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
     () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
     [narrow, narrowColumns, columns],
   );
+  const stacked = narrow && Boolean(narrowColumns);
   const hidesHeaderRow = narrow && !plugins && activeColumns.length === 1;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
@@ -421,6 +431,25 @@ export function RegisterTable<T extends Record<string, unknown>>({
         transformBodyCell: wholeWordCell,
       };
     }
+    if (!stacked) {
+      // Each column but the last ends with the room the next column's own padding leaves to `COLUMN_GAP`, so text
+      // never comes closer to the next column's text. A word that no longer fits stacks the register (#558's check).
+      const gapEnd = `calc(${COLUMN_GAP} - ${CELL_PADDING[kind]})`;
+      const columnGapCell = <P extends { htmlProps: HTMLAttributes<HTMLTableCellElement> }>(
+        props: P,
+        column: TableColumn<T>,
+        columnIndex: number,
+        cols: ReadonlyArray<TableColumn<T>>,
+      ): P => {
+        if (column.key === SELECTION_COLUMN_KEY || columnIndex >= cols.length - 1) return props;
+        return { ...props, htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, paddingInlineEnd: gapEnd } } };
+      };
+      nextPlugins.ocColumnGap = {
+        rowModel: "flat",
+        transformHeaderCell: (props, column, columnIndex, cols) => columnGapCell(props, column, columnIndex, cols),
+        transformBodyCell: (props, column, _item, columnIndex, cols) => columnGapCell(props, column, columnIndex, cols),
+      };
+    }
     if (hidesHeaderRow) {
       // A stacked list with one column and no select-all has nothing for a visible header row to label.
       nextPlugins.ocHideHeaderRow = {
@@ -432,7 +461,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       };
     }
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow]);
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>
