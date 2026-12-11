@@ -438,6 +438,7 @@ test("closing with choices made asks before discarding them", async ({ page }) =
   await bodyOpener(page).click();
   await drawer.getByRole("checkbox", { name: "ISO/IEC 27001" }).check();
   await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing" }).click();
   await expect(discard).toBeHidden();
   await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
