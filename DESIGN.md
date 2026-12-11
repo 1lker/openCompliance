@@ -232,25 +232,27 @@ Every status in the product is drawn in one of these forms. The word is always p
 
 | Form | Means | Drawn with | Tone |
 | --- | --- | --- | --- |
-| **On** | A switch-like fact that is true: active, enabled, connected | `Icon` `oc:statusOn` (a check badge) in the accent colour + `Text` secondary | accent |
-| **Plain** | Off, not yet, ended, or a category value | `Text` secondary, no mark; a time state keeps its clock | neutral |
-| **Done** | A finished outcome; nothing is asked of the reader | `StatusDot variant="success"` + `Text` secondary | success |
-| **In progress** | Work is under way or waits on someone | `StatusDot variant="accent"` + `Text` secondary | accent |
-| **Attention** | Someone must act | `StatusDot variant="warning"` + `Text` primary | warning |
-| **Failure** | Something failed and someone must act | `StatusDot variant="error"` + `Text` primary | error |
+| **On** | A switch-like fact that is true: active, enabled, connected | `Icon` `oc:statusOn` (a check badge) in the primary ink + `Text` secondary | primary ink |
+| **Plain** | Off, not yet, ended, a category value, or a recorded conclusion the product does not judge | `Text` secondary, no mark; a time state keeps its clock | neutral |
+| **Done** | A finished outcome that went well; nothing is asked of the reader | `Icon` `success` (a check in a filled circle) + `Text` secondary | success |
+| **In progress** | Work is under way or waits on someone | `StatusDot variant="accent"`, drawn in the primary ink, + `Text` secondary | primary ink |
+| **Attention** | Someone must act | `Icon` `warning` (a filled triangle) + `Text` primary | warning |
+| **Failure** | Something failed and someone must act | `Icon` `error` (a cross in a filled circle) + `Text` primary | error |
 | **Badge** | A value the reader must notice (2.3) | tinted `Badge variant="error"` or `"warning"` with its icon | error / warning |
 
-- **On is never off.** On carries the check badge in the theme's accent, the brand colour chosen in Appearance (near black in Monochrome, near white in dark); off is the bare word. `Connected` and `Not connected` differ by a mark and its colour, not by a grey tick.
-- **Each dot has its own tone.** Done is the success dot, in progress the accent dot, attention the warning dot and failure the error dot, so the four never read alike. Astryx has no info dot, so in progress takes the accent dot, which differs from On by its shape. `StatusDot` is a fixed 8 px in Astryx, the smallest dot it draws; nothing resizes it.
+- **On is never off.** On carries the check badge in the primary ink (near black in light, near white in dark); off is the bare word. `Connected` and `Not connected` differ by a mark and its colour, not by a grey tick.
+- **Each form has its own shape and tone.** Done is the success check, in progress the dot, attention the warning triangle and failure the error cross. Done, attention and failure are Astryx's solid status glyphs at the icon's `sm` size, so the four read apart by shape in greyscale and with red-green colour blindness, not by hue alone. `StatusDot` is a fixed 8 px in Astryx, the smallest dot it draws; nothing resizes it.
+- **Never the accent.** On and in progress take the primary ink in every Appearance accent, because four accents (Amber, Orange, Pink, Teal) sit beside the warning, error and success hues. In Monochrome that is the accent's own near black. `appearance.tsx` draws the accent dot, which only in progress uses, in `--color-icon-primary`.
+- **The warning mark** is yellow 55 in light, which reads gold beside the warning badge, and yellow 50 on a checkbox-selected row, where yellow 55 falls under 3:1 in every accent. Dark keeps Neutral's yellow 80. `appearance.tsx` sets both on `--color-icon-warning`.
 - **Words.** On, plain, done and in progress take the secondary colour, so the mark carries the tone. Attention and failure keep the primary colour, so a state that asks for action still leads in greyscale.
 - **One line high.** A mark sits in a slot one line of its text tall, beside the first line; a badge is the height of that line (20 px beside body text), one line, and never wraps.
-- **Allowed tones:** accent, success, warning and error, each only in the forms above. `info` is not used for status. Palette variants (`blue`, `green`, `orange`, `purple`, `teal`, `red`, `yellow` …) are never used anywhere, on `Badge`, `Token` or `Card`.
+- **Allowed tones:** the primary ink, success, warning and error, each only in the forms above. `info` is not used for status. Palette variants (`blue`, `green`, `orange`, `purple`, `teal`, `red`, `yellow` …) are never used anywhere, on `Badge`, `Token` or `Card`.
 - **Error tone** is for failures only: a failed check, a failed run or delivery, a failing connection, a destructive action. Everything else that needs action is warning.
 - **Badge shape.** Tinted, not solid; sentence case and medium weight, as Astryx draws it; the theme's smallest corner, `--radius-inner`, so a badge reads as a label and not as a pill. The app theme sets this on the `astryx-badge` target once, never in module CSS.
 - **Dark fills.** Neutral draws the dark warning and error fills (`--color-warning-muted`, `--color-error-muted`) as the light tone at a quarter opacity, which reads olive and maroon over the dark surface. `appearance.tsx` sets both, once for every accent, to the hue's own dark stop at the surface's step (15), so a warning banner and a destructive button read as the surface carrying the tone. At badge size that fill disappears into the surface, so a badge's dark fill takes the hue's 25 stop, the stop the accent's muted fill uses in dark mode; its word keeps the `--color-on-*-muted` colour. Light mode keeps Neutral's pair.
 - **Contrast.** A status word is at least 4.5:1 and a mark at least 3:1 against the background it sits on (page, surface, selected row, badge fill), in light and dark.
 - A `StatusDot` is never shown without its word, and never as an icon-only cell (sheet tiles 67, 71, 74).
-- Dispositions and lifecycle are never badges. Their mark is their form's: every recorded conclusion is Done whatever it concludes, so the dot says the review is finished, never whether the conclusion is good; revoked and retired are plain states, not failures.
+- Dispositions and lifecycle are never badges. Only a conclusion that went well takes Done (passed, approved, accepted, resolved, verified). A recorded conclusion the product does not judge, or one that went against the record, is Plain, so it never reads like `Passed`: an auditor's `Exception noted`, a `Rejected` evidence request or exception, a vulnerability or scanner finding left unfixed as `Accepted` or `Excepted`, a control review that recorded `Changed`, a data subject request `Partially fulfilled`, an incident whose notification was `Not required`. Revoked and retired are plain states, not failures.
 
 ### 2.2 Families: which fact gets which forms
 
@@ -262,8 +264,8 @@ Seven kinds of fact. They are different facts and are never merged into one word
 | Connection health | `ConnectorHealthText` | Connected → On; Needs attention, for a degraded or revoked connection → **Badge** warning; Needs attention, for a failing one (access refused, unreachable, a failed probe) → **Badge** error; Not connected, Paused → Plain. A connection nobody set up is `Not connected`; one that was set up and stopped working is `Needs attention` |
 | Source coverage | `CoverageText` (new) | Covered → Done; Partly covered, Not covered, Not assessed, No control → Attention (warning) |
 | Setup stage | `SetupStageText` (new) | Done → Done; In progress → In progress; Not started → Plain. A stage of Home's setup checklist, judged from the states of its steps |
-| Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Exception noted, Follow-up resolved → Done. The reviewer's name follows as text: `Accepted · Daniel Okafor` |
-| Record lifecycle and work state | `LifecycleText` | Active, In force, In use, Enabled, Published → On; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
+| Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Follow-up resolved → Done; Exception noted → Plain. The reviewer's name follows as text: `Accepted · Daniel Okafor` |
+| Record lifecycle and work state | `LifecycleText` | Active, In force, In use, Enabled, Published → On; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided, Rejected, Changed, a vulnerability's Accepted → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
 | Time state | `DueText` | `Due 20 Dec 2026`, `Waiting since …`, `Period ended …` → Plain with a clock icon; `Overdue · due …`, `Expired …`, `Stale …` → Attention (warning) |
 | Ownership | `Person` | A person → avatar and name; `No owner` → Attention (warning); `Left the workspace` → supporting text |
 
@@ -271,7 +273,7 @@ Not statuses, so never a mark: roles (`Operator`), kinds (`System`), `Applicable
 
 ### 2.3 When a badge is allowed
 
-A badge marks a value the reader must notice while scanning: a result or a connection that went wrong, the row that differs from the rest of its list. These four states are badges, and nothing else in the product is:
+A badge marks a check or test result, or a connection's health, that went wrong: the row a reader scanning a list of checks or connectors must notice. These four states are badges, and nothing else in the product is:
 
 | State | Family | Tone |
 | --- | --- | --- |
@@ -281,6 +283,7 @@ A badge marks a value the reader must notice while scanning: a result or a conne
 | **Needs attention**, for a degraded or revoked connection | Connection health | warning |
 
 - No badge for a healthy or normal state, a lifecycle word, a disposition, a role, a count, a label, a date or a phrase.
+- Other things that went wrong belong to other families and keep their family's form. A failed restore drill, an unapproved or self-approved change ticket and a failed delivery are Failure marks; `Failed` is a badge only as the result of a check or a test run.
 - A time state (`Overdue`, `Stale`, `Expired`) stays an attention word: a work queue holds many, and a badge repeated in every row is no longer noticed.
 - A scanner's own `Fail` is the scanner's claim, drawn as Failure, not a Failed badge.
 - `Badge` is imported only inside `ui/status`. A module that needs a status calls a family component.
@@ -314,17 +317,17 @@ Tile numbers are those on `sheets/status-and-badges.png`.
 | --- | --- | --- |
 | Failed: tinted pill (03, 26, 32, 37, 76), solid pill (51) | Check result | **Badge** error with icon, one tinted form |
 | Insufficient evidence: pill with icon (02, 25, 31), small pill without icon (29, 30), solid pill (50, 55) | Check result | **Badge** warning with icon, one tinted form |
-| Passed: grey pill (04, 27, 33, 52) | Check result | Done: success dot + `Passed`. No pill |
+| Passed: grey pill (04, 27, 33, 52) | Check result | Done: success check + `Passed`. No pill |
 | Skipped (69) | Check result (setup item) | Plain |
-| Pending review: outlined pill with clock (36) | Reviewer disposition | In progress: accent dot + `Pending review` |
+| Pending review: outlined pill with clock (36) | Reviewer disposition | In progress: dot + `Pending review` |
 | Not configured: warning icon + text (06) | Connection health | Plain `Not connected` (4.5) |
 | Not connected: text (68, 72, 75), icon-only dot (67, 71, 74) | Connection health | Plain `Not connected`. The icon-only cells are removed |
 | Disabled, with "GitHub is not connected" (48, 49, 53, 54) | Lifecycle (test) | Plain `Disabled`; the reason stays as supporting text; no plug icon |
-| Active: check + text (17, 46, 47), plain (18, 41, 56, 80), grey check (40, 79), circled check (58, 59) | Lifecycle | On: accent check badge + muted `Active`, one form |
+| Active: check + text (17, 46, 47), plain (18, 41, 56, 80), grey check (40, 79), circled check (58, 59) | Lifecycle | On: check badge + muted `Active`, one form |
 | Not active: plain (57), empty box glyph (60) | Lifecycle | Plain. The box glyph, which reads as a checkbox, is removed |
 | Active since 3 Dec 2026, 22:09 (58, 61) | Lifecycle + date | On `Active`, then `DateText` |
 | Approved · revision 1 (19–22), Approved (23, 24) | Lifecycle (policy revision) | Done `Approved`; `Revision 1` as separate text |
-| Awaiting original report: clock + text (43, 44) | Lifecycle (finding) | In progress: accent dot |
+| Awaiting original report: clock + text (43, 44) | Lifecycle (finding) | In progress: dot |
 | Active + Period in progress (39, 78); Period in progress (42, 81) | Lifecycle + time state | On `Active`. The period is shown as its dates (`1 Jan 2026 – 1 Jan 2027`); "Period in progress" is dropped. After the end: `DueText` `Period ended 1 Jan 2027` |
 | Audit engagement for its team: Draft, Released · access from 1 Apr 2027, Released, In review, Completed, Access ended, Reviewer removed | Lifecycle (engagement) | Plain `Draft`; plain `Released` with a clock and `access from <date>` while access has not started; On `Released`; In progress `In review`; Done `Completed`; plain `Access ended` and `Reviewer removed`. No badge |
 | Exception: Waiting since, Pending decision, Approved, Rejected, Expired, Not decided in time, Can no longer be decided; remediation: Open, Verified, Needs a new owner | Lifecycle + time state | `Waiting since <proposed date>` when the proposal date is known, else In progress `Pending decision`; Done `Approved`; plain `Rejected`, with no expiry date, because a rejection never took effect; a pending proposal shows the date it asks for as `Requested until <date>`, never `Expires`, because it is not in force yet; `DueText` `Expired <date>` for an approved exception that ran out; plain `Not decided in time` for a proposal that reached its date with no decision, which was never in force, so its date reads `Requested until <date>`, never `Expires` and never `Expired`; it sits beside `Can no longer be decided`, both plain sentences; plain `Can no longer be decided` for a proposal nobody decided whose evidence changed afterwards, with supporting text that a new proposal is the way forward (pointing to the check's own `Propose exception` where the viewer may propose) and no expiry date. It is never counted or listed as pending decision work. Remediation: In progress `Open`, Done `Verified` (Done `Closed` for a vendor finding's item closed by decision with a note), Attention `Needs a new owner`. No badge |
@@ -344,7 +347,8 @@ States the inventory found in code but the sheet did not capture:
 
 | Seen today | Form after |
 | --- | --- |
-| Accepted (green Badge in review, neutral Badge in engagements), Exception noted, Follow-up resolved | Done, with the reviewer's name |
+| Accepted (green Badge in review, neutral Badge in engagements), Follow-up resolved | Done, with the reviewer's name |
+| Exception noted | Plain, with the reviewer's name |
 | Follow-up requested (purple / orange Badge) | In progress |
 | Finding confirmed (orange in findings, red in engagements), Still open | Attention (warning) |
 | Resolved, Verified (teal / green Badge) | Done |
@@ -853,7 +857,7 @@ A register row that was just saved or added gets one brief highlight after the f
 
 Open Compliance uses [Astryx](https://github.com/meta/astryx) with the Neutral theme. The default is Light and Monochrome. Appearance offers Light, Dark and System modes and the accents defined in [appearance.tsx](apps/web/src/appearance.tsx). Preferences stay on the current device. Optional accents extend Neutral's accent tokens with colors from its own palette. Figtree and the Neutral icon set ship with the app.
 
-Use neutral surfaces, text, lines and badges for the base interface. Keep semantic outcomes independent of the selected accent. Use Astryx error red for failed checks and destructive actions, warning amber for insufficient evidence, and the success dot for passed checks. Pair each check outcome with its text label, in the form section 2.2 gives it (a badge with an icon, a dot, or plain text).
+Use neutral surfaces, text, lines and badges for the base interface. Keep semantic outcomes independent of the selected accent. Use Astryx error red for failed checks and destructive actions, warning amber for insufficient evidence, and the success check for passed checks. Pair each check outcome with its text label, in the form section 2.2 gives it (a badge with an icon, a dot, or plain text).
 
 ## Shared components
 
@@ -911,7 +915,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 These come from `apps/web/src/ui`. A screen does not print a member ID, a digest, an ISO date or a status of its own.
 
-- People: `Person` shows an `Avatar` with initials and the display name on one line. A relationship label (`Owner`, `Reviewer`, `Assignee`, `Recorded by`), `You` and `Left the workspace` follow the name on that line as supporting text; a label is left out where a column header or a list label already says it. A second line (email, job title, or `Auditor, Halden & Co.`) is shown only where the person is the subject of the row: member tables, people lists and pickers. No owner is a warning icon and `No owner`, never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When a display name is known to be empty the label is `Name not set`, never the ID. A member ID the response sent no person for reads `Unknown member`: the server should always send the person, so that is a gap to close, and `Name not set` would claim a missing name the client cannot see. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
+- People: `Person` shows an `Avatar` with initials and the display name on one line. A relationship label (`Owner`, `Reviewer`, `Assignee`, `Recorded by`), `You` and `Left the workspace` follow the name on that line as supporting text; a label is left out where a column header or a list label already says it. A second line (email, job title, or `Auditor, Halden & Co.`) is shown only where the person is the subject of the row: member tables, people lists and pickers. No owner is the Attention form of 2.1 (the warning mark and `No owner`), never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When a display name is known to be empty the label is `Name not set`, never the ID. A member ID the response sent no person for reads `Unknown member`: the server should always send the person, so that is a gap to close, and `Name not set` would claim a missing name the client cannot see. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
 - Identifiers: `Identifier` is monospace `Code`, middle-truncated past 16 characters (`sha256:4be1a0…c09a`), with a ghost `IconButton` named `Copy <what it is>` (`Copy revision fingerprint`) that copies the full value. Use it only in a Details tab, a receipt or an export dialog, never in list rows, forms or summaries. Say `revision fingerprint`, not `revision digest`, and `check`, not `check ID`. Monospace is only for things users copy: repository names (`northwind/payments-api`) and requirement codes shown alone (`CC8.1`); not years, editions, people, roles or workspace names.
 - Dates: `formatDate` gives `3 Dec 2026` and `formatDateTime` gives `3 Dec 2026, 09:00 UTC` (`apps/web/src/ui/format.ts`): day first, fixed month names, 24-hour clock, always UTC, no seconds or fractions. `DateText` renders them inside `<time dateTime>` with the recorded value. `CheckTimestamp` is `DateText` with a time, the same text on every screen. A value the API sends as a calendar date (OpenAPI `format: date`, `2026-12-20`) has no time and reads as the date alone, `20 Dec 2026`; an instant that falls at midnight keeps its time (`20 Dec 2026, 00:00 UTC`), because its type does not say it is a date. Say `UTC` once: a time carries it, so the label beside a time never says `(UTC)` (`As of`, not `As of (UTC)`); a date alone carries no zone, so its label may (`Assessed on (UTC)`), and so may a form field where someone types a value. Forms use `DateField`, the Astryx `DateInput` with the format fixed, because `DateInput` shows `February 26, 2027` by default. The Astryx `Timestamp` is not used for visible text: its output follows the browser's locale (`3 Sept 2026` in one engine, `3 Sep 2026 at 09:00` in another). Never print raw ISO. Relative phrases such as `5 days late` never stand alone; they follow the date.
 - Statuses: `Badge` is drawn only inside `apps/web/src/ui/status`, and only for the states 2.3 lists. Every other state is a word with a small mark in one of the forms of 2.1, with no pill background. Icons come from `apps/web/src/ui/icons.tsx`, which registers `oc:*` keys from `lucide-react` because Astryx ships too few glyphs for one icon per destination and state.
@@ -1023,13 +1027,13 @@ Use for what an auditor, tester or participant sees after sign-in.
 
 ### 7. Status vocabulary
 
-Every status is a word with, at most, a small mark, readable in greyscale. The seven forms (On, Plain, Done, In progress, Attention, Failure, Badge) are defined in 2.1 and the seven families and their states in 2.2; this pattern applies them. Quiet by default; warning only where someone must act or the evidence is insufficient; error only for failures. `StatusDot` draws Done, In progress, Attention and Failure, each in its own tone; On is the accent check badge.
+Every status is a word with, at most, a small mark, readable in greyscale. The seven forms (On, Plain, Done, In progress, Attention, Failure, Badge) are defined in 2.1 and the seven families and their states in 2.2; this pattern applies them. Quiet by default; warning only where someone must act or the evidence is insufficient; error only for failures. Done, Attention and Failure are Astryx's success, warning and error glyphs, In progress is the `StatusDot` and On the check badge: each has its own shape and tone, and none takes the accent.
 
 - A `Badge` is drawn only for the states 2.3 lists: Failed and Insufficient evidence as the result of a check or test run, and Needs attention for a connection. Passed, Not applicable and Not run are not badges. Reviewer disposition is text, not a `Token`.
 - Not applicable is a neutral result: it counts as neither passed nor failed, and totals that list passed and failed list it on its own.
 - A check with a single source shows that source by its own noun (repository, Google Workspace tenant) and the connector's health, without a coverage count; the count applies only to checks with more than one source.
-- Dispositions and lifecycle are never badges: the product does not judge an auditor's conclusion, and every recorded conclusion takes the same Done dot. Revoked and retired are plain states, not failures.
-- Use one form per kind of state across the product (2.4); do not reuse a result mark for a lifecycle state. No palette colours: green is the success dot only, and there are no orange, teal, blue or purple statuses.
+- Dispositions and lifecycle are never badges. The product does not judge an auditor's conclusion: only a conclusion that went well takes Done, and `Exception noted` and the other conclusions 2.1 lists are Plain. Revoked and retired are plain states, not failures.
+- Use one form per kind of state across the product (2.4); do not reuse a result mark for a lifecycle state. No palette colours: green is the success check only, and there are no orange, teal, blue or purple statuses.
 - 1440 and 360 px: the same form at both sizes; a status never truncates and wraps under the title on narrow rows.
 - States: while loading, reserve the status width with a `Skeleton`; unknown or denied facts read `Not available`, never a guessed state; a failed refresh keeps the last status with its load time.
 - Focus: statuses are text, not controls; a `StatusDot` tooltip is reachable from its labelled row, never the only place the meaning appears.
