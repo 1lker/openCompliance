@@ -8,10 +8,11 @@ import type {
   Iso27001SoaEntry,
   Iso27001SoaHeader,
 } from "../src/iso27001-isms/transport";
+import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { ANNEX_A_CODES } from "../src/risk-register/transport";
 import type { TrustCenterDocument, TrustCenterOverview } from "../src/trust-center/types";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
+import { notifications, PROMPT_TOAST_DISMISS_MS } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
 type EmailDomainsState = components["schemas"]["EmailDomains"];
@@ -271,9 +272,22 @@ test("drawer and peek links navigate inside the app while API download links kee
   expect(await readWindowMarker(page)).toBe("published-peek");
 });
 
-test("dirty FormDrawer discard-link completes in-app navigation without snapping back and closes same-screen drawers", async ({ page }) => {
+test("dirty FormDrawer discard-link completes in-app navigation without snapping back", async ({ page }) => {
   await mockControlWorkspace(page);
 
+  const isoPack: Pack = {
+    origin: "shipped",
+    framework: "iso-iec-27001",
+    edition: "2022",
+    name: "ISO/IEC 27001",
+    sourceNote: "Identifiers only.",
+    licenceNote: "Titles are paraphrased.",
+    requirementCount: 100,
+    mappedRequirementCount: 1,
+    active: true,
+    activation: { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+    recorded: { recordedByMemberId: operator.memberId, recordedAt: "2026-12-01T00:00:00Z" },
+  };
   const soaEntries: Iso27001SoaEntry[] = ANNEX_A_CODES.map((code, index) => ({
     annexACode: code,
     annexATitle: code === "A.8.32" ? "Change management" : `Control ${code}`,
@@ -355,13 +369,15 @@ test("dirty FormDrawer discard-link completes in-app navigation without snapping
     reviewerDispositions: [],
   };
   const soaDetail: Iso27001SoaDetail = { access: operator, version: soaHeader, entries: soaEntries };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [isoPack], nextBefore: null } }));
   await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => route.fulfill({ json: readiness }));
   await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, versions: [soaHeader], nextBefore: null } }));
   await page.route("**/api/iso-27001/soa-versions/1", (route) => route.fulfill({ json: soaDetail }));
 
-  // 1. URL-backed dirty FormDrawer (SoaEntryDrawer) completes navigation to the linked control without snapping back.
-  await page.goto("/iso-27001?section=soa");
+  // URL-backed dirty FormDrawer (SoaEntryDrawer) completes navigation to the linked control without snapping back.
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=soa");
   await page.getByRole("searchbox", { name: "Search Annex A controls" }).fill("A.8.32");
   await page.getByRole("link", { name: /A\.8\.32/ }).click();
   const soaDrawer = page.getByRole("dialog", { name: /A\.8\.32/ });
@@ -378,8 +394,19 @@ test("dirty FormDrawer discard-link completes in-app navigation without snapping
   await expect(page.getByRole("heading", { level: 1, name: control.title })).toBeVisible();
   await expect(soaDrawer).toHaveCount(0);
   expect(await readWindowMarker(page)).toBe("soa-dirty-link");
+});
 
-  // 2. State-backed dirty FormDrawer whose link stays on the same screen still closes after discarding.
+test("remediation task drawer omits Open request on that request's detail page and keeps it in My work", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        memberIds: [priya.id],
+        members: [{ memberId: priya.id, displayName: priya.displayName }],
+        nextAfter: null,
+      },
+    }));
   await page.route("**/api/data-subject-requests/212", (route) =>
     route.fulfill({
       json: {
@@ -538,20 +565,60 @@ test("dirty FormDrawer discard-link completes in-app navigation without snapping
       },
     }));
 
-  await page.goto("/data-subject-requests?request=212");
+  const dsrWorkItem: WorkItem = {
+    kind: "remediation_task",
+    primaryAction: "open_check",
+    id: "901",
+    parentId: "dsr:212",
+    revision: null,
+    checkId: null,
+    evidenceRevisionDigest: null,
+    title: "DSR-2026-012 · Customer billing service",
+    detail: "Data subject request",
+    dueOn: "2026-02-28",
+    waitingSince: null,
+    count: 1,
+  };
+  const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+  const myWork: MyWork = {
+    access: operator,
+    asOf: "2026-02-03T12:00:00Z",
+    dueSoonDays: 7,
+    asked: ["remediation_task"],
+    groups: {
+      overdue: emptyGroup,
+      dueSoon: emptyGroup,
+      upcoming: { total: 1, items: [dsrWorkItem], nextCursor: null },
+      waiting: emptyGroup,
+      noDate: emptyGroup,
+    },
+  };
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: myWork }));
+
+  // 1. Opened from that same request's detail page: omit the redundant Open request link.
+  await page.goto("/privacy/requests?request=212");
   await page.getByRole("button", { name: "Open task", exact: true }).click();
   const taskDrawer = page.getByRole("dialog", { name: "DSR-2026-012 · Customer billing service" });
   await expect(taskDrawer).toBeVisible();
-  await taskDrawer.getByLabel(/^Document title/).fill("Draft erasure confirmation");
+  await expect(taskDrawer.getByText("Erasure", { exact: true })).toBeVisible();
+  await expect(taskDrawer.getByRole("link", { name: "Open request", exact: true })).toHaveCount(0);
+  await taskDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(taskDrawer).toHaveCount(0);
 
-  await setWindowMarker(page, "same-screen-dirty-link");
-  await taskDrawer.getByRole("link", { name: "Open request", exact: true }).click();
-  await expect(discardDialog).toBeVisible();
-  await discardDialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+  // 2. Opened from My work: keep Open request and navigate in-app without reloading.
+  await page.goto("/my-work");
+  await page.getByRole("row").filter({ hasText: dsrWorkItem.title })
+    .getByRole("button", { name: "Open task", exact: true }).click();
+  await expect(taskDrawer).toBeVisible();
+  const openRequest = taskDrawer.getByRole("link", { name: "Open request", exact: true });
+  await expect(openRequest).toBeVisible();
+  await expect(openRequest).toHaveAttribute("href", "/privacy/requests?request=212");
 
-  await expect(taskDrawer).toBeHidden();
-  await expect(page).toHaveURL(/\/data-subject-requests\?request=212$/);
-  expect(await readWindowMarker(page)).toBe("same-screen-dirty-link");
+  await setWindowMarker(page, "my-work-dsr-task");
+  await openRequest.click();
+  await expect(page).toHaveURL(/\/privacy\/requests\?request=212$/);
+  await expect(taskDrawer).toHaveCount(0);
+  expect(await readWindowMarker(page)).toBe("my-work-dsr-task");
 });
 
 test("menu links navigate inside the app at desktop and narrow viewports", { tag: "@narrow" }, async ({ page }) => {
@@ -577,22 +644,22 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
     route.fulfill({ json: { access: operator, configured: true, keys: [], nextAfter: null } }));
 
   await page.goto("/email-domains");
-  await expect(page.getByRole("heading", { level: 1, name: "Email domains" })).toBeVisible();
+  const actionsButton = page.getByRole("button", { name: "Email domains actions", exact: true });
+  await expect(actionsButton).toBeVisible();
 
   await setWindowMarker(page, "menu-link");
-  await page.getByRole("button", { name: "Email domains actions", exact: true }).click();
+  await actionsButton.click();
   const setupCheckItem = page
     .getByRole("menuitem", { name: "Open Setup check", exact: true })
     .or(page.getByRole("link", { name: "Open Setup check", exact: true }));
   await expect(setupCheckItem).toBeVisible();
   await setupCheckItem.click();
 
-  await expect(page).toHaveURL(/\/setup-check$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Setup check" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
   expect(await readWindowMarker(page)).toBe("menu-link");
 });
 
-test("toast View link navigates inside the app without reloading", async ({ page }) => {
+test("toast View link navigates inside the app and dismisses the toast promptly", async ({ page }) => {
   await mockSession(page);
   const recordedAt = "2026-12-03T10:00:00Z";
   let active = false;
@@ -635,9 +702,24 @@ test("toast View link navigates inside the app without reloading", async ({ page
   const viewLink = notifications(page).getByRole("link", { name: "View", exact: true });
   await expect(viewLink).toBeVisible();
 
+  // Modified click leaves browser default alone and keeps the toast open.
+  const modifiedPrevented = await viewLink.evaluate((anchor) => {
+    let preventedByApp = false;
+    window.addEventListener("click", (event) => {
+      preventedByApp = event.defaultPrevented;
+      event.preventDefault();
+    }, { once: true });
+    anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true }));
+    return preventedByApp;
+  });
+  expect(modifiedPrevented).toBe(false);
+  await expect(viewLink).toBeVisible();
+
   await setWindowMarker(page, "toast-link");
   await viewLink.click();
 
   await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Feu-gdpr%2F2016-679/);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" }))
+    .toHaveCount(0, { timeout: PROMPT_TOAST_DISMISS_MS });
   expect(await readWindowMarker(page)).toBe("toast-link");
 });
