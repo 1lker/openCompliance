@@ -75,7 +75,7 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: ONEPASSWORD_RULE_ID,
-    title: "1Password workforce enrolment and leaver suspension",
+    title: "1Password workforce enrollment and leaver suspension",
   },
   {
     ruleId: ONEPASSWORD_MFA_RULE_ID,
@@ -553,7 +553,7 @@ export default function OnePasswordConnection({ access }: {
           capability="1Password"
           labelledBy={headingId}
           access={access}
-          consequence="Workforce enrolment, leaver suspension, and MFA-disable checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
+          consequence="Workforce enrollment, leaver suspension, and MFA-disable checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
         />
         <OnePasswordAccessRegion
           scopes={connection.scopes}

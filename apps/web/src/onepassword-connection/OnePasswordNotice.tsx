@@ -192,8 +192,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="Automated provisioning (SCIM) is active on this 1Password account"
-        description="The 1Password Users API is not supported on SCIM-provisioned accounts, so coverage is incomplete and the check recorded insufficient evidence."
+        title="Automated account provisioning (SCIM) is active on this 1Password account"
+        description="1Password cannot list accounts when automated provisioning from an identity provider (SCIM) is active, so coverage is incomplete and the check recorded insufficient evidence."
       />
     );
   }
@@ -227,7 +227,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title="The 1Password listing ended early"
-          description="A pagination error prevented reading the full user list or audit events, so the check recorded insufficient evidence. Run again."
+          description="Not every page of 1Password accounts or audit events could be read, so the check recorded insufficient evidence. Run again."
         />
       );
     }
@@ -255,7 +255,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
           title={`The latest HR people roster from ${assessment.rosterSource} is incomplete`}
           description={(
             <>
-              Workforce enrolment and leaver suspension stay undecided until a complete HR people roster is recorded.
+              Workforce enrollment and leaver suspension stay undecided until a complete HR people roster is recorded.
               Check <Link href={views.connectors.href} hasUnderline>Connectors</Link> and run again once the roster
               completes.
             </>
@@ -281,7 +281,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${missing} before deciding workforce enrolment and leavers`}
+        title={`Set ${missing} before deciding workforce enrollment and leavers`}
         description={(
           <>
             Configure {missing} on{" "}

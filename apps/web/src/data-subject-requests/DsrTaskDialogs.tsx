@@ -5,7 +5,6 @@ import { closeTask } from "../connector-remediation/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { formatDate } from "../ui/format";
-import { ContentStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -49,8 +48,8 @@ export type AcceptRequestDialogProps = {
 
 /**
  * Accepts an erasure, rectification, or restriction request and opens one remediation task per
- * affected system in `FormDrawer`, letting privacy managers assign each system to an eligible
- * remediation owner.
+ * affected system. Uses `FormDialog` for 1–2 affected systems (DESIGN.md §1.1) and a default-width
+ * `FormDrawer` when more systems need assignees.
  */
 export function AcceptRequestDialog(props: AcceptRequestDialogProps) {
   return (
@@ -136,44 +135,64 @@ function AcceptRequestDialogBody({
     }
   }
 
+  const title = "Accept request and open system tasks";
+  const subtitle = `${request.requesterRef} · Due ${formatDate(request.effectiveDueOn)}`;
+  const submitLabel = taskCount === 1 ? "Accept and open task" : `Accept and open ${taskCount} tasks`;
+  const fields = request.affectedSystems.map((system) => {
+    const ownerId = assignees[system.scopeEntryId] ?? "";
+    const ownerError = !ownerId ? "Choose an assignee." : "";
+    return (
+      <PersonPicker
+        key={system.scopeEntryId}
+        access={access}
+        role="operator"
+        label={`${system.name} assignee`}
+        value={ownerId}
+        onChange={(value) => {
+          setAssignees((current) => ({ ...current, [system.scopeEntryId]: value }));
+          setError("");
+        }}
+        onAuthFailure={onAccessChange}
+        isRequired
+        isDisabled={busy}
+        knownPeople={knownPeople}
+        status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
+      />
+    );
+  });
+
+  if (taskCount <= 2) {
+    return (
+      <FormDialog
+        title={title}
+        subtitle={subtitle}
+        isOpen
+        onClose={onClose}
+        onSubmit={() => void submit()}
+        submitLabel={submitLabel}
+        isSubmitting={busy}
+        error={error || undefined}
+        formRef={formRef}
+      >
+        {fields}
+      </FormDialog>
+    );
+  }
+
   return (
     <FormDrawer
-      title="Accept request and open system tasks"
-      subtitle={`${request.requesterRef} · Due ${formatDate(request.effectiveDueOn)}`}
-      size="wide"
+      title={title}
+      subtitle={subtitle}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={taskCount === 1 ? "Accept and open task" : `Accept and open ${taskCount} tasks`}
+      submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
       formRef={formRef}
     >
-      <ContentStack>
-        {request.affectedSystems.map((system) => {
-          const ownerId = assignees[system.scopeEntryId] ?? "";
-          const ownerError = !ownerId ? "Choose an assignee." : "";
-          return (
-            <PersonPicker
-              key={system.scopeEntryId}
-              access={access}
-              role="operator"
-              label={`${system.name} assignee`}
-              value={ownerId}
-              onChange={(value) => {
-                setAssignees((current) => ({ ...current, [system.scopeEntryId]: value }));
-                setError("");
-              }}
-              onAuthFailure={onAccessChange}
-              isRequired
-              isDisabled={busy}
-              knownPeople={knownPeople}
-              status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
-            />
-          );
-        })}
-      </ContentStack>
+      {fields}
     </FormDrawer>
   );
 }
@@ -269,7 +288,7 @@ function ReassignSystemTaskOwnerDialogBody({
         access={access}
         role="operator"
         label="Assignee"
-        description="Choose a Compliance Manager, Control Owner, or Contributor who can own remediation tasks."
+        description="Choose an operator who can own remediation tasks."
         value={ownerMemberId}
         onChange={(value) => {
           setOwnerMemberId(value);
@@ -357,22 +376,20 @@ function CloseSystemTaskDialogBody({
   }
 
   return (
-    <FormDrawer
+    <FormDialog
       title={`Close task for ${system.name}`}
       subtitle={`${request.requesterRef} · Closing this task marks ${system.name} as completed on the request.`}
-      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Close task"
       isSubmitting={busy}
-      isDirty={note !== ""}
       error={error || undefined}
       formRef={formRef}
     >
       <TextArea
         label="Closure note"
-        description="Record confirmation of erasure, rectification, restriction, or why no data existed in this system. Do not include requester PII."
+        description="Record confirmation of erasure, rectification, restriction, or why no data existed in this system. Do not include requester personal details."
         value={note}
         onChange={(value) => {
           setNote(value);
@@ -383,6 +400,6 @@ function CloseSystemTaskDialogBody({
         status={submitted && noteError ? { type: "error", message: noteError } : undefined}
         isDisabled={busy}
       />
-    </FormDrawer>
+    </FormDialog>
   );
 }

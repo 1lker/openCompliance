@@ -1714,7 +1714,8 @@ test(
     await drawer.getByRole("combobox", { name: /^Customer billing service assignee/ }).fill("Ada");
     await page.getByRole("option", { name: /Ada Lin/ }).click();
     await drawer.getByRole("button", { name: "Accept and open task", exact: true }).click();
-    await expect(drawer).toContainText(/Compliance Manager, Control Owner, or Contributor/i);
+    await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toBeVisible();
+    await expect(drawer).not.toContainText("invalid_remediation_owner");
     expect(seenRequestIds).toHaveLength(1);
 
     await chosenPerson(drawer, "Customer billing service assignee").click();

@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
 import {
@@ -15,7 +15,7 @@ import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
@@ -31,14 +31,14 @@ const VENDOR_COPY: DecisionCopy = {
   openTitle: "Open item",
   subtitle: "The owner resolves the vendor finding by the due date.",
   severityDescription: "Sets the default due date, counted from the review date.",
-  closeSubtitle: "No check run can close a vendor finding. Record why it can close.",
+  closeSubtitle: "Record why this vendor finding can close.",
 };
 
 /** What the line of a remediation item that closes by decision shows. */
 export type DecisionItem = Pick<RemediationTask, "id" | "status" | "owner" | "unowned" | "severity" | "dueOn" | "overdue" | "closureNote">;
 
 const CLOSE_FAILURE: Record<"conflict" | "failed", string> = {
-  conflict: "The item changed since you opened it. Close this panel and try again.",
+  conflict: "The item changed since you opened it. Close this dialog and try again.",
   failed: "The item could not be closed. Try again.",
 };
 
@@ -243,7 +243,8 @@ export function DecisionRemediation({
       </OverlayPresence>
       <OverlayPresence value={manages && item && drawer === "close" ? item : null}>
         {(activeItem) => (
-          <CloseItemDrawer taskId={activeItem.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
+          <CloseItemDialog taskId={activeItem.id} subtitle={copy.closeSubtitle} access={access}
+            returnFocusFallbackRef={menu} onClose={closeDrawer}
             onAccessChange={onAccessChange}
             onClosed={(closed) => {
               savingRef.current = true;
@@ -258,10 +259,11 @@ export function DecisionRemediation({
 }
 
 /** Records the decision that closes an item, with a required note. */
-function CloseItemDrawer({ taskId, subtitle, access, onClose, onClosed, onAccessChange }: {
+function CloseItemDialog({ taskId, subtitle, access, returnFocusFallbackRef, onClose, onClosed, onAccessChange }: {
   taskId: string;
   subtitle: string;
   access: WorkspaceAccess;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   onClosed: (task: RemediationTask) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -288,11 +290,12 @@ function CloseItemDrawer({ taskId, subtitle, access, onClose, onClosed, onAccess
   }
 
   return (
-    <FormDrawer title="Close item" subtitle={subtitle} size="wide"
+    <FormDialog title="Close item" subtitle={subtitle}
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
-      isDirty={note !== ""} disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
+      disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}
+      returnFocusFallbackRef={returnFocusFallbackRef}>
       <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}
         description="Kept with the item and shown with it." />
-    </FormDrawer>
+    </FormDialog>
   );
 }
