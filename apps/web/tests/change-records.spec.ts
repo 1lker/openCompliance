@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { decodeChangeRecord } from "../src/change-records/transport";
 import type {
   ChangeEvidenceDocument,
   ChangeHistoryEvent,
@@ -48,6 +49,7 @@ const tester: WorkspaceAccess = {
 
 const priya = person("priya-shah", "Priya Shah");
 const marco = person("marco-alvarez", "Marco Alvarez");
+const omar = person("omar-haddad", "Omar Haddad");
 
 const defaultSettings: ChangeSettings = {
   emergencyApprovalWindowHours: null,
@@ -145,6 +147,51 @@ const awaitingApprovalOwnRequest: ChangeRecord = {
   externalRef: "tf-2026-12-05",
 };
 
+const secondPageChange: ChangeRecord = {
+  ...awaitingApprovalOtherRequester,
+  id: "100",
+  title: "Update DNS CAA record for northwind.example",
+  category: "dns-tls-and-email-auth",
+  changeType: "standard",
+  state: "approved",
+  approvedAt: "2026-12-02T11:00:00Z",
+  approvedBy: null,
+  requesterMemberId: omar.id,
+  requester: omar,
+};
+
+const linkedEvidence: ChangeEvidenceDocument = {
+  documentId: "501",
+  title: "Firewall before and after rule export",
+  classification: "internal",
+  fileName: "egress-rules-2026-12-03.pdf",
+  version: 2,
+  digest: `sha256:${"a".repeat(64)}`,
+  linkedAt: "2026-12-03T10:20:00Z",
+  linkedBy: priya,
+};
+
+const changeHistory: ChangeHistoryEvent[] = [
+  {
+    id: "2",
+    action: "implemented_without_approval",
+    actor: priya,
+    occurredAt: "2026-12-03T10:20:00Z",
+    fromState: "awaiting_approval",
+    toState: "implemented_without_approval",
+    note: "Applied directly in AWS console during webhook cutover.",
+  },
+  {
+    id: "1",
+    action: "created",
+    actor: marco,
+    occurredAt: "2026-12-03T08:45:00Z",
+    fromState: null,
+    toState: "draft",
+    note: null,
+  },
+];
+
 async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -162,19 +209,31 @@ async function mockChangeRoutes(
       status?: number;
     };
     settings?: ChangeSettings;
-    details?: Record<
-      string,
-      {
+    details?:
+      | Record<
+        string,
+        {
+          change: ChangeRecord;
+          evidenceDocuments?: ChangeEvidenceDocument[];
+          history?: ChangeHistoryEvent[];
+          nextHistoryBefore?: string | null;
+          status?: number;
+        }
+      >
+      | ((
+        id: string,
+        before: string | null,
+      ) => {
         change: ChangeRecord;
         evidenceDocuments?: ChangeEvidenceDocument[];
         history?: ChangeHistoryEvent[];
         nextHistoryBefore?: string | null;
         status?: number;
-      }
-    >;
+      } | undefined);
   } = {},
 ) {
   const listRequests: URLSearchParams[] = [];
+  const detailRequests: Array<{ id: string; before: string | null }> = [];
 
   await page.route(/\/api\/changes(?:\?|$)/, (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -205,7 +264,11 @@ async function mockChangeRoutes(
     const match = /\/api\/changes\/([^/?]+)/.exec(url.pathname);
     const id = match?.[1] ?? "";
     if (id === "systems" || id === "settings") return route.fallback();
-    const detail = options.details?.[id];
+    const before = url.searchParams.get("before");
+    detailRequests.push({ id, before });
+    const detail = typeof options.details === "function"
+      ? options.details(id, before)
+      : options.details?.[id];
     if (!detail) {
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     }
@@ -223,8 +286,267 @@ async function mockChangeRoutes(
     });
   });
 
-  return { listRequests };
+  return { listRequests, detailRequests };
 }
+
+test("persists period and facet filters in the URL across reload and clears them", async ({ page }) => {
+  await mockSession(page, operator);
+  const { listRequests } = await mockChangeRoutes(page, operator, {
+    pages: (params) => {
+      const state = params.get("state");
+      const source = params.get("source");
+      const q = (params.get("q") ?? "").toLowerCase();
+      const all = [unapprovedNormalChange, awaitingApprovalOtherRequester];
+      const filtered = all.filter((item) =>
+        (!state || item.state === state)
+        && (!source || item.source === source)
+        && (!q || item.title.toLowerCase().includes(q)),
+      );
+      return { changes: filtered, total: filtered.length, nextAfter: null };
+    },
+  });
+
+  await page.goto("/changes");
+  await expect(page.getByRole("heading", { level: 1, name: "Changes" })).toBeVisible();
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+
+  await page.getByLabel("Search changes").fill("firewall");
+  await page.getByRole("button", { name: /Filter by period/i }).click();
+  const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
+  const toInput = page.getByLabel("Period to (UTC)", { exact: true });
+  await fromInput.click();
+  await fromInput.fill("2026-12-01");
+  await expect(page).toHaveURL((url) => url.searchParams.get("from") === "2026-12-01");
+  // Editing the first period date keeps the collapsible mounted and preserves focus on the input.
+  await expect(fromInput).toBeFocused();
+  // Clearing the only active period date leaves the period panel open for continued editing.
+  await page.getByRole("button", { name: "Clear Period from (UTC)", exact: true }).click();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("from") && !url.searchParams.has("to"));
+  await expect(fromInput).toBeVisible();
+  await expect(toInput).toBeVisible();
+
+  await fromInput.fill("2026-12-01");
+  await toInput.fill("2026-12-31");
+
+  await page.getByRole("combobox", { name: "State" }).click();
+  await page.getByRole("option", { name: "Implemented without approval" }).click();
+
+  await page.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "Normal" }).click();
+
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: "Cloud console & IAM" }).click();
+
+  await page.getByRole("combobox", { name: "Source" }).click();
+  await page.getByRole("option", { name: "Manual" }).click();
+
+  await expect(page).toHaveURL((url) =>
+    url.pathname === "/changes"
+    && url.searchParams.get("q") === "firewall"
+    && url.searchParams.get("from") === "2026-12-01"
+    && url.searchParams.get("to") === "2026-12-31"
+    && url.searchParams.get("state") === "implemented_without_approval"
+    && url.searchParams.get("type") === "normal"
+    && url.searchParams.get("category") === "cloud-console-and-iam"
+    && url.searchParams.get("source") === "manual",
+  );
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
+  // Navigating to or reloading a URL with active period params opens the period filter panel.
+  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toBeVisible();
+  const lastQuery = listRequests.at(-1)!;
+  expect(lastQuery.get("from")).toBe("2026-12-01");
+  expect(lastQuery.get("to")).toBe("2026-12-31");
+  expect(lastQuery.get("state")).toBe("implemented_without_approval");
+  expect(lastQuery.get("changeType")).toBe("normal");
+  expect(lastQuery.get("category")).toBe("cloud-console-and-iam");
+  expect(lastQuery.get("source")).toBe("manual");
+  expect(lastQuery.get("q")).toBe("firewall");
+
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL("/changes");
+  await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
+});
+
+test("pages forward and backward through cursor pagination and keeps loaded rows under a warning banner on refresh failure", async ({ page }) => {
+  await mockSession(page, operator);
+  let failFilteredRefresh = true;
+  await mockChangeRoutes(page, operator, {
+    pages: (params) => {
+      if (params.get("state") === "awaiting_approval") {
+        if (failFilteredRefresh) return { changes: [], total: 0, nextAfter: null, status: 500 };
+        return { changes: [awaitingApprovalOtherRequester], total: 1, nextAfter: null };
+      }
+      if (params.get("after") === "102") {
+        return { changes: [secondPageChange], total: 3, nextAfter: null };
+      }
+      return {
+        changes: [unapprovedNormalChange, awaitingApprovalOtherRequester],
+        total: 3,
+        nextAfter: "102",
+      };
+    },
+  });
+
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  const pagination = page.getByRole("navigation", { name: "Change register pages" });
+  const nextControl = pagination.getByRole("link", { name: /next/i }).or(pagination.getByRole("button", { name: /next/i })).first();
+  await expect(nextControl).toBeVisible();
+  await nextControl.click();
+
+  await expect(page).toHaveURL((url) => url.searchParams.get("after") === "102" && url.searchParams.get("page") === "2");
+  await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
+
+  const prevControl = pagination.getByRole("link", { name: /previous/i }).or(pagination.getByRole("button", { name: /previous/i })).first();
+  await prevControl.click();
+  await expect(page).toHaveURL("/changes");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+
+  // Refresh failure keeps loaded rows visible under a warning banner and recovers on Retry.
+  await page.getByRole("combobox", { name: "State" }).click();
+  await page.getByRole("option", { name: "Awaiting approval" }).click();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+
+  failFilteredRefresh = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
+});
+
+test("opens peek from row title href, moves with Next and K, closes on Back, and links to full record", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({
+      changes: [awaitingApprovalOtherRequester, unapprovedNormalChange],
+      total: 2,
+      nextAfter: null,
+    }),
+    details: {
+      "102": { change: awaitingApprovalOtherRequester, evidenceDocuments: [], history: [] },
+      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
+    },
+  });
+
+  await page.goto("/changes");
+  const firstLink = page.getByRole("link", { name: awaitingApprovalOtherRequester.title });
+  await expect(firstLink).toHaveAttribute("href", "/changes?peek=change%3A102");
+  await firstLink.click();
+
+  await expect(page).toHaveURL("/changes?peek=change%3A102");
+  await expect(firstLink).toHaveAttribute("aria-current", "true");
+
+  const peek = page.getByRole("dialog", { name: awaitingApprovalOtherRequester.title });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/changes/102");
+  await expect(peek.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
+
+  await peek.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL("/changes?peek=change%3A101");
+  const secondPeek = page.getByRole("dialog", { name: unapprovedNormalChange.title });
+  await expect(secondPeek).toBeVisible();
+  await expect(secondPeek.getByRole("button", { name: "Close change", exact: true })).toBeVisible();
+
+  // Keyboard K moves back to the previous record in place (replace history).
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL("/changes?peek=change%3A102");
+  await expect(page.getByRole("dialog", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
+
+  // Browser Back closes the peek cleanly and restores the register URL.
+  await page.goBack();
+  await expect(page).toHaveURL("/changes");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("renders full record page with preserved breadcrumb, URL-backed tabs, history cursor pagination, and invalid-ID protection", async ({ page }) => {
+  const pageOneHistory: ChangeHistoryEvent[] = [
+    {
+      id: "31",
+      action: "closed",
+      actor: priya,
+      occurredAt: "2026-12-05T10:00:00Z",
+      fromState: "implemented",
+      toState: "closed",
+      note: "Final page 1 event.",
+    },
+  ];
+  const pageTwoHistory: ChangeHistoryEvent[] = [
+    {
+      id: "1",
+      action: "created",
+      actor: marco,
+      occurredAt: "2026-12-01T08:00:00Z",
+      fromState: null,
+      toState: "draft",
+      note: "Initial page 2 event.",
+    },
+  ];
+
+  await mockSession(page, operator);
+  const { detailRequests } = await mockChangeRoutes(page, operator, {
+    details: (id, before) => {
+      if (id !== "101") return undefined;
+      if (before === "30") {
+        return {
+          change: unapprovedNormalChange,
+          evidenceDocuments: [linkedEvidence],
+          history: pageTwoHistory,
+          nextHistoryBefore: null,
+        };
+      }
+      return {
+        change: unapprovedNormalChange,
+        evidenceDocuments: [linkedEvidence],
+        history: pageOneHistory,
+        nextHistoryBefore: "30",
+      };
+    },
+  });
+
+  await page.goto("/changes/101?state=implemented_without_approval");
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  const crumbs = page.getByRole("navigation", { name: "Change navigation" });
+  await expect(crumbs.getByRole("link", { name: "Changes", exact: true }))
+    .toHaveAttribute("href", "/changes?state=implemented_without_approval");
+
+  await expect(page.getByRole("region", { name: "Approval and rollback checklist" })).toBeVisible();
+  await expect(page.getByText("OPS-412", { exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: /Implementation/ }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/changes/101" && url.searchParams.get("tab") === "implementation");
+  await expect(page.getByText(linkedEvidence.title, { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("tab", { name: /Implementation/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(linkedEvidence.title, { exact: true })).toBeVisible();
+
+  // History tab paginates via nextHistoryBefore cursor using Pagination.
+  await page.getByRole("tab", { name: /History/ }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/changes/101" && url.searchParams.get("tab") === "history");
+  await expect(page.getByRole("region", { name: "Audit timeline" })).toBeVisible();
+  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
+  const pagination = page.getByRole("navigation", { name: "Change history pages" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: /next/i }).click();
+  await expect(page.getByText("Initial page 2 event.", { exact: true })).toBeVisible();
+  expect(detailRequests.some((req) => req.id === "101" && req.before === "30")).toBe(true);
+  await pagination.getByRole("button", { name: /previous/i }).click();
+  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
+
+  // Malformed ID renders not-found state without sending an API request.
+  const callsBefore = detailRequests.length;
+  await page.goto("/changes/not-a-change");
+  await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to changes", exact: true })).toHaveAttribute("href", "/changes");
+  expect(detailRequests.length).toBe(callsBefore);
+});
 
 test("enforces role visibility and independent approval boundaries across operator, participant, reviewer, and tester", async ({ page }) => {
   // 1. Operator cannot self-approve their own requested change.
@@ -272,4 +594,294 @@ test("enforces role visibility and independent approval boundaries across operat
     await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
     expect(listRequests).toEqual([]);
   }
+});
+
+test("preserves unapproved-implementation warning on closed changes and labels standard vs imported approvals accurately", async ({ page }) => {
+  const closedUnapproved: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "201",
+    title: "Closed unapproved firewall edit",
+    state: "closed",
+    implementedWithoutApproval: true,
+    closedAt: "2026-12-04T15:00:00Z",
+    closedBy: priya,
+    closureNote: "Reviewed during post-incident audit.",
+  };
+  const approvedStandard: ChangeRecord = {
+    ...secondPageChange,
+    id: "202",
+    title: "Standard DNS CAA update",
+    changeType: "standard",
+    state: "approved",
+    approvedAt: null,
+    approvedBy: null,
+    implementedWithoutApproval: false,
+  };
+  const importedApprovedNormal: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "203",
+    title: "Imported approved IAM role change",
+    changeType: "normal",
+    state: "approved",
+    source: "csv_import",
+    sourceName: "Jira",
+    approvedAt: "2026-12-04T08:00:00Z",
+    approvedBy: null,
+    implementedWithoutApproval: false,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({
+      changes: [closedUnapproved, approvedStandard, importedApprovedNormal],
+      total: 3,
+      nextAfter: null,
+    }),
+    details: {
+      "201": { change: closedUnapproved },
+      "202": { change: approvedStandard },
+      "203": { change: importedApprovedNormal },
+    },
+  });
+
+  // 1. Closed record with implementedWithoutApproval: true keeps warning across Register, Peek, and Record Page.
+  await page.goto("/changes");
+  const closedRow = page.getByRole("row").filter({ hasText: closedUnapproved.title });
+  await expect(closedRow.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(closedRow.getByText("Implemented without approval", { exact: true })).toBeVisible();
+
+  await closedRow.getByRole("link", { name: closedUnapproved.title }).click();
+  const peek = page.getByRole("dialog", { name: closedUnapproved.title });
+  await expect(peek.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Implemented without approval", { exact: true })).toBeVisible();
+
+  await page.goto("/changes/201");
+  await expect(page.getByRole("heading", { level: 1, name: closedUnapproved.title })).toBeVisible();
+  await expect(page.getByText("Closed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Implemented without approval", { exact: true }).first()).toBeVisible();
+
+  // 2. Approved Standard change without approvedAt/approvedBy shows pre-approved standard change (not "Not approved yet").
+  await page.goto("/changes/202");
+  await expect(page.getByRole("heading", { level: 1, name: approvedStandard.title })).toBeVisible();
+  await expect(page.getByText("Pre-approved standard change", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not approved yet", { exact: true })).toHaveCount(0);
+
+  // 3. CSV-imported approved Normal change without approvedBy shows imported approval (never "Pre-approved standard change").
+  await page.goto("/changes/203");
+  await expect(page.getByRole("heading", { level: 1, name: importedApprovedNormal.title })).toBeVisible();
+  await expect(page.getByText("Imported approval", { exact: true })).toBeVisible();
+  await expect(page.locator('time[datetime="2026-12-04T08:00:00Z"]')).toBeVisible();
+  await expect(page.getByText("Pre-approved standard change", { exact: true })).toHaveCount(0);
+});
+
+test("waits on navigation verification without duplicate headers", async ({ page }) => {
+  const sessionGate: { release: (() => void) | null } = { release: null };
+  let sessionCount = 0;
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, controls: [], total: 0, nextAfter: null },
+  }));
+  await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, members: [], nextAfter: null },
+  }));
+  await page.route("**/api/session", async (route) => {
+    sessionCount += 1;
+    if (sessionCount === 3) {
+      await new Promise<void>((resolve) => {
+        sessionGate.release = resolve;
+      });
+    }
+    await route.fulfill({ json: operator });
+  });
+
+  const { detailRequests } = await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [unapprovedNormalChange], total: 1, nextAfter: null }),
+    details: {
+      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
+    },
+  });
+
+  // Load full record first, move to another protected view, then go Back while session verification is held.
+  await page.goto("/changes/101");
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  const detailCallsBeforeNav = detailRequests.length;
+
+  await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    .getByRole("link", { name: "Controls", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Controls" })).toBeVisible();
+
+  await page.goBack();
+  // While session verification is in flight, WorkspacePending renders with a single PageHeader and no premature detail fetch.
+  await expect(page.getByRole("status").filter({ hasText: "Loading changes" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  expect(detailRequests.length).toBe(detailCallsBeforeNav);
+
+  // Release session verification; full record renders cleanly with one PageHeader.
+  sessionGate.release?.();
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+});
+
+test("retries transient 503 detail responses once automatically while 404 fails without retry", async ({ page }) => {
+  await mockSession(page, operator);
+  let transientAttempts = 0;
+  let notFoundAttempts = 0;
+  await mockChangeRoutes(page, operator, {
+    details: (id) => {
+      if (id === "101") {
+        transientAttempts += 1;
+        if (transientAttempts === 1) {
+          return { change: unapprovedNormalChange, status: 503 };
+        }
+        return { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory };
+      }
+      if (id === "999") {
+        notFoundAttempts += 1;
+      }
+      return undefined;
+    },
+  });
+
+  await page.goto("/changes/101");
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  expect(transientAttempts).toBe(2);
+
+  await page.goto("/changes/999");
+  await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
+  expect(notFoundAttempts).toBe(1);
+});
+
+test("shows only the refresh warning banner when a self-authored awaiting-approval change fails to refresh, and keeps Return to draft in More actions", async ({ page }) => {
+  const selfAuthoredAwaiting: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "105",
+    title: "Update production VPC peering route",
+    requesterMemberId: priya.id,
+    requester: priya,
+  };
+  await mockSession(page, operator);
+  let attempts = 0;
+  await mockChangeRoutes(page, operator, {
+    details: (id) => {
+      if (id !== "105") return undefined;
+      attempts += 1;
+      if (attempts === 2) {
+        return { change: selfAuthoredAwaiting, status: 500 };
+      }
+      return { change: selfAuthoredAwaiting, evidenceDocuments: [], history: [] };
+    },
+  });
+
+  await page.goto("/changes/105");
+  await expect(page.getByRole("heading", { level: 1, name: selfAuthoredAwaiting.title })).toBeVisible();
+
+  const awaitingNotice = page.getByRole("status").filter({
+    has: page.getByRole("button", { name: "Return to draft", exact: true }),
+  });
+  const refreshNotice = page.getByRole("status").filter({
+    has: page.getByRole("button", { name: "Retry", exact: true }),
+  });
+  const moreActions = page.getByRole("button", { name: `More actions for ${selfAuthoredAwaiting.title}` });
+
+  // Initial load shows the top self-approval notice without duplicating Return to draft in More actions.
+  await expect(awaitingNotice).toBeVisible();
+  await expect(refreshNotice).toHaveCount(0);
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable in More actions.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(refreshNotice).toBeVisible();
+  await expect(awaitingNotice).toHaveCount(0);
+
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Retrying succeeds: refresh warning clears and the self-approval notice returns.
+  await refreshNotice.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(awaitingNotice).toBeVisible();
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expect(attempts).toBe(3);
+});
+
+function detailFactValue(region: Locator, label: string) {
+  return region.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
+test("renders Not recorded for empty or whitespace-only change notes on the Overview tab", async ({ page }) => {
+  const emptyNotesChange: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "301",
+    title: "Add webhook egress route without optional notes",
+    state: "draft",
+    riskImpactNote: "",
+    testingNote: "",
+    rollbackPlan: "",
+  };
+  const whitespaceNotesChange: ChangeRecord = {
+    ...emptyNotesChange,
+    id: "302",
+    title: "Draft with whitespace-only notes",
+    riskImpactNote: "   ",
+    testingNote: "\n\t",
+    rollbackPlan: " ",
+  };
+
+  // Transport decoding normalizes empty and whitespace-only API note strings to null while preserving recorded notes.
+  const decodedEmpty = decodeChangeRecord(emptyNotesChange);
+  expect(decodedEmpty.riskImpactNote).toBeNull();
+  expect(decodedEmpty.testingNote).toBeNull();
+  expect(decodedEmpty.rollbackPlan).toBeNull();
+
+  const decodedWhitespace = decodeChangeRecord(whitespaceNotesChange);
+  expect(decodedWhitespace.riskImpactNote).toBeNull();
+  expect(decodedWhitespace.testingNote).toBeNull();
+  expect(decodedWhitespace.rollbackPlan).toBeNull();
+
+  const decodedPopulated = decodeChangeRecord(unapprovedNormalChange);
+  expect(decodedPopulated.riskImpactNote).toBe(unapprovedNormalChange.riskImpactNote);
+  expect(decodedPopulated.testingNote).toBe(unapprovedNormalChange.testingNote);
+  expect(decodedPopulated.rollbackPlan).toBe(unapprovedNormalChange.rollbackPlan);
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "301": { change: emptyNotesChange },
+      "302": { change: whitespaceNotesChange },
+      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
+    },
+  });
+
+  // 1. API empty strings ("") render "Not recorded" for all three notes on Overview -> Change details.
+  await page.goto("/changes/301");
+  await expect(page.getByRole("heading", { level: 1, name: emptyNotesChange.title })).toBeVisible();
+  const emptyDetails = page.getByRole("region", { name: "Change details" });
+  await expect(emptyDetails).toBeVisible();
+  await expect(detailFactValue(emptyDetails, "Risk and impact")).toHaveText("Not recorded");
+  await expect(detailFactValue(emptyDetails, "Testing note")).toHaveText("Not recorded");
+  await expect(detailFactValue(emptyDetails, "Rollback plan")).toHaveText("Not recorded");
+
+  // 2. Whitespace-only strings also render "Not recorded" rather than blank values.
+  await page.goto("/changes/302");
+  await expect(page.getByRole("heading", { level: 1, name: whitespaceNotesChange.title })).toBeVisible();
+  const blankDetails = page.getByRole("region", { name: "Change details" });
+  await expect(blankDetails).toBeVisible();
+  await expect(detailFactValue(blankDetails, "Risk and impact")).toHaveText("Not recorded");
+  await expect(detailFactValue(blankDetails, "Testing note")).toHaveText("Not recorded");
+  await expect(detailFactValue(blankDetails, "Rollback plan")).toHaveText("Not recorded");
+
+  // 3. Recorded notes continue to render their text verbatim.
+  await page.goto("/changes/101");
+  await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
+  const populatedDetails = page.getByRole("region", { name: "Change details" });
+  await expect(detailFactValue(populatedDetails, "Risk and impact")).toHaveText(unapprovedNormalChange.riskImpactNote!);
+  await expect(detailFactValue(populatedDetails, "Testing note")).toHaveText(unapprovedNormalChange.testingNote!);
+  await expect(detailFactValue(populatedDetails, "Rollback plan")).toHaveText(unapprovedNormalChange.rollbackPlan!);
 });

@@ -727,7 +727,10 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await createDrawer.getByRole("textbox", { name: /^Testing note/ }).fill("Verified chain on staging edge.");
   await createDrawer.getByRole("textbox", { name: /^Rollback plan/ }).fill("Re-enable previous cert binding.");
   await createDrawer.getByRole("textbox", { name: /^Linked ticket reference/ }).fill("OPS-882");
-  await createDrawer.getByRole("checkbox").first().check();
+  // Only steps 1 to 3 are manual draft checkboxes; steps 4 to 6 come from lifecycle state.
+  await expect(createDrawer.getByRole("checkbox")).toHaveCount(3);
+  await createDrawer.getByRole("checkbox").nth(0).check();
+  await createDrawer.getByRole("checkbox").nth(1).check();
 
   await createDrawer.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(createDrawer).toBeHidden();
@@ -762,6 +765,17 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   api.setAccess(operatorAlex);
   await page.goto("/changes/200");
   await expect(page.getByRole("heading", { name: "Rotate production TLS certificate", level: 1 })).toBeVisible();
+  // Non-author operator does not see the self-approval notice; steps 1–2 are complete and steps 4–6 are pending.
+  await expect(
+    page.getByRole("status").filter({ has: page.getByRole("button", { name: "Return to draft", exact: true }) }),
+  ).toHaveCount(0);
+  const checklistList = page.getByRole("list", { name: "Approval and rollback checklist" });
+  await expect(checklistList.getByRole("listitem")).toHaveCount(6);
+  await expect(checklistList.getByRole("listitem").nth(0).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(1).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(3).getByText("Not completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(4).getByText("Not completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(5).getByText("Not completed", { exact: true })).toBeVisible();
 
   // First approval attempt hits mocked server `self_approval_not_allowed` refusal -> Banner in dialog, session stays intact.
   await page.getByRole("button", { name: "Approve change", exact: true }).click();
@@ -771,10 +785,12 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await approveDialog.getByRole("button", { name: "Approve change", exact: true }).click();
   await expect(approveDialog.getByRole("alert").filter({ hasText: /cannot approve their own change/i })).toBeVisible();
 
-  // Second attempt succeeds as independent approver Alex Kim.
+  // Second attempt succeeds as independent approver Alex Kim and completes step 4 automatically.
   await approveDialog.getByRole("button", { name: "Approve change", exact: true }).click();
   await expect(approveDialog).toBeHidden();
   await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(3).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(4).getByText("Not completed", { exact: true })).toBeVisible();
 
   // Record implementation with linked Evidence document from IAN-60 API.
   await page.getByRole("button", { name: "Record implementation", exact: true }).click();
@@ -791,6 +807,9 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
 
   await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(implDrawer).toBeHidden();
+  // Implementation automatically completes step 5 while step 6 stays pending.
+  await expect(checklistList.getByRole("listitem").nth(4).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(checklistList.getByRole("listitem").nth(5).getByText("Not completed", { exact: true })).toBeVisible();
 
   const implWrite = api.writes.find((entry) => entry.path === "/api/changes/200/implement");
   expect(implWrite?.body).toMatchObject({
@@ -803,7 +822,7 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await page.getByRole("tab", { name: /Implementation/ }).click();
   await expect(page.getByRole("table", { name: "Linked evidence documents" }).getByText("DNS zone verification screenshot")).toBeVisible();
 
-  // Close the change via CloseChangeDialog.
+  // Close the change via CloseChangeDialog and verify step 6 automatically completes.
   await page.getByRole("button", { name: "Close change", exact: true }).click();
   const closeDialog = page.getByRole("dialog", { name: "Close change" });
   await expect(closeDialog).toBeVisible();
@@ -811,6 +830,8 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await closeDialog.getByRole("button", { name: "Close change", exact: true }).click();
   await expect(closeDialog).toBeHidden();
   await expect(page.getByText("Closed", { exact: true }).first()).toBeVisible();
+  await page.getByRole("tab", { name: /Overview/ }).click();
+  await expect(checklistList.getByRole("listitem").nth(5).getByText("Completed", { exact: true })).toBeVisible();
 });
 
 test("normal change implemented before approval warns and lands in Implemented without approval state", async ({ page }) => {
@@ -893,13 +914,32 @@ test("emergency change handles unset review window without due time, accepts >72
   await expect(settingDialog.getByText("Not configured", { exact: true })).toBeVisible();
 
   const hoursInput = settingDialog.getByRole("textbox", { name: /^Approval window \(hours\)/ });
+  const saveButton = settingDialog.getByRole("button", { name: "Save window", exact: true });
   await expect(hoursInput).toHaveValue("");
-  await expect(settingDialog.getByRole("button", { name: "Save window" })).toBeDisabled();
+  await expect(saveButton).toBeDisabled();
   await hoursInput.fill("0");
-  await expect(settingDialog.getByRole("button", { name: "Save window" })).toBeDisabled();
+  await hoursInput.blur();
+  await expect(saveButton).toBeDisabled();
+  await expect(hoursInput).toHaveAttribute("aria-invalid", "true");
+  const invalidHoursAlert = settingDialog.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(invalidHoursAlert).toBeVisible();
+  const invalidHoursMessage = (await invalidHoursAlert.innerText()).trim();
+  expect(invalidHoursMessage.length).toBeGreaterThan(0);
+
+  // Enter i32::MAX: no client-side cap blocks submitting to the API; 400 surfaces the same invalid-hours feedback.
+  await hoursInput.fill("2147483647");
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
+  await expect(settingDialog).toBeVisible();
+  await expect(hoursInput).toHaveAttribute("aria-invalid", "true");
+  await expect(hoursInput).toBeFocused();
+  await expect(invalidHoursAlert).toBeVisible();
+  expect((await invalidHoursAlert.innerText()).trim()).toBe(invalidHoursMessage);
+  expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 2147483647)).toBe(true);
+
   await hoursInput.fill("840");
-  await expect(settingDialog.getByRole("button", { name: "Save window" })).toBeEnabled();
-  await settingDialog.getByRole("button", { name: "Save window", exact: true }).click();
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
   await expect(settingDialog).toBeHidden();
   expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 840)).toBe(true);
 
@@ -1078,4 +1118,181 @@ test("shows a top self-approval notice with Return to draft, unlocks editing, an
   const historyList = page.getByRole("list", { name: "Change history" });
   await expect(historyList.getByRole("listitem")).toHaveCount(3);
   await expect(historyList.getByText("Adding rollback verification step.", { exact: true })).toBeVisible();
+});
+
+test("independent approver can reject an implemented unapproved emergency change from Peek and Record Page while requester cannot", async ({ page }) => {
+  const implementedEmergency = makeChange({
+    id: "106",
+    title: "Emergency WAF rule bypass",
+    category: "cloud-console-and-iam",
+    changeType: "emergency",
+    state: "implemented",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+    actualAt: "2026-12-06T09:00:00Z",
+    implementedAt: "2026-12-06T09:05:00Z",
+    implementedBy: person("priya-shah", "Priya Shah"),
+    outcome: "successful",
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "pending",
+  });
+  const api = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [implementedEmergency],
+  });
+
+  // 1. Requester Priya cannot reject her own implemented emergency change.
+  await page.goto("/changes/106");
+  await expect(page.getByRole("heading", { level: 1, name: implementedEmergency.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: `More actions for ${implementedEmergency.title}` })).toHaveCount(0);
+
+  // 2. Independent approver Alex Kim sees Reject change in Peek MoreMenu and can reject on Record Page.
+  api.setAccess(operatorAlex);
+  await page.goto("/changes");
+  await page.getByRole("link", { name: implementedEmergency.title }).click();
+  const peek = page.getByRole("dialog", { name: implementedEmergency.title });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: `More actions for ${implementedEmergency.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Reject change" })).toBeVisible();
+
+  await page.goto("/changes/106");
+  await page.getByRole("button", { name: `More actions for ${implementedEmergency.title}` }).click();
+  await page.getByRole("menuitem", { name: "Reject change" }).click();
+
+  const rejectDialog = page.getByRole("dialog", { name: "Reject change" });
+  await expect(rejectDialog).toBeVisible();
+  await rejectDialog.getByRole("textbox", { name: /^Rejection reason/ }).fill("Rule scope was overly broad; revert required.");
+  await rejectDialog.getByRole("button", { name: "Reject change", exact: true }).click();
+  await expect(rejectDialog).toBeHidden();
+
+  await expect(page.getByText("Rejected", { exact: true }).first()).toBeVisible();
+  await page.getByRole("tab", { name: /Implementation/ }).click();
+  await expect(page.getByText("Post-hoc review rejected", { exact: true })).toBeVisible();
+});
+
+test("implementation drawer paginates evidence documents with Pagination and retains selections across pages", async ({ page }) => {
+  const approvedChange = makeChange({
+    id: "107",
+    title: "Apply production database index",
+    category: "production-database-manual",
+    changeType: "normal",
+    state: "approved",
+    approvedAt: "2026-12-05T12:00:00Z",
+    approvedBy: person("alex-kim", "Alex Kim"),
+  });
+  const api = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [approvedChange],
+    documentPages: {
+      "": { documents: [evidenceDocsFixture[0]!], nextBefore: "doc-cursor-2" },
+      "doc-cursor-2": { documents: [evidenceDocsFixture[1]!], nextBefore: null },
+    },
+  });
+
+  await page.goto("/changes/107");
+  await page.getByRole("button", { name: "Record implementation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record implementation" });
+  await expect(drawer).toBeVisible();
+
+  await expect(drawer.getByRole("button", { name: /Load more documents/i })).toHaveCount(0);
+  await drawer.getByRole("checkbox", { name: /Firewall before-and-after export/ }).check();
+
+  const docPagination = drawer.getByRole("navigation", { name: "Evidence document pages" });
+  await expect(docPagination).toBeVisible();
+  await docPagination.getByRole("button", { name: /next/i }).click();
+
+  await drawer.getByRole("checkbox", { name: /DNS zone verification screenshot/ }).check();
+  const selectedTray = drawer.getByRole("list", { name: "Selected evidence documents" });
+  await expect(selectedTray.getByText("Firewall before-and-after export")).toBeVisible();
+  await expect(selectedTray.getByText("DNS zone verification screenshot")).toBeVisible();
+
+  await drawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
+  await drawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("13:00");
+  await drawer.getByRole("button", { name: "Record implementation", exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  const implWrite = api.writes.find((entry) => entry.path === "/api/changes/107/implement");
+  expect(implWrite?.body.evidenceDocumentIds).toEqual(["501", "502"]);
+});
+
+test("offers Edit on a Draft change, hides Edit on an Awaiting approval change, and handles a raced 409 edit refusal", async ({ page }) => {
+  const draftChange = makeChange({
+    id: "108",
+    title: "Tighten Okta admin session lifetime",
+    category: "idp-and-sso-policies",
+    changeType: "normal",
+    state: "draft",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+  });
+  const awaitingChange = makeChange({
+    id: "109",
+    title: "Rotate production KMS envelope key",
+    category: "cloud-console-and-iam",
+    changeType: "normal",
+    state: "awaiting_approval",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+    submittedAt: "2026-12-06T09:30:00Z",
+    submittedBy: person("priya-shah", "Priya Shah"),
+  });
+  const api = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [draftChange, awaitingChange],
+  });
+
+  // 1. Register peek: Edit details is offered for Draft and hidden for Awaiting approval.
+  await page.goto("/changes");
+  await page.getByRole("link", { name: draftChange.title }).click();
+  const draftPeek = page.getByRole("dialog", { name: draftChange.title });
+  await expect(draftPeek).toBeVisible();
+  await draftPeek.getByRole("button", { name: `More actions for ${draftChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto("/changes?peek=change%3A109");
+  const awaitingPeek = page.getByRole("dialog", { name: awaitingChange.title });
+  await expect(awaitingPeek).toBeVisible();
+  await awaitingPeek.getByRole("button", { name: `More actions for ${awaitingChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 2. Full record page: Awaiting approval hides Edit details for both requester and another operator.
+  await page.goto("/changes/109");
+  await expect(page.getByRole("heading", { level: 1, name: awaitingChange.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: `More actions for ${awaitingChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  api.setAccess(operatorAlex);
+  await page.goto("/changes/109");
+  await expect(page.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: `More actions for ${awaitingChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 3. Full record page: Draft offers Edit details, and a raced 409 from another tab surfaces wrong-state feedback.
+  api.setAccess(operatorPriya);
+  await page.goto("/changes/108");
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: `More actions for ${draftChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+
+  const editDrawer = page.getByRole("dialog", { name: "Edit change record" });
+  await expect(editDrawer).toBeVisible();
+
+  // Simulate another tab submitting the draft before this tab saves its edit.
+  api.changes.set("108", { ...draftChange, state: "awaiting_approval" });
+  await editDrawer.getByRole("textbox", { name: /^Title/ }).fill("Updated title after concurrent submit");
+  await editDrawer.getByRole("button", { name: "Save change", exact: true }).click();
+
+  await expect(editDrawer).toBeVisible();
+  await expect(editDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  expect(api.writes.some((entry) => entry.method === "PUT" && entry.path === "/api/changes/108")).toBe(true);
 });
