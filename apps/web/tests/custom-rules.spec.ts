@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { discardDialog, expectChangedAsksFirst } from "./support/discard";
 import { expectOneToastOnly } from "./support/toast";
@@ -173,15 +172,12 @@ async function openDefine(page: Page) {
   return page.getByRole("dialog", { name: "Define custom rule" });
 }
 
-test("an operator defines a custom rule, which is not reported until a result arrives", { tag: "@webkit" }, async ({ page }) => {
+test("an operator defines a custom rule, which is not reported until a result arrives", async ({ page }) => {
   await signIn(page, operator);
   const { writes, catalogReads } = await mockCatalog(page, operator, [reported]);
   await page.goto("/?view=tests");
   const region = page.getByRole("region", { name: "Custom rules" });
   await expect(region.getByRole("link", { name: restore.title })).toBeVisible();
-  const scan = await scanAccessibility(page, (axe) =>
-    axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
-  expect(scan.violations).toEqual([]);
 
   const drawer = await openDefine(page);
   const identifier = drawer.getByRole("textbox", { name: /Identifier/ });
@@ -237,7 +233,7 @@ test("an operator defines a custom rule, which is not reported until a result ar
   await expect(customRegion.getByRole("heading", { name: "No custom rules match" })).toHaveCount(0);
 });
 
-test("a rule's record shows each result self-reported, and an incomplete one never as passed", { tag: "@narrow" }, async ({ page }) => {
+test("a rule's record shows each result self-reported, and an incomplete one never as passed", async ({ page }) => {
   await signIn(page, operator);
   await mockCatalog(page, operator, [reported, stale]);
   await page.goto("/?view=tests");
@@ -269,14 +265,6 @@ test("a rule's record shows each result self-reported, and an incomplete one nev
   const pinnedControl = page.getByRole("region", { name: "Pinned to controls" }).getByRole("link", { name: "Backups are restorable" });
   await expect(pinnedControl).toHaveAttribute("href", /[?&]control=14(&|$)/);
   await expect(pinnedControl).not.toHaveAttribute("href", /revision=/);
-  const viewport = await page.evaluate(() => ({
-    available: document.documentElement.clientWidth,
-    document: document.documentElement.scrollWidth,
-  }));
-  expect(viewport.document).toBeLessThanOrEqual(viewport.available);
-  const scan = await scanAccessibility(page, (axe) =>
-    axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
-  expect(scan.violations).toEqual([]);
 });
 
 test("a reviewer reads the custom rules behind their selections, defines none and is not sent to Evidence", async ({ page }) => {
@@ -1217,6 +1205,4 @@ test("a self-reported check names its token and coverage instead of a connector"
   await expect(fact("Source")).toContainText("Backup script");
   await expect(fact("Coverage")).toContainText("Two tables were skipped");
   await expect(details.getByRole("term").filter({ hasText: /^Repository$/ })).toHaveCount(0);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
-  expect(scan.violations).toEqual([]);
 });

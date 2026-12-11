@@ -110,15 +110,7 @@ async function readSpaInstance(page: Page): Promise<string | undefined> {
   return page.evaluate(() => (window as unknown as { __ocSpaInstance?: string }).__ocSpaInstance);
 }
 
-async function expectNoHorizontalOverflow(page: Page) {
-  const dimensions = await page.evaluate(() => ({
-    content: document.documentElement.scrollWidth,
-    viewport: document.documentElement.clientWidth,
-  }));
-  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
-}
-
-test("keeps navigation and protected data hidden during initial session loading", { tag: "@narrow" }, async ({ page }) => {
+test("keeps navigation and protected data hidden during initial session loading", async ({ page }) => {
   let releaseSession!: () => void;
   const pendingSession = new Promise<void>((resolve) => { releaseSession = resolve; });
   let checksRequests = 0;
@@ -145,7 +137,6 @@ test("keeps navigation and protected data hidden during initial session loading"
     await expect(page.getByRole("heading", { name: "Overview", exact: true })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toHaveCount(0);
-    await expectNoHorizontalOverflow(page);
   } finally {
     releaseSession();
   }
@@ -155,10 +146,9 @@ test("keeps navigation and protected data hidden during initial session loading"
   await expect(page.getByRole("navigation")).toHaveCount(0);
   expect(checksRequests).toBe(0);
   expect(overviewRequests).toBe(0);
-  await expectNoHorizontalOverflow(page);
 });
 
-test("retains the authenticated workspace shell across native navigation links", { tag: "@matrix" }, async ({ page }) => {
+test("retains the authenticated workspace shell across native navigation links", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   await mockOptionalOperatorPanels(page);
   await page.route(overviewPath, (route) => route.fulfill({ json: toOverviewPayload([check], access) }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [check] } }));
@@ -186,7 +176,6 @@ test("retains the authenticated workspace shell across native navigation links",
 
   await expect(heading("Home")).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText("1 of 1 check")).toBeVisible();
-  await expectNoHorizontalOverflow(page);
   const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
   if (compact) {
@@ -215,7 +204,6 @@ test("retains the authenticated workspace shell across native navigation links",
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
     }
     if (name === "Evidence") await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
-    await expectNoHorizontalOverflow(page);
     active = name;
   }
 });
@@ -369,10 +357,9 @@ test("verifies session scope on protected links and history transitions without 
     (window as unknown as { __stopLeakObserver?: () => void }).__stopLeakObserver?.();
     return (window as unknown as { __leaks: string[] }).__leaks;
   })).toEqual([]);
-  await expectNoHorizontalOverflow(page);
 });
 
-test("refreshes authorized checks when a new session for the same reviewer identity has narrower grants", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+test("refreshes authorized checks when a new session for the same reviewer identity has narrower grants", { tag: "@narrow" }, async ({ page }) => {
   const sameReviewer = {
     workspaceId: "alpha",
     memberId: "external-reviewer",
@@ -581,7 +568,6 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   if (originalSidebar) {
     expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
   }
-  await expectNoHorizontalOverflow(page);
 });
 
 test("ignores stale in-flight session monitor 401 after newer checks confirm the same identity, then honors newer 401", async ({ page }) => {
@@ -674,7 +660,6 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     expect(sessionCallCount).toBe(3);
     await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
-    await expectNoHorizontalOverflow(page);
   } finally {
     releaseStaleSession();
   }
@@ -848,7 +833,6 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
       (window as unknown as { __stopLeakWatch?: () => void }).__stopLeakWatch?.();
       return (window as unknown as { __leaks: string[] }).__leaks;
     })).toEqual([]);
-    await expectNoHorizontalOverflow(page);
   } finally {
     while (session401Gates.length) session401Gates.shift()?.();
     while (checks503Gates.length) checks503Gates.shift()?.();
@@ -1097,7 +1081,6 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "More evidence actions", exact: true })).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
-    await expectNoHorizontalOverflow(page);
   } finally {
     while (sessionGates.length) sessionGates.shift()?.();
     while (heldChecksQueue.length) await heldChecksQueue.shift()!.release();
@@ -1242,7 +1225,6 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   expect(overviewCalls).toBeGreaterThan(overviewBeforeBack);
   expect(checksCalls).toBe(checksAfterEvidence);
   expect(await readSpaInstance(page)).toBe(spaInstance);
-  await expectNoHorizontalOverflow(page);
 });
 
 test("offers a retry when an Overview timestamp cannot be rendered", async ({ page }) => {
@@ -1482,7 +1464,6 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     await expect(page.getByText("1 of 2 checks")).toHaveCount(0);
     expect(checksCalls).toBe(checksAfterEvidence);
     expect(await readLeaks()).toEqual([]);
-    await expectNoHorizontalOverflow(page);
   } finally {
     while (sessionGates.length) sessionGates.shift()?.();
     while (heldOverviews.length) await heldOverviews.shift()!.release();

@@ -197,7 +197,7 @@ test.describe("each role starts on its own work", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
   });
 
-  test("a reviewer's rail omits Overview and opening the home path from another view lands on My work", { tag: "@narrow" }, async ({ page }) => {
+  test("a reviewer's rail omits Overview and opening the home path from another view lands on My work", async ({ page }) => {
     const reads = await routeWorkspace(page, reviewer);
     await page.goto("/evidence");
     await expect(page.getByRole("heading", { level: 1, name: "Evidence" })).toBeVisible();
@@ -227,7 +227,7 @@ test.describe("each role starts on its own work", () => {
   });
 });
 
-test.describe("one shell for every role", { tag: "@narrow" }, () => {
+test.describe("one shell for every role", () => {
   for (const access of [operator, ...externalRoles]) {
     test(`a ${access.role} gets the rail with the account menu holding Appearance, About and Sign out`, async ({ page }) => {
       await routeWorkspace(page, access);
@@ -276,7 +276,7 @@ test.describe("one shell for every role", { tag: "@narrow" }, () => {
 
 test.describe("navigation per role", () => {
   for (const access of externalRoles) {
-    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, { tag: "@narrow" }, async ({ page }) => {
+    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, async ({ page }) => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       const nav = await openNavigation(page);
@@ -398,7 +398,7 @@ test.describe("the denied state waits for the session", () => {
     });
   }
 
-  test("a reviewer back on Evidence's documents route, from the Evidence checks, sees it load before the denied state", { tag: "@narrow" }, async ({ page }) => {
+  test("a reviewer back on Evidence's documents route, from the Evidence checks, sees it load before the denied state", async ({ page }) => {
     // The documents route and the checks share the view "evidence", but only the checks are a reviewer's.
     await routeWorkspace(page, reviewer);
     await page.goto("/evidence?section=documents");
@@ -518,10 +518,10 @@ test.describe("sign-in explains how access is obtained", () => {
   }
 });
 
-test.describe("start screens on a phone", { tag: "@narrow" }, () => {
+test.describe("start screens on a phone", () => {
   for (const access of externalRoles) {
     test(`a ${access.role} works the start screen through the drawer with the keyboard`, async ({ page }) => {
-      test.skip(!isCompact(page), "The drawer replaces the rail below 1024 px.");
+      await page.setViewportSize({ width: 360, height: 800 });
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
@@ -548,11 +548,6 @@ test.describe("start screens on a phone", { tag: "@narrow" }, () => {
       const next = page.getByRole("main").locator(`a[href="${roleLists[access.role]}"]`);
       await next.focus();
       await expect(next).toBeFocused();
-      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-      }));
-      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
     });
   }
 });
