@@ -1,5 +1,6 @@
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
+import { TITLE_MAX } from "../shared/limits";
 import { isPolicyRecipientState, type PolicyRecipientState } from "./transport";
 
 export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "timeline", "controls", "history"] as const;
@@ -51,6 +52,12 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
     kind: "record",
     target: { policyId, tab, hasExplicitTab, status, canonicalPath },
   };
+}
+
+/** Caps search text at the API's `TITLE_MAX` character bound so pastes cannot trigger a 400 error. */
+export function capPolicySearchQuery(value: string): string {
+  const chars = [...value];
+  return chars.length <= TITLE_MAX ? value : chars.slice(0, TITLE_MAX).join("");
 }
 
 /** View search string for the Policies register (`/policies`), preserving an active search query. */

@@ -11,7 +11,7 @@ import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
+import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
@@ -28,7 +28,7 @@ import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
-import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
+import { buildRiskSearch, capRiskSearchQuery, parseRiskRoute, type RiskTab } from "./route";
 import { readRisk, type BulkRiskOwnerOutcome, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
@@ -262,12 +262,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   function handleQueryChange(next: string) {
-    if (next.trim() !== activeQuery) clearSaved();
-    setSearchInput(next);
+    const capped = capRiskSearchQuery(next);
+    if (capped.trim() !== activeQuery) clearSaved();
+    setSearchInput(capped);
     if (debounceTimer.current !== null) window.clearTimeout(debounceTimer.current);
     debounceTimer.current = window.setTimeout(() => {
       debounceTimer.current = null;
-      const trimmed = next.trim();
+      const trimmed = capped.trim();
       setActiveQuery(trimmed);
       onNavigateSearch(buildRiskSearch({ q: trimmed }), { replace: true, settled: true });
     }, SEARCH_DEBOUNCE_MS);
@@ -426,7 +427,6 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         enterKeyHint="search"
         startIcon="search"
         placeholder="Search risks"
-        maxLength={TITLE_MAX}
         hasClear
         value={searchInput}
         onChange={handleQueryChange}

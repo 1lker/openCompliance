@@ -6,7 +6,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type ReactNode, type Ref } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { TITLE_MAX } from "../shared/limits";
 import {
   ContentStack,
   FilterBar,
@@ -202,7 +201,6 @@ export default function PolicyRegister({
         enterKeyHint="search"
         startIcon="search"
         placeholder="Search policies"
-        maxLength={TITLE_MAX}
         hasClear
         value={query}
         onChange={(next) => {

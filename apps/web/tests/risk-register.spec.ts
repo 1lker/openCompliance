@@ -936,7 +936,7 @@ test("searching risks queries the server across pages and bulk owner reassignmen
     ownerActive: true,
     owner: person(operator.memberId, "Priya Shah"),
   };
-  let listedRisks: Risk[] = [firstRisk, secondRisk];
+  let listedRisks: Risk[] = [secondRisk, firstRisk];
   const listQueries: Array<string | null> = [];
   const bulkWrites: Array<Record<string, unknown>> = [];
 
@@ -1001,7 +1001,7 @@ test("searching risks queries the server across pages and bulk owner reassignmen
     workspaceId: operator.workspaceId,
     memberId: operator.memberId,
     requestId: expect.stringMatching(/^risk-owner/),
-    riskIds: [firstRisk.id, secondRisk.id],
+    riskIds: [secondRisk.id, firstRisk.id],
     ownerMemberId: owner,
   });
 });

@@ -485,7 +485,9 @@ test("simultaneous required-policies and library load failures collapse into one
   const newPolicy = page.getByRole("button", { name: "New policy", exact: true });
   await expect(newPolicy).toBeDisabled();
   await expect(newPolicy).toHaveAccessibleDescription(/unavailable until the register loads/i);
-  await alerts.getByRole("button", { name: "Retry", exact: true }).click();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toHaveCount(1);
+  await retry.click();
   await expect(requiredTable(page)).toBeVisible();
   await expect(page.getByRole("table", { name: "Policies", exact: true })).toBeVisible();
   await expect(newPolicy).toBeEnabled();

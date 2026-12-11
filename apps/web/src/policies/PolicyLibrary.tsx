@@ -31,7 +31,7 @@ import {
   setPolicyRecordHandoff,
 } from "./policyHandoff";
 import PolicyRegister from "./PolicyRegister";
-import { parsePoliciesRoute, policyListSearch, policyRecordSearch } from "./policyRoute";
+import { capPolicySearchQuery, parsePoliciesRoute, policyListSearch, policyRecordSearch } from "./policyRoute";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
@@ -255,11 +255,12 @@ export default function PolicyLibrary({
   }, [vm.creating]);
 
   const handleQueryChange = (next: string) => {
-    setSearchInput(next);
+    const capped = capPolicySearchQuery(next);
+    setSearchInput(capped);
     if (debounceTimer.current !== null) window.clearTimeout(debounceTimer.current);
     debounceTimer.current = window.setTimeout(() => {
       debounceTimer.current = null;
-      const trimmed = next.trim();
+      const trimmed = capped.trim();
       setActiveQuery(trimmed);
       onNavigateSearch(policyListSearch(trimmed), { replace: true, settled: true });
     }, SEARCH_DEBOUNCE_MS);

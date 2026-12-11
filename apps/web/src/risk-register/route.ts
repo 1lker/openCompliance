@@ -1,5 +1,6 @@
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { TITLE_MAX } from "../shared/limits";
 
 /** The sections of a risk record page, kept in the URL's `tab` parameter. */
 export type RiskTab = "controls" | "exceptions" | "acceptance" | "details" | "history";
@@ -56,6 +57,12 @@ export function buildRiskSearch(route: { peekId?: string | null; riskId?: string
     }
   }
   return `?${params}`;
+}
+
+/** Caps search text at the API's `TITLE_MAX` character bound so pastes cannot trigger a 400 error. */
+export function capRiskSearchQuery(value: string): string {
+  const chars = [...value];
+  return chars.length <= TITLE_MAX ? value : chars.slice(0, TITLE_MAX).join("");
 }
 
 /** Link to the risk register list. */
