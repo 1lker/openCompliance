@@ -461,7 +461,7 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
         print("Restored reviewer grant, export and database-free offline replay passed", flush=True)
 
         phase = "verifying external PostgreSQL overlay backup and restore (compose.external-postgres.yaml)"
-        pg_image = "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+        pg_image = "postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
         ext_network = prefix + "-ext-net"
         ext_pg = prefix + "-ext-pg"
         ext_target = prefix + "-ext-target"
@@ -513,12 +513,18 @@ networks:
              "app", "confirm-instance", "production"], environment=ext_env).decode())
         require(ext_confirmed["mode"] == "production" and ext_confirmed["collectionPaused"] is False,
                 f"External PostgreSQL confirm-instance production failed: {ext_confirmed}")
-        ext_verify = json.loads(execute(
+        ext_verify_res = subprocess.run(
             ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
-             "app", "verify-recovery"], environment=ext_env).decode())
+             "app", "verify-recovery"], env=ext_env, capture_output=True)
+        require(ext_verify_res.returncode == 0,
+                f"External PostgreSQL verify-recovery failed (exit {ext_verify_res.returncode})")
+        ext_verify = json.loads(ext_verify_res.stdout.decode())
         require(ext_verify == {"database": "current", "transientSignIn": "absent",
-                               "privateEvidence": "not_referenced"},
+                               "privateEvidence": "not_referenced",
+                               "encryptionSecret": "not_referenced"},
                 f"External PostgreSQL verify-recovery unexpected: {ext_verify}")
+        require("WARNING:" not in ext_verify_res.stderr.decode(errors="replace"),
+                f"External PostgreSQL verify-recovery unexpectedly warned: {ext_verify_res.stderr.decode(errors='replace')}")
         ext_backup = scratch / "ext-backup"
         execute(["scripts/workspace-recovery.sh", "backup", str(ext_backup), *ext_opts], environment=ext_env)
         ext_manifest_text = (ext_backup / "manifest").read_text()
