@@ -3200,8 +3200,8 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     .unwrap();
     sqlx::query(
         "INSERT INTO program_policy_publications
-            (workspace_id, policy_id, revision, published_by_member_id, request_id)
-         VALUES ($1, $2, 1, 'owner', 'pol-pub-req')",
+            (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from)
+         VALUES ($1, $2, 1, 'owner', 'pol-pub-req', '2026-01-01')",
     )
     .bind(&workspace)
     .bind(policy_id)
