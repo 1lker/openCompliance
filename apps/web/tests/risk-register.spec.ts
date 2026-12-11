@@ -759,7 +759,7 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
 
     await page.goto(url);
     const container = mode === "peek" ? page.getByRole("dialog", { name: "Risk", exact: true }) : page.getByRole("main");
-    await expect(container.getByRole("alert").filter({ hasText: "Could not load this risk." }), mode).toBeVisible();
+    await expect(container.getByRole("alert").filter({ hasText: "Could not load this risk" }), mode).toBeVisible();
     const retry = container.getByRole("button", { name: "Retry", exact: true });
     await expect(retry, mode).toBeVisible();
     expect(attempts, mode).toBeGreaterThanOrEqual(2);

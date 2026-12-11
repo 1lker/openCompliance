@@ -287,7 +287,7 @@ test("earlier exceptions that fail to load keep the page and can be retried", as
   await page.goto(`/?view=evidence&check=${later.id}`);
   const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
   await chain.getByRole("button", { name: "Show earlier exceptions", exact: true }).click();
-  const failure = governance(page).getByRole("alert").filter({ hasText: "Could not load earlier exceptions." });
+  const failure = governance(page).getByRole("alert").filter({ hasText: "Could not load earlier exceptions" });
   await expect(failure).toBeVisible();
   await expect(chain.getByRole("listitem")).toHaveCount(1);
   await governance(page).getByRole("button", { name: "Retry", exact: true }).click();

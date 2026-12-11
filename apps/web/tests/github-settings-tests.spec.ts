@@ -171,8 +171,7 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
         name: "Open Compliance",
         url: "https://compliance.example.com",
         public: false,
-        redirect_url: "https://compliance.example.com/?view=github-connection",
-        hook_attributes: { url: "https://compliance.example.com", active: false },
+        redirect_url: "https://compliance.example.com/github",
         default_events: [],
         default_permissions: {
           metadata: "read", pull_requests: "read", administration: "read", contents: "read", security_events: "read",
@@ -188,8 +187,10 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
     return route.fulfill({ contentType: "text/html", body: "<title>GitHub</title>" });
   });
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
-  await expect(page.getByRole("heading", { name: "GitHub connection" })).toHaveCount(1);
+  const origin = new URL(page.url()).origin;
+  expect(origin).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
+  await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Create GitHub App" }).click();
   const drawer = page.getByRole("dialog", { name: "Create GitHub App" });
@@ -202,8 +203,10 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
     metadata: "read", pull_requests: "read", administration: "read", contents: "read", security_events: "read",
     organization_administration: "read", members: "read",
   });
-  expect(posted?.manifest.hook_attributes).toMatchObject({ active: false });
-  expect(String(posted?.manifest.redirect_url)).toMatch(/\/github$/);
+  expect(posted?.manifest.url).toBe(origin);
+  expect(posted?.manifest.redirect_url).toBe(`${origin}/github`);
+  expect(posted?.manifest.default_events).toEqual([]);
+  expect(posted?.manifest).not.toHaveProperty("hook_attributes");
   const state = new URL(posted?.url ?? "").searchParams.get("state");
 
   // GitHub returns with the code and the state this browser sent.

@@ -15,7 +15,7 @@ Each path below starts from a fresh clone and ends with a verified connection an
 
 ### First GitHub check
 
-1. Open **GitHub connection** and choose **Create GitHub App**. Follow [Create the GitHub App in one step](#create-the-github-app-in-one-step): GitHub returns to the screen, which shows the App ID and the private key once.
+1. Open **GitHub** and choose **Create GitHub App**. Follow [Create the GitHub App in one step](#create-the-github-app-in-one-step): GitHub returns to the screen, which shows the App ID and the private key once.
 2. Save the key on the host outside the checkout, for example `/secure/open-compliance/github-app.pem`, owned by UID 10001 (the app container's user) with mode `0400`.
 3. Install the App on the repositories in scope and note the installation ID from the installation's address ([Install the App and set the connection](#install-the-app-and-set-the-connection), step 1).
 4. Add to `.env`:
@@ -37,9 +37,9 @@ Each path below starts from a fresh clone and ends with a verified connection an
      -f compose.github.yaml up -d
    ```
 
-6. **GitHub connection** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)).
+6. **GitHub** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)).
 7. On **Connectors**, choose **Validate** for GitHub. Every selected repository is listed as reachable, and GitHub reads **Connected · Verified**.
-8. On **GitHub connection**, choose **Run tests**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
+8. On **GitHub**, choose **Run tests**. Each repository row shows its results; **View tests** on the row opens them, and **Open check** there opens the recorded check. The same checks are listed under **Tests**.
 
 ### First Google Workspace run
 
@@ -81,7 +81,7 @@ GitHub, Google Workspace and **Connectors** name a connection's state with the s
 | Verified | **Connected · Verified**, with the time of the last complete run | The latest validation or run reached the provider |
 | Revoked or failing | **Needs attention**, with the reason category | The latest attempt was refused or could not read the provider: **Access refused or revoked**, **Credentials refused**, **Source unreachable**, **Rate limited**, **Incomplete listing**, or the secret problem |
 
-Only these attempts set the state: for GitHub, **Validate** on **Connectors**, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub connection**; for Google Workspace, each collection, from **Start collection** or the schedule.
+Only these attempts set the state: for GitHub, **Validate** on **Connectors**, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub**; for Google Workspace, each collection, from **Start collection** or the schedule.
 
 After you remove the GitHub App installation, the next validation or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Start collection** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
 
@@ -103,7 +103,7 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 
 [`deploy/github/app-manifest.json`](../deploy/github/app-manifest.json) describes the App: the read-only permissions below, no webhook and no events, private to its owner. GitHub creates an App from it in one step. [Registering a GitHub App from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
 
-1. Start Open Compliance with shared sign-in and open **GitHub connection** as a workspace operator. Before the App is configured the screen says the connection is not set up and offers **Create GitHub App**.
+1. Start Open Compliance with shared sign-in and open **GitHub** in **Connectors** as a workspace operator. Before the App is configured the screen says the connection is not set up and offers **Create GitHub App**.
 2. Choose **Create GitHub App**, enter the organization's login (as in `github.com/<organization>`; leave it empty for a personal account) and a name. App names are unique on GitHub. **Continue to GitHub** posts the manifest to GitHub with this installation's address as its return address.
 3. On GitHub, review the App and its permissions and choose **Create GitHub App**. GitHub returns to the GitHub connection screen with a one-time code, valid for an hour. The server exchanges it with `POST /api/connectors/github/app-manifest/conversions` and shows the App ID and private key once. Open Compliance does not store or log the key.
 4. Download the key and save it on the server as a file readable only by the app. Set `OPEN_COMPLIANCE_GITHUB_APP_ID` to the App ID and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` to the file's path. With Docker Compose and `compose.github.yaml`, that is the host path in `.env`, outside the checkout (for example `/secure/open-compliance/github-app.pem`): the overlay mounts the file at `/run/secrets/github_app_private_key` and points the app there, as in [First GitHub check](#first-github-check).
@@ -201,7 +201,7 @@ Every organization result records the installation it was read through. Connecto
 #### Check it works
 
 1. On **Connectors**, choose **Validate** for GitHub: every selected repository is reachable.
-2. On **GitHub connection**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
+2. On **GitHub**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
 3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ### Upgrade from one configured repository
@@ -220,7 +220,7 @@ An enabled schedule for the matching installation and immutable repository provi
 
 ### Collect a date window
 
-In **GitHub connection**, collect pull requests merged from the inclusive UTC start up to the exclusive UTC end. Choose a past cutoff. After the first complete window, start each new window at the reported checkpoint. An empty but complete window advances the checkpoint. After confirming the repository identity, repeating a completed window returns its recorded count and the current checkpoint without listing pull requests again.
+On **GitHub**, collect pull requests merged from the inclusive UTC start up to the exclusive UTC end. Choose a past cutoff. After the first complete window, start each new window at the reported checkpoint. An empty but complete window advances the checkpoint. After confirming the repository identity, repeating a completed window returns its recorded count and the current checkpoint without listing pull requests again.
 
 The collector verifies the selected repository against the installation’s accessible repositories, pages through closed pull requests, and confirms the listing after retrieving reviews and dismissal events. Missing required facts, such as the final commit SHA, leave the checkpoint in place and are reported separately from the approval result. New captures retain their immutable repository identity across name changes. If more than 50 pull requests match, use a shorter window. GitHub's pull request listing has no time filter and always starts at the most recent update, so the collector reads closed pull requests updated since the window's start, newest first, and reads that listing a second time to confirm it. GitHub does not document the time it sorts that listing by, and the listing does not follow the update times it reports: on busy repositories a pull request appears among those updated around its merge or close while it reports a later update. Completeness therefore rests on a weaker rule: no pull request merged, or closed without a merge, after the reported update of a pull request listed before it. It was checked on 4 December 2026 against four busy public repositories (the 600 most recently updated closed pull requests of each, one pass), with no exception in 718,800 ordered pairs. While that rule holds, every pull request listed after one updated before the window's start merged or closed before that start, so the collector stops at the first page that ends with such a pull request. The collector checks the rule on every row it reads, in both passes, and refuses a listing that breaks it as `source_coverage_incomplete`; the server log names the two pull requests and the checkpoint stays in place. The pull requests after the stop are not read, so for them the rule is assumed. The collector uses GitHub's GraphQL listing, which returns only the fields a window needs, and reads each pull request's reviews and dismissal events to their last page. Both listing passes and every capture of one window must finish within its 90-second capture timeout. Measured against GitHub in December 2026, a listing page of 100 took about 0.7 seconds and one pull request capture about 1 second, so a window reaches back about 29 pages (about 2,900 pull requests updated since its start) when it holds 50 merged pull requests, and about 63 pages when it holds none. Past that, or when one pull request has more reviews or dismissal events than the timeout allows, the attempt ends with `source_timeout`: the checkpoint stays in place, a scheduled run records that reason and collection shows **Behind**. This does not clear on its own, because the pull requests updated since the checkpoint only grow in number. [GitHub installation repositories](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation) · [GitHub GraphQL pull requests](https://docs.github.com/en/graphql/reference/repos#repository) · [GitHub GraphQL pagination](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api) · [GitHub GraphQL rate limits](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api) · [GitHub REST pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
 
