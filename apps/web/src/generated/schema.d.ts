@@ -25588,6 +25588,11 @@ export interface components {
          */
         RecoveryDatabaseState: "unavailable" | "empty" | "pending" | "incompatible" | "current";
         /**
+         * @description Sealed-secret verification state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryEncryptionSecret: "verified" | "not_referenced" | "secret_required" | "invalid_secret" | "unverified" | "not_checked";
+        /**
          * @description Private evidence verification state reported by `verify-recovery`.
          * @enum {string}
          */
@@ -25603,6 +25608,7 @@ export interface components {
          */
         RecoveryVerificationReport: {
             database: components["schemas"]["RecoveryDatabaseState"];
+            encryptionSecret?: null | components["schemas"]["RecoveryEncryptionSecret"];
             privateEvidence: components["schemas"]["RecoveryPrivateEvidence"];
             transientSignIn: components["schemas"]["RecoveryTransientSignIn"];
         };
