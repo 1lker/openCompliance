@@ -1,0 +1,247 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { useId, type RefObject } from "react";
+
+export interface FormErrorSummaryItem {
+  key: string;
+  label: string;
+  message: string;
+  targetId?: string;
+  focus: () => void;
+}
+
+const OPTIONALITY_SUFFIX = /\s*[\u2219\u00B7]\s*(?:Optional|Required)\s*$/i;
+const FOCUSABLE_SELECTOR = [
+  'input:not([type="hidden"]):not(:disabled)',
+  "textarea:not(:disabled)",
+  "select:not(:disabled)",
+  "button:not(:disabled)",
+  '[role="combobox"]:not([aria-disabled="true"])',
+  '[tabindex]:not([tabindex="-1"]):not([aria-disabled="true"])',
+].join(", ");
+
+function cleanLabel(raw: string | null | undefined): string {
+  return (raw ?? "").replace(OPTIONALITY_SUFFIX, "").replace(/\s+/g, " ").trim();
+}
+
+function isFocusable(element: HTMLElement): boolean {
+  if (element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true") return false;
+  if (element.hasAttribute("hidden")) return false;
+  return element.tabIndex >= 0;
+}
+
+function resolveFocusTarget(element: HTMLElement | null): HTMLElement | null {
+  if (!element) return null;
+  const role = element.getAttribute("role");
+  if (role === "radiogroup" || role === "group") {
+    const checked = element.querySelector<HTMLElement>(
+      'input[type="radio"]:checked:not(:disabled), input[type="checkbox"]:checked:not(:disabled)',
+    );
+    if (checked) return checked;
+    const first = element.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+    if (first) return first;
+  }
+  if (isFocusable(element)) return element;
+  return element.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+}
+
+function focusElement(target: HTMLElement | null) {
+  if (!target || !target.isConnected) return;
+  target.scrollIntoView({ block: "nearest" });
+  target.focus();
+}
+
+function findDescribedControls(form: HTMLFormElement, statusId: string): HTMLElement[] {
+  const matches: HTMLElement[] = [];
+  for (const element of form.querySelectorAll<HTMLElement>("[aria-describedby]")) {
+    const ids = element.getAttribute("aria-describedby")?.split(/\s+/) ?? [];
+    if (ids.includes(statusId)) matches.push(element);
+  }
+  return matches;
+}
+
+function readLabelForControl(
+  form: HTMLFormElement,
+  statusEl: HTMLElement | null,
+  control: HTMLElement | null,
+): string {
+  const fieldContainer = statusEl?.closest(".astryx-field") ?? control?.closest(".astryx-field");
+  if (fieldContainer) {
+    const labelEl = fieldContainer.querySelector<HTMLElement>(".astryx-field-label");
+    const text = cleanLabel(labelEl?.textContent);
+    if (text) return text;
+  }
+  if (control?.id) {
+    for (const labelEl of form.querySelectorAll<HTMLLabelElement>("label[for]")) {
+      if (labelEl.htmlFor === control.id) {
+        const text = cleanLabel(labelEl.textContent);
+        if (text) return text;
+      }
+    }
+  }
+  const labelledBy = control?.getAttribute("aria-labelledby")?.split(/\s+/).filter(Boolean) ?? [];
+  if (labelledBy.length > 0) {
+    // Use the first label reference so compound widgets (such as Typeahead tokens) report only the field name.
+    const firstLabel = form.ownerDocument.getElementById(labelledBy[0]!);
+    const text = cleanLabel(firstLabel?.textContent);
+    if (text) return text;
+  }
+  const ariaLabel = cleanLabel(control?.getAttribute("aria-label"));
+  if (ariaLabel) return ariaLabel;
+
+  const previous = statusEl?.previousElementSibling;
+  if (previous instanceof HTMLElement) {
+    const heading = previous.querySelector<HTMLElement>('h1, h2, h3, [role="heading"], .astryx-field-label');
+    const text = cleanLabel(heading?.textContent);
+    if (text) return text;
+  }
+  return "";
+}
+
+/**
+ * Reads every visible field validation error inside a `<form>` in DOM order so `FormDrawer` can show a
+ * summary automatically for every drawer form without per-form wiring.
+ */
+export function harvestFormErrors(
+  form: HTMLFormElement,
+  excludeRoot?: HTMLElement | null,
+): FormErrorSummaryItem[] {
+  const items: FormErrorSummaryItem[] = [];
+  const coveredControls = new Set<HTMLElement>();
+  const seenStatus = new Set<HTMLElement>();
+
+  for (const statusEl of form.querySelectorAll<HTMLElement>('.astryx-field-status[data-type="error"]')) {
+    if (excludeRoot?.contains(statusEl) || seenStatus.has(statusEl)) continue;
+    seenStatus.add(statusEl);
+    const message = statusEl.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    if (!message) continue;
+
+    let control: HTMLElement | null = null;
+    if (statusEl.id) {
+      const described = findDescribedControls(form, statusEl.id);
+      control = described.find((el) => isFocusable(el)) ?? described[0] ?? null;
+    }
+    if (!control) {
+      const fieldContainer = statusEl.closest<HTMLElement>(".astryx-field");
+      control = fieldContainer?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?? fieldContainer?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
+        ?? null;
+    }
+    if (!control && statusEl.previousElementSibling instanceof HTMLElement) {
+      control = statusEl.previousElementSibling.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+    }
+
+    const focusTarget = resolveFocusTarget(control) ?? control;
+    if (control) coveredControls.add(control);
+    if (focusTarget) coveredControls.add(focusTarget);
+
+    const label = readLabelForControl(form, statusEl, control ?? focusTarget);
+    const targetId = focusTarget?.id || undefined;
+    items.push({
+      key: `${statusEl.id || label || items.length}:${message}`,
+      label,
+      message,
+      targetId,
+      focus: () => focusElement(focusTarget),
+    });
+  }
+
+  for (const invalidEl of form.querySelectorAll<HTMLElement>('[aria-invalid="true"]')) {
+    if (excludeRoot?.contains(invalidEl) || coveredControls.has(invalidEl)) continue;
+    const focusTarget = resolveFocusTarget(invalidEl) ?? invalidEl;
+    if (coveredControls.has(focusTarget)) continue;
+
+    let message = "";
+    const messageIds = [
+      ...(invalidEl.getAttribute("aria-errormessage")?.split(/\s+/) ?? []),
+      ...(invalidEl.getAttribute("aria-describedby")?.split(/\s+/) ?? []),
+    ].filter(Boolean);
+    for (const id of messageIds) {
+      const node = form.ownerDocument.getElementById(id);
+      if (node && node.getAttribute("data-type") === "error") {
+        message = node.textContent?.replace(/\s+/g, " ").trim() ?? "";
+        if (message) break;
+      }
+    }
+    if (!message) continue;
+
+    coveredControls.add(invalidEl);
+    coveredControls.add(focusTarget);
+    const label = readLabelForControl(form, null, invalidEl);
+    items.push({
+      key: `${focusTarget.id || label || items.length}:${message}`,
+      label,
+      message,
+      targetId: focusTarget.id || undefined,
+      focus: () => focusElement(focusTarget),
+    });
+  }
+
+  return items;
+}
+
+export function sameErrorSummary(
+  left: readonly FormErrorSummaryItem[],
+  right: readonly FormErrorSummaryItem[],
+): boolean {
+  return left.length === right.length && left.every(
+    (item, index) => item.key === right[index]?.key
+      && item.label === right[index]?.label
+      && item.message === right[index]?.message
+      && item.targetId === right[index]?.targetId,
+  );
+}
+
+/**
+ * Shared validation error summary shown at the top of a form when a submit fails with multiple invalid fields.
+ * Built on Astryx's non-collapsible error `Banner` with links that move focus straight to each invalid field.
+ */
+export function FormErrorSummary({
+  items,
+  summaryRef,
+}: {
+  items: readonly FormErrorSummaryItem[];
+  summaryRef?: RefObject<HTMLDivElement | null>;
+}) {
+  const titleId = useId();
+  if (items.length === 0) return null;
+  const heading = items.length === 1
+    ? "1 field needs attention"
+    : `${items.length} fields need attention`;
+
+  return (
+    <div ref={summaryRef} tabIndex={-1} role="region" aria-labelledby={titleId}>
+      <Banner
+        status="error"
+        role="alert"
+        collapsible={false}
+        title={<span id={titleId}>{heading}</span>}
+      >
+        <List density="compact" edge="flush">
+          {items.map((item) => {
+            const text = item.label ? `${item.label}: ${item.message}` : item.message;
+            return (
+              <ListItem
+                key={item.key}
+                label={(
+                  <Link
+                    href={item.targetId ? `#${item.targetId}` : "#"}
+                    hasUnderline
+                    color="primary"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      item.focus();
+                    }}
+                  >
+                    {text}
+                  </Link>
+                )}
+              />
+            );
+          })}
+        </List>
+      </Banner>
+    </div>
+  );
+}

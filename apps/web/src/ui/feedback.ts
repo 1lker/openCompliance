@@ -22,9 +22,50 @@ export interface FieldProblem<Field extends string> {
   message: string;
 }
 
+/** A map of every field check that failed on a form, keyed by field name. */
+export type FieldProblems<Field extends string> = Partial<Record<Field, string>>;
+
+/** Either one field problem (legacy callers) or a multi-field problem map. */
+export type FormFieldProblems<Field extends string> = FieldProblem<Field> | FieldProblems<Field> | null | undefined;
+
+function isSingleProblem<Field extends string>(
+  value: FormFieldProblems<Field>,
+): value is FieldProblem<Field> {
+  if (!value || typeof value !== "object") return false;
+  const keys = Object.keys(value);
+  return keys.length === 2
+    && Object.hasOwn(value, "field")
+    && Object.hasOwn(value, "message")
+    && typeof (value as Record<string, unknown>).field === "string"
+    && typeof (value as Record<string, unknown>).message === "string";
+}
+
+/** True when at least one field has a validation message. */
+export function hasFieldProblems<Field extends string>(problems: FormFieldProblems<Field>): boolean {
+  if (!problems) return false;
+  if (isSingleProblem(problems)) return problems.message.length > 0;
+  return Object.values(problems).some((message) => typeof message === "string" && message.length > 0);
+}
+
+/** Returns `problems` with `field` cleared, keeping the same reference when `field` had no message. */
+export function clearFieldProblem<Field extends string>(
+  problems: FieldProblems<Field>,
+  field: Field,
+): FieldProblems<Field> {
+  if (problems[field] === undefined) return problems;
+  const next = { ...problems };
+  delete next[field];
+  return next;
+}
+
 /** The `status` a field passes to its input: the problem's message when the problem belongs to this field. */
-export function fieldStatus<Field extends string>(problem: FieldProblem<Field> | null, field: Field) {
-  return problem?.field === field ? { type: "error" as const, message: problem.message } : undefined;
+export function fieldStatus<Field extends string>(problem: FormFieldProblems<Field>, field: Field) {
+  if (!problem) return undefined;
+  if (isSingleProblem(problem)) {
+    return problem.field === field ? { type: "error" as const, message: problem.message } : undefined;
+  }
+  const message = problem[field];
+  return message ? { type: "error" as const, message } : undefined;
 }
 
 /**
@@ -32,10 +73,10 @@ export function fieldStatus<Field extends string>(problem: FieldProblem<Field> |
  * form or a field check shows. Put `edited` on the form's `onChange` and call `submitted` when a submit
  * passes the field checks, so the next answer shows.
  */
-export function useServerError(error: string, problem: FieldProblem<string> | null) {
+export function useServerError(error: string, problem: FormFieldProblems<string>) {
   const [edited, setEdited] = useState(false);
   return {
-    shown: !problem && !edited ? error : "",
+    shown: !hasFieldProblems(problem) && !edited ? error : "",
     edited: () => setEdited(true),
     submitted: () => setEdited(false),
   };
