@@ -15,6 +15,14 @@ import type {
 export const CHANGES_VIEW_DESCRIPTION =
   "Changes made outside a code host, with their approvals, rollback plans and outcomes.";
 
+/** Plain 404 / not_found messages for change-record actions that do not target an existing record. */
+export const CHANGE_ACTION_NOT_FOUND_MESSAGES = {
+  create: "Creating change records is not available in this workspace. Refresh and try again.",
+  csvPreview: "CSV import preview is not available in this workspace. Refresh and try again.",
+  csvImport: "CSV import is not available in this workspace. Refresh and try again.",
+  emergencyWindow: "Emergency approval window settings are not available in this workspace. Refresh and try again.",
+} as const;
+
 export const EMERGENCY_WINDOW_MIN_HOURS = 1;
 
 /** Field length limits mirroring main's `control_register::TITLE_MAX` and `TEXT_MAX`. */

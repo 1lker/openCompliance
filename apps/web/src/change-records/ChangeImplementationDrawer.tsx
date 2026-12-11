@@ -25,6 +25,7 @@ import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./const
 import {
   ChangeApiError,
   ChangeScopeError,
+  changeErrorMessage,
   implementChangeRecord,
 } from "./transport";
 import type { ChangeImplementationDrawerProps, ChangeOutcome } from "./types";
@@ -96,18 +97,10 @@ function validateField(
 
 const VALIDATION_ORDER: readonly ImplementationField[] = ["actualDate", "actualTime", "outcome", "notes"];
 
-function errorMessageForCode(error: ChangeApiError): string {
-  switch (error.code) {
-    case "unknown_evidence_document":
-      return "One or more selected evidence documents are no longer available. Review your selection and try again.";
-    case "invalid_state_transition":
-      return "Implementation cannot be recorded for this change in its current state.";
-    case "request_id_reused":
-      return "This implementation request could not be reused. Try saving again.";
-    default:
-      return error.message || "Could not record the implementation. Try again.";
-  }
-}
+const IMPLEMENT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+  invalid_state_transition: "Implementation cannot be recorded for this change in its current state.",
+  request_id_reused: "This implementation request could not be reused. Try saving again.",
+};
 
 /**
  * Form drawer for recording when and how a non-code change was implemented, its outcome,
@@ -320,14 +313,12 @@ export function ChangeImplementationDrawer({
         onAccessChange();
         return;
       }
-      if (failure instanceof ChangeApiError) {
-        if (failure.code === "request_id_reused") {
-          requestIdRef.current = createRequestId();
-        }
-        setErrorText(errorMessageForCode(failure));
-      } else {
-        setErrorText("Could not record the implementation. Try again.");
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
       }
+      setErrorText(
+        changeErrorMessage(failure, "Could not record the implementation. Try again.", IMPLEMENT_ERROR_OVERRIDES),
+      );
     } finally {
       if (submitControllerRef.current === controller) {
         submitControllerRef.current = null;
