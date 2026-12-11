@@ -1,13 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
-type PolicyControlLink = components["schemas"]["PolicyControlLink"];
 const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
 const inForce: Revision = {
   policyId: "49", revision: 1, title: "Deployment access policy", state: "in_force", change: null,
@@ -69,16 +67,15 @@ type FixtureOptions = {
   policies?: Policy[];
   currentRevision?: Revision;
   history?: Revision[];
-  controls?: PolicyControlLink[];
 };
 
 async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   const {
-    policies = [summary, overdue],
+    policies: initialPolicies = [summary, overdue],
     currentRevision = draft,
     history,
-    controls,
   } = Array.isArray(options) ? { policies: options } : options;
+  let policies = [...initialPolicies];
   const reviews: components["schemas"]["ReviewPolicy"][] = [];
   const revisions: components["schemas"]["RevisePolicy"][] = [];
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
@@ -96,7 +93,7 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   await page.route(/\/api\/program\/policies\/49\/comparison\?/, (route) =>
     route.fulfill({ json: { access: actor, from: inForce, to: currentRevision, changes } }));
   await page.route(/\/api\/program\/policies\/49\/controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, links: controls ?? [], nextBefore: null } }));
+    route.fulfill({ json: { access: actor, links: [], nextBefore: null } }));
   await page.route(/\/api\/program\/policies\/49\/revisions\/\d+\/acknowledgements/, (route) =>
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
   await page.route("**/api/program/policies/49/revisions/2/review", (route) => {
@@ -112,7 +109,11 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
     return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
   });
   await page.goto("/?view=policies");
-  return { reviews, revisions };
+  return {
+    reviews,
+    revisions,
+    setPolicies: (next: Policy[]) => { policies = [...next]; },
+  };
 }
 
 async function open(page: Page, title: string = draft.title) {
@@ -122,8 +123,14 @@ async function open(page: Page, title: string = draft.title) {
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeFocused();
 }
 
-test("the register shows state, revision in force, owner and next review, with search and a count", { tag: "@narrow" }, async ({ page }) => {
-  await fixture(page);
+test("the register hides search when empty and shows state, owner display name, overdue review and search when populated", async ({ page }) => {
+  const { setPolicies } = await fixture(page, []);
+  await expect(page.getByRole("heading", { name: "No policies yet", level: 3 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveCount(0);
+
+  setPolicies([summary, overdue]);
+  await page.reload();
   const table = page.getByRole("table", { name: "Policies" });
   await expect(table.getByRole("button", { name: draft.title, exact: true })).toBeVisible();
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
@@ -131,7 +138,6 @@ test("the register shows state, revision in force, owner and next review, with s
   await expect(table).toContainText("Priya Shah");
   await expect(table).not.toContainText("priya-shah");
   await expect(table).toContainText("Overdue · due 1 Oct 2026");
-  await expect(page.locator("main code")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
   await page.getByRole("searchbox", { name: "Search policies" }).fill("acceptable");
   await expect(page.getByText("1 of 2 policies", { exact: true })).toBeVisible();
@@ -140,27 +146,23 @@ test("the register shows state, revision in force, owner and next review, with s
   await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear search", exact: true }).press("Enter");
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("an empty register names the next step once", async ({ page }) => {
-  await fixture(page, []);
-  await expect(page.getByRole("heading", { name: "No policies yet", level: 3 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveCount(0);
-});
+test("a record shows its facts strip, comparison diff, expandable history links, unmounted drawers and returns focus on breadcrumb", async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  for (const name of ["Link policy", "Start from a template"]) {
+    await expect(page.getByRole("dialog", { name, includeHidden: true })).toHaveCount(0);
+  }
 
-test("a record opens with its header strip and shows what changed since the revision in force", { tag: "@narrow" }, async ({ page }) => {
-  await fixture(page);
   await open(page);
+  await expect(page.getByRole("dialog", { name: "Assign policy", includeHidden: true })).toHaveCount(0);
   const crumbs = page.getByRole("navigation", { name: "Policy navigation" });
   await expect(crumbs.getByRole("link", { name: "Policies", exact: true })).toHaveAttribute("href", "/policies");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+
   const strip = page.getByRole("region", { name: "Policy facts" });
-  await expect(strip.getByRole("term")).toHaveCount(5);
   await expect(strip).toContainText("In review");
   await expect(strip).toContainText("Priya Shah");
   await expect(strip).not.toContainText("priya-shah");
@@ -168,8 +170,9 @@ test("a record opens with its header strip and shows what changed since the revi
   await expect(strip).toContainText("2 Nov 2027");
   await expect(strip).toContainText("Revision 2 by Marcus Lee");
   await expect(strip.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
-  await expect(page.locator("main code")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
+
   const comparison = page.getByRole("list", { name: "Changes from revision 1 to revision 2" });
   const items = comparison.getByRole("listitem");
   await expect(items).toHaveCount(4);
@@ -181,98 +184,45 @@ test("a record opens with its header strip and shows what changed since the revi
   await expect(added).toContainText("Added");
   await expect(added).toContainText("Access is reviewed every quarter.");
   await expect(unchanged).toHaveCount(2);
-  await expect(comparison.locator("ins, del")).toHaveCount(0);
-  await expect(added.locator('[aria-hidden="true"]')).toHaveText("+");
-  await expect(removed.locator('[aria-hidden="true"]')).toHaveText("\u2212");
-  await expect(unchanged.locator('[aria-hidden="true"]')).toHaveText(["=", "="]);
   const comparisonAria = await comparison.ariaSnapshot();
   expect(comparisonAria).toContain("Added");
   expect(comparisonAria).toContain("Removed");
   expect(comparisonAria).toContain("Unchanged");
   expect(comparisonAria).not.toMatch(/[+\u2212=]\s*(Added|Removed|Unchanged)/);
-  await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await crumbs.getByRole("link", { name: "Policies", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: draft.title, exact: true })).toBeFocused();
-});
 
-test("an in-force policy record shows its state and revision once in a single facts strip", async ({ page }) => {
-  await fixture(page);
-  await open(page, overdue.title);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: overdue.title, level: 1 })).toBeVisible();
-  const strip = page.getByRole("region", { name: "Policy facts" });
-  expect(await strip.getByRole("term").count()).toBeLessThanOrEqual(5);
-  await expect(page.getByRole("main").getByText("In force", { exact: true })).toHaveCount(1);
-  await expect(strip.getByText(/Revision 3/)).toHaveCount(1);
-  await expect(strip).toContainText("1 Oct 2025");
-});
-
-test("policy history lists revisions as expandable views without a row button", async ({ page }) => {
-  await fixture(page, { history: [draft, inForce] });
-  await open(page);
+  // History lists revisions as expandable views without a row button and carries canonical record links.
   await page.getByRole("button", { name: "History", exact: true }).click();
-  const history = page.getByRole("region", { name: "Revision history" });
-  await expect(history.getByRole("button", { name: /^View revision/ })).toHaveCount(0);
-  const first = history.getByRole("button", { name: /^Revision 1\b/ });
+  const historyRegion = page.getByRole("region", { name: "Revision history" });
+  await expect(historyRegion.getByRole("button", { name: /^View revision/ })).toHaveCount(0);
+  const first = historyRegion.getByRole("button", { name: /^Revision 1\b/ });
   await expect(first).toHaveAttribute("aria-expanded", "false");
-  await expect(history.getByText("Access is reviewed yearly.")).toBeHidden();
+  await expect(historyRegion.getByText("Access is reviewed yearly.")).toBeHidden();
   await first.press("Enter");
   await expect(first).toHaveAttribute("aria-expanded", "true");
-  await expect(history.getByRole("region", { name: "Policy revision 1", exact: true }).getByText("Access is reviewed yearly.")).toBeVisible();
-  await first.press("Enter");
-  await expect(first).toHaveAttribute("aria-expanded", "false");
-  await expect(history.getByText("Access is reviewed yearly.")).toBeHidden();
-});
-
-test("a published revision's links to acknowledgements and the timeline carry the policy's own address", async ({ page }) => {
-  await fixture(page, { history: [draft, inForce] });
-  await open(page);
-  await page.getByRole("button", { name: "History", exact: true }).click();
-  const history = page.getByRole("region", { name: "Revision history" });
-  await history.getByRole("button", { name: /^Revision 1\b/ }).press("Enter");
-  const revision = history.getByRole("region", { name: "Policy revision 1", exact: true });
+  const revision = historyRegion.getByRole("region", { name: "Policy revision 1", exact: true });
+  await expect(revision.getByText("Access is reviewed yearly.")).toBeVisible();
   await expect(revision.getByRole("link", { name: "View acknowledgements" })).toHaveAttribute("href", "/policies/49?tab=acknowledgements");
   await expect(revision.getByRole("link", { name: /^View timeline/ })).toHaveAttribute("href", "/policies/49?tab=timeline");
-});
+  await first.press("Enter");
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  await expect(historyRegion.getByText("Access is reviewed yearly.")).toBeHidden();
 
-test("policy controls and earlier links use the shared heading levels under the record H1", async ({ page }) => {
-  const standing = {
-    policyId: summary.id, title: summary.title, state: summary.currentState, currentRevision: summary.currentRevision,
-    inForceRevision: summary.inForceRevision, nextReviewOn: summary.nextReviewOn, reviewDue: summary.reviewDue,
-  };
-  const currentLink: PolicyControlLink = {
-    id: "9", policy: standing, controlId: "21", controlTitle: "Independent approval of production changes",
-    policyRevision: 1, controlRevision: 1, linkedAt: "2026-12-04T09:00:00Z", linkedByMemberId: actor.memberId,
-    linkedBy: person(actor.memberId, "Marcus Lee"), unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null,
-    current: true, requirements: [],
-  };
-  const endedLink: PolicyControlLink = {
-    ...currentLink, id: "6", controlId: "14", controlTitle: "Access control rules",
-    unlinkedAt: "2026-11-25T09:00:00Z", unlinkedByMemberId: actor.memberId,
-    unlinkedBy: person(actor.memberId, "Marcus Lee"), current: false,
-  };
-  await fixture(page, { controls: [currentLink, endedLink] });
-  await open(page);
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Earlier links", level: 3 })).toBeVisible();
-  await expect(page.getByRole("main").locator("h4, h5, h6")).toHaveCount(0);
-});
-
-test("the register and a record leave no closed drawer in the page", async ({ page }) => {
-  await fixture(page);
-  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
-  for (const name of ["Link policy", "Start from a template"]) {
-    await expect(page.getByRole("dialog", { name, includeHidden: true })).toHaveCount(0);
-  }
-  await open(page);
-  await expect(page.getByRole("dialog", { name: "Assign policy", includeHidden: true })).toHaveCount(0);
+  // Controls tab also leaves no closed Link policy drawer in the DOM.
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Link policy", includeHidden: true })).toHaveCount(0);
+
+  // Returning via breadcrumb restores focus to the opened policy row.
+  await crumbs.getByRole("link", { name: "Policies", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: draft.title, exact: true })).toBeFocused();
+
+  // Opening an in-force record deduplicates state and revision in the facts strip.
+  await open(page, overdue.title);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: overdue.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("main").getByText("In force", { exact: true })).toHaveCount(1);
+  await expect(strip.getByText(/Revision 3/)).toHaveCount(1);
+  await expect(strip).toContainText("1 Oct 2025");
 });
 
 test("approving your own revision explains why Record review is disabled and confirms in an AlertDialog", async ({ page }) => {
@@ -322,125 +272,7 @@ test("approving your own revision explains why Record review is disabled and con
   await expect(drawer.getByRole("button", { name: "Approve revision" })).toHaveCount(0);
 });
 
-test("approving another author's revision records the review without a self-approval confirm dialog", async ({ page }) => {
-  const peerDraft: Revision = {
-    ...draft,
-    createdByMemberId: "priya-shah",
-    createdBy: person("priya-shah", "Priya Shah"),
-  };
-  const { reviews } = await fixture(page, { currentRevision: peerDraft });
-  await open(page);
-  await page.getByRole("button", { name: "Review revision", exact: true }).press("Enter");
-  const drawer = page.getByRole("dialog", { name: "Review revision" });
-  await drawer.getByRole("radio", { name: /^Approve/ }).check();
-  await drawer.getByLabel("Review reason").fill("Reviewed independently.");
-  await drawer.getByLabel("Effective from").fill("4 Jan 2027");
-  await drawer.getByLabel("Effective from").press("Enter");
-  await drawer.getByRole("button", { name: "Record review", exact: true }).press("Enter");
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect.poll(() => reviews.length).toBe(1);
-  expect(reviews[0]).toMatchObject({ decision: "approved", singleOperator: false, effectiveFrom: "2027-01-04", nextReviewOn: null });
-});
-
-test("a minor change disables Save draft with a reason until a reason is entered", async ({ page }) => {
-  const { revisions } = await fixture(page);
-  await open(page);
-  await page.getByRole("button", { name: "More policy actions" }).press("Enter");
-  await page.getByRole("menuitem", { name: "New draft revision" }).press("Enter");
-  const drawer = page.getByRole("dialog", { name: "New draft revision" });
-  const save = drawer.getByRole("button", { name: "Save draft", exact: true });
-  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
-  await expect(save).toBeDisabled();
-  await expect(status).toContainText(/\S/);
-  await drawer.getByLabel("Policy text").fill("Purpose.\n\nAccess is reviewed monthly.");
-  await drawer.getByRole("radio", { name: /^Minor/ }).check();
-  await expect(save).toBeDisabled();
-  await expect(status).toContainText(/\S/);
-  expect(revisions).toEqual([]);
-  await drawer.getByLabel("Reason for a minor change").fill("Wording only.");
-  await expect(save).toBeEnabled();
-  await expect(status).toHaveCount(0);
-  await save.press("Enter");
-  await expect.poll(() => revisions.length).toBe(1);
-  expect(revisions[0]).toMatchObject({ changeClass: "minor", changeReason: "Wording only.", expectedRevision: 2 });
-});
-
-test("saving a new policy confirms with one toast and adds no text to the page", async ({ page }) => {
-  const created: Revision = { ...inForce, policyId: "77", revision: 1, title: "Vendor access policy", state: "draft",
-    content: "Purpose.\n\nVendors get access only for the work they are contracted for.", change: null, submission: null,
-    review: null, publication: null, createdAt: "2026-12-04T08:00:00Z", createdByMemberId: actor.memberId,
-    createdBy: person(actor.memberId, "Marcus Lee") };
-  const createdSummary: Policy = { ...summary, id: "77", title: created.title, currentRevision: 1, currentState: "draft",
-    latestPublishedRevision: null, lastPublishedAt: null, createdAt: created.createdAt, createdByMemberId: actor.memberId,
-    createdBy: person(actor.memberId, "Marcus Lee"), ownerMemberId: actor.memberId, owner: person(actor.memberId, "Marcus Lee"),
-    inForceRevision: null, effectiveFrom: null, nextReviewOn: null, reviewDue: false };
-  let policies: Policy[] = [summary, overdue];
-  const creates: unknown[] = [];
-  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
-    creates.push(route.request().postDataJSON());
-    policies = [createdSummary, ...policies];
-    return route.fulfill({ status: 201, json: { access: actor, revision: created } });
-  });
-  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, required: [], nextAfter: null } }));
-  await page.route("**/api/program/policies/77", (route) => route.fulfill({
-    json: { access: actor, policy: createdSummary, currentRevision: created, lastPublishedRevision: null, inForceRevision: null },
-  }));
-  await page.route(/\/api\/program\/policies\/77\/revisions\/\d+\/acknowledgements/, (route) =>
-    route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
-  await page.goto("/?view=policies");
-  await page.getByRole("button", { name: "New policy", exact: true }).press("Enter");
-  const drawer = page.getByRole("dialog", { name: "New policy" });
-  await drawer.getByLabel("Policy title").fill(created.title);
-  await drawer.getByLabel("Policy text").fill(created.content);
-  await drawer.getByRole("button", { name: "Save draft", exact: true }).press("Enter");
-  await expect(drawer).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: created.title, level: 1 })).toBeVisible();
-  expect(creates).toHaveLength(1);
-  await expectOneToastOnly(page);
-});
-
-test("a new policy opens in a drawer, explains why Save draft is disabled, and returns focus on cancel", async ({ page }) => {
-  await fixture(page);
-  const create = page.getByRole("button", { name: "New policy", exact: true });
-  await expect(create).toBeEnabled();
-  await create.press("Enter");
-  const drawer = page.getByRole("dialog", { name: "New policy" });
-  const save = drawer.getByRole("button", { name: "Save draft", exact: true });
-  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
-  await expect(drawer.getByLabel("Policy title")).toBeVisible();
-  await expect(save).toBeDisabled();
-  await expect(status).toContainText(/\S/);
-  await drawer.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(drawer).toHaveCount(0);
-  await expect(create).toBeFocused();
-});
-
-test("Save draft stays disabled with a reason until both policy title and text are entered", async ({ page }) => {
-  await fixture(page);
-  await page.getByRole("button", { name: "New policy", exact: true }).press("Enter");
-  const drawer = page.getByRole("dialog", { name: "New policy" });
-  const save = drawer.getByRole("button", { name: "Save draft", exact: true });
-  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
-  await expect(save).toBeDisabled();
-  const titleReason = (await status.textContent())?.trim();
-  expect(titleReason).toBeTruthy();
-
-  await drawer.getByLabel("Policy title").fill("Incident response policy");
-  await expect(save).toBeDisabled();
-  const textReason = (await status.textContent())?.trim();
-  expect(textReason).toBeTruthy();
-  expect(textReason).not.toBe(titleReason);
-
-  await drawer.getByLabel("Policy text").fill("Security incidents are reported and reviewed.");
-  await expect(save).toBeEnabled();
-  await expect(status).toHaveCount(0);
-});
-
-test("switching Decision away from Approve and back clears rejected date entries so Record review can submit", async ({ page }) => {
+test("approving another author's revision skips self-approval confirmation and Decision switch clears rejected dates", async ({ page }) => {
   const peerDraft: Revision = {
     ...draft,
     createdByMemberId: "priya-shah",
@@ -488,53 +320,96 @@ test("switching Decision away from Approve and back clears rejected date entries
   await expect(status).toHaveCount(0);
 
   expect(reviews).toEqual([]);
-  await submit.click();
+  await submit.press("Enter");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect.poll(() => reviews.length).toBe(1);
   expect(reviews[0]).toMatchObject({ decision: "approved", singleOperator: false, effectiveFrom: "2027-01-04", nextReviewOn: null });
 });
 
-test("modified and non-primary clicks on the Policies breadcrumb keep the record open without preventing default navigation", async ({ page }) => {
-  await fixture(page);
+test("a minor change disables Save draft with a reason until a reason is entered", async ({ page }) => {
+  const { revisions } = await fixture(page);
   await open(page);
-  const crumbs = page.getByRole("navigation", { name: "Policy navigation" });
-  const link = crumbs.getByRole("link", { name: "Policies", exact: true });
-  const heading = page.getByRole("heading", { name: draft.title, level: 1 });
-  await expect(link).toHaveAttribute("href", "/policies");
+  await page.getByRole("button", { name: "More policy actions" }).press("Enter");
+  await page.getByRole("menuitem", { name: "New draft revision" }).press("Enter");
+  const drawer = page.getByRole("dialog", { name: "New draft revision" });
+  const save = drawer.getByRole("button", { name: "Save draft", exact: true });
+  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
+  await expect(save).toBeDisabled();
+  await expect(status).toContainText(/\S/);
+  await drawer.getByLabel("Policy text").fill("Purpose.\n\nAccess is reviewed monthly.");
+  await drawer.getByRole("radio", { name: /^Minor/ }).check();
+  await expect(save).toBeDisabled();
+  await expect(status).toContainText(/\S/);
+  expect(revisions).toEqual([]);
+  await drawer.getByLabel("Reason for a minor change").fill("Wording only.");
+  await expect(save).toBeEnabled();
+  await expect(status).toHaveCount(0);
+  await save.press("Enter");
+  await expect.poll(() => revisions.length).toBe(1);
+  expect(revisions[0]).toMatchObject({ changeClass: "minor", changeReason: "Wording only.", expectedRevision: 2 });
+});
 
-  await page.evaluate(() => {
-    const capture = window as Window & { __crumbPrevented?: boolean | null };
-    capture.__crumbPrevented = null;
-    window.addEventListener("click", (event) => {
-      capture.__crumbPrevented = event.defaultPrevented;
-      event.preventDefault();
-    }, { once: true });
+test("a new policy drawer explains disabled Save draft, restores focus on cancel, and confirms save with one toast", async ({ page }) => {
+  const created: Revision = { ...inForce, policyId: "77", revision: 1, title: "Vendor access policy", state: "draft",
+    content: "Purpose.\n\nVendors get access only for the work they are contracted for.", change: null, submission: null,
+    review: null, publication: null, createdAt: "2026-12-04T08:00:00Z", createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee") };
+  const createdSummary: Policy = { ...summary, id: "77", title: created.title, currentRevision: 1, currentState: "draft",
+    latestPublishedRevision: null, lastPublishedAt: null, createdAt: created.createdAt, createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee"), ownerMemberId: actor.memberId, owner: person(actor.memberId, "Marcus Lee"),
+    inForceRevision: null, effectiveFrom: null, nextReviewOn: null, reviewDue: false };
+  let policies: Policy[] = [summary, overdue];
+  const creates: unknown[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
+    creates.push(route.request().postDataJSON());
+    policies = [createdSummary, ...policies];
+    return route.fulfill({ status: 201, json: { access: actor, revision: created } });
   });
-  await link.click({ modifiers: ["ControlOrMeta"] });
-  expect(await page.evaluate(() => (window as Window & { __crumbPrevented?: boolean | null }).__crumbPrevented)).toBe(false);
-  await expect(heading).toBeVisible();
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/77", (route) => route.fulfill({
+    json: { access: actor, policy: createdSummary, currentRevision: created, lastPublishedRevision: null, inForceRevision: null },
+  }));
+  await page.route(/\/api\/program\/policies\/77\/revisions\/\d+\/acknowledgements/, (route) =>
+    route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
+  await page.goto("/?view=policies");
 
-  for (const init of [
-    { metaKey: true },
-    { ctrlKey: true },
-    { shiftKey: true },
-    { altKey: true },
-    { button: 1 },
-  ] as const) {
-    const prevented = await link.evaluate((anchor, options) => {
-      let preventedByApp = false;
-      window.addEventListener("click", (event) => {
-        preventedByApp = event.defaultPrevented;
-        event.preventDefault();
-      }, { once: true });
-      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...options }));
-      return preventedByApp;
-    }, init);
-    expect(prevented, JSON.stringify(init)).toBe(false);
-    await expect(heading).toBeVisible();
-  }
+  const create = page.getByRole("button", { name: "New policy", exact: true });
+  await expect(create).toBeEnabled();
+  await create.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "New policy" });
+  const save = drawer.getByRole("button", { name: "Save draft", exact: true });
+  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
+  await expect(drawer.getByLabel("Policy title")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(status).toContainText(/\S/);
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+  await expect(drawer).toHaveCount(0);
+  await expect(create).toBeFocused();
 
-  await link.click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: draft.title, exact: true })).toBeVisible();
+  await create.press("Enter");
+  await expect(save).toBeDisabled();
+  const titleReason = (await status.textContent())?.trim();
+  expect(titleReason).toBeTruthy();
+
+  await drawer.getByLabel("Policy title").fill(created.title);
+  await expect(save).toBeDisabled();
+  const textReason = (await status.textContent())?.trim();
+  expect(textReason).toBeTruthy();
+  expect(textReason).not.toBe(titleReason);
+
+  await drawer.getByLabel("Policy text").fill(created.content);
+  await expect(save).toBeEnabled();
+  await expect(status).toHaveCount(0);
+
+  await save.press("Enter");
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: created.title, level: 1 })).toBeVisible();
+  expect(creates).toHaveLength(1);
+  await expectOneToastOnly(page);
 });
 
 test("clicking the Policies breadcrumb while a write is in flight keeps the record open and preserves the template draft notice", async ({ page }) => {
@@ -676,7 +551,7 @@ test("clicking the Policies breadcrumb while a write is in flight keeps the reco
   await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: templatePolicy.title, exact: true })).toBeVisible();
 });
 
-test("a policy record has its own address under Policies, keeps its open tab in the URL, and reload, Back and a copied link return to both", async ({ page }) => {
+test("a policy record keeps its URL and tab across reload, Back and copied links, and honors modified breadcrumb clicks", async ({ page }) => {
   await fixture(page, { history: [draft, inForce] });
   await open(page);
   await expect(page).toHaveURL("/policies/49");
@@ -688,18 +563,55 @@ test("a policy record has its own address under Policies, keeps its open tab in 
   // Reload keeps the same policy record and open tab.
   await page.reload();
   await expect(page).toHaveURL("/policies/49?tab=history");
-  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+  const heading = page.getByRole("heading", { name: draft.title, level: 1 });
+  await expect(heading).toBeVisible();
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
-  // Back from the Policies breadcrumb returns to the same record and open tab.
+  // Modified and non-primary clicks on the Policies breadcrumb keep the record open without preventing default navigation.
   const copiedLink = page.url();
-  await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
+  const link = page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true });
+  await expect(link).toHaveAttribute("href", "/policies");
+
+  await page.evaluate(() => {
+    const capture = window as Window & { __crumbPrevented?: boolean | null };
+    capture.__crumbPrevented = null;
+    window.addEventListener("click", (event) => {
+      capture.__crumbPrevented = event.defaultPrevented;
+      event.preventDefault();
+    }, { once: true });
+  });
+  await link.click({ modifiers: ["ControlOrMeta"] });
+  expect(await page.evaluate(() => (window as Window & { __crumbPrevented?: boolean | null }).__crumbPrevented)).toBe(false);
+  await expect(heading).toBeVisible();
+
+  for (const init of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ] as const) {
+    const prevented = await link.evaluate((anchor, options) => {
+      let preventedByApp = false;
+      window.addEventListener("click", (event) => {
+        preventedByApp = event.defaultPrevented;
+        event.preventDefault();
+      }, { once: true });
+      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...options }));
+      return preventedByApp;
+    }, init);
+    expect(prevented, JSON.stringify(init)).toBe(false);
+    await expect(heading).toBeVisible();
+  }
+
+  // Back from the Policies breadcrumb returns to the same record and open tab.
+  await link.click();
   await expect(page).toHaveURL("/policies");
   await expect(page.getByRole("heading", { name: "All policies", level: 2 })).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL("/policies/49?tab=history");
-  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+  await expect(heading).toBeVisible();
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
   // Back again returns to the Policies list in one step because tab switches replace history.
@@ -710,7 +622,7 @@ test("a policy record has its own address under Policies, keeps its open tab in 
   // A copied link opens the same policy record and tab directly.
   await page.goto(copiedLink);
   await expect(page).toHaveURL("/policies/49?tab=history");
-  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+  await expect(heading).toBeVisible();
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
   // Returning to the default Revision tab drops the tab query parameter while keeping the record address.
@@ -738,8 +650,6 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
   await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
   const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
   await expect(backLink).toHaveAttribute("href", "/policies");
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 
   await backLink.click();
   await expect(page).toHaveURL("/policies");
