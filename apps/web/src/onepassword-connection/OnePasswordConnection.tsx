@@ -151,14 +151,14 @@ function buildTestRows(
       } else if (mfa.activeMfaDisabled > 0) {
         summaryParts.push(
           mfa.activeMfaDisabled === 1
-            ? "1 active account with unremediated MFA disable"
-            : `${mfa.activeMfaDisabled} active accounts with unremediated MFA disable`,
+            ? "1 active account with MFA still disabled"
+            : `${mfa.activeMfaDisabled} active accounts with MFA still disabled`,
         );
       } else if (mfa.unattributedUserMfaDisableEvents > 0) {
         summaryParts.push(
           mfa.unattributedUserMfaDisableEvents === 1
-            ? "1 unattributed MFA-disable event"
-            : `${mfa.unattributedUserMfaDisableEvents} unattributed MFA-disable events`,
+            ? "1 unmatched MFA-disable event"
+            : `${mfa.unattributedUserMfaDisableEvents} unmatched MFA-disable events`,
         );
       } else if (mfa.undecided === 0 && mfa.activeAccounts > 0) {
         summaryParts.push(`${mfa.activeClean + mfa.activeReenrolled} of ${mfa.activeAccounts} active clean`);

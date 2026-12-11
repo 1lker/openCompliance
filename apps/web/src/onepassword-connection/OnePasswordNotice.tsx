@@ -53,13 +53,13 @@ const FAILURES: Record<OnepasswordFailure, { status: "error" | "warning"; title:
   },
   rate_limited: {
     status: "warning",
-    title: "1Password rate-limited token issuance",
-    description: "Nothing was read because 1Password throttled token requests beyond the retry budget. Run again later.",
+    title: "1Password rate-limited the latest run",
+    description: "Nothing was read because 1Password temporarily limited sign-in requests. Run again later.",
   },
   token_unavailable: {
     status: "warning",
     title: "1Password could not be reached",
-    description: "Nothing was read from the 1Password OAuth token endpoint. Check network reachability to your 1Password region and run again.",
+    description: "Nothing was read from 1Password. Check that this server can reach your 1Password region and run again.",
   },
 };
 

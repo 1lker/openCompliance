@@ -1485,6 +1485,27 @@ test(
     await chosenPerson(acceptDrawer, "Support CRM assignee").click();
     await acceptDrawer.getByRole("combobox", { name: /^Support CRM assignee/ }).fill("Omar");
     await page.getByRole("option", { name: /Omar Haddad/ }).click();
+
+    // Multi-system accept drawer prompts before discarding changed assignees.
+    await acceptDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    const discardDialog = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await expect(discardDialog).toBeVisible();
+    await discardDialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await expect(discardDialog).toBeHidden();
+    await expect(acceptDrawer).toBeVisible();
+    await expect(chosenPerson(acceptDrawer, "Support CRM assignee")).toContainText("Omar Haddad");
+    await acceptDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(discardDialog).toBeVisible();
+    await discardDialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(acceptDrawer).toBeHidden();
+    expect(acceptPosts).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Accept request", exact: true }).click();
+    await expect(acceptDrawer).toBeVisible();
+    await expect(chosenPerson(acceptDrawer, "Support CRM assignee")).toContainText("Priya Shah");
+    await chosenPerson(acceptDrawer, "Support CRM assignee").click();
+    await acceptDrawer.getByRole("combobox", { name: /^Support CRM assignee/ }).fill("Omar");
+    await page.getByRole("option", { name: /Omar Haddad/ }).click();
     await acceptDrawer.getByRole("button", { name: "Accept and open 2 tasks", exact: true }).click();
     await expect(notifications(page).getByText(/2 system remediation tasks opened/i)).toBeVisible();
 

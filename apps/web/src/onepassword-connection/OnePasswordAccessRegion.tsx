@@ -70,9 +70,9 @@ export default function OnePasswordAccessRegion({ scopes, description, configure
         </Rows>
       )}
       <Text color="secondary">
-        Requires a 1Password Business or Enterprise account (not Teams). Accounts using automated account provisioning
-        from an identity provider (SCIM) cannot list accounts for this check, so runs record insufficient evidence. No
-        vault item contents or secrets are ever read or stored.
+        Requires a 1Password Business or Enterprise account (not Teams). 1Password cannot list accounts when automated
+        provisioning from an identity provider (SCIM) is active, so runs record insufficient evidence. No vault item
+        contents or secrets are ever read or stored.
       </Text>
     </Region>
   );

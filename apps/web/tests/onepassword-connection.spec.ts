@@ -489,7 +489,7 @@ test("renders tests, workforce and unresolved rows, MFA-disable events, unmatche
   await expect(mfaRow.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", "/evidence?check=chk-1p-mfa-latest");
   await expect(mfaRow).toContainText("Failed");
-  await expect(mfaRow).toContainText("1 active account with unremediated MFA disable");
+  await expect(mfaRow).toContainText("1 active account with MFA still disabled");
 
   // Workforce region shows facts, enrolled/missing/leaver/unresolved rows, MFA-disable events, and unmatched accounts.
   const workforceRegion = page.getByRole("region", { name: "Workforce enrollment and leavers" });
@@ -1123,7 +1123,7 @@ test("handles unmatched approval states, SSO-enforced MFA not applicable, and un
   await page.reload();
   await expect(mfaRow).toContainText("Insufficient evidence");
   await expect(mfaRow).not.toContainText("3 of 3 active clean");
-  await expect(mfaRow).toContainText(/1 unattributed/i);
+  await expect(mfaRow).toContainText(/1 unmatched/i);
   await expect(mfaRegion).toContainText(/left this check undecided/i);
 
   // 5. Unattributed MFA-disable event when SSO is enforced (not_applicable) or an active account

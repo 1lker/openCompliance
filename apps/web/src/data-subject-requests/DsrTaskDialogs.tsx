@@ -48,8 +48,8 @@ export type AcceptRequestDialogProps = {
 
 /**
  * Accepts an erasure, rectification, or restriction request and opens one remediation task per
- * affected system. Uses `FormDialog` for 1–2 affected systems (DESIGN.md §1.1) and a default-width
- * `FormDrawer` when more systems need assignees.
+ * affected system. Uses `FormDialog` for a single affected system (DESIGN.md §1.1) and a
+ * default-width `FormDrawer` when 2 or more systems need assignees.
  */
 export function AcceptRequestDialog(props: AcceptRequestDialogProps) {
   return (
@@ -161,7 +161,7 @@ function AcceptRequestDialogBody({
     );
   });
 
-  if (taskCount <= 2) {
+  if (taskCount === 1) {
     return (
       <FormDialog
         title={title}
