@@ -1003,9 +1003,7 @@ mod tests {
         let validation = jsonwebtoken::Validation::new(Algorithm::RS256);
         let decoded = jsonwebtoken::decode::<Value>(&jwt, &decoding_key, &validation).unwrap();
         assert_eq!(decoded.claims["iss"], "42");
-        assert!(
-            decoded.claims["exp"].as_i64().unwrap() > decoded.claims["iat"].as_i64().unwrap()
-        );
+        assert!(decoded.claims["exp"].as_i64().unwrap() > decoded.claims["iat"].as_i64().unwrap());
 
         let mut parts: Vec<&str> = jwt.split('.').collect();
         let flipped = if parts[2].starts_with('A') { "B" } else { "A" };
