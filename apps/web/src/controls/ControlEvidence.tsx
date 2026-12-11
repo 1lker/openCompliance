@@ -39,19 +39,23 @@ export default function ControlEvidence({
   control,
   currentControlRevision,
   historicControlRevision,
+  refreshToken,
   onAccessError,
   onReloadControl,
+  onEvidenceChange,
 }: {
   access: WorkspaceAccess;
   control: Control;
   currentControlRevision?: number;
   historicControlRevision?: number;
+  refreshToken?: number;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  onEvidenceChange?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const vm = useControlEvidence(access, control, onAccessError, onReloadControl);
+  const vm = useControlEvidence(access, control, onAccessError, onReloadControl, onEvidenceChange, refreshToken);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
 
   const latestControlRevision = Math.max(

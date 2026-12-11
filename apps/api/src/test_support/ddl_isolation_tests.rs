@@ -2669,8 +2669,8 @@ fn rust_tests_do_not_run_ddl_on_shared_database() {
 async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
     let url = std::env::var(MAIN_DATABASE).unwrap();
     ScratchDatabase::run_with_options(&url, "oc_iso_self", 10, |pool, options| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
+        sqlx::query("CREATE TABLE public.access_events (id integer)")
+            .execute(&pool)
             .await
             .unwrap();
         let token = crate::access::random_token().unwrap();
@@ -2701,7 +2701,24 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
             err.contains("concurrent shared reader"),
             "expected concurrent reader block failure, got: {err}"
         );
+        sqlx::query(
+            "SELECT pg_cancel_backend(pid)
+             FROM pg_stat_activity
+             WHERE datname = current_database()
+               AND application_name = $1
+               AND pid <> pg_backend_pid()",
+        )
+        .bind(&bad_app_name)
+        .execute(&pool)
+        .await
+        .unwrap();
         bad_pool.close().await;
+        if bad_pool.size() > 0 {
+            // Drain any aborted connection that returned to idle_conns mid-close
+            // after PoolInner::close() acquired the last semaphore permit.
+            bad_pool.close().await;
+        }
+        drop(bad_pool);
         let deadline = tokio::time::Instant::now() + default_lock_timeout();
         loop {
             let remaining: i64 = sqlx::query_scalar(

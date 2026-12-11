@@ -1555,7 +1555,8 @@ fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::Authentication
         | SourceError::Configuration
         | SourceError::Unavailable
-        | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -1615,7 +1616,10 @@ fn evidence_gap(run: &Run<'_>, key: &str, scopes: &[&str], error: SourceError) -
             "Google rate limited the request before the listing could finish. Run the check again."
                 .to_owned()
         }
-        SourceError::Configuration | SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Configuration
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => {
             format!("Google could not be read in full: {error}.")
         }
     };

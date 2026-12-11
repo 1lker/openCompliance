@@ -800,6 +800,8 @@ struct GitHub {
     /// The endpoints that are never answered (`members`, `outside_collaborators` and
     /// `access_tokens`), so a read of one runs into its time limit.
     stalled: BTreeSet<&'static str>,
+    /// The stalled endpoints that actually received a request before timing out.
+    stalled_hits: BTreeSet<String>,
     /// The open alerts each listing returns; Dependabot's two to a page, by cursor.
     dependabot_open: Vec<Value>,
     code_scanning_open: Vec<Value>,
@@ -959,7 +961,15 @@ impl Synthetic {
 
     /// Never returns when `endpoint` is stalled.
     async fn stall(&self, endpoint: &str) {
-        if self.with(|github| github.stalled.contains(endpoint)) {
+        let should_stall = self.with(|github| {
+            if github.stalled.contains(endpoint) {
+                github.stalled_hits.insert(endpoint.to_owned());
+                true
+            } else {
+                false
+            }
+        });
+        if should_stall {
             std::future::pending::<()>().await;
         }
     }
@@ -2090,8 +2100,12 @@ async fn secret_scanning_takes_a_code_security_configuration_only_where_github_a
 
 /// A read that must finish has no time limit.
 const UNLIMITED: Duration = Duration::MAX;
-/// The time limit of a read that must run into it, in place of the 30 seconds a run gives each.
-const READ_LIMIT: Duration = Duration::from_secs(1);
+/// The time limit of a multi-request read that must run into it, in place of the 30 seconds a run
+/// gives each, with headroom for debug-mode RS256 signing and sequential loopback requests.
+const READ_LIMIT: Duration = Duration::from_millis(600);
+/// The shorter time limit for single-endpoint stall tests that only sign one token before
+/// stalling.
+const STALL_READ_LIMIT: Duration = Duration::from_millis(400);
 /// How long a test waits for a read that must run into its time limit. A limit that is gone
 /// fails the test at this bound instead of hanging it, before the transport's own 10 seconds
 /// per request could end the read.
@@ -2241,8 +2255,15 @@ async fn a_listing_that_runs_out_of_time_leaves_the_other_kind_of_account_read()
     use Outcome::*;
     let source = Synthetic::new(&ALL);
     for (stalled, slow) in [("members", 0), ("outside_collaborators", 1)] {
-        source.with(|github| github.stalled = BTreeSet::from([stalled]));
+        source.with(|github| {
+            github.stalled = BTreeSet::from([stalled]);
+            github.stalled_hits.clear();
+        });
         let read = read_accounts_within(&source, READ_LIMIT).await;
+        assert!(
+            source.with(|github| github.stalled_hits.contains(stalled)),
+            "{stalled} endpoint was never reached before READ_LIMIT expired"
+        );
         for (index, accounts) in read.iter().enumerate() {
             let evaluation = evaluate::two_factor_accounts(accounts);
             if index == slow {
@@ -2264,7 +2285,11 @@ async fn a_listing_that_runs_out_of_time_leaves_the_other_kind_of_account_read()
 async fn a_token_that_runs_out_of_time_leaves_both_kinds_of_account_unread() {
     let source = Synthetic::new(&ALL);
     source.with(|github| github.stalled = BTreeSet::from(["access_tokens"]));
-    let read = read_accounts_within(&source, READ_LIMIT).await;
+    let read = read_accounts_within(&source, STALL_READ_LIMIT).await;
+    assert!(
+        source.with(|github| github.stalled_hits.contains("access_tokens")),
+        "access_tokens endpoint was never reached before STALL_READ_LIMIT expired"
+    );
     assert_eq!(read.len(), 2);
     for accounts in &read {
         let evaluation = evaluate::two_factor_accounts(accounts);
@@ -2298,8 +2323,14 @@ async fn an_organization_read_that_runs_out_of_time_is_recorded_against_the_orga
         READ_LIMIT,
     ))
     .await;
+    let reached_org = tokio::time::timeout(Duration::from_millis(100), reached.notified())
+        .await
+        .is_ok();
     server.abort();
-    reached.notified().await;
+    assert!(
+        reached_org,
+        "organization endpoint was never reached before READ_LIMIT expired"
+    );
     let ids: Vec<&str> = results
         .iter()
         .map(|result| result.collection().rule.id)

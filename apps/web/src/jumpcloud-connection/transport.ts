@@ -61,6 +61,7 @@ const SOURCE_ERRORS = new Set<string>([
   "pagination_gap",
   "unavailable",
   "invalid_response",
+  "response_too_large",
 ]);
 const DISK_ENCRYPTION_STANDINGS = new Set<string>([
   "encrypted",

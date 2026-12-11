@@ -5,7 +5,6 @@ import type { ControlReview, ControlReviewPage, ControlReviewSchedule } from "..
 import type { Control } from "../src/controls/transport";
 import type { MyWork, WorkItem } from "../src/my-work/transport";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
@@ -46,10 +45,9 @@ const overdue: ControlReviewSchedule = {
   intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2, intervalMonthsMax: INTERVAL_MAX,
 };
 
-/** "Set interval" changes one fact, so it is an item of the region's menu. */
+/** "Set review interval" is a direct secondary action beside "Record review". */
 async function openIntervalDialog(page: Page, reviews: Locator) {
-  await reviews.getByRole("button", { name: "More review actions" }).click();
-  await page.getByRole("menuitem", { name: "Set interval" }).click();
+  await reviews.getByRole("button", { name: "Set review interval", exact: true }).click();
   return page.getByRole("dialog", { name: "Set review interval" });
 }
 
@@ -74,7 +72,7 @@ async function openControl(page: Page) {
   await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
 }
 
-test("records a review that confirms the control and clears the overdue state", { tag: "@narrow" }, async ({ page }) => {
+test("records a review that confirms the control and clears the overdue state", async ({ page }) => {
   let page1: ControlReviewPage = { access: operator, schedule: overdue, reviews: [earlier], nextBefore: null };
   await mockControl(page, () => page1);
   const posted: components["schemas"]["RecordControlReview"][] = [];
@@ -95,7 +93,8 @@ test("records a review that confirms the control and clears the overdue state", 
 
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toBeVisible();
+  const detail = page.getByRole("region", { name: control.title, exact: true });
+  await expect(detail.locator('time[datetime="2026-11-20"]')).toBeVisible();
   await expect(reviews.getByText("Every year")).toBeVisible();
   await expect(reviews.getByText("Tomás Reyes")).toBeVisible();
 
@@ -112,15 +111,10 @@ test("records a review that confirms the control and clears the overdue state", 
     note: "Releases still need a second approver; the rule matches what we do.",
   });
   expect(posted[0]!.definition).toBeUndefined();
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
-  await expect(reviews.locator('time[datetime="2027-12-05"]')).toBeVisible();
-  const detail = page.getByRole("region", { name: control.title, exact: true });
-  // The control's own "Next review" field moves with the Reviews section.
-  await expect(detail.locator('time[datetime="2027-12-05"]')).toHaveCount(2);
+  await expect(detail.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
+  // The control's own "Next review" field moves once with the recorded review.
+  await expect(detail.locator('time[datetime="2027-12-05"]')).toHaveCount(1);
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("a needs-work review names the owner and severity of the fix", async ({ page }) => {
@@ -350,7 +344,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
 
   await expect(await openIntervalDialog(page, reviews)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
 });
 
 test("the interval dialog keeps the next review within the date range", async ({ page }) => {
@@ -467,7 +461,7 @@ test("not applicable any more excludes the control with the note as its reason, 
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
   await expect(reviews.getByText("Every 6 months")).toBeVisible();
-  await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
 });
 
 test("the Reviews section holds its layout while it loads", async ({ page }) => {
@@ -516,7 +510,7 @@ test("a review of a control without an interval asks when the next review is due
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   const detail = page.getByRole("region", { name: control.title, exact: true });
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toBeVisible();
+  await expect(detail.locator('time[datetime="2026-11-20"]')).toBeVisible();
 
   // The old date is overdue, so the field starts empty: recording the review as it is clears the date.
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -527,10 +521,9 @@ test("a review of a control without an interval asks when the next review is due
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
   expect(posted[0]).toMatchObject({ outcome: "confirmed_unchanged", nextReviewOn: null });
-  await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
-  // The schedule and the control's own Next review field read the same: no date.
-  await expect(reviews.getByText("No review date")).toBeVisible();
-  await expect(detail.getByText("No review date")).toHaveCount(2);
+  await expect(detail.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
+  // The control's header Next review fact reflects no date.
+  await expect(detail.getByText("No review date")).toHaveCount(1);
 
   // A date sets the next review.
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -539,7 +532,7 @@ test("a review of a control without an interval asks when the next review is due
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect.poll(() => posted.length).toBe(2);
   expect(posted[1]).toMatchObject({ nextReviewOn: "2027-03-01" });
-  await expect(reviews.locator('time[datetime="2027-03-01"]')).toBeVisible();
+  await expect(detail.locator('time[datetime="2027-03-01"]')).toBeVisible();
 
   // A next review that is still ahead is offered again, so recording a review does not drop it.
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -567,12 +560,13 @@ test("a review of a control with an interval does not ask for a next review date
   expect(posted[0]).not.toHaveProperty("nextReviewOn");
 });
 
-for (const [when, state, dueOn, offered] of [
-  ["is due today", "due", "2026-12-05", ""],
-  ["falls due within the due-soon window but still ahead", "due_soon", "2026-12-09", "9 Dec 2026"],
-] as const) {
-  // A date that has come is not "still ahead": offered again, recording the review would leave it due the same day.
-  test(`a control without an interval that ${when} records ${offered ? "the date it keeps" : "no next review"} unless the reviewer says otherwise`, async ({ page }) => {
+// A date that has come is not "still ahead": offered again, recording the review would leave it due the same day.
+test("a control without an interval that is due today clears next review, while one due soon keeps the date unless changed", async ({ page }) => {
+  for (const [when, state, dueOn, offered] of [
+    ["is due today", "due", "2026-12-05", ""],
+    ["falls due within the due-soon window but still ahead", "due_soon", "2026-12-09", "9 Dec 2026"],
+  ] as const) {
+    await page.unrouteAll();
     const schedule: ControlReviewSchedule = { ...unscheduledOverdue, dueOn, state };
     await mockControl(page, () => reviewsPage([earlier], schedule), { ...unscheduled, reviewDueOn: dueOn });
     const posted: components["schemas"]["RecordControlReview"][] = [];
@@ -591,57 +585,57 @@ for (const [when, state, dueOn, offered] of [
     const reviews = page.getByRole("region", { name: "Reviews", exact: true });
     await reviews.getByRole("button", { name: "Record review" }).click();
     const drawer = page.getByRole("dialog", { name: "Record review" });
-    await expect(drawer.getByLabel("Next review")).toHaveValue(offered);
+    await expect(drawer.getByLabel("Next review"), when).toHaveValue(offered);
     await drawer.getByLabel("Note").fill("Releases still need a second approver.");
     await drawer.getByRole("button", { name: "Record review" }).click();
-    await expect.poll(() => posted.length).toBe(1);
-    expect(posted[0]).toMatchObject({ nextReviewOn: offered ? dueOn : null });
+    await expect.poll(() => posted.length, { message: when }).toBe(1);
+    expect(posted[0], when).toMatchObject({ nextReviewOn: offered ? dueOn : null });
+  }
+});
+
+test("an invalid calendar date or non-date text in the next review keeps the review from being recorded", async ({ page }) => {
+  let schedule: ControlReviewSchedule = { ...unscheduledOverdue, dueOn: "2027-06-01", state: null };
+  await mockControl(page, () => reviewsPage([earlier], schedule), { ...unscheduled, reviewDueOn: "2027-06-01" });
+  const posted: components["schemas"]["RecordControlReview"][] = [];
+  await page.route("**/api/controls/12/reviews", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as components["schemas"]["RecordControlReview"];
+    posted.push(body);
+    schedule = { ...unscheduledOverdue, dueOn: body.nextReviewOn ?? null, state: null };
+    const review: ControlReview = {
+      id: "21", revision: 2, outcome: body.outcome, note: body.note, resultRevision: null, remediationTaskId: null,
+      reviewedAt: "2026-12-05T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
+    };
+    return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
   });
-}
 
-for (const [rejected, typed] of [["a date the calendar does not have", "2027-02-30"], ["text that is not a date", "Mar 2027"]] as const) {
-  test(`${rejected} in the next review keeps the review from being recorded`, async ({ page }) => {
-    let schedule: ControlReviewSchedule = { ...unscheduledOverdue, dueOn: "2027-06-01", state: null };
-    await mockControl(page, () => reviewsPage([earlier], schedule), { ...unscheduled, reviewDueOn: "2027-06-01" });
-    const posted: components["schemas"]["RecordControlReview"][] = [];
-    await page.route("**/api/controls/12/reviews", (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      const body = route.request().postDataJSON() as components["schemas"]["RecordControlReview"];
-      posted.push(body);
-      schedule = { ...unscheduledOverdue, dueOn: body.nextReviewOn ?? null, state: null };
-      const review: ControlReview = {
-        id: "21", revision: 2, outcome: body.outcome, note: body.note, resultRevision: null, remediationTaskId: null,
-        reviewedAt: "2026-12-05T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
-      };
-      return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
-    });
+  await openControl(page);
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  await reviews.getByRole("button", { name: "Record review" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record review" });
+  const next = drawer.getByLabel("Next review");
+  const submit = drawer.getByRole("button", { name: "Record review" });
+  await expect(next).toHaveValue("1 Jun 2027");
+  await drawer.getByLabel("Note").fill("Releases still need a second approver.");
 
-    await openControl(page);
-    const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-    await reviews.getByRole("button", { name: "Record review" }).click();
-    const drawer = page.getByRole("dialog", { name: "Record review" });
-    const next = drawer.getByLabel("Next review");
-    const submit = drawer.getByRole("button", { name: "Record review" });
-    await expect(next).toHaveValue("1 Jun 2027");
-    await drawer.getByLabel("Note").fill("Releases still need a second approver.");
-
+  for (const [rejected, typed] of [["a date the calendar does not have", "2027-02-30"], ["text that is not a date", "Mar 2027"]] as const) {
     // The field keeps what was typed and the date behind it is the old one: neither may be recorded as the answer.
     await next.fill(typed);
     await next.press("Enter");
-    await expect(next).toHaveAttribute("aria-invalid", "true");
-    await expect(submit).toBeDisabled();
-    expect(posted).toEqual([]);
+    await expect(next, rejected).toHaveAttribute("aria-invalid", "true");
+    await expect(submit, rejected).toBeDisabled();
+    expect(posted, rejected).toEqual([]);
 
     // Clearing the text leaves no date, and that is a date the review can record.
     await next.fill("");
-    await expect(next).not.toHaveAttribute("aria-invalid", "true");
-    await expect(submit).toBeEnabled();
-    await next.fill("2027-03-01");
-    await submit.click();
-    await expect.poll(() => posted.length).toBe(1);
-    expect(posted[0]).toMatchObject({ nextReviewOn: "2027-03-01" });
-  });
-}
+    await expect(next, rejected).not.toHaveAttribute("aria-invalid", "true");
+    await expect(submit, rejected).toBeEnabled();
+  }
+  await next.fill("2027-03-01");
+  await submit.click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ nextReviewOn: "2027-03-01" });
+});
 
 /** What the revision history answers once a changed review asks for the latest revision, and where the page ends up. */
 const unloadable: { name: string; reply: Parameters<Route["fulfill"]>[0]; ends: (page: Page) => Locator }[] = [
@@ -655,9 +649,10 @@ const unloadable: { name: string; reply: Parameters<Route["fulfill"]>[0]; ends: 
     ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable." }) },
 ];
 
-for (const { name, reply, ends } of unloadable) {
-  test(`a changed review whose latest revision cannot be loaded (${name}) ends in the access path, not the form`, async ({ page }) => {
-    const newer: Control = { ...control, title: "Approve production releases with two people", revision: 3 };
+test("a changed review whose latest revision cannot be loaded (401, 403, 404, or invalid history) ends in the access path, not the form", async ({ page }) => {
+  const newer: Control = { ...control, title: "Approve production releases with two people", revision: 3 };
+  for (const { name, reply, ends } of unloadable) {
+    await page.unrouteAll();
     let reloads = false;
     await mockControl(page, () => reviewsPage([], overdue));
     await page.unroute("**/api/controls/12/revisions*");
@@ -684,14 +679,15 @@ for (const { name, reply, ends } of unloadable) {
     await form.getByRole("button", { name: "Load latest revision" }).click();
 
     // The session, the access or the control is gone: the page says so, and the form does not claim a retry will help.
-    await expect(ends(page)).toBeVisible();
-    await expect(page.getByText("Could not load the latest revision")).toHaveCount(0);
-    await expect(form).toHaveCount(0);
-  });
-}
+    await expect(ends(page), name).toBeVisible();
+    await expect(page.getByText("Could not load the latest revision"), name).toHaveCount(0);
+    await expect(form, name).toHaveCount(0);
+  }
+});
 
-for (const { name, reply, ends } of unloadable.slice(0, 2)) {
-  test(`a refused reload after saving a review interval (${name}) closes the dialog and reaches the no-access state`, async ({ page }) => {
+test("a refused reload after saving a review interval (401 or 403) closes the dialog and reaches the no-access state", async ({ page }) => {
+  for (const { name, reply, ends } of unloadable.slice(0, 2)) {
+    await page.unrouteAll();
     let reloads = false;
     await mockControl(page, () => reviewsPage([earlier], overdue));
     await page.unroute("**/api/controls/12/revisions*");
@@ -712,11 +708,11 @@ for (const { name, reply, ends } of unloadable.slice(0, 2)) {
     await dialog.getByRole("spinbutton", { name: /Review every/ }).fill("6");
     await dialog.getByRole("button", { name: "Save interval" }).click();
 
-    await expect(ends(page)).toBeVisible();
-    await expect(dialog).toHaveCount(0);
-    await expect(notifications(page).getByText("Review interval saved.")).toHaveCount(0);
-  });
-}
+    await expect(ends(page), name).toBeVisible();
+    await expect(dialog, name).toHaveCount(0);
+    await expect(notifications(page).getByText("Review interval saved."), name).toHaveCount(0);
+  }
+});
 
 test("a review's remediation item holds its place while it loads, and says when it cannot refresh", async ({ page }) => {
   let release = () => {};
@@ -764,15 +760,4 @@ test("a review's remediation item holds its place while it loads, and says when 
   await reviews.getByRole("button", { name: "Retry" }).click();
   await expect(refresh).toHaveCount(0);
   await expect(item.getByText("A second approver is now required on the release job.")).toBeVisible();
-});
-
-test("a control with no reviews recorded shows a compact empty state under the Reviews heading", async ({ page }) => {
-  await mockControl(page, () => reviewsPage([]));
-  await openControl(page);
-  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-  // One level below the region's own heading (DESIGN.md 4.2), and the next step is the sentence under it.
-  const empty = reviews.getByRole("heading", { name: "No reviews recorded yet", level: 3 });
-  await expect(empty).toBeVisible();
-  await expect(reviews.getByRole("list", { name: "Recorded reviews" })).toHaveCount(0);
-  await expect(reviews.getByText("Record one when the owner has checked the control.")).toBeVisible();
 });

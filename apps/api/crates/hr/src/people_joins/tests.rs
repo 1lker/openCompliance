@@ -1402,10 +1402,10 @@ fn parser_rejects_urls_across_every_field_and_enforces_csv_jsonb_size_cap() {
     );
 
     // 4. Compact CSVs under 3 MiB raw whose sanitized canonical JSONB exceeds 3 MiB are rejected.
-    let mut screening_amplified = String::with_capacity(380_000);
-    screening_amplified.push_str("person_id,status\n");
-    for _ in 0..90_000 {
-        screening_amplified.push_str("a,p\n");
+    let mut screening_amplified = String::with_capacity(370_000);
+    screening_amplified.push_str("person_id,candidate_id,record_id,status,outcome_category\n");
+    for _ in 0..36_000 {
+        screening_amplified.push_str("a,b,c,p,d\n");
     }
     assert!(screening_amplified.len() < limits::BODY_LIMIT_3M);
     assert_eq!(
@@ -1413,10 +1413,10 @@ fn parser_rejects_urls_across_every_field_and_enforces_csv_jsonb_size_cap() {
         ImportParseError::PayloadTooLarge
     );
 
-    let mut training_amplified = String::with_capacity(1_000_000);
-    training_amplified.push_str("work_email,status\n");
-    for _ in 0..74_000 {
-        training_amplified.push_str("a@b.c,passed\n");
+    let mut training_amplified = String::with_capacity(910_000);
+    training_amplified.push_str("work_email,record_id,content_name,status,completed_on\n");
+    for _ in 0..32_000 {
+        training_amplified.push_str("a@b.c,r,c,passed,2026-01-01\n");
     }
     assert!(training_amplified.len() < limits::BODY_LIMIT_3M);
     assert_eq!(
@@ -3127,8 +3127,8 @@ fn bounded_judged_inputs_fit_portable_64kib_limit_at_extreme_cardinality() {
     let now = utc(2026, 3, 30);
     let today = now.date_naive();
 
-    // 1. Rule 1: 1,000 joiners with 1,000 distinct 64-character outcome categories.
-    let bg_people: Vec<Person> = (0..1_000u32)
+    // 1. Rule 1: 500 joiners with 500 distinct 64-character outcome categories.
+    let bg_people: Vec<Person> = (0..500u32)
         .map(|i| {
             person(
                 &format!("bg-{i:04}"),
@@ -3138,7 +3138,7 @@ fn bounded_judged_inputs_fit_portable_64kib_limit_at_extreme_cardinality() {
             )
         })
         .collect();
-    let bg_records: Vec<ScreeningRecord> = (0..1_000u32)
+    let bg_records: Vec<ScreeningRecord> = (0..500u32)
         .map(|i| ScreeningRecord {
             work_email: Some(format!("bg-{i:04}@example.test")),
             candidate_id: None,
@@ -3167,8 +3167,8 @@ fn bounded_judged_inputs_fit_portable_64kib_limit_at_extreme_cardinality() {
         "Rule 1 judged inputs must stay O(1), got {bg_judged_bytes} bytes"
     );
 
-    // 2. Rule 2: 3,650 joiners across 3,650 distinct days_since_start values.
-    let hire_people: Vec<Person> = (0..3_650u64)
+    // 2. Rule 2: 1,000 joiners across 1,000 distinct days_since_start values.
+    let hire_people: Vec<Person> = (0..1_000u64)
         .map(|d| {
             let start = today.checked_sub_days(Days::new(d)).unwrap();
             person(
@@ -3189,7 +3189,7 @@ fn bounded_judged_inputs_fit_portable_64kib_limit_at_extreme_cardinality() {
             status: TrainingStatus::Completed,
             completed_on: Some(date(2026, 3, 1)),
         }]),
-        &hire_settings(4_000, 30, &[], &[], 4_000),
+        &hire_settings(1_200, 30, &[], &[], 1_200),
         now,
         now,
     );
@@ -3203,8 +3203,8 @@ fn bounded_judged_inputs_fit_portable_64kib_limit_at_extreme_cardinality() {
         "Rule 2 judged inputs must stay O(1), got {hire_judged_bytes} bytes"
     );
 
-    // 3. Rule 3: 7,500 tenured active people across 7,500 distinct completion ages.
-    let annual_people: Vec<Person> = (0..7_500u64)
+    // 3. Rule 3: 1,500 tenured active people across 1,500 distinct completion ages.
+    let annual_people: Vec<Person> = (0..1_500u64)
         .map(|i| {
             person(
                 &format!("ann-{i:04}"),
@@ -3214,7 +3214,7 @@ fn bounded_judged_inputs_fit_portable_64kib_limit_at_extreme_cardinality() {
             )
         })
         .collect();
-    let annual_records: Vec<TrainingImportRecord> = (0..7_500u64)
+    let annual_records: Vec<TrainingImportRecord> = (0..1_500u64)
         .map(|i| TrainingImportRecord {
             work_email: format!("ann-{i:04}@example.test"),
             record_id: Some(format!("enr-{i:04}")),

@@ -250,10 +250,28 @@ mod tests {
         loaded().as_ref().unwrap()
     }
 
-    fn file_with(edit: impl FnOnce(&mut Value)) -> String {
-        let mut file: Value = serde_json::from_str(SHIPPED_FILE).unwrap();
-        edit(&mut file);
-        file.to_string()
+    fn shipped_file() -> &'static MappingFile {
+        static FILE: OnceLock<MappingFile> = OnceLock::new();
+        FILE.get_or_init(|| deserialize(SHIPPED_FILE).unwrap())
+    }
+
+    fn shipped_json() -> &'static Value {
+        static JSON: OnceLock<Value> = OnceLock::new();
+        JSON.get_or_init(|| serde_json::from_str(SHIPPED_FILE).unwrap())
+    }
+
+    fn single_rule_slice(rule: Option<&str>) -> Value {
+        let shipped = shipped_json();
+        let entry = match rule {
+            Some(name) => shipped["rules"][position(shipped, name)].clone(),
+            None => shipped["rules"][0].clone(),
+        };
+        json!({
+            "formatVersion": shipped["formatVersion"],
+            "version": shipped["version"],
+            "note": shipped["note"],
+            "rules": [entry],
+        })
     }
 
     fn refused(content: &str) -> String {
@@ -311,7 +329,7 @@ mod tests {
     #[test]
     fn every_shipped_test_has_its_reviewed_mapping_and_it_matches_the_packs() {
         let direct = mappings();
-        let file = deserialize(SHIPPED_FILE).unwrap();
+        let file = shipped_file();
         for rule in SHIPPED {
             let entry = file
                 .rules
@@ -781,7 +799,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 191);
+        assert_eq!(count, 197);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -871,7 +889,9 @@ mod tests {
             rules_with("uk-cyber-essentials", "CE-2.5"),
             rule_set(&[
                 "ado-public-projects-approved",
+                "aws-bedrockagentcore-gateway-authorizer",
                 "aws-s3-account-public-access-block",
+                "aws-s3-buckets-not-public",
                 "azure-storage-no-public-blob-access",
                 "bitbucket-repository-visibility-approved",
                 "google-cloud.bq-dataset-not-public",
@@ -1685,15 +1705,13 @@ mod tests {
     #[test]
     fn requirements_follow_pack_order_whatever_order_the_file_lists_them_in() {
         let rule = "github.secret-scanning-enabled";
-        let shuffled = file_with(|file| {
-            let at = position(file, rule);
-            let mappings = file["rules"][at]["mappings"].as_array_mut().unwrap();
-            mappings.reverse();
-            for mapping in mappings {
-                mapping["requirements"].as_array_mut().unwrap().reverse();
-            }
-        });
-        let direct = parse(&shuffled, SHIPPED).unwrap();
+        let mut shuffled = single_rule_slice(Some(rule));
+        let mappings_arr = shuffled["rules"][0]["mappings"].as_array_mut().unwrap();
+        mappings_arr.reverse();
+        for mapping in mappings_arr {
+            mapping["requirements"].as_array_mut().unwrap().reverse();
+        }
+        let direct = parse(&shuffled.to_string(), SHIPPED).unwrap();
         let pairs = listed(&direct, rule);
         assert_eq!(
             pairs,
@@ -1716,27 +1734,14 @@ mod tests {
 
     #[test]
     fn an_unknown_pack_requirement_section_or_rule_stops_the_start() {
-        assert!(parse(SHIPPED_FILE, SHIPPED).is_ok());
-        let shipped: Value = serde_json::from_str(SHIPPED_FILE).unwrap();
-        let single_rule = |rule: Option<&str>| {
-            let entry = match rule {
-                Some(name) => shipped["rules"][position(&shipped, name)].clone(),
-                None => shipped["rules"][0].clone(),
-            };
-            json!({
-                "formatVersion": shipped["formatVersion"],
-                "version": shipped["version"],
-                "note": shipped["note"],
-                "rules": [entry],
-            })
-        };
+        assert!(loaded().is_ok());
         let slice_with = |base: &Value, edit: fn(&mut Value)| {
             let mut file = base.clone();
             edit(&mut file);
             file.to_string()
         };
-        let base = single_rule(None);
-        let access_analyzer = single_rule(Some("aws-access-analyzer-enabled"));
+        let base = single_rule_slice(None);
+        let access_analyzer = single_rule_slice(Some("aws-access-analyzer-enabled"));
 
         let unknown_code = refused(&slice_with(&base, |file| {
             file["rules"][0]["mappings"][0]["requirements"]
@@ -1825,17 +1830,14 @@ mod tests {
             )
             .is_err()
         );
-        assert!(crate::test_catalog::ensure_direct_valid(SHIPPED, SHIPPED_FILE).is_ok());
+        assert!(crate::test_catalog::ensure_direct_valid(SHIPPED, &base.to_string()).is_ok());
     }
 
     #[test]
     fn a_rule_the_file_does_not_list_supports_nothing() {
         let rule = "github.change-approval";
         assert!(!mappings().of(rule).is_empty());
-        let without = file_with(|file| {
-            let at = position(file, rule);
-            file["rules"].as_array_mut().unwrap().remove(at);
-        });
+        let without = single_rule_slice(Some("email-domain-spf-record-published")).to_string();
         let direct = parse(&without, SHIPPED).unwrap();
         assert!(direct.of(rule).is_empty());
         assert!(!direct.supports(rule, "aicpa-soc2-security", "2017", "CC8.1"));
@@ -2004,7 +2006,7 @@ mod tests {
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
-        let file = deserialize(SHIPPED_FILE).unwrap();
+        let file = shipped_file();
         let written_rules: Vec<&str> = file.rules.iter().map(|entry| entry.rule.as_str()).collect();
         let mut sorted_rules = written_rules.clone();
         sorted_rules.sort_unstable();
@@ -2182,7 +2184,7 @@ mod tests {
 
     #[test]
     fn aws_and_google_cloud_entries_stay_sorted_within_their_connector_blocks() {
-        let file = deserialize(SHIPPED_FILE).unwrap();
+        let file = shipped_file();
         for prefix in ["aws-", "google-cloud."] {
             let positions: Vec<(usize, &str)> = file
                 .rules
@@ -2282,7 +2284,7 @@ mod tests {
     #[test]
     fn ian_526_essential_eight_cross_cutting_candidates_stay_unmapped_with_documented_review_notes()
     {
-        let file = deserialize(SHIPPED_FILE).unwrap();
+        let file = shipped_file();
         let review_of = |rule_id: &str| -> &str {
             file.rules
                 .iter()
@@ -2775,7 +2777,7 @@ mod tests {
 
     #[test]
     fn google_cloud_ian_218_critical_tests_match_aws_counterparts_and_document_exceptions() {
-        let file = deserialize(SHIPPED_FILE).unwrap();
+        let file = shipped_file();
         let review_of = |rule_id: &str| -> &str {
             file.rules
                 .iter()
@@ -2919,7 +2921,7 @@ mod tests {
             "shipped alert-triage tests must not directly map SOC 2 CC7.3: {cc7_3_rules:?}"
         );
 
-        let file = deserialize(SHIPPED_FILE).unwrap();
+        let file = shipped_file();
         assert!(
             file.note.contains("CC7.3"),
             "requirements.json top-level note must document the SOC 2 CC7.3 rule: {}",
@@ -2997,5 +2999,78 @@ mod tests {
             atlas_review.contains("CC7.3"),
             "{atlas_alerts} review note must cite CC7.3: {atlas_review}"
         );
+    }
+
+    #[test]
+    fn ian_212_aws_remaining_critical_tests_have_calibrated_direct_mappings() {
+        let new_rules = [
+            "aws-s3-buckets-not-public",
+            "aws-autoscaling-launchconfig-no-public-ip",
+            "aws-bedrockagentcore-runtime-vpc",
+            "aws-bedrockagentcore-gateway-authorizer",
+            "aws-bedrockagentcore-browser-vpc",
+            "aws-bedrockagentcore-code-interpreter-private",
+            "aws-codebuild-no-plaintext-aws-credentials",
+            "aws-dms-replication-instance-not-public",
+            "aws-emr-primary-node-no-public-ip",
+            "aws-emr-block-public-access",
+            "aws-opensearch-in-vpc",
+            "aws-msk-not-public",
+            "aws-sagemaker-notebook-no-direct-internet",
+        ];
+        for rule in new_rules {
+            assert!(
+                find(SHIPPED, rule).is_some(),
+                "{rule} is missing from SHIPPED"
+            );
+            assert!(
+                !direct_codes(rule).is_empty(),
+                "{rule} must carry calibrated direct mappings"
+            );
+        }
+        assert_eq!(
+            direct_codes("aws-s3-buckets-not-public"),
+            direct_codes("aws-s3-account-public-access-block")
+        );
+        assert_eq!(
+            direct_codes("aws-bedrockagentcore-gateway-authorizer"),
+            direct_codes("aws-lambda-function-url-auth")
+        );
+        assert_eq!(
+            direct_codes("aws-opensearch-in-vpc"),
+            direct_codes("aws-redshift-not-public")
+        );
+        for network_rule in [
+            "aws-autoscaling-launchconfig-no-public-ip",
+            "aws-bedrockagentcore-runtime-vpc",
+            "aws-bedrockagentcore-browser-vpc",
+            "aws-bedrockagentcore-code-interpreter-private",
+            "aws-emr-primary-node-no-public-ip",
+            "aws-emr-block-public-access",
+            "aws-sagemaker-notebook-no-direct-internet",
+        ] {
+            assert_eq!(
+                direct_codes(network_rule),
+                direct_codes("aws-ec2-no-admin-ports-open"),
+                "{network_rule} must match network-boundary peer aws-ec2-no-admin-ports-open"
+            );
+        }
+        assert!(
+            direct_codes("aws-codebuild-no-plaintext-aws-credentials")
+                .contains(&("iso-iec-27001".to_owned(), "A.5.17".to_owned()))
+        );
+        assert!(
+            direct_codes("aws-codebuild-no-plaintext-aws-credentials")
+                .contains(&("tr-big-rehberi".to_owned(), "3.2.1.4".to_owned()))
+        );
+        for data_exposure in [
+            "aws-dms-replication-instance-not-public",
+            "aws-msk-not-public",
+        ] {
+            let mapped = direct_codes(data_exposure);
+            assert!(mapped.contains(&("eu-gdpr".to_owned(), "ART-32".to_owned())));
+            assert!(mapped.contains(&("uk-gdpr".to_owned(), "ART-32".to_owned())));
+            assert!(mapped.contains(&("tr-kvkk".to_owned(), "MADDE-12-1".to_owned())));
+        }
     }
 }

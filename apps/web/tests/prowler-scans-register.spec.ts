@@ -221,7 +221,7 @@ test("lists imported scans newest-first, wires Monitoring & evidence nav after T
   const connectorsIndex = navLinks.findIndex((item) => item.href === "/connectors/coverage");
   expect(testsIndex).toBeGreaterThanOrEqual(0);
   expect(connectorsIndex).toBe(testsIndex + 1);
-  await expect(page.getByRole("main").getByRole("link", { name: "Prowler scans", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("main").getByRole("link", { name: "Prowler scans", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Newest-first row order and links to /connectors/prowler-scans/:id; never prints raw member IDs.
   const table = page.getByRole("table", { name: "Prowler scans" });
@@ -481,20 +481,15 @@ test("reads and updates Prowler import settings and respects account lock and 40
 
   // Import scan is disabled and points to a visible reason via aria-describedby until an AWS account is set.
   const importButton = page.getByRole("button", { name: "Import scan", exact: true });
+  // While the settings load it is disabled too, without that reason.
+  let describedIds: string[] = [];
+  await expect.poll(async () => {
+    describedIds = ((await importButton.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
+    const reasons = await Promise.all(describedIds.map((id) =>
+      page.locator(`[id=${JSON.stringify(id)}]`).filter({ hasText: /\S/, visible: true }).count()));
+    return reasons.some((count) => count > 0);
+  }).toBe(true);
   await expect(importButton).toBeDisabled();
-  const describedIds = ((await importButton.getAttribute("aria-describedby")) ?? "")
-    .split(/\s+/)
-    .filter(Boolean);
-  expect(describedIds.length).toBeGreaterThan(0);
-  let visibleReasons = 0;
-  for (const id of describedIds) {
-    const reason = page.locator(`[id=${JSON.stringify(id)}]`);
-    if (await reason.isVisible()) {
-      await expect(reason).not.toBeEmpty();
-      visibleReasons += 1;
-    }
-  }
-  expect(visibleReasons).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Edit settings" }).first().click();
 

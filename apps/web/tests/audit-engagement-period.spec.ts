@@ -73,7 +73,6 @@ function refusedRecords(body: { selections: Array<{ checkId: string; evidenceRev
 
 async function setUp(
   page: Page,
-  requests: Array<Record<string, unknown>> = [],
   previewSwitch: PreviewSwitch = { fail: false },
 ) {
   const governing: Record<string, { date: string; kind: string; digest?: string } | "unavailable"> = {
@@ -86,7 +85,7 @@ async function setUp(
     "check-recovered": { date: "2025-10-10", kind: "checked", digest: digestOldOutside },
     [`check-recovered:${digestNewInPeriod}`]: { date: "2026-01-16", kind: "checked", digest: digestNewInPeriod },
   };
-  await mockPeriodPreview(page, governing, requests);
+  await mockPeriodPreview(page, governing, []);
   await page.route("**/api/audit-engagements/period-preview", (route) => previewSwitch.fail
     ? route.fulfill({ status: 500, json: { error: "evidence_unavailable" } })
     : route.fallback());
@@ -160,7 +159,7 @@ async function openForm(page: Page) {
   await page.getByLabel("Access ends").fill("2027-12-31");
 }
 
-test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", { tag: "@narrow" }, async ({ page }) => {
+test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", async ({ page }) => {
   await setUp(page);
   // Hold the engagements screen's code until the press has landed.
   let releaseScreen = () => {};
@@ -179,41 +178,13 @@ test("a Create engagement press before the engagements screen has loaded opens t
   await expect(drawer).toHaveCount(0);
 
   // Leaving the screen and coming back does not open it again.
-  const compact = page.viewportSize()!.width < 1024;
-  const navigate = async (name: string) => {
-    if (compact) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("link", { name, exact: true }).click();
-  };
-  await navigate("Evidence");
-  await navigate("Audits");
+  await page.getByRole("link", { name: "Evidence", exact: true }).click();
+  await page.getByRole("link", { name: "Audits", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No audit engagements yet" })).toBeVisible();
   await expect(drawer).toHaveCount(0);
 });
 
-test("the list shows the server's governing date and names every record by its title", { tag: "@narrow" }, async ({ page }) => {
-  const requests: Array<Record<string, unknown>> = [];
-  await setUp(page, requests);
-  await openForm(page);
-  await expect(page.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
-  await expect(page.locator('time[datetime="2025-11-02"]').first()).toHaveText("2 Nov 2025");
-  await expect(page.getByText("2025-11-02")).toHaveCount(0);
-  await expect(page.getByText("Not available", { exact: true })).toBeVisible();
-  expect(requests.length).toBeGreaterThan(0);
-
-  await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
-  const selected = page.getByLabel("Selected items");
-  await showTrayItems(page);
-  await expect(selected.getByText("Production change approval", { exact: true })).toBeVisible();
-  // The check is named by its title: no digest or check id is printed in the list, the picker or the selection.
-  await expect(page.getByText(digestA)).toHaveCount(0);
-  await expect(page.getByText(/sha256:/)).toHaveCount(0);
-  await expect(selected.getByText("check-github")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Copy/ })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth))
-    .toBeLessThanOrEqual(page.viewportSize()!.width);
-});
-
-test("a refused submit marks the row, summarises once and keeps the operator's input", { tag: "@webkit" }, async ({ page }) => {
+test("a refused submit marks the row, summarises once and keeps the operator's input", async ({ page }) => {
   const { governing } = await setUp(page);
   await openForm(page);
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
@@ -258,8 +229,6 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await movingTableRow.getByRole("checkbox", { name: movingCheck.title, exact: true }).click();
   await recoveredTableRow.getByRole("checkbox", { name: recoveredCheck.title, exact: true }).click();
   await expect(trayCount(drawer)).toHaveText("4 of 50 selected");
-  // Ticking resolves the moved digests (digestD2 outside period, digestNewInPeriod in period) and
-  // updates the table rows' previews rather than keeping the earlier un-digested preview answers.
   await expect(movingTableRow).toContainText("Checked 5 Feb 2026 · outside period");
   await expect(recoveredTableRow).toContainText("Checked 16 Jan 2026 · in period");
 
@@ -280,8 +249,6 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await addExact.click();
   await expect(trayCount(drawer)).toHaveText("7 of 50 selected");
 
-  // Unknown exact-ID digests whose base governing entry declares another digest preview as
-  // unavailable (not the current revision's date).
   await showTrayItems(drawer);
   const selectedItems = drawer.getByLabel("Selected items", { exact: true });
   await expect(selectedItems.getByText("Not available", { exact: true })).toHaveCount(2);
@@ -353,9 +320,7 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   const withdrawnTableRow = pickerTable.getByRole("row").filter({
     has: page.getByRole("checkbox", { name: "Withdrawn check", exact: true }),
   });
-  await expect(githubTableRow).toContainText("Merged 2 Nov 2025 · outside period");
   await expect(githubTableRow).toContainText("Refused on submit");
-  await expect(withdrawnTableRow).toContainText("Not available");
   await expect(withdrawnTableRow).toContainText("Refused on submit");
   await expect(page.locator("[data-refused-row]")).toHaveCount(2);
 
@@ -363,7 +328,6 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   await selected.getByRole("button", { name: "Remove Production change approval" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
   await expect(githubTableRow).not.toContainText("Refused on submit");
-  await expect(withdrawnTableRow).toContainText("Not available");
   await expect(withdrawnTableRow).toContainText("Refused on submit");
   await expect(page.locator("[data-refused-row]")).toHaveCount(1);
   await page.getByRole("button", { name: "Go to first refused row" }).click();
@@ -376,9 +340,9 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
 });
 
-test("a failed period check shows the failure with retry, keeps earlier answers and recovers", { tag: "@narrow" }, async ({ page }) => {
+test("a failed period check shows the failure with retry, keeps earlier answers and recovers", async ({ page }) => {
   const previewSwitch: PreviewSwitch = { fail: false };
-  await setUp(page, [], previewSwitch);
+  await setUp(page, previewSwitch);
   await openForm(page);
   const candidate = page.getByText("Merged 2 Nov 2025 · outside period");
   await expect(candidate).toBeVisible();

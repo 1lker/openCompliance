@@ -1146,7 +1146,51 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
     const body = route.request().postDataJSON() as Record<string, unknown>;
     snapshotPayloads.push(body);
     const id = String(10 + snapshots.size);
-    const frozen = sampleRiskSnapshot(id, String(body.title), id === "10" ? digestSnap1 : digestSnap2);
+    const base = sampleRiskSnapshot(id, String(body.title), id === "10" ? digestSnap1 : digestSnap2);
+    const frozen: RiskAssessmentSnapshot = id === "10"
+      ? {
+        ...base,
+        riskCount: 2,
+        risks: [
+          ...base.risks,
+          {
+            riskId: "2",
+            riskRevision: 1,
+            title: "Legacy batch settlement signing",
+            riskStatement: "Unsigned legacy batch awaits retirement.",
+            ownerMemberId: operator.memberId,
+            owner: priya,
+            scopeEntries: [],
+            likelihood: "low",
+            impact: "low",
+            residualLikelihood: "low",
+            residualImpact: "low",
+            treatment: { strategy: "accept", rationale: "Retires next quarter." },
+            annexACodes: [],
+            treatmentItems: [],
+            linkedControls: [],
+            acceptance: {
+              id: "9",
+              riskRevision: 1,
+              reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+              reason: "Draft proposal withdrawn before review.",
+              reviewOn: "2027-06-01",
+              proposedAt: "2026-12-07T14:00:00Z",
+              proposedByMemberId: operator.memberId,
+              proposedBy: priya,
+              state: "withdrawn",
+              decision: null,
+              withdrawal: {
+                withdrawnAt: "2026-12-07T15:30:00Z",
+                withdrawnByMemberId: operator.memberId,
+                withdrawnBy: priya,
+              },
+            },
+            ownerAcceptance: null,
+          },
+        ],
+      }
+      : base;
     snapshots.set(id, frozen);
     return route.fulfill({ status: 201, json: { access: operator, snapshot: frozen } });
   });
@@ -1317,6 +1361,10 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(snapDrawer).toContainText("Low × Medium");
   await expect(snapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
   await expect(snapDrawer).not.toContainText("Live edited after freeze");
+  await expect(snapDrawer).toContainText("Withdrawn");
+  await expect(snapDrawer).toContainText("Withdrawn by");
+  await expect(snapDrawer.locator('time[datetime="2026-12-07T15:30:00Z"]')).toBeVisible();
+  await expect(snapDrawer).not.toContainText(/review on/i);
 
   // 355-46: Closing RiskSnapshotDrawer opened by FreezeSnapshotDialog restores focus inside the page (not document.body).
   await page.keyboard.press("Escape");

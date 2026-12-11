@@ -352,4 +352,81 @@ test.describe("Account -> Appearance menu (IAN-649)", () => {
       await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-teal");
     },
   );
+
+  test(
+    "moves across each accent swatch row with Left and Right Arrow, closes only from the first column or Escape, and picks with Enter and Space",
+    { tag: ["@narrow", "@webkit"] },
+    async ({ page }) => {
+      await routeExampleWorkspace(page);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+      const area = await openAccountArea(page);
+      const trigger = area.getByRole("button", { name: /Priya Shah/ });
+      await expect(trigger).toBeVisible();
+
+      const stepDownTo = async (target: Locator) => {
+        for (let step = 0; step < 12; step += 1) {
+          if (await target.evaluate((el) => document.activeElement === el)) break;
+          await page.keyboard.press("ArrowDown");
+        }
+        await expect(target).toBeFocused();
+      };
+
+      await page.mouse.move(1, 1);
+      const menu = await openAppearanceSubmenuByKeyboard(page, trigger);
+      const appearanceRow = page.getByRole("menuitem", { name: "Appearance", exact: true });
+      const swatch = (name: (typeof expectedAccents)[number]) =>
+        menu.getByRole("menuitemradio", { name, exact: true });
+
+      const reopenSubmenuFromAppearance = async () => {
+        await page.keyboard.press("Enter");
+        await expect(menu).toBeVisible();
+        await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+        await waitForFiniteAnimations(page);
+      };
+
+      // Right Arrow wraps inside the row; Left Arrow steps back, and closes the submenu only from the first column.
+      for (const [last, first, second] of [["Teal", "Monochrome", "Blue"], ["Amber", "Cyan", "Pink"]] as const) {
+        await stepDownTo(swatch(last));
+        await page.keyboard.press("ArrowRight");
+        await expect(swatch(first)).toBeFocused();
+        await page.keyboard.press("ArrowRight");
+        await expect(swatch(second)).toBeFocused();
+        await page.keyboard.press("ArrowLeft");
+        await expect(swatch(first)).toBeFocused();
+        await expect(menu).toBeVisible();
+        await page.keyboard.press("ArrowLeft");
+        await expect(menu).toBeHidden();
+        await expect(appearanceRow).toBeFocused();
+        await reopenSubmenuFromAppearance();
+      }
+
+      // Escape still closes the submenu from a swatch outside column 1.
+      await stepDownTo(swatch("Blue"));
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      await expect(appearanceRow).toBeFocused();
+
+      // Up and Down keep working, and Enter picks the focused colour reached with Right Arrow.
+      await reopenSubmenuFromAppearance();
+      await stepDownTo(swatch("Monochrome"));
+      await page.keyboard.press("ArrowUp");
+      await expect(menu.getByRole("menuitemradio", { name: "System", exact: true })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(swatch("Monochrome")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Enter");
+      await expect(menu).toBeHidden();
+      await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-blue");
+
+      // Space picks a row-2 colour reached with Right Arrow.
+      await openAppearanceSubmenuByKeyboard(page, trigger);
+      await stepDownTo(swatch("Cyan"));
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Space");
+      await expect(menu).toBeHidden();
+      await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-pink");
+    },
+  );
 });

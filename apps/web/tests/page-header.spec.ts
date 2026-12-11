@@ -72,11 +72,11 @@ const operatorViews: ViewCase[] = [
   {
     name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"],
   },
-  { name: "Audit engagements", path: viewPaths.engagements, title: "Audits", primary: "New engagement" },
-  { name: "External findings", path: viewPaths.findings, title: "Audits", primary: "New finding" },
+  { name: "Audit engagements", path: viewPaths.engagements, title: "Audit engagements", primary: "New engagement" },
+  { name: "External findings", path: viewPaths.findings, title: "External findings", primary: "New finding" },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", mock: signedInAsTester },
   {
-    name: "Internal audits", path: viewPaths["internal-audits"], title: "Audits", primary: "Plan internal audit",
+    name: "Internal audits", path: viewPaths["internal-audits"], title: "Internal audits", primary: "Plan internal audit",
     actions: ["Plan internal audit", "More internal audit actions"],
   },
   { name: "Members", path: viewPaths.members, primary: "Add member" },
@@ -379,42 +379,77 @@ async function waitForPageSettled(page: Page) {
   await expect(page.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
 }
 
-for (const view of operatorViews) {
-  test(`${view.name} opens with the shared header and its action in the header`, async ({ page }) => {
-    const { unanswered } = await mockOperatorWorkspace(page);
-    await view.mock?.(page);
-    await page.goto(view.path);
-    const header = pageHeader(page);
-    const heading = header.getByRole("heading", { level: 1 });
-    await expect(heading).toBeVisible();
-    if (view.title) await expect(heading).toHaveText(view.title);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await waitForPageSettled(page);
+const VIEW_BATCH_SIZE = 10;
 
-    // Poll header actions so lazy route chunks, follow-up queries, and PageHeaderActions portals finish committing.
-    if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true })).toBeVisible();
-    if (view.actions) {
-      await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
+async function assertOperatorViewHeader(page: Page, view: ViewCase) {
+  if (page.url() !== "about:blank") {
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await page.goto("about:blank");
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const { unanswered } = await mockOperatorWorkspace(page);
+  await view.mock?.(page);
+  await page.goto(view.path);
+  const header = pageHeader(page);
+  const heading = header.getByRole("heading", { level: 1 });
+  await expect(heading, `${view.name} heading`).toBeVisible();
+  if (view.title) await expect(heading, `${view.name} title`).toHaveText(view.title);
+  await expect(page.getByRole("heading", { level: 1 }), `${view.name} single H1`).toHaveCount(1);
+  await waitForPageSettled(page);
+
+  // Poll header actions so lazy route chunks, follow-up queries, and PageHeaderActions portals finish committing.
+  if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true }), `${view.name} primary`).toBeVisible();
+  if (view.actions) {
+    await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
+  }
+  await waitForPageSettled(page);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ }), `${view.name} no alerts`).toHaveCount(0);
+  expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
+}
+
+for (let start = 0; start < operatorViews.length; start += VIEW_BATCH_SIZE) {
+  const batch = operatorViews.slice(start, start + VIEW_BATCH_SIZE);
+  const first = batch[0]!.name;
+  const last = batch.at(-1)!.name;
+  test(`operator views ${start + 1}-${start + batch.length} (${first} through ${last}) open with the shared header and actions`, async ({ page }) => {
+    for (const view of batch) {
+      await assertOperatorViewHeader(page, view);
     }
-    await waitForPageSettled(page);
-    await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
-    expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
   });
 }
 
-test("each navigation label is the title of the page it opens", { tag: "@narrow" }, async ({ page }) => {
+test("each navigation label is the title of the page it opens", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.overview);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const links = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
     .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
   expect(links.length).toBeGreaterThan(0);
-  // Settings opens its default Workspace section on desktop (>= 1024 px) and uses the Settings area title below 1024 px.
-  const containerLandingTitles: Record<string, string> = {
-    [viewPaths.settings]: (page.viewportSize()?.width ?? 1440) < NAV_RAIL_MIN_WIDTH ? "Settings" : "Workspace",
+  // Settings and Audits open their default section on desktop (>= 1024 px) and use the area title below 1024 px.
+  const desktopContainerLandingTitles: Record<string, string> = {
+    [viewPaths.settings]: "Workspace",
+    [viewPaths.audits]: "Audit engagements",
   };
   for (const link of links) {
     await page.goto(link.href);
-    await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(containerLandingTitles[link.href] ?? link.label);
+    await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(desktopContainerLandingTitles[link.href] ?? link.label);
+  }
+
+  // Below 1024 px, navigation moves into a dialog with the same links and Settings/Audits land on their area titles.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(viewPaths.overview);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const narrowLinks = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
+    .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
+  expect(narrowLinks).toEqual(links);
+  for (const [href, expectedTitle] of [
+    [viewPaths.settings, "Settings"],
+    [viewPaths.audits, "Audits"],
+  ] as const) {
+    await page.goto(href);
+    await expect(page.getByRole("heading", { level: 1 }), `${href} (< 1024 px)`).toHaveText(expectedTitle);
   }
 });

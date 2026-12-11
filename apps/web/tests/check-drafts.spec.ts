@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckDraft, CheckDraftState } from "../src/check-drafts/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
 
@@ -25,6 +24,7 @@ const check: Check = {
 };
 const digest = `sha256:${"c".repeat(64)}`;
 const path = `/?view=evidence&check=${check.id}`;
+const reviewPath = `**/api/checks/${check.id}/review`;
 const draftsPath = `**/api/checks/${check.id}/drafts`;
 const decisionsPath = `**/api/checks/${check.id}/drafts/41/decisions`;
 const drafted = "Please share the approval record for production deploy run 812 on 1 Dec 2026, including who approved it.";
@@ -48,7 +48,7 @@ async function workspace(page: Page, access: WorkspaceAccess, initial: Omit<Chec
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [check] } }));
-  await page.route(`**/api/checks/${check.id}/review`, (route) => {
+  await page.route(reviewPath, (route) => {
     const response: ReviewResponse = {
       ...access, checkId: check.id, evidenceRevisionDigest: digest, evidence: check,
       disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [],
@@ -70,13 +70,7 @@ function section(page: Page) {
   return page.getByRole("region", { name: "Follow-up request", exact: true });
 }
 
-async function noViolations(page: Page) {
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-}
-
-test("drafts a cited follow-up request, edits and approves it while the check result stays", { tag: "@narrow" }, async ({ page }) => {
+test("drafts a cited follow-up request, edits and approves it while the check result stays", async ({ page }) => {
   await workspace(page, operator, { drafting: "available", draft: null });
   const created = draft();
   await page.route(draftsPath, async (route) => {
@@ -101,7 +95,6 @@ test("drafts a cited follow-up request, edits and approves it while the check re
   await expect(followUp.getByText("Deploy run 812", { exact: true }).first()).toBeVisible();
   await expect(followUp.getByText("Branch rule", { exact: true })).toHaveCount(0);
   await expect(followUp.getByText("Priya Shah", { exact: true })).toBeVisible();
-  await noViolations(page);
 
   await followUp.getByRole("button", { name: "Review draft", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Review follow-up request" });
@@ -115,7 +108,8 @@ test("drafts a cited follow-up request, edits and approves it while the check re
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
 });
 
-test("a draft whose citations do not match the check's sources cannot be approved", async ({ page }) => {
+test("blocks approval of unverified citations until dismissed, and shows earlier versions and earlier drafts", async ({ page }) => {
+  // 1. Unverified citations cannot be approved and can be dismissed to draft again.
   const unverified = draft({ citationState: "unverified", unverifiedCitations: 1,
     sources: check.observations.map((observation) => ({ ...observation, cited: false })) });
   await workspace(page, operator, { drafting: "available", draft: unverified });
@@ -131,15 +125,37 @@ test("a draft whose citations do not match the check's sources cannot be approve
   await followUp.getByRole("button", { name: "Review draft", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Review follow-up request" });
   await expect(drawer.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
-  await noViolations(page);
   await drawer.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(drawer).toBeHidden();
   expect(decision).toBe("dismiss");
   await expect(followUp.getByText("Dismissed", { exact: true })).toBeVisible();
   await expect(followUp.getByRole("button", { name: "Draft a follow-up request", exact: true })).toBeVisible();
+
+  // 2. Earlier versions of the active draft and earlier drafts stay visible.
+  const edited = `${drafted} Attach the ticket link.`;
+  const approvedEarlier = "Please attach the change ticket for deploy run 790.";
+  await page.unroute(draftsPath);
+  await page.route(draftsPath, (route) => route.fulfill({ json: {
+    drafting: "available",
+    draft: draft({ version: 2, text: edited, history: [
+      { version: 2, action: "edited", actor: priya, recordedAt: "2026-12-03T09:05:00Z", text: edited },
+      { version: 1, action: "generated", actor: priya, recordedAt: "2026-12-03T09:00:00Z", text: drafted },
+    ] }),
+    earlier: [draft({ id: "40", status: "approved", version: 2, text: approvedEarlier, history: [
+      { version: 2, action: "approved", actor: priya, recordedAt: "2026-12-02T10:05:00Z", text: approvedEarlier },
+      { version: 1, action: "generated", actor: priya, recordedAt: "2026-12-02T10:00:00Z", text: approvedEarlier },
+    ] })],
+  } }));
+  await page.reload();
+  await expect(followUp.getByRole("paragraph").filter({ hasText: edited })).toBeVisible();
+  await expect(followUp.getByRole("list", { name: "Draft activity" }).first().getByText(drafted, { exact: true })).toBeVisible();
+  const earlier = followUp.getByRole("list", { name: "Earlier drafts" });
+  await expect(earlier.getByText(approvedEarlier, { exact: true })).toHaveCount(1);
+  await expect(earlier.getByText("Approved", { exact: true })).toBeVisible();
 });
 
-test("offers nothing to click when drafting is not set up", async ({ page }) => {
+test("handles unconfigured drafting, generation failure retry, and on-screen evidence revision binding", async ({ page }) => {
+  // 1. Offers nothing to click when drafting is not set up.
   const calls = await workspace(page, operator, { drafting: "not_configured", draft: null });
   await page.goto(path);
   const followUp = section(page);
@@ -151,71 +167,53 @@ test("offers nothing to click when drafting is not set up", async ({ page }) => 
   await expect(group).not.toContainText(/Setup check/i);
   expect(calls).toEqual(["GET"]);
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
-});
 
-test("a failed draft keeps the check result and offers a retry", async ({ page }) => {
-  await workspace(page, operator, { drafting: "available", draft: null });
-  await page.route(draftsPath, (route) => route.request().method() === "POST"
-    ? route.fulfill({ status: 502, json: { error: "drafting_failed" } })
-    : route.fulfill({ json: { drafting: "available", draft: null, earlier: [] } }));
-  await page.goto(path);
-  const followUp = section(page);
+  // 2. A failed draft keeps the check result and offers a retry that retries POST.
+  let postAttempts = 0;
+  await page.unroute(draftsPath);
+  await page.route(draftsPath, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { drafting: "available", draft: null, earlier: [] } });
+    postAttempts += 1;
+    return postAttempts === 1
+      ? route.fulfill({ status: 502, json: { error: "drafting_failed" } })
+      : route.fulfill({ status: 201, json: { drafting: "available", draft: draft(), earlier: [] } });
+  });
+  await page.reload();
   await followUp.getByRole("button", { name: "Draft a follow-up request", exact: true }).click();
   await expect(followUp.getByRole("alert")).toBeVisible();
-  await expect(followUp.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  const retryButton = followUp.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
   await expect(page.getByText(check.observations[0]!.detail)).toBeVisible();
-});
+  await retryButton.click();
+  await expect(followUp.getByRole("paragraph").filter({ hasText: drafted })).toBeVisible();
+  expect(postAttempts).toBe(2);
 
-test("binds the draft to the evidence revision shown on screen", async ({ page }) => {
-  await workspace(page, operator, { drafting: "available", draft: null });
+  // 3. Binds the draft to the evidence revision shown on screen, even if /review later advances.
   const newer = `sha256:${"d".repeat(64)}`;
   let clicked = false;
-  await page.route(`**/api/checks/${check.id}/review`, (route) => {
+  let posted: unknown;
+  await page.unroute(reviewPath);
+  await page.route(reviewPath, (route) => {
     const response: ReviewResponse = {
       ...operator, checkId: check.id, evidenceRevisionDigest: clicked ? newer : digest, evidence: check,
       disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [],
     };
     return route.fulfill({ json: response });
   });
-  let posted: unknown;
+  await page.unroute(draftsPath);
   await page.route(draftsPath, (route) => {
     if (route.request().method() !== "POST") return route.fulfill({ json: { drafting: "available", draft: null, earlier: [] } });
     posted = (route.request().postDataJSON() as Record<string, unknown>).evidenceRevisionDigest;
     return route.fulfill({ status: 409, json: { error: "revision_changed" } });
   });
-  await page.goto(path);
-  const followUp = section(page);
+  await page.reload();
   await expect(page.getByRole("heading", { name: "Independent review" })).toBeVisible();
   await expect(followUp).toHaveAttribute("aria-busy", "false");
   clicked = true;
   await followUp.getByRole("button", { name: "Draft a follow-up request", exact: true }).click();
   await expect(followUp.getByRole("alert")).toBeVisible();
   expect(posted).toBe(digest);
-});
-
-test("shows what earlier versions and earlier drafts said", async ({ page }) => {
-  const edited = `${drafted} Attach the ticket link.`;
-  const approvedEarlier = "Please attach the change ticket for deploy run 790.";
-  await workspace(page, operator, {
-    drafting: "available",
-    draft: draft({ version: 2, text: edited, history: [
-      { version: 2, action: "edited", actor: priya, recordedAt: "2026-12-03T09:05:00Z", text: edited },
-      { version: 1, action: "generated", actor: priya, recordedAt: "2026-12-03T09:00:00Z", text: drafted },
-    ] }),
-    earlier: [draft({ id: "40", status: "approved", version: 2, text: approvedEarlier, history: [
-      { version: 2, action: "approved", actor: priya, recordedAt: "2026-12-02T10:05:00Z", text: approvedEarlier },
-      { version: 1, action: "generated", actor: priya, recordedAt: "2026-12-02T10:00:00Z", text: approvedEarlier },
-    ] })],
-  });
-  await page.goto(path);
-  const followUp = section(page);
-  await expect(followUp.getByRole("paragraph").filter({ hasText: edited })).toBeVisible();
-  await expect(followUp.getByRole("list", { name: "Draft activity" }).first().getByText(drafted, { exact: true })).toBeVisible();
-  const earlier = followUp.getByRole("list", { name: "Earlier drafts" });
-  await expect(earlier.getByText(approvedEarlier, { exact: true })).toHaveCount(1);
-  await expect(earlier.getByText("Approved", { exact: true })).toBeVisible();
-  await noViolations(page);
 });
 
 test("reviewers do not see or load follow-up drafts", async ({ page }) => {

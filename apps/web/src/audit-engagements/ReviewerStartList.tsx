@@ -38,7 +38,7 @@ export function itemsToReviewText(engagement: AuditEngagement): string {
   return reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`;
 }
 
-/** A reviewer's start screen when they are on more than one engagement: real links showing period and what needs them. */
+/** A reviewer's start list under Audits: real links showing period and what needs them. */
 export function ReviewerStartList({
   engagements,
   page,

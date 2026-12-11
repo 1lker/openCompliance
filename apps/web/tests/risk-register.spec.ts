@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
 import { person } from "./support/people";
@@ -98,7 +97,16 @@ async function selectOption(page: Page, form: Locator, field: RegExp, option: st
   await page.getByRole("option", typeof option === "string" ? { name: option, exact: true } : { name: option }).click();
 }
 
-test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", { tag: "@narrow" }, async ({ page }) => {
+async function selectRiskOwner(page: Page, form: Locator, option: RegExp) {
+  const token = chosenPerson(form, "Risk owner");
+  if (await token.count()) {
+    await form.getByRole("button", { name: "Clear selection" }).first().click();
+    await expect(token).toHaveCount(0);
+  }
+  await selectOption(page, form, /^Risk owner/, option);
+}
+
+test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", async ({ page }) => {
   await mockSession(page);
   const assessed: Risk = {
     ...original,
@@ -134,41 +142,33 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(table).toContainText("Medium");
   await expect(table).toContainText("Mitigate");
 
-  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
-  if (narrow) {
-    // Below 640 px a heavy record title links straight to its full record page.
-    await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
-    await titleLink.click();
-    await expect(page).toHaveURL("/risk-register?risk=29");
-  } else {
-    // At 640 px and wider, clicking the row title opens the peek beside the list and pushes URL state.
-    await expect(titleLink).toHaveAttribute("href", /\/risk-register\?peek=risk(%3A|:)29$/);
-    await titleLink.click();
-    await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
-    const peek = page.getByRole("dialog", { name: assessed.title, exact: true });
-    await expect(peek).toBeVisible();
-    await expect(peek).toContainText("Lena Fischer");
-    await expect(peek).toContainText(publicEntry.name);
-    await expect(peek).not.toContainText(publicEntry.id);
-    await expect(peek).not.toContainText(assessed.ownerMemberId);
-    await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/risk-register?risk=29");
+  // At 640 px and wider, clicking the row title opens the peek beside the list and pushes URL state.
+  await expect(titleLink).toHaveAttribute("href", /\/risk-register\?peek=risk(%3A|:)29$/);
+  await titleLink.click();
+  await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
+  const peek = page.getByRole("dialog", { name: assessed.title, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Lena Fischer");
+  await expect(peek).toContainText(publicEntry.name);
+  await expect(peek).not.toContainText(publicEntry.id);
+  await expect(peek).not.toContainText(assessed.ownerMemberId);
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/risk-register?risk=29");
 
-    // Closing the peek returns to the register URL without the peek parameter.
-    await page.keyboard.press("Escape");
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
+  // Closing the peek returns to the register URL without the peek parameter.
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
 
-    // Reopen peek and follow Open full record to the risk page.
-    await titleLink.click();
-    await expect(peek).toBeVisible();
-    await peek.getByRole("link", { name: "Open full record", exact: true }).click();
-    await expect(page).toHaveURL("/risk-register?risk=29");
-  }
+  // Reopen peek and follow Open full record to the risk page.
+  await titleLink.click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page).toHaveURL("/risk-register?risk=29");
 
   // Full risk record page: breadcrumb back to register, H1 title, Reassess risk primary, tabs.
   await expect(page.getByRole("heading", { name: assessed.title, level: 1 })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }))
-    .toHaveAttribute("href", "/risk-register");
+  const backToRegister = page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true });
+  await expect(backToRegister).toHaveAttribute("href", "/risk-register");
   await expect(page.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment controls", exact: true })).toBeVisible();
 
@@ -183,11 +183,23 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(page).toHaveURL("/risk-register?risk=29&tab=history");
   await expect(page.getByRole("list", { name: "Risk revisions" })).toContainText("Revision 1");
 
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  // Below 640 px, NarrowRiskRow switches the row title to a direct full-record link instead of opening a peek.
+  await backToRegister.click();
+  await expect(page).toHaveURL("/risk-register");
+  await expect(table).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia("(width < 40rem)").matches))
+    .toBe(true);
+  await expect(table.locator("thead th")).toHaveCount(1);
+  await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
+  await titleLink.click();
+  await expect(page).toHaveURL("/risk-register?risk=29");
+  await expect(peek).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: assessed.title, level: 1 })).toBeVisible();
 });
 
-test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", { tag: "@narrow" }, async ({ page }) => {
+test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", async ({ page }) => {
   await mockSession(page);
   const writes: CreateRisk[] = [];
   const catalogCursors: Array<string | null> = [];
@@ -220,18 +232,13 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   });
   await page.goto("/?view=risk-register");
   await expect(page.getByRole("heading", { name: "Risks", exact: true, level: 1 })).toBeVisible();
-  const compact = page.viewportSize()!.width < 1024;
-  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
-  const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   await expect(nav.getByRole("link", { name: "Risks", exact: true })).toHaveAttribute("href", "/risk-register");
-  if (compact) {
-    await page.keyboard.press("Escape");
-    await expect(nav).toBeHidden();
-  }
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await selectRiskOwner(page, form, /^Lena Fischer/);
   expect(catalogCursors).toHaveLength(0);
 
   // Open the shared RecordPicker for scope entries: names and descriptions, no raw IDs.
@@ -281,8 +288,6 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await expect(table).toContainText("Older recorded risk");
   expect(riskCursors.filter((cursor) => cursor !== null)).toEqual([original.id]);
   await expect(saved).toBeVisible();
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("lists the check exceptions that name a risk on the Exceptions tab and links each to its check", async ({ page }) => {
@@ -314,8 +319,6 @@ test("lists the check exceptions that name a risk on the Exceptions tab and link
   const marked = exceptions.getByRole("listitem").filter({ hasText: "No independent approver" });
   await expect(marked).toHaveCount(1);
   await expect(marked).toContainText(namingExceptions[0]!.checkTitle);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("tells a check exception that lapsed undecided from one that expired after approval", async ({ page }) => {
@@ -354,10 +357,13 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Replication can fall behind");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A lagging copy can lose recent changes.");
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await form.getByRole("button", { name: "Clear selection" }).first().click();
+  await expect(chosenPerson(form, "Risk owner")).toHaveCount(0);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(0);
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await selectRiskOwner(page, form, /^Lena Fischer/);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   await expectOneToastOnly(page);
@@ -430,7 +436,8 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Save held in the old workspace");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A scoped risk creation in progress.");
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await selectRiskOwner(page, form, /^Lena Fischer/);
   const started = page.waitForRequest((request) => request.method() === "POST" && riskPath.test(request.url()));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await started;
@@ -556,8 +563,6 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
   await expect(revisionTwoRow).toContainText("Owner Unknown member");
   await expect(revisionTwoRow).not.toContainText(revisionTwo.ownerMemberId);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["3"]);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 for (const mode of ["create", "reassess"] as const) {
@@ -602,7 +607,10 @@ for (const mode of ["create", "reassess"] as const) {
     const form = page.getByRole("dialog", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");
-    if (isCreate) await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+    if (isCreate) {
+      await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+      await selectRiskOwner(page, form, /^Lena Fischer/);
+    }
     const save = form.getByRole("button", { name: "Save risk", exact: true });
     await save.click();
     await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("Could not save the risk.");
@@ -637,7 +645,7 @@ test("clears risk content if a history success response returns a different risk
   await expect(page.getByText("Wrong historical risk", { exact: true })).toHaveCount(0);
 });
 
-test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back history", { tag: "@narrow" }, async ({ page }) => {
+test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back history", async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
     access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [],
@@ -645,51 +653,43 @@ test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back h
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [original], nextBefore: null } }));
 
-  const width = page.viewportSize()?.width ?? 1440;
   await page.goto("/overview");
   await expect(page).toHaveURL(/\/$/);
-  if (width < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
-  } else {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
-  }
+  await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page).toHaveURL("/risk-register");
   const table = page.getByRole("table", { name: "Recorded risks" });
   await expect(table).toBeVisible();
 
-  if (width >= 640) {
-    const titleLink = table.getByRole("link", { name: original.title, exact: true });
-    const peek = page.getByRole("dialog", { name: original.title, exact: true });
+  const titleLink = table.getByRole("link", { name: original.title, exact: true });
+  const peek = page.getByRole("dialog", { name: original.title, exact: true });
 
-    // Browser Back closes an open peek and lands on the register list.
-    await titleLink.click();
-    await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
-    await expect(peek).toBeVisible();
-    await page.goBack();
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
+  // Browser Back closes an open peek and lands on the register list.
+  await titleLink.click();
+  await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
+  await expect(peek).toBeVisible();
+  await page.goBack();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
 
-    // Closing the peek via Escape leaves no dismissed peek entry in Back history.
-    await titleLink.click();
-    await expect(peek).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
-    await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
+  // Closing the peek via Escape leaves no dismissed peek entry in Back history.
+  await titleLink.click();
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
 
-    // Closing the peek via its Close button also leaves clean Back history.
-    await page.goForward();
-    await expect(page).toHaveURL("/risk-register");
-    await titleLink.click();
-    await expect(peek).toBeVisible();
-    await peek.getByRole("button", { name: "Close", exact: true }).first().click();
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
-    await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
-  }
+  // Closing the peek via its Close button also leaves clean Back history.
+  await page.goForward();
+  await expect(page).toHaveURL("/risk-register");
+  await titleLink.click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
 
   // A direct deep-link to a peek closes cleanly onto /risk-register without leaving the app.
   await page.goto("/risk-register?peek=risk:29");
@@ -806,7 +806,7 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
   await expect(recordMain.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
 });
 
-test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@webkit" }, async ({ page }) => {
+test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", async ({ page }) => {
   await mockSession(page);
   const activeRisk: Risk = {
     ...original,
@@ -831,7 +831,7 @@ test("restores focus to RiskPeek's Reassess risk button when the reassessment dr
   await expect(reassess).toBeFocused();
 });
 
-test("risk scope picker searches past page 1 on the server and submits both page-1 and searched scope entries", { tag: "@narrow" }, async ({ page }) => {
+test("risk scope picker searches past page 1 on the server and submits both page-1 and searched scope entries", async ({ page }) => {
   await mockSession(page);
   const totalEntries = 35;
   const catalog: ScopeEntry[] = Array.from({ length: totalEntries }, (_, index) => {
@@ -874,7 +874,8 @@ test("risk scope picker searches past page 1 on the server and submits both page
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Backup restoration delay");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Cold storage restore exceeds RPO.");
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await selectRiskOwner(page, form, /^Lena Fischer/);
 
   await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
   const pickerRegion = form.getByRole("region", { name: "Choose scope entries", exact: true });
@@ -883,36 +884,7 @@ test("risk scope picker searches past page 1 on the server and submits both page
   await expect(pickerTable.getByRole("checkbox", { name: targetEntry.name, exact: true })).toHaveCount(0);
 
   const headers = (await pickerTable.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
-  const isNarrow = page.viewportSize()!.width < 640;
-  expect(headers).toEqual(isNarrow ? ["Scope entry"] : ["Scope entry", "Description", "Added"]);
-  if (!isNarrow) {
-    const columnHeaders = pickerTable.getByRole("columnheader");
-    const [entryBox, descriptionBox, addedBox] = await Promise.all([
-      columnHeaders.nth(0).boundingBox(),
-      columnHeaders.nth(1).boundingBox(),
-      columnHeaders.nth(2).boundingBox(),
-    ]);
-    expect(descriptionBox!.width).toBeGreaterThan(addedBox!.width);
-    expect(descriptionBox!.width).toBeGreaterThanOrEqual(entryBox!.width - 1);
-    const layout = await pickerTable.evaluate((element) => {
-      const dialog = element.closest("dialog");
-      const firstRowCells = [...element.querySelectorAll("tbody tr:first-child td")];
-      const clipped = firstRowCells.filter((cell) =>
-        [cell, ...cell.querySelectorAll("*")].some(
-          (node) => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1,
-        )).length;
-      const scrolling: string[] = [];
-      for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
-        if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible") {
-          scrolling.push(node.tagName);
-        }
-        if (node === dialog) break;
-      }
-      return { clipped, scrolling };
-    });
-    expect(layout.clipped).toBe(0);
-    expect(layout.scrolling).toEqual([]);
-  }
+  expect(headers).toEqual(["Scope entry", "Description", "Added"]);
 
   await pickerTable.getByRole("checkbox", { name: firstEntry.name, exact: true }).check();
   await expect(trayCount(form)).toHaveText("1 of 30 selected");

@@ -231,7 +231,7 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Pinned documents", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Prowler scanner results", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Prowler scanner results", exact: true })).toHaveCount(0);
 
   // Details tab: URL updates, shows Definition, Automated test and Reviews.
   await tab("Details").click();
@@ -243,17 +243,17 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(page.getByRole("region", { name: "Reviews", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(View|Hide) / })).toHaveCount(0);
 
-  // Mappings tab: shows Framework references, Policies, Scope assignments; Add framework reference opens FormDrawer.
+  // Mappings tab: shows Framework requirements, Policies, Scope assignments; Add external reference opens FormDrawer.
   await tab("Mappings").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=mappings&from=/);
-  const references = page.getByRole("region", { name: "Framework references", exact: true });
+  const references = page.getByRole("region", { name: "Framework requirements", exact: true });
   await expect(references).toBeVisible();
   await expect(page.getByRole("region", { name: "Policies", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Scope assignments", exact: true })).toBeVisible();
-  await references.getByRole("button", { name: "Add framework reference", exact: true }).click();
-  const refDrawer = page.getByRole("dialog", { name: "Add framework reference", exact: true });
+  await references.getByRole("button", { name: "Add external reference", exact: true }).click();
+  const refDrawer = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await expect(refDrawer).toBeVisible();
-  await expect(refDrawer.getByRole("button", { name: "Save framework reference" })).toBeVisible();
+  await expect(refDrawer.getByRole("button", { name: "Save external reference" })).toBeVisible();
   await refDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(refDrawer).toHaveCount(0);
 

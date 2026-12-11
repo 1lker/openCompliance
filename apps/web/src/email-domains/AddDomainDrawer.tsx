@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { DOMAIN_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import type { EmailDomain } from "./transport";
 
 type Field = "domain" | "selectors";
 
@@ -65,17 +66,21 @@ function selectorsProblem(text: string, domain: string | null): FieldProblem<Fie
     : null;
 }
 
-/** The form that lists a domain: its name, whether it sends mail, and the DKIM selectors it signs with. */
-export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }: {
+/** The form that adds or edits a domain: its name, whether it sends mail, and the DKIM selectors it signs with. */
+export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, onClose }: {
   isOpen: boolean;
+  initial?: EmailDomain;
   busy: boolean;
   error: string;
   onSave: (domain: { name: string; sendsMail: boolean; selectors: string[] }) => void;
   onClose: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [parked, setParked] = useState(false);
-  const [selectors, setSelectors] = useState("");
+  const editing = initial !== undefined;
+  const initialParked = initial ? !initial.sendsMail : false;
+  const initialSelectors = initial ? initial.selectors.join("\n") : "";
+  const [name, setName] = useState(initial?.name ?? "");
+  const [parked, setParked] = useState(initialParked);
+  const [selectors, setSelectors] = useState(initialSelectors);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -85,21 +90,24 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
 
   useEffect(() => {
     if (!isOpen) return;
-    setName("");
-    setParked(false);
-    setSelectors("");
+    setName(initial?.name ?? "");
+    setParked(initial ? !initial.sendsMail : false);
+    setSelectors(initial ? initial.selectors.join("\n") : "");
     setProblem(null);
     setFocusInvalid(0);
     serverErrorRef.current.submitted();
-  }, [isOpen]);
+  }, [isOpen, initial]);
 
   useEffect(() => {
     if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [focusInvalid]);
 
-  const domain = parseDomain(name);
+  const domain = editing ? initial.name : parseDomain(name);
   // A parked domain signs nothing, so the selectors field is not shown and whatever it holds is not read.
   const listed = parked ? [] : parseSelectors(selectors, domain);
+  const isDirty = editing
+    ? parked !== initialParked || (!parked && selectors !== initialSelectors)
+    : name !== "" || selectors !== "" || parked;
 
   function clearField(field: Field) {
     setProblem((current) => (current?.field === field ? null : current));
@@ -107,7 +115,7 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
 
   function submit() {
     if (busy) return;
-    const next = domainProblem(name) ?? (parked ? null : selectorsProblem(selectors, domain));
+    const next = (editing ? null : domainProblem(name)) ?? (parked ? null : selectorsProblem(selectors, domain));
     setProblem(next);
     if (next || domain === null || listed === null) {
       setFocusInvalid((count) => count + 1);
@@ -120,28 +128,30 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Add domain"
-      subtitle="Reads public DNS records only. No credentials needed."
+      title={editing ? "Edit domain" : "Add domain"}
+      subtitle={editing ? initial.name : "Reads public DNS records only. No credentials needed."}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Add domain"
+      submitLabel={editing ? "Save changes" : "Add domain"}
       isSubmitting={busy}
-      isDirty={name !== "" || selectors !== "" || parked}
+      isDirty={isDirty}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
       formRef={form}
     >
-      <TextInput
-        label="Domain"
-        description={DOMAIN_RULE}
-        value={name}
-        onChange={(value) => { setName(value); setProblem(null); }}
-        onBlur={() => { if (name.trim()) setProblem((current) => current ?? domainProblem(name)); }}
-        isDisabled={busy}
-        autoComplete="off"
-        hasSpellCheck={false}
-        status={fieldStatus(problem, "domain")}
-      />
+      {!editing && (
+        <TextInput
+          label="Domain"
+          description={DOMAIN_RULE}
+          value={name}
+          onChange={(value) => { setName(value); setProblem(null); }}
+          onBlur={() => { if (name.trim()) setProblem((current) => current ?? domainProblem(name)); }}
+          isDisabled={busy}
+          autoComplete="off"
+          hasSpellCheck={false}
+          status={fieldStatus(problem, "domain")}
+        />
+      )}
       <CheckboxInput
         label="This domain never sends mail"
         description="Checks that an unused (parked) domain allows no senders (SPF) and rejects spoofed mail (DMARC)."

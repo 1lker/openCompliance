@@ -33,6 +33,7 @@ pub mod attention;
 pub mod catalog;
 mod mutations;
 mod queries;
+pub mod questionnaire_draft;
 pub mod questions;
 mod requests;
 mod reviewer_reads;

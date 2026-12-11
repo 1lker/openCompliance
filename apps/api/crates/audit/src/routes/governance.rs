@@ -93,6 +93,13 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), vendors::questions::for_vendor),
         )
         .route(
+            "/vendors/{id}/review-questions/draft",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::questionnaire_draft::read)
+                .put(Members(MANAGE_PROGRAM), vendors::questionnaire_draft::save)
+                .delete(Members(MANAGE_PROGRAM), vendors::questionnaire_draft::clear)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
             "/program/risks/{id}/vendor-findings",
             route_guard::get(Members(MANAGE_PROGRAM), vendors::reviews::for_risk),
         )

@@ -3,6 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
@@ -21,6 +22,7 @@ import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPinPage, type PinChoice } from "./documentPinsTransport";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
+import { invalidateControlData } from "./useControlRegister";
 
 const pinMessages: Record<string, string> = {
   revision_changed: "The control changed. Reload it, then pin the document again.",
@@ -54,10 +56,12 @@ function DocumentPinsPending() {
   return <RegionSkeleton label="Loading pinned documents" rows={2} />;
 }
 
-export default function ControlDocumentPins({ access, control, onAccessError }: {
+export default function ControlDocumentPins({ access, control, refreshToken, onAccessError, onEvidenceChange }: {
   access: WorkspaceAccess;
   control: Control;
+  refreshToken?: number;
   onAccessError: (failure: unknown) => boolean;
+  onEvidenceChange?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
@@ -67,6 +71,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const queryClient = useQueryClient();
   const toast = useActionToast();
   const listing = useRef<AbortController | null>(null);
   const action = useRef<AbortController | null>(null);
@@ -93,6 +98,8 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
     }
   }, [access, control.id, onAccessError]);
 
+  const initialRefresh = useRef(refreshToken);
+
   useEffect(() => {
     void load();
     return () => {
@@ -100,6 +107,13 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
       action.current?.abort();
     };
   }, [load]);
+
+  useEffect(() => {
+    if (refreshToken !== initialRefresh.current) {
+      initialRefresh.current = refreshToken;
+      void load();
+    }
+  }, [refreshToken, load]);
 
   useLayoutEffect(() => {
     const hadDrawer = wasDrawerOpen.current;
@@ -118,10 +132,12 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
     setError("");
     try {
       const pinned = await pinDocumentVersion(access, control.id, control.revision, next, getRequestId("pin"), withRequestTimeout(controller.signal));
+      invalidateControlData(queryClient, access);
       rotateRequestId();
       setDrawerOpen(false);
       toast.done(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
       await load();
+      onEvidenceChange?.();
     } catch (failure) {
       if (controller.signal.aborted || onAccessError(failure)) return;
       const code = apiErrorCode(failure);

@@ -83,6 +83,12 @@ async function mockSession(
   await page.route("**/api/handoff-signing-keys", (route) => route.fulfill({
     json: { access, configured: signingConfigured, keys: [], nextAfter: null },
   }));
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access, drills: [], nextBefore: null },
+  }));
 }
 
 async function expectAccessible(page: Page) {
@@ -285,7 +291,7 @@ test("asks for sign-in before running the setup check", async ({ page }) => {
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("heading", { name: "Sign in to run the setup check" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to open Workspace settings" })).toBeVisible();
   expect(requests).toBe(0);
 });
 

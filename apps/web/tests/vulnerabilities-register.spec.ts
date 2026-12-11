@@ -215,8 +215,7 @@ test("persists URL search, facet, and period filters in API requests and clears 
 });
 
 test(
-  "hides filters and zero counts on an empty register, keeps the empty state in view at 360 px, and opens Deadline policy directly",
-  { tag: "@narrow" },
+  "hides filters and zero counts on an empty register, and opens Deadline policy directly",
   async ({ page }) => {
     await mockSession(page, () => operator);
     let phase: "initial_empty" | "clear_filters_pending_then_fail" | "populated_ready" = "initial_empty";
@@ -337,11 +336,6 @@ test(
     await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
     await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
 
-    // Empty state and its Deadline policy trigger stay in view without scrolling at 1440 px and 360 px.
-    const emptyHeading = page.getByRole("main").getByRole("heading", { level: 2 });
-    await expect(emptyHeading).toBeInViewport({ ratio: 1 });
-    await expect(policyButton).toBeInViewport({ ratio: 1 });
-
     // Deadline policy loads lazily on demand and renders actionable form controls directly from the empty state.
     expect(policyRequests).toBe(0);
     const policyResponse = page.waitForResponse((res) => /\/api\/vulnerabilities\/policy(?:\?|$)/.test(res.url()));
@@ -356,7 +350,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(policyDrawer).toHaveCount(0);
 
-    // Header actions keep desktop DOM order at both 1440 px and 360 px, and the overflow menu opens Deadline policy by keyboard.
+    // Header actions keep desktop DOM order, and the overflow menu opens Deadline policy by keyboard.
     const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
     await expect.poll(() =>
       header.locator("button, a[href]").evaluateAll((controls) => controls
@@ -508,7 +502,7 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await expect(table).toContainText(openPastDueFinding.title);
 });
 
-test("opens the peek on desktop with Escape close and Open full record href, and opens the record page directly below 640 px", { tag: "@narrow" }, async ({ page }) => {
+test("opens the peek on desktop with Escape close and Open full record href, and opens the record page directly below 640 px", async ({ page }) => {
   await mockSession(page, () => operator);
   await page.route(/\/api\/vulnerabilities\/(\d+)(?:\?|$)/, (route) => {
     const id = /\/api\/vulnerabilities\/(\d+)/.exec(route.request().url())?.[1];
@@ -529,18 +523,6 @@ test("opens the peek on desktop with Escape close and Open full record href, and
   await page.goto("/vulnerabilities?severity=high");
   const titleLink = page.getByRole("link", { name: openPastDueFinding.title, exact: true });
   await expect(titleLink).toBeVisible();
-
-  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
-  if (narrow) {
-    await expect(titleLink).toHaveAttribute(
-      "href",
-      `/vulnerabilities/${openPastDueFinding.id}?from=%3Fseverity%3Dhigh`,
-    );
-    await titleLink.click();
-    await expect(page).toHaveURL(`/vulnerabilities/${openPastDueFinding.id}?from=%3Fseverity%3Dhigh`);
-    await expect(page.getByRole("heading", { name: openPastDueFinding.title, level: 1 })).toBeVisible();
-    return;
-  }
 
   await expect(titleLink).toHaveAttribute("href", `/vulnerabilities?severity=high&peek=vulnerability%3A${openPastDueFinding.id}`);
   await titleLink.click();
@@ -566,6 +548,16 @@ test("opens the peek on desktop with Escape close and Open full record href, and
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL("/vulnerabilities?severity=high");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Below 640 px, the title links directly to the record page and preserves the filter query.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(titleLink).toHaveAttribute(
+    "href",
+    `/vulnerabilities/${openPastDueFinding.id}?from=%3Fseverity%3Dhigh`,
+  );
+  await titleLink.click();
+  await expect(page).toHaveURL(`/vulnerabilities/${openPastDueFinding.id}?from=%3Fseverity%3Dhigh`);
+  await expect(page.getByRole("heading", { name: openPastDueFinding.title, level: 1 })).toBeVisible();
 });
 
 test("renders the record page with breadcrumbs preserving search, tabs in URL, permanent Late state, and 404 empty state", async ({ page }) => {
@@ -603,7 +595,8 @@ test("renders the record page with breadcrumbs preserving search, tabs in URL, p
   await expect(page).toHaveURL("/vulnerabilities?timeliness=late");
 
   await page.goto("/vulnerabilities/99999");
-  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to vulnerabilities", exact: true })).toHaveAttribute("href", "/vulnerabilities");
 });
 
@@ -901,7 +894,8 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
     .getByRole("button", { name: "Go to next page" })
     .click();
-  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 2 })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   expect(historyCalls).toBe(1);

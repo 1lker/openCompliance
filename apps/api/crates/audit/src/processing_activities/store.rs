@@ -7,6 +7,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 
 use super::{
+    DPIA_APPROVERS,
     export::{AsOfCutoff, ExportActivityRow, RenderedExport, render_export},
     normalize_ids, normalize_string_list, optional_text, payload_digest, required_name,
     types::{
@@ -293,7 +294,7 @@ fn screening_select_fields() -> String {
     format!(
         "s.id::text AS id, s.activity_id::text AS activity_id, s.activity_revision,
          s.answers, s.outcome, s.reason, s.approver_member_id,
-         {approver} AS approver, s.screened_by_member_id, {screened_by} AS screened_by, s.screened_at",
+         {approver} AS approver, s.single_operator, s.screened_by_member_id, {screened_by} AS screened_by, s.screened_at",
         approver = person_json("s.workspace_id", "s.approver_member_id"),
         screened_by = person_json("s.workspace_id", "s.screened_by_member_id"),
     )
@@ -315,7 +316,7 @@ fn dpia_select_fields() -> String {
              WHERE (link.workspace_id, link.dpia_id) = (d.workspace_id, d.id)
          ), '[]'::jsonb) AS risks,
          d.measures, d.dpo_advice, d.decision, d.approver_member_id,
-         {approver} AS approver, d.decided_at, d.recorded_by_member_id,
+         {approver} AS approver, d.single_operator, d.decided_at, d.recorded_by_member_id,
          {recorded_by} AS recorded_by, d.recorded_at",
         approver = person_json("d.workspace_id", "d.approver_member_id"),
         recorded_by = person_json("d.workspace_id", "d.recorded_by_member_id"),
@@ -1667,11 +1668,34 @@ pub async fn list_dpia_screenings(
     Ok((rows, next_before))
 }
 
+/// Returns true when the workspace has at least one active member other than `member_id` who holds
+/// the capability required to approve a DPIA (`DPIA_APPROVERS`).
+async fn has_other_active_dpia_approver(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
+) -> Result<bool, AppError> {
+    let eligible = DPIA_APPROVERS.member_sql("m");
+    sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_members m
+             WHERE m.workspace_id = $1 AND m.member_id <> $2 AND {eligible}
+         )"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 /// Records a DPIA screening for `activity_id`.
 ///
 /// Enforces Acceptance #3: an activity flagged `special_categories && large_scale` cannot be
-/// marked `not_required` without BOTH a non-empty recorded `reason` AND a verified active
-/// workspace operator `approverMemberId` (returns 422 `dpia_override_requires_reason_and_approver`).
+/// marked `not_required` without BOTH a non-empty recorded `reason` AND a verified eligible
+/// DPIA approver `approverMemberId` (returns 422 `dpia_override_requires_reason_and_approver`).
+/// Self-approval requires `singleOperator: true` and is permitted only when the caller is the sole
+/// active member eligible to approve DPIAs in the workspace.
 pub async fn record_dpia_screening(
     connection: &mut PgConnection,
     member: &Member,
@@ -1689,6 +1713,9 @@ pub async fn record_dpia_screening(
     if approver.as_deref().is_some_and(|id| !valid_id(id)) {
         return Err(invalid());
     }
+    if input.single_operator && approver.as_deref() != Some(member.member_id.as_str()) {
+        return Err(invalid());
+    }
 
     #[derive(Serialize)]
     struct ScreeningKey<'a> {
@@ -1696,12 +1723,14 @@ pub async fn record_dpia_screening(
         outcome: DpiaScreeningOutcome,
         reason: &'a Option<String>,
         approver: &'a Option<String>,
+        single_operator: bool,
     }
     let digest = payload_digest(&ScreeningKey {
         answers: input.answers,
         outcome: input.outcome,
         reason: &reason,
         approver: &approver,
+        single_operator: input.single_operator,
     })?;
 
     lock_activity(&mut *connection, &member.workspace_id, activity_id, true).await?;
@@ -1767,16 +1796,24 @@ pub async fn record_dpia_screening(
         ));
     }
 
-    if approver.as_deref() == Some(member.member_id.as_str()) {
+    if approver.as_deref() == Some(member.member_id.as_str())
+        && (!input.single_operator
+            || has_other_active_dpia_approver(
+                &mut *connection,
+                &member.workspace_id,
+                &member.member_id,
+            )
+            .await?)
+    {
         return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }
 
     if let Some(approver_id) = approver.as_deref() {
-        access::require_workspace_role(
+        access::require_admitted_member(
             &mut *connection,
             &member.workspace_id,
             approver_id,
-            Role::Operator,
+            &DPIA_APPROVERS,
         )
         .await?;
     }
@@ -1784,8 +1821,8 @@ pub async fn record_dpia_screening(
     let screening_id: i64 = sqlx::query_scalar(
         "INSERT INTO processing_activity_dpia_screenings (
              workspace_id, activity_id, activity_revision, answers, outcome, reason,
-             approver_member_id, screened_by_member_id, request_id, request_digest
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             approver_member_id, single_operator, screened_by_member_id, request_id, request_digest
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -1795,6 +1832,7 @@ pub async fn record_dpia_screening(
     .bind(input.outcome)
     .bind(&reason)
     .bind(&approver)
+    .bind(input.single_operator)
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(digest.as_slice())
@@ -1876,6 +1914,9 @@ pub async fn record_dpia(
     if !valid_id(&input.approver_member_id) {
         return Err(invalid());
     }
+    if input.single_operator && input.approver_member_id != member.member_id {
+        return Err(invalid());
+    }
     let description = text(&input.description, CONTENT_MAX)?;
     let necessity = text(&input.necessity_and_proportionality, CONTENT_MAX)?;
     let measures = text(&input.measures, CONTENT_MAX)?;
@@ -1890,6 +1931,7 @@ pub async fn record_dpia(
         &dpo_advice,
         input.decision,
         &input.approver_member_id,
+        input.single_operator,
     ))?;
 
     lock_activity(&mut *connection, &member.workspace_id, activity_id, true).await?;
@@ -1947,15 +1989,23 @@ pub async fn record_dpia(
         return Err(conflict(ErrorCode::DpiaNotRequired));
     };
 
-    if input.approver_member_id == member.member_id {
+    if input.approver_member_id == member.member_id
+        && (!input.single_operator
+            || has_other_active_dpia_approver(
+                &mut *connection,
+                &member.workspace_id,
+                &member.member_id,
+            )
+            .await?)
+    {
         return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }
 
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut *connection,
         &member.workspace_id,
         &input.approver_member_id,
-        Role::Operator,
+        &DPIA_APPROVERS,
     )
     .await?;
     require_risks(&mut *connection, &member.workspace_id, &risk_ids).await?;
@@ -1977,8 +2027,8 @@ pub async fn record_dpia(
         "INSERT INTO processing_activity_dpias (
              workspace_id, activity_id, version, screening_id, description,
              necessity_and_proportionality, measures, dpo_advice, decision,
-             approver_member_id, recorded_by_member_id, request_id, request_digest
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             approver_member_id, single_operator, recorded_by_member_id, request_id, request_digest
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -1991,6 +2041,7 @@ pub async fn record_dpia(
     .bind(&dpo_advice)
     .bind(input.decision)
     .bind(&input.approver_member_id)
+    .bind(input.single_operator)
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(digest.as_slice())

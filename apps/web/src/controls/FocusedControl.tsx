@@ -3,6 +3,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -37,6 +38,7 @@ import {
   type Control,
   type ControlDefinition,
 } from "./transport";
+import { invalidateControlData } from "./useControlRegister";
 
 /** The control a link opens. A link that names no revision opens the current one. */
 export type FocusedControlTarget = {
@@ -153,6 +155,7 @@ export default function FocusedControl({
   const stalePins = useStaleControlPins();
   const [editing, setEditing] = useState<Control>();
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
+  const queryClient = useQueryClient();
   const toast = useActionToast();
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
@@ -242,6 +245,23 @@ export default function FocusedControl({
     }
   }, [editing, control, receiptRefresh]);
 
+  const refreshControlQuietly = useCallback(async () => {
+    invalidateControlData(queryClient, access);
+    const signal = lifetime.current?.signal;
+    if (!controlId || !signal || signal.aborted) return;
+    try {
+      const latest = await readCurrent(controlId, signal);
+      if (signal.aborted) return;
+      setControl((shown) => (shown && shown.id === latest.id ? latest : shown));
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        handleAccessError(failure);
+      }
+      // Other transient failures stay quiet so an evidence change never clears the open control.
+    }
+  }, [access, controlId, handleAccessError, queryClient, readCurrent]);
+
   async function reloadSelectedControl(signal: AbortSignal) {
     if (!control) return undefined;
     const nextLatest = await readCurrent(control.id, signal);
@@ -249,6 +269,7 @@ export default function FocusedControl({
       throw new Error("Latest revision unavailable");
     }
     if (signal.aborted) return undefined;
+    invalidateControlData(queryClient, access);
     setControl(nextLatest);
     detailHeading.current?.focus();
     return nextLatest;
@@ -258,8 +279,10 @@ export default function FocusedControl({
     if (!editing) return undefined;
     const target = editing;
     try {
-      return await reviseControl(access, target.id, target.revision, definition, requestId,
+      const result = await reviseControl(access, target.id, target.revision, definition, requestId,
         withRequestTimeout(signal));
+      invalidateControlData(queryClient, access);
+      return result;
     } catch (failure) {
       if (signal.aborted) return undefined;
       if (failure instanceof ApiError && failure.status === 404) {
@@ -281,6 +304,7 @@ export default function FocusedControl({
       const latest = await readCurrent(editing.id, signal);
       if (latest.revision <= editing.revision) throw new Error("Latest revision unavailable");
       if (!signal.aborted) {
+        invalidateControlData(queryClient, access);
         setControl(latest);
         setEditing(latest);
       }
@@ -458,7 +482,9 @@ export default function FocusedControl({
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
+          onRefreshEvidence={() => void refreshControlQuietly()}
           onControlChange={(change) => {
+            invalidateControlData(queryClient, access);
             setControl((current) => current && { ...current, ...change });
             if ("revision" in change) follow(change.revision);
           }}

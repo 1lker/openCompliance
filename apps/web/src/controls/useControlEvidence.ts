@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
@@ -6,6 +7,7 @@ import { useActionToast } from "../ui/feedback";
 import { attachEvidence, listEvidence, listEvidenceChoices, previewEvidence } from "./evidenceTransport";
 import type { CheckCursor, CheckSummary, EvidenceLink, EvidencePreview } from "./evidenceTransport";
 import type { Control } from "./transport";
+import { invalidateControlData } from "./useControlRegister";
 
 type Links = { links: EvidenceLink[]; nextBefore: string | null };
 type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
@@ -16,6 +18,8 @@ export function useControlEvidence(
   control: Control,
   onAccessError: (failure: unknown) => boolean,
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
+  onEvidenceChange?: () => void,
+  refreshToken?: number,
 ) {
   const { id, revision } = control;
   const [page, setPage] = useState<Links>();
@@ -26,6 +30,7 @@ export function useControlEvidence(
   const [preview, setPreview] = useState<EvidencePreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const queryClient = useQueryClient();
   const toast = useActionToast();
   const listing = useRef<AbortController | null>(null);
   const interaction = useRef<AbortController | null>(null);
@@ -51,6 +56,8 @@ export function useControlEvidence(
     }
   }, [access, id, onAccessError]);
 
+  const initialRefresh = useRef(refreshToken);
+
   useEffect(() => {
     void loadLinks();
     return () => {
@@ -58,6 +65,13 @@ export function useControlEvidence(
       interaction.current?.abort();
     };
   }, [loadLinks]);
+
+  useEffect(() => {
+    if (refreshToken !== initialRefresh.current) {
+      initialRefresh.current = refreshToken;
+      void loadLinks();
+    }
+  }, [refreshToken, loadLinks]);
 
   async function act(operation: (signal: AbortSignal) => Promise<unknown>, failureMessage: string) {
     interaction.current?.abort();
@@ -117,9 +131,11 @@ export function useControlEvidence(
     return act(async (signal) => {
       await attachEvidence(access, id, revision, preview, withRequestTimeout(signal));
       if (signal.aborted) return;
+      invalidateControlData(queryClient, access);
       toast.done("Evidence linked.");
       setStage("closed");
       void loadLinks();
+      onEvidenceChange?.();
     }, "Could not link this evidence. The selection has not changed.");
   }
 

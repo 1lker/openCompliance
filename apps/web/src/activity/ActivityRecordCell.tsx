@@ -217,7 +217,7 @@ function ActivityId({ label, value, missingRecord = false }: { label: string; va
   );
 }
 
-function renderNamedTargetValue(target: NamedTarget): ReactNode {
+function renderNamedTargetValue(target: NamedTarget, omitLinkHref?: string | null): ReactNode {
   const displayValue = target.machine ? truncateMiddle(target.value) : target.value;
   const inner = target.machine ? (
     <MachineText
@@ -231,13 +231,14 @@ function renderNamedTargetValue(target: NamedTarget): ReactNode {
   ) : (
     <bdi>{displayValue}</bdi>
   );
-  return target.link ? <Link href={target.link.href} hasUnderline>{inner}</Link> : inner;
+  const showLink = target.link != null && target.link.href !== omitLinkHref;
+  return showLink ? <Link href={target.link!.href} hasUnderline>{inner}</Link> : inner;
 }
 
 /** A line of recorded text, with a link when the target record exists in the workspace. */
-function ActivityNamedTarget({ target }: { target: NamedTarget }) {
+function ActivityNamedTarget({ target, omitLinkHref }: { target: NamedTarget; omitLinkHref?: string | null }) {
   const { label, value, supporting = false, link } = target;
-  const content = renderNamedTargetValue(target);
+  const content = renderNamedTargetValue(target, omitLinkHref);
   if (label === value && link) {
     return (
       <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>
@@ -256,16 +257,18 @@ function ActivityNamedTarget({ target }: { target: NamedTarget }) {
 function LifecycleNamedTargets({
   named,
   retentionDueAt,
+  omitLinkHref,
 }: {
   named: readonly NamedTarget[];
   retentionDueAt: string | null;
+  omitLinkHref?: string | null;
 }) {
   const primaryTargets = named.filter((target) => !target.supporting);
   const supportingTargets = named.filter((target) => target.supporting && target.label !== "Reason");
   const reasonTargets = named.filter((target) => target.supporting && target.label === "Reason");
   const supportingItems: ReactNode[] = supportingTargets.map((target, index) => (
     <Fragment key={`sup-${index}`}>
-      {target.label}: {renderNamedTargetValue(target)}
+      {target.label}: {renderNamedTargetValue(target, omitLinkHref)}
     </Fragment>
   ));
   if (retentionDueAt !== null) {
@@ -278,22 +281,22 @@ function LifecycleNamedTargets({
   return (
     <>
       {primaryTargets.length === 1 ? (
-        <ActivityNamedTarget target={primaryTargets[0]!} />
+        <ActivityNamedTarget target={primaryTargets[0]!} omitLinkHref={omitLinkHref} />
       ) : primaryTargets.length > 1 ? (
         <InlineFacts
           tone="body"
           items={primaryTargets.map((target, index) => (
             <Fragment key={`pri-${index}`}>
               {target.label === target.value && target.link
-                ? renderNamedTargetValue(target)
-                : <>{target.label}: {renderNamedTargetValue(target)}</>}
+                ? renderNamedTargetValue(target, omitLinkHref)
+                : <>{target.label}: {renderNamedTargetValue(target, omitLinkHref)}</>}
             </Fragment>
           ))}
         />
       ) : null}
       {supportingItems.length > 0 && <InlineFacts items={supportingItems} />}
       {reasonTargets.map((target, index) => (
-        <ActivityNamedTarget key={`reason-${index}`} target={target} />
+        <ActivityNamedTarget key={`reason-${index}`} target={target} omitLinkHref={omitLinkHref} />
       ))}
     </>
   );
@@ -318,15 +321,16 @@ function settingParts(event: ActivityEvent): string[] | null {
 }
 
 /** A test setting change on one line: the test (linked), the setting, and its value before and after. */
-function SettingChange({ event }: { event: ActivityEvent }) {
+function SettingChange({ event, omitLinkHref }: { event: ActivityEvent; omitLinkHref?: string | null }) {
   const parts = settingParts(event);
   if (!parts) return null;
   const testLink = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
+  const showTestLink = testLink !== null && testLink.href !== omitLinkHref;
   return (
     <InlineFacts
       tone="body"
       items={parts.map((part, index) => (
-        index === 0 && testLink && part === event.testTitle
+        index === 0 && showTestLink && part === event.testTitle
           ? <Link key={index} href={testLink.href} hasUnderline><bdi>{part}</bdi></Link>
           : <bdi key={index}>{part}</bdi>
       ))}
@@ -397,10 +401,12 @@ function DueDateChangeDetails({
   event,
   empty,
   compact,
+  omitLinkHref,
 }: {
   event: ActivityEvent;
   empty: ReactNode;
   compact: boolean;
+  omitLinkHref?: string | null;
 }) {
   const hasDates = event.previousDueOn !== null && event.dueOn !== null;
   const hasControl = event.controlTitle !== null;
@@ -418,8 +424,9 @@ function DueDateChangeDetails({
   const controlLabel = hasControl
     ? withNumber(event.controlTitle!, "revision", event.controlRevision)
     : null;
+  const showControlLink = controlLink !== null && controlLink.href !== omitLinkHref;
   const controlNode = controlLabel ? (
-    controlLink
+    showControlLink
       ? <Link href={controlLink.href} hasUnderline><bdi>{controlLabel}</bdi></Link>
       : <bdi>{controlLabel}</bdi>
   ) : null;
@@ -495,10 +502,12 @@ function ScopeFirstDayChangeDetails({
   event,
   empty,
   compact,
+  omitLinkHref,
 }: {
   event: ActivityEvent;
   empty: ReactNode;
   compact: boolean;
+  omitLinkHref?: string | null;
 }) {
   const hasDates = event.previousInScopeFrom !== null && event.inScopeFrom !== null;
   const hasEntry = event.scopeEntryName !== null;
@@ -507,8 +516,9 @@ function ScopeFirstDayChangeDetails({
   if (!hasDates && !hasEntry && missingEntryId === null && event.scopeFirstDayReason === null) {
     return <>{empty}</>;
   }
+  const showEntryLink = entryLink !== null && entryLink.href !== omitLinkHref;
   const entryNode = hasEntry ? (
-    entryLink
+    showEntryLink
       ? <Link href={entryLink.href} hasUnderline><bdi>{event.scopeEntryName!}</bdi></Link>
       : <bdi>{event.scopeEntryName!}</bdi>
   ) : null;
@@ -577,6 +587,7 @@ export function ActivityRecordDetails({
   compact = false,
   selfMemberId,
   showExpandableDetails = true,
+  omitLinkHref = null,
 }: {
   event: ActivityEvent;
   renderPerson: InlinePersonRenderer;
@@ -584,18 +595,28 @@ export function ActivityRecordDetails({
   compact?: boolean;
   selfMemberId?: string;
   showExpandableDetails?: boolean;
+  /** Suppresses inline links to this URL when an enclosing peek already provides the same link in its footer. */
+  omitLinkHref?: string | null;
 }) {
-  if (event.kind === dueDateChanged) return <DueDateChangeDetails event={event} empty={empty} compact={compact} />;
-  if (event.kind === scopeFirstDayCorrected) return <ScopeFirstDayChangeDetails event={event} empty={empty} compact={compact} />;
+  if (event.kind === dueDateChanged) {
+    return <DueDateChangeDetails event={event} empty={empty} compact={compact} omitLinkHref={omitLinkHref} />;
+  }
+  if (event.kind === scopeFirstDayCorrected) {
+    return <ScopeFirstDayChangeDetails event={event} empty={empty} compact={compact} omitLinkHref={omitLinkHref} />;
+  }
 
   const named = namedTargets(event);
-  const ids = idTargets(event);
+  const feedbackItemTitle = event.auditFeedbackItemTitle;
+  const rawIds = idTargets(event);
+  const ids = feedbackItemTitle !== null
+    ? rawIds.filter((target) => target.field !== "auditItemId")
+    : rawIds;
   const hasSetting = event.testSettingBefore !== null && event.testSettingAfter !== null;
   const hasReviewer = event.auditItemId !== null && reviewerEventKinds.has(event.kind);
   const throttleText = signInThrottleSummary(event);
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
-  const fallbackLink = named.length === 0 && ids.length === 0 ? registerFallbackLink(event) : null;
+  const fallbackLink = named.length === 0 && ids.length === 0 && feedbackItemTitle === null ? registerFallbackLink(event) : null;
   const oktaRoster: TimedRosterFields = {
     administrator: event.oktaAdministrator,
     decision: event.oktaRosterDecision,
@@ -609,6 +630,7 @@ export function ActivityRecordDetails({
     reason: event.entraRosterReason,
   };
   const hasContent = named.length > 0
+    || feedbackItemTitle !== null
     || ids.length > 0
     || hasSetting
     || throttleText !== null
@@ -632,7 +654,9 @@ export function ActivityRecordDetails({
     if (fallbackLink) {
       return (
         <WrittenText>
-          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+          {fallbackLink.href === omitLinkHref
+            ? fallbackLink.label
+            : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>}
         </WrittenText>
       );
     }
@@ -644,16 +668,19 @@ export function ActivityRecordDetails({
     if (fallbackLink) {
       primaryFacts.push({
         key: "register-fallback",
-        content: <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
+        content: fallbackLink.href === omitLinkHref
+          ? <bdi>{fallbackLink.label}</bdi>
+          : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
       });
     }
     const setting = settingParts(event);
     if (setting) {
       const testLink = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
+      const showTestLink = testLink !== null && testLink.href !== omitLinkHref;
       for (const [index, part] of setting.entries()) {
         primaryFacts.push({
           key: `setting-${index}`,
-          content: index === 0 && testLink && part === event.testTitle
+          content: index === 0 && showTestLink && part === event.testTitle
             ? <Link href={testLink.href} hasUnderline><bdi>{part}</bdi></Link>
             : <bdi>{part}</bdi>,
         });
@@ -679,11 +706,18 @@ export function ActivityRecordDetails({
           ...named.filter((target) => target.supporting),
         ];
     for (const [index, target] of orderedNamed.entries()) {
-      const valueNode = renderNamedTargetValue(target);
+      const valueNode = renderNamedTargetValue(target, omitLinkHref);
       primaryFacts.push({
         key: `named-${index}`,
         content: target.label === target.value && target.link ? valueNode : <>{target.label}: {valueNode}</>,
         supporting: target.supporting,
+      });
+    }
+    if (feedbackItemTitle !== null) {
+      primaryFacts.push({
+        key: "feedback-item",
+        content: <bdi>{feedbackItemTitle}</bdi>,
+        supporting: true,
       });
     }
     pushTimedRosterCompactFacts(primaryFacts, "okta", oktaRoster);
@@ -750,17 +784,19 @@ export function ActivityRecordDetails({
       });
     }
     if (event.riskAcceptance !== null) {
-      if (event.kind === "risk_acceptance_proposed") {
+      if (event.kind === "risk_acceptance_proposed" || event.kind === "risk_acceptance_withdrawn") {
         primaryFacts.push({
           key: "risk-reason",
           content: <>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
           supporting: true,
         });
-        primaryFacts.push({
-          key: "risk-review",
-          content: <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
-          supporting: true,
-        });
+        if (event.kind === "risk_acceptance_proposed") {
+          primaryFacts.push({
+            key: "risk-review",
+            content: <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            supporting: true,
+          });
+        }
       } else {
         primaryFacts.push({
           key: "risk-proposer",
@@ -858,20 +894,25 @@ export function ActivityRecordDetails({
 
   return (
     <TightStack>
-      <SettingChange event={event} />
+      <SettingChange event={event} omitLinkHref={omitLinkHref} />
       {throttleText !== null && <WrittenText><bdi>{throttleText}</bdi></WrittenText>}
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
       {fallbackLink && (
         <WrittenText>
-          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+          {fallbackLink.href === omitLinkHref
+            ? fallbackLink.label
+            : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>}
         </WrittenText>
       )}
       {event.lifecycleEvent !== null ? (
-        <LifecycleNamedTargets named={named} retentionDueAt={event.retentionDueAt} />
+        <LifecycleNamedTargets named={named} retentionDueAt={event.retentionDueAt} omitLinkHref={omitLinkHref} />
       ) : named.map((target, index) => (
-        <ActivityNamedTarget key={`${target.label}-${index}`} target={target} />
+        <ActivityNamedTarget key={`${target.label}-${index}`} target={target} omitLinkHref={omitLinkHref} />
       ))}
+      {feedbackItemTitle !== null && (
+        <WrittenText type="supporting" color="secondary"><bdi>{feedbackItemTitle}</bdi></WrittenText>
+      )}
       <TimedRosterDetails fields={oktaRoster} />
       <TimedRosterDetails fields={entraRoster} />
       {event.githubRepositoryName !== null && (
@@ -906,9 +947,9 @@ export function ActivityRecordDetails({
       )}
       {event.riskAcceptance !== null && (
         <InlineFacts
-          items={event.kind === "risk_acceptance_proposed" ? [
+          items={event.kind === "risk_acceptance_proposed" || event.kind === "risk_acceptance_withdrawn" ? [
             <>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
-            <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            event.kind === "risk_acceptance_proposed" && <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
           ] : [
             <>Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></>,
             riskDecisionRule(event.kind, event.riskAcceptance.singleOperator),

@@ -1,5 +1,6 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -8,13 +9,16 @@ import {
 } from "../risk-register/acceptance";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, Facts, InlineFacts, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
+import { DispositionText } from "../ui/status/DispositionText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import type { SelectedRisk } from "./types";
+import { pinnedRiskLabel, riskSelectionKey, type TargetDispositionSummary } from "./helpers";
+import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
+import type { DispositionSelection, SelectedRisk } from "./types";
 
 const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : UNKNOWN_MEMBER_LABEL}</bdi>;
 
@@ -50,7 +54,7 @@ function OwnerAcceptance({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAccept
 }
 
 function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
-  const { decision } = acceptance;
+  const { decision, withdrawal } = acceptance;
   return (
     <ContentStack>
       <TightStack>
@@ -76,19 +80,63 @@ function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
           <WrittenText as="p"><bdi>{decision.reason}</bdi></WrittenText>
         </TightStack>
       )}
+      {withdrawal && (
+        <TightStack>
+          <Text type="label">Withdrawn</Text>
+          <InlineFacts
+            items={[
+              named(withdrawal.withdrawnBy),
+              <DateText value={withdrawal.withdrawnAt} withTime />,
+            ]}
+          />
+        </TightStack>
+      )}
     </ContentStack>
   );
 }
 
-function PinnedRisk({ risk }: { risk: SelectedRisk }) {
+function PinnedRisk({
+  risk,
+  disposition,
+  onOpenFeedback,
+}: {
+  risk: SelectedRisk;
+  disposition?: TargetDispositionSummary;
+  onOpenFeedback?: (
+    target: DispositionSelection,
+    label: string,
+    mode: Exclude<FeedbackDrawerKind, null>,
+  ) => void;
+}) {
   const { acceptance, ownerAcceptance } = risk;
   const headingId = `pinned-risk-${risk.id}-heading`;
+  const target: DispositionSelection = { kind: "risk", riskId: risk.id, revision: risk.revision };
+  const label = pinnedRiskLabel(risk);
   return (
     <ContentStack>
-      <TightStack>
-        <Heading level={3} id={headingId}><bdi>{risk.title}</bdi></Heading>
-        <AcceptanceState acceptance={acceptance} ownerAcceptance={ownerAcceptance} />
-      </TightStack>
+      <InlineRow justify="between">
+        <TightStack>
+          <Heading level={3} id={headingId}><bdi>{risk.title}</bdi></Heading>
+          <InlineFacts items={[`Revision ${risk.revision}`]} />
+          <AcceptanceState acceptance={acceptance} ownerAcceptance={ownerAcceptance} />
+          {disposition && (
+            <DispositionText
+              disposition={disposition.disposition}
+              reviewer={disposition.reviewerName}
+            />
+          )}
+        </TightStack>
+        {onOpenFeedback && (
+          <MoreMenu
+            label={`Review actions for ${risk.title}`}
+            alignment="end"
+            items={[
+              { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
+              { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+            ]}
+          />
+        )}
+      </InlineRow>
       <Facts placement="page">
         <MetadataListItem label="Owner"><MemberPerson person={risk.owner} /></MetadataListItem>
         <MetadataListItem label="Likelihood">{risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}</MetadataListItem>
@@ -108,11 +156,22 @@ function PinnedRisk({ risk }: { risk: SelectedRisk }) {
 /**
  * The risks the engagement selected, each with the acceptance it holds, read-only for the operator and for the
  * engagement's reviewer. Any risk of the register can be selected, so a risk may hold no acceptance and the
- * section is "Risks", not "Accepted risks". The auditor records their own disposition elsewhere.
+ * section is "Risks", not "Accepted risks".
  */
-export default function PinnedRisks({ items, headingLevel = 2 }: {
+export default function PinnedRisks({
+  items,
+  dispositions,
+  headingLevel = 2,
+  onOpenFeedback,
+}: {
   items: readonly SelectedRisk[];
+  dispositions?: ReadonlyMap<string, TargetDispositionSummary>;
   headingLevel?: 2 | 3;
+  onOpenFeedback?: (
+    target: DispositionSelection,
+    label: string,
+    mode: Exclude<FeedbackDrawerKind, null>,
+  ) => void;
 }) {
   return (
     <Region
@@ -122,7 +181,14 @@ export default function PinnedRisks({ items, headingLevel = 2 }: {
       description="Risks from the risk register at the revision the engagement holds, each with the acceptance it holds."
     >
       <DividerRows aria-label="Selected risks">
-        {items.map((risk) => <PinnedRisk key={risk.id} risk={risk} />)}
+        {items.map((risk) => (
+          <PinnedRisk
+            key={risk.id}
+            risk={risk}
+            disposition={dispositions?.get(riskSelectionKey({ riskId: risk.id, revision: risk.revision }))}
+            onOpenFeedback={onOpenFeedback}
+          />
+        ))}
       </DividerRows>
     </Region>
   );

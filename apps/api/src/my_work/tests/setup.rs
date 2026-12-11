@@ -1027,3 +1027,260 @@ async fn setup_evidence_pages_past_thirty_items_and_due_work_excludes_setup() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn setup_evidence_excludes_rule_matched_and_explicitly_linked_checks_on_current_revision() {
+    let pool = pool().await;
+    let (app, _root) = app_with_store(&pool);
+    let workspace = access::random_token().unwrap();
+    let today = today(&pool).await;
+
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator).await;
+    let alice = sign_in_presets(&pool, &app, &workspace, "alice", &[Preset::ControlOwner]).await;
+
+    activate_soc2(&app, &workspace, ("manager", &manager)).await;
+    let (status, created_ctrl) = call(
+        &app,
+        "/api/controls",
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "mw-check-cov-ctrl",
+            "title": "Check-covered setup control",
+            "objective": "Verify My work setup agrees on check-covered evidence items.",
+            "scope": "Production",
+            "ownerMemberId": "alice",
+            "applicability": "applicable",
+            "nextReviewOn": ahead(today, 365),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_ctrl}");
+    let control_id = created_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    let (status, mapped) = call(
+        &app,
+        &format!(
+            "/api/framework-packs/shipped/{}/{}/mappings",
+            SOC2.0, SOC2.1
+        ),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "mw-map-cc1-1",
+            "requirementIdentifier": "CC1.1",
+            "controlId": control_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+
+    let add_item = |req: &'static str, name: &'static str, rule: Option<&'static str>| {
+        let app = app.clone();
+        let ws = workspace.clone();
+        let mgr = manager.clone();
+        let cid = control_id.clone();
+        async move {
+            let (status, created) = call(
+                &app,
+                &format!("/api/controls/{cid}/evidence-items"),
+                Some(&mgr),
+                Some(json!({
+                    "workspaceId": ws,
+                    "memberId": "manager",
+                    "requestId": req,
+                    "name": name,
+                    "description": "Required automated evidence.",
+                    "type": "automated",
+                    "cadence": "continuous",
+                    "interval": Value::Null,
+                    "providingRole": "Engineering",
+                    "need": "required",
+                    "requiredWhen": Value::Null,
+                    "rule": rule,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            created["item"]["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let rule_item_id = add_item(
+        "mw-item-rule",
+        "Rule-matched approval check",
+        Some("github.change-approval@1"),
+    )
+    .await;
+    let explicit_item_id = add_item("mw-item-explicit", "Explicit branch check", None).await;
+    let uncovered_item_id = add_item("mw-item-uncovered", "Uncovered item", None).await;
+
+    let setup_ids = || {
+        let app = app.clone();
+        let alice = alice.clone();
+        async move {
+            setup_items_of_kind(&app, &alice, "setup_evidence")
+                .await
+                .into_iter()
+                .map(|item| item["id"].as_str().unwrap().to_owned())
+                .collect::<BTreeSet<_>>()
+        }
+    };
+
+    // Initially all three required items appear in alice's My work queue.
+    assert_eq!(
+        setup_ids().await,
+        BTreeSet::from([
+            rule_item_id.clone(),
+            explicit_item_id.clone(),
+            uncovered_item_id.clone(),
+        ])
+    );
+
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'mw-na','MW approval NA','Synthetic','org/app',statement_timestamp(),'not_applicable','github.change-approval@1'),
+                ($1,'mw-rule-pass','MW approval pass','Synthetic','org/app',statement_timestamp(),'passed','github.change-approval@1'),
+                ($1,'mw-exp-pass','MW branch pass','Synthetic','org/app',statement_timestamp(),'passed','github.branch-protection@1')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let digest_of = |check_id: &'static str| {
+        let app = app.clone();
+        let mgr = manager.clone();
+        async move {
+            let (status, review) = call(
+                &app,
+                &format!("/api/checks/{check_id}/review"),
+                Some(&mgr),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{review}");
+            review["evidenceRevisionDigest"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let na_digest = digest_of("mw-na").await;
+    let rule_digest = digest_of("mw-rule-pass").await;
+    let exp_digest = digest_of("mw-exp-pass").await;
+
+    // A not_applicable check never clears the rule-matched item from My work.
+    let (status, _) = call(
+        &app,
+        &format!("/api/controls/{control_id}/evidence-links"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "expectedRevision": 1,
+            "checkId": "mw-na",
+            "evidenceRevisionDigest": na_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(setup_ids().await.len(), 3);
+
+    // Passing rule-matched check + explicitly linked check clear those two items, leaving only uncovered.
+    let (status, _) = call(
+        &app,
+        &format!("/api/controls/{control_id}/evidence-links"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "expectedRevision": 1,
+            "checkId": "mw-rule-pass",
+            "evidenceRevisionDigest": rule_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &app,
+        &format!("/api/controls/{control_id}/evidence-items/{explicit_item_id}/checks"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "mw-link-exp",
+            "checkId": "mw-exp-pass",
+            "evidenceRevisionDigest": exp_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        setup_ids().await,
+        BTreeSet::from([uncovered_item_id.clone()])
+    );
+
+    // Revising the control to revision 2 brings both rev-1 check-covered items back to My work.
+    let (status, revised) = call(
+        &app,
+        &format!("/api/controls/{control_id}/revisions"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "mw-rev-2",
+            "expectedRevision": 1,
+            "title": "Check-covered setup control",
+            "objective": "Revised objective.",
+            "scope": "Production",
+            "ownerMemberId": "alice",
+            "applicability": "applicable",
+            "nextReviewOn": ahead(today, 365),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(
+        setup_ids().await,
+        BTreeSet::from([
+            rule_item_id.clone(),
+            explicit_item_id.clone(),
+            uncovered_item_id.clone(),
+        ])
+    );
+
+    // Re-link explicit check on revision 2 -> clears explicit_item_id; tombstoning it brings it back.
+    let (status, _) = call(
+        &app,
+        &format!("/api/controls/{control_id}/evidence-items/{explicit_item_id}/checks"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "mw-link-exp-rev2",
+            "checkId": "mw-exp-pass",
+            "evidenceRevisionDigest": exp_digest,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        setup_ids().await,
+        BTreeSet::from([rule_item_id.clone(), uncovered_item_id.clone()])
+    );
+
+    sqlx::query(
+        "UPDATE checks SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = 'mw-exp-pass'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        setup_ids().await,
+        BTreeSet::from([rule_item_id, explicit_item_id, uncovered_item_id])
+    );
+}

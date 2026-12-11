@@ -186,6 +186,17 @@ async fn upload_pdf(
     file_name: &str,
     bytes: &[u8],
 ) -> Value {
+    upload_pdf_with_classification(actor, request_id, title, "confidential", file_name, bytes).await
+}
+
+async fn upload_pdf_with_classification(
+    actor: &UploadActor<'_>,
+    request_id: &str,
+    title: &str,
+    classification: &str,
+    file_name: &str,
+    bytes: &[u8],
+) -> Value {
     let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query
@@ -193,7 +204,7 @@ async fn upload_pdf(
         .append_pair("memberId", actor.member)
         .append_pair("requestId", request_id)
         .append_pair("title", title)
-        .append_pair("classification", "confidential")
+        .append_pair("classification", classification)
         .append_pair("ownerMemberId", actor.member)
         .append_pair("fileName", file_name)
         .append_pair("sha256", &sha256);
@@ -443,7 +454,8 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
         "requestId": "pub-soc2-v1",
         "documentId": published_doc_id,
         "publicTitle": "SOC 2 Type II Attestation",
-        "publicSummary": "Independent attestation report for 2026."
+        "publicSummary": "Independent attestation report for 2026.",
+        "confirmNonPublicDisclosure": true
     });
     let (status, published) = call_json(
         &fx.app,
@@ -485,7 +497,8 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
             "memberId": "priya",
             "requestId": "pub-soc2-v1",
             "documentId": published_doc_id,
-            "publicTitle": "Different Title"
+            "publicTitle": "Different Title",
+            "confirmNonPublicDisclosure": true
         })),
     )
     .await;
@@ -508,7 +521,8 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
             "memberId": "priya",
             "requestId": "pub-soc2-v1-again",
             "documentId": published_doc_id,
-            "version": 1
+            "version": 1,
+            "confirmNonPublicDisclosure": true
         })),
     )
     .await;
@@ -726,7 +740,8 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
             "workspaceId": workspace_b,
             "memberId": "noor",
             "requestId": "ws-b-pub",
-            "documentId": doc_b_id
+            "documentId": doc_b_id,
+            "confirmNonPublicDisclosure": true
         })),
     )
     .await;
@@ -1638,7 +1653,8 @@ async fn concurrent_request_id_collision_returns_409_or_200_never_500() {
                 "workspaceId": ws_clone,
                 "memberId": "priya",
                 "requestId": "race-reuse-req",
-                "documentId": doc_two_clone
+                "documentId": doc_two_clone,
+                "confirmNonPublicDisclosure": true
             })),
         )
         .await
@@ -1692,7 +1708,8 @@ async fn concurrent_request_id_collision_returns_409_or_200_never_500() {
                 "requestId": "race-replay-req",
                 "documentId": doc_two_id_str,
                 "publicTitle": "Doc Two Public",
-                "publicSummary": "Replay summary"
+                "publicSummary": "Replay summary",
+                "confirmNonPublicDisclosure": true
             })),
         )
         .await
@@ -1704,4 +1721,185 @@ async fn concurrent_request_id_collision_returns_409_or_200_never_500() {
     let (status, body) = replay_call.await.unwrap();
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["document"]["id"], "race_replay_pub_2");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn publish_requires_confirmation_and_records_disclosure_acknowledgement() {
+    let fx = fixture().await;
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+
+    for classification in ["internal", "confidential", "restricted"] {
+        let upload = upload_pdf_with_classification(
+            &actor,
+            &format!("upload-{classification}"),
+            &format!("{classification} Report"),
+            classification,
+            &format!("{classification}-report.pdf"),
+            format!("%PDF-1.7 {classification} report bytes").as_bytes(),
+        )
+        .await;
+        let doc_id = upload["document"]["id"].as_str().unwrap().to_owned();
+
+        // Omitting confirmNonPublicDisclosure is refused with 409 disclosure_confirmation_required.
+        let (status, refused_omitted) = call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "requestId": format!("pub-{classification}-omitted"),
+                "documentId": doc_id
+            })),
+        )
+        .await;
+        assert_eq!(
+            (status, refused_omitted),
+            (
+                StatusCode::CONFLICT,
+                json!({ "error": "disclosure_confirmation_required" })
+            ),
+            "{classification} omitted"
+        );
+
+        // Passing confirmNonPublicDisclosure: false is also refused.
+        let (status, refused_false) = call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "requestId": format!("pub-{classification}-false"),
+                "documentId": doc_id,
+                "confirmNonPublicDisclosure": false
+            })),
+        )
+        .await;
+        assert_eq!(
+            (status, refused_false),
+            (
+                StatusCode::CONFLICT,
+                json!({ "error": "disclosure_confirmation_required" })
+            ),
+            "{classification} false"
+        );
+
+        // Nothing was published publicly and no publish activity event was written yet.
+        let (status, public_before) = call_json(
+            &fx.app,
+            Method::GET,
+            &format!("/api/public/trust-center/{}", fx.workspace),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{public_before}");
+        assert!(
+            !public_before["documents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["title"] == format!("{classification} Report")),
+            "unconfirmed {classification} document leaked publicly: {public_before}"
+        );
+
+        // Explicitly confirming non-public disclosure publishes the document.
+        let (status, published) = call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "requestId": format!("pub-{classification}-confirmed"),
+                "documentId": doc_id,
+                "confirmNonPublicDisclosure": true
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{classification}: {published}");
+        assert_eq!(published["document"]["status"], "published");
+
+        // Replaying the same requestId without confirmation is still refused.
+        let (status, replay_unconfirmed) = call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "requestId": format!("pub-{classification}-confirmed"),
+                "documentId": doc_id
+            })),
+        )
+        .await;
+        assert_eq!(
+            (status, replay_unconfirmed),
+            (
+                StatusCode::CONFLICT,
+                json!({ "error": "disclosure_confirmation_required" })
+            ),
+            "{classification} replay unconfirmed"
+        );
+
+        // Mutating evidence_documents.classification later must not alter the classification
+        // recorded at publish time in the publish Activity event.
+        if classification == "internal" {
+            let numeric_id: i64 = doc_id.parse().unwrap();
+            sqlx::query(
+                "UPDATE evidence_documents
+                 SET classification = 'restricted'
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&fx.workspace)
+            .bind(numeric_id)
+            .execute(&fx.pool)
+            .await
+            .unwrap();
+        }
+    }
+
+    // Activity records who confirmed and the document's classification at the time of publish.
+    let (status, activity) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/workspace/activity?kind=trust_center_document_published",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let events = activity["events"].as_array().unwrap();
+    assert_eq!(events.len(), 3, "{activity}");
+
+    for classification in ["internal", "confidential", "restricted"] {
+        let title = format!("{classification} Report");
+        let event = events
+            .iter()
+            .find(|e| e["documentTitle"] == title)
+            .unwrap_or_else(|| panic!("missing publish event for {title}: {activity}"));
+        assert_eq!(
+            event["disclosureAcknowledgement"],
+            json!({
+                "confirmedBy": {
+                    "id": "priya",
+                    "displayName": "Priya Shah",
+                    "active": true
+                },
+                "classification": classification
+            }),
+            "{title}: {event}"
+        );
+    }
 }

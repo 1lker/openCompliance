@@ -243,7 +243,7 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
 
   await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}`);
   const main = page.getByRole("main");
-  await expect(main.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(main.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Switch to Applicability tab in place on the SOC 2 framework page.
   await main.getByRole("link", { name: "Applicability", exact: true }).click();

@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DocumentVersion, EvidenceDocument } from "../src/evidence-documents/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
@@ -141,7 +140,7 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await api.install();
   await page.goto("/?view=evidence&section=documents");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "page");
 
   const first = Buffer.from("%PDF-1.7 Northwind access review, first quarter");
   await page.getByRole("button", { name: "Upload document" }).click();
@@ -184,8 +183,6 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await expect(details.getByText(sha256(first))).toHaveCount(0);
   await expect(details.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
   await expect(details.getByRole("button", { name: "Copy version 2 fingerprint" })).toBeVisible();
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations).toEqual([]);
 });
 
 test("refuses a file type outside the allow-list before uploading", async ({ page }) => {
@@ -195,10 +192,24 @@ test("refuses a file type outside the allow-list before uploading", async ({ pag
   await page.goto("/?view=evidence&section=documents");
   await page.getByRole("button", { name: "Upload document" }).click();
   const drawer = page.getByRole("dialog", { name: "Upload document" });
+  const uploadButton = drawer.getByRole("button", { name: "Upload" });
   await drawer.locator("input[type=file]").setInputFiles({ name: "payload.html", mimeType: "text/html", buffer: Buffer.from("<script></script>") });
-  await drawer.getByRole("button", { name: "Upload" }).click();
+  await uploadButton.click();
   await expect(drawer).toBeVisible();
   expect(api.uploads).toHaveLength(0);
+
+  // Accepts a .csv file reported by the browser as an Excel MIME type and declares it as CSV.
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Control owners.csv",
+    mimeType: "application/vnd.ms-excel",
+    buffer: Buffer.from("control,owner\nAC-1,priya-shah\n"),
+  });
+  await expect(uploadButton).toBeEnabled();
+  await uploadButton.click();
+  await expect(drawer).toBeHidden();
+  expect(api.uploads).toHaveLength(1);
+  expect(api.uploads[0]!.contentType).toBe("text/csv");
+  expect(api.uploads[0]!.params.get("fileName")).toBe("Control owners.csv");
 });
 
 /** A server with no private storage still lists documents, and says so in `limits: null`. */
@@ -216,6 +227,7 @@ async function storageNotSetUp(page: Page) {
 
 test("says document storage is not set up instead of offering an upload that would fail", async ({ page }) => {
   await sessions(page, operator);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
   const posts = await storageNotSetUp(page);
   await page.goto("/?view=evidence&section=documents");
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
@@ -225,12 +237,8 @@ test("says document storage is not set up instead of offering an upload that wou
   await page.getByRole("link", { name: "Open Setup check" }).click();
   await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
   expect(posts).toEqual([]);
-});
 
-test("opens no upload form from Evidence when storage is not set up", async ({ page }) => {
-  await sessions(page, operator);
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
-  const posts = await storageNotSetUp(page);
+  // Reaching Documents from Evidence likewise opens no upload form when storage is not set up.
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
@@ -306,7 +314,7 @@ test("operators reach documents from Evidence and upload there when the workspac
   await api.install();
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   // DESIGN.md 4.6: uploading belongs to the Documents section; the checks section has no such action.
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
@@ -327,7 +335,7 @@ test("operators reach documents from Evidence and upload there when the workspac
 
   await page.goto("/?view=evidence");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("retrying a failed upload sends the same request ID, and a new upload gets a new one", async ({ page }) => {
@@ -543,25 +551,6 @@ test("uploads from the header while the document list is loading or after it fai
   await expect(drawer).toBeHidden();
   expect(api.uploads).toHaveLength(1);
   await expect(page.getByRole("heading", { name: "Retention schedule", level: 2 })).toBeVisible();
-});
-
-test("accepts a .csv file that the browser reports as an Excel type and declares it as CSV", async ({ page }) => {
-  await sessions(page, operator);
-  const api = documentApi(page);
-  await api.install();
-  await page.goto("/?view=evidence&section=documents");
-  await page.getByRole("button", { name: "Upload document" }).click();
-  const drawer = page.getByRole("dialog", { name: "Upload document" });
-  await drawer.locator("input[type=file]").setInputFiles({
-    name: "Control owners.csv",
-    mimeType: "application/vnd.ms-excel",
-    buffer: Buffer.from("control,owner\nAC-1,priya-shah\n"),
-  });
-  await drawer.getByRole("button", { name: "Upload" }).click();
-  await expect(drawer).toBeHidden();
-  expect(api.uploads).toHaveLength(1);
-  expect(api.uploads[0]!.contentType).toBe("text/csv");
-  expect(api.uploads[0]!.params.get("fileName")).toBe("Control owners.csv");
 });
 
 test("a list that finds storage not set up while the upload form asks to discard leaves the page usable", async ({ page }) => {

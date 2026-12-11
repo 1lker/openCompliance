@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -39,7 +40,6 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import OnePasswordAccessRegion, { onePasswordRegionLabel } from "./OnePasswordAccessRegion";
 import OnePasswordMfaRegion from "./OnePasswordMfaRegion";
 import OnePasswordNotice, {
@@ -75,7 +75,7 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: ONEPASSWORD_RULE_ID,
-    title: "1Password workforce enrolment and leaver suspension",
+    title: "1Password workforce enrollment and leaver suspension",
   },
   {
     ruleId: ONEPASSWORD_MFA_RULE_ID,
@@ -151,14 +151,14 @@ function buildTestRows(
       } else if (mfa.activeMfaDisabled > 0) {
         summaryParts.push(
           mfa.activeMfaDisabled === 1
-            ? "1 active account with unremediated MFA disable"
-            : `${mfa.activeMfaDisabled} active accounts with unremediated MFA disable`,
+            ? "1 active account with MFA still disabled"
+            : `${mfa.activeMfaDisabled} active accounts with MFA still disabled`,
         );
       } else if (mfa.unattributedUserMfaDisableEvents > 0) {
         summaryParts.push(
           mfa.unattributedUserMfaDisableEvents === 1
-            ? "1 unattributed MFA-disable event"
-            : `${mfa.unattributedUserMfaDisableEvents} unattributed MFA-disable events`,
+            ? "1 unmatched MFA-disable event"
+            : `${mfa.unattributedUserMfaDisableEvents} unmatched MFA-disable events`,
         );
       } else if (mfa.undecided === 0 && mfa.activeAccounts > 0) {
         summaryParts.push(`${mfa.activeClean + mfa.activeReenrolled} of ${mfa.activeAccounts} active clean`);
@@ -553,7 +553,7 @@ export default function OnePasswordConnection({ access }: {
           capability="1Password"
           labelledBy={headingId}
           access={access}
-          consequence="Workforce enrolment, leaver suspension, and MFA-disable checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
+          consequence="Workforce enrollment, leaver suspension, and MFA-disable checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
         />
         <OnePasswordAccessRegion
           scopes={connection.scopes}
@@ -598,8 +598,7 @@ export default function OnePasswordConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]

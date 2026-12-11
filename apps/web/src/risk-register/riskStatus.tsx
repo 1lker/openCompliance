@@ -50,11 +50,14 @@ export function riskAcceptanceSummary(risk: Risk): string | undefined {
  * (keeping independent governance acceptance and owner residual-risk sign-off explicitly distinguished),
  * and the neutral active record mark otherwise. Never draws a Badge.
  */
-export function RiskStatusCell({ risk }: { risk: Risk }) {
+export function RiskStatusCell({ risk, compact = false }: { risk: Risk; compact?: boolean }) {
   if (risk.treatment?.strategy === "accept") {
     const ownerAccepted = risk.ownerAcceptance ?? null;
     if (risk.acceptance) {
       const { state, decision } = risk.acceptance;
+      if (compact) {
+        return <LifecycleText kind="risk_acceptance" state={state} />;
+      }
       const decisionLine = (state === "approved" || state === "rejected") && decision ? (
         <InlineFacts>
           <InlineFact>
@@ -79,6 +82,9 @@ export function RiskStatusCell({ risk }: { risk: Risk }) {
       );
     }
     if (ownerAccepted) {
+      if (compact) {
+        return <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />;
+      }
       return (
         <TightStack>
           <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />

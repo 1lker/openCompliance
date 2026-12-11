@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
@@ -6,6 +7,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { listManualEvidence, recordManualEvidence, type EvidenceMetadata } from "./manualEvidenceTransport";
 import type { Control } from "./transport";
+import { invalidateControlData } from "./useControlRegister";
 
 export function useControlManualEvidence(
   access: WorkspaceAccess,
@@ -14,12 +16,14 @@ export function useControlManualEvidence(
   onAccessError: (failure: unknown) => boolean,
   onStaleControl: () => void,
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
+  onEvidenceChange?: () => void,
 ) {
   const [page, setPage] = useState<Awaited<ReturnType<typeof listManualEvidence>>>();
   const [listBusy, setListBusy] = useState(true);
   const [listError, setListError] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
   const toast = useActionToast();
   const [error, setError] = useState("");
   const listing = useRef<AbortController | null>(null);
@@ -94,9 +98,11 @@ export function useControlManualEvidence(
       }
       await recordManualEvidence(access, id, revision, metadata, priorRequest.current.id, withRequestTimeout(signal));
       if (signal.aborted) return;
+      invalidateControlData(queryClient, access);
       setFormOpen(false);
       toast.done("Manual evidence recorded.");
       void load();
+      onEvidenceChange?.();
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 409) {
         if (failure.code === "revision_changed") {

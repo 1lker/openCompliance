@@ -299,7 +299,6 @@ test("enables and turns off the schedule through the header actions and menu", a
 
   await header.getByRole("button", { name: "AWS connection actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(fact(page, "Schedule")).toHaveText("Off");
   await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();

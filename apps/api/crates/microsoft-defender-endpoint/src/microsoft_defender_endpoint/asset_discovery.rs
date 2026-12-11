@@ -1324,6 +1324,9 @@ fn source_error_short(error: SourceError) -> &'static str {
         SourceError::PaginationGap => "truncated pagination or invalid @odata.nextLink",
         SourceError::Unavailable => "API unavailable",
         SourceError::InvalidResponse => "unreadable API response",
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        }
     }
 }
 
@@ -1378,6 +1381,9 @@ fn machines_error_detail(error: SourceError) -> &'static str {
         SourceError::InvalidResponse => {
             "Microsoft Defender for Endpoint returned an unreadable /api/machines response."
         }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        }
     }
 }
 
@@ -1408,6 +1414,9 @@ fn scan_definitions_error_detail(error: SourceError) -> &'static str {
         | SourceError::Unavailable
         | SourceError::InvalidResponse => {
             "GET /api/DeviceAuthenticatedScanDefinitions failed or returned an unreadable response."
+        }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
         }
     }
 }

@@ -16,28 +16,34 @@ use super::{
     identity_center_settings::IdentityCenterSettings,
     rules::{self},
     source::{
-        AccountSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest,
+        AccountSummary, AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
+        AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
+        AgentRuntimeSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest,
         Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails,
         BlockPublicAccess, CallError, ClassicLoadBalancer, CloudWatchCompositeAlarm,
-        CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport,
-        CredentialRow, DaxCluster, DbInstance, DbResource, Domain, Ec2Instance, ElbTarget,
-        ElbV2LoadBalancer, ElbV2TargetGroup, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
-        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
-        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
-        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
-        IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
-        IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
-        IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus, InspectorConfiguration,
-        InspectorCoveredResource, InspectorFinding, LogEventsPage, LogGroup, LogMetricFilter,
-        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
-        MetricTransformation, NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource,
-        Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint,
-        RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead,
-        S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioning,
-        S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead, SecurityAlternateContact,
-        SecurityGroupRule, SecurityHubControlStatus, SecurityHubRuntimeFinding,
-        SecurityHubThreatFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        CloudWatchMetricAlarm, CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject, ConfigRecorder,
+        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
+        DbResource, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget,
+        ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
+        EmrClusterSummary, EmrInstance, EmrInstanceCollection, EmrPortRange, FileSystem,
+        FunctionUrl, GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
+        GuardDutyDetectorFeature, GuardDutyFinding, IdentityCenterAssignment,
+        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
+        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterInstanceRegion,
+        IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
+        IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+        ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, MskCluster,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        RegionalService, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant, S3BucketAclRead,
+        S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+        S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead,
+        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
+        SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
+        Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
+        UserCredentials, Volume, Workgroup,
     },
 };
 
@@ -45,6 +51,7 @@ mod account_security_contact;
 mod cloudtrail_log_protection;
 mod cloudwatch_log_group_protection;
 mod cloudwatch_server_logs;
+mod critical;
 mod essential_eight;
 mod essential_eight_backup_r2;
 mod fixtures;
@@ -86,6 +93,9 @@ type SsoAccountAssignmentAnswers = HashMap<
 >;
 type IdentityStoreMembershipAnswers =
     HashMap<(String, String, String, Option<String>), Answer<Page<IdentityCenterGroupMembership>>>;
+type EmrPrimaryInstanceAnswers =
+    HashMap<(String, String, EmrInstanceCollection, Option<String>), Answer<Page<EmrInstance>>>;
+type RegionalPageAnswers<T> = HashMap<(String, Option<String>), Answer<RegionalService<Page<T>>>>;
 
 #[derive(Clone)]
 struct Fake {
@@ -232,6 +242,29 @@ struct Fake {
     elb_v2_target_groups: HashMap<(String, String, Option<String>), Answer<Page<ElbV2TargetGroup>>>,
     elb_v2_target_health: HashMap<(String, String), Answer<Vec<ElbTarget>>>,
     classic_load_balancers: HashMap<(String, Option<String>), Answer<Page<ClassicLoadBalancer>>>,
+    domain_details: HashMap<(String, String), Answer<DomainDetails>>,
+    s3_bucket_acl: HashMap<String, Answer<S3BucketAclRead>>,
+    launch_configurations: HashMap<(String, Option<String>), Answer<Page<LaunchConfiguration>>>,
+    agent_runtimes: RegionalPageAnswers<AgentRuntimeSummary>,
+    agent_runtime: HashMap<(String, String), Answer<AgentRuntimeDetails>>,
+    agent_gateways: RegionalPageAnswers<AgentGatewaySummary>,
+    agent_gateway: HashMap<(String, String), Answer<AgentGatewayDetails>>,
+    agent_browsers: RegionalPageAnswers<AgentBrowserSummary>,
+    agent_browser: HashMap<(String, String), Answer<AgentBrowserDetails>>,
+    agent_code_interpreters: RegionalPageAnswers<AgentCodeInterpreterSummary>,
+    agent_code_interpreter: HashMap<(String, String), Answer<AgentCodeInterpreterDetails>>,
+    codebuild_project_names: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    codebuild_projects: HashMap<(String, Vec<String>), Answer<CodeBuildBatch>>,
+    codebuild_batch_sizes: Arc<Mutex<Vec<usize>>>,
+    dms_replication_instances:
+        HashMap<(String, Option<String>), Answer<Page<DmsReplicationInstance>>>,
+    emr_clusters: HashMap<(String, Option<String>), Answer<Page<EmrClusterSummary>>>,
+    emr_cluster: HashMap<(String, String), Answer<EmrClusterDetails>>,
+    emr_primary_instances: EmrPrimaryInstanceAnswers,
+    emr_block_public_access: HashMap<String, Answer<EmrBlockPublicAccess>>,
+    msk_clusters: HashMap<(String, Option<String>), Answer<Page<MskCluster>>>,
+    sagemaker_notebook_names: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    sagemaker_notebook: HashMap<(String, String), Answer<SageMakerNotebookDetails>>,
     call_counts: Arc<Mutex<BTreeMap<String, usize>>>,
 }
 
@@ -241,6 +274,10 @@ fn regions() -> Vec<String> {
 
 fn page<T>(items: Vec<T>) -> Answer<Page<T>> {
     Ok(Page { items, next: None })
+}
+
+fn available_page<T>(items: Vec<T>) -> Answer<RegionalService<Page<T>>> {
+    Ok(RegionalService::Available(Page { items, next: None }))
 }
 
 const CLOUDTRAIL_BUCKET: &str = "northwind-cloudtrail-logs";
@@ -660,10 +697,33 @@ fn healthy() -> Fake {
         elb_v2_target_groups: HashMap::new(),
         elb_v2_target_health: HashMap::new(),
         classic_load_balancers: HashMap::new(),
+        domain_details: HashMap::new(),
+        s3_bucket_acl: HashMap::new(),
+        launch_configurations: HashMap::new(),
+        agent_runtimes: HashMap::new(),
+        agent_runtime: HashMap::new(),
+        agent_gateways: HashMap::new(),
+        agent_gateway: HashMap::new(),
+        agent_browsers: HashMap::new(),
+        agent_browser: HashMap::new(),
+        agent_code_interpreters: HashMap::new(),
+        agent_code_interpreter: HashMap::new(),
+        codebuild_project_names: HashMap::new(),
+        codebuild_projects: HashMap::new(),
+        codebuild_batch_sizes: Arc::new(Mutex::new(Vec::new())),
+        dms_replication_instances: HashMap::new(),
+        emr_clusters: HashMap::new(),
+        emr_cluster: HashMap::new(),
+        emr_primary_instances: HashMap::new(),
+        emr_block_public_access: HashMap::new(),
+        msk_clusters: HashMap::new(),
+        sagemaker_notebook_names: HashMap::new(),
+        sagemaker_notebook: HashMap::new(),
         call_counts: Arc::new(Mutex::new(BTreeMap::new())),
     };
     essential_eight::healthy_account(&mut fake);
     identity_center::healthy_account(&mut fake);
+    critical::healthy_account(&mut fake);
     fake.s3_object_lock.insert(
         CLOUDTRAIL_BUCKET.to_owned(),
         Ok(S3ObjectLockRead::Configured(S3ObjectLock {
@@ -803,6 +863,7 @@ fn healthy() -> Fake {
         resources::healthy_region(&mut fake, &region);
         storage::healthy_region(&mut fake, &region);
         essential_eight::healthy_region(&mut fake, &region);
+        critical::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -841,6 +902,7 @@ impl Fake {
 
 impl Source for Fake {
     async fn public_access_block(&self) -> Answer<Option<PublicAccessBlock>> {
+        self.record_call("public_access_block");
         self.public_access
     }
     async fn trails(&self, region: &str) -> Answer<Vec<Trail>> {
@@ -1063,6 +1125,7 @@ impl Source for Fake {
         get(&self.replication_groups, &(region.to_owned(), token))
     }
     async fn domains(&self, region: &str) -> Answer<Vec<Domain>> {
+        self.record_call("domains");
         get(&self.domains, &region.to_owned())
     }
     async fn redshift_clusters(
@@ -1092,11 +1155,18 @@ impl Source for Fake {
     async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
         get(&self.workgroups, &(region.to_owned(), token))
     }
-    async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
-        get(
-            &self.domain_encryption,
-            &(region.to_owned(), domain.to_owned()),
-        )
+    async fn domain_details(&self, region: &str, domain: &str) -> Answer<DomainDetails> {
+        self.record_call("domain_details");
+        let key = (region.to_owned(), domain.to_owned());
+        if let Some(details) = self.domain_details.get(&key) {
+            return details.clone();
+        }
+        get(&self.domain_encryption, &key).map(|encrypted_at_rest| DomainDetails {
+            has_status: true,
+            encrypted_at_rest,
+            has_vpc_options: true,
+            vpc_id: Some("vpc-0123456789abcdef0".to_owned()),
+        })
     }
     async fn ec2_instances(
         &self,
@@ -1648,6 +1718,145 @@ impl Source for Fake {
         self.record_call("classic_load_balancers");
         get(&self.classic_load_balancers, &(region.to_owned(), token))
     }
+    async fn s3_bucket_acl(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3BucketAclRead> {
+        get(&self.s3_bucket_acl, &bucket.to_owned())
+    }
+    async fn launch_configurations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LaunchConfiguration>> {
+        get(&self.launch_configurations, &(region.to_owned(), token))
+    }
+    async fn agent_runtimes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentRuntimeSummary>>> {
+        get(&self.agent_runtimes, &(region.to_owned(), token))
+    }
+    async fn agent_runtime(&self, region: &str, runtime_id: &str) -> Answer<AgentRuntimeDetails> {
+        get(
+            &self.agent_runtime,
+            &(region.to_owned(), runtime_id.to_owned()),
+        )
+    }
+    async fn agent_gateways(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentGatewaySummary>>> {
+        get(&self.agent_gateways, &(region.to_owned(), token))
+    }
+    async fn agent_gateway(&self, region: &str, gateway_id: &str) -> Answer<AgentGatewayDetails> {
+        get(
+            &self.agent_gateway,
+            &(region.to_owned(), gateway_id.to_owned()),
+        )
+    }
+    async fn agent_browsers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentBrowserSummary>>> {
+        get(&self.agent_browsers, &(region.to_owned(), token))
+    }
+    async fn agent_browser(&self, region: &str, browser_id: &str) -> Answer<AgentBrowserDetails> {
+        get(
+            &self.agent_browser,
+            &(region.to_owned(), browser_id.to_owned()),
+        )
+    }
+    async fn agent_code_interpreters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentCodeInterpreterSummary>>> {
+        get(&self.agent_code_interpreters, &(region.to_owned(), token))
+    }
+    async fn agent_code_interpreter(
+        &self,
+        region: &str,
+        code_interpreter_id: &str,
+    ) -> Answer<AgentCodeInterpreterDetails> {
+        get(
+            &self.agent_code_interpreter,
+            &(region.to_owned(), code_interpreter_id.to_owned()),
+        )
+    }
+    async fn codebuild_project_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(&self.codebuild_project_names, &(region.to_owned(), token))
+    }
+    async fn codebuild_projects(&self, region: &str, names: &[String]) -> Answer<CodeBuildBatch> {
+        self.codebuild_batch_sizes.lock().unwrap().push(names.len());
+        get(
+            &self.codebuild_projects,
+            &(region.to_owned(), names.to_vec()),
+        )
+    }
+    async fn dms_replication_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<DmsReplicationInstance>> {
+        get(&self.dms_replication_instances, &(region.to_owned(), token))
+    }
+    async fn emr_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<EmrClusterSummary>> {
+        get(&self.emr_clusters, &(region.to_owned(), token))
+    }
+    async fn emr_cluster(&self, region: &str, cluster_id: &str) -> Answer<EmrClusterDetails> {
+        get(
+            &self.emr_cluster,
+            &(region.to_owned(), cluster_id.to_owned()),
+        )
+    }
+    async fn emr_primary_instances(
+        &self,
+        region: &str,
+        cluster_id: &str,
+        collection: EmrInstanceCollection,
+        token: Option<String>,
+    ) -> Answer<Page<EmrInstance>> {
+        get(
+            &self.emr_primary_instances,
+            &(region.to_owned(), cluster_id.to_owned(), collection, token),
+        )
+    }
+    async fn emr_block_public_access(&self, region: &str) -> Answer<EmrBlockPublicAccess> {
+        get(&self.emr_block_public_access, &region.to_owned())
+    }
+    async fn msk_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<MskCluster>> {
+        get(&self.msk_clusters, &(region.to_owned(), token))
+    }
+    async fn sagemaker_notebook_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(&self.sagemaker_notebook_names, &(region.to_owned(), token))
+    }
+    async fn sagemaker_notebook(
+        &self,
+        region: &str,
+        name: &str,
+    ) -> Answer<SageMakerNotebookDetails> {
+        get(
+            &self.sagemaker_notebook,
+            &(region.to_owned(), name.to_owned()),
+        )
+    }
     fn account_id(&self) -> &str {
         ACCOUNT
     }
@@ -1780,9 +1989,20 @@ fn replay_eval(
 #[tokio::test]
 async fn every_test_passes_on_a_healthy_account() {
     let fake = healthy();
+    let (evaluations, _finished_at) = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
+        fake.now_utc,
+        lease(),
+    )
+    .await;
     for rule in rules::ALL {
         assert_eq!(
-            settled(&fake, rule).await,
+            settle(evaluations.clone(), rule),
             (Outcome::Passed, CoverageState::Complete, Vec::new()),
             "{}",
             rule.id
@@ -5018,6 +5238,7 @@ fn failing() -> Fake {
     storage::failing_account(&mut fake);
     essential_eight::failing_account(&mut fake);
     identity_center::failing_account(&mut fake);
+    critical::failing_account(&mut fake);
     fake.security_alternate_contact = Ok(None);
     fake.log_subscription_filters.insert(
         (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
@@ -5084,6 +5305,7 @@ fn denied() -> Fake {
         .insert(CLOUDTRAIL_BUCKET.to_owned(), Err(CallError::Denied));
     essential_eight::denied_account(&mut fake);
     identity_center::denied_account(&mut fake);
+    critical::denied_account(&mut fake);
     for region in regions() {
         let detector = format!("detector-{region}");
         fake.log_subscription_filters.insert(
@@ -5143,6 +5365,7 @@ fn denied() -> Fake {
         resources::denied_region(&mut fake, &region);
         storage::denied_region(&mut fake, &region);
         essential_eight::denied_region(&mut fake, &region);
+        critical::denied_region(&mut fake, &region);
     }
     fake
 }
@@ -5241,6 +5464,19 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
         rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
         rules::IDENTITY_CENTER_SESSION_DURATION,
+        rules::S3_BUCKETS_NOT_PUBLIC,
+        rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP,
+        rules::BEDROCK_AGENTCORE_RUNTIME_VPC,
+        rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
+        rules::BEDROCK_AGENTCORE_BROWSER_VPC,
+        rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
+        rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS,
+        rules::DMS_REPLICATION_INSTANCE_NOT_PUBLIC,
+        rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP,
+        rules::EMR_BLOCK_PUBLIC_ACCESS,
+        rules::OPENSEARCH_IN_VPC,
+        rules::MSK_NOT_PUBLIC,
+        rules::SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -5459,8 +5695,8 @@ impl Source for Hanging {
     async fn domains(&self, region: &str) -> Answer<Vec<Domain>> {
         self.0.domains(region).await
     }
-    async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
-        self.0.domain_encrypted(region, domain).await
+    async fn domain_details(&self, region: &str, domain: &str) -> Answer<DomainDetails> {
+        self.0.domain_details(region, domain).await
     }
     async fn redshift_clusters(
         &self,
@@ -5898,6 +6134,124 @@ impl Source for Hanging {
     ) -> Answer<Page<ClassicLoadBalancer>> {
         self.0.classic_load_balancers(region, token).await
     }
+    async fn s3_bucket_acl(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3BucketAclRead> {
+        self.0.s3_bucket_acl(bucket, bucket_region).await
+    }
+    async fn launch_configurations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<LaunchConfiguration>> {
+        self.0.launch_configurations(region, token).await
+    }
+    async fn agent_runtimes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentRuntimeSummary>>> {
+        self.0.agent_runtimes(region, token).await
+    }
+    async fn agent_runtime(&self, region: &str, runtime_id: &str) -> Answer<AgentRuntimeDetails> {
+        self.0.agent_runtime(region, runtime_id).await
+    }
+    async fn agent_gateways(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentGatewaySummary>>> {
+        self.0.agent_gateways(region, token).await
+    }
+    async fn agent_gateway(&self, region: &str, gateway_id: &str) -> Answer<AgentGatewayDetails> {
+        self.0.agent_gateway(region, gateway_id).await
+    }
+    async fn agent_browsers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentBrowserSummary>>> {
+        self.0.agent_browsers(region, token).await
+    }
+    async fn agent_browser(&self, region: &str, browser_id: &str) -> Answer<AgentBrowserDetails> {
+        self.0.agent_browser(region, browser_id).await
+    }
+    async fn agent_code_interpreters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<AgentCodeInterpreterSummary>>> {
+        self.0.agent_code_interpreters(region, token).await
+    }
+    async fn agent_code_interpreter(
+        &self,
+        region: &str,
+        code_interpreter_id: &str,
+    ) -> Answer<AgentCodeInterpreterDetails> {
+        self.0
+            .agent_code_interpreter(region, code_interpreter_id)
+            .await
+    }
+    async fn codebuild_project_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.codebuild_project_names(region, token).await
+    }
+    async fn codebuild_projects(&self, region: &str, names: &[String]) -> Answer<CodeBuildBatch> {
+        self.0.codebuild_projects(region, names).await
+    }
+    async fn dms_replication_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<DmsReplicationInstance>> {
+        self.0.dms_replication_instances(region, token).await
+    }
+    async fn emr_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<EmrClusterSummary>> {
+        self.0.emr_clusters(region, token).await
+    }
+    async fn emr_cluster(&self, region: &str, cluster_id: &str) -> Answer<EmrClusterDetails> {
+        self.0.emr_cluster(region, cluster_id).await
+    }
+    async fn emr_primary_instances(
+        &self,
+        region: &str,
+        cluster_id: &str,
+        collection: EmrInstanceCollection,
+        token: Option<String>,
+    ) -> Answer<Page<EmrInstance>> {
+        self.0
+            .emr_primary_instances(region, cluster_id, collection, token)
+            .await
+    }
+    async fn emr_block_public_access(&self, region: &str) -> Answer<EmrBlockPublicAccess> {
+        self.0.emr_block_public_access(region).await
+    }
+    async fn msk_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<MskCluster>> {
+        self.0.msk_clusters(region, token).await
+    }
+    async fn sagemaker_notebook_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.sagemaker_notebook_names(region, token).await
+    }
+    async fn sagemaker_notebook(
+        &self,
+        region: &str,
+        name: &str,
+    ) -> Answer<SageMakerNotebookDetails> {
+        self.0.sagemaker_notebook(region, name).await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -6260,6 +6614,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     const SECURITY_AUDIT_ACTIONS: &[&str] = &[
         "access-analyzer:ListAnalyzers",
         "account:GetAlternateContact",
+        "autoscaling:DescribeLaunchConfigurations",
         "backup:DescribeBackupVault",
         "backup:GetBackupPlan",
         "backup:GetBackupSelection",
@@ -6270,14 +6625,25 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "backup:ListBackupVaults",
         "backup:ListProtectedResources",
         "backup:ListRecoveryPointsByBackupVault",
+        "bedrock-agentcore:GetAgentRuntime",
+        "bedrock-agentcore:GetBrowser",
+        "bedrock-agentcore:GetCodeInterpreter",
+        "bedrock-agentcore:GetGateway",
+        "bedrock-agentcore:ListAgentRuntimes",
+        "bedrock-agentcore:ListBrowsers",
+        "bedrock-agentcore:ListCodeInterpreters",
+        "bedrock-agentcore:ListGateways",
         "cloudtrail:DescribeTrails",
         "cloudtrail:GetEventSelectors",
         "cloudtrail:GetTrailStatus",
         "cloudwatch:DescribeAlarms",
+        "codebuild:BatchGetProjects",
+        "codebuild:ListProjects",
         "config:DescribeConfigurationRecorderStatus",
         "config:DescribeConfigurationRecorders",
         "config:DescribeDeliveryChannels",
         "dax:DescribeClusters",
+        "dms:DescribeReplicationInstances",
         "ec2:DescribeImages",
         "ec2:DescribeInstances",
         "ec2:DescribeNetworkInterfaces",
@@ -6292,6 +6658,13 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "ecr:GetRepositoryPolicy",
         "elasticache:DescribeReplicationGroups",
         "elasticfilesystem:DescribeFileSystems",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
+        "elasticmapreduce:DescribeCluster",
+        "elasticmapreduce:GetBlockPublicAccessConfiguration",
+        "elasticmapreduce:ListClusters",
+        "elasticmapreduce:ListInstances",
         "es:DescribeDomain",
         "es:ListDomainNames",
         "guardduty:GetDetector",
@@ -6311,6 +6684,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "inspector2:GetConfiguration",
         "inspector2:ListCoverage",
         "inspector2:ListFindings",
+        "kafka:ListClustersV2",
         "kms:DescribeKey",
         "kms:GetKeyPolicy",
         "kms:ListKeys",
@@ -6329,12 +6703,15 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "redshift-serverless:ListWorkgroups",
         "redshift:DescribeClusters",
         "s3:GetAccountPublicAccessBlock",
+        "s3:GetBucketAcl",
         "s3:GetBucketObjectLockConfiguration",
         "s3:GetBucketPolicy",
         "s3:GetBucketPolicyStatus",
         "s3:GetBucketPublicAccessBlock",
         "s3:GetBucketVersioning",
         "s3:ListAllMyBuckets",
+        "sagemaker:DescribeNotebookInstance",
+        "sagemaker:ListNotebookInstances",
         "securityhub:BatchGetSecurityControls",
         "securityhub:DescribeHub",
         "securityhub:GetEnabledStandards",
@@ -6576,6 +6953,28 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
             .iter()
             .any(|action| action == "securityhub:BatchGetSecurityControls")
     );
+    for elb_action in [
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
+    ] {
+        assert!(
+            probed.iter().any(|action| action == elb_action),
+            "default verify must probe {elb_action}"
+        );
+        assert!(
+            rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS
+                .permissions
+                .contains(&elb_action),
+            "server log forwarding rule must declare {elb_action}"
+        );
+        assert!(
+            rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE
+                .permissions
+                .contains(&elb_action),
+            "GuardDuty runtime rule must declare {elb_action}"
+        );
+    }
 
     // Opt-in settings configured without granting ssm:GetParameter: configured parameter is probed
     // and listed in `missing`, logs:FilterLogEvents stays not checked yet (log groups unknown), and
@@ -6675,6 +7074,41 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     assert_eq!(req_outcome.missing, vec!["backup:ListRestoreJobs"]);
     assert_eq!(
         req_outcome.health,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    );
+
+    // A custom role missing any of the three Elastic Load Balancing read actions reports them as
+    // missing in Verify connection and degrades connector health.
+    let mut without_elb = default_probe.granted.clone();
+    for elb_action in [
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
+    ] {
+        without_elb.remove(elb_action);
+    }
+    let no_elb_probe = DefaultRoleProbe {
+        granted: without_elb,
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
+        probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
+    };
+    let no_elb_outcome = verify_with(&no_elb_probe, &default_cw_settings).await;
+    assert_eq!(
+        no_elb_outcome.missing,
+        vec![
+            "elasticloadbalancing:DescribeLoadBalancers",
+            "elasticloadbalancing:DescribeTargetGroups",
+            "elasticloadbalancing:DescribeTargetHealth",
+        ]
+    );
+    assert_eq!(
+        no_elb_outcome.health,
         HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::MissingPermission),
@@ -8457,7 +8891,7 @@ async fn aws_verify_identity_center_targets_primary_region_handles_account_insta
     );
 }
 
-/// Shared AWS API reads are hoisted once per run/Region/trail/detector across all 65 rules, and
+/// Shared AWS API reads are hoisted once per run/Region/trail/detector across all 78 rules, and
 /// `logs:DescribeLogGroups` is skipped entirely when no log-group setting or CloudTrail-linked
 /// CloudWatch log group ARN requires it.
 #[tokio::test]
@@ -8516,7 +8950,8 @@ async fn run_all_deduplicates_shared_aws_reads_and_skips_unused_log_groups() {
         Outcome::InsufficientEvidence
     );
 
-    // Zero active trails and unset S3 backup buckets -> zero s3:ListAllMyBuckets as well.
+    // Zero active trails and unset S3 backup buckets: aws-s3-buckets-not-public still lists S3
+    // buckets once per run, while log groups and trail status are skipped.
     unused_logs.reset_call_counts();
     for region in &selected {
         unused_logs.trails.insert(region.clone(), Ok(Vec::new()));
@@ -8533,7 +8968,8 @@ async fn run_all_deduplicates_shared_aws_reads_and_skips_unused_log_groups() {
     )
     .await;
     assert_eq!(unused_logs.call_count("log_groups"), 0);
-    assert_eq!(unused_logs.call_count("s3_buckets"), 0);
+    assert_eq!(unused_logs.call_count("s3_buckets"), 1);
+    assert_eq!(unused_logs.call_count("public_access_block"), 1);
     assert_eq!(unused_logs.call_count("trail_status"), 0);
 
     // 2. Full multi-Region run with every Essential Eight and security posture setting active:
@@ -8563,6 +8999,9 @@ async fn run_all_deduplicates_shared_aws_reads_and_skips_unused_log_groups() {
     assert_eq!(full.call_count("guardduty_detector"), region_count);
     assert_eq!(full.call_count("security_hub"), region_count);
     assert_eq!(full.call_count("s3_buckets"), 1);
+    assert_eq!(full.call_count("public_access_block"), 1);
+    assert_eq!(full.call_count("domains"), region_count);
+    assert_eq!(full.call_count("domain_details"), region_count);
     assert_eq!(full.call_count("log_groups"), region_count);
     assert_eq!(full.call_count("ssm_associations"), region_count);
     assert_eq!(full.call_count("elb_v2_load_balancers"), region_count);

@@ -2,10 +2,12 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlReviews, { type ControlSchedule } from "../control-reviews/ControlReviews";
 import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
+import { evidenceItemKeys } from "../evidence-items/queryKeys";
 import { MemberPerson } from "../people/useMemberPeople";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import { DateText } from "../ui/DateText";
@@ -103,15 +105,17 @@ export function ControlFactsStrip({ control }: { control: Control }) {
   );
 }
 
-function ControlDefinitionDetails({ control }: { control: Control }) {
+function ControlDefinitionDetails({ control, hideObjective = false }: { control: Control; hideObjective?: boolean }) {
   const sectionLevel = useControlSectionLevel();
   return (
     <Region title="Definition" level={sectionLevel} headingId="control-definition-heading">
       <ContentStack>
-        <TightStack>
-          <Text type="label" color="secondary">Objective</Text>
-          <WrittenText as="p">{control.objective}</WrittenText>
-        </TightStack>
+        {!hideObjective && (
+          <TightStack>
+            <Text type="label" color="secondary">Objective</Text>
+            <WrittenText as="p">{control.objective}</WrittenText>
+          </TightStack>
+        )}
         <TightStack>
           <Text type="label" color="secondary">Scope</Text>
           <WrittenText as="p">{control.scope}</WrittenText>
@@ -138,9 +142,6 @@ function ControlDefinitionDetails({ control }: { control: Control }) {
         <MetadataListItem label="Revised by">
           <MemberPerson person={control.revisedBy} />
         </MetadataListItem>
-        <MetadataListItem label="Last revised">
-          <DateText value={control.revisedAt} withTime />
-        </MetadataListItem>
       </Facts>
     </Region>
   );
@@ -160,6 +161,7 @@ export default function ControlDetailSection({
   stalePins,
   onAccessError,
   onReloadControl,
+  onRefreshEvidence,
   onControlChange,
 }: {
   access: WorkspaceAccess;
@@ -175,33 +177,60 @@ export default function ControlDetailSection({
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
+  onRefreshEvidence?: () => void;
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
   useRecordTitle(control.title);
+  const queryClient = useQueryClient();
   const [localTab, setLocalTab] = useState<ControlTab>("evidence");
+  const [documentPinsGeneration, setDocumentPinsGeneration] = useState(0);
+  const [linkedChecksGeneration, setLinkedChecksGeneration] = useState(0);
+  const [evidenceGeneration, setEvidenceGeneration] = useState(0);
   const tab = activeTab ?? localTab;
   const selectTab = onTabChange ?? setLocalTab;
 
   const pin = `${control.id}:${control.revision}`;
   const { markProwler } = stalePins;
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
+  const handleEvidenceChanged = useCallback(() => {
+    setEvidenceGeneration((n) => n + 1);
+    onRefreshEvidence?.();
+  }, [onRefreshEvidence]);
+  const handleItemEvidenceChange = useCallback((source: "document" | "check") => {
+    if (source === "document") setDocumentPinsGeneration((n) => n + 1);
+    else setLinkedChecksGeneration((n) => n + 1);
+    handleEvidenceChanged();
+  }, [handleEvidenceChanged]);
+  const handleCheckLinked = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: evidenceItemKeys.control(access, control.id), exact: true });
+    handleEvidenceChanged();
+  }, [access, control.id, handleEvidenceChanged, queryClient]);
 
   const tabRegions = (
     <>
       {tab === "evidence" && (
         <>
           <ControlEvidenceItems key={`evidence-items:${control.id}`} access={access} controlId={control.id}
-            canChange={changesControl(access, control)} onAccessError={onAccessError} />
+            canChange={changesControl(access, control)} onAccessError={onAccessError}
+            onEvidenceChange={handleItemEvidenceChange} />
           {control.evidenceCadence === "periodic_manual" && (
-            <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
+            <ControlEvidencePeriods
+              key={`periods:${pin}`}
+              access={access}
+              control={control}
+              refreshToken={evidenceGeneration}
+              onAccessError={onAccessError}
+            />
           )}
           <ControlEvidence
             key={pin}
             access={access}
             control={control}
             historicControlRevision={openedFromRevision}
+            refreshToken={linkedChecksGeneration}
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
+            onEvidenceChange={handleCheckLinked}
           />
           <ControlEvidenceRequests
             key={`requests:${pin}`}
@@ -211,6 +240,7 @@ export default function ControlDetailSection({
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onStaleControl={() => stalePins.markRequests(pin)}
+            onEvidenceChange={handleEvidenceChanged}
           />
           <ControlManualEvidence
             key={`manual:${pin}`}
@@ -220,8 +250,11 @@ export default function ControlDetailSection({
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onStaleControl={() => stalePins.markManual(pin)}
+            onEvidenceChange={handleEvidenceChanged}
           />
-          <ControlDocumentPins key={`documents:${pin}`} access={access} control={control} onAccessError={onAccessError} />
+          <ControlDocumentPins key={`documents:${pin}`} access={access} control={control}
+            refreshToken={documentPinsGeneration} onAccessError={onAccessError}
+            onEvidenceChange={handleEvidenceChanged} />
           <ControlProwlerEvidence
             key={`prowler:${pin}`}
             access={access}
@@ -235,7 +268,7 @@ export default function ControlDetailSection({
       )}
       {tab === "details" && (
         <>
-          <ControlDefinitionDetails control={control} />
+          <ControlDefinitionDetails control={control} hideObjective={titleInPageHeader} />
           {control.automatedRule && (
             <ControlAutomatedRule key={control.automatedRule} access={access} rule={control.automatedRule} onAccessError={onAccessError} />
           )}

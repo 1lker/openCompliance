@@ -1067,7 +1067,7 @@ async fn requirements_of(
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
-         WHERE m.workspace_id = $1 AND m.control_id = ANY($2) AND {PACK_ACTIVE}
+         WHERE m.workspace_id = $1 AND m.control_id = ANY($2) AND m.unmapped_at IS NULL AND {PACK_ACTIVE}
          ORDER BY m.control_id, p.id, r.position"
     ))
     .bind(&member.workspace_id)

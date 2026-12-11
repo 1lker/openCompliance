@@ -93,6 +93,7 @@ pub enum SourceError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    ResponseTooLarge,
 }
 
 impl fmt::Display for SourceError {
@@ -105,6 +106,9 @@ impl fmt::Display for SourceError {
             Self::Unavailable => "Google Directory collection is unavailable",
             Self::InvalidResponse => {
                 "Google Directory returned invalid or out-of-scope account data"
+            }
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
             }
         })
     }
@@ -631,7 +635,7 @@ async fn post_json_with(
     url: Url,
     payload: &serde_json::Value,
     authorization: &header::HeaderValue,
-    limit: usize,
+    limit: Option<usize>,
     deadline: tokio::time::Instant,
 ) -> Result<Vec<u8>, SourceError> {
     let mut doublings = 0;
@@ -651,7 +655,7 @@ async fn post_json_with(
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.parse::<u64>().ok())
             .map(std::time::Duration::from_secs);
-        let body = read_body(response, limit).await;
+        let body = read_body_with_limit(response, limit).await;
         match status.as_u16() {
             200 => return body,
             404 => return Err(SourceError::Unavailable),
@@ -810,20 +814,30 @@ fn bearer(access_token: &str) -> Result<header::HeaderValue, SourceError> {
     Ok(authorization)
 }
 
-/// The response body, refused when it is longer than `limit`.
-async fn read_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, SourceError> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+/// The response body, refused when it exceeds the deployment limit (or `limit` when unset).
+async fn read_body(response: reqwest::Response, limit: usize) -> Result<Vec<u8>, SourceError> {
+    read_body_with_limit(
+        response,
+        open_compliance_core::connector_response_limit::effective_limit(Some(limit)),
+    )
+    .await
+}
+
+/// The response body, refused when it exceeds `limit`.
+async fn read_body_with_limit(
+    response: reqwest::Response,
+    limit: Option<usize>,
+) -> Result<Vec<u8>, SourceError> {
+    use open_compliance_core::connector_response_limit::{
+        BodyReadError, read_response_body_with_limit,
+    };
+
+    read_response_body_with_limit(response, None, limit)
         .await
-        .map_err(|_| SourceError::Unavailable)?
-    {
-        if chunk.len() > limit - bytes.len() {
-            return Err(SourceError::InvalidResponse);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+        .map_err(|err| match err {
+            BodyReadError::TooLarge => SourceError::ResponseTooLarge,
+            BodyReadError::TimedOut | BodyReadError::Transport => SourceError::Unavailable,
+        })
 }
 
 #[cfg(test)]

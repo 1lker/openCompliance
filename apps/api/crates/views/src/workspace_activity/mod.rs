@@ -89,6 +89,11 @@ pub(crate) struct ActivityEvent {
     /// Title of the audit engagement the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) audit_engagement_title: Option<String>,
+    /// Label of the reviewed item an audit feedback event is about, formatted the same way the
+    /// engagement screens name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) audit_feedback_item_title: Option<String>,
     /// The reviewer an audit team invitation or removal is about, by display name.
     #[schema(required = true)]
     #[sqlx(json(nullable))]
@@ -233,7 +238,7 @@ pub(crate) struct ActivityEvent {
     /// The title of the risk revision the acceptance is for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) risk_title: Option<String>,
-    /// The acceptance a risk acceptance event proposed or decided.
+    /// The acceptance a risk acceptance event proposed, decided, or withdrawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) risk_acceptance: Option<ActivityRiskAcceptance>,
@@ -321,6 +326,21 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_first_day_reason: Option<String>,
+    /// Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`
+    /// when publishing a non-public evidence document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) disclosure_acknowledgement: Option<ActivityDisclosureAcknowledgement>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityDisclosureAcknowledgement {
+    /// The operator who explicitly confirmed publishing the non-public document.
+    pub(crate) confirmed_by: PersonRef,
+    /// The evidence document's classification at the time it was published.
+    pub(crate) classification: crate::evidence_documents::Classification,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -361,7 +381,7 @@ pub(crate) struct ActivityRiskAcceptance {
         crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
     pub(crate) review_on: NaiveDate,
     /// An approval by the proposer or the risk owner without an independent approver; false on a
-    /// proposal and a rejection.
+    /// proposal, withdrawal, and rejection.
     pub(crate) single_operator: bool,
 }
 
@@ -409,6 +429,9 @@ impl ActivityEvent {
         }
         if self.audit_engagement_id.is_none() {
             self.audit_engagement_title = None;
+        }
+        if self.audit_engagement_id.is_none() || self.audit_item_id.is_none() {
+            self.audit_feedback_item_title = None;
         }
         if self.check_id.is_none() {
             self.check_title = None;
@@ -466,6 +489,7 @@ fn select_prefix() -> String {
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title,
+                resolved.audit_feedback_item_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
                 resolved.vendor_name,
@@ -536,7 +560,8 @@ fn select_prefix() -> String {
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,
-                scope_correction.reason AS scope_first_day_reason
+                scope_correction.reason AS scope_first_day_reason,
+                {disclosure_acknowledgement}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -725,7 +750,131 @@ fn select_prefix() -> String {
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
                      THEN (SELECT obj.title FROM isms_objectives obj
                            WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
-                END AS isms_objective_title
+                END AS isms_objective_title,
+                CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
+                      AND a.audit_engagement_id IS NOT NULL
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT
+                             CASE
+                               WHEN f.check_id IS NOT NULL THEN COALESCE(
+                                 (SELECT NULLIF(btrim(receipt.evidence->>'title'), '')
+                                  FROM review_evidence_receipts receipt
+                                  WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+                                      = (f.workspace_id, f.check_id, f.evidence_revision_digest)),
+                                 (SELECT chk.title
+                                  FROM checks chk
+                                  WHERE (chk.workspace_id, chk.id) = (f.workspace_id, f.check_id)),
+                                 'Check'
+                               )
+                               WHEN f.finding_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'External report · ' || ef.title || ', revision ' || r.revision_number::text
+                                  FROM external_finding_reports r
+                                  JOIN external_findings ef
+                                    ON (ef.workspace_id, ef.id) = (r.workspace_id, r.finding_id)
+                                  WHERE (r.workspace_id, r.finding_id, r.id)
+                                      = (f.workspace_id, f.finding_id, f.report_id)),
+                                 'External report'
+                               )
+                               WHEN f.manual_evidence_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Manual evidence · ' || e.title || ', control '
+                                         || COALESCE(rev.definition->>'title', ctl.title)
+                                         || ', revision ' || f.manual_control_revision::text
+                                  FROM control_manual_evidence e
+                                  JOIN program_controls ctl
+                                    ON (ctl.workspace_id, ctl.id) = (e.workspace_id, e.control_id)
+                                  LEFT JOIN program_control_revisions rev
+                                    ON (rev.workspace_id, rev.control_id, rev.revision)
+                                     = (e.workspace_id, e.control_id, f.manual_control_revision)
+                                  WHERE (e.workspace_id, e.control_id, e.id)
+                                      = (f.workspace_id, f.control_id, f.manual_evidence_id)),
+                                 'Manual evidence'
+                               )
+                               WHEN f.policy_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Policy · ' || prev.title || ', version ' || f.policy_revision::text
+                                  FROM program_policy_revisions prev
+                                  WHERE (prev.workspace_id, prev.policy_id, prev.revision)
+                                      = (f.workspace_id, f.policy_id, f.policy_revision)),
+                                 'Policy version ' || f.policy_revision::text
+                               )
+                               WHEN f.policy_roster_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Policy roster · ' || r.policy_title || ', version '
+                                         || r.revision::text || ' (' || to_char(r.as_of_on, 'FMDD Mon YYYY') || ')'
+                                  FROM audit_engagement_policy_rosters r
+                                  WHERE (r.workspace_id, r.engagement_id, r.id)
+                                      = (f.workspace_id, f.engagement_id, f.policy_roster_id)),
+                                 'Policy acknowledgement roster'
+                               )
+                               WHEN f.iso27001_soa_version_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'ISO 27001 Statement of Applicability · Version '
+                                         || soa.version_number::text || ' · ' || soa.title
+                                  FROM iso27001_soa_versions soa
+                                  WHERE (soa.workspace_id, soa.id) = (f.workspace_id, f.iso27001_soa_version_id)),
+                                 'ISO 27001 Statement of Applicability'
+                               )
+                               WHEN f.risk_snapshot_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Risk assessment snapshot · ' || snap.title
+                                  FROM program_risk_assessment_snapshots snap
+                                  WHERE (snap.workspace_id, snap.id) = (f.workspace_id, f.risk_snapshot_id)),
+                                 'Risk assessment snapshot'
+                               )
+                               WHEN f.document_id IS NOT NULL THEN COALESCE(
+                                 (SELECT CASE WHEN dv.evidence_request_id IS NOT NULL
+                                              THEN 'Evidence upload · '
+                                              ELSE 'Document · '
+                                         END || doc.title || ', version ' || f.document_version::text
+                                  FROM audit_engagement_document_versions dv
+                                  JOIN evidence_documents doc
+                                    ON (doc.workspace_id, doc.id) = (dv.workspace_id, dv.document_id)
+                                  WHERE (dv.workspace_id, dv.engagement_id, dv.document_id, dv.document_version)
+                                      = (f.workspace_id, f.engagement_id, f.document_id, f.document_version)),
+                                 'Document version ' || f.document_version::text
+                               )
+                               WHEN f.pinned_control_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Control · ' || COALESCE(rev.definition->>'title', ctl.title)
+                                         || ', revision ' || f.pinned_control_revision::text
+                                  FROM program_controls ctl
+                                  LEFT JOIN program_control_revisions rev
+                                    ON (rev.workspace_id, rev.control_id, rev.revision)
+                                     = (ctl.workspace_id, ctl.id, f.pinned_control_revision)
+                                  WHERE (ctl.workspace_id, ctl.id)
+                                      = (f.workspace_id, f.pinned_control_id)),
+                                 'Control revision ' || f.pinned_control_revision::text
+                               )
+                               WHEN f.risk_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Risk · ' || snap.title || ', revision ' || f.risk_revision::text
+                                  FROM program_risk_snapshots snap
+                                  WHERE (snap.workspace_id, snap.risk_id, snap.revision)
+                                      = (f.workspace_id, f.risk_id, f.risk_revision)),
+                                 'Risk revision ' || f.risk_revision::text
+                               )
+                               WHEN f.applicability_statement_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Applicability statement · ' || st.title
+                                  FROM program_applicability_statements st
+                                  WHERE (st.workspace_id, st.id)
+                                      = (f.workspace_id, f.applicability_statement_id)),
+                                 'Applicability statement'
+                               )
+                               WHEN f.prowler_evidence_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Prowler · ' || COALESCE(
+                                           NULLIF(btrim(ape.evidence->>'checkId'), ''),
+                                           cpe.check_id
+                                         )
+                                  FROM audit_engagement_prowler_evidence ape
+                                  LEFT JOIN control_prowler_evidence cpe
+                                    ON (cpe.workspace_id, cpe.control_id, cpe.id)
+                                     = (ape.workspace_id, ape.control_id, ape.prowler_evidence_id)
+                                  WHERE (ape.workspace_id, ape.engagement_id, ape.control_id,
+                                         ape.prowler_evidence_id, ape.control_revision)
+                                      = (f.workspace_id, f.engagement_id, f.prowler_control_id,
+                                         f.prowler_evidence_id, f.prowler_control_revision)),
+                                 'Prowler result'
+                               )
+                               ELSE NULL
+                             END
+                           FROM audit_engagement_feedback f
+                           WHERE (f.workspace_id, f.engagement_id, f.id)
+                               = (a.workspace_id, a.audit_engagement_id, a.audit_item_id::bigint))
+                END AS audit_feedback_item_title
               OFFSET 0
          ) resolved ON true
          WHERE a.workspace_id = ",
@@ -774,6 +923,16 @@ fn select_prefix() -> String {
                   THEN {} END AS reviewer",
             person_json("a.workspace_id", "a.audit_item_id")
         ),
+        disclosure_acknowledgement = format_args!(
+            "CASE WHEN a.kind = 'trust_center_document_published'
+                       AND a.disclosure_confirmed_by_member_id IS NOT NULL
+                       AND a.disclosure_document_classification IS NOT NULL
+                  THEN jsonb_build_object(
+                        'confirmedBy', {},
+                        'classification', a.disclosure_document_classification)
+             END AS disclosure_acknowledgement",
+            person_json("a.workspace_id", "a.disclosure_confirmed_by_member_id")
+        ),
     )
 }
 
@@ -810,7 +969,7 @@ async fn fetch_activity_batch(
     get, path = "/api/workspace/activity", operation_id = "listWorkspaceActivity",
     params(ActivityQuery),
     responses(
-        (status = 200, description = "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested.", body = ActivityPage),
+        (status = 200, description = "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested; example-workspace role switches (`example_role_switched`) are excluded from default changes unless `recordType=member`, `reads=include`, or an explicit `kind` is requested.", body = ActivityPage),
         (status = 400, description = "Invalid filter or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
@@ -971,6 +1130,7 @@ mod tests {
             previous_member: None,
             report_file_id: None,
             audit_engagement_title: None,
+            audit_feedback_item_title: None,
             reviewer: None,
             access_change_reason: None,
             access_ends_on: None,
@@ -1034,6 +1194,7 @@ mod tests {
             previous_in_scope_from: None,
             in_scope_from: None,
             scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
         }
     }
 

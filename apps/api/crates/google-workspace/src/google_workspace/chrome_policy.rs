@@ -287,6 +287,9 @@ impl Directory {
             backoff_unit: self.backoff_unit,
             url: self.chrome_policy_resolve_url(customer_id),
             authorization: authorization.clone(),
+            response_limit: open_compliance_core::connector_response_limit::effective_limit(Some(
+                MAX_PAGE_BYTES,
+            )),
             deadline,
         };
         let semaphore = Arc::new(Semaphore::new(RESOLVE_CONCURRENCY));
@@ -363,6 +366,7 @@ struct ResolveClient {
     backoff_unit: Duration,
     url: Url,
     authorization: HeaderValue,
+    response_limit: Option<usize>,
     deadline: Instant,
 }
 
@@ -401,7 +405,7 @@ async fn resolve_chrome_policies_filter(
             resolve_client.url.clone(),
             &request_body,
             &resolve_client.authorization,
-            MAX_PAGE_BYTES,
+            resolve_client.response_limit,
             resolve_client.deadline,
         )
         .await?;

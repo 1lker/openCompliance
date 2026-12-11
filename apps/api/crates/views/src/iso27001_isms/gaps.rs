@@ -192,6 +192,7 @@ pub(super) fn build_gaps(
                     None => "no acceptance proposed",
                     Some("pending") => "acceptance pending approval",
                     Some("rejected") => "acceptance rejected",
+                    Some("withdrawn") => "acceptance withdrawn",
                     Some("lapsed") => "acceptance lapsed",
                     Some("superseded") => "acceptance superseded by a newer risk revision",
                     Some("review_due") => "approved acceptance past review date",

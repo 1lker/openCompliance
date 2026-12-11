@@ -1193,12 +1193,12 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
             *refused
         );
     }
-    let mut disposition = ask.clone();
-    disposition["action"] = json!("disposition");
-    disposition["disposition"] = json!("accepted");
-    disposition["rationale"] = json!("Retained");
+    let mut invalid_disposition = ask.clone();
+    invalid_disposition["action"] = json!("disposition");
+    invalid_disposition["disposition"] = json!("accepted");
+    invalid_disposition["rationale"] = json!("   ");
     assert_eq!(
-        call(&app, &feedback_path, &auditor, Some(disposition))
+        call(&app, &feedback_path, &auditor, Some(invalid_disposition))
             .await
             .0,
         StatusCode::BAD_REQUEST
@@ -1306,6 +1306,7 @@ mod applicability_statement;
 mod assurance;
 mod candidates;
 mod document_versions;
+mod evidence_kinds;
 mod handoff_package;
 mod iso27001_scoping;
 mod period;

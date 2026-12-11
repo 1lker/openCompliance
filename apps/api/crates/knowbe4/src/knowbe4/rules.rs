@@ -179,6 +179,8 @@ pub enum SourceError {
     Unavailable,
     /// Unreadable JSON body or unexpected top-level JSON shape.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a KnowBe4 Reporting API error to a contract [`CoverageReason`].
@@ -189,9 +191,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::OutOfLicence => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::Authentication
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -1884,6 +1887,9 @@ fn source_error_detail(error: SourceError) -> &'static str {
             "KnowBe4 could not be reached or returned an error status, so training records could not be read."
         }
         SourceError::InvalidResponse => "KnowBe4 returned an unreadable JSON response.",
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        }
     }
 }
 

@@ -106,6 +106,12 @@ test("PageSkeleton and SigningKeySection RegionSkeleton render as static placeho
       json: { access: operator, configured: true, keys: [], nextAfter: null },
     }).catch(() => undefined);
   });
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access: operator, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, drills: [], nextBefore: null },
+  }));
 
   try {
     await page.goto("/?view=setup-check");

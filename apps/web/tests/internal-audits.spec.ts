@@ -1173,7 +1173,7 @@ test("reviewers inspect selected governance records read-only without requesting
     route.fulfill({ json: { access: reviewer, audit: sharedAudit } }));
 
   await page.goto("/internal-audits");
-  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Internal audits", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Plan internal audit" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More internal audit actions" })).toHaveCount(0);
   await expect(page.getByText(sharedAudit.title)).toBeVisible();
@@ -1984,9 +1984,6 @@ test("completing a management review invalidates the My work queue cache", async
   const initialReads = myWorkReads;
 
   await overdueRegion.getByRole("link", { name: currentReview.title }).click();
-  const reviewPeek = page.getByRole("dialog", { name: currentReview.title });
-  await expect(reviewPeek).toBeVisible();
-  await reviewPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: currentReview.title })).toBeVisible();
   await page.getByRole("button", { name: "Mark complete" }).click();
   await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();
@@ -2458,7 +2455,7 @@ test("assigned owner saves edits to a corrective action that already has a due r
   })]);
 });
 
-test("Internal audits renders one Audits tab bar and switches sub-sections through a SegmentedControl", async ({ page }) => {
+test("Audits inner sidebar lists all five sections and switches governance sections without a stacked switcher", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
@@ -2468,22 +2465,45 @@ test("Internal audits renders one Audits tab bar and switches sub-sections throu
     route.fulfill({ json: { access: operator, nonconformities: [], total: 0, nextBefore: null } }));
 
   await page.goto("/audits/internal");
-  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Internal audits", exact: true })).toBeVisible();
 
-  // Only one tab bar (Audits sections) renders; Internal audit sections uses a SegmentedControl instead of a second TabList.
-  await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toBeVisible();
+  const auditsNav = page.getByRole("navigation", { name: "Audits sections", exact: true });
+  await expect(auditsNav).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Internal audit sections" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Internal audit sections" })).toHaveCount(0);
+  await expect(auditsNav.getByRole("link")).toHaveCount(5);
+  await expect(auditsNav.getByRole("link", { name: "Audit engagements", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/engagements",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Internal audits", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/internal",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Internal audits", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Management reviews", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/internal?section=reviews",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/internal?section=corrective-actions",
+  );
+  await expect(auditsNav.getByRole("link", { name: "External findings", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/findings",
+  );
 
-  const switcher = page.getByRole("radiogroup", { name: "Internal audit sections", exact: true });
-  await expect(switcher).toBeVisible();
-  await expect(switcher.getByRole("radio", { name: "Internal audits", exact: true })).toBeChecked();
-
-  await switcher.getByRole("radio", { name: "Management reviews", exact: true }).click();
+  await auditsNav.getByRole("link", { name: "Management reviews", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("reviews");
-  await expect(switcher.getByRole("radio", { name: "Management reviews", exact: true })).toBeChecked();
+  await expect(page.getByRole("heading", { level: 1, name: "Management reviews", exact: true })).toBeVisible();
+  await expect(auditsNav.getByRole("link", { name: "Management reviews", exact: true })).toHaveAttribute("aria-current", "page");
 
-  await switcher.getByRole("radio", { name: "Corrective actions", exact: true }).click();
+  await auditsNav.getByRole("link", { name: "Corrective actions", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("corrective-actions");
-  await expect(switcher.getByRole("radio", { name: "Corrective actions", exact: true })).toBeChecked();
+  await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
+  await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute("aria-current", "page");
 });

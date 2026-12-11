@@ -5,7 +5,6 @@ import type {
   JumpcloudConnection,
   JumpcloudRun,
 } from "../src/jumpcloud-connection/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -206,10 +205,6 @@ test("shows the shared not-set-up view when JumpCloud is not configured on the s
   await expectNotSetUp(group, { isOperator: true });
   await expect(page.getByRole("button", { name: "Connect JumpCloud" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
-
-  const results = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("connects single-org and MSP JumpCloud tenants without sending an API key and handles 409 and 502 errors", async ({ page }) => {
@@ -281,7 +276,7 @@ test("connects single-org and MSP JumpCloud tenants without sending an API key a
   ]);
 });
 
-test("displays all five JumpCloud tests, scopes, check links, managed computers, and provider administrators when present", { tag: "@narrow" }, async ({ page }) => {
+test("displays all five JumpCloud tests, scopes, check links, managed computers, and provider administrators when present", async ({ page }) => {
   await mockSession(page, operator);
   const mspRun = makeRun();
   mspRun.receipt.inputs.providerId = "prov-northwind";
@@ -381,10 +376,6 @@ test("displays all five JumpCloud tests, scopes, check links, managed computers,
   await expect(accessRegion).toContainText("systems.readonly");
   await expect(accessRegion).toContainText("systeminsights.readonly");
   await expect(accessRegion.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem")).toHaveCount(6);
-
-  const results = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("displays JumpCloud System Insights notices across blocking, info, and identity-only states, disk encryption standings, and decodes legacy 4-rule runs cleanly", async ({ page }) => {

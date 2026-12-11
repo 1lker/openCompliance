@@ -1,4 +1,5 @@
 use std::{
+    future::Future,
     path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -6,6 +7,7 @@ use std::{
 
 use axum::{Extension, Router, http::StatusCode};
 use chrono::{Days, NaiveDate, Utc};
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::{
@@ -41,13 +43,26 @@ const EVIDENCE_TEXT: &str = "Synthetic evidence text from the payroll export";
 const DIGEST: &str = "sha256:4be1a0c5d2e94f7a8b6c3d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2c09a";
 const CHECK_ID: &str = "chk-7f3a9c2e1b4d";
 
-/// Delivery runs read and write every workspace, so the database-backed tests here run one
-/// at a time.
-static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 async fn pool() -> PgPool {
     crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
+}
+
+/// Runs a global-worker notification test (`prepare_digests` / `prepare_collection_alerts` /
+/// `run_once`) in its own migrated scratch database cloned from the shared template so it neither
+/// scans unrelated workspaces accumulated in `_main` nor needs process-wide serialization.
+async fn with_isolated_pool<F, Fut>(prefix: &str, body: F)
+where
+    F: FnOnce(PgPool) -> Fut,
+    Fut: Future<Output = ()>,
+{
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        prefix,
+        body,
+    )
+    .await;
 }
 
 fn unique(prefix: &str) -> String {
@@ -329,323 +344,329 @@ async fn deliver(pool: &PgPool, config: &Config, workspace: &str) {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn digest_lists_work_due_tomorrow_and_overdue_with_links_that_require_sign_in() {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let (port, received) = fake_smtp().await;
-    let config = config(Some(port), None);
-    let workspace = unique("notify-digest");
-    let address = format!("{workspace}@northwind.example");
-    assignee_with_work(&pool, &workspace, "priya", &address).await;
+    with_isolated_pool("oc_notify", |pool| async move {
+        let (port, received) = fake_smtp().await;
+        let config = config(Some(port), None);
+        let workspace = unique("notify-digest");
+        let address = format!("{workspace}@northwind.example");
+        assignee_with_work(&pool, &workspace, "priya", &address).await;
 
-    worker::prepare_digests(&app_state(&pool, None), &config)
-        .await
-        .unwrap();
-    deliver(&pool, &config, &workspace).await;
+        worker::prepare_digests(&app_state(&pool, None), &config)
+            .await
+            .unwrap();
+        deliver(&pool, &config, &workspace).await;
 
-    let messages = received_by(&received, &address);
-    assert_eq!(messages.len(), 1);
-    let message = &messages[0];
-    assert_eq!(
-        message
-            .lines()
-            .filter(|line| line.starts_with("- "))
-            .count(),
-        2
-    );
-    assert!(message.contains("Access review"));
-    assert!(message.contains("Backup restore test"));
-    let link = format!("{ORIGIN}/?view=my-work");
-    assert!(message.contains(&link));
-    assert_eq!(
-        deliveries(&pool, &workspace).await,
-        vec![("work_digest".into(), "email".into(), "sent".into(), 1, None)]
-    );
+        let messages = received_by(&received, &address);
+        assert_eq!(messages.len(), 1);
+        let message = &messages[0];
+        assert_eq!(
+            message
+                .lines()
+                .filter(|line| line.starts_with("- "))
+                .count(),
+            2
+        );
+        assert!(message.contains("Access review"));
+        assert!(message.contains("Backup restore test"));
+        let link = format!("{ORIGIN}/?view=my-work");
+        assert!(message.contains(&link));
+        assert_eq!(
+            deliveries(&pool, &workspace).await,
+            vec![("work_digest".into(), "email".into(), "sent".into(), 1, None)]
+        );
 
-    // The link opens the signed-in queue: without a session it is refused, with one it lists both.
-    let app = app(&pool, Some(config));
-    let (status, _) = call(&app, "/api/my-work", None, None).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let cookie = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
-    let (status, body) = call(&app, "/api/my-work", Some(&cookie), None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["groups"]["overdue"]["total"], 1);
+        // The link opens the signed-in queue: without a session it is refused, with one it lists both.
+        let app = app(&pool, Some(config));
+        let (status, _) = call(&app, "/api/my-work", None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let cookie = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+        let (status, body) = call(&app, "/api/my-work", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["groups"]["overdue"]["total"], 1);
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_repeated_or_concurrent_digest_run_sends_no_second_digest() {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let (port, received) = fake_smtp().await;
-    let config = config(Some(port), None);
-    let workspace = unique("notify-twice");
-    let address = format!("{workspace}@northwind.example");
-    assignee_with_work(&pool, &workspace, "priya", &address).await;
+    with_isolated_pool("oc_notify", |pool| async move {
+        let (port, received) = fake_smtp().await;
+        let config = config(Some(port), None);
+        let workspace = unique("notify-twice");
+        let address = format!("{workspace}@northwind.example");
+        assignee_with_work(&pool, &workspace, "priya", &address).await;
 
-    let state = app_state(&pool, None);
-    let (first, second) = tokio::join!(
-        worker::prepare_digests(&state, &config),
-        worker::prepare_digests(&state, &config)
-    );
-    first.unwrap();
-    second.unwrap();
-    worker::run_once(&state, &config).await.unwrap();
-    deliver(&pool, &config, &workspace).await;
-    worker::run_once(&state, &config).await.unwrap();
+        let state = app_state(&pool, None);
+        let (first, second) = tokio::join!(
+            worker::prepare_digests(&state, &config),
+            worker::prepare_digests(&state, &config)
+        );
+        first.unwrap();
+        second.unwrap();
+        worker::run_once(&state, &config).await.unwrap();
+        deliver(&pool, &config, &workspace).await;
+        worker::run_once(&state, &config).await.unwrap();
 
-    assert_eq!(received_by(&received, &address).len(), 1);
-    assert_eq!(deliveries(&pool, &workspace).await.len(), 1);
+        assert_eq!(received_by(&received, &address).len(), 1);
+        assert_eq!(deliveries(&pool, &workspace).await.len(), 1);
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_collection_alert_for_incomplete_runs_notifies_operators_once() {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let (port, received) = fake_smtp().await;
-    let config = config(Some(port), None);
-    let workspace = unique("notify-collect");
-    let address = format!("{workspace}@northwind.example");
-    member(&pool, &workspace, "olivia", Role::Operator, Some(&address)).await;
-    member(
-        &pool,
-        &workspace,
-        "pat",
-        Role::Participant,
-        Some("pat@northwind.example"),
-    )
-    .await;
-    // Scheduled collection raises one alert when a streak of incomplete runs reaches its
-    // threshold (here the second incomplete run in a row), as `github_schedule_store::finish` does.
-    let raise = |run: i64| {
-        let pool = pool.clone();
-        let workspace = workspace.clone();
-        async move {
-            sqlx::query(
-                "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
-                 VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout')",
-            )
-            .bind(&workspace)
-            .bind(run)
-            .execute(&pool)
-            .await
-            .unwrap();
-        }
-    };
-    let alerts = |pool: PgPool, workspace: String| async move {
-        sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM notification_deliveries
-             WHERE workspace_id = $1 AND event = 'collection_incomplete'",
+    with_isolated_pool("oc_notify", |pool| async move {
+        let (port, received) = fake_smtp().await;
+        let config = config(Some(port), None);
+        let workspace = unique("notify-collect");
+        let address = format!("{workspace}@northwind.example");
+        member(&pool, &workspace, "olivia", Role::Operator, Some(&address)).await;
+        member(
+            &pool,
+            &workspace,
+            "pat",
+            Role::Participant,
+            Some("pat@northwind.example"),
         )
-        .bind(workspace)
-        .fetch_one(&pool)
-        .await
-        .unwrap()
-    };
+        .await;
+        // Scheduled collection raises one alert when a streak of incomplete runs reaches its
+        // threshold (here the second incomplete run in a row), as `github_schedule_store::finish` does.
+        let raise = |run: i64| {
+            let pool = pool.clone();
+            let workspace = workspace.clone();
+            async move {
+                sqlx::query(
+                    "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
+                     VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout')",
+                )
+                .bind(&workspace)
+                .bind(run)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        };
+        let alerts = |pool: PgPool, workspace: String| async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM notification_deliveries
+                 WHERE workspace_id = $1 AND event = 'collection_incomplete'",
+            )
+            .bind(workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
 
-    worker::prepare_collection_alerts(&pool, &config)
-        .await
-        .unwrap();
-    assert_eq!(alerts(pool.clone(), workspace.clone()).await, 0);
-
-    raise(3).await;
-    // Every poll after the alert finds nothing new: the alert is taken once.
-    for _ in 0..3 {
         worker::prepare_collection_alerts(&pool, &config)
             .await
             .unwrap();
-    }
-    deliver(&pool, &config, &workspace).await;
-    assert_eq!(alerts(pool.clone(), workspace.clone()).await, 1);
-    assert_eq!(received_by(&received, &address).len(), 1);
-    assert!(received_by(&received, "pat@northwind.example").is_empty());
+        assert_eq!(alerts(pool.clone(), workspace.clone()).await, 0);
 
-    // A complete run ends the streak; the next streak raises a new alert and notifies again.
-    raise(7).await;
-    worker::prepare_collection_alerts(&pool, &config)
-        .await
-        .unwrap();
-    assert_eq!(alerts(pool.clone(), workspace.clone()).await, 2);
+        raise(3).await;
+        // Every poll after the alert finds nothing new: the alert is taken once.
+        for _ in 0..3 {
+            worker::prepare_collection_alerts(&pool, &config)
+                .await
+                .unwrap();
+        }
+        deliver(&pool, &config, &workspace).await;
+        assert_eq!(alerts(pool.clone(), workspace.clone()).await, 1);
+        assert_eq!(received_by(&received, &address).len(), 1);
+        assert!(received_by(&received, "pat@northwind.example").is_empty());
+
+        // A complete run ends the streak; the next streak raises a new alert and notifies again.
+        raise(7).await;
+        worker::prepare_collection_alerts(&pool, &config)
+            .await
+            .unwrap();
+        assert_eq!(alerts(pool.clone(), workspace.clone()).await, 2);
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_collection_alert_reaches_only_members_who_administer_the_workspace() {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let (port, received) = fake_smtp().await;
-    let config = config(Some(port), None);
-    let workspace = unique("notify-administrators");
-    let address = |member: &str| format!("{member}.{workspace}@northwind.example");
-    for (member, preset) in [
-        ("ada", "administrator"),
-        ("mia", "compliance_manager"),
-        ("omar", "control_owner"),
-        ("cara", "contributor"),
-    ] {
-        self::member(
-            &pool,
-            &workspace,
-            member,
-            Role::Operator,
-            Some(&address(member)),
-        )
-        .await;
+    with_isolated_pool("oc_notify", |pool| async move {
+        let (port, received) = fake_smtp().await;
+        let config = config(Some(port), None);
+        let workspace = unique("notify-administrators");
+        let address = |member: &str| format!("{member}.{workspace}@northwind.example");
+        for (member, preset) in [
+            ("ada", "administrator"),
+            ("mia", "compliance_manager"),
+            ("omar", "control_owner"),
+            ("cara", "contributor"),
+        ] {
+            self::member(
+                &pool,
+                &workspace,
+                member,
+                Role::Operator,
+                Some(&address(member)),
+            )
+            .await;
+            sqlx::query(
+                "UPDATE workspace_members SET presets = ARRAY[$3::member_preset]
+                 WHERE workspace_id = $1 AND member_id = $2",
+            )
+            .bind(&workspace)
+            .bind(member)
+            .bind(preset)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        // The channel is set up before the alert is raised.
+        worker::prepare_collection_alerts(&pool, &config)
+            .await
+            .unwrap();
         sqlx::query(
-            "UPDATE workspace_members SET presets = ARRAY[$3::member_preset]
-             WHERE workspace_id = $1 AND member_id = $2",
+            "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
+             VALUES ($1, 'github', 'consecutive_incomplete_runs', 3, 2, 'source_timeout')",
         )
         .bind(&workspace)
-        .bind(member)
-        .bind(preset)
         .execute(&pool)
         .await
         .unwrap();
-    }
-    // The channel is set up before the alert is raised.
-    worker::prepare_collection_alerts(&pool, &config)
-        .await
-        .unwrap();
-    sqlx::query(
-        "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
-         VALUES ($1, 'github', 'consecutive_incomplete_runs', 3, 2, 'source_timeout')",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
-    worker::prepare_collection_alerts(&pool, &config)
-        .await
-        .unwrap();
-    deliver(&pool, &config, &workspace).await;
-    let recipients: Vec<&str> = ["ada", "mia", "omar", "cara"]
-        .into_iter()
-        .filter(|member| !received_by(&received, &address(member)).is_empty())
-        .collect();
-    assert_eq!(recipients, ["ada"]);
+        worker::prepare_collection_alerts(&pool, &config)
+            .await
+            .unwrap();
+        deliver(&pool, &config, &workspace).await;
+        let recipients: Vec<&str> = ["ada", "mia", "omar", "cara"]
+            .into_iter()
+            .filter(|member| !received_by(&received, &address(member)).is_empty())
+            .collect();
+        assert_eq!(recipients, ["ada"]);
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn unreachable_smtp_is_logged_retried_a_bounded_number_of_times_and_the_app_keeps_working() {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let mut config = config(Some(closed_port().await), None);
-    config.retry_after = Duration::from_secs(3600);
-    let workspace = unique("notify-down");
-    assignee_with_work(&pool, &workspace, "priya", "priya@northwind.example").await;
+    with_isolated_pool("oc_notify", |pool| async move {
+        let mut config = config(Some(closed_port().await), None);
+        config.retry_after = Duration::from_secs(3600);
+        let workspace = unique("notify-down");
+        assignee_with_work(&pool, &workspace, "priya", "priya@northwind.example").await;
 
-    worker::prepare_digests(&app_state(&pool, None), &config)
+        worker::prepare_digests(&app_state(&pool, None), &config)
+            .await
+            .unwrap();
+        deliver(&pool, &config, &workspace).await;
+        assert_eq!(
+            deliveries(&pool, &workspace).await,
+            vec![(
+                "work_digest".into(),
+                "email".into(),
+                "pending".into(),
+                1,
+                Some("unreachable".into())
+            )]
+        );
+        // The retry waits its turn; once it is due, the last attempt is made.
+        sqlx::query(
+            "UPDATE notification_deliveries SET next_attempt_at = statement_timestamp()
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
         .await
         .unwrap();
-    deliver(&pool, &config, &workspace).await;
-    assert_eq!(
-        deliveries(&pool, &workspace).await,
-        vec![(
-            "work_digest".into(),
-            "email".into(),
-            "pending".into(),
-            1,
-            Some("unreachable".into())
-        )]
-    );
-    // The retry waits its turn; once it is due, the last attempt is made.
-    sqlx::query(
-        "UPDATE notification_deliveries SET next_attempt_at = statement_timestamp()
-         WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
-    deliver(&pool, &config, &workspace).await;
-    assert_eq!(
-        deliveries(&pool, &workspace).await,
-        vec![(
-            "work_digest".into(),
-            "email".into(),
-            "failed".into(),
-            2,
-            Some("unreachable".into())
-        )]
-    );
-    // No further attempt once the limit is reached.
-    assert_eq!(
-        worker::deliver_due(&pool, &config, Some(&workspace))
-            .await
-            .unwrap(),
-        0
-    );
+        deliver(&pool, &config, &workspace).await;
+        assert_eq!(
+            deliveries(&pool, &workspace).await,
+            vec![(
+                "work_digest".into(),
+                "email".into(),
+                "failed".into(),
+                2,
+                Some("unreachable".into())
+            )]
+        );
+        // No further attempt once the limit is reached.
+        assert_eq!(
+            worker::deliver_due(&pool, &config, Some(&workspace))
+                .await
+                .unwrap(),
+            0
+        );
 
-    let app = app(&pool, Some(config));
-    let cookie = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
-    let (status, _) = call(&app, "/api/my-work", Some(&cookie), None).await;
-    assert_eq!(status, StatusCode::OK);
-    let (status, body) = call(&app, NOTIFICATIONS, Some(&cookie), None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["deliveries"][0]["status"], "failed");
-    assert_eq!(body["deliveries"][0]["failure"], "unreachable");
-    assert_eq!(body["deliveries"][0]["attempts"], 2);
-    assert_eq!(body["deliveries"][0]["recipientName"], "Priya Shah");
+        let app = app(&pool, Some(config));
+        let cookie = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+        let (status, _) = call(&app, "/api/my-work", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, body) = call(&app, NOTIFICATIONS, Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["deliveries"][0]["status"], "failed");
+        assert_eq!(body["deliveries"][0]["failure"], "unreachable");
+        assert_eq!(body["deliveries"][0]["attempts"], 2);
+        assert_eq!(body["deliveries"][0]["recipientName"], "Priya Shah");
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_deactivated_member_receives_nothing() {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let (port, received) = fake_smtp().await;
-    let config = config(Some(port), None);
-    let workspace = unique("notify-left");
-    let gone = format!("{workspace}-gone@northwind.example");
-    let leaving = format!("{workspace}-leaving@northwind.example");
-    member(&pool, &workspace, "olivia", Role::Operator, None).await;
-    assignee_with_work(&pool, &workspace, "gone", &gone).await;
-    assignee_with_work(&pool, &workspace, "leaving", &leaving).await;
-    let deactivate = |member: &'static str| {
-        let pool = pool.clone();
-        let workspace = workspace.clone();
-        async move {
-            let mut tx = pool.begin().await.unwrap();
-            members::store::deactivate(&mut tx, &workspace, member, "olivia")
-                .await
-                .unwrap();
-            tx.commit().await.unwrap();
-        }
-    };
+    with_isolated_pool("oc_notify", |pool| async move {
+        let (port, received) = fake_smtp().await;
+        let config = config(Some(port), None);
+        let workspace = unique("notify-left");
+        let gone = format!("{workspace}-gone@northwind.example");
+        let leaving = format!("{workspace}-leaving@northwind.example");
+        member(&pool, &workspace, "olivia", Role::Operator, None).await;
+        assignee_with_work(&pool, &workspace, "gone", &gone).await;
+        assignee_with_work(&pool, &workspace, "leaving", &leaving).await;
+        let deactivate = |member: &'static str| {
+            let pool = pool.clone();
+            let workspace = workspace.clone();
+            async move {
+                let mut tx = pool.begin().await.unwrap();
+                members::store::deactivate(&mut tx, &workspace, member, "olivia")
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            }
+        };
 
-    // Deactivated before the digest: nothing is prepared.
-    deactivate("gone").await;
-    worker::prepare_digests(&app_state(&pool, None), &config)
-        .await
-        .unwrap();
-    // Deactivated after the digest was queued: it is suppressed, not sent.
-    deactivate("leaving").await;
-    deliver(&pool, &config, &workspace).await;
+        // Deactivated before the digest: nothing is prepared.
+        deactivate("gone").await;
+        worker::prepare_digests(&app_state(&pool, None), &config)
+            .await
+            .unwrap();
+        // Deactivated after the digest was queued: it is suppressed, not sent.
+        deactivate("leaving").await;
+        deliver(&pool, &config, &workspace).await;
 
-    assert!(received_by(&received, &gone).is_empty());
-    assert!(received_by(&received, &leaving).is_empty());
-    // The request of the member who left before the digest is every operator's to reassign, so
-    // Olivia's digest lists it; she has no address to send it to.
-    assert_eq!(
-        deliveries(&pool, &workspace).await,
-        vec![
-            (
-                "work_digest".into(),
-                "email".into(),
-                "suppressed".into(),
-                1,
-                Some("member_inactive".into())
-            ),
-            (
-                "work_digest".into(),
-                "email".into(),
-                "suppressed".into(),
-                0,
-                Some("no_contact_address".into())
-            )
-        ]
-    );
+        assert!(received_by(&received, &gone).is_empty());
+        assert!(received_by(&received, &leaving).is_empty());
+        // The request of the member who left before the digest is every operator's to reassign, so
+        // Olivia's digest lists it; she has no address to send it to.
+        assert_eq!(
+            deliveries(&pool, &workspace).await,
+            vec![
+                (
+                    "work_digest".into(),
+                    "email".into(),
+                    "suppressed".into(),
+                    1,
+                    Some("member_inactive".into())
+                ),
+                (
+                    "work_digest".into(),
+                    "email".into(),
+                    "suppressed".into(),
+                    0,
+                    Some("no_contact_address".into())
+                )
+            ]
+        );
+    })
+    .await;
 }
 
 fn fixture_groups() -> WorkGroups {
@@ -803,7 +824,6 @@ fn thresholds_are_settings_with_documented_defaults() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn delivery_log_and_test_send_are_operator_only_and_stay_in_their_workspace() {
-    let _serial = SERIAL.lock().await;
     let pool = pool().await;
     let (url, captured) = webhook_receiver().await;
     let config = config(None, Some(url));
@@ -871,7 +891,6 @@ async fn delivery_log_and_test_send_are_operator_only_and_stay_in_their_workspac
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_relay_that_accepts_and_stays_silent_times_out_and_the_next_message_still_goes_out() {
-    let _serial = SERIAL.lock().await;
     let pool = pool().await;
     let (port, received) = smtp_server(FirstSession::Silent).await;
     let mut config = config(Some(port), None);
@@ -909,7 +928,6 @@ async fn a_relay_that_accepts_and_stays_silent_times_out_and_the_next_message_st
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn two_workers_on_one_queue_send_each_message_once() {
-    let _serial = SERIAL.lock().await;
     let pool = pool().await;
     let release = Arc::new(Notify::new());
     let (reached, held) = oneshot::channel();
@@ -980,102 +998,103 @@ async fn two_workers_on_one_queue_send_each_message_once() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_webhook_message_for_a_member_deactivated_after_queueing_is_not_sent() {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let (url, captured) = webhook_receiver().await;
-    let config = config(None, Some(url));
-    let workspace = unique("notify-hook-left");
-    member(&pool, &workspace, "olivia", Role::Operator, None).await;
-    assignee_with_work(&pool, &workspace, "leaving", "leaving@northwind.example").await;
-    worker::prepare_digests(&app_state(&pool, None), &config)
-        .await
-        .unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    members::store::deactivate(&mut tx, &workspace, "leaving", "olivia")
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    with_isolated_pool("oc_notify", |pool| async move {
+        let (url, captured) = webhook_receiver().await;
+        let config = config(None, Some(url));
+        let workspace = unique("notify-hook-left");
+        member(&pool, &workspace, "olivia", Role::Operator, None).await;
+        assignee_with_work(&pool, &workspace, "leaving", "leaving@northwind.example").await;
+        worker::prepare_digests(&app_state(&pool, None), &config)
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        members::store::deactivate(&mut tx, &workspace, "leaving", "olivia")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
 
-    deliver(&pool, &config, &workspace).await;
+        deliver(&pool, &config, &workspace).await;
 
-    assert!(captured.lock().unwrap().is_empty());
-    assert_eq!(
-        deliveries(&pool, &workspace).await,
-        vec![(
-            "work_digest".into(),
-            "webhook".into(),
-            "suppressed".into(),
-            1,
-            Some("member_inactive".into())
-        )]
-    );
+        assert!(captured.lock().unwrap().is_empty());
+        assert_eq!(
+            deliveries(&pool, &workspace).await,
+            vec![(
+                "work_digest".into(),
+                "webhook".into(),
+                "suppressed".into(),
+                1,
+                Some("member_inactive".into())
+            )]
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn collection_alerts_raised_before_a_channel_was_set_up_are_skipped_and_later_ones_delivered()
 {
-    let _serial = SERIAL.lock().await;
-    let pool = pool().await;
-    let (port, received) = fake_smtp().await;
-    let config = config(Some(port), None);
-    let workspace = unique("notify-backlog");
-    let address = format!("{workspace}@northwind.example");
-    member(&pool, &workspace, "olivia", Role::Operator, Some(&address)).await;
-    // The first run with email configured records when email was set up.
-    worker::prepare_collection_alerts(&pool, &config)
-        .await
-        .unwrap();
-    // One alert from before email was set up, then one raised now.
-    for (run, raised_at) in [
-        (
-            3_i64,
-            "(SELECT set_up_at - interval '1 day' FROM notification_channels WHERE channel = 'email')",
-        ),
-        (7, "statement_timestamp()"),
-    ] {
-        sqlx::query(&format!(
-            "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
-             VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout', {raised_at})"
-        ))
-        .bind(&workspace)
-        .bind(run)
-        .execute(&pool)
-        .await
-        .unwrap();
-    }
-
-    worker::prepare_collection_alerts(&pool, &config)
-        .await
-        .unwrap();
-    deliver(&pool, &config, &workspace).await;
-
-    assert_eq!(
-        deliveries(&pool, &workspace).await,
-        vec![
+    with_isolated_pool("oc_notify", |pool| async move {
+        let (port, received) = fake_smtp().await;
+        let config = config(Some(port), None);
+        let workspace = unique("notify-backlog");
+        let address = format!("{workspace}@northwind.example");
+        member(&pool, &workspace, "olivia", Role::Operator, Some(&address)).await;
+        // The first run with email configured records when email was set up.
+        worker::prepare_collection_alerts(&pool, &config)
+            .await
+            .unwrap();
+        // One alert from before email was set up, then one raised now.
+        for (run, raised_at) in [
             (
-                "collection_incomplete".into(),
-                "email".into(),
-                "suppressed".into(),
-                0,
-                Some("before_setup".into())
+                3_i64,
+                "(SELECT set_up_at - interval '1 day' FROM notification_channels WHERE channel = 'email')",
             ),
-            (
-                "collection_incomplete".into(),
-                "email".into(),
-                "sent".into(),
-                1,
-                None
-            ),
-        ]
-    );
-    assert_eq!(received_by(&received, &address).len(), 1);
+            (7, "statement_timestamp()"),
+        ] {
+            sqlx::query(&format!(
+                "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
+                 VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout', {raised_at})"
+            ))
+            .bind(&workspace)
+            .bind(run)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        worker::prepare_collection_alerts(&pool, &config)
+            .await
+            .unwrap();
+        deliver(&pool, &config, &workspace).await;
+
+        assert_eq!(
+            deliveries(&pool, &workspace).await,
+            vec![
+                (
+                    "collection_incomplete".into(),
+                    "email".into(),
+                    "suppressed".into(),
+                    0,
+                    Some("before_setup".into())
+                ),
+                (
+                    "collection_incomplete".into(),
+                    "email".into(),
+                    "sent".into(),
+                    1,
+                    None
+                ),
+            ]
+        );
+        assert_eq!(received_by(&received, &address).len(), 1);
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn the_log_filters_by_status_and_channel_health_reads_the_whole_log() {
-    let _serial = SERIAL.lock().await;
     let pool = pool().await;
     let (port, _received) = fake_smtp().await;
     let config = config(Some(port), None);

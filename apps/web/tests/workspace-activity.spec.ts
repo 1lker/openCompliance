@@ -1290,6 +1290,8 @@ test("a risk acceptance proposal and its decisions name the risk, the proposer a
   await mockSession(page, () => operator);
   const decided = { ...riskProposed, memberId: approver.id, member: approver };
   const events = [
+    { ...riskProposed, id: "9007199254741015", kind: "risk_acceptance_withdrawn", riskTitle: "Withdrawn exposure",
+      riskAcceptance: { ...riskProposed.riskAcceptance, reasonCode: "PROPORTIONALITY_COST_VS_IMPACT" } },
     { ...decided, id: "9007199254741014", kind: "risk_acceptance_rejected", riskTitle: "Rejected exposure" },
     { ...riskProposed, id: "9007199254741013", kind: "risk_acceptance_approved", riskTitle: "Self approved exposure",
       riskAcceptance: { ...riskProposed.riskAcceptance, singleOperator: true } },
@@ -1301,8 +1303,17 @@ test("a risk acceptance proposal and its decisions name the risk, the proposer a
 
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const withdrawn = rows.filter({ hasText: "Withdrawn exposure" });
+  await expect(withdrawn).toContainText("Risk acceptance withdrawn");
+  await expect(withdrawn).toContainText("Priya Shah");
+  await expect(withdrawn).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(withdrawn).not.toContainText(/Proposed by/);
+  await expect(withdrawn).not.toContainText(/Independent approver/);
+  await expect(withdrawn).not.toContainText(/No independent approver/);
+  await expect(withdrawn.locator(`time[datetime="${riskProposed.riskAcceptance.reviewOn}"]`)).toHaveCount(0);
+
   const proposal = rows.filter({ hasText: "Risk acceptance proposed" });
   await expect(proposal).toContainText("Priya Shah");
   await expect(proposal).toContainText("Proposed exposure");
@@ -1343,6 +1354,8 @@ test("rejects a risk acceptance event that contradicts itself", async ({ page })
   await mockSession(page, () => operator);
   const accepted = riskProposed.riskAcceptance;
   const invalidEvents = [
+    { kind: "risk_acceptance_withdrawn", riskAcceptance: { ...accepted, singleOperator: true } },
+    { kind: "risk_acceptance_withdrawn", riskAcceptance: { ...accepted, proposedBy: person("another-proposer", "Anna Berg") } },
     { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: true } },
     { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: false } },
     { kind: "risk_acceptance_approved", riskAcceptance: { ...accepted, singleOperator: false } },
@@ -2060,8 +2073,8 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await table.locator('a[href*="peek=512"]').click();
   const createdPeek = page.getByRole("dialog", { name: "Processing activity created" });
   await expect(createdPeek).toBeVisible();
-  await expect(createdPeek.getByRole("link", { name: "Processing activities", exact: true }))
-    .toHaveAttribute("href", "/privacy/processing-activities");
+  await expect(createdPeek).toContainText("Processing activities");
+  await expect(createdPeek.getByRole("link", { name: "Processing activities", exact: true })).toHaveCount(0);
   await expect(createdPeek.getByRole("link", { name: "Open processing activities", exact: true }))
     .toHaveAttribute("href", "/privacy/processing-activities");
   await expect(createdPeek.locator('a[href="/privacy/processing-activities/11"]')).toHaveCount(0);
@@ -2074,8 +2087,8 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await table.locator('a[href*="peek=511"]').click();
   const revisedPeek = page.getByRole("dialog", { name: "Processing activity revised" });
   await expect(revisedPeek).toBeVisible();
-  await expect(revisedPeek.getByRole("link", { name: "Processing activities", exact: true }))
-    .toHaveAttribute("href", "/privacy/processing-activities");
+  await expect(revisedPeek).toContainText("Processing activities");
+  await expect(revisedPeek.getByRole("link", { name: "Processing activities", exact: true })).toHaveCount(0);
   await expect(revisedPeek.getByRole("link", { name: "Open processing activities", exact: true }))
     .toHaveAttribute("href", "/privacy/processing-activities");
   await expect(revisedPeek.locator('a[href="/privacy/processing-activities/999"]')).toHaveCount(0);
@@ -2088,8 +2101,8 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await table.locator('a[href*="peek=507"]').click();
   const changePeek = page.getByRole("dialog", { name: "Change record implemented" });
   await expect(changePeek).toBeVisible();
-  await expect(changePeek.getByRole("link", { name: "Change records", exact: true }))
-    .toHaveAttribute("href", "/changes");
+  await expect(changePeek).toContainText("Change records");
+  await expect(changePeek.getByRole("link", { name: "Change records", exact: true })).toHaveCount(0);
   await expect(changePeek.getByRole("link", { name: "Open change records", exact: true }))
     .toHaveAttribute("href", "/changes");
   await page.keyboard.press("Escape");

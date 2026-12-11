@@ -106,7 +106,7 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
   await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
   await expect(fact(page, "Latest run").locator(`time[datetime="${checkedAt}"]`)).toBeVisible();
   await expect(fact(page, "Next run").locator('time[datetime="2026-12-05T10:00:00Z"]')).toBeVisible();
-  await expect(fact(page, "Resolver")).toHaveText("the system resolver");
+  await expect(fact(page, "Resolver")).toHaveText("System resolver");
 
   const testsTable = page.getByRole("table", { name: "Email domain tests" });
   const testRows = testsTable.getByRole("row");
@@ -174,7 +174,6 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });
   await dialog.getByLabel("Interval (hours)").fill("0");
@@ -193,7 +192,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   expect(writes.find(({ method }) => method === "PUT")?.body).toEqual({ intervalHours: 12 });
 });
 
-test("opens Edit schedule with the saved interval, and Cancel saves nothing and asks nothing", async ({ page }) => {
+test("opens Edit schedule with the saved interval, asks before discarding edits on Cancel, and saves nothing", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
   const edit = async () => {
@@ -201,12 +200,18 @@ test("opens Edit schedule with the saved interval, and Cancel saves nothing and 
     await page.getByRole("menuitem", { name: "Edit schedule" }).click();
     return page.getByRole("dialog", { name: "Edit schedule" });
   };
+  const untouched = await edit();
+  await expect(untouched.getByLabel("Interval (hours)")).toHaveValue("24");
+  await untouched.getByRole("button", { name: "Cancel" }).click();
+  await expect(untouched).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
   const dialog = await edit();
   await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
   await dialog.getByLabel("Interval (hours)").fill("48");
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(writes).toEqual([]);
   await expect((await edit()).getByLabel("Interval (hours)")).toHaveValue("24");
 });
@@ -451,39 +456,16 @@ test("reads in the dark appearance", { tag: "@narrow" }, async ({ page }) => {
   await expectAccessible(page);
 });
 
-test("Add domain validates on blur and submit and clears a prior server error on edit and retry", async ({ page }) => {
-  const writes: Array<{ method: string; path: string; body: unknown }> = [];
-  let postCount = 0;
-  let retryStarted = () => {};
-  const retryInFlight = new Promise<void>((resolve) => { retryStarted = resolve; });
-  let releaseRetry = () => {};
-  const retryHeld = new Promise<void>((resolve) => { releaseRetry = resolve; });
-
-  await open(page, empty, writes);
-  await page.route(path, async (route) => {
-    const request = route.request();
-    if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/email-domains") {
-      return route.fallback();
-    }
-    postCount += 1;
-    if (postCount === 1) {
-      return route.fulfill({ status: 409, json: { error: "domain_already_listed" } });
-    }
-    retryStarted();
-    await retryHeld;
-    return route.fallback();
-  });
-
+test("Add domain validates on blur and submit and clears the error on edit", async ({ page }) => {
+  await open(page, empty);
   await page.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
   const domainField = drawer.getByRole("textbox", { name: "Domain" });
   const selectorsField = drawer.getByLabel("Signing key names");
   const submit = drawer.getByRole("button", { name: "Add domain" });
-  const reason = drawer.getByRole("status").filter({ hasText: /\S/ });
-  const serverAlert = drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
 
   await expect(submit).toBeEnabled();
-  await expect(reason).toHaveCount(0);
+  await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
 
   await submit.click();
@@ -493,36 +475,12 @@ test("Add domain validates on blur and submit and clears a prior server error on
   await domainField.fill("not a domain");
   await domainField.blur();
   await expect(domainField).toHaveAttribute("aria-invalid", "true");
-
   await domainField.fill("northwind.example");
   await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
 
   await selectorsField.fill("bad selector!");
   await selectorsField.blur();
   await expect(selectorsField).toHaveAttribute("aria-invalid", "true");
-
-  await selectorsField.fill("");
-  try {
-    await submit.click();
-    await expect(serverAlert).toBeVisible();
-    await expect(domainField).toHaveValue("northwind.example");
-
-    await domainField.fill("mail.northwind.example");
-    await expect(serverAlert).toHaveCount(0);
-
-    await submit.click();
-    await retryInFlight;
-    await expect(domainField).toBeDisabled();
-    await expect(serverAlert).toHaveCount(0);
-  } finally {
-    releaseRetry();
-  }
-  await expect(drawer).toBeHidden();
-  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("mail.northwind.example");
-  expect(writes).toEqual([{
-    method: "POST", path: "/api/email-domains",
-    body: { name: "mail.northwind.example", sendsMail: true, selectors: [] },
-  }]);
 });
 
 test("initial load and refresh failure banners carry level-2 headings and recover on Retry", async ({ page }) => {

@@ -40,7 +40,19 @@ const rev1: Risk = {
   revisedByMemberId: "fixture-operator",
   revisedBy: person("fixture-operator", "Priya Shah"),
   exceptions: [],
-  acceptance: null,
+  // Pending proposal already exists, so the standalone owner sign-off flow applies.
+  acceptance: {
+    id: "5",
+    riskRevision: 1,
+    reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+    reason: "Batch retires next quarter.",
+    reviewOn: "2027-06-01",
+    proposedAt: createdAt,
+    proposedByMemberId: "fixture-operator",
+    proposedBy: person("fixture-operator", "Priya Shah"),
+    state: "pending",
+    decision: null,
+  },
   ownerAcceptance: null,
 };
 
@@ -75,6 +87,7 @@ test("owner acceptance retries with the same requestId after reassessment keepin
     riskStatement: "Rev 2 updated statement while Lena remains owner.",
     likelihood: "high",
     scopeEntries: [{ id: "11", kind: "system", name: "Settlement Core" }],
+    acceptance: null,
     ownerAcceptance: null,
   };
   let serverRevisions: Risk[] = [rev1];
@@ -144,6 +157,7 @@ test("owner acceptance retries cleanly after concurrent reassessment reassigns o
     owner: person("fixture-operator", "Priya Shah"),
     scopeEntries: [{ id: "12", kind: "system", name: "Internal Treasury" }],
     treatment: { strategy: "mitigate", rationale: "Rev 2 mitigation plan." },
+    acceptance: null,
     ownerAcceptance: null,
   };
   let serverRevisions: Risk[] = [rev1];
@@ -198,6 +212,7 @@ test("owner acceptance transport rejects a leaked replay snapshot with a newer r
     revisedAt: "2026-12-04T15:10:00Z",
     ownerMemberId: "fixture-operator",
     owner: person("fixture-operator", "Priya Shah"),
+    acceptance: null,
     ownerAcceptance: null,
   };
   await page.route(ownerAcceptancePath, (route) => route.fulfill({

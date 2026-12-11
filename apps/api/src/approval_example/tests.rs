@@ -6,7 +6,8 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use serde_json::{Value, json};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{Connection, PgConnection, PgPool, postgres::PgConnectOptions};
+use tokio::sync::OnceCell;
 use tower::ServiceExt;
 
 use super::{WORKSPACE, content, roster};
@@ -94,16 +95,65 @@ async fn signed_in(
     session_cookie(&response)
 }
 
-/// The example workspace has a fixed identity, so its tests take turns: the returned
-/// connection holds a session advisory lock until the test drops it.
+/// Process-local one-time seed for the approval example workspace (roster, example snapshots,
+/// role content, program, and private evidence document). Runs once under the exclusive
+/// `WORKSPACE` advisory lock and drops the temporary evidence directory once seeding finishes.
+static EXAMPLE_SEEDED: OnceCell<()> = OnceCell::const_new();
+
+async fn ensure_example_seeded(url: &str, pool: &PgPool) {
+    EXAMPLE_SEEDED
+        .get_or_init(|| async {
+            let _turn = crate::test_support::acquire_serialized_test_turn(url, WORKSPACE).await;
+            super::seed(pool, None).await.unwrap();
+            let documents = tempfile::tempdir().unwrap();
+            let mut seeded_state = state(pool, true);
+            seeded_state.evidence_store = Some(
+                crate::evidence_store::EvidenceStore::create(documents.path().join("evidence"))
+                    .unwrap(),
+            );
+            content::seed(&seeded_state).await.unwrap();
+        })
+        .await;
+}
+
+async fn acquire_shared_example_turn(url: &str) -> PgConnection {
+    let options = url
+        .parse::<PgConnectOptions>()
+        .unwrap()
+        .options([("lock_timeout", "0")]);
+    let mut connection = PgConnection::connect_with(&options).await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock_shared(hashtext($1))")
+        .bind(WORKSPACE)
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    connection
+}
+
+/// Exclusive turn on the fixed example workspace for tests that mutate the roster/events,
+/// snapshot exact event counts, or test restart seeding directly.
 async fn example_pool() -> (PgPool, PgConnection) {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
     .await;
+    ensure_example_seeded(&url, &pool).await;
     let turn = crate::test_support::acquire_serialized_test_turn(&url, WORKSPACE).await;
-    super::seed(&pool, None).await.unwrap();
+    (pool, turn)
+}
+
+/// Shared reader turn on the already-seeded example workspace so read-only content tests and
+/// isolated random-member tests run concurrently while staying mutually excluded from exclusive
+/// workspace mutators (`pg_advisory_lock` vs `pg_advisory_lock_shared`).
+async fn shared_example_pool() -> (PgPool, PgConnection) {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    ensure_example_seeded(&url, &pool).await;
+    let turn = acquire_shared_example_turn(&url).await;
     (pool, turn)
 }
 
@@ -122,7 +172,10 @@ fn state(pool: &PgPool, example: bool) -> AppState {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn switch_routes_are_absent_outside_example_mode_or_with_oidc() {
-    let (pool, _turn) = example_pool().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
     let default_app = crate::app(state(&pool, false), Path::new("unused"));
     let mut with_oidc = state(&pool, true);
     with_oidc.access.oidc = Some(OidcSessionPolicy {
@@ -224,7 +277,7 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
     let operator = switch_to(&app, Some(&previous), roster::OPERATOR).await;
     let operator = session_cookie(&operator);
-    let activity = json_body(
+    let default_activity = json_body(
         send(
             &app,
             "GET",
@@ -235,11 +288,29 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
         .await,
     )
     .await;
-    assert!(activity["events"].as_array().unwrap().iter().any(|event| {
-        event["kind"] == "example_role_switched"
-            && event["memberId"] == roster::OPERATOR
-            && event["previousMemberId"] == roster::PARTICIPANT
-    }));
+    assert!(
+        !default_activity["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| event["kind"] == "example_role_switched"),
+        "default Changes activity must exclude example_role_switched: {default_activity}"
+    );
+
+    for path in [
+        "/api/workspace/activity?recordType=member",
+        "/api/workspace/activity?reads=include",
+    ] {
+        let activity = json_body(send(&app, "GET", path, Some(&operator), None).await).await;
+        assert!(
+            activity["events"].as_array().unwrap().iter().any(|event| {
+                event["kind"] == "example_role_switched"
+                    && event["memberId"] == roster::OPERATOR
+                    && event["previousMemberId"] == roster::PARTICIPANT
+            }),
+            "{path} must include example_role_switched: {activity}"
+        );
+    }
 
     let anonymous = switch_to(&app, None, roster::TESTER).await;
     assert_eq!(anonymous.status(), StatusCode::NO_CONTENT);
@@ -270,7 +341,7 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_example_role_starts_with_assigned_content() {
-    let (pool, _turn) = example_pool().await;
+    let (pool, _turn) = shared_example_pool().await;
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
     content::seed(&state).await.unwrap();
@@ -526,7 +597,7 @@ async fn member_management_refuses_example_roster_members() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn members_added_in_the_example_stay_manageable() {
-    let (pool, _turn) = example_pool().await;
+    let (pool, _turn) = shared_example_pool().await;
     let app = crate::app(state(&pool, true), Path::new("unused"));
     let cookie = operator(&app).await;
     let member = add_member(&app, &cookie, "reviewer").await;
@@ -800,7 +871,7 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_example_starts_with_overdue_work_by_the_example_clock() {
-    let (pool, _turn) = example_pool().await;
+    let (pool, _turn) = shared_example_pool().await;
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
     let first_day = super::program::first_day(&pool).await.unwrap();
@@ -846,7 +917,7 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_example_soc2_readiness_is_below_full_for_a_failed_check_and_missing_evidence() {
-    let (pool, _turn) = example_pool().await;
+    let (pool, _turn) = shared_example_pool().await;
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
     let app = crate::app(state, Path::new("unused"));
@@ -962,5 +1033,101 @@ async fn signed_in_example_member_has_last_signed_in_at_in_members_directory() {
     assert!(
         member_row(&after_switch, roster::TESTER)["lastSignedInAt"].is_null(),
         "unvisited tester should still have null lastSignedInAt: {after_switch}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn example_controls_evidence_items_and_freshness_tell_one_story() {
+    let (pool, _turn) = shared_example_pool().await;
+    let documents = tempfile::tempdir().unwrap();
+    let mut state = state(&pool, true);
+    state.evidence_store = Some(
+        crate::evidence_store::EvidenceStore::create(documents.path().join("evidence")).unwrap(),
+    );
+    content::seed(&state).await.unwrap();
+    let app = crate::app(state, Path::new("unused"));
+    let operator = operator(&app).await;
+
+    let control_for_entry = |entry: &str| {
+        let pool = pool.clone();
+        let entry = entry.to_owned();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT control_id::text FROM control_adoption_entries
+                 WHERE workspace_id = $1 AND library_entry_id = $2 AND control_id IS NOT NULL",
+            )
+            .bind(WORKSPACE)
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let access_review = control_for_entry("access-review").await;
+    let change_approval = control_for_entry("change-approval").await;
+
+    // Access review control has a pinned document linked to its primary evidence item:
+    // both the control's freshness and the evidence item report current, and Prowler has no scope.
+    let access_revisions = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/revisions"),
+    )
+    .await;
+    let access_ctrl = &items(&access_revisions, "revisions")[0];
+    assert_eq!(
+        access_ctrl["freshness"]["state"], "current",
+        "{access_ctrl}"
+    );
+    let access_items = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/evidence-items"),
+    )
+    .await;
+    let primary_access = items(&access_items, "items")
+        .iter()
+        .find(|row| row["libraryItemId"] == "access-review/access-review-records")
+        .unwrap();
+    assert_eq!(primary_access["state"], "current", "{primary_access}");
+    assert_eq!(primary_access["documentCount"], 1);
+    let access_prowler = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/prowler-findings"),
+    )
+    .await;
+    assert_eq!(
+        access_prowler["catalogRuleIds"],
+        json!([]),
+        "{access_prowler}"
+    );
+
+    // Change approval control has linked GitHub checks covering its automated evidence item:
+    // both the control's freshness and the automated item report current, and Prowler has no scope.
+    let change_items = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{change_approval}/evidence-items"),
+    )
+    .await;
+    let primary_change = items(&change_items, "items")
+        .iter()
+        .find(|row| row["libraryItemId"] == "change-approval/change-approval-check")
+        .unwrap();
+    assert_eq!(primary_change["state"], "current", "{primary_change}");
+    assert_eq!(primary_change["checkCount"], 3);
+    assert!(primary_change["latestCheck"]["checkId"].is_string());
+    let change_prowler = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{change_approval}/prowler-findings"),
+    )
+    .await;
+    assert_eq!(
+        change_prowler["catalogRuleIds"],
+        json!([]),
+        "{change_prowler}"
     );
 }

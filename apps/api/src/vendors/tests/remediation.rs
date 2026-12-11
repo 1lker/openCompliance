@@ -18,8 +18,8 @@ const TASKS: &str = "/api/remediations";
 /// The days between a finding's review and the day the tests run, so that a due date counted
 /// from today cannot pass for one counted from the review.
 const REVIEWED_DAYS_AGO: u64 = 10;
-/// How long a request is given to reach a lock held by the test before the test goes on.
-const QUEUE_WAIT: Duration = Duration::from_millis(500);
+/// How long a test waits for a spawned request to block on a PostgreSQL lock.
+const LOCK_QUEUE_BOUND: Duration = Duration::from_secs(10);
 /// The Postgres code of a row lock that `NOWAIT` could not take.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 
@@ -89,6 +89,49 @@ impl Fixture {
                 .as_deref()
                 == Some(LOCK_NOT_AVAILABLE)
         })
+    }
+
+    /// Waits for `task` to block in PostgreSQL behind `blocker` (and not directly behind
+    /// `skip_blocker`, when given), returning the blocked backend PID. Fails immediately if `task`
+    /// finishes without blocking, or after `LOCK_QUEUE_BOUND` if it never queues on the lock.
+    async fn wait_until_blocked<T>(
+        &self,
+        blocker: i32,
+        skip_blocker: Option<i32>,
+        task: &tokio::task::JoinHandle<T>,
+        expected_query_fragment: &str,
+        context: &str,
+    ) -> i32 {
+        let deadline = tokio::time::Instant::now() + LOCK_QUEUE_BOUND;
+        let pattern = format!("%{expected_query_fragment}%");
+        loop {
+            assert!(
+                !task.is_finished(),
+                "{context}: request finished without blocking behind backend {blocker}"
+            );
+            let blocked: Option<i32> = sqlx::query_scalar(
+                "SELECT pid FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock'
+                   AND $1 = ANY(pg_blocking_pids(pid))
+                   AND ($2::int4 IS NULL OR NOT ($2 = ANY(pg_blocking_pids(pid))))
+                   AND query LIKE $3
+                 LIMIT 1",
+            )
+            .bind(blocker)
+            .bind(skip_blocker)
+            .bind(&pattern)
+            .fetch_optional(&self.pool)
+            .await
+            .unwrap();
+            if let Some(pid) = blocked {
+                return pid;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "{context}: request never blocked behind backend {blocker} within {LOCK_QUEUE_BOUND:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
 
     /// Every task the finding ever opened, newest first.
@@ -341,6 +384,10 @@ async fn a_close_waits_for_a_reassignment_of_the_same_item_and_the_finding_keeps
     let id = task["id"].as_str().unwrap().to_owned();
     // Pause a reassignment after it has locked the finding, by holding the lock it takes next.
     let mut hold = fx.pool.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *hold)
+        .await
+        .unwrap();
     sqlx::query(SUBJECT_LOCK)
         .bind(&fx.workspace)
         .bind(SourceKind::VendorFinding)
@@ -351,22 +398,33 @@ async fn a_close_waits_for_a_reassignment_of_the_same_item_and_the_finding_keeps
     let mut reassignment = fx.opening("reassign", &finding);
     reassignment["ownerMemberId"] = json!("omar");
     let reassign = fx.post_later(TASKS.to_owned(), reassignment);
-    let mut paused = false;
-    for _ in 0..500 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        paused = fx.finding_locked(&finding).await;
-        if paused {
-            break;
-        }
-    }
-    assert!(paused, "the reassignment never reached the finding");
+    let reassign_pid = fx
+        .wait_until_blocked(
+            holder,
+            None,
+            &reassign,
+            "pg_advisory_xact_lock",
+            "reassignment waiting for subject lock",
+        )
+        .await;
+    assert!(
+        fx.finding_locked(&finding).await,
+        "the reassignment never reached the finding"
+    );
     // A close started now must queue behind the reassignment: finishing first would let the
     // reassignment open a second item for a finding whose item is already closed.
     let close = fx.post_later(
         format!("{TASKS}/{id}/close"),
         fx.closing("Closed while the owner changed."),
     );
-    tokio::time::sleep(QUEUE_WAIT).await;
+    fx.wait_until_blocked(
+        reassign_pid,
+        Some(holder),
+        &close,
+        "vendor_findings",
+        "close waiting for reassignment finding lock",
+    )
+    .await;
     assert!(
         !close.is_finished(),
         "a close finished while a reassignment of the same finding was in flight"
@@ -399,6 +457,10 @@ async fn a_reassignment_that_waited_for_a_close_is_refused_and_opens_no_second_i
     let id = task["id"].as_str().unwrap().to_owned();
     // Pause a close after it has locked the finding, by holding the item row it locks next.
     let mut hold = fx.pool.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *hold)
+        .await
+        .unwrap();
     sqlx::query(
         "SELECT 1 FROM remediation_tasks WHERE workspace_id = $1 AND id = $2::bigint FOR UPDATE",
     )
@@ -411,19 +473,30 @@ async fn a_reassignment_that_waited_for_a_close_is_refused_and_opens_no_second_i
         format!("{TASKS}/{id}/close"),
         fx.closing("Closed before the owner changed."),
     );
-    let mut paused = false;
-    for _ in 0..500 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        paused = fx.finding_locked(&finding).await;
-        if paused {
-            break;
-        }
-    }
-    assert!(paused, "the close never locked the finding");
+    let close_pid = fx
+        .wait_until_blocked(
+            holder,
+            None,
+            &close,
+            "remediation_tasks",
+            "close waiting for task lock",
+        )
+        .await;
+    assert!(
+        fx.finding_locked(&finding).await,
+        "the close never locked the finding"
+    );
     let mut reassignment = fx.opening("reassign", &finding);
     reassignment["ownerMemberId"] = json!("omar");
     let reassign = fx.post_later(TASKS.to_owned(), reassignment);
-    tokio::time::sleep(QUEUE_WAIT).await;
+    fx.wait_until_blocked(
+        close_pid,
+        Some(holder),
+        &reassign,
+        "vendor_findings",
+        "reassignment waiting for close finding lock",
+    )
+    .await;
     assert!(
         !reassign.is_finished(),
         "a reassignment finished while a close of the same finding was in flight"

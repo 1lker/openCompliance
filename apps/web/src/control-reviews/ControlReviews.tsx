@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +11,7 @@ import ControlDefinitionForm from "../controls/ControlDefinitionForm";
 import {
   ControlScopeError, listControlRevisions, type Control, type ControlDefinition,
 } from "../controls/transport";
+import { invalidateControlData } from "../controls/useControlRegister";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -22,7 +22,6 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, IndentedRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
-import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { DecisionRemediation, type DecisionCopy } from "../vendors/FindingRemediation";
@@ -33,12 +32,6 @@ import {
   type ControlReview, type ControlReviewSchedule, type ReviewRequest,
 } from "./transport";
 import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
-
-const STATE: Record<NonNullable<ControlReviewSchedule["state"]>, TimeState> = {
-  due_soon: "due_soon",
-  due: "due_soon",
-  overdue: "overdue",
-};
 
 const FAILURES: Record<string, string> = {
   revision_changed: "The control changed since you opened it. Reload it and review the current revision.",
@@ -164,7 +157,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
-  const moreButton = useRef<HTMLButtonElement>(null);
+  const intervalButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<"review" | "interval">("review");
   const closeFocusCleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => {
@@ -174,12 +167,18 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   const record = useMutation({
     mutationFn: ({ review, signal }: { review: ReviewRequest; signal: AbortSignal }) =>
       recordControlReview(access, control.id, review, signal),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onSuccess: () => {
+      invalidateControlData(queryClient, access);
+      return queryClient.invalidateQueries({ queryKey: key });
+    },
   });
   const interval = useMutation({
     mutationFn: ({ months, signal }: { months: number | null; signal: AbortSignal }) =>
       setControlReviewInterval(access, control.id, months, signal),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key, exact: true }),
+    onSuccess: () => {
+      invalidateControlData(queryClient, access);
+      return queryClient.invalidateQueries({ queryKey: key, exact: true });
+    },
   });
   const first = reviews.data?.pages[0];
   const schedule = first?.schedule;
@@ -213,7 +212,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     const target = opener.current;
     closeFocusCleanup.current?.();
     closeFocusCleanup.current = focusAfterClosingModals(
-      () => (target === "interval" ? moreButton.current : recordButton.current),
+      () => (target === "interval" ? intervalButton.current : recordButton.current),
     );
   }
 
@@ -307,17 +306,16 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   }
 
   const actions = schedule && canChange ? (
-    <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
-      onClick={() => open("review")} />
-  ) : undefined;
-  const menu = schedule && canChange ? (
-    <MoreMenu ref={moreButton} label="More review actions" alignment="end" isDisabled={busy} items={[
-      { id: "interval", label: "Set interval", onClick: () => open("interval") },
-    ]} />
+    <>
+      <Button ref={intervalButton} label="Set review interval" variant="secondary" isDisabled={busy}
+        onClick={() => open("interval")} />
+      <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
+        onClick={() => open("review")} />
+    </>
   ) : undefined;
 
   return (
-    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions} menu={menu}>
+    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions}>
       {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <PageFailure
@@ -329,10 +327,6 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       {schedule && (
         <>
           <Facts aria-label="Review schedule">
-            <MetadataListItem label="Next review">
-              <DueText date={schedule.dueOn} state={(schedule.state && STATE[schedule.state]) ?? "none"}
-                noDateText="No review date" />
-            </MetadataListItem>
             <MetadataListItem label="Review interval">{intervalText(schedule.intervalMonths)}</MetadataListItem>
           </Facts>
           {refreshFailed && (
@@ -404,7 +398,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       <OverlayPresence value={task === "interval" && schedule ? schedule : null}>
         {(activeSchedule) => (
           <ReviewIntervalDialog control={control} current={activeSchedule.intervalMonths} max={activeSchedule.intervalMonthsMax}
-            busy={busy} error={error} returnFocusFallbackRef={moreButton} onClose={close}
+            busy={busy} error={error} returnFocusFallbackRef={intervalButton} onClose={close}
             onSubmit={(months) => void saveInterval(months)} />
         )}
       </OverlayPresence>

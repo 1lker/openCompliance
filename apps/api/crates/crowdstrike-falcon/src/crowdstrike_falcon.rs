@@ -444,6 +444,10 @@ pub async fn observe_all(
                 set_all_errors(&mut inputs, SourceError::Unavailable);
                 Some(Failure::TokenUnavailable)
             }
+            Err(TokenFailure::ResponseTooLarge) => {
+                set_all_errors(&mut inputs, SourceError::ResponseTooLarge);
+                Some(Failure::TokenUnavailable)
+            }
         },
     };
 

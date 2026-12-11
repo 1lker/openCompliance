@@ -53,7 +53,10 @@ fn map_upstream_error(error: SourceError) -> AppError {
         SourceError::PermissionDenied => errors::conflict(ErrorCode::MongodbAtlasPermissionDenied),
         SourceError::PlanNotIncluded => errors::conflict(ErrorCode::MongodbAtlasPlanNotIncluded),
         SourceError::RateLimited => AppError::bad_gateway(ErrorCode::MongodbAtlasRateLimited),
-        SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::PaginationGap
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => {
             AppError::bad_gateway(ErrorCode::MongodbAtlasUnavailable)
         }
     }

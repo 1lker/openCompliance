@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
@@ -31,17 +32,15 @@ import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from ".
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import AddDomainDrawer from "./AddDomainDrawer";
 import ResultDrawer from "./ResultDrawer";
 import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
-import { dnssecText, emailDomainsHealth } from "./text";
+import { dnssecText, emailDomainsHealth, resolverLabel } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
 const EMAIL_MARK = { kind: "connector", id: "email_domain" } as const;
-const PAGE_DESCRIPTION = "Checks senders, signing and spoofing rules (SPF, DKIM, DMARC).";
 const EMPTY_DOMAINS_DESCRIPTION = "Add a domain to check its public DNS records. No credentials needed.";
 const SCHEDULE_SUBTITLE = "Every listed domain is read again after this many hours.";
 
@@ -232,12 +231,14 @@ function TestsTable({
 function DomainsTable({
   domains,
   busy,
+  onEdit,
   onRemove,
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: {
   domains: readonly EmailDomain[];
   busy: boolean;
+  onEdit: (domain: EmailDomain) => void;
   onRemove: (name: string) => void;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
@@ -247,7 +248,11 @@ function DomainsTable({
       label={`Actions for ${domain.name}`}
       alignment="end"
       isDisabled={busy}
-      items={[{ label: "Remove domain", variant: "destructive" as const, onClick: () => onRemove(domain.name) }]}
+      items={[
+        { label: "Edit domain", onClick: () => onEdit(domain) },
+        { type: "divider" as const },
+        { label: "Remove domain", variant: "destructive" as const, onClick: () => onRemove(domain.name) },
+      ]}
     />
   );
   const narrowColumns: TableColumn<EmailDomain>[] = [{
@@ -325,7 +330,8 @@ export default function EmailDomains({ access, onAccessChange }: {
   const vmRef = useRef(vm);
   vmRef.current = vm;
   const toast = useActionToast();
-  const [drawer, setDrawer] = useState<"add" | "schedule">();
+  const [drawer, setDrawer] = useState<"add" | "edit" | "schedule">();
+  const [editing, setEditing] = useState<EmailDomain>();
   const [drawerError, setDrawerError] = useState("");
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<{ name: string; error: string }>();
@@ -339,11 +345,16 @@ export default function EmailDomains({ access, onAccessChange }: {
   const lastRun = state?.lastRun ?? null;
   const runLabel = lastRun ? "Run again" : "Run now";
 
-  const openDrawer = useCallback((kind: "add" | "schedule") => {
+  const openDrawer = useCallback((kind: "add" | "edit" | "schedule") => {
     toast.clearFailures();
     setDrawerError("");
     setDrawer(kind);
   }, [toast]);
+
+  const openEdit = useCallback((domain: EmailDomain) => {
+    setEditing(domain);
+    openDrawer("edit");
+  }, [openDrawer]);
 
   const runNow = useCallback(async () => {
     setError("");
@@ -377,6 +388,18 @@ export default function EmailDomains({ access, onAccessChange }: {
     toast.done(`${domain.name} is listed. Run now reads it.`);
   }
 
+  async function update(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
+    setDrawerError("");
+    const outcome = await vm.update(domain);
+    if (isFailure(outcome)) {
+      if (outcome.message) setDrawerError(outcome.message);
+      return;
+    }
+    setDrawer(undefined);
+    markSaved(domain.name);
+    toast.done(`${domain.name} saved. ${runLabel} reads it with the updated settings.`);
+  }
+
   async function saveInterval(hours: number) {
     const outcome = await vm.setInterval(hours);
     if (isFailure(outcome)) {
@@ -399,7 +422,7 @@ export default function EmailDomains({ access, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="connection" mark={EMAIL_MARK} description={PAGE_DESCRIPTION} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} actions={null}>
         <EmptyState
           title="Email domains unavailable"
           headingLevel={2}
@@ -412,7 +435,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
   if (!state) {
     return (
-      <Page type="connection" mark={EMAIL_MARK} description={PAGE_DESCRIPTION} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} actions={null}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -424,10 +447,6 @@ export default function EmailDomains({ access, onAccessChange }: {
   }
 
   const scheduleOn = schedule !== null;
-  const linksOut = [
-    { label: "Open Setup check", href: views["setup-check"].href },
-    { label: "Manage connectors", href: views.connectors.href },
-  ];
 
   const drawers = (
     <>
@@ -436,6 +455,14 @@ export default function EmailDomains({ access, onAccessChange }: {
         busy={vm.busy}
         error={drawerError}
         onSave={(domain) => void add(domain)}
+        onClose={() => setDrawer(undefined)}
+      />
+      <AddDomainDrawer
+        isOpen={drawer === "edit"}
+        initial={editing}
+        busy={vm.busy}
+        error={drawerError}
+        onSave={(domain) => void update(domain)}
         onClose={() => setDrawer(undefined)}
       />
       <OverlayPresence value={drawer === "schedule"}>
@@ -467,7 +494,6 @@ export default function EmailDomains({ access, onAccessChange }: {
       <Page
         type="connection"
         mark={EMAIL_MARK}
-        description={PAGE_DESCRIPTION}
         status={<ConnectorHealthText state="not_configured" />}
         primaryAction={(
           <Button
@@ -478,7 +504,7 @@ export default function EmailDomains({ access, onAccessChange }: {
             onClick={() => openDrawer("add")}
           />
         )}
-        secondaryActions={<PageHeaderMenu label="Email domains actions" items={linksOut} />}
+        secondaryActions={<PageHeaderMenu label="Email domains actions" items={connectionHeaderLinks} />}
         overlays={drawers}
       >
         <Region title="Domains">
@@ -513,7 +539,7 @@ export default function EmailDomains({ access, onAccessChange }: {
             { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
             { type: "divider" as const },
           ] : []),
-          ...linksOut,
+          ...connectionHeaderLinks,
         ]}
       />
     </>
@@ -534,7 +560,7 @@ export default function EmailDomains({ access, onAccessChange }: {
       <MetadataListItem label="Next run">
         {schedule ? <DateText value={schedule.nextRunAt} withTime /> : "Not scheduled"}
       </MetadataListItem>
-      <MetadataListItem label="Resolver">{state.resolver}</MetadataListItem>
+      <MetadataListItem label="Resolver">{resolverLabel(state.resolver)}</MetadataListItem>
     </Facts>
   );
 
@@ -566,7 +592,6 @@ export default function EmailDomains({ access, onAccessChange }: {
     <Page
       type="connection"
       mark={EMAIL_MARK}
-      description={PAGE_DESCRIPTION}
       status={<ConnectorHealthText state={emailDomainsHealth(state)} />}
       actions={headerActions}
       notice={(
@@ -611,6 +636,7 @@ export default function EmailDomains({ access, onAccessChange }: {
         <DomainsTable
           domains={state.domains}
           busy={vm.busy}
+          onEdit={openEdit}
           onRemove={(name) => setRemoving({ name, error: "" })}
           recentlySavedRowId={recentlySavedRowId}
           onRecentlySavedEnd={clearSaved}

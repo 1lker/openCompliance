@@ -9,11 +9,12 @@ import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/cor
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { invalidateControlData } from "../controls/useControlRegister";
 import { isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -194,8 +195,8 @@ const SKIP_REASONS: Record<BulkWorkSkipReason, string> = {
 };
 
 type BulkDialogState =
-  | { kind: "assign"; items: QueueRow[]; totalSelectedCount: number }
-  | { kind: "due"; items: QueueRow[]; totalSelectedCount: number }
+  | { kind: "assign"; items: QueueRow[]; skippedItems: QueueRow[] }
+  | { kind: "due"; items: QueueRow[]; skippedItems: QueueRow[] }
   | null;
 
 type BulkInput =
@@ -353,6 +354,7 @@ export default function MyWork({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
   const canManageTeam = meets(access, TEAM_QUEUE_REQUIRES);
   const [localSearch, setLocalSearch] = useState("");
@@ -582,6 +584,9 @@ export default function MyWork({
             : `${itemCount(outcome.updated.length)} given a new due date.`,
         );
       }
+      if (items.some((item) => item.kind === "control_owner" || item.kind === "control_review")) {
+        invalidateControlData(queryClient, access);
+      }
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
       void retry().finally(() => {
         setBulkRefreshToken(token);
@@ -652,12 +657,15 @@ export default function MyWork({
   function openBulk(kind: "assign" | "due") {
     const items = kind === "assign" ? assignableChosen : movableChosen;
     if (items.length === 0) return;
+    const skippedItems = chosen.filter((row) =>
+      kind === "assign" ? row.canAssignOwner !== true : row.canMoveDueDate !== true,
+    );
     if (peekKey !== null) {
       navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
     }
     setActionItem(undefined);
     setBulkError("");
-    setDialog({ kind, items, totalSelectedCount: chosen.length });
+    setDialog({ kind, items, skippedItems });
   }
 
   function closeBulkDialog() {
@@ -805,7 +813,7 @@ export default function MyWork({
           hasFilters={hasFilters}
         />
       )}
-      selectionToolbar={!narrow ? selectionToolbar : undefined}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
     />
   ) : undefined;
 
@@ -844,7 +852,6 @@ export default function MyWork({
       <WorkItemPeek
         access={access}
         rows={allVisibleRows}
-        asOf={data?.asOf ?? ""}
         ready={Boolean(data)}
         peekKey={dialog !== null ? null : peekKey}
         actionItem={actionItem}
@@ -865,7 +872,7 @@ export default function MyWork({
           <BulkAssignOwnerDialog
             access={access}
             items={activeDialog.items}
-            totalSelectedCount={activeDialog.totalSelectedCount}
+            skippedItems={activeDialog.skippedItems}
             busy={bulkMutation.isPending}
             error={bulkError}
             returnFocusFallbackRef={headingRef}
@@ -879,7 +886,7 @@ export default function MyWork({
         {(activeDialog) => (
           <BulkDueDateDialog
             items={activeDialog.items}
-            totalSelectedCount={activeDialog.totalSelectedCount}
+            skippedItems={activeDialog.skippedItems}
             asOf={data?.asOf ?? ""}
             busy={bulkMutation.isPending}
             error={bulkError}
@@ -939,7 +946,7 @@ export default function MyWork({
         )
       ) : visibleViews.length === 0 ? (
         emptyState
-      ) : narrow && selectionToolbar ? (
+      ) : isAutoHeight && selectionToolbar ? (
         <ContentStack>
           {visibleViews.map((entry, index) => (
             <Fragment key={entry.key}>

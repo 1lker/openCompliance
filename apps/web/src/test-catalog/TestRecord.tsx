@@ -1,9 +1,10 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Tab, TabList, TabMenu } from "@astryxdesign/core/TabList";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +19,8 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
@@ -44,14 +47,17 @@ import { views } from "../workspace-nav";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { sortRequirementsActiveFirst, useActiveFrameworks } from "./activeFrameworks";
 import {
   cadenceText,
   EntryState,
   firstSentence,
   lastCompleteRun,
   reasonText,
+  restOfChecks,
   versionLabel,
 } from "./display";
+import { formatPermission } from "./permissions";
 import {
   buildTestRecordSearch,
   catalogHref,
@@ -138,10 +144,12 @@ function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
 function NoRuns({
   entry,
   connects,
+  reviewer,
   setupNote,
 }: {
   entry: TestCatalogEntry;
   connects: boolean;
+  reviewer: boolean;
   setupNote?: string;
 }) {
   if (entry.provider === "people_joins" && (entry.state === "disabled" || entry.state === "never_run")) {
@@ -155,8 +163,17 @@ function NoRuns({
       />
     );
   }
+  if (reviewer) {
+    return (
+      <EmptyState
+        title="No shared runs"
+        headingLevel={2}
+        description="No runs of this test are included in your audit engagement."
+        isCompact
+      />
+    );
+  }
   if (entry.state === "disabled") {
-    const setup = providerDisplay[entry.provider].setup;
     return (
       <EmptyState
         title={`Connect ${providerDisplay[entry.provider].label} to run this test`}
@@ -165,7 +182,6 @@ function NoRuns({
         description={connects
           ? `Runs appear here once ${providerDisplay[entry.provider].label} is connected and collects its first result.`
           : `Runs appear here once an operator connects ${providerDisplay[entry.provider].label}.`}
-        actions={connects && setup.href !== null ? <Link href={setup.href} hasUnderline>{setup.label}</Link> : undefined}
       />
     );
   }
@@ -184,6 +200,7 @@ function Runs({
   runs,
   runHref,
   connects,
+  reviewer,
   setupNote,
   page,
   hasMore,
@@ -194,6 +211,7 @@ function Runs({
   runs: TestRun[];
   runHref: RunHrefResolver;
   connects: boolean;
+  reviewer: boolean;
   setupNote?: string;
   page: number;
   hasMore: boolean;
@@ -231,7 +249,7 @@ function Runs({
       aria-label="Runs"
       data={runs}
       idKey="checkId"
-      emptyState={<NoRuns entry={entry} connects={connects} setupNote={setupNote} />}
+      emptyState={<NoRuns entry={entry} connects={connects} reviewer={reviewer} setupNote={setupNote} />}
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
@@ -292,65 +310,133 @@ function NoIntendedControls({ starter, detached, adopts }: {
   );
 }
 
-function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; reviewer: boolean; adopts: boolean }) {
-  const { entry, controls, intendedControls, starterControls, detachedControls } = detail;
+type MappedControlRow = {
+  controlId: string;
+  title: string;
+  href: string;
+  ruleVersion: string | null;
+  pinnedRevision: number | null;
+};
+
+/** Combines controls that name this test and controls that pin one of its results into one deduplicated list. */
+function mergeMappedControls(detail: TestRuleDetail): MappedControlRow[] {
+  const byId = new Map<string, MappedControlRow>();
+  for (const control of detail.intendedControls) {
+    byId.set(control.controlId, {
+      controlId: control.controlId,
+      title: control.title,
+      href: controlHref(control.controlId, control.controlRevision),
+      ruleVersion: control.ruleVersion,
+      pinnedRevision: null,
+    });
+  }
+  for (const control of detail.controls) {
+    const existing = byId.get(control.controlId);
+    if (existing) {
+      existing.pinnedRevision = control.controlRevision;
+    } else {
+      byId.set(control.controlId, {
+        controlId: control.controlId,
+        title: control.title,
+        href: controlHref(control.controlId),
+        ruleVersion: null,
+        pinnedRevision: control.controlRevision,
+      });
+    }
+  }
+  return [...byId.values()];
+}
+
+function Mappings({
+  detail,
+  reviewer,
+  adopts,
+  activeFrameworks,
+}: {
+  detail: TestRuleDetail;
+  reviewer: boolean;
+  adopts: boolean;
+  activeFrameworks: ReadonlySet<string> | null;
+}) {
+  const { entry, starterControls, detachedControls } = detail;
+  const mappedControls = mergeMappedControls(detail);
+  const requirements = sortRequirementsActiveFirst(entry.requirements, activeFrameworks)
+    .map((requirement) => ({ ...requirement, key: `${requirement.framework}/${requirement.identifier}` }));
+
+  const controlNarrowColumns: TableColumn<MappedControlRow>[] = [{
+    key: "title",
+    header: "Control",
+    renderCell: (control) => (
+      <ItemLines
+        lead={<Link href={control.href} hasUnderline>{control.title}</Link>}
+        supporting={(
+          <InlineFacts
+            items={[
+              control.ruleVersion ? versionLabel(control.ruleVersion) : "Not named",
+              control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : "Not pinned",
+            ]}
+          />
+        )}
+      />
+    ),
+  }];
+
+  const requirementNarrowColumns: TableColumn<(typeof requirements)[number]>[] = [{
+    key: "identifier",
+    header: "Requirement",
+    renderCell: (requirement) => (
+      <ItemLines
+        lead={<Text>{requirement.title}</Text>}
+        supporting={(
+          <InlineFacts>
+            <InlineFact><MachineText as="span" type="supporting">{requirement.identifier}</MachineText></InlineFact>
+            <InlineFact>
+              <Mark kind="framework" id={requirement.framework}>
+                <Text as="span" type="supporting" color="secondary">{requirement.frameworkName}</Text>
+              </Mark>
+            </InlineFact>
+          </InlineFacts>
+        )}
+      />
+    ),
+  }];
+
   return (
     <>
       {!reviewer && (
         <Region
           level={2}
-          headingId="test-intended-heading"
-          title="Controls that name this test"
-          description="Controls set to use this test as their evidence, whether or not it has run."
-        >
-          <RegisterTable
-            kind="records"
-            aria-labelledby="test-intended-heading"
-            data={intendedControls}
-            idKey="controlId"
-            emptyState={<NoIntendedControls starter={starterControls} detached={detachedControls} adopts={adopts} />}
-            columns={[
-              {
-                key: "title",
-                header: "Control",
-                renderCell: (control) => (
-                  <Link href={controlHref(control.controlId, control.controlRevision)} hasUnderline>{control.title}</Link>
-                ),
-              },
-              { key: "version", header: "Test version", renderCell: (control) => <Text>{versionLabel(control.ruleVersion)}</Text> },
-            ]}
-          />
-        </Region>
-      )}
-      {!reviewer && (
-        <Region
-          level={2}
           headingId="test-controls-heading"
-          title="Controls that pin this test"
-          description="Controls that hold one of this test's results as evidence."
+          title="Controls"
+          description="Controls linked to this test or holding one of its results as evidence."
         >
           <RegisterTable
             kind="records"
             aria-labelledby="test-controls-heading"
-            data={controls}
+            data={mappedControls}
             idKey="controlId"
-            emptyState={(
-              <EmptyState
-                title="No control pins this test"
-                headingLevel={3}
-                isCompact
-                description="Link a result of this test to a control from the control's evidence."
-              />
-            )}
+            emptyState={<NoIntendedControls starter={starterControls} detached={detachedControls} adopts={adopts} />}
+            narrowColumns={controlNarrowColumns}
             columns={[
               {
                 key: "title",
                 header: "Control",
-                renderCell: (control) => (
-                  <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
-                ),
+                renderCell: (control) => <Link href={control.href} hasUnderline>{control.title}</Link>,
               },
-              { key: "revision", header: "Pinned on", renderCell: (control) => <Text>Revision {control.controlRevision}</Text> },
+              {
+                key: "version",
+                header: "Test version",
+                renderCell: (control) => control.ruleVersion
+                  ? <Text>{versionLabel(control.ruleVersion)}</Text>
+                  : <Text color="secondary">Not named</Text>,
+              },
+              {
+                key: "pinned",
+                header: "Pinned",
+                renderCell: (control) => control.pinnedRevision !== null
+                  ? <Text>Revision {control.pinnedRevision}</Text>
+                  : <Text color="secondary">Not pinned</Text>,
+              },
             ]}
           />
         </Region>
@@ -359,8 +445,9 @@ function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; review
         <RegisterTable
           kind="records"
           aria-labelledby="test-requirements-heading"
-          data={entry.requirements.map((requirement) => ({ ...requirement, key: `${requirement.framework}/${requirement.identifier}` }))}
+          data={requirements}
           idKey="key"
+          narrowColumns={requirementNarrowColumns}
           columns={[
             {
               key: "identifier",
@@ -412,6 +499,8 @@ export default function TestRecord({
   onAccessChange: (error?: ApiError) => void;
 }) {
   useOwnPageHeader(true);
+  const narrow = useIsNarrow();
+  const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const read = useCallback((signal: AbortSignal) => readRule(access, ruleId, null, signal), [access, ruleId]);
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -457,16 +546,13 @@ export default function TestRecord({
 
   if (detail.status === "unavailable") {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {crumbs("Test")}
-          <EmptyState
-            title="Test unavailable"
-            description="This test is not in the catalog for your workspace."
-            headingLevel={1}
-            actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
-          />
-        </ContentStack>
+      <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
+        <EmptyState
+          title="Test unavailable"
+          description="This test is not in the catalog for your workspace."
+          headingLevel={2}
+          actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
+        />
       </Page>
     );
   }
@@ -489,6 +575,7 @@ export default function TestRecord({
   const { entry } = loaded;
   const current = entry.versions[0];
   const summary = current ? firstSentence(current.checks) : "";
+  const extraChecks = current ? restOfChecks(current.checks) : "";
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const activeTab: TestTab = tab === "settings" && settings.length === 0 ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
@@ -499,6 +586,13 @@ export default function TestRecord({
   const cursors = pagedRuns?.cursors ?? [null];
   const lastComplete = lastCompleteRun(entry.scopes);
   const reviewer = access.role === "reviewer";
+  const connects = opensSetup(access, entry);
+  const setup = providerDisplay[entry.provider].setup;
+  const connectorAction = (entry.state === "disabled" || entry.connectorHealth === "not_configured")
+    && connects
+    && setup.href !== null
+    ? <Button label={setup.label} variant="primary" href={setup.href} />
+    : undefined;
 
   const runsTabCount = loaded.nextAfter ? `${loaded.runs.length}+` : String(loaded.runs.length);
   const mappingsTabCount = testMappingsCount(loaded, reviewer);
@@ -547,14 +641,47 @@ export default function TestRecord({
   };
 
   const tabs = (
-    <TabList value={activeTab} onChange={selectTab} aria-label="Test sections">
-      <Tab value="runs" label="Runs" endContent={<Text type="supporting" hasTabularNumbers>{runsTabCount}</Text>} />
+    <TabList
+      value={activeTab}
+      onChange={selectTab}
+      size={narrow ? "sm" : "md"}
+      aria-label="Test sections"
+    >
+      <Tab
+        value="runs"
+        label="Runs"
+        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{runsTabCount}</Text> : undefined}
+      />
       <Tab value="details" label="Details" />
       {settings.length > 0 && (
-        <Tab value="settings" label="Settings" endContent={<Text type="supporting" hasTabularNumbers>{settings.length}</Text>} />
+        <Tab
+          value="settings"
+          label="Settings"
+          endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{settings.length}</Text> : undefined}
+        />
       )}
-      <Tab value="mappings" label="Mappings" endContent={<Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text>} />
-      <Tab value="versions" label="Versions" endContent={<Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text>} />
+      {narrow && settings.length > 0 ? (
+        <TabMenu
+          label="More"
+          options={[
+            { value: "mappings", label: "Mappings" },
+            { value: "versions", label: "Versions" },
+          ]}
+        />
+      ) : (
+        <>
+          <Tab
+            value="mappings"
+            label="Mappings"
+            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
+          />
+          <Tab
+            value="versions"
+            label="Versions"
+            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
+          />
+        </>
+      )}
     </TabList>
   );
 
@@ -564,20 +691,20 @@ export default function TestRecord({
 
   const facts = (
     <Facts placement="page">
-      {entry.state === "disabled" ? (
+      {!reviewer && entry.state === "disabled" ? (
         <MetadataListItem label="Connection">
           <ConnectorHealthText state={entry.connectorHealth} />
         </MetadataListItem>
       ) : (
         <MetadataListItem label="Latest result">
-          <EntryState entry={entry} settingsHref={settingsHref} />
+          <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
         </MetadataListItem>
       )}
       <MetadataListItem label="Last complete run">
         {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
       </MetadataListItem>
       <MetadataListItem label="Source">{providerDisplay[entry.provider].label}</MetadataListItem>
-      <MetadataListItem label="Runs">{cadenceText(entry.cadence)}</MetadataListItem>
+      <MetadataListItem label="Runs">{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
       <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>
     </Facts>
   );
@@ -588,8 +715,9 @@ export default function TestRecord({
       breadcrumbs={crumbs(entry.title)}
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
-      status={<LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
+      status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
       description={summary || undefined}
+      primaryAction={connectorAction}
       headingRef={heading}
       notice={detail.status === "error" ? (
         <PageFailure
@@ -616,7 +744,8 @@ export default function TestRecord({
             entry={entry}
             runs={runs}
             runHref={runHref}
-            connects={opensSetup(access, entry)}
+            connects={connects}
+            reviewer={reviewer}
             setupNote={peopleJoinsStatus.data?.setupNote}
             page={runsPage}
             hasMore={Boolean(runsNextAfter)}
@@ -628,7 +757,7 @@ export default function TestRecord({
       {activeTab === "details" && (
         <ContentStack as="section" aria-label="Details">
           <Facts placement="stack">
-            {current && <MetadataListItem label="What it checks">{current.checks}</MetadataListItem>}
+            {extraChecks && <MetadataListItem label="Additional detail">{extraChecks}</MetadataListItem>}
             {current && conditionItems(current)}
             <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
             {entry.provider === "people_joins" && peopleJoinsStatus.data?.setupNote && (
@@ -636,14 +765,29 @@ export default function TestRecord({
             )}
             <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
             <MetadataListItem label="Provider permissions">
-              <TightStack>
-                {entry.permissions.map((permission) => (
-                  <MachineText key={permission}>{permission}</MachineText>
-                ))}
-              </TightStack>
+              {entry.permissions.length === 0 ? (
+                <Text color="secondary">None required</Text>
+              ) : (
+                <TightStack>
+                  {entry.permissions.map((permission) => {
+                    const formatted = formatPermission(permission, entry.provider);
+                    return (
+                      <ItemLines
+                        key={permission}
+                        lead={<Text>{formatted.label}</Text>}
+                        supporting={formatted.raw ? (
+                          <MachineText as="span" type="supporting" color="secondary">
+                            <BreakAtSeparators value={formatted.raw} />
+                          </MachineText>
+                        ) : undefined}
+                      />
+                    );
+                  })}
+                </TightStack>
+              )}
             </MetadataListItem>
             <MetadataListItem label="Rule">
-              <Identifier value={entry.version} label="rule version" />
+              <Identifier value={entry.version} label="rule version" isWhole />
             </MetadataListItem>
           </Facts>
         </ContentStack>
@@ -663,6 +807,7 @@ export default function TestRecord({
             detail={loaded}
             reviewer={reviewer}
             adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
+            activeFrameworks={activeFrameworks}
           />
         </TabPanel>
       )}

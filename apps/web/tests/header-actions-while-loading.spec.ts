@@ -91,6 +91,7 @@ function createGate() {
 const pageHeader = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 
 async function mockCommonRoutes(page: Page) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/starter-controls", (route) => route.fulfill({ json: starterLibrary }));
@@ -108,36 +109,7 @@ async function discardOpenDrawer(page: Page, drawerName: string) {
   await expect(drawer).toBeHidden();
 }
 
-test("Import custom pack clicked while Frameworks pack list is loading keeps input and stays open after packs arrive", async ({ page }) => {
-  await mockCommonRoutes(page);
-  const packsGate = createGate();
-  await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
-    await packsGate.wait();
-    return route.fulfill({ json: { access: operator, packs: [soc2, gdpr], nextBefore: null } });
-  });
-
-  await page.goto("/frameworks", { waitUntil: "domcontentloaded" });
-  await packsGate.hit;
-  const header = pageHeader(page);
-  const importButton = header.getByRole("button", { name: "Import custom pack", exact: true });
-  await expect(importButton).toBeVisible();
-  await importButton.click();
-
-  const drawer = page.getByRole("dialog", { name: "Import custom pack", exact: true });
-  await expect(drawer).toBeVisible();
-  await drawer.getByLabel("Framework identifier").fill("internal-ops");
-
-  packsGate.release();
-  await expect(page.locator("table")).toHaveCount(1);
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByLabel("Framework identifier")).toHaveValue("internal-ops");
-
-  await discardOpenDrawer(page, "Import custom pack");
-  await expect(page.getByRole("link", { name: "SOC 2 Security" })).toBeVisible();
-  await expect(header.getByRole("button", { name: "Import custom pack", exact: true })).toBeFocused();
-});
-
-test("Import custom pack clicked while Frameworks screen code is loading opens and stays open after packs arrive", async ({ page }) => {
+test("Import custom pack clicked while Frameworks screen code and pack list are loading opens, keeps input, and stays open after packs arrive", async ({ page }) => {
   await mockCommonRoutes(page);
   const screenGate = createGate();
   const packsGate = createGate();
@@ -169,6 +141,7 @@ test("Import custom pack clicked while Frameworks screen code is loading opens a
   await expect(drawer.getByLabel("Framework identifier")).toHaveValue("custom-iso");
 
   await discardOpenDrawer(page, "Import custom pack");
+  await expect(page.getByRole("link", { name: "SOC 2 Security" })).toBeVisible();
   await expect(header.getByRole("button", { name: "Import custom pack", exact: true })).toBeFocused();
 });
 
@@ -246,6 +219,7 @@ test("New control clicked while Controls is loading opens, keeps input, and stay
 });
 
 test("closed drawers on Frameworks, Controls and Policies add no busy or status region to the page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await mockCommonRoutes(page);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: [soc2, gdpr], nextBefore: null },
@@ -253,54 +227,6 @@ test("closed drawers on Frameworks, Controls and Policies add no busy or status 
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, controls: [], nextBefore: null, hasMore: false },
   }));
-
-  await page.goto("/frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(["2 frameworks"]);
-  await expect(page.locator("dialog")).toHaveCount(0);
-
-  await pageHeader(page).getByRole("button", { name: "Add starter controls", exact: true }).click();
-  const starterDrawer = page.getByRole("dialog", { name: "Add starter controls", exact: true });
-  await expect(starterDrawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
-  await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(starterDrawer).toBeHidden();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(["2 frameworks"]);
-  await expect(page.locator("dialog")).toHaveCount(0);
-
-  await pageHeader(page).getByRole("button", { name: "Import custom pack", exact: true }).click();
-  const importDrawer = page.getByRole("dialog", { name: "Import custom pack", exact: true });
-  await expect(importDrawer).toBeVisible();
-  await importDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(importDrawer).toBeHidden();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(["2 frameworks"]);
-  await expect(page.locator("dialog")).toHaveCount(0);
-
-  await page.goto("/controls");
-  await expect(page.getByRole("heading", { name: "No controls yet", exact: true })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
-  await expect(page.locator("dialog")).toHaveCount(0);
-
-  await page.getByRole("main").getByRole("button", { name: "Add starter controls", exact: true }).click();
-  await expect(starterDrawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
-  await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(starterDrawer).toBeHidden();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
-  await expect(page.locator("dialog")).toHaveCount(0);
-
-  await pageHeader(page).getByRole("button", { name: "New control", exact: true }).click();
-  const controlDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
-  await expect(controlDrawer).toBeVisible();
-  await controlDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(controlDrawer).toBeHidden();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
-  await expect(page.locator("dialog")).toHaveCount(0);
-
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, policies: [], nextBefore: null },
   }));
@@ -311,9 +237,43 @@ test("closed drawers on Frameworks, Controls and Policies add no busy or status 
     json: { access: operator, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] },
   }));
 
-  await page.goto("/policies");
+  const expectClean = async (statuses: string[] = []) => {
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(statuses);
+    await expect(page.locator("dialog")).toHaveCount(0);
+  };
+
+  await page.goto("/frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
+  await expectClean(["2 frameworks"]);
+
+  await pageHeader(page).getByRole("button", { name: "Add starter controls", exact: true }).click();
+  const starterDrawer = page.getByRole("dialog", { name: "Add starter controls", exact: true });
+  await expect(starterDrawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+  await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(starterDrawer).toBeHidden();
+  await expectClean(["2 frameworks"]);
+
+  await pageHeader(page).getByRole("button", { name: "Import custom pack", exact: true }).click();
+  const importDrawer = page.getByRole("dialog", { name: "Import custom pack", exact: true });
+  await expect(importDrawer).toBeVisible();
+  await importDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(importDrawer).toBeHidden();
+  await expectClean(["2 frameworks"]);
+
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No controls yet", exact: true })).toBeVisible();
+  await expectClean();
+
+  await pageHeader(page).getByRole("button", { name: "New control", exact: true }).click();
+  const controlDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+  await expect(controlDrawer).toBeVisible();
+  await controlDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(controlDrawer).toBeHidden();
+  await expectClean();
+
+  await nav.getByRole("link", { name: "Policies", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No policies yet", exact: true })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
-  await expect(page.locator("dialog")).toHaveCount(0);
+  await expectClean();
 });

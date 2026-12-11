@@ -14,7 +14,7 @@ const FIXTURE_ARCHIVE: &[u8] =
     include_bytes!("../../../../../web/tests/fixtures/ciso-assistant-backup-full.tar.gz");
 
 fn gzip_bytes(bytes: &[u8]) -> Vec<u8> {
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(bytes).unwrap();
     encoder.finish().unwrap()
 }
@@ -540,11 +540,11 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
         test_support::{build_tar_gz_stored, incompressible_pdf_bytes},
     };
 
-    // Three 6 MiB high-entropy PDFs -> > 18 MiB compressed (exceeds 8 MiB upload limit) AND
-    // > 18 MiB decompressed (exceeds 16 MiB single-request tar cap).
-    let pdf1 = incompressible_pdf_bytes(6 * 1024 * 1024, 101);
-    let pdf2 = incompressible_pdf_bytes(6 * 1024 * 1024, 202);
-    let pdf3 = incompressible_pdf_bytes(6 * 1024 * 1024, 303);
+    // Three 5.39 MiB high-entropy PDFs -> > 16 MiB compressed (exceeds 8 MiB upload limit AND
+    // 16 MiB single-request tar cap).
+    let pdf1 = incompressible_pdf_bytes(5_650_000, 101);
+    let pdf2 = incompressible_pdf_bytes(5_650_000, 202);
+    let pdf3 = incompressible_pdf_bytes(5_650_000, 303);
     let dump = gzip_bytes(
         &serde_json::to_vec(&json!([
             {
@@ -576,10 +576,20 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
     let path = dir.path().join("large-backup.tar.gz");
     std::fs::write(&path, &archive).unwrap();
 
+    // `parse_ciso_backup_file` delegates directly to `parse_ciso_backup_reader`; verify the
+    // streaming reader entry point separately on a small archive so we don't decompress and hash
+    // the >16 MiB archive twice in debug mode.
     let from_file = parse_ciso_backup_file(&path).unwrap();
-    let from_reader =
-        parse_ciso_backup_reader(std::io::Cursor::new(&archive), archive.len() as u64).unwrap();
-    assert_eq!(from_file.archive_digest, from_reader.archive_digest);
+    let small_archive = build_tar_gz_stored(&[("backup.json.gz", &dump)]);
+    let from_reader = parse_ciso_backup_reader(
+        std::io::Cursor::new(&small_archive),
+        small_archive.len() as u64,
+    )
+    .unwrap();
+    assert_eq!(
+        from_reader.archive_digest,
+        crate::evidence_store::sha256(&small_archive)
+    );
     // Single-request parser keeps main's `MAX_ARCHIVE_TAR_BYTES` (16 MiB) cap.
     assert_eq!(
         parse_ciso_backup_archive(&archive).unwrap_err(),

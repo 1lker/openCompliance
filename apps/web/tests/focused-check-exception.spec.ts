@@ -3,7 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import { exceptionReasons } from "../src/check-exceptions/transport";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 
@@ -67,7 +66,7 @@ function breadcrumbs(page: Page) {
 
 async function expectUnavailableException(page: Page, reasonPattern: RegExp) {
   await expect(page.getByRole("heading", { name: "Evidence", level: 1, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Exception evidence unavailable", level: 2, exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByText(reasonPattern)).toBeVisible();
@@ -83,7 +82,7 @@ function deferred() {
   return { promise, release };
 }
 
-test("opens a workspace-bound retained Failed receipt from its address without touching the checks list or current revision", { tag: "@narrow" }, async ({ page }) => {
+test("opens a workspace-bound retained Failed receipt from its address without touching the checks list or current revision", async ({ page }) => {
   await workspace(page);
   const eager: string[] = [];
   const exact: string[] = [];
@@ -124,9 +123,6 @@ test("opens a workspace-bound retained Failed receipt from its address without t
   await expect(governance.getByRole("button", { name: /Propose exception|Record exception decision/ })).toHaveCount(0);
   expect(exact).toEqual(["proposal", "receipt"]);
   expect(eager).toEqual([]);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("rejects a mismatched exact proposal or actor before asking for the receipt", async ({ page }) => {

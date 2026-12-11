@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { TimedExcludeDrawer } from "../connectors/TimedExcludeDrawer";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -599,8 +600,7 @@ export default function OktaConnection({ access }: {
           },
           { type: "divider" as const },
         ] : []),
-        { label: "Open Setup check", href: views["setup-check"].href },
-        { label: "Manage connectors", href: views.connectors.href },
+        ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
           ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]

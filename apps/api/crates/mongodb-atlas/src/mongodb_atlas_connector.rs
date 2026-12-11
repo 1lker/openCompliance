@@ -330,13 +330,19 @@ impl Config {
         client_id: Option<&str>,
         secret_file: PathBuf,
     ) -> Arc<Self> {
+        #[cfg(test)]
+        let atlas = MongodbAtlas::new(origin)
+            .unwrap()
+            .with_backoff_unit(std::time::Duration::from_millis(1));
+        #[cfg(not(test))]
+        let atlas = MongodbAtlas::new(origin).unwrap();
         Arc::new(Self {
             workspace: workspace.to_owned(),
             org_id: org_id.map(str::to_owned),
             client_id: client_id.map(str::to_owned),
             secret_file,
             seal: TokenSeal::new(&EncryptionSecret::from_bytes(&[11; 32])),
-            atlas: MongodbAtlas::new(origin).unwrap(),
+            atlas,
         })
     }
 }

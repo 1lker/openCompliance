@@ -1,20 +1,35 @@
 import { SigningKeySection } from "../../handoff-package/SigningKeySection";
+import { RestoreDrillsSection } from "../../recovery/RestoreDrillsSection";
 import SetupCheck from "../../setup-check/SetupCheck";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 export default function SetupCheckScreen() {
-  const { access, sessionKey, verifyingNavigation, overview, onAccessChange } = useWorkspaceRoute();
+  const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { setupCheck } = useShellActions();
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
-  // The signing key waits below the first check's skeleton, so the probes arriving never push it down the page.
+  // Lower regions wait below the first check's skeleton, so the probes arriving never push them down the page.
   const firstCheck = setupCheck.state.kind === "loading" && !setupCheck.state.last;
   return verifyingNavigation ? (
     <WorkspacePending view="setup-check" />
   ) : (
-    <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun}>
-      {!firstCheck && <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />}
+    <SetupCheck
+      state={setupCheck.state}
+      onRerun={setupCheck.rerun}
+    >
+      {!firstCheck && (
+        <>
+          <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />
+          <RestoreDrillsSection
+            key={`drills:${sessionKey}`}
+            access={access}
+            search={search}
+            onNavigateSearch={onNavigateSearch}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
     </SetupCheck>
   );
 }
