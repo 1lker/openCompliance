@@ -958,72 +958,140 @@ mod tests {
         ));
     }
 
+    fn pem_block_der(pem: &str, label: &str) -> Vec<u8> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+
+        let begin = format!("-----BEGIN {label}-----");
+        let end = format!("-----END {label}-----");
+        let start = pem.find(&begin).expect("PEM begin marker");
+        let stop = pem[start..].find(&end).expect("PEM end marker");
+        let body: String = pem[start + begin.len()..start + stop]
+            .lines()
+            .flat_map(|line| line.trim().chars())
+            .collect();
+        STANDARD.decode(body).expect("valid base64 PEM body")
+    }
+
+    fn read_der_tlv(input: &[u8], expected_tag: u8) -> (&[u8], &[u8]) {
+        assert_eq!(input[0], expected_tag, "unexpected DER tag");
+        let first_len = input[1];
+        let (len, header_len) = if first_len & 0x80 == 0 {
+            (usize::from(first_len), 2)
+        } else {
+            let count = usize::from(first_len & 0x7f);
+            assert!((1..=4).contains(&count), "unsupported DER length octets");
+            let mut len = 0usize;
+            for &byte in &input[2..2 + count] {
+                len = (len << 8) | usize::from(byte);
+            }
+            (len, 2 + count)
+        };
+        let end = header_len + len;
+        (&input[header_len..end], &input[end..])
+    }
+
+    fn pkcs8_der_to_pkcs1_pem(pkcs8: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+
+        let (seq, trailing) = read_der_tlv(pkcs8, 0x30);
+        assert!(trailing.is_empty(), "trailing bytes after PKCS#8 SEQUENCE");
+        let (version, rest) = read_der_tlv(seq, 0x02);
+        assert_eq!(version, &[0x00], "expected PKCS#8 v1");
+        let (_algorithm, rest) = read_der_tlv(rest, 0x30);
+        let (pkcs1, _attrs) = read_der_tlv(rest, 0x04);
+
+        let b64 = STANDARD.encode(pkcs1);
+        let mut pem = String::from("-----BEGIN RSA PRIVATE KEY-----\n");
+        for chunk in b64.as_bytes().chunks(64) {
+            pem.push_str(std::str::from_utf8(chunk).unwrap());
+            pem.push('\n');
+        }
+        pem.push_str("-----END RSA PRIVATE KEY-----\n");
+        (pkcs1.to_vec(), pem.into_bytes())
+    }
+
     #[test]
     fn app_credentials_signs_and_verifies_rs256_assertion_and_rejects_invalid_exp() {
-        use std::{
-            io::Write,
-            process::{Command, Stdio},
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        use ring::{
+            rsa::KeyPair,
+            signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey},
         };
 
-        let key_out = Command::new("openssl")
-            .args([
-                "genpkey",
-                "-algorithm",
-                "RSA",
-                "-pkeyopt",
-                "rsa_keygen_bits:2048",
-            ])
-            .output()
-            .expect("openssl genpkey must be available");
-        assert!(key_out.status.success(), "openssl genpkey failed");
-        let mut pub_child = Command::new("openssl")
-            .args(["pkey", "-pubout"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("openssl pkey -pubout must spawn");
-        pub_child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(&key_out.stdout)
-            .unwrap();
-        let pub_out = pub_child.wait_with_output().unwrap();
-        assert!(pub_out.status.success(), "openssl pkey -pubout failed");
+        let pkcs8_pem = open_compliance_core::test_support::rsa_private_key_pem();
+        let pkcs8_der = pem_block_der(std::str::from_utf8(pkcs8_pem).unwrap(), "PRIVATE KEY");
+        let ring_pair = KeyPair::from_pkcs8(&pkcs8_der).expect("valid PKCS#8 RSA key");
+        let public_key_der = ring_pair.public().as_ref();
+
+        let (pkcs1_der, pkcs1_pem) = pkcs8_der_to_pkcs1_pem(&pkcs8_der);
+        let pkcs1_pair = KeyPair::from_der(&pkcs1_der).expect("valid PKCS#1 RSA key");
+        assert_eq!(pkcs1_pair.public().as_ref(), public_key_der);
 
         let app_id = NonZeroU64::new(42).unwrap();
         let installation_id = NonZeroU64::new(7).unwrap();
-        let credentials = AppCredentials::new(app_id, installation_id, &key_out.stdout).unwrap();
-        let jwt = credentials.assertion().unwrap();
+        let verifier = UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public_key_der);
+        let mut last_jwt = String::new();
 
-        let header = jsonwebtoken::decode_header(&jwt).unwrap();
-        assert_eq!(header.alg, Algorithm::RS256);
+        // Exercise the real AppCredentials::new key-loading path for both PKCS#8 (BEGIN PRIVATE
+        // KEY) and PKCS#1 (BEGIN RSA PRIVATE KEY, the format GitHub App downloads issue).
+        for (format_name, pem) in [("PKCS#8", pkcs8_pem), ("PKCS#1", pkcs1_pem.as_slice())] {
+            let credentials = AppCredentials::new(app_id, installation_id, pem).unwrap();
+            let jwt = credentials.assertion().unwrap();
+            let (signing_input, sig_b64) = jwt.rsplit_once('.').unwrap();
+            let (header_b64, payload_b64) = signing_input.split_once('.').unwrap();
+            assert!(!payload_b64.contains('.'), "JWT must have 3 segments");
 
-        let decoding_key = jsonwebtoken::DecodingKey::from_rsa_pem(&pub_out.stdout).unwrap();
-        let validation = jsonwebtoken::Validation::new(Algorithm::RS256);
-        let decoded = jsonwebtoken::decode::<Value>(&jwt, &decoding_key, &validation).unwrap();
-        assert_eq!(decoded.claims["iss"], "42");
-        assert!(decoded.claims["exp"].as_i64().unwrap() > decoded.claims["iat"].as_i64().unwrap());
+            let header: Value =
+                serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header_b64).unwrap()).unwrap();
+            assert_eq!(header["alg"], "RS256", "{format_name} alg");
+            let claims: Value =
+                serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload_b64).unwrap()).unwrap();
+            assert_eq!(claims["iss"], "42", "{format_name} iss");
+            assert!(
+                claims["exp"].as_i64().unwrap() > claims["iat"].as_i64().unwrap(),
+                "{format_name} exp > iat"
+            );
 
-        let mut parts: Vec<&str> = jwt.split('.').collect();
-        let flipped = if parts[2].starts_with('A') { "B" } else { "A" };
-        let tampered_sig = format!("{flipped}{}", &parts[2][1..]);
-        parts[2] = &tampered_sig;
-        let tampered = parts.join(".");
-        assert!(jsonwebtoken::decode::<Value>(&tampered, &decoding_key, &validation).is_err());
+            let sig_bytes = URL_SAFE_NO_PAD.decode(sig_b64).unwrap();
+            verifier
+                .verify(signing_input.as_bytes(), &sig_bytes)
+                .unwrap_or_else(|_| panic!("ring must verify {format_name} RS256 signature"));
+
+            let mut tampered_sig = sig_bytes.clone();
+            tampered_sig[0] ^= 0x01;
+            assert!(
+                verifier
+                    .verify(signing_input.as_bytes(), &tampered_sig)
+                    .is_err(),
+                "ring must reject tampered {format_name} RS256 signature"
+            );
+
+            let mut tampered_input = signing_input.as_bytes().to_vec();
+            tampered_input[0] ^= 0x01;
+            assert!(
+                verifier.verify(&tampered_input, &sig_bytes).is_err(),
+                "ring must reject tampered {format_name} RS256 signing input"
+            );
+            last_jwt = jwt;
+        }
 
         // CVE-2026-25537: a non-numeric `exp` claim must be rejected even when `exp` is omitted
         // from `required_spec_claims`.
-        let encoding_key = EncodingKey::from_rsa_pem(&key_out.stdout).unwrap();
+        let encoding_key = EncodingKey::from_rsa_pem(pkcs8_pem).unwrap();
+        let decoding_key = jsonwebtoken::DecodingKey::from_rsa_der(public_key_der);
+        let mut relaxed = jsonwebtoken::Validation::new(Algorithm::RS256);
+        relaxed.required_spec_claims.clear();
+        relaxed.validate_exp = true;
+        assert!(
+            jsonwebtoken::decode::<Value>(&last_jwt, &decoding_key, &relaxed).is_ok(),
+            "valid assertion must decode with relaxed validation before checking bad exp"
+        );
         let bad_exp_jwt = encode(
             &Header::new(Algorithm::RS256),
             &json!({ "iss": "42", "exp": "not-a-timestamp" }),
             &encoding_key,
         )
         .unwrap();
-        let mut relaxed = jsonwebtoken::Validation::new(Algorithm::RS256);
-        relaxed.required_spec_claims.clear();
-        relaxed.validate_exp = true;
         assert!(jsonwebtoken::decode::<Value>(&bad_exp_jwt, &decoding_key, &relaxed).is_err());
 
         // jsonwebtoken 12 rejects empty HMAC secrets.

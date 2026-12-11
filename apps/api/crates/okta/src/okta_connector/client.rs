@@ -543,6 +543,9 @@ fn body_next(bytes: &[u8], page: &Url) -> NextLink {
 
 #[cfg(test)]
 mod tests {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+
     use super::*;
 
     #[test]
@@ -557,26 +560,44 @@ mod tests {
             )
             .unwrap();
 
-        let header = jsonwebtoken::decode_header(&jwt).unwrap();
-        assert_eq!(header.alg, Algorithm::ES256);
-        assert_eq!(header.kid.as_deref(), Some("key-1"));
+        let (signing_input, sig_b64) = jwt.rsplit_once('.').unwrap();
+        let (header_b64, payload_b64) = signing_input.split_once('.').unwrap();
+        assert!(!payload_b64.contains('.'), "JWT must have 3 segments");
 
-        let decoding_key =
-            jsonwebtoken::DecodingKey::from_ec_pem(key_pair.public_key_pem().as_bytes()).unwrap();
-        let mut validation = jsonwebtoken::Validation::new(Algorithm::ES256);
-        let audience = okta.token_url();
-        validation.set_audience(&[audience.as_str()]);
-        validation.set_issuer(&["okta-client-id"]);
-        let decoded = jsonwebtoken::decode::<Value>(&jwt, &decoding_key, &validation).unwrap();
-        assert_eq!(decoded.claims["sub"], "okta-client-id");
-        assert_eq!(decoded.claims["iss"], "okta-client-id");
-        assert_eq!(decoded.claims["aud"], audience.as_str());
+        let header: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header_b64).unwrap()).unwrap();
+        assert_eq!(header["alg"], "ES256");
+        assert_eq!(header["kid"], "key-1");
 
-        let mut parts: Vec<&str> = jwt.split('.').collect();
-        let flipped = if parts[2].starts_with('A') { "B" } else { "A" };
-        let tampered_sig = format!("{flipped}{}", &parts[2][1..]);
-        parts[2] = &tampered_sig;
-        let tampered = parts.join(".");
-        assert!(jsonwebtoken::decode::<Value>(&tampered, &decoding_key, &validation).is_err());
+        let claims: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload_b64).unwrap()).unwrap();
+        assert_eq!(claims["sub"], "okta-client-id");
+        assert_eq!(claims["iss"], "okta-client-id");
+        assert_eq!(claims["aud"], okta.token_url().as_str());
+
+        // JWS ES256 requires raw 64-byte IEEE P1363 (r || s) wire encoding, not ASN.1 DER.
+        let sig_bytes = URL_SAFE_NO_PAD.decode(sig_b64).unwrap();
+        assert_eq!(sig_bytes.len(), 64, "ES256 signature must be 64 raw bytes");
+
+        let verifier = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, key_pair.public_key_raw());
+        verifier
+            .verify(signing_input.as_bytes(), &sig_bytes)
+            .expect("ring must verify raw 64-byte ES256 signature");
+
+        let mut tampered_sig = sig_bytes.clone();
+        tampered_sig[0] ^= 0x01;
+        assert!(
+            verifier
+                .verify(signing_input.as_bytes(), &tampered_sig)
+                .is_err(),
+            "ring must reject tampered ES256 signature"
+        );
+
+        let mut tampered_input = signing_input.as_bytes().to_vec();
+        tampered_input[0] ^= 0x01;
+        assert!(
+            verifier.verify(&tampered_input, &sig_bytes).is_err(),
+            "ring must reject tampered ES256 signing input"
+        );
     }
 }

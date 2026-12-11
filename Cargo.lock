@@ -3183,6 +3183,7 @@ dependencies = [
  "open-compliance-google-workspace",
  "open-compliance-migrations",
  "reqwest",
+ "ring",
  "rustix",
  "serde",
  "serde_json",
@@ -3193,6 +3194,7 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "x509-cert",
 ]
 
 [[package]]
@@ -3403,9 +3405,12 @@ name = "open-compliance-github-client"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "jsonwebtoken",
+ "open-compliance-core",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "tokio",
@@ -3777,6 +3782,7 @@ name = "open-compliance-okta"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-connectors",
@@ -3784,6 +3790,7 @@ dependencies = [
  "open-compliance-google-workspace",
  "rcgen",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "sqlx",
