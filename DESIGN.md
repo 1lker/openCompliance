@@ -234,14 +234,14 @@ Every status in the product is drawn in one of these forms. The word is always p
 | --- | --- | --- | --- |
 | **On** | A switch-like fact that is true: active, enabled, connected | `Icon` `oc:statusOn` (a check badge) in the primary ink + `Text` secondary | primary ink |
 | **Plain** | Off, not yet, ended, a category value, or a recorded conclusion the product does not judge | `Text` secondary, no mark; a time state keeps its clock | neutral |
-| **Done** | A finished outcome that went well; nothing is asked of the reader | `Icon` `success` (a check in a filled circle) + `Text` secondary | success |
+| **Done** | A finished outcome that went well; nothing is asked of the reader | `Icon` `check` in the success colour + `Text` secondary | success |
 | **In progress** | Work is under way or waits on someone | `StatusDot variant="accent"`, drawn in the primary ink, + `Text` secondary | primary ink |
-| **Attention** | Someone must act | `Icon` `warning` (a filled triangle) + `Text` primary | warning |
-| **Failure** | Something failed and someone must act | `Icon` `error` (a cross in a filled circle) + `Text` primary | error |
+| **Attention** | Someone must act | `Icon` `warning` (a triangle) + `Text` primary | warning |
+| **Failure** | Something failed and someone must act | `Icon` `error` (a cross in a circle) + `Text` primary | error |
 | **Badge** | A value the reader must notice (2.3) | tinted `Badge variant="error"` or `"warning"` with its icon | error / warning |
 
 - **On is never off.** On carries the check badge in the primary ink (near black in light, near white in dark); off is the bare word. `Connected` and `Not connected` differ by a mark and its colour, not by a grey tick.
-- **Each form has its own shape and tone.** Done is the success check, in progress the dot, attention the warning triangle and failure the error cross. Done, attention and failure are Astryx's solid status glyphs at the icon's `sm` size, so the four read apart by shape in greyscale and with red-green colour blindness, not by hue alone. `StatusDot` is a fixed 8 px in Astryx, the smallest dot it draws; nothing resizes it.
+- **Each form has its own shape and tone.** Done is the success check, in progress the dot, attention the warning triangle and failure the error cross. Done, attention and failure are Astryx glyphs at the icon's `sm` size, so the four read apart by shape in greyscale and with red-green colour blindness, not by hue alone. Done is the bare check, never a circled one, so it does not read like On's check badge. `StatusDot` is a fixed 8 px in Astryx, the smallest dot it draws; nothing resizes it.
 - **Never the accent.** On and in progress take the primary ink in every Appearance accent, because four accents (Amber, Orange, Pink, Teal) sit beside the warning, error and success hues. In Monochrome that is the accent's own near black. `appearance.tsx` draws the accent dot, which only in progress uses, in `--color-icon-primary`.
 - **The warning mark** is yellow 55 in light, which reads gold beside the warning badge, and yellow 50 on a checkbox-selected row, where yellow 55 falls under 3:1 in every accent. Dark keeps Neutral's yellow 80. `appearance.tsx` sets both on `--color-icon-warning`.
 - **Words.** On, plain, done and in progress take the secondary colour, so the mark carries the tone. Attention and failure keep the primary colour, so a state that asks for action still leads in greyscale.
@@ -1027,7 +1027,7 @@ Use for what an auditor, tester or participant sees after sign-in.
 
 ### 7. Status vocabulary
 
-Every status is a word with, at most, a small mark, readable in greyscale. The seven forms (On, Plain, Done, In progress, Attention, Failure, Badge) are defined in 2.1 and the seven families and their states in 2.2; this pattern applies them. Quiet by default; warning only where someone must act or the evidence is insufficient; error only for failures. Done, Attention and Failure are Astryx's success, warning and error glyphs, In progress is the `StatusDot` and On the check badge: each has its own shape and tone, and none takes the accent.
+Every status is a word with, at most, a small mark, readable in greyscale. The seven forms (On, Plain, Done, In progress, Attention, Failure, Badge) are defined in 2.1 and the seven families and their states in 2.2; this pattern applies them. Quiet by default; warning only where someone must act or the evidence is insufficient; error only for failures. Done, Attention and Failure are the check, warning and error glyphs, In progress is the `StatusDot` and On the check badge: each has its own shape and tone, and none takes the accent.
 
 - A `Badge` is drawn only for the states 2.3 lists: Failed and Insufficient evidence as the result of a check or test run, and Needs attention for a connection. Passed, Not applicable and Not run are not badges. Reviewer disposition is text, not a `Token`.
 - Not applicable is a neutral result: it counts as neither passed nor failed, and totals that list passed and failed list it on its own.

@@ -59,11 +59,12 @@ export function formOf<T, F = typeof UNKNOWN_STATUS>(
 const BADGE_ICONS: Record<BadgeTone, MarkIcon> = { error: "close", warning: "warning" };
 
 /**
- * Done, attention and failure each have their own shape as well as their own tone (Astryx's solid status glyphs:
- * a check, a triangle and a cross), so they read apart in greyscale and with red-green colour blindness.
+ * Done, attention and failure each have their own shape as well as their own tone (a check, a triangle and a cross in a
+ * circle), so they read apart in greyscale and with red-green colour blindness. Done is the bare check, so it does not
+ * read like On's check badge.
  */
 const GLYPHS = {
-  done: { icon: "success", color: "success" },
+  done: { icon: "check", color: "success" },
   attention: { icon: "warning", color: "warning" },
   failure: { icon: "error", color: "error" },
 } as const;
