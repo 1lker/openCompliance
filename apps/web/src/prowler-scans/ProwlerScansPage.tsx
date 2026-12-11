@@ -1,11 +1,11 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -14,7 +14,6 @@ import {
   ContentStack,
   DividerRow,
   DividerRows,
-  Facts,
   InlineFact,
   InlineFacts,
   InlineRow,
@@ -73,21 +72,7 @@ function buildRegisterSearch(after: string | null, page: number): string {
   return `?${params.toString()}`;
 }
 
-function formatScopeSummary(settings: ProwlerImportSettings): string {
-  const parts: string[] = [];
-  if (settings.expectedChecks.length > 0) {
-    parts.push(`${settings.expectedChecks.length} ${settings.expectedChecks.length === 1 ? "check" : "checks"}`);
-  }
-  if (settings.expectedRegions.length > 0) {
-    parts.push(`${settings.expectedRegions.length} ${settings.expectedRegions.length === 1 ? "region" : "regions"}`);
-  }
-  if (settings.expectedServices.length > 0) {
-    parts.push(`${settings.expectedServices.length} ${settings.expectedServices.length === 1 ? "service" : "services"}`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : "None configured";
-}
-
-function accountPolicyExplanation(settings: ProwlerImportSettings): string {
+function accountPolicyExplanation(settings: ProwlerImportSettings): string | null {
   if (settings.accountLocked) {
     return settings.accountSource === "aws_connector"
       ? "Managed by the workspace's AWS connector and locked to existing scan history."
@@ -99,11 +84,11 @@ function accountPolicyExplanation(settings: ProwlerImportSettings): string {
   if (settings.declaredAccountId) {
     return "Declared in workspace Prowler settings. Locks automatically after the first scan import.";
   }
-  return "Configure a 12-digit AWS account ID or connect the AWS connector before importing scans.";
+  return null;
 }
 
 function scopeCountLabel(count: number, singular: string, plural: string): string {
-  if (count === 0) return "None configured";
+  if (count === 0) return "Not set";
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
@@ -129,6 +114,7 @@ export function ProwlerScansPage({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const canManage = reachesSection(access, "manageProwlerImports");
+  const importDisabledReasonId = useId();
   const route = useMemo(() => parseRegisterRoute(search), [search]);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -379,51 +365,70 @@ export function ProwlerScansPage({
     ) : countText
     : undefined;
 
+  const supportedProwlerText = settingsReply
+    ? `Prowler ${formatVersionRange(settingsReply.supportedVersionRange, settingsReply.supportedReleases)}`
+    : undefined;
+
   const settingsMeta = settings
     ? settingsRefreshFailed && settingsHook.loadedAt ? (
       settings.updatedAt ? (
         <>
+          {supportedProwlerText ? `${supportedProwlerText} · ` : null}
           Updated <DateText value={settings.updatedAt} withTime /> · Loaded{" "}
           <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime />
         </>
       ) : (
-        <>Loaded <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime /></>
+        <>
+          {supportedProwlerText ? `${supportedProwlerText} · ` : null}
+          Loaded <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime />
+        </>
       )
     ) : settings.updatedAt ? (
-      <>Updated <DateText value={settings.updatedAt} withTime /></>
-    ) : undefined
+      <>
+        {supportedProwlerText ? `${supportedProwlerText} · ` : null}
+        Updated <DateText value={settings.updatedAt} withTime />
+      </>
+    ) : supportedProwlerText
     : undefined;
+
+  const accountMissing = Boolean(settings && !settings.expectedAccountId);
+  const importDisabledReason = !settings
+    ? settingsLoadFailed
+      ? "Load import settings before importing a scan."
+      : "Loading import settings."
+    : accountMissing
+      ? "Set an AWS account in Import settings before importing a scan."
+      : undefined;
+
+  const showAccountMissingNotice = Boolean(canManage && accountMissing && !notice);
+  const pageNotice = notice ?? (showAccountMissingNotice ? (
+    <Banner
+      status="info"
+      role="status"
+      title="Set an AWS account to import scans"
+      description={(
+        <Text as="span" id={importDisabledReasonId}>
+          Import scan is unavailable until a 12-digit AWS account ID is saved in Import settings or connected through the AWS connector.
+        </Text>
+      )}
+    />
+  ) : undefined);
+
+  const accountExplanation = settings ? accountPolicyExplanation(settings) : null;
 
   return (
     <Page
       type="register"
-      notice={notice}
+      notice={pageNotice}
       primaryAction={canManage ? (
         <Button
           label="Import scan"
           variant="primary"
+          isDisabled={Boolean(importDisabledReason)}
+          tooltip={importDisabledReason}
+          aria-describedby={showAccountMissingNotice ? importDisabledReasonId : undefined}
           onClick={() => setImportOpen(true)}
         />
-      ) : undefined}
-      facts={settings && settingsReply ? (
-        <Facts placement="page" aria-label="Prowler import configuration">
-          <MetadataListItem label="Expected AWS account">
-            {settings.expectedAccountId
-              ? <MachineText>{settings.expectedAccountId}</MachineText>
-              : <Text color="secondary">Not configured</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Account source">
-            {settings.accountSource === "unconfigured"
-              ? <Text color="secondary">{accountSourceLabel(settings.accountSource)}</Text>
-              : accountSourceLabel(settings.accountSource)}
-          </MetadataListItem>
-          <MetadataListItem label="Expected scope">
-            {formatScopeSummary(settings)}
-          </MetadataListItem>
-          <MetadataListItem label="Supported Prowler">
-            {formatVersionRange(settingsReply.supportedVersionRange, settingsReply.supportedReleases)}
-          </MetadataListItem>
-        </Facts>
       ) : undefined}
       overlays={canManage ? (
         <>
@@ -504,17 +509,8 @@ export function ProwlerScansPage({
               title="No Prowler scans imported"
               description={
                 canManage
-                  ? settings && !settings.expectedAccountId
-                    ? "Configure an expected AWS account in Import settings, then upload a Prowler AWS JSON-OCSF report."
-                    : "Import a Prowler AWS JSON-OCSF report to record findings, expected-scope coverage and framework suggestions."
+                  ? "Uploaded Prowler AWS reports appear here."
                   : "Imported Prowler AWS scans for this workspace appear here."
-              }
-              actions={
-                canManage
-                  ? settings && !settings.expectedAccountId
-                    ? <Button label="Edit settings" variant="secondary" onClick={() => setSettingsOpen(true)} />
-                    : <Button label="Import scan" variant="secondary" onClick={() => setImportOpen(true)} />
-                  : undefined
               }
             />
           )}
@@ -523,7 +519,7 @@ export function ProwlerScansPage({
 
       <Region
         title="Import settings"
-        description="AWS account binding and expected scope evaluated on every imported scan."
+        description="AWS account and expected scope checked on each imported scan."
         meta={settingsMeta}
         actions={canManage ? (
           <Button
@@ -545,20 +541,20 @@ export function ProwlerScansPage({
             <DividerRow aria-label="AWS account">
               <ItemLines
                 lead="AWS account"
-                supporting={(
+                supporting={settings.expectedAccountId ? (
                   <InlineFacts>
                     <InlineFact>{accountSourceLabel(settings.accountSource)}</InlineFact>
                     {settings.accountLocked && <InlineFact>Locked after scan import</InlineFact>}
                   </InlineFacts>
+                ) : (
+                  accountSourceLabel(settings.accountSource)
                 )}
                 body={settings.expectedAccountId ? (
                   <InlineRow>
                     <MachineText>{settings.expectedAccountId}</MachineText>
-                    <Text color="secondary">{accountPolicyExplanation(settings)}</Text>
+                    {accountExplanation && <Text color="secondary">{accountExplanation}</Text>}
                   </InlineRow>
-                ) : (
-                  <Text color="secondary">{accountPolicyExplanation(settings)}</Text>
-                )}
+                ) : undefined}
               />
             </DividerRow>
             <DividerRow aria-label="Expected checks">
