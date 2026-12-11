@@ -75,11 +75,10 @@ const VALID_CSV_ROW_STATUSES = new Set<string>(["new", "duplicate", "invalid"]);
 export class ChangeApiError extends Error {
   constructor(
     readonly status: number,
-    readonly code: string | undefined,
-    message?: string,
+    readonly code?: string,
     readonly payload?: unknown,
   ) {
-    super(message ?? `Change request failed (HTTP ${status})`);
+    super("");
     this.name = "ChangeApiError";
   }
 }
@@ -90,6 +89,66 @@ export class ChangeScopeError extends Error {
     super("Change register response did not match the signed-in workspace scope");
     this.name = "ChangeScopeError";
   }
+}
+
+const CHANGE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  emergency_type_permanent:
+    "Emergency changes stay marked emergency permanently and cannot be changed to another type.",
+  unknown_system:
+    "The selected Program scope system is no longer available. Choose another system or clear it.",
+  unknown_evidence_document:
+    "One or more selected evidence documents are no longer available. Review your selection and try again.",
+  evidence_tombstoned:
+    "One or more selected evidence documents have been deleted under retention. Review your selection and try again.",
+  self_approval_not_allowed:
+    "The requester cannot approve their own change. Ask another operator with approval rights to approve it.",
+  self_rejection_not_allowed:
+    "The requester cannot reject their own emergency change. Ask another operator with approval rights to review it.",
+  emergency_approval_required:
+    "Approve this emergency change before closing it so both implementation and approval times are recorded.",
+  empty_csv:
+    "The CSV contains no data rows to import.",
+  missing_required_columns:
+    "Include the required CSV columns: title, category, and change_type.",
+  invalid_csv:
+    "The CSV could not be read. Check the format and try again.",
+  csv_has_invalid_rows:
+    "Fix the invalid rows shown in the preview before importing.",
+  import_too_large:
+    "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  invalid_request:
+    "Check the entered fields and try again.",
+  invalid_state_transition:
+    "This change record can no longer be updated in its current state. Refresh and try again.",
+  request_id_reused:
+    "This request conflicted with an earlier save. Try again.",
+  not_found:
+    "This change record could not be found in this workspace. Refresh and try again.",
+};
+
+/** Maps a change-record failure to a plain, actionable message without HTTP codes or server text. */
+export function changeErrorMessage(
+  failure: unknown,
+  fallback: string,
+  overrides?: Readonly<Record<string, string>>,
+): string {
+  if (failure instanceof ChangeApiError) {
+    if (failure.code) {
+      if (overrides && Object.hasOwn(overrides, failure.code)) {
+        return overrides[failure.code]!;
+      }
+      if (Object.hasOwn(CHANGE_ERROR_MESSAGES, failure.code)) {
+        return CHANGE_ERROR_MESSAGES[failure.code]!;
+      }
+    }
+    if (failure.status === 413) {
+      return overrides?.import_too_large ?? "The request exceeds the server size limit. Shorten your input and try again.";
+    }
+    if (failure.status === 404) {
+      return CHANGE_ERROR_MESSAGES.not_found!;
+    }
+  }
+  return fallback;
 }
 
 function optionalString(value: unknown): string | null {
@@ -383,7 +442,6 @@ async function requestChangeJson(
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const code = errorCodeFromPayload(payload);
-    const message = isRecord(payload) && typeof payload.message === "string" ? payload.message : undefined;
     // Domain-level 403s (self-approval / self-rejection) must NOT trigger session role refusal in useQuerySessionScope.
     // Transient gateway errors (502/503/504) surface as ApiError so QueryClient's isTransientFailure retries once.
     if (
@@ -393,7 +451,7 @@ async function requestChangeJson(
     ) {
       throw new ApiError(response.status);
     }
-    throw new ChangeApiError(response.status, code, message, payload);
+    throw new ChangeApiError(response.status, code, payload);
   }
   requireScope(payload, access);
   return payload;

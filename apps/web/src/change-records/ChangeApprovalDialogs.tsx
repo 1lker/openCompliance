@@ -22,6 +22,7 @@ import {
   ChangeApiError,
   ChangeScopeError,
   approveChangeRecord,
+  changeErrorMessage,
   closeChangeRecord,
   rejectChangeRecord,
   returnChangeToDraft,
@@ -56,7 +57,7 @@ function handleActionFailure(
   failure: unknown,
   onAccessChange: (error?: ApiError) => void,
   fallback: string,
-  mapDomain?: (error: ChangeApiError) => string,
+  overrides?: Readonly<Record<string, string>>,
 ): string | null {
   if (isAuthError(failure)) {
     onAccessChange(failure);
@@ -66,10 +67,7 @@ function handleActionFailure(
     onAccessChange();
     return null;
   }
-  if (failure instanceof ChangeApiError) {
-    return mapDomain ? mapDomain(failure) : (failure.message || fallback);
-  }
-  return fallback;
+  return changeErrorMessage(failure, fallback, overrides);
 }
 
 type ActiveChangeActionDialogProps = Omit<ChangeActionDialogProps, "isOpen" | "record"> & {
@@ -152,19 +150,16 @@ function SubmitForApprovalDialogContent({
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
+      }
       const message = handleActionFailure(
         failure,
         onAccessChange,
         "Could not submit the change for approval. Try again.",
-        (domain) => {
-          if (domain.code === "request_id_reused") {
-            requestIdRef.current = createRequestId();
-            return "This submission request could not be reused. Try again.";
-          }
-          if (domain.code === "invalid_state_transition") {
-            return "This change can no longer be submitted in its current state.";
-          }
-          return domain.message || "Could not submit the change for approval. Try again.";
+        {
+          request_id_reused: "This submission request could not be reused. Try again.",
+          invalid_state_transition: "This change can no longer be submitted in its current state.",
         },
       );
       if (message !== null) setError(message);
@@ -184,16 +179,9 @@ function SubmitForApprovalDialogContent({
       onSubmit={() => void confirm()}
       submitLabel={isStandard ? "Mark pre-approved" : "Submit for approval"}
       isSubmitting={busy}
+      error={error || undefined}
       useFormLayout={false}
     >
-      {error && (
-        <Banner
-          status="error"
-          role="alert"
-          title="Could not submit change"
-          description={error}
-        />
-      )}
       <Text>{detailText}</Text>
     </FormDialog>
   );
@@ -285,19 +273,16 @@ function ReturnToDraftDialogContent({
       onSaved(updated, `${updated.title} returned to draft.`);
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
+      }
       const message = handleActionFailure(
         failure,
         onAccessChange,
         "Could not return the change to draft. Try again.",
-        (domain) => {
-          if (domain.code === "request_id_reused") {
-            requestIdRef.current = createRequestId();
-            return "This request could not be reused. Try again.";
-          }
-          if (domain.code === "invalid_state_transition") {
-            return "This change can no longer be returned to draft in its current state.";
-          }
-          return domain.message || "Could not return the change to draft. Try again.";
+        {
+          request_id_reused: "This request could not be reused. Try again.",
+          invalid_state_transition: "This change can no longer be returned to draft in its current state.",
         },
       );
       if (message !== null) setError(message);
@@ -440,22 +425,16 @@ function ApproveChangeDialogContent({
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
+      }
       const message = handleActionFailure(
         failure,
         onAccessChange,
         "Could not approve the change. Try again.",
-        (domain) => {
-          if (domain.code === "self_approval_not_allowed") {
-            return "The requester cannot approve their own change. Ask another operator with approval rights to approve it.";
-          }
-          if (domain.code === "request_id_reused") {
-            requestIdRef.current = createRequestId();
-            return "This approval request could not be reused. Try again.";
-          }
-          if (domain.code === "invalid_state_transition") {
-            return "This change cannot be approved in its current state.";
-          }
-          return domain.message || "Could not approve the change. Try again.";
+        {
+          request_id_reused: "This approval request could not be reused. Try again.",
+          invalid_state_transition: "This change cannot be approved in its current state.",
         },
       );
       if (message !== null) setError(message);
@@ -639,26 +618,21 @@ function RejectChangeDialogContent({
       onSaved(updated, `${updated.title} rejected.`);
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "reason_required") {
+        setReasonError("Enter a rejection reason.");
+        setFocusTick((count) => count + 1);
+        return;
+      }
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
+      }
       const message = handleActionFailure(
         failure,
         onAccessChange,
         "Could not reject the change. Try again.",
-        (domain) => {
-          if (domain.code === "self_rejection_not_allowed") {
-            return "The requester cannot reject their own emergency change. Ask another operator with approval rights to review it.";
-          }
-          if (domain.code === "reason_required") {
-            setReasonError("Enter a rejection reason.");
-            return "";
-          }
-          if (domain.code === "request_id_reused") {
-            requestIdRef.current = createRequestId();
-            return "This rejection request could not be reused. Try again.";
-          }
-          if (domain.code === "invalid_state_transition") {
-            return "This change cannot be rejected in its current state.";
-          }
-          return domain.message || "Could not reject the change. Try again.";
+        {
+          request_id_reused: "This rejection request could not be reused. Try again.",
+          invalid_state_transition: "This change cannot be rejected in its current state.",
         },
       );
       if (message) setError(message);
@@ -799,22 +773,16 @@ function CloseChangeDialogContent({
       onSaved(updated, `${updated.title} closed.`);
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
+      }
       const message = handleActionFailure(
         failure,
         onAccessChange,
         "Could not close the change. Try again.",
-        (domain) => {
-          if (domain.code === "emergency_approval_required") {
-            return "Approve this emergency change before closing it so both implementation and approval times are recorded.";
-          }
-          if (domain.code === "request_id_reused") {
-            requestIdRef.current = createRequestId();
-            return "This close request could not be reused. Try again.";
-          }
-          if (domain.code === "invalid_state_transition") {
-            return "This change cannot be closed in its current state.";
-          }
-          return domain.message || "Could not close the change. Try again.";
+        {
+          request_id_reused: "This close request could not be reused. Try again.",
+          invalid_state_transition: "This change cannot be closed in its current state.",
         },
       );
       if (message !== null) setError(message);
@@ -962,18 +930,18 @@ function EmergencyWindowSettingDialogContent({
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (
+        failure instanceof ChangeApiError
+        && (failure.status === 400 || failure.code === "invalid_request")
+      ) {
+        setFieldError(WINDOW_RULE);
+        setFocusTick((count) => count + 1);
+        return;
+      }
       const message = handleActionFailure(
         failure,
         onAccessChange,
         "Could not save the emergency approval window. Try again.",
-        (domain) => {
-          if (domain.status === 400 || domain.code === "invalid_request") {
-            setFieldError(WINDOW_RULE);
-            setFocusTick((count) => count + 1);
-            return "";
-          }
-          return domain.message || "Could not save the emergency approval window. Try again.";
-        },
       );
       if (message) setError(message);
     } finally {
