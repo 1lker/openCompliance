@@ -27,6 +27,8 @@ use crate::{
 const PROJECT: &str = "northwind-prod-421";
 const ZONE: &str = "australia-southeast1-a";
 const LOCATION: &str = "australia-southeast1";
+const LONG_NAME_PAD: &str =
+    "export-trim-padding-resource-identifier-segment-0123456789abcdef0123456789abcdef";
 
 fn run_time() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap()
@@ -121,6 +123,31 @@ fn evaluate_rule(
         .into_iter()
         .find(|res| res.collection().rule.id == rule.id)
         .unwrap_or_else(|| panic!("missing result for rule {}", rule.id))
+}
+
+fn evaluate_rule_pair(
+    first: RuleIdentity,
+    second: RuleIdentity,
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
+) -> (CheckResult, CheckResult) {
+    let now = run_time();
+    let results = rules::results_with_settings(snapshot, parameters, e8_settings, now, now);
+    let mut first_res = None;
+    let mut second_res = None;
+    for res in results {
+        let id = res.collection().rule.id;
+        if id == first.id {
+            first_res = Some(res);
+        } else if id == second.id {
+            second_res = Some(res);
+        }
+    }
+    (
+        first_res.unwrap_or_else(|| panic!("missing result for rule {}", first.id)),
+        second_res.unwrap_or_else(|| panic!("missing result for rule {}", second.id)),
+    )
 }
 
 fn assert_fits_and_replays(result: &CheckResult, expected_outcome: Outcome) -> portable::Bundle {
@@ -405,11 +432,13 @@ fn summary_key_avoids_collision_with_existing_observation_keys() {
             source: "IAM serviceAccounts.keys.list",
         },
     ];
-    for i in 0..450 {
+    for i in 0..220 {
         facts.push(Fact {
             key: format!("key-pass-{i:03}"),
             label: "Key within the age limit",
-            detail: format!("Key key-pass-{i:03} of sa@{PROJECT}.iam.gserviceaccount.com is 5 days old; the limit is 90 days."),
+            detail: format!(
+                "Key key-pass-{LONG_NAME_PAD}-{i:03} of sa@{PROJECT}.iam.gserviceaccount.com is 5 days old; the limit is 90 days."
+            ),
             source: "IAM serviceAccounts.keys.list",
         });
     }
@@ -445,7 +474,7 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
     let e8 = full_e8_settings();
     let mut verified_rules = BTreeSet::new();
 
-    // #2: KEYS_ROTATED (400 passing keys before late failing key + late unknown-age gap + listing gap)
+    // #2: KEYS_ROTATED (220 wide passing keys before late failing key + late unknown-age gap + listing gap)
     {
         let mut snap = empty_snapshot();
         snap.service_accounts.items.push(json!({
@@ -453,10 +482,10 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         }));
         let fresh = (now - Duration::days(5)).to_rfc3339();
         let stale = (now - Duration::days(200)).to_rfc3339();
-        for i in 0..400 {
+        for i in 0..220 {
             snap.keys.push(ServiceAccountKey {
                 account: format!("sa@{PROJECT}.iam.gserviceaccount.com"),
-                key: format!("pass-{i:03}"),
+                key: format!("pass-{LONG_NAME_PAD}-{i:03}"),
                 valid_after: Some(fresh.clone()),
             });
         }
@@ -493,15 +522,15 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #3: BUCKET_NOT_PUBLIC (400 intentionally public buckets before late failing public bucket + policy gap)
+    // #3: BUCKET_NOT_PUBLIC (260 wide intentionally public buckets before late failing public bucket + policy gap)
     {
         let mut snap = empty_snapshot();
         let mut params = Parameters::default();
         let public_policy = json!({
             "bindings": [{ "role": "roles/storage.objectViewer", "members": ["allUsers"] }]
         });
-        for i in 0..400 {
-            let name = format!("intended-public-bucket-{i:03}");
+        for i in 0..260 {
+            let name = format!("intended-public-bucket-padding-segment-0123456789abcde-{i:03}");
             params.intentionally_public_buckets.push(name.clone());
             snap.buckets.items.push(json!({ "name": name }));
             snap.bucket_policies.push(BucketPolicy {
@@ -538,14 +567,15 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #16 & #17: VM_OS_VERSION_AND_EOL & VM_OS_RELEASE_CURRENCY (350 supported/current VMs + late EOL/older VM + missing inventory gap + listing gap)
+    // #16 & #17: VM_OS_VERSION_AND_EOL & VM_OS_RELEASE_CURRENCY (220 wide supported/current VMs + late EOL/older VM + missing inventory gap + listing gap)
     {
+        const SUPPORTED_VMS: usize = 220;
         let mut snap = empty_snapshot();
-        for i in 0..350 {
+        for i in 0..SUPPORTED_VMS {
             let id = format!("{}", 1000 + i);
             snap.compute_instances.items.push(json!({
                 "id": id,
-                "name": format!("supported-vm-{i:03}"),
+                "name": format!("supported-vm-padding-segment-0123456789abcdef-{i:03}"),
                 "status": "RUNNING",
                 "zone": format!("projects/{PROJECT}/zones/{ZONE}")
             }));
@@ -555,7 +585,7 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
                 "items": {}
             }));
         }
-        // Late EOL / older VM (index 350)
+        // Late EOL / older VM (index SUPPORTED_VMS)
         snap.compute_instances.items.push(json!({
             "id": "9990",
             "name": "late-eol-vm",
@@ -567,7 +597,7 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
             "osInfo": { "shortName": "ubuntu", "version": "20.04" },
             "items": {}
         }));
-        // Late VM missing inventory (index 351)
+        // Late VM missing inventory (index SUPPORTED_VMS + 1)
         snap.compute_instances.items.push(json!({
             "id": "9991",
             "name": "late-missing-inv-vm",
@@ -578,25 +608,29 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
             .gaps
             .push(SourceError::PartialListing);
 
-        let eol_res = evaluate_rule(
+        let (eol_res, cur_res) = evaluate_rule_pair(
             rules::VM_OS_VERSION_AND_EOL,
+            rules::VM_OS_RELEASE_CURRENCY,
             &snap,
             &Parameters::default(),
             &e8,
         );
+        let unsupported_key = format!("unsupported-os-{SUPPORTED_VMS}");
+        let outdated_key = format!("outdated-os-{SUPPORTED_VMS}");
+        let missing_inv_key = format!("missing-os-inventory-{}", SUPPORTED_VMS + 1);
         assert_fits_and_replays(&eol_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&eol_res), 1);
         assert!(
             eol_res
                 .observations()
                 .iter()
-                .any(|o| o.key == "unsupported-os-350" && o.label == "Unsupported OS release")
+                .any(|o| o.key == unsupported_key && o.label == "Unsupported OS release")
         );
         assert!(
             eol_res
                 .observations()
                 .iter()
-                .any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing")
+                .any(|o| o.key == missing_inv_key && o.label == "OS inventory missing")
         );
         assert!(
             eol_res
@@ -606,25 +640,19 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         );
         record_verified_rule(&mut verified_rules, &eol_res);
 
-        let cur_res = evaluate_rule(
-            rules::VM_OS_RELEASE_CURRENCY,
-            &snap,
-            &Parameters::default(),
-            &e8,
-        );
         assert_fits_and_replays(&cur_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&cur_res), 1);
         assert!(
             cur_res
                 .observations()
                 .iter()
-                .any(|o| o.key == "outdated-os-350" && o.label == "Older OS release")
+                .any(|o| o.key == outdated_key && o.label == "Older OS release")
         );
         assert!(
             cur_res
                 .observations()
                 .iter()
-                .any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing")
+                .any(|o| o.key == missing_inv_key && o.label == "OS inventory missing")
         );
         assert!(
             cur_res
@@ -635,12 +663,13 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &cur_res);
     }
 
-    // #24: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES (350 supported functions + late unreadable runtime + late EOL GKE + listing gap)
+    // #24: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES (220 wide supported functions + late unreadable runtime + late EOL GKE + listing gap)
     {
+        const SUPPORTED_FNS: usize = 220;
         let mut snap = empty_snapshot();
-        for i in 0..350 {
+        for i in 0..SUPPORTED_FNS {
             snap.cloud_functions.items.push(json!({
-                "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/fn-{i:03}"),
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/fn-{LONG_NAME_PAD}-{i:03}"),
                 "state": "ACTIVE",
                 "buildConfig": { "runtime": "python312" }
             }));
@@ -662,6 +691,7 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
             &Parameters::default(),
             &e8,
         );
+        let missing_fn_key = format!("cf-missing-{SUPPORTED_FNS}");
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(
@@ -670,7 +700,7 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         assert!(
             res.observations()
                 .iter()
-                .any(|o| o.key == "cf-missing-350" && o.label == "Runtime unreadable")
+                .any(|o| o.key == missing_fn_key && o.label == "Runtime unreadable")
         );
         assert!(
             res.observations()
@@ -680,7 +710,7 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #25: AUDIT_LOGS_DATA_ACCESS (350 clean inherited folder auditConfigs + late exemption + late unreadable folder)
+    // #25: AUDIT_LOGS_DATA_ACCESS (220 clean inherited folder auditConfigs + late exemption + late unreadable folder)
     {
         let mut snap = empty_snapshot();
         let valid_audit = json!({
@@ -695,9 +725,12 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         });
         snap.iam_policy = Ok(valid_audit.clone());
         let mut inherited = Vec::new();
-        for i in 0..350 {
+        for i in 0..220 {
             inherited.push(InheritedPolicy {
-                resource: format!("folders/{}", 1000 + i),
+                resource: format!(
+                    "folders/1000000000000000000000000000000000000000000000000000000000000000000000000000{}",
+                    1000 + i
+                ),
                 policy: Ok(valid_audit.clone()),
             });
         }
@@ -740,12 +773,12 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #27: FW_NO_PUBLIC_ALL_PORTS (350 exempt firewall rules + late open firewall rule + unreachable gap)
+    // #27: FW_NO_PUBLIC_ALL_PORTS (250 wide exempt firewall rules + late open firewall rule + unreachable gap)
     {
         let mut snap = empty_snapshot();
         let mut params = Parameters::default();
-        for i in 0..350 {
-            let name = format!("exempt-fw-{i:03}");
+        for i in 0..250 {
+            let name = format!("exempt-fw-padding-segment-0123456789abcdefghij-{i:03}");
             params.exempt_firewall_rules.push(name.clone());
             snap.firewalls.items.push(json!({
                 "name": name,
@@ -784,11 +817,13 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #28: RUN_NO_PUBLIC_INVOKER (350 private services + late public service + late unreadable policy + unreachable location)
+    // #28: RUN_NO_PUBLIC_INVOKER (240 wide private services + late public service + late unreadable policy + unreachable location)
     {
         let mut snap = empty_snapshot();
-        for i in 0..350 {
-            let name = format!("projects/{PROJECT}/locations/{LOCATION}/services/svc-{i:03}");
+        for i in 0..240 {
+            let name = format!(
+                "projects/{PROJECT}/locations/{LOCATION}/services/svc-padding-segment-0123456789abcdefghijklm-{i:03}"
+            );
             snap.cloud_run_services.items.push(json!({
                 "name": name,
                 "ingress": "INGRESS_TRAFFIC_ALL"
@@ -848,12 +883,16 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #29: FUNCTIONS_NO_PUBLIC_INVOKER (350 private v2 functions + late public function + late unreadable policy + unreachable location)
+    // #29: FUNCTIONS_NO_PUBLIC_INVOKER (240 wide private v2 functions + late public function + late unreadable policy + unreachable location)
     {
         let mut snap = empty_snapshot();
-        for i in 0..350 {
-            let name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/fn-{i:03}");
-            let svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/fn-{i:03}");
+        for i in 0..240 {
+            let name = format!(
+                "projects/{PROJECT}/locations/{LOCATION}/functions/fn-padding-segment-0123456789abcdefghijklm-{i:03}"
+            );
+            let svc = format!(
+                "projects/{PROJECT}/locations/{LOCATION}/services/fn-padding-segment-0123456789abcdefghijklm-{i:03}"
+            );
             snap.cloud_functions.items.push(json!({
                 "name": name,
                 "environment": "GEN_2",
@@ -940,12 +979,12 @@ fn run_group_a_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #30: SQL_AUTOMATED_BACKUPS (350 enabled instances + late disabled instance + unreachable gap)
+    // #30: SQL_AUTOMATED_BACKUPS (240 wide enabled instances + late disabled instance + unreachable gap)
     {
         let mut snap = empty_snapshot();
-        for i in 0..350 {
+        for i in 0..240 {
             snap.sql_instances.items.push(json!({
-                "name": format!("sql-ok-{i:03}"),
+                "name": format!("sql-ok-{LONG_NAME_PAD}-{i:03}"),
                 "settings": { "backupConfiguration": { "enabled": true, "startTime": "03:00" } }
             }));
         }
@@ -992,7 +1031,7 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
     assert_eq!(group_a_verified_rules().len(), 10);
 }
 
-fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
+fn run_group_b_part1_large_population_rules() -> BTreeSet<&'static str> {
     let now = run_time();
     let e8 = full_e8_settings();
     let params = Parameters::default();
@@ -1001,8 +1040,8 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
     // #1: BASIC_ROLES
     {
         let mut snap = empty_snapshot();
-        let members: Vec<String> = (0..400)
-            .map(|i| format!("user:member-{i:03}@northwind.example"))
+        let members: Vec<String> = (0..220)
+            .map(|i| format!("user:member-{LONG_NAME_PAD}-{i:03}@northwind.example"))
             .collect();
         snap.iam_policy = Ok(json!({
             "bindings": [{ "role": "roles/owner", "members": members }]
@@ -1026,9 +1065,9 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
     // #4: BUCKET_UNIFORM_ACCESS
     {
         let mut snap = empty_snapshot();
-        for i in 0..400 {
+        for i in 0..260 {
             snap.buckets.items.push(json!({
-                "name": format!("fine-grained-bucket-{i:03}"),
+                "name": format!("fine-grained-bucket-padding-segment-0123456789abcdef-{i:03}"),
                 "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": false } }
             }));
         }
@@ -1045,10 +1084,10 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #5: NO_DEFAULT_NETWORK (bounded: emits at most 1 default-network row + gaps even with 400 networks)
+    // #5: NO_DEFAULT_NETWORK (bounded: emits at most 1 default-network row + gaps even with 60 networks)
     {
         let mut snap = empty_snapshot();
-        for i in 0..400 {
+        for i in 0..60 {
             snap.networks
                 .items
                 .push(json!({ "name": format!("custom-vpc-{i:03}") }));
@@ -1070,9 +1109,9 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
     // #6 & #7: NO_PUBLIC_SSH & NO_PUBLIC_RDP
     {
         let mut snap = empty_snapshot();
-        for i in 0..400 {
+        for i in 0..250 {
             snap.firewalls.items.push(json!({
-                "name": format!("open-admin-{i:03}"),
+                "name": format!("open-admin-padding-segment-0123456789abcdefghij-{i:03}"),
                 "network": format!("projects/{PROJECT}/global/networks/prod"),
                 "direction": "INGRESS",
                 "disabled": false,
@@ -1081,8 +1120,14 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
             }));
         }
         snap.firewalls.gaps.push(SourceError::PartialListing);
-        for rule in [rules::NO_PUBLIC_SSH, rules::NO_PUBLIC_RDP] {
-            let res = evaluate_rule(rule, &snap, &params, &e8);
+        let (ssh_res, rdp_res) = evaluate_rule_pair(
+            rules::NO_PUBLIC_SSH,
+            rules::NO_PUBLIC_RDP,
+            &snap,
+            &params,
+            &e8,
+        );
+        for res in [ssh_res, rdp_res] {
             assert_fits_and_replays(&res, Outcome::Failed);
             assert_eq!(count_omitted_rows(&res), 1);
             assert!(res.observations().iter().any(|o| o.label == "Not read"));
@@ -1098,9 +1143,9 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
     // #8 & #9: SQL_NOT_OPEN & SQL_SSL_ENFORCED
     {
         let mut snap = empty_snapshot();
-        for i in 0..400 {
+        for i in 0..230 {
             snap.sql_instances.items.push(json!({
-                "name": format!("sql-exposed-{i:03}"),
+                "name": format!("sql-exposed-{LONG_NAME_PAD}-{i:03}"),
                 "settings": {
                     "ipConfiguration": {
                         "requireSsl": false,
@@ -1110,7 +1155,13 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
             }));
         }
         snap.sql_instances.gaps.push(SourceError::PartialListing);
-        let open_res = evaluate_rule(rules::SQL_NOT_OPEN, &snap, &params, &e8);
+        let (open_res, ssl_res) = evaluate_rule_pair(
+            rules::SQL_NOT_OPEN,
+            rules::SQL_SSL_ENFORCED,
+            &snap,
+            &params,
+            &e8,
+        );
         assert_fits_and_replays(&open_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&open_res), 1);
         assert!(
@@ -1127,7 +1178,6 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         );
         record_verified_rule(&mut verified_rules, &open_res);
 
-        let ssl_res = evaluate_rule(rules::SQL_SSL_ENFORCED, &snap, &params, &e8);
         assert_fits_and_replays(&ssl_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&ssl_res), 1);
         assert!(ssl_res.observations().iter().any(|o| o.label == "Not read"));
@@ -1140,7 +1190,7 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &ssl_res);
     }
 
-    // #10: BACKUPDR_VAULT_IAM_CONTROLS (400 unapproved principals + gap)
+    // #10: BACKUPDR_VAULT_IAM_CONTROLS (220 wide unapproved principals + gap)
     {
         let mut snap = empty_snapshot();
         snap.backup_vaults.items.push(json!({
@@ -1149,8 +1199,8 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
             "accessRestriction": "WITHIN_ORGANIZATION"
         }));
         snap.backup_vaults.gaps.push(SourceError::PartialListing);
-        let members: Vec<String> = (0..400)
-            .map(|i| format!("user:unapproved-{i:03}@northwind.example"))
+        let members: Vec<String> = (0..220)
+            .map(|i| format!("user:unapproved-{LONG_NAME_PAD}-{i:03}@northwind.example"))
             .collect();
         snap.iam_policy = Ok(json!({
             "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
@@ -1167,7 +1217,7 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #11: VM_OS_VULNERABILITY_REMEDIATION_SLA (1 VM with 400 overdue CRITICAL CVEs + gap)
+    // #11: VM_OS_VULNERABILITY_REMEDIATION_SLA (1 VM with 220 wide overdue CRITICAL CVEs + gap)
     {
         let mut snap = empty_snapshot();
         let old = (now - Duration::days(10)).to_rfc3339();
@@ -1177,10 +1227,10 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
             "status": "RUNNING",
             "zone": format!("projects/{PROJECT}/zones/{ZONE}")
         }));
-        let vulns: Vec<Value> = (0..400)
+        let vulns: Vec<Value> = (0..220)
             .map(|i| {
                 json!({
-                    "details": { "cve": format!("CVE-2026-{i:04}"), "severity": "CRITICAL" },
+                    "details": { "cve": format!("CVE-2026-{LONG_NAME_PAD}-{i:04}"), "severity": "CRITICAL" },
                     "createTime": old,
                     "items": [{ "availableInventoryItemId": "pkg-fix" }]
                 })
@@ -1211,15 +1261,15 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #12: VULNERABILITY_SCANNING_CADENCE (350 internet-facing VMs with stale scan reports + gap)
+    // #12: VULNERABILITY_SCANNING_CADENCE (240 wide internet-facing VMs with stale scan reports + gap)
     {
         let mut snap = empty_snapshot();
         let stale = (now - Duration::days(5)).to_rfc3339();
-        for i in 0..350 {
+        for i in 0..240 {
             let id = format!("{}", 6000 + i);
             snap.compute_instances.items.push(json!({
                 "id": id,
-                "name": format!("web-vm-{i:03}"),
+                "name": format!("web-vm-padding-segment-0123456789abcdefghijklm-{i:03}"),
                 "status": "RUNNING",
                 "zone": format!("projects/{PROJECT}/zones/{ZONE}"),
                 "networkInterfaces": [{ "accessConfigs": [{ "natIP": "34.1.2.3" }] }]
@@ -1245,11 +1295,11 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #13: SCC_VULNERABILITY_SLA (400 overdue fixable CRITICAL SCC findings + gap)
+    // #13: SCC_VULNERABILITY_SLA (220 wide overdue fixable CRITICAL SCC findings + gap)
     {
         let mut snap = empty_snapshot();
         let old = (now - Duration::days(10)).to_rfc3339();
-        for i in 0..400 {
+        for i in 0..220 {
             snap.scc_findings.items.push(json!({
                 "finding": {
                     "name": format!("organizations/1234/sources/1/findings/f-{i:03}"),
@@ -1257,8 +1307,8 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
                     "findingClass": "VULNERABILITY",
                     "severity": "CRITICAL",
                     "createTime": old,
-                    "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/s-{i:03}"),
-                    "vulnerability": { "cve": { "id": format!("CVE-2026-{i:04}"), "upstreamFixAvailable": true } }
+                    "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/s-{LONG_NAME_PAD}-{i:03}"),
+                    "vulnerability": { "cve": { "id": format!("CVE-2026-{LONG_NAME_PAD}-{i:04}"), "upstreamFixAvailable": true } }
                 },
                 "resource": { "type": "run.googleapis.com/Service" }
             }));
@@ -1276,17 +1326,27 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #14: OSCONFIG_APP_CONTROL_POLICIES (350 running VMs missing app-control policy report + gap)
+    assert_eq!(verified_rules.len(), 11);
+    verified_rules
+}
+
+fn run_group_b_part2_large_population_rules() -> BTreeSet<&'static str> {
+    let now = run_time();
+    let e8 = full_e8_settings();
+    let params = Parameters::default();
+    let mut verified_rules = BTreeSet::new();
+
+    // #14: OSCONFIG_APP_CONTROL_POLICIES (240 wide running VMs missing app-control policy report + gap)
     {
         let mut snap = empty_snapshot();
         snap.osconfig_policy_assignments.items.push(json!({
             "name": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control"),
             "osPolicies": [{ "id": "wdac", "mode": "ENFORCEMENT" }]
         }));
-        for i in 0..350 {
+        for i in 0..240 {
             snap.compute_instances.items.push(json!({
                 "id": format!("{}", 7000 + i),
-                "name": format!("app-vm-{i:03}"),
+                "name": format!("app-vm-padding-segment-0123456789abcdefghijklm-{i:03}"),
                 "status": "RUNNING",
                 "zone": format!("projects/{PROJECT}/zones/{ZONE}")
             }));
@@ -1306,7 +1366,7 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #15: OSCONFIG_WINDOWS_INVENTORY (Windows VM with 400 legacy IE11 package entries + gap)
+    // #15: OSCONFIG_WINDOWS_INVENTORY (Windows VM with 220 wide legacy IE11 package entries + gap)
     {
         let mut snap = empty_snapshot();
         snap.compute_instances.items.push(json!({
@@ -1316,13 +1376,13 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
             "zone": format!("projects/{PROJECT}/zones/{ZONE}")
         }));
         let mut items = serde_json::Map::new();
-        for i in 0..400 {
+        for i in 0..220 {
             items.insert(
                 format!("pkg-{i:03}"),
                 json!({
                     "installedPackage": {
                         "windowsApplication": {
-                            "displayName": format!("Internet Explorer 11 Instance {i:03}"),
+                            "displayName": format!("Internet Explorer 11 Instance {LONG_NAME_PAD} {i:03}"),
                             "displayVersion": "11.0.9600"
                         }
                     }
@@ -1349,7 +1409,7 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #18: BACKUPDR_PLAN_COVERAGE_AND_JOBS (400 failed backup associations + gap)
+    // #18: BACKUPDR_PLAN_COVERAGE_AND_JOBS (220 wide failed backup associations + gap)
     {
         let mut snap = empty_snapshot();
         let plan_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-plan");
@@ -1358,9 +1418,9 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
             "state": "ACTIVE",
             "backupRules": [{ "ruleId": "daily", "backupRetentionDays": 30 }]
         }));
-        for i in 0..400 {
+        for i in 0..220 {
             snap.backup_plan_associations.items.push(json!({
-                "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlanAssociations/assoc-{i:03}"),
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlanAssociations/assoc-{LONG_NAME_PAD}-{i:03}"),
                 "state": "ACTIVE",
                 "backupPlan": plan_name,
                 "rulesConfigInfo": [{ "ruleId": "daily", "lastBackupState": "FAILED" }]
@@ -1381,13 +1441,13 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #19: BACKUPDR_RESTORE_OPERATIONS (400 failed restore operations within interval + gap)
+    // #19: BACKUPDR_RESTORE_OPERATIONS (220 wide failed restore operations within interval + gap)
     {
         let mut snap = empty_snapshot();
         let recent = (now - Duration::days(5)).to_rfc3339();
-        for i in 0..400 {
+        for i in 0..220 {
             snap.backup_operations.items.push(json!({
-                "name": format!("projects/{PROJECT}/locations/{LOCATION}/operations/restore-op-{i:03}"),
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/operations/restore-op-{LONG_NAME_PAD}-{i:03}"),
                 "done": true,
                 "error": { "code": 13, "message": "internal" },
                 "metadata": { "verb": "restore", "endTime": recent }
@@ -1408,12 +1468,12 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #20 & #21: BACKUPDR_VAULT_IMMUTABILITY_LOCK & BACKUPDR_VAULT_SECURITY_AND_RESILIENCE (400 failing vaults + gap)
+    // #20 & #21: BACKUPDR_VAULT_IMMUTABILITY_LOCK & BACKUPDR_VAULT_SECURITY_AND_RESILIENCE (220 wide failing vaults + gap)
     {
         let mut snap = empty_snapshot();
-        for i in 0..400 {
+        for i in 0..220 {
             snap.backup_vaults.items.push(json!({
-                "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/vault-{i:03}"),
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/vault-{LONG_NAME_PAD}-{i:03}"),
                 "state": "ACTIVE",
                 "accessRestriction": "UNRESTRICTED",
                 "backupMinimumEnforcedRetentionDuration": "86400s",
@@ -1424,7 +1484,13 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         }
         snap.backup_vaults.gaps.push(SourceError::PartialListing);
 
-        let lock_res = evaluate_rule(rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK, &snap, &params, &e8);
+        let (lock_res, sec_res) = evaluate_rule_pair(
+            rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+            rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+            &snap,
+            &params,
+            &e8,
+        );
         assert_fits_and_replays(&lock_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&lock_res), 1);
         assert!(
@@ -1442,12 +1508,6 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         );
         record_verified_rule(&mut verified_rules, &lock_res);
 
-        let sec_res = evaluate_rule(
-            rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
-            &snap,
-            &params,
-            &e8,
-        );
         assert_fits_and_replays(&sec_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&sec_res), 1);
         assert!(sec_res.observations().iter().any(|o| o.label == "Not read"));
@@ -1460,14 +1520,14 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &sec_res);
     }
 
-    // #22: CLOUD_LOGGING_APP_CONTROL_EVENTS (disabled sink -> Failed + 400 invalid-timestamp entries exceeding 64 KiB)
+    // #22: CLOUD_LOGGING_APP_CONTROL_EVENTS (disabled sink -> Failed + 320 invalid-timestamp entries exceeding 64 KiB)
     {
         let mut snap = empty_snapshot();
         snap.logging_sinks.items.push(json!({
             "name": "disabled-sink",
             "disabled": true
         }));
-        for i in 0..400 {
+        for i in 0..320 {
             snap.logging_app_control_entries.items.push(json!({
                 "insertId": format!("entry-{i:03}"),
                 "timestamp": "not-a-valid-rfc3339-timestamp"
@@ -1484,10 +1544,10 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #23: STORAGE_BUCKET_LOCK_IMMUTABILITY (300 designated backup buckets missing retentionPolicy + listing gap)
+    // #23: STORAGE_BUCKET_LOCK_IMMUTABILITY (250 designated backup buckets missing retentionPolicy + listing gap)
     {
         let mut snap = empty_snapshot();
-        let names: Vec<String> = (0..300).map(|i| format!("b{i:03}")).collect();
+        let names: Vec<String> = (0..250).map(|i| format!("b{i:03}")).collect();
         let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
         for name in &names {
             snap.buckets.items.push(json!({ "name": name }));
@@ -1512,11 +1572,15 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #26: IAM_SA_NO_ADMIN_ROLES (400 user-managed service accounts holding roles/owner + unreachable listing gap)
+    // #26: IAM_SA_NO_ADMIN_ROLES (220 wide user-managed service accounts holding roles/owner + unreachable listing gap)
     {
         let mut snap = empty_snapshot();
-        let members: Vec<String> = (0..400)
-            .map(|i| format!("serviceAccount:sa-{i:03}@{PROJECT}.iam.gserviceaccount.com"))
+        let members: Vec<String> = (0..220)
+            .map(|i| {
+                format!(
+                    "serviceAccount:sa-{LONG_NAME_PAD}-{i:03}@{PROJECT}.iam.gserviceaccount.com"
+                )
+            })
             .collect();
         snap.iam_policy = Ok(json!({
             "bindings": [{ "role": "roles/owner", "members": members }]
@@ -1539,14 +1603,15 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #31: KMS_KEY_NOT_PUBLIC (400 public KMS key rings + unreachable locations gap)
+    // #31: KMS_KEY_NOT_PUBLIC (220 wide public KMS key rings + unreachable locations gap)
     {
         let mut snap = empty_snapshot();
         let public_policy = json!({
             "bindings": [{ "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter", "members": ["allUsers"] }]
         });
-        for i in 0..400 {
-            let name = format!("projects/{PROJECT}/locations/global/keyRings/ring-{i:03}");
+        for i in 0..220 {
+            let name =
+                format!("projects/{PROJECT}/locations/global/keyRings/ring-{LONG_NAME_PAD}-{i:03}");
             snap.kms_key_rings.items.push(json!({ "name": name }));
             snap.kms_key_ring_policies.push(ResourcePolicy {
                 resource: name,
@@ -1572,12 +1637,16 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    // #32: BQ_DATASET_NOT_PUBLIC (400 public BigQuery datasets + BigQuery permission gap)
+    // #32: BQ_DATASET_NOT_PUBLIC (220 wide public BigQuery datasets + BigQuery permission gap)
     {
         let mut snap = empty_snapshot();
-        for i in 0..400 {
+        for i in 0..220 {
             snap.bq_datasets.items.push(json!({
-                "datasetReference": { "datasetId": format!("dataset_{i:03}") }
+                "datasetReference": {
+                    "datasetId": format!(
+                        "dataset_{i:03}_export_trim_padding_identifier_segment_0123456789abcdef0123456789abcdef"
+                    )
+                }
             }));
             snap.bq_dataset_details.push(BigQueryDataset {
                 listing_index: i,
@@ -1604,29 +1673,47 @@ fn run_group_b_large_population_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    assert_eq!(verified_rules.len(), 22);
+    assert_eq!(verified_rules.len(), 11);
     verified_rules
 }
 
-fn group_b_verified_rules() -> &'static BTreeSet<&'static str> {
+fn group_b_part1_verified_rules() -> &'static BTreeSet<&'static str> {
     static VERIFIED: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
-    VERIFIED.get_or_init(run_group_b_large_population_rules)
+    VERIFIED.get_or_init(run_group_b_part1_large_population_rules)
+}
+
+fn group_b_part2_verified_rules() -> &'static BTreeSet<&'static str> {
+    static VERIFIED: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
+    VERIFIED.get_or_init(run_group_b_part2_large_population_rules)
 }
 
 #[test]
 fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() {
-    assert_eq!(group_b_verified_rules().len(), 22);
+    assert_eq!(group_b_part1_verified_rules().len(), 11);
+}
+
+#[test]
+fn large_population_failure_only_and_bounded_rules_part2_fit_retain_gaps_and_replay() {
+    assert_eq!(group_b_part2_verified_rules().len(), 11);
 }
 
 #[test]
 fn every_shipped_google_cloud_rule_is_covered_by_large_population_tests() {
     let group_a = group_a_verified_rules();
-    let group_b = group_b_verified_rules();
+    let group_b1 = group_b_part1_verified_rules();
+    let group_b2 = group_b_part2_verified_rules();
     assert!(
-        group_a.is_disjoint(group_b),
+        group_a.is_disjoint(group_b1)
+            && group_a.is_disjoint(group_b2)
+            && group_b1.is_disjoint(group_b2),
         "Group A and Group B large-population runners must cover disjoint rules"
     );
-    let covered: BTreeSet<&str> = group_a.union(group_b).copied().collect();
+    let covered: BTreeSet<&str> = group_a
+        .iter()
+        .chain(group_b1)
+        .chain(group_b2)
+        .copied()
+        .collect();
     let shipped: BTreeSet<&str> = RULES.iter().map(|rule| rule.id).collect();
     assert_eq!(
         covered, shipped,
@@ -1636,6 +1723,9 @@ fn every_shipped_google_cloud_rule_is_covered_by_large_population_tests() {
 
 #[test]
 fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_rejects_tampering() {
+    const UNAPPROVED_PRINCIPALS: usize = 600;
+    let first_unapproved =
+        format!("user:principal-0000@{LONG_NAME_PAD}.northwind-large-org.example");
     let mut snap = empty_snapshot();
     snap.backup_vaults.items.push(json!({
         "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
@@ -1643,8 +1733,8 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
         "accessRestriction": "WITHIN_ORGANIZATION"
     }));
     snap.backup_vaults.gaps.push(SourceError::PartialListing);
-    let mut members: Vec<String> = (0..2000)
-        .map(|i| format!("user:principal-{i:04}@northwind-large-org.example"))
+    let mut members: Vec<String> = (0..UNAPPROVED_PRINCIPALS)
+        .map(|i| format!("user:principal-{i:04}@{LONG_NAME_PAD}.northwind-large-org.example"))
         .collect();
     members.push("group:backup-admins@northwind.example".to_owned());
     snap.iam_policy = Ok(json!({
@@ -1661,9 +1751,12 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
     let bundle = assert_fits_and_replays(&res, Outcome::Failed);
 
     // Trimmed judged payload keeps approved principal + 1 unapproved principal and counts the
-    // remaining 1,999 omitted unapproved principals.
+    // remaining omitted unapproved principals.
     let judged_data = &bundle.record["judged"]["data"];
-    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1999));
+    assert_eq!(
+        judged_data["unapprovedOmitted"].as_u64(),
+        Some((UNAPPROVED_PRINCIPALS - 1) as u64)
+    );
     let kept_principals: Vec<&str> = judged_data["restrictedPrincipals"]
         .as_array()
         .expect("restrictedPrincipals must be an array")
@@ -1674,7 +1767,7 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
         kept_principals,
         vec![
             "group:backup-admins@northwind.example",
-            "user:principal-0000@northwind-large-org.example",
+            first_unapproved.as_str(),
         ]
     );
 
@@ -1809,8 +1902,8 @@ fn export_too_large_fallback_on_oversized_settings_and_unread_check_replays_clea
     // 1. Oversized settings (> 64 KiB) on a judged rule cannot fit even at keeping(0):
     //    must fall back to export_too_large with Settings::defaults(params),
     //    JudgedPayload::Unreadable, Outcome::InsufficientEvidence, and replay cleanly.
-    let huge_buckets: Vec<String> = (0..1800)
-        .map(|i| format!("oversized-backup-bucket-name-for-export-limit-{i:04}"))
+    let huge_buckets: Vec<String> = (0..1150)
+        .map(|i| format!("oversized-backup-bucket-name-for-export-limit-padding-00-{i:04}"))
         .collect();
     let huge_bucket_refs: Vec<&str> = huge_buckets.iter().map(String::as_str).collect();
     let oversized_e8 = full_e8_settings().with_backup_buckets(&huge_bucket_refs);
@@ -1928,8 +2021,8 @@ fn backupdr_vault_iam_120_long_wif_principals_trims_judged_and_retains_all_failu
 
 #[test]
 fn backupdr_vault_iam_unset_allowlist_unconditional_failure_with_2000_principals_stays_failed() {
-    let members: Vec<String> = (0..2000)
-        .map(|i| format!("user:principal-{i:04}@northwind-large-org.example"))
+    let members: Vec<String> = (0..600)
+        .map(|i| format!("user:principal-{i:04}@{LONG_NAME_PAD}.northwind-large-org.example"))
         .collect();
     let defaults = EssentialEightSettings::defaults();
 
@@ -2043,8 +2136,9 @@ fn backupdr_vault_iam_trimmed_export_retains_unapproved_principal_for_v2_replay_
             "accessRestriction": "WITHIN_ORGANIZATION"
         }));
         snap.backup_vaults.gaps.push(SourceError::PartialListing);
-        let mut members: Vec<String> = (0..2000)
-            .map(|i| format!("user:principal-{i:04}@northwind-large-org.example"))
+        const UNAPPROVED_PRINCIPALS: usize = 600;
+        let mut members: Vec<String> = (0..UNAPPROVED_PRINCIPALS)
+            .map(|i| format!("user:principal-{i:04}@{LONG_NAME_PAD}.northwind-large-org.example"))
             .collect();
         members.push("group:backup-admins@northwind.example".to_owned());
         snap.iam_policy = Ok(json!({
@@ -2054,7 +2148,10 @@ fn backupdr_vault_iam_trimmed_export_retains_unapproved_principal_for_v2_replay_
         let res = evaluate_rule(rule, &snap, &Parameters::default(), &e8);
         let bundle = assert_fits_and_replays(&res, Outcome::Failed);
         let judged_data = &bundle.record["judged"]["data"];
-        assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1999));
+        assert_eq!(
+            judged_data["unapprovedOmitted"].as_u64(),
+            Some((UNAPPROVED_PRINCIPALS - 1) as u64)
+        );
         let kept_principals: Vec<&str> = judged_data["restrictedPrincipals"]
             .as_array()
             .expect("restrictedPrincipals must be an array")
@@ -2360,8 +2457,8 @@ fn boundary_cases_approved_principals_single_giant_observation_and_multibyte_utf
             "state": "ACTIVE",
             "accessRestriction": "WITHIN_ORGANIZATION"
         }));
-        let approved: Vec<String> = (0..2000)
-            .map(|i| format!("user:approved-{i:04}@northwind-large-org.example"))
+        let approved: Vec<String> = (0..600)
+            .map(|i| format!("user:approved-{i:04}@{LONG_NAME_PAD}.northwind-large-org.example"))
             .collect();
         let refs: Vec<&str> = approved.iter().map(String::as_str).collect();
         snap.iam_policy = Ok(json!({

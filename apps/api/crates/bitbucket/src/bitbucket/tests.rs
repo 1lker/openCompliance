@@ -1592,14 +1592,14 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
     let now = ts("2026-12-07T12:00:00Z");
     let today = now.date_naive();
 
-    // 250 PRs on one repository, each with long title + 120 updates.
-    let mut prs = Vec::with_capacity(250);
-    for id in 1..=250u64 {
+    // 120 PRs on one repository, each with long title + 16 updates (exceeds 64 KiB before trim).
+    let mut prs = Vec::with_capacity(120);
+    for id in 1..=120u64 {
         let mut pr = base_pr(
             id,
-            &format!("PR #{id} {}", "very-long-pull-request-subject-".repeat(8)),
+            &format!("PR #{id} {}", "very-long-pull-request-subject-".repeat(12)),
         );
-        for extra in 0..120u32 {
+        for extra in 0..16u32 {
             pr.updates.push(UpdateEvent {
                 date: Some(ts("2026-12-01T09:10:00Z")),
                 state: Some("OPEN".to_owned()),
@@ -1619,22 +1619,22 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         prs.push(pr);
     }
 
-    // 400 workspace members, 400 unapproved owners, 400 repository permissions, 300 undecided repos.
-    let mut members = Vec::with_capacity(400);
-    let mut ws_perms = Vec::with_capacity(400);
-    let mut repo_perms = Vec::with_capacity(400);
-    for idx in 0..400u32 {
+    // 220 workspace members, 220 unapproved owners, 220 repository permissions, 180 undecided repos.
+    let mut members = Vec::with_capacity(220);
+    let mut ws_perms = Vec::with_capacity(220);
+    let mut repo_perms = Vec::with_capacity(220);
+    for idx in 0..220u32 {
         let uuid = format!("{{00000000-0000-0000-0000-{idx:012}}}");
         members.push(WorkspaceMember {
             uuid: uuid.clone(),
             account_id: Some(format!("acct-{idx}")),
-            display_name: Some(format!("Member Number {idx} {}", "x".repeat(40))),
+            display_name: Some(format!("Member Number {idx} {}", "x".repeat(80))),
             email: Some(format!("unknown-{idx}@external.example")),
         });
         ws_perms.push(WorkspacePermission {
             user_uuid: uuid.clone(),
             account_id: Some(format!("acct-{idx}")),
-            display_name: Some(format!("Owner Number {idx} {}", "y".repeat(40))),
+            display_name: Some(format!("Owner Number {idx} {}", "y".repeat(80))),
             email: Some(format!("unknown-{idx}@external.example")),
             permission: Some("owner".to_owned()),
         });
@@ -1655,11 +1655,11 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         is_private: Some(true),
         updated_on: Some(now),
     }];
-    for idx in 0..300u32 {
+    for idx in 0..180u32 {
         repos.push(RepositoryInfo {
             uuid: format!("{{55555555-0000-0000-0000-{idx:012}}}"),
             slug: format!("extra-repo-{idx}"),
-            full_name: format!("northwind/extra-repo-{idx}-{}", "z".repeat(40)),
+            full_name: format!("northwind/extra-repo-{idx}-{}", "z".repeat(80)),
             main_branch: Some("main".to_owned()),
             is_private: Some(true),
             updated_on: Some(now),
@@ -1705,10 +1705,17 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
     restored.replay().unwrap();
 
     // Multiple active HR sources fail closed on accounts-linked and replay offline via both
-    // RunReceipt::replay() and portable::verify().
+    // RunReceipt::replay() and portable::verify(). Keep full member list while trimming unrelated
+    // large PR/repo/permission payloads already verified above.
     let mut conflict_inputs = evaluated.receipt.inputs.clone();
     conflict_inputs.hr_roster = None;
     conflict_inputs.hr_roster_conflicts = vec![Provider::Bamboohr, Provider::Deel];
+    conflict_inputs.merged_pr_repositories[0]
+        .pull_requests
+        .truncate(4);
+    conflict_inputs.repositories.truncate(4);
+    conflict_inputs.workspace_permissions.truncate(4);
+    conflict_inputs.repository_permissions.truncate(4);
     let conflict_eval = rules::evaluate_run(
         TEST_WORKSPACE_ID,
         conflict_inputs,

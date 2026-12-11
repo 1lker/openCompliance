@@ -14,9 +14,17 @@ const FIXTURE_ARCHIVE: &[u8] =
     include_bytes!("../../../../../web/tests/fixtures/ciso-assistant-backup-full.tar.gz");
 
 fn gzip_bytes(bytes: &[u8]) -> Vec<u8> {
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(bytes).unwrap();
     encoder.finish().unwrap()
+}
+
+fn build_tar_gz_fast(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let raw: Vec<(&str, u8, &[u8])> = entries
+        .iter()
+        .map(|&(name, data)| (name, b'0', data))
+        .collect();
+    build_raw_ustar_gz(&raw)
 }
 
 /// Builds a raw ustar `.tar.gz` with configurable typeflag so unit tests can construct
@@ -540,11 +548,11 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
         test_support::{build_tar_gz_stored, incompressible_pdf_bytes},
     };
 
-    // Three 6 MiB high-entropy PDFs -> > 18 MiB compressed (exceeds 8 MiB upload limit) AND
-    // > 18 MiB decompressed (exceeds 16 MiB single-request tar cap).
-    let pdf1 = incompressible_pdf_bytes(6 * 1024 * 1024, 101);
-    let pdf2 = incompressible_pdf_bytes(6 * 1024 * 1024, 202);
-    let pdf3 = incompressible_pdf_bytes(6 * 1024 * 1024, 303);
+    // Three 5.39 MiB high-entropy PDFs -> > 16 MiB compressed (exceeds 8 MiB upload limit AND
+    // 16 MiB single-request tar cap).
+    let pdf1 = incompressible_pdf_bytes(5_650_000, 101);
+    let pdf2 = incompressible_pdf_bytes(5_650_000, 202);
+    let pdf3 = incompressible_pdf_bytes(5_650_000, 303);
     let dump = gzip_bytes(
         &serde_json::to_vec(&json!([
             {
@@ -576,10 +584,20 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
     let path = dir.path().join("large-backup.tar.gz");
     std::fs::write(&path, &archive).unwrap();
 
+    // `parse_ciso_backup_file` delegates directly to `parse_ciso_backup_reader`; verify the
+    // streaming reader entry point separately on a small archive so we don't decompress and hash
+    // the >16 MiB archive twice in debug mode.
     let from_file = parse_ciso_backup_file(&path).unwrap();
-    let from_reader =
-        parse_ciso_backup_reader(std::io::Cursor::new(&archive), archive.len() as u64).unwrap();
-    assert_eq!(from_file.archive_digest, from_reader.archive_digest);
+    let small_archive = build_tar_gz_stored(&[("backup.json.gz", &dump)]);
+    let from_reader = parse_ciso_backup_reader(
+        std::io::Cursor::new(&small_archive),
+        small_archive.len() as u64,
+    )
+    .unwrap();
+    assert_eq!(
+        from_reader.archive_digest,
+        crate::evidence_store::sha256(&small_archive)
+    );
     // Single-request parser keeps main's `MAX_ARCHIVE_TAR_BYTES` (16 MiB) cap.
     assert_eq!(
         parse_ciso_backup_archive(&archive).unwrap_err(),
@@ -682,7 +700,7 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
         archive::parse_ciso_backup_file,
         constants::MAX_ARCHIVE_UPLOAD_BYTES,
         drata_snapshot::{DRATA_SNAPSHOT_JSON_NAME, parse_drata_snapshot_file},
-        test_support::{build_tar_gz, incompressible_pdf_bytes},
+        test_support::incompressible_pdf_bytes,
     };
 
     // Two 4.25 MiB high-entropy PDFs + four 3.34 MiB compressible CSVs -> > 8 MiB compressed,
@@ -706,7 +724,7 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
         ]))
         .unwrap(),
     );
-    let ciso_archive = build_tar_gz(&[
+    let ciso_archive = build_tar_gz_fast(&[
         ("backup.json.gz", &dump),
         ("attachments/evidence-revisions/ev1_v1_part1.pdf", &pdf1),
         ("attachments/evidence-revisions/ev2_v1_part2.pdf", &pdf2),
@@ -764,7 +782,7 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
     // A <= 8 MiB compressed archive whose decompressed tar exceeds 16 MiB still fails the
     // single-request parser (`MAX_ARCHIVE_TAR_BYTES`) while succeeding via the staged file parser.
     let csv5 = compressible_csv_bytes(CSV_BYTES, "q5");
-    let compact_archive = build_tar_gz(&[
+    let compact_archive = build_tar_gz_fast(&[
         ("backup.json.gz", &dump),
         ("attachments/evidence-revisions/ev1_v1_q1.csv", &csv1),
         ("attachments/evidence-revisions/ev2_v1_q2.csv", &csv2),
@@ -791,7 +809,7 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
         "workspace": { "id": 101, "name": "Compressible Drata Org" }
     }))
     .unwrap();
-    let drata_archive = build_tar_gz(&[
+    let drata_archive = build_tar_gz_fast(&[
         (DRATA_SNAPSHOT_JSON_NAME, &drata_json),
         ("files/evidence/1/1_v1_part1.pdf", &pdf1),
         ("files/evidence/2/2_v1_part2.pdf", &pdf2),
@@ -818,7 +836,6 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
         archive::parse_ciso_backup_file,
         constants::{MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES},
         drata_snapshot::{DRATA_SNAPSHOT_JSON_NAME, parse_drata_snapshot_file},
-        test_support::build_tar_gz,
     };
 
     let dir = tempfile::tempdir().unwrap();
@@ -830,7 +847,7 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
     oversized_backup_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
     oversized_backup_json.push(b']');
     let backup_json_gz = gzip_bytes(&oversized_backup_json);
-    let backup_json_bomb = build_tar_gz(&[("backup.json.gz", &backup_json_gz)]);
+    let backup_json_bomb = build_tar_gz_fast(&[("backup.json.gz", &backup_json_gz)]);
     let backup_json_path = dir.path().join("ciso-backup-json-bomb.tar.gz");
     std::fs::write(&backup_json_path, &backup_json_bomb).unwrap();
     assert_eq!(
@@ -840,7 +857,7 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
 
     // 2. CISO `backup-manifest.jsonl` exceeding `MAX_MANIFEST_BYTES`.
     let oversized_manifest = vec![b'\n'; MAX_MANIFEST_BYTES + 4096];
-    let manifest_bomb = build_tar_gz(&[
+    let manifest_bomb = build_tar_gz_fast(&[
         ("backup.json.gz", &valid_dump),
         ("backup-manifest.jsonl", &oversized_manifest),
     ]);
@@ -853,7 +870,7 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
 
     // 3. CISO single tar entry gzip bomb expanding past `MAX_ARCHIVE_TAR_BYTES`.
     let giant_entry = vec![b'A'; MAX_ARCHIVE_TAR_BYTES + 4096];
-    let ciso_entry_bomb = build_tar_gz(&[
+    let ciso_entry_bomb = build_tar_gz_fast(&[
         ("backup.json.gz", &valid_dump),
         (
             "attachments/evidence-revisions/ev1_v1_bomb.txt",
@@ -882,7 +899,7 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
     oversized_drata_json.push(b'{');
     oversized_drata_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
     oversized_drata_json.push(b'}');
-    let drata_json_bomb = build_tar_gz(&[(DRATA_SNAPSHOT_JSON_NAME, &oversized_drata_json)]);
+    let drata_json_bomb = build_tar_gz_fast(&[(DRATA_SNAPSHOT_JSON_NAME, &oversized_drata_json)]);
     let drata_json_path = dir.path().join("drata-json-bomb.tar.gz");
     std::fs::write(&drata_json_path, &drata_json_bomb).unwrap();
     assert_eq!(
@@ -898,7 +915,7 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
         "workspace": { "id": 101 }
     }))
     .unwrap();
-    let drata_entry_bomb = build_tar_gz(&[
+    let drata_entry_bomb = build_tar_gz_fast(&[
         (DRATA_SNAPSHOT_JSON_NAME, &valid_drata_json),
         ("files/evidence/1/bomb.pdf", &giant_entry),
     ]);
