@@ -12,7 +12,8 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { acceptanceOpen, type riskApproverRefusals } from "./acceptance";
 import { riskRegisterKeys } from "./queries";
 import {
-  acceptResidualRiskAsOwner, decideRiskAcceptance, NotRiskOwnerError, proposeRiskAcceptance, RiskApproverRefusal,
+  acceptResidualRiskAsOwner, decideRiskAcceptance, NotAcceptanceProposerError, NotRiskOwnerError,
+  proposeRiskAcceptance, RiskApproverRefusal, withdrawRiskAcceptance,
   type AcceptanceDecision, type AcceptanceProposal, type Risk,
 } from "./transport";
 
@@ -39,6 +40,7 @@ export type AcceptanceHost = {
 const conflicts: Record<string, { message: string; next: boolean }> = {
   revision_changed: { message: "The risk was reassessed since this was opened. Reload the risk to see its current revision.", next: true },
   acceptance_already_decided: { message: "Another approver already decided this acceptance. Reload the risk to see the decision.", next: false },
+  acceptance_withdrawn: { message: "This proposal was already withdrawn. Reload the risk to see its current state.", next: false },
   acceptance_lapsed: { message: "This proposal's review date has passed, so it can no longer be decided. Reload the risk to propose a new acceptance.", next: false },
   acceptance_pending: { message: "An acceptance of this risk is already waiting for an approver. Reload the risk to see it.", next: false },
   acceptance_in_force: { message: "This risk already has an acceptance in force until its review date. Reload the risk to see it.", next: false },
@@ -70,6 +72,12 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
       acceptResidualRiskAsOwner(access, current, requestId, signal),
     onSuccess: syncSaved,
   });
+  const withdrawWrite = useMutation({
+    mutationFn: ({ current, acceptanceId, requestId, signal }: {
+      current: Risk; acceptanceId: string; requestId: string; signal: AbortSignal;
+    }) => withdrawRiskAcceptance(access, current, acceptanceId, requestId, signal),
+    onSuccess: syncSaved,
+  });
   const [drawer, setDrawer] = useState<"propose" | "decide">();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -84,8 +92,14 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   const [ownerError, setOwnerError] = useState("");
   const [ownerConflict, setOwnerConflict] = useState<{ message: string; minimum: number }>();
 
+  const [withdrawConfirmOpen, setWithdrawConfirmOpen] = useState(false);
+  const [withdrawBusy, setWithdrawBusy] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
+  const [withdrawConflict, setWithdrawConflict] = useState<{ message: string; minimum: number }>();
+
   const pending = useRef(false);
   const ownerPending = useRef(false);
+  const withdrawPending = useRef(false);
   const requests = useRef(new Map<string, string>());
   const { acceptance } = risk;
   const ownerAcceptance = risk.ownerAcceptance ?? null;
@@ -94,6 +108,8 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   const canPropose = reachesSection(access, "proposeRiskAcceptance") && risk.treatment?.strategy === "accept"
     && acceptanceOpen(acceptance);
   const canDecide = reachesSection(access, "decideRiskAcceptance") && acceptance?.state === "pending";
+  const canWithdraw = reachesSection(access, "proposeRiskAcceptance") && acceptance?.state === "pending"
+    && access.memberId === acceptance.proposedByMemberId;
   const open = drawer === "propose" ? canPropose : drawer === "decide" ? canDecide : false;
   // The proposer and the risk owner are known from the record; a change of owner only from the server's refusal.
   const notIndependent: NotIndependent | undefined = !acceptance ? undefined
@@ -101,7 +117,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     : access.memberId === risk.ownerMemberId ? "approver_is_risk_owner"
     : refused?.acceptanceId === acceptance.id ? refused.reason : undefined;
 
-  // A reload can leave nothing to propose, decide or accept as owner: the open overlay closes over the current record.
+  // A reload can leave nothing to propose, decide, withdraw or accept as owner: the open overlay closes over the current record.
   useEffect(() => {
     if (drawer && !open && !busy) setDrawer(undefined);
   }, [drawer, open, busy]);
@@ -114,6 +130,14 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     }
   }, [ownerConfirmOpen, canAcceptResidual, ownerBusy]);
 
+  useEffect(() => {
+    if (withdrawConfirmOpen && !canWithdraw && !withdrawBusy) {
+      setWithdrawConfirmOpen(false);
+      setWithdrawError("");
+      setWithdrawConflict(undefined);
+    }
+  }, [withdrawConfirmOpen, canWithdraw, withdrawBusy]);
+
   function reset() {
     setError("");
     setServerProblem(null);
@@ -124,6 +148,14 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   function failed(next: Write, key: string, failure: unknown) {
     const code = failure instanceof ApiError ? failure.code : undefined;
     const status = failure instanceof ApiError ? failure.status : undefined;
+    if (failure instanceof NotRiskOwnerError) {
+      requests.current.delete(key);
+      setConflict({
+        message: "Only the risk owner can accept this residual risk. Reload the risk to see the current owner.",
+        minimum: risk.revision,
+      });
+      return;
+    }
     if (next.kind === "decide" && failure instanceof RiskApproverRefusal) {
       setRefused({ acceptanceId: next.acceptanceId, reason: failure.code });
       setApproverError(next.input.decision === "approved"
@@ -164,7 +196,8 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
       requests.current.delete(key);
       setRefused(undefined);
       setDrawer(undefined);
-      toast.done(next.kind === "propose" ? "Acceptance proposed."
+      toast.done(next.kind === "propose"
+        ? (next.input.includeOwnerSignOff ? "Owner sign-off recorded and acceptance proposed." : "Acceptance proposed.")
         : next.input.decision === "approved" ? "Acceptance approved." : "Acceptance rejected.");
     } catch (failure) {
       if (!signal.aborted) failed(next, key, failure);
@@ -277,12 +310,92 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     }
   }
 
+  async function withdraw() {
+    if (!canWithdraw || !acceptance || withdrawConflict) return;
+    const signal = host.mutationSignal();
+    if (!signal || signal.aborted || withdrawPending.current) return;
+    withdrawPending.current = true;
+    setWithdrawBusy(true);
+    setWithdrawError("");
+    const key = JSON.stringify([risk.id, risk.revision, "withdraw", acceptance.id]);
+    const requestId = requests.current.get(key) ?? createRequestId();
+    requests.current.set(key, requestId);
+    try {
+      await withdrawWrite.mutateAsync({
+        current: risk, acceptanceId: acceptance.id, requestId, signal: withRequestTimeout(signal),
+      });
+      if (signal.aborted) return;
+      requests.current.delete(key);
+      setWithdrawConfirmOpen(false);
+      toast.done("Acceptance proposal withdrawn.");
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (failure instanceof NotAcceptanceProposerError) {
+        requests.current.delete(key);
+        setWithdrawConflict({
+          message: "Only the proposer can withdraw this proposal. Reload the risk to see its current state.",
+          minimum: risk.revision,
+        });
+      } else if (!host.withdrawScope(failure)) {
+        const code = failure instanceof ApiError ? failure.code : undefined;
+        const status = failure instanceof ApiError ? failure.status : undefined;
+        const conflictCode = status === 409 && code && Object.hasOwn(conflicts, code) ? conflicts[code] : undefined;
+        if (code === "request_id_reused") {
+          requests.current.delete(key);
+          setWithdrawError("This request conflicts with an earlier submission. Try again.");
+        } else if (conflictCode) {
+          setWithdrawConflict({ message: conflictCode.message, minimum: risk.revision + (conflictCode.next ? 1 : 0) });
+        } else {
+          setWithdrawError("Could not withdraw the acceptance proposal. Try again.");
+        }
+      }
+    } finally {
+      if (!signal.aborted) {
+        withdrawPending.current = false;
+        setWithdrawBusy(false);
+      }
+    }
+  }
+
+  async function reloadWithdraw() {
+    if (!withdrawConflict) return;
+    const signal = host.mutationSignal();
+    if (!signal || signal.aborted || withdrawPending.current) return;
+    withdrawPending.current = true;
+    setWithdrawBusy(true);
+    setWithdrawError("");
+    try {
+      await host.reloadRisk(risk, withRequestTimeout(signal), withdrawConflict.minimum);
+      if (!signal.aborted) setWithdrawConflict(undefined);
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 404) {
+        host.forget(risk.id);
+        setWithdrawConflict(undefined);
+        setWithdrawError("");
+        setWithdrawConfirmOpen(false);
+        return;
+      }
+      if (!host.rejectScope(failure)) setWithdrawError("Could not load the current risk revision. Try again.");
+    } finally {
+      if (!signal.aborted) {
+        withdrawPending.current = false;
+        setWithdrawBusy(false);
+      }
+    }
+  }
+
   return {
-    canPropose, canDecide, isOwner, canAcceptResidual, ownerAcceptance,
+    canPropose, canDecide, canWithdraw, isOwner, canAcceptResidual, ownerAcceptance,
     drawer: open ? drawer : undefined, busy, error, serverProblem, approverError,
     conflict: conflict?.message ?? "", notIndependent,
     ownerConfirmOpen, ownerBusy, ownerError, ownerConflict: ownerConflict?.message ?? "",
-    propose: (input: AcceptanceProposal) => void save({ kind: "propose", input }),
+    withdrawConfirmOpen, withdrawBusy, withdrawError, withdrawConflict: withdrawConflict?.message ?? "",
+    propose: (input: AcceptanceProposal, includeOwnerSignOff = false) =>
+      void save({
+        kind: "propose",
+        input: includeOwnerSignOff && canAcceptResidual ? { ...input, includeOwnerSignOff: true } : input,
+      }),
     decide: (input: AcceptanceDecision) => {
       if (acceptance) void save({ kind: "decide", acceptanceId: acceptance.id, input });
     },
@@ -311,5 +424,18 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     },
     acceptResidual: () => void acceptResidual(),
     reloadOwner: () => void reloadOwner(),
+    openWithdrawConfirm: () => {
+      setWithdrawError("");
+      setWithdrawConflict(undefined);
+      setWithdrawConfirmOpen(true);
+    },
+    closeWithdrawConfirm: () => {
+      if (withdrawPending.current) return;
+      setWithdrawError("");
+      setWithdrawConflict(undefined);
+      setWithdrawConfirmOpen(false);
+    },
+    withdraw: () => void withdraw(),
+    reloadWithdraw: () => void reloadWithdraw(),
   };
 }

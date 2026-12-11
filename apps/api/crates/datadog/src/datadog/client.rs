@@ -596,53 +596,46 @@ fn format_archive_destination(dest: Option<&RawArchiveDestination>) -> (String, 
 }
 
 /// Streams a response body in chunks under `deadline` with a hard byte cap (`max_bytes`).
-/// When `truncate` is `false`, exceeding `max_bytes` fails with `SourceError::InvalidResponse`;
-/// when `truncate` is `true` (error body classification), streaming stops once `max_bytes` arrive.
+/// When `truncate` is `false`, exceeding the effective limit fails with
+/// `SourceError::ResponseTooLarge`; when `truncate` is `true` (error body classification),
+/// streaming stops once `min(deployment_limit, max_bytes)` arrive.
 async fn read_capped_body(
-    mut response: Response,
+    response: Response,
     max_bytes: usize,
     deadline: Instant,
     truncate: bool,
     rate_limited: bool,
 ) -> Result<Vec<u8>, SourceError> {
-    if !truncate
-        && let Some(content_length) = response.content_length()
-        && u64::try_from(max_bytes).is_ok_and(|cap| content_length > cap)
-    {
-        return Err(SourceError::InvalidResponse);
+    let result = if truncate {
+        open_compliance_core::connector_response_limit::read_response_prefix(
+            response,
+            Some(deadline),
+            max_bytes,
+        )
+        .await
+    } else {
+        open_compliance_core::connector_response_limit::read_response_body(
+            response,
+            Some(deadline),
+            Some(max_bytes),
+        )
+        .await
+    };
+    match result {
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(SourceError::ResponseTooLarge)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+            if rate_limited =>
+        {
+            Err(SourceError::RateLimited)
+        }
+        Err(
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+        ) => Err(SourceError::Unavailable),
     }
-    let mut bytes = Vec::new();
-    loop {
-        if deadline <= Instant::now() {
-            return Err(if rate_limited {
-                SourceError::RateLimited
-            } else {
-                SourceError::Unavailable
-            });
-        }
-        let next_chunk = match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(chunk)) => chunk,
-            Ok(Err(_)) => return Err(SourceError::Unavailable),
-            Err(_) if rate_limited => return Err(SourceError::RateLimited),
-            Err(_) => return Err(SourceError::Unavailable),
-        };
-        let Some(chunk) = next_chunk else {
-            break;
-        };
-        let remaining = max_bytes.saturating_sub(bytes.len());
-        if chunk.len() > remaining {
-            if truncate {
-                bytes.extend_from_slice(&chunk[..remaining]);
-                break;
-            }
-            return Err(SourceError::InvalidResponse);
-        }
-        bytes.extend_from_slice(&chunk);
-        if truncate && bytes.len() >= max_bytes {
-            break;
-        }
-    }
-    Ok(bytes)
 }
 
 fn subsequent_page_error(error: SourceError) -> SourceError {
@@ -650,7 +643,8 @@ fn subsequent_page_error(error: SourceError) -> SourceError {
         SourceError::RateLimited
         | SourceError::Authentication
         | SourceError::PermissionDenied
-        | SourceError::ForbiddenAmbiguous => error,
+        | SourceError::ForbiddenAmbiguous
+        | SourceError::ResponseTooLarge => error,
         SourceError::PlanNotIncluded
         | SourceError::PaginationGap
         | SourceError::Unavailable

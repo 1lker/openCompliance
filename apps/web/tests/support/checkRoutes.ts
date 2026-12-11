@@ -1,6 +1,10 @@
 import type { Page, Route } from "@playwright/test";
 
-type MockCheck = { id: string; checkedAt: string; source?: { provider?: string } | null } & Record<string, unknown>;
+type MockCheck = {
+  id: string;
+  checkedAt: string;
+  source?: { provider?: string; ruleId?: string | null; targetName?: string | null } | null;
+} & Record<string, unknown>;
 type ChecksBody = { access?: unknown; checks: MockCheck[] };
 type RouteHandler = (route: Route) => unknown;
 
@@ -26,10 +30,19 @@ export function checkSummaryPage(body: ChecksBody, requestUrl: string) {
   const limit = Number(params.get("limit") ?? MOCK_PAGE_SIZE);
   const search = params.get("search")?.trim().toLowerCase();
   const results = params.get("result")?.split(",");
+  const providers = params.get("provider")?.split(",");
+  const repository = params.get("repository")?.trim().toLowerCase();
   const afterId = params.get("afterId");
-  const matching = body.checks.filter((check) => (!search || [check.title, check.repository, check.id].some(
-    (text) => typeof text === "string" && text.toLowerCase().includes(search),
-  )) && (!results || results.includes(String(check.status))));
+  const matching = body.checks.filter((check) => (
+    (!search || [check.title, check.repository, check.id, check.source?.ruleId, check.source?.targetName].some(
+      (text) => typeof text === "string" && text.toLowerCase().includes(search),
+    ))
+    && (!results || results.includes(String(check.status)))
+    && (!providers || (typeof check.source?.provider === "string" && providers.includes(check.source.provider)))
+    && (!repository || [check.repository, check.source?.targetName].some(
+      (text) => typeof text === "string" && text.toLowerCase() === repository,
+    ))
+  ));
   const start = afterId === null ? 0 : matching.findIndex((check) => check.id === afterId) + 1;
   const checks = matching.slice(start, start + limit);
   const last = checks.at(-1);

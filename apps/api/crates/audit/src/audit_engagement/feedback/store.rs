@@ -2,13 +2,14 @@ use axum::extract::{Query, rejection::QueryRejection};
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::super::{
-    AuditEngagement, AuditSelection, PAGE_SIZE, iso27001_soa, manual_evidence, policies,
-    policy_rosters, risk_snapshots, selected_check, selected_check_meta, selected_report,
+    AuditEngagement, AuditSelection, PAGE_SIZE, applicability_statement, controls,
+    document_versions, iso27001_soa, manual_evidence, policies, policy_rosters, prowler,
+    risk_snapshots, risks, selected_check, selected_check_meta, selected_report,
     selected_report_withdrawal,
 };
 use super::types::{
-    AuditFeedbackCursor, AuditFeedbackEvent, AuditFeedbackKind, FeedbackSelection,
-    Iso27001FeedbackTarget, ManualFeedbackTarget, PolicyFeedbackTarget,
+    AuditFeedbackCursor, AuditFeedbackEvent, AuditFeedbackKind, EvidenceKindFeedbackTarget,
+    FeedbackSelection, Iso27001FeedbackTarget, ManualFeedbackTarget, PolicyFeedbackTarget,
 };
 use crate::{
     AppError, ErrorCode,
@@ -41,8 +42,23 @@ macro_rules! event_columns {
         jsonb_build_object('kind', 'policy_roster', 'policyRosterId', policy_roster_id::text)
     WHEN iso27001_soa_version_id IS NOT NULL THEN
         jsonb_build_object('kind', 'iso27001_soa', 'soaVersionId', iso27001_soa_version_id::text)
-    ELSE
+    WHEN risk_snapshot_id IS NOT NULL THEN
         jsonb_build_object('kind', 'risk_snapshot', 'snapshotId', risk_snapshot_id::text)
+    WHEN document_id IS NOT NULL THEN
+        jsonb_build_object('kind', 'document_version', 'documentId', document_id::text, 'version', document_version)
+    WHEN pinned_control_id IS NOT NULL THEN
+        jsonb_build_object('kind', 'control', 'controlId', pinned_control_id::text, 'revision', pinned_control_revision)
+    WHEN risk_id IS NOT NULL THEN
+        jsonb_build_object('kind', 'risk', 'riskId', risk_id::text, 'revision', risk_revision)
+    WHEN applicability_statement_id IS NOT NULL THEN
+        jsonb_build_object('kind', 'applicability_statement', 'statementId', applicability_statement_id::text)
+    ELSE
+        jsonb_build_object(
+            'kind', 'prowler_evidence',
+            'controlId', prowler_control_id::text,
+            'prowlerEvidenceId', prowler_evidence_id::text,
+            'controlRevision', prowler_control_revision
+        )
     END AS selection"
     };
 }
@@ -282,6 +298,49 @@ pub(super) async fn verify_selection(
             if !policy_rosters::exists(&mut tx, engagement, roster_id).await? {
                 return Err(not_found());
             }
+        }
+        FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::DocumentVersion {
+            document_id,
+            version,
+        }) => {
+            let doc_id = positive_id(document_id)?;
+            tx = document_versions::verify_selected_for_feedback(
+                tx, member, engagement, doc_id, *version,
+            )
+            .await?;
+        }
+        FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::Control {
+            control_id,
+            revision,
+        }) => {
+            let control_id = positive_id(control_id)?;
+            controls::verify_selected(&mut tx, engagement, control_id, *revision).await?;
+        }
+        FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::Risk { risk_id, revision }) => {
+            let risk_id = positive_id(risk_id)?;
+            risks::verify_selected(&mut tx, engagement, risk_id, *revision).await?;
+        }
+        FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::ApplicabilityStatement {
+            statement_id,
+        }) => {
+            let statement_id = positive_id(statement_id)?;
+            applicability_statement::verify_selected(&mut tx, engagement, statement_id).await?;
+        }
+        FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::ProwlerEvidence {
+            control_id,
+            prowler_evidence_id,
+            control_revision,
+        }) => {
+            let control_id = positive_id(control_id)?;
+            let prowler_id = positive_id(prowler_evidence_id)?;
+            prowler::verify_selected(
+                &mut tx,
+                engagement,
+                control_id,
+                prowler_id,
+                *control_revision,
+            )
+            .await?;
         }
     }
     Ok(tx)

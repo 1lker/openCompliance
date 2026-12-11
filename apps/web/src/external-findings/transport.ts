@@ -11,7 +11,10 @@ export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdB
 };
 export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"] | "reports">
   & { reports: Report[] };
-export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings"> & { findings: Finding[] };
+export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings" | "total"> & {
+  findings: Finding[];
+  total?: number;
+};
 export type CreateFinding = components["schemas"]["CreateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
 /** `recordedBy` is absent from older releases, which send only the member ID. */
@@ -19,6 +22,13 @@ export type Report = OptionalPeople<components["schemas"]["Report"], "recordedBy
 export type ReportFile = components["schemas"]["ReportFile"];
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type RetestOutcome = Exclude<ReportOutcome, "finding_confirmed">;
+export type FindingStatusFilter = "awaiting_report" | ReportOutcome;
+
+export interface ListExternalFindingsParams {
+  after?: string;
+  q?: string;
+  status?: readonly FindingStatusFilter[];
+}
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -92,6 +102,7 @@ function isFindingPage(value: unknown): value is FindingPage {
   return isRecord(value)
     && Array.isArray(value.findings)
     && value.findings.every(isFinding)
+    && (value.total === undefined || (typeof value.total === "number" && Number.isSafeInteger(value.total) && value.total >= 0))
     && (value.nextAfter == null || isNonEmptyString(value.nextAfter));
 }
 
@@ -106,10 +117,20 @@ function isFindingDetails(value: unknown): value is FindingDetails {
   return isFinding(value) && hasFindingDetailsFields(value as Record<string, unknown>);
 }
 
-/** Fetch a cursor-paginated page of scoped external findings. */
-export async function listExternalFindings(after?: string, signal?: AbortSignal): Promise<FindingPage> {
-  const path = after
-    ? `/api/external-findings?${new URLSearchParams({ after })}`
+/** Fetch a cursor-paginated, server-filtered page of scoped external findings. */
+export async function listExternalFindings(
+  params?: ListExternalFindingsParams,
+  signal?: AbortSignal,
+): Promise<FindingPage> {
+  const query = new URLSearchParams();
+  if (params?.after) query.set("after", params.after);
+  const trimmedQ = params?.q?.trim();
+  if (trimmedQ) query.set("q", trimmedQ);
+  if (params?.status && params.status.length > 0) {
+    query.set("status", params.status.join(","));
+  }
+  const path = query.size > 0
+    ? `/api/external-findings?${query}`
     : "/api/external-findings";
   const response = await fetch(path, { signal, cache: "no-store" });
   if (!response.ok) {

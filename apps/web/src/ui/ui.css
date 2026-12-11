@@ -163,8 +163,75 @@ html, body {
   display: none;
 }
 
-.oc-header-title {
+.oc-page-header,
+.oc-page-header-row,
+.oc-header-title-slot,
+.oc-header-title,
+.oc-header-title-row {
   min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-header-title-row > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-header-heading,
+.oc-header-description {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  --_astryx-text-overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Breadcrumbs flow inline so long labels and unbroken titles wrap cleanly to the content line
+ * without overflowing horizontally or leaving a vertically centred floating "/" separator.
+ * Links keep at least a 24 px target (--spacing-6) at every width (WCAG 2.5.8).
+ */
+nav:has(> ol) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+nav > ol {
+  display: block;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  --_astryx-text-overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
+}
+
+nav[data-variant="supporting"] > ol {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+nav > ol > li {
+  display: inline;
+}
+
+nav > ol > li:not(:first-child) > [aria-hidden="true"] {
+  display: inline-block;
+  padding-block: 0;
+  margin-inline: var(--spacing-1);
+}
+
+nav > ol > li > :is(a[href], button) {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--spacing-6);
+  min-inline-size: var(--spacing-6);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+nav > ol > li > span:not([aria-hidden="true"]) {
+  display: inline;
   overflow-wrap: anywhere;
 }
 
@@ -215,10 +282,13 @@ html, body {
   min-block-size: 0;
 }
 
+/* Keep Chromium scroll anchoring from shifting a restored desktop list scrollTop when the split pane
+ * settles across 1024 px and wrapped filter controls above the list change row count. */
 .oc-split-list-pane > * {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
+  overflow-anchor: none;
 }
 
 .oc-split-panes.oc-split-panes-compact {
@@ -295,13 +365,13 @@ html, body {
   inline-size: 100%;
 }
 
-.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > :is(.workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > :is(.workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   flex: 1 1 100%;
   inline-size: 100%;
 }
@@ -313,7 +383,8 @@ html, body {
 .oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
-.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched [data-oc-share-row="true"] {
   flex: 1 1 auto;
   inline-size: auto;
 }
@@ -902,17 +973,17 @@ a:has(.oc-break-at-separators) {
   }
 
   /*
-   * Breadcrumb items keep their text's own box so separators carry even space on both sides and wrapped trails
-   * leave no vertical gap between lines, while a hit-area pseudo-element keeps the var(--spacing-11) touch target.
-   * Moving Astryx's single-step vertical padding (var(--spacing-1)) onto the list preserves desktop's exact vertical
-   * position and breadcrumb-to-title rhythm without adding layout height or inter-line wrap gap. Anchoring the
-   * hit area at the list's bottom edge lets its vertical overhang use the spacing already above the breadcrumb
-   * without covering headings below, and unclipping embedded SplitView panes keeps that overhang reachable.
+   * Breadcrumb links keep a 24 px (--spacing-6) target box with --spacing-0-5 block padding
+   * (meeting WCAG 2.5.8 target size while matching desktop's 28 px single-line height and tight
+   * wrapped trails), while a hit-area pseudo-element keeps the var(--spacing-11) touch target.
+   * Anchoring the hit area at the list's bottom edge lets its vertical overhang use the spacing
+   * already above the breadcrumb without covering headings below, and unclipping embedded SplitView
+   * panes keeps that overhang reachable.
    */
   nav > ol {
     isolation: isolate;
-    row-gap: 0 !important;
-    padding-block: var(--spacing-1) !important;
+    pointer-events: none;
+    padding-block: var(--spacing-0-5);
   }
 
   .oc-split-embedded *:has([role="complementary"]),
@@ -927,13 +998,9 @@ a:has(.oc-break-at-separators) {
   nav > ol > li > :is(a[href], button) {
     pointer-events: auto;
     position: relative;
-    min-block-size: 0;
-    min-inline-size: 0;
-    padding-block: 0 !important;
-  }
-
-  nav > ol > li > [aria-hidden="true"] {
-    padding-block: 0 !important;
+    min-block-size: var(--spacing-6);
+    min-inline-size: var(--spacing-6);
+    padding-block: var(--spacing-0-5);
   }
 
   nav > ol > li > :is(a[href], button)::after {
@@ -1253,4 +1320,47 @@ a:has(.oc-break-at-separators) {
  */
 .oc-picker-checkbox {
   --color-text-disabled: var(--color-text-secondary);
+}
+
+/*
+ * Match Astryx BaseTypeahead's defaultItem sizing (minWidth: 0; width: 100%) on custom renderItem
+ * content and UnavailablePerson wrappers so TypeaheadItem truncates cleanly inside option slots.
+ */
+.oc-person-picker-option {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+/*
+ * Plain, non-live visual mirror of Astryx FieldStatus detached error styling (FieldStatus.tsx)
+ * shown aria-hidden at the top of an open PersonPicker menu while the one attached FieldStatus
+ * remains in flow under the input so nothing below shifts.
+ */
+.oc-person-picker-menu-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-1);
+  padding-block: var(--spacing-2);
+  padding-inline: var(--spacing-2);
+  border-radius: var(--radius-element);
+  background-color: var(--color-error-muted);
+  color: var(--color-on-error-muted);
+  font-family: var(--font-family-body);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .oc-person-picker-menu-error {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+.oc-person-picker-menu-error-icon {
+  display: inline-flex;
+  align-items: center;
+  block-size: calc(var(--text-supporting-size) * var(--text-supporting-leading));
+  flex-shrink: 0;
 }

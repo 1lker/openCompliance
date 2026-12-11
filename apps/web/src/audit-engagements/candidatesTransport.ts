@@ -28,6 +28,8 @@ export const EVIDENCE_CANDIDATE_FILTER_KINDS = [
   "report",
   "manual_evidence",
   "document_version",
+  "evidence_request_upload",
+  "control",
   "prowler",
   "policy",
   "risk",
@@ -51,6 +53,8 @@ export const EVIDENCE_CANDIDATE_ITEM_KINDS = [
   "report",
   "manual_evidence",
   "document_version",
+  "evidence_request_upload",
+  "control",
   "prowler_finding",
   "prowler_evidence",
   "policy",
@@ -230,6 +234,68 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         evidenceOn: value.evidenceOn,
         newerVersionExists: value.newerVersionExists,
         ...(value.uploadedThrough !== undefined ? { uploadedThrough: value.uploadedThrough } : {}),
+      };
+    }
+
+    case "evidence_request_upload": {
+      if (
+        !isProgramRecordId(value.controlId)
+        || typeof value.controlTitle !== "string"
+        || !isPositiveSafeInteger(value.controlRevision)
+        || !isProgramRecordId(value.evidenceRequestId)
+        || !isPositiveSafeInteger(value.attempt)
+        || !isProgramRecordId(value.documentId)
+        || !isPositiveSafeInteger(value.version)
+        || typeof value.fileName !== "string"
+        || !isValidIsoDate(value.evidenceOn)
+      ) {
+        throw new ControlScopeError();
+      }
+      if (
+        value.reviewDecision !== "accepted"
+        && value.reviewDecision !== "follow_up_requested"
+      ) {
+        throw new ControlScopeError();
+      }
+      if (
+        value.uploadedThrough !== undefined
+        && (typeof value.uploadedThrough !== "string" || value.uploadedThrough.trim() === "")
+      ) {
+        throw new ControlScopeError();
+      }
+      return {
+        kind: "evidence_request_upload",
+        controlId: value.controlId,
+        controlTitle: value.controlTitle,
+        controlRevision: value.controlRevision,
+        evidenceRequestId: value.evidenceRequestId,
+        attempt: value.attempt,
+        documentId: value.documentId,
+        version: value.version,
+        fileName: value.fileName,
+        evidenceOn: value.evidenceOn,
+        reviewDecision: value.reviewDecision,
+        ...(value.uploadedThrough !== undefined ? { uploadedThrough: value.uploadedThrough } : {}),
+      };
+    }
+
+    case "control": {
+      if (
+        !isProgramRecordId(value.controlId)
+        || !isPositiveSafeInteger(value.revision)
+        || (value.applicability !== "applicable" && value.applicability !== "excluded")
+        || !isValidIsoDate(value.nextReviewOn)
+        || !isTimestamp(value.revisedAt)
+      ) {
+        throw new ControlScopeError();
+      }
+      return {
+        kind: "control",
+        controlId: value.controlId,
+        revision: value.revision,
+        applicability: value.applicability,
+        nextReviewOn: value.nextReviewOn,
+        revisedAt: value.revisedAt,
       };
     }
 

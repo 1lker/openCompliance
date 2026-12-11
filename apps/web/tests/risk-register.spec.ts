@@ -98,6 +98,15 @@ async function selectOption(page: Page, form: Locator, field: RegExp, option: st
   await page.getByRole("option", typeof option === "string" ? { name: option, exact: true } : { name: option }).click();
 }
 
+async function selectRiskOwner(page: Page, form: Locator, option: RegExp) {
+  const token = chosenPerson(form, "Risk owner");
+  if (await token.count()) {
+    await form.getByRole("button", { name: "Clear selection" }).first().click();
+    await expect(token).toHaveCount(0);
+  }
+  await selectOption(page, form, /^Risk owner/, option);
+}
+
 test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const assessed: Risk = {
@@ -231,7 +240,8 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await selectRiskOwner(page, form, /^Lena Fischer/);
   expect(catalogCursors).toHaveLength(0);
 
   // Open the shared RecordPicker for scope entries: names and descriptions, no raw IDs.
@@ -354,10 +364,13 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Replication can fall behind");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A lagging copy can lose recent changes.");
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await form.getByRole("button", { name: "Clear selection" }).first().click();
+  await expect(chosenPerson(form, "Risk owner")).toHaveCount(0);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(0);
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await selectRiskOwner(page, form, /^Lena Fischer/);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   await expectOneToastOnly(page);
@@ -430,7 +443,8 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Save held in the old workspace");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A scoped risk creation in progress.");
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await selectRiskOwner(page, form, /^Lena Fischer/);
   const started = page.waitForRequest((request) => request.method() === "POST" && riskPath.test(request.url()));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await started;
@@ -602,7 +616,10 @@ for (const mode of ["create", "reassess"] as const) {
     const form = page.getByRole("dialog", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");
-    if (isCreate) await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+    if (isCreate) {
+      await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+      await selectRiskOwner(page, form, /^Lena Fischer/);
+    }
     const save = form.getByRole("button", { name: "Save risk", exact: true });
     await save.click();
     await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("Could not save the risk.");
@@ -874,7 +891,8 @@ test("risk scope picker searches past page 1 on the server and submits both page
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Backup restoration delay");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Cold storage restore exceeds RPO.");
-  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+  await expect(chosenPerson(form, "Risk owner")).toBeVisible();
+  await selectRiskOwner(page, form, /^Lena Fischer/);
 
   await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
   const pickerRegion = form.getByRole("region", { name: "Choose scope entries", exact: true });

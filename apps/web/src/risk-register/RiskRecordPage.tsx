@@ -169,7 +169,7 @@ export default function RiskRecordPage({
         </Text>
       </MetadataListItem>
       <MetadataListItem label="Status">
-        <RiskStatusCell risk={risk} />
+        <RiskStatusCell risk={risk} compact={activeTab === "acceptance"} />
       </MetadataListItem>
     </Facts>
   );

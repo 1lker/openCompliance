@@ -19,10 +19,10 @@ use utoipa::ToSchema;
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
-    event, feedback, github_window_sample, governance_records, iso27001_soa, manual_evidence,
-    policies, policy_rosters, prowler, receipt_error, risk_snapshots, risks, selected_check_meta,
-    selected_report, selected_report_withdrawal, selections, team,
+    applicability_statement, assurance::AssuranceChange, controls, document_versions,
+    engagement_in_scope, event, feedback, github_window_sample, governance_records, iso27001_soa,
+    manual_evidence, policies, policy_rosters, prowler, receipt_error, risk_snapshots, risks,
+    selected_check_meta, selected_report, selected_report_withdrawal, selections, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -72,6 +72,7 @@ pub struct HandoffPreviewSections {
     pub checks: u32,
     pub reports: u32,
     pub document_versions: u32,
+    pub controls: u32,
     pub manual_evidence: u32,
     pub prowler_evidence: u32,
     pub policies: u32,
@@ -152,6 +153,7 @@ struct CollectedHandoff {
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
     selected_policies: Vec<policies::SelectedPolicy>,
     frozen_rosters: Vec<policy_rosters::FrozenPolicyRoster>,
+    controls: Vec<controls::SelectedControl>,
     risks: Vec<risks::SelectedRisk>,
     internal_audits: Vec<governance_records::SelectedInternalAudit>,
     management_reviews: Vec<governance_records::SelectedManagementReview>,
@@ -237,6 +239,11 @@ pub struct Handoff {
     /// Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     document_versions: Vec<HandoffDocumentVersion>,
+    /// Selected control register records at their pinned revisions, each with its canonical JSON
+    /// file path inside the package.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    controls: Vec<HandoffControl>,
     /// Policy revisions in force on the as-of date or during the period, with their approved text
     /// and package document path.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -301,6 +308,15 @@ struct HandoffPolicy {
     #[serde(flatten)]
     policy: policies::SelectedPolicy,
     /// Path of the approved policy Markdown document inside the package.
+    file: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct HandoffControl {
+    #[serde(flatten)]
+    control: controls::SelectedControl,
+    /// Path of the canonical control revision JSON record inside the package.
     file: String,
 }
 
@@ -420,6 +436,7 @@ async fn collect_handoff(
     let statement_id = applicability_statement::selection_id(tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(tx, &engagement).await?;
     let document_selections = document_versions::selections(tx, &engagement, false, true).await?;
+    let mut controls = controls::selected(tx, &engagement).await?;
     let mut selected_policies = policies::selected(tx, &engagement, include_payloads).await?;
     let frozen_rosters = policy_rosters::selected_for_export(tx, &engagement).await?;
     let mut risks = risks::selected(tx, &engagement).await?;
@@ -428,6 +445,7 @@ async fn collect_handoff(
         governance_records::selected_management_reviews(tx, &engagement).await?;
     let mut nonconformities = governance_records::selected_nonconformities(tx, &engagement).await?;
     if include_payloads {
+        crate::people::as_seen_by(crate::access::Role::Reviewer, &mut controls);
         crate::people::as_seen_by(crate::access::Role::Reviewer, &mut selected_policies);
         crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);
         crate::people::as_seen_by(crate::access::Role::Reviewer, &mut internal_audits);
@@ -443,6 +461,7 @@ async fn collect_handoff(
         + usize::from(statement_id.is_some())
         + usize::from(github_window_sample.is_some())
         + document_selections.len()
+        + controls.len()
         + policies::count(&selected_policies)
         + frozen_rosters.len()
         + risks.len()
@@ -821,6 +840,7 @@ async fn collect_handoff(
     let audit_team = team::reviewers(tx, member, &engagement.id).await?;
     let restricted_export_classes = engagement.restricted_export_classes_vec();
 
+    sections.controls = count_u32(controls.len());
     sections.manual_evidence = count_u32(manual_selections.len());
     sections.prowler_evidence = count_u32(prowler_evidence.len());
     sections.policies = count_u32(selected_policies.len());
@@ -859,6 +879,7 @@ async fn collect_handoff(
         github_window_sample,
         selected_policies,
         frozen_rosters,
+        controls,
         risks,
         internal_audits,
         management_reviews,
@@ -952,6 +973,7 @@ pub async fn export(
         github_window_sample,
         selected_policies,
         frozen_rosters,
+        controls,
         risks,
         internal_audits,
         management_reviews,
@@ -1026,7 +1048,18 @@ pub async fn export(
         redacted: !redactions.is_empty(),
         policy_rosters: !frozen_rosters.is_empty(),
     };
-    let mut artifacts = Vec::with_capacity(selected_policies.len() + frozen_rosters.len() * 2);
+    let mut artifacts =
+        Vec::with_capacity(selected_policies.len() + frozen_rosters.len() * 2 + controls.len());
+    let mut handoff_controls = Vec::with_capacity(controls.len());
+    for control in controls {
+        let file = package::control_path(&control.control_id, control.revision);
+        let bytes = control.canonical_revision_bytes();
+        artifacts.push(PackageArtifact {
+            path: file.clone(),
+            bytes,
+        });
+        handoff_controls.push(HandoffControl { control, file });
+    }
     let mut handoff_policies = Vec::with_capacity(selected_policies.len());
     for policy in selected_policies {
         let file = package::policy_path(&policy.policy_id, policy.revision);
@@ -1108,6 +1141,7 @@ pub async fn export(
         github_window_sample,
         github_repositories,
         document_versions,
+        controls: handoff_controls,
         policies: handoff_policies,
         policy_rosters: handoff_policy_rosters,
         risks,

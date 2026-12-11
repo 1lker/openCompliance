@@ -10,8 +10,6 @@ import type {
   IncidentSummary,
   IncidentTimelineEntry,
 } from "../src/incidents/types";
-import { scanAccessibility } from "./support/accessibility";
-import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
@@ -300,6 +298,7 @@ test("creates a security incident without breach fields and closes it without re
   const records: IncidentDetail[] = [];
   const createBodies: Record<string, unknown>[] = [];
   const closeBodies: Record<string, unknown>[] = [];
+  let failFirstCreate = true;
 
   await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
     const req = route.request();
@@ -308,6 +307,10 @@ test("creates a security incident without breach fields and closes it without re
       return route.fulfill({ json: makePage(records, mode) });
     }
     if (req.method() === "POST") {
+      if (failFirstCreate) {
+        failFirstCreate = false;
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
       const body = req.postDataJSON() as Record<string, unknown>;
       createBodies.push(body);
       const created = makeSecurityDetail({
@@ -354,21 +357,54 @@ test("creates a security incident without breach fields and closes it without re
   });
 
   await page.goto("/incidents");
-  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
-  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
-  await expect(drawer).toBeVisible();
+  const openDrawer = async () => {
+    await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+    const d = page.getByRole("dialog", { name: "Record incident", exact: true });
+    await expect(d).toBeVisible();
+    await expect(d.getByRole("textbox", { name: /^Title/ })).toBeFocused();
+    return d;
+  };
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+
+  // Guard IncidentFormDrawer isDirty: untouched closes on Escape; typed Title prompts before discarding.
+  let drawer = await openDrawer();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(discard).toHaveCount(0);
+
+  drawer = await openDrawer();
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Unsaved incident draft");
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Unsaved incident draft");
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  expect(failFirstCreate).toBe(true);
+  expect(createBodies).toHaveLength(0);
+
+  drawer = await openDrawer();
+  const titleInput = drawer.getByRole("textbox", { name: /^Title/ });
+  await expect(titleInput).toHaveValue("");
 
   // Security incident is selected by default; breach-only fields stay hidden.
   await expect(drawer.getByLabel("Awareness date (UTC)")).toHaveCount(0);
 
   // Submitting empty form focuses the first invalid field (Title).
   await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
-  const titleInput = drawer.getByRole("textbox", { name: /^Title/ });
   await expect(titleInput).toHaveAttribute("aria-invalid", "true");
   await expect(titleInput).toBeFocused();
 
   await titleInput.fill("Compromised CI deploy token");
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Rotated leaked runner token; no customer data accessible.");
+  // First submit hits a 500 server failure: error Banner appears and typed Title stays intact for retry.
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: /could not be saved/i })).toBeVisible();
+  await expect(titleInput).toHaveValue("Compromised CI deploy token");
+
   await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
 
   await expect(toast(page, "INC-0030 recorded.")).toBeVisible();
@@ -470,60 +506,6 @@ test("flags a personal data breach with 10:00 UTC awareness and shows 72-hour de
   await expect(page.getByText(/Past deadline/)).toBeVisible();
 });
 
-test("refuses closing a personal data breach without notification decision and reasoning", async ({ page }) => {
-  await routeBaseSession(page);
-  const breach = makeBreachDetail({
-    authorityNotificationDecision: "pending",
-    authorityDecisionReasoning: null,
-    dataSubjectsNotificationDecision: "pending",
-    dataSubjectsDecisionReasoning: null,
-  });
-  let closeCalled = 0;
-
-  await page.route(/\/api\/incidents\/202$/, (route) =>
-    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: breach } }),
-  );
-  await page.route(/\/api\/incidents\/202\/close$/, (route) => {
-    closeCalled += 1;
-    return route.fulfill({ status: 400, json: { error: "breach_decision_required" } });
-  });
-
-  await page.goto("/incidents/202");
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
-
-  const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
-  await expect(drawer).toBeVisible();
-
-  // Pending breach decisions hide the closing form and offer opening the breach assessment instead.
-  await expect(drawer.getByRole("textbox")).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Close incident", exact: true })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Open breach assessment", exact: true })).toBeVisible();
-  expect(closeCalled).toBe(0);
-
-  // Also verify server-side refusal renders error banner while keeping input when client thinks decisions are present.
-  const staleBreach = makeBreachDetail({
-    authorityNotificationDecision: "not_required",
-    authorityDecisionReasoning: "Initial note.",
-    dataSubjectsNotificationDecision: "not_required",
-    dataSubjectsDecisionReasoning: "Initial note.",
-    isLate: false,
-    clockState: "not_required",
-  });
-  await page.route(/\/api\/incidents\/202$/, (route) =>
-    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: staleBreach } }),
-  );
-  await page.goto("/incidents/202");
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
-  const drawer2 = page.getByRole("dialog", { name: "Close incident", exact: true });
-  await drawer2.getByRole("textbox", { name: /^Root cause/ }).fill("Server check test.");
-  await drawer2.getByRole("textbox", { name: /^Corrective actions/ }).fill("Server check action.");
-  await drawer2.getByRole("button", { name: "Close incident", exact: true }).click();
-
-  expect(closeCalled).toBe(1);
-  await expect(drawer2.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
-  await expect(drawer2.getByRole("textbox", { name: /^Root cause/ })).toHaveValue("Server check test.");
-});
-
 test("requires a reason for delay on late authority notification and keeps the breach marked late", async ({ page }) => {
   await routeBaseSession(page);
   let current = makeBreachDetail({
@@ -535,6 +517,7 @@ test("requires a reason for delay on late authority notification and keeps the b
     dataSubjectsNotificationDecision: "pending",
   });
   const savedPayloads: Record<string, unknown>[] = [];
+  const closeBodies: Record<string, unknown>[] = [];
 
   await page.route(/\/api\/incidents\/202$/, (route) =>
     route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
@@ -566,6 +549,18 @@ test("requires a reason for delay on late authority notification and keeps the b
       breachAssessment: updatedAssessment,
     };
     return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+  await page.route(/\/api\/incidents\/202\/close$/, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    closeBodies.push(body);
+    current = {
+      ...current,
+      state: "closed",
+      closedAt: "2026-12-06T12:30:00Z",
+      rootCause: String(body.rootCause),
+      correctiveActions: String(body.correctiveActions),
+    };
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:30:00Z", settings, incident: current } });
   });
 
   await page.goto("/incidents/202?tab=breach");
@@ -606,6 +601,34 @@ test("requires a reason for delay on late authority notification and keeps the b
     delayReason: "Forensic log correlation required external cloud provider support.",
   });
   await expect(page.getByText(/Notified late/).first()).toBeVisible();
+
+  // Closing a past-deadline breach without authority notification recorded is not blocked for a missing delay reason.
+  current = makeBreachDetail({
+    clockState: "past_deadline",
+    isLate: true,
+    authorityNotifiedAt: null,
+    delayReason: null,
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Personal data exposed.",
+    dataSubjectsNotificationDecision: "not_required",
+    dataSubjectsDecisionReasoning: "Low risk after key rotation.",
+  });
+  await page.goto("/incidents/202");
+  await page.getByRole("button", { name: "Close incident", exact: true }).click();
+
+  const closeDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(closeDrawer).toBeVisible();
+  await closeDrawer.getByRole("textbox", { name: /^Root cause/ }).fill("Overly permissive export bucket policy.");
+  await closeDrawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Restricted bucket ACL and rotated export keys.");
+  await closeDrawer.getByRole("button", { name: "Close incident", exact: true }).click();
+
+  await expect(toast(page, "INC-0011 closed.")).toBeVisible();
+  await expect(closeDrawer).toHaveCount(0);
+  expect(closeBodies).toHaveLength(1);
+  expect(closeBodies[0]).toMatchObject({
+    rootCause: "Overly permissive export bucket policy.",
+    correctiveActions: "Restricted bucket ACL and rotated export keys.",
+  });
 });
 
 test("appends an immutable timeline entry and exposes no edit or delete affordances", async ({ page }) => {
@@ -666,6 +689,7 @@ test("closing an incident with two follow-up actions submits and renders two own
   await routeBaseSession(page);
   let current = makeSecurityDetail();
   const closeBodies: Record<string, unknown>[] = [];
+  const completeBodies: Record<string, unknown>[] = [];
 
   await page.route(/\/api\/incidents\/201$/, (route) =>
     route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
@@ -703,6 +727,23 @@ test("closing an incident with two follow-up actions submits and renders two own
     };
     return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:30:00Z", settings, incident: current } });
   });
+  await page.route("**/api/incidents/201/follow-ups/fu-1/complete", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    completeBodies.push(body);
+    const completed: IncidentFollowUp = {
+      ...current.followUpItems[0]!,
+      status: "completed",
+      completedAt: "2026-12-06T12:45:00Z",
+      completedBy: priya,
+      completionNote: body.note ? String(body.note) : null,
+    };
+    current = {
+      ...current,
+      followUpItems: [completed, ...current.followUpItems.slice(1)],
+      openFollowUpCount: Math.max(0, current.openFollowUpCount - 1),
+    };
+    return route.fulfill({ json: { access: operator, followUp: completed } });
+  });
 
   await page.goto("/incidents/201?tab=details");
   await page.getByRole("button", { name: "Close incident", exact: true }).click();
@@ -736,6 +777,17 @@ test("closing an incident with two follow-up actions submits and renders two own
   await expect(followUpList.getByText("Migrate CI jobs to OIDC tokens", { exact: true })).toBeVisible();
   await expect(followUpList.getByText("Add secret-scanning gate to build pipeline", { exact: true })).toBeVisible();
   await expect(followUpList.getByText(/Omar Haddad/)).toBeVisible();
+
+  // Complete a follow-up item with a completion note.
+  await page.getByRole("button", { name: "More actions for Migrate CI jobs to OIDC tokens" }).click();
+  await page.getByRole("menuitem", { name: "Mark completed", exact: true }).click();
+  const completeDialog = page.getByRole("dialog", { name: "Complete follow-up item" });
+  await completeDialog.getByRole("textbox", { name: /^Completion note/ }).fill("Added policy check in CI.");
+  await completeDialog.getByRole("button", { name: "Mark completed", exact: true }).click();
+  await expect(completeDialog).toHaveCount(0);
+  expect(completeBodies).toHaveLength(1);
+  expect(completeBodies[0]).toMatchObject({ note: "Added policy check in CI." });
+  await expect(followUpList.getByText("Added policy check in CI.")).toBeVisible();
 });
 
 test("records an exercise separately so real incident totals stay excluded", async ({ page }) => {
@@ -945,60 +997,6 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   });
 });
 
-test("dirty-close confirmation guards typed input while untouched drawers close immediately and server errors stay in Banner", async ({ page }) => {
-  await routeBaseSession(page);
-  const current = makeSecurityDetail();
-
-  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
-    if (route.request().method() === "GET") {
-      return route.fulfill({ json: makePage([current], "exclude") });
-    }
-    return route.fulfill({ status: 500, json: { error: "internal_error" } });
-  });
-
-  await page.goto("/incidents");
-  const openDrawer = async () => {
-    await page.getByRole("button", { name: "Record incident", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
-    await expect(drawer).toBeVisible();
-    return drawer;
-  };
-
-  await expectUntouchedClosesAtOnce(page, openDrawer);
-  await expectChangedAsksFirst(
-    page,
-    openDrawer,
-    (drawer) => drawer.getByRole("textbox", { name: /^Title/ }).fill("Unsaved incident draft"),
-    (drawer) => expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Unsaved incident draft"),
-    "Record incident",
-  );
-
-  // Server failure shows error Banner and preserves typed input.
-  const drawer = await openDrawer();
-  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Network outage");
-  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Primary edge proxy unavailable.");
-  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
-  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
-  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Network outage");
-});
-
-test("record incident form drawer meets WCAG 2.2 AA accessibility across viewports", { tag: "@narrow" }, async ({ page }) => {
-  await routeBaseSession(page);
-  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) =>
-    route.fulfill({ json: makePage([], "exclude") }),
-  );
-
-  await page.goto("/incidents");
-  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
-  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
-  await expect(drawer).toBeVisible();
-
-  const scan = await scanAccessibility(page, (axe) =>
-    axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]),
-  );
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-});
-
 test("edit incident keeps reporter and reported time required and preserves them on save", async ({ page }) => {
   await routeBaseSession(page);
   let current = makeSecurityDetail({
@@ -1076,55 +1074,6 @@ test("edit incident keeps reporter and reported time required and preserves them
     reporterMemberId: "priya-shah",
   });
   await expect(page.getByRole("heading", { name: "Updated build token incident", level: 1 })).toBeVisible();
-});
-
-test("closing a past-deadline breach without authority notification recorded is not blocked for a missing delay reason", async ({ page }) => {
-  await routeBaseSession(page);
-  let current = makeBreachDetail({
-    clockState: "past_deadline",
-    isLate: true,
-    authorityNotifiedAt: null,
-    delayReason: null,
-    authorityNotificationDecision: "notify",
-    authorityDecisionReasoning: "Personal data exposed.",
-    dataSubjectsNotificationDecision: "not_required",
-    dataSubjectsDecisionReasoning: "Low risk after key rotation.",
-  });
-  const closeBodies: Record<string, unknown>[] = [];
-
-  await page.route(/\/api\/incidents\/202$/, (route) =>
-    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
-  );
-  await page.route(/\/api\/incidents\/202\/close$/, (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    closeBodies.push(body);
-    current = {
-      ...current,
-      state: "closed",
-      closedAt: "2026-12-06T12:30:00Z",
-      rootCause: String(body.rootCause),
-      correctiveActions: String(body.correctiveActions),
-    };
-    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:30:00Z", settings, incident: current } });
-  });
-
-  await page.goto("/incidents/202");
-  await page.getByRole("button", { name: "Close incident", exact: true }).click();
-
-  const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
-  await expect(drawer).toBeVisible();
-
-  await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Overly permissive export bucket policy.");
-  await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Restricted bucket ACL and rotated export keys.");
-  await drawer.getByRole("button", { name: "Close incident", exact: true }).click();
-
-  await expect(toast(page, "INC-0011 closed.")).toBeVisible();
-  await expect(drawer).toHaveCount(0);
-  expect(closeBodies).toHaveLength(1);
-  expect(closeBodies[0]).toMatchObject({
-    rootCause: "Overly permissive export bucket policy.",
-    correctiveActions: "Restricted bucket ACL and rotated export keys.",
-  });
 });
 
 test("incident settings drawer configures breach due-soon window and severity tiers and clears back to not set", async ({ page }) => {

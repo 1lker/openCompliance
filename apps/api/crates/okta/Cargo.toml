@@ -29,6 +29,7 @@ tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
 base64.workspace = true
+open-compliance-core = { workspace = true, features = ["test-support"] }
 rcgen.workspace = true
 ring.workspace = true
 tempfile.workspace = true

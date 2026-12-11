@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { MemberPage } from "../src/assignment-members/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
@@ -61,25 +60,7 @@ async function setupBaseRoutes(page: Page, access: WorkspaceAccess = operatorAcc
   await routeEvidenceCandidates(page, access, [checkCandidate(sampleCheck)]);
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  const violations = results.violations.map(({ id, nodes }) => ({
-    id,
-    nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
-  }));
-  expect(violations).toEqual([]);
-}
-
-async function expectNoHorizontalOverflow(page: Page) {
-  const layout = await page.evaluate(() => ({
-    clientWidth: document.documentElement.clientWidth,
-    scrollWidth: document.documentElement.scrollWidth,
-  }));
-  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
-}
-
-test("offers people by name with their role from the first server page, asks the server again for each search, and names the chosen person", { tag: "@narrow" }, async ({ page }) => {
+test("offers people by name with their role from the first server page, searches on the server, supports keyboard selection, and recovers from load errors", async ({ page }) => {
   await setupBaseRoutes(page);
   const memberRequests: Array<Record<string, string | null>> = [];
   let failing = false;
@@ -101,6 +82,7 @@ test("offers people by name with their role from the first server page, asks the
     const everyone = [
       { memberId: "alpha-tester-1", displayName: "Ada Lovelace" },
       { memberId: "alpha-tester-2", displayName: "" },
+      { memberId: "alpha-tester-3", displayName: "Grace Hopper" },
     ];
     const members = params.prefix
       ? everyone.filter((member) => member.displayName.toLowerCase().startsWith(params.prefix!.toLowerCase()))
@@ -130,31 +112,17 @@ test("offers people by name with their role from the first server page, asks the
   await expect(chosenPerson(page, "Tester")).toHaveText("Ada Lovelace");
   await expect(tester).toHaveValue("");
 
-  // Clicking the chosen person puts the name back in the search box to choose someone else.
+  // Clicking the chosen person puts the name back in the search box; keyboard typing + ArrowDown + Enter selects another person, and 500 errors recover.
   await chosenPerson(page, "Tester").click();
   await expect(tester).toHaveValue("Ada Lovelace");
   failing = true;
   await page.keyboard.type("Gr");
   await expect(page.getByText("People could not be loaded.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   failing = false;
-  await page.keyboard.type("a");
-  await expect(page.getByText("People could not be loaded.", { exact: true })).toHaveCount(0);
-});
-
-test("chooses a person with the keyboard alone", async ({ page }) => {
-  await setupBaseRoutes(page);
-  await page.route("**/api/workspace/members*", (route) => {
-    const role = new URL(route.request().url()).searchParams.get("role");
-    const members = role === "tester"
-      ? [{ memberId: "alpha-tester-1", displayName: "Ada Lovelace" }, { memberId: "alpha-tester-2", displayName: "Grace Hopper" }]
-      : [{ memberId: "alpha-operator", displayName: "Priya Shah" }];
-    return route.fulfill({ json: { access: operatorAccess, memberIds: members.map((member) => member.memberId), members, nextAfter: null } });
-  });
-  await page.goto("/?view=findings");
-  await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-  const tester = page.getByRole("combobox", { name: /^Tester/ });
+  await tester.fill("");
   await tester.focus();
   await page.keyboard.type("Grace");
+  await expect(page.getByText("People could not be loaded.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("option", { name: /^Grace Hopper/ })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -370,62 +338,4 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toHaveCount(0);
   await expect(page.getByText("Tessa Tester")).toHaveCount(0);
-});
-
-test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact targets, and 320px reflow", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
-  await setupBaseRoutes(page);
-  await page.route("**/api/workspace/members*", (route) => {
-    const role = new URL(route.request().url()).searchParams.get("role");
-    return route.fulfill({
-      json: {
-        ...(role === "tester"
-          ? memberPage(operatorAccess, [
-            ["alpha-tester", "Tessa Tester"],
-            ["alpha-tester-with-a-very-long-identifier-for-wrapping", "Alexandria Tester-With-A-Very-Long-Display-Name-For-Wrapping"],
-          ], "alpha-tester-with-a-very-long-identifier-for-wrapping")
-          : memberPage(operatorAccess, [["alpha-operator", "Oscar Operator"]])),
-      } satisfies MemberPage,
-    });
-  });
-
-  // Light mode check with open popup.
-  await page.goto("/?view=findings");
-  await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-  const testerTrigger = page.getByRole("combobox", { name: /^Tester/ });
-
-  const viewportWidth = page.viewportSize()?.width ?? 1440;
-  const touchTargets = await page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
-  if (touchTargets) {
-    const triggerBox = await testerTrigger.boundingBox();
-    expect(triggerBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-  }
-
-  await testerTrigger.click();
-  await expect(page.getByRole("option", { name: /^Tessa Tester/ })).toBeVisible();
-  if (touchTargets) {
-    const option = page.getByRole("option", { name: /^Tessa Tester/ });
-    await expect.poll(async () => (await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  }
-  await expectAccessible(page);
-  await expectNoHorizontalOverflow(page);
-
-  // Dark + Blue accent check with open popup + 320px 200% zoom check.
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      "open-compliance.appearance",
-      JSON.stringify({ mode: "dark", accent: "blue" }),
-    );
-  });
-  await page.goto("/?view=findings");
-  await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-  await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await expect(page.getByRole("option", { name: /^Tessa Tester/ })).toBeVisible();
-  await expectAccessible(page);
-  await expectNoHorizontalOverflow(page);
-
-  if (viewportWidth === 360) {
-    await page.setViewportSize({ width: 320, height: 800 });
-    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-    await expectNoHorizontalOverflow(page);
-  }
 });

@@ -855,7 +855,7 @@ async fn pagination_rate_limits_body_cap_and_error_precedence() {
     let oversized = capped_client
         .list_indexes(&api_key, &app_key, Instant::now() + Duration::from_secs(5))
         .await;
-    assert_eq!(oversized.error, Some(SourceError::InvalidResponse));
+    assert_eq!(oversized.error, Some(SourceError::ResponseTooLarge));
 
     let page_capped = Datadog::new(server.origin.clone())
         .unwrap()

@@ -8,7 +8,7 @@ import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords } from "
 import { ApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import type { FieldProblem } from "../ui/feedback";
+import { hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import {
   decodeRiskAcceptance, decodeRiskOwnerAcceptance, riskApproverRefusals, RiskAcceptanceShapeError,
   type RiskAcceptance, type RiskAcceptanceReason, type RiskOwnerAcceptance,
@@ -17,11 +17,15 @@ import {
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
 type OwnerAcceptanceEndpoint = paths["/api/program/risks/{id}/owner-acceptance"];
+type ProposeAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances"];
+type WithdrawAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances/{acceptance_id}/withdraw"];
 type TreatmentItemsEndpoint = paths["/api/program/risks/{id}/treatment-items"];
 type TreatmentItemUpdateEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type OwnerAcceptanceRequest = OwnerAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
+type ProposeAcceptanceRequest = ProposeAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
+type WithdrawAcceptanceRequest = WithdrawAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
 type CreateTreatmentItemRequest = TreatmentItemsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type UpdateTreatmentItemRequest = TreatmentItemUpdateEndpoint["put"]["requestBody"]["content"]["application/json"];
 type ListedRisk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
@@ -59,7 +63,12 @@ export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions" | "acceptance" |
   ownerAcceptance: RiskOwnerAcceptance | null;
 };
 /** A proposal to accept the risk's current revision, as the proposal form collects it. */
-export type AcceptanceProposal = { reasonCode: RiskAcceptanceReason; reason: string; reviewOn: string };
+export type AcceptanceProposal = {
+  reasonCode: RiskAcceptanceReason;
+  reason: string;
+  reviewOn: string;
+  includeOwnerSignOff?: true;
+};
 /** An approver's decision on a pending acceptance; only the proposer or the risk owner marks an approval as their own. */
 export type AcceptanceDecision = { decision: "approved" | "rejected"; reason: string; singleOperator?: true };
 export type RiskDefinition = {
@@ -151,42 +160,37 @@ export type RiskField =
   | "rationale"
   | "annexACodes";
 
-export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { error: FieldProblem<RiskField> } {
+export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { errors: FieldProblems<RiskField> } {
   const { ownerMemberId, likelihood, impact, strategy } = draft;
   const residualLikelihood = draft.residualLikelihood ?? null;
   const residualImpact = draft.residualImpact ?? null;
   const title = trimProgramText(draft.title);
   const riskStatement = trimProgramText(draft.riskStatement);
   const rationale = trimProgramText(draft.rationale);
+  const errors: FieldProblems<RiskField> = {};
   if (!isTrimmedText(title, TITLE_MAX)) {
-    return { error: { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` } };
+    errors.title = `Enter a title of up to ${TITLE_MAX} characters.`;
   }
   if (!isTrimmedText(riskStatement, TEXT_MAX)) {
-    return { error: { field: "riskStatement", message: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.` } };
+    errors.riskStatement = `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
   }
-  if (!isValidMemberId(ownerMemberId)) return { error: { field: "owner", message: "Choose an active operator as the risk owner." } };
-  if (!riskLevel(likelihood)) return { error: { field: "likelihood", message: "Choose a qualitative likelihood or impact." } };
-  if (!riskLevel(impact)) return { error: { field: "impact", message: "Choose a qualitative likelihood or impact." } };
-  if (!riskLevel(residualLikelihood)) {
-    return { error: { field: "residualLikelihood", message: "Choose a qualitative residual likelihood." } };
-  }
-  if (!riskLevel(residualImpact)) {
-    return { error: { field: "residualImpact", message: "Choose a qualitative residual impact." } };
-  }
-  let treatment: Risk["treatment"] = null;
-  if (strategy !== null) {
-    if (!treatmentStrategy(strategy) || !isTrimmedText(rationale, TEXT_MAX)) {
-      return {
-        error: {
-          field: "rationale",
-          message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
-        },
-      };
-    }
-    treatment = { strategy, rationale };
+  if (!isValidMemberId(ownerMemberId)) {
+    errors.owner = "Choose an active operator as the risk owner.";
   }
   if (draft.scopeEntryIds.length > LINKED_ITEMS_MAX || !draft.scopeEntryIds.every(isProgramRecordId)) {
-    return { error: { field: "scope", message: `Choose up to ${LINKED_ITEMS_MAX} scope entries.` } };
+    errors.scope = `Choose up to ${LINKED_ITEMS_MAX} scope entries.`;
+  }
+  if (!riskLevel(likelihood)) {
+    errors.likelihood = "Choose a qualitative likelihood or impact.";
+  }
+  if (!riskLevel(impact)) {
+    errors.impact = "Choose a qualitative likelihood or impact.";
+  }
+  if (!riskLevel(residualLikelihood)) {
+    errors.residualLikelihood = "Choose a qualitative residual likelihood.";
+  }
+  if (!riskLevel(residualImpact)) {
+    errors.residualImpact = "Choose a qualitative residual impact.";
   }
   const rawAnnexA = draft.annexACodes ?? [];
   const trimmedAnnexA: string[] = [];
@@ -194,13 +198,26 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
     const code = raw.trim();
     if (!code) continue;
     if (!isAnnexACode(code)) {
-      return { error: { field: "annexACodes", message: `Unknown ISO 27001 Annex A code "${code}". Choose codes from A.5.1 to A.8.34.` } };
+      errors.annexACodes = `Unknown ISO 27001 Annex A code "${code}". Choose codes from A.5.1 to A.8.34.`;
+      break;
     }
     trimmedAnnexA.push(code);
   }
   const annexACodes = [...new Set(trimmedAnnexA)].sort(compareAscii);
-  if (annexACodes.length > ANNEX_A_CODES.length) {
-    return { error: { field: "annexACodes", message: "Choose canonical ISO 27001 Annex A codes from A.5.1 to A.8.34." } };
+  if (!errors.annexACodes && annexACodes.length > ANNEX_A_CODES.length) {
+    errors.annexACodes = "Choose canonical ISO 27001 Annex A codes from A.5.1 to A.8.34.";
+  }
+  let treatment: Risk["treatment"] = null;
+  if (strategy !== null) {
+    if (!treatmentStrategy(strategy) || !isTrimmedText(rationale, TEXT_MAX)) {
+      errors.rationale = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`;
+    } else {
+      treatment = { strategy, rationale };
+    }
+  }
+  if (hasFieldProblems(errors) || !riskLevel(likelihood) || !riskLevel(impact)
+    || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)) {
+    return { errors };
   }
   const scopeEntryIds = [...new Set(draft.scopeEntryIds)].sort((left, right) => Number(BigInt(left) - BigInt(right)));
   return {
@@ -453,16 +470,40 @@ async function writeAcceptance(path: string, access: WorkspaceAccess, current: R
   return { risk, acceptance: risk.acceptance };
 }
 
-/** Proposes accepting the risk's current revision; the risk comes back with the new acceptance waiting for an approver. */
+/**
+ * Proposes accepting the risk's current revision; when `includeOwnerSignOff` is set, records the
+ * risk owner's residual-risk sign-off in the same server transaction.
+ */
 export async function proposeRiskAcceptance(
   access: WorkspaceAccess, current: Risk, input: AcceptanceProposal, requestId: string, signal: AbortSignal,
 ): Promise<Risk> {
-  const body = {
-    workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedRevision: current.revision, ...input,
+  const body: ProposeAcceptanceRequest = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    expectedRevision: current.revision,
+    reasonCode: input.reasonCode,
+    reason: input.reason,
+    reviewOn: input.reviewOn,
+    ...(input.includeOwnerSignOff === true ? { includeOwnerSignOff: true } : {}),
   };
-  const { risk, acceptance } = await writeAcceptance(acceptancesPath(current.id), access, current, body, signal);
+  const { risk, acceptance } = await writeAcceptance(acceptancesPath(current.id), access, current, body, signal)
+    .catch((failure: unknown) => {
+      if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_risk_owner") {
+        throw new NotRiskOwnerError();
+      }
+      throw failure;
+    });
   if (acceptance.proposedByMemberId !== access.memberId || acceptance.reasonCode !== input.reasonCode
     || acceptance.reason !== input.reason || acceptance.reviewOn !== input.reviewOn) throw new ControlScopeError();
+  if (input.includeOwnerSignOff === true && (
+    risk.ownerMemberId !== access.memberId
+    || !risk.ownerAcceptance
+    || risk.ownerAcceptance.riskRevision !== current.revision
+    || risk.ownerAcceptance.acceptedByMemberId !== access.memberId
+  )) {
+    throw new ControlScopeError();
+  }
   return risk;
 }
 
@@ -491,6 +532,32 @@ export async function decideRiskAcceptance(
   const { decision } = acceptance;
   if (acceptance.id !== acceptanceId || !decision || decision.decision !== input.decision || decision.reason !== input.reason
     || decision.decidedByMemberId !== access.memberId || decision.singleOperator !== (input.singleOperator === true)) {
+    throw new ControlScopeError();
+  }
+  return risk;
+}
+
+/** The server refused this member because they are not the acceptance proposal's proposer. */
+export class NotAcceptanceProposerError extends Error {
+  constructor() {
+    super("not_acceptance_proposer");
+  }
+}
+
+/** Withdraws a pending acceptance proposal as its proposer. */
+export async function withdrawRiskAcceptance(
+  access: WorkspaceAccess, current: Risk, acceptanceId: string, requestId: string, signal: AbortSignal,
+): Promise<Risk> {
+  const body: WithdrawAcceptanceRequest = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
+  const path = `${acceptancesPath(current.id)}/${encodeURIComponent(acceptanceId)}/withdraw`;
+  const { risk, acceptance } = await writeAcceptance(path, access, current, body, signal).catch((failure: unknown) => {
+    if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_acceptance_proposer") {
+      throw new NotAcceptanceProposerError();
+    }
+    throw failure;
+  });
+  if (acceptance.id !== acceptanceId || acceptance.state !== "withdrawn" || acceptance.decision !== null
+    || !acceptance.withdrawal || acceptance.withdrawal.withdrawnByMemberId !== access.memberId) {
     throw new ControlScopeError();
   }
   return risk;

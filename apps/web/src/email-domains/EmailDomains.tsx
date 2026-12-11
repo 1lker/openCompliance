@@ -41,7 +41,6 @@ import { isFailure, useEmailDomains } from "./useEmailDomains";
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
 const EMAIL_MARK = { kind: "connector", id: "email_domain" } as const;
-const PAGE_DESCRIPTION = "Checks senders, signing and spoofing rules (SPF, DKIM, DMARC).";
 const EMPTY_DOMAINS_DESCRIPTION = "Add a domain to check its public DNS records. No credentials needed.";
 const SCHEDULE_SUBTITLE = "Every listed domain is read again after this many hours.";
 
@@ -423,7 +422,7 @@ export default function EmailDomains({ access, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="connection" mark={EMAIL_MARK} description={PAGE_DESCRIPTION} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} actions={null}>
         <EmptyState
           title="Email domains unavailable"
           headingLevel={2}
@@ -436,7 +435,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
   if (!state) {
     return (
-      <Page type="connection" mark={EMAIL_MARK} description={PAGE_DESCRIPTION} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} actions={null}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -495,7 +494,6 @@ export default function EmailDomains({ access, onAccessChange }: {
       <Page
         type="connection"
         mark={EMAIL_MARK}
-        description={PAGE_DESCRIPTION}
         status={<ConnectorHealthText state="not_configured" />}
         primaryAction={(
           <Button
@@ -594,7 +592,6 @@ export default function EmailDomains({ access, onAccessChange }: {
     <Page
       type="connection"
       mark={EMAIL_MARK}
-      description={PAGE_DESCRIPTION}
       status={<ConnectorHealthText state={emailDomainsHealth(state)} />}
       actions={headerActions}
       notice={(

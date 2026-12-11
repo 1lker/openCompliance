@@ -745,7 +745,9 @@ async fn read_azure(config: &Config) -> Result<Reading, AppError> {
                 match error {
                     AuthError::Unreadable => CredentialState::Unreadable,
                     AuthError::Refused => CredentialState::Refused,
-                    AuthError::Unavailable => CredentialState::Unavailable,
+                    AuthError::Unavailable | AuthError::ResponseTooLarge => {
+                        CredentialState::Unavailable
+                    }
                 },
                 Vec::new(),
             ),

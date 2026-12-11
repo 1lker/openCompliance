@@ -192,7 +192,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   expect(writes.find(({ method }) => method === "PUT")?.body).toEqual({ intervalHours: 12 });
 });
 
-test("opens Edit schedule with the saved interval, and Cancel saves nothing and asks nothing", async ({ page }) => {
+test("opens Edit schedule with the saved interval, asks before discarding edits on Cancel, and saves nothing", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
   const edit = async () => {
@@ -200,12 +200,18 @@ test("opens Edit schedule with the saved interval, and Cancel saves nothing and 
     await page.getByRole("menuitem", { name: "Edit schedule" }).click();
     return page.getByRole("dialog", { name: "Edit schedule" });
   };
+  const untouched = await edit();
+  await expect(untouched.getByLabel("Interval (hours)")).toHaveValue("24");
+  await untouched.getByRole("button", { name: "Cancel" }).click();
+  await expect(untouched).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
   const dialog = await edit();
   await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
   await dialog.getByLabel("Interval (hours)").fill("48");
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(writes).toEqual([]);
   await expect((await edit()).getByLabel("Interval (hours)")).toHaveValue("24");
 });

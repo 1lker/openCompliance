@@ -361,6 +361,7 @@ pub(crate) enum FetchError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    ResponseTooLarge,
 }
 
 fn map_token_failure(error: TokenFailure) -> FetchError {
@@ -369,6 +370,7 @@ fn map_token_failure(error: TokenFailure) -> FetchError {
         TokenFailure::ScopeDenied => FetchError::ScopeDenied,
         TokenFailure::RateLimited => FetchError::RateLimited,
         TokenFailure::Unavailable => FetchError::Unavailable,
+        TokenFailure::ResponseTooLarge => FetchError::ResponseTooLarge,
     }
 }
 
@@ -689,6 +691,7 @@ fn map_fetch_error(error: FetchError, first_page: bool) -> SourceError {
         FetchError::Authentication => SourceError::Authentication,
         FetchError::ScopeDenied => SourceError::ScopeDenied,
         FetchError::RateLimited => SourceError::RateLimited,
+        FetchError::ResponseTooLarge => SourceError::ResponseTooLarge,
         FetchError::InvalidResponse => {
             if first_page {
                 SourceError::InvalidResponse
@@ -800,34 +803,32 @@ pub(crate) fn wait_for_retry(
 }
 
 pub(crate) async fn read_bounded_body(
-    mut response: Response,
+    response: Response,
     deadline: Instant,
     max_bytes: usize,
     rate_limited: bool,
 ) -> Result<Vec<u8>, FetchError> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > max_bytes as u64)
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        Some(max_bytes),
+    )
+    .await
     {
-        return Err(FetchError::InvalidResponse);
-    }
-    let mut bytes = Vec::new();
-    loop {
-        match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => {
-                if bytes
-                    .len()
-                    .checked_add(chunk.len())
-                    .is_none_or(|total| total > max_bytes)
-                {
-                    return Err(FetchError::InvalidResponse);
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(Ok(None)) => return Ok(bytes),
-            Ok(Err(_)) => return Err(FetchError::Unavailable),
-            Err(_) if rate_limited => return Err(FetchError::RateLimited),
-            Err(_) => return Err(FetchError::Unavailable),
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(FetchError::ResponseTooLarge)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+            Err(FetchError::Unavailable)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+            if rate_limited =>
+        {
+            Err(FetchError::RateLimited)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+            Err(FetchError::Unavailable)
         }
     }
 }

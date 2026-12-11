@@ -280,8 +280,8 @@ test("opens a different check using the keyboard with visible focus", { tag: "@m
   await expect(page.getByRole("main")).toBeFocused();
 
   const firstCheck = page.getByRole("link", { name: approvedLabel, exact: true });
-  // The result filter and a scrollable table container sit before the first row in tab order.
-  for (let step = 0; step < 4; step += 1) {
+  // The check filters and a scrollable table container sit before the first row in tab order.
+  for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press(focusNext);
     if (await firstCheck.evaluate((link) => document.activeElement === link)) break;
   }

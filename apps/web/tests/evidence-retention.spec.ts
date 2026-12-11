@@ -827,6 +827,7 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await releaseDialog.getByRole("button", { name: "Release hold" }).click();
   await expect(releaseDialog.getByRole("alert")).toContainText(/already been released/i);
   await releaseDialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
 
   // Initial 500 on Tombstones suppresses false "No tombstones recorded yet" empty state.
   await page.getByRole("tab", { name: "Tombstones", exact: true }).click();

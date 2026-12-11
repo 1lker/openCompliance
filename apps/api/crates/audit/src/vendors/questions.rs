@@ -137,6 +137,16 @@ pub(crate) struct ReviewQuestion {
     sources: Vec<QuestionSource>,
 }
 
+impl ReviewQuestion {
+    pub(super) fn answer_type(&self) -> AnswerType {
+        self.answer_type
+    }
+
+    pub(super) fn has_option(&self, id: &str) -> bool {
+        self.options.iter().any(|option| option.id == id)
+    }
+}
+
 /// The vendor review question set as shipped.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -238,6 +248,10 @@ fn condition_allows(
 }
 
 impl QuestionSet {
+    pub(super) fn question(&self, id: &str) -> Option<&ReviewQuestion> {
+        self.questions.iter().find(|question| question.id == id)
+    }
+
     /// The domains and questions for one vendor: those asked in its tier whose condition holds.
     /// A condition on `dataShared` or `tierAnswers` is always settled by what the vendor stores. A
     /// condition on an earlier answer is settled only for an answer in `answers`; without one the
@@ -580,7 +594,7 @@ pub fn require_valid() -> io::Result<()> {
     startup_check(loaded())
 }
 
-fn shipped() -> Result<&'static QuestionSet, AppError> {
+pub(super) fn shipped() -> Result<&'static QuestionSet, AppError> {
     loaded()
         .as_ref()
         .map_err(|_| AppError::internal(ErrorCode::VendorReviewQuestionsUnavailable))

@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import ControlRegister from "../../controls/ControlRegister";
+import { invalidateControlData } from "../../controls/useControlRegister";
 import FocusedControl, { parseControlsRoute } from "../../controls/FocusedControl";
 import FocusedEvidenceRequest from "../../controls/FocusedEvidenceRequest";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
@@ -13,6 +15,7 @@ import OverviewFallback from "./OverviewFallback";
 export default function ControlsScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { controlCreateRequested, onControlCreateHandled } = useShellActions();
+  const queryClient = useQueryClient();
   const isOperator = access?.role === "operator";
   const canAdoptStarter = Boolean(access && meets(access, ADOPT_STARTER_CONTROLS_REQUIRES));
   const route = parseControlsRoute(search);
@@ -44,7 +47,13 @@ export default function ControlsScreen() {
         <OverlayPresence key={sessionKey} value={canAdoptStarter ? (starter.openOn ?? null) : null}>
           {(openOn) => (
             <StarterControlsDrawer access={access} search={search} openOn={openOn}
-              onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
+              onClose={({ created }) => {
+                starter.close();
+                if (created) {
+                  invalidateControlData(queryClient, access);
+                  setAdditions((count) => count + 1);
+                }
+              }}
               onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
           )}
         </OverlayPresence>

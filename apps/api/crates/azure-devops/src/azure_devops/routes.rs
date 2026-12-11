@@ -615,7 +615,9 @@ pub async fn connect(
                 errors::invalid_code(ErrorCode::InvalidCredentialSecret)
             }
             AuthError::Refused => errors::invalid_code(ErrorCode::CredentialRefused),
-            AuthError::Unavailable => AppError::bad_gateway(ErrorCode::AzureDevopsUnavailable),
+            AuthError::Unavailable | AuthError::ResponseTooLarge => {
+                AppError::bad_gateway(ErrorCode::AzureDevopsUnavailable)
+            }
         })?
         .with_retry_budget(RetryBudget::connect());
     drop(credentials);

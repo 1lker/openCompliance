@@ -344,17 +344,32 @@ impl Kandji {
             };
             match response.status() {
                 StatusCode::OK => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
                         .await
-                        .map_err(|_| {
-                            if rate_limited {
-                                SourceError::RateLimited
-                            } else {
-                                SourceError::Unavailable
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(SourceError::ResponseTooLarge),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) => {
+                                return Err(if rate_limited {
+                                    SourceError::RateLimited
+                                } else {
+                                    SourceError::Unavailable
+                                });
                             }
-                        })?
-                        .map_err(|_| SourceError::Unavailable)?;
-                    return Ok(bytes.to_vec());
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => return Err(SourceError::Unavailable),
+                        };
+                    return Ok(bytes);
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => return Err(SourceError::PermissionDenied),
@@ -409,7 +424,8 @@ impl Kandji {
                     let classified = match error {
                         SourceError::Authentication
                         | SourceError::PermissionDenied
-                        | SourceError::RateLimited => error,
+                        | SourceError::RateLimited
+                        | SourceError::ResponseTooLarge => error,
                         other if offset == 0 => other,
                         _ => SourceError::PaginationGap,
                     };

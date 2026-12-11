@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { riskReviewDateLabel } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -220,12 +221,28 @@ export default function RiskSnapshotDrawer({
                           </TightStack>
                         </MetadataListItem>
                       )}
-                      {risk.acceptance && (
-                        <MetadataListItem label="Risk acceptance">
-                          <LifecycleText
-                            kind="risk_acceptance"
-                            state={risk.acceptance.state}
-                            detail={<>review on <DateText value={risk.acceptance.reviewOn} /></>}
+                      {risk.acceptance && (() => {
+                        const reviewLabel = riskReviewDateLabel(risk.acceptance.state);
+                        return (
+                          <MetadataListItem label="Risk acceptance">
+                            <LifecycleText
+                              kind="risk_acceptance"
+                              state={risk.acceptance.state}
+                              detail={reviewLabel
+                                ? <>{reviewLabel.toLowerCase()} <DateText value={risk.acceptance.reviewOn} /></>
+                                : undefined}
+                            />
+                          </MetadataListItem>
+                        );
+                      })()}
+                      {risk.acceptance?.withdrawal && (
+                        <MetadataListItem label="Withdrawn by">
+                          <InlineFacts
+                            tone="body"
+                            items={[
+                              <Person key="withdrawn-by" person={risk.acceptance.withdrawal.withdrawnBy} inline />,
+                              <DateText key="withdrawn-at" value={risk.acceptance.withdrawal.withdrawnAt} withTime />,
+                            ]}
                           />
                         </MetadataListItem>
                       )}

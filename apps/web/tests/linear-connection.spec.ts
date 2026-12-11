@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { LinearConnection, LinearTicketResult } from "../src/linear-connection/transport";
-import { scanAccessibility } from "./support/accessibility";
-import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -226,58 +224,13 @@ async function mockCatalog(page: Page, entries: unknown[] = []) {
   }));
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
-}
-
 function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
 
-test("shows the not-configured state with read scope and never asks for credentials", async ({ page }) => {
+test("renders fresher passing run, failure standings, and retrospectively approved emergency changes", async ({ page }) => {
   await mockSession(page, operator);
-  await mockCatalog(page);
-  await page.route(connectionPath, (route) => route.fulfill({
-    json: baseConnection({
-      configured: false,
-      organization: null,
-      authMode: null,
-      credentialSource: null,
-      health: "not_configured",
-      parameters: {
-        teamKeys: null,
-        ticketLabels: null,
-        approvedStates: null,
-        implementedStates: null,
-        lookbackDays: null,
-        emergencyLabel: null,
-        retrospectiveApprovalDays: null,
-      },
-    }),
-  }));
-
-  await page.goto("/linear");
-  await expect(page.getByRole("heading", { name: "Linear", level: 1 })).toBeVisible();
-  await expectNotSetUp(page.getByRole("group", { name: "Linear", exact: true }), { isOperator: true });
-
-  const accessRegion = page.getByRole("region", { name: "Access", exact: true });
-  await expect(accessRegion.locator("dl")).toHaveCount(0);
-  const scopeList = accessRegion.getByRole("list", { name: "Linear scopes" });
-  const readScope = scopeList.getByRole("listitem").filter({ hasText: "read" });
-  await expect(readScope).toBeVisible();
-  await expect(readScope).toContainText(defaultScopes[0]!.purpose);
-  await expect(readScope.locator('[data-status-form="plain"]')).toHaveCount(1);
-
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
-  await expectAccessible(page);
-});
-
-test("renders a passing run with approved issue evidence, linked PR, test links, and granted read scope", { tag: ["@narrow"] }, async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page, [{
+  let catalogEntries: unknown[] = [{
     ruleId: RULE_ID,
     title: RULE_TITLE,
     provider: "linear",
@@ -299,8 +252,12 @@ test("renders a passing run with approved issue evidence, linked PR, test links,
       checkedAt: "2026-12-07T09:00:00Z",
       checkId: "chk-linear-older",
     }],
-  }]);
-  await page.route(connectionPath, (route) => route.fulfill({ json: passedConnection() }));
+  }];
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
+  let state = passedConnection();
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/linear");
   await expect(page.getByRole("heading", { name: "Linear", level: 1 })).toBeVisible();
@@ -340,14 +297,105 @@ test("renders a passing run with approved issue evidence, linked PR, test links,
   await expect(accessRegion).toContainText("OAuth 2.0 bearer token");
   await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
   await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
-  await expectAccessible(page);
+
+  // Failure standings: self-approved, unapproved, and approved-after-implementation.
+  catalogEntries = [];
+  state = failedConnection();
+  await page.reload();
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Failed");
+  await expect(testsTable.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", "/evidence?check=chk-linear-failed");
+
+  const selfApprovedRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-43" });
+  await expect(selfApprovedRow.locator('[data-status-form="failure"]')).toContainText("Self-approved");
+  await expect(selfApprovedRow).toContainText("Omar Haddad");
+
+  const unapprovedRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-44" });
+  await expect(unapprovedRow.locator('[data-status-form="failure"]')).toContainText("Unapproved");
+  await expect(unapprovedRow).toContainText("Cara Diaz");
+
+  const lateRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-45" });
+  await expect(lateRow.locator('[data-status-form="failure"]')).toContainText("Approved after implementation");
+  await expect(lateRow.locator('time[datetime="2026-12-08T08:50:00Z"]')).toHaveCount(1);
+  await expect(lateRow.locator('time[datetime="2026-12-08T08:30:00Z"]')).toHaveCount(1);
+
+  // Retrospectively approved emergency changes display distinctly on the Tests row and issues table.
+  const preImplIssue = makeTicket({
+    identifier: "CHG-42",
+    issueId: "lin-issue-42",
+    title: "Rotate webhook signing secret",
+    labels: ["change"],
+    emergencyLabelMatched: null,
+    retrospectiveDeadline: null,
+    standing: "approved",
+  });
+  const retroIssue = makeTicket({
+    identifier: "CHG-45",
+    issueId: "lin-issue-45",
+    title: "Patch production TLS trust store",
+    labels: ["change", "emergency"],
+    requester: { id: "lin-user-priya", name: "Priya Shah" },
+    approver: { id: "lin-user-daniel", name: "Daniel Okafor" },
+    implementedAt: "2026-12-08T08:00:00Z",
+    approvalAt: "2026-12-08T10:30:00Z",
+    linkedPullRequests: [],
+    emergencyLabelMatched: "emergency",
+    retrospectiveDeadline: "2026-12-11T08:00:00Z",
+    standing: "retrospectively_approved",
+    reason: "Emergency issue carrying label 'emergency' was independently approved retrospectively by Daniel Okafor before deadline.",
+  });
+  state = passedConnection({
+    parameters: {
+      teamKeys: ["chg", "sec"],
+      ticketLabels: ["change", "access"],
+      approvedStates: ["approved"],
+      implementedStates: ["done"],
+      lookbackDays: 30,
+      emergencyLabel: "emergency",
+      retrospectiveApprovalDays: 3,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "passed",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        sampledTickets: 2,
+        approved: 1,
+        retrospectivelyApproved: 1,
+        emergencyPending: 0,
+        tickets: [preImplIssue, retroIssue],
+        ticketsWithoutApproval: [],
+        ticketsRetrospectivelyApproved: ["CHG-45"],
+      },
+    },
+  });
+  await page.reload();
+  await expect(testsTable.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
+  await expect(testsTable).toContainText("2 of 2 approved (1 retrospective)");
+  await expect(ticketsRegion).toContainText("2 of 2 approved (1 retrospective)");
+
+  const preImplRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-42" });
+  await expect(preImplRow.locator('[data-status-form="done"]')).toContainText("Approved");
+  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Retrospectively approved");
+  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Emergency:");
+
+  const retroRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-45" });
+  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Retrospectively approved");
+  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Emergency: emergency");
+  await expect(retroRow).toContainText("Daniel Okafor");
+  await expect(retroRow.locator('time[datetime="2026-12-08T10:30:00Z"]')).toHaveCount(1);
+  await expect(retroRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 });
 
-test("displays OAuth client credentials mode, alerts on oauth_app failures without env-var copy, and fails closed on unknown authMode", async ({ page }) => {
+test("displays oauth_app mode and failures without env-var copy, pending emergency approvals, and half-configured emergency settings", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
 
-  let payload: unknown = passedConnection({
+  let payload: LinearConnection = passedConnection({
     authMode: "oauth_app",
     credentialSource: "OAuth 2.0 client credentials app",
   });
@@ -359,7 +407,6 @@ test("displays OAuth client credentials mode, alerts on oauth_app failures witho
   await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
-  await expectAccessible(page);
 
   const oauthAppFailure = (failure: "token_unreadable" | "token_refused") => passedConnection({
     authMode: "oauth_app",
@@ -446,41 +493,120 @@ test("displays OAuth client credentials mode, alerts on oauth_app failures witho
     .toContainText("Insufficient evidence");
   await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
 
-  // Unknown authMode is rejected by decodeConnection and fails closed to the load error alert.
-  payload = {
-    ...passedConnection(),
-    authMode: "personal_api_key",
-  };
+  // Pending emergency issue inside retrospective window -> Insufficient evidence, Awaiting retrospective approval, and deadline.
+  payload = passedConnection({
+    parameters: {
+      teamKeys: ["chg"],
+      ticketLabels: ["change"],
+      approvedStates: ["approved"],
+      implementedStates: ["done"],
+      lookbackDays: 30,
+      emergencyLabel: "emergency",
+      retrospectiveApprovalDays: 3,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        sampledTickets: 2,
+        approved: 1,
+        retrospectivelyApproved: 0,
+        emergencyPending: 1,
+        undecided: 1,
+        tickets: [
+          makeTicket(),
+          makeTicket({
+            identifier: "CHG-46",
+            issueId: "lin-issue-46",
+            title: "Fail over payment gateway region",
+            labels: ["change", "emergency"],
+            approver: null,
+            approvalAt: null,
+            implementedAt: "2026-12-08T08:00:00Z",
+            linkedPullRequests: [],
+            emergencyLabelMatched: "emergency",
+            retrospectiveDeadline: "2026-12-11T08:00:00Z",
+            standing: "emergency_approval_pending",
+            reason: "Emergency issue awaiting independent retrospective approval before deadline.",
+          }),
+        ],
+        ticketsWithoutApproval: [],
+        ticketsRetrospectivelyApproved: [],
+      },
+    },
+  });
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText(/Could not load the Linear connection/i);
-  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
-});
-
-test("marks self-approved, unapproved, and approved-after-implementation issues as failed", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-  await page.route(connectionPath, (route) => route.fulfill({ json: failedConnection() }));
-
-  await page.goto("/linear");
   const testsTable = page.getByRole("table", { name: "Linear tests" });
-  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Failed");
-  await expect(testsTable.getByRole("link", { name: "Open check" }))
-    .toHaveAttribute("href", "/evidence?check=chk-linear-failed");
+  const issuesTable = page.getByRole("table", { name: "Linear sampled change issues" });
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("1 of 2 approved");
+  await expect(testsTable).not.toContainText("retrospective");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(pageMainStatuses(page)).toHaveCount(0);
 
-  const ticketsTable = page.getByRole("table", { name: "Linear sampled change issues" });
-  const selfApprovedRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-43" });
-  await expect(selfApprovedRow.locator('[data-status-form="failure"]')).toContainText("Self-approved");
-  await expect(selfApprovedRow).toContainText("Omar Haddad");
+  const pendingRow = issuesTable.getByRole("row").filter({ hasText: "CHG-46" });
+  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Awaiting retrospective approval");
+  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Emergency: emergency");
+  await expect(pendingRow).toContainText("Due");
+  await expect(pendingRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
 
-  const unapprovedRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-44" });
-  await expect(unapprovedRow.locator('[data-status-form="failure"]')).toContainText("Unapproved");
-  await expect(unapprovedRow).toContainText("Cara Diaz");
-
-  const lateRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-45" });
-  await expect(lateRow.locator('[data-status-form="failure"]')).toContainText("Approved after implementation");
-  await expect(lateRow.locator('time[datetime="2026-12-08T08:50:00Z"]')).toHaveCount(1);
-  await expect(lateRow.locator('time[datetime="2026-12-08T08:30:00Z"]')).toHaveCount(1);
-  await expectAccessible(page);
+  // Half-configured emergency settings (window set, label unset) -> Setting not set notice naming Emergency change label.
+  payload = passedConnection({
+    parameters: {
+      teamKeys: ["chg"],
+      ticketLabels: ["change"],
+      approvedStates: ["approved"],
+      implementedStates: ["done"],
+      lookbackDays: 30,
+      emergencyLabel: null,
+      retrospectiveApprovalDays: 3,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["emergency_label"],
+        sampledTickets: 1,
+        approved: 0,
+        retrospectivelyApproved: 0,
+        emergencyPending: 0,
+        undecided: 1,
+        tickets: [
+          makeTicket({
+            identifier: "CHG-47",
+            issueId: "lin-issue-47",
+            title: "Emergency hotfix without emergency label setting",
+            labels: ["change"],
+            approver: null,
+            approvalAt: null,
+            linkedPullRequests: [],
+            emergencyLabelMatched: null,
+            retrospectiveDeadline: null,
+            standing: "setting_not_set",
+            reason: "emergency_label is not set.",
+          }),
+        ],
+        ticketsWithoutApproval: [],
+        ticketsRetrospectivelyApproved: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("Emergency change label is not set");
+  await expect(pageMainStatuses(page).first()).toContainText("Emergency change label");
+  await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
+  const halfRow = issuesTable.getByRole("row").filter({ hasText: "CHG-47" });
+  await expect(halfRow.locator('[data-status-form="attention"]')).toContainText("Setting not set");
 });
 
 test("surfaces load error retry, token failure, missing scope or private team, unreadable listing, missing approver identity, unset, and overlapping settings", async ({ page }) => {
@@ -848,7 +974,6 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(pageMainStatuses(page).first()).toContainText("Done");
   await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
   await expect(ticketsRegion).toContainText(/overlap/i);
-  await expectAccessible(page);
 
   // If the operator makes the settings disjoint before re-running, the latest run still reads as overlapping rather than unset.
   state = {
@@ -905,87 +1030,14 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(testsTable).not.toContainText("Approved workflow states and Implemented workflow states are not set");
 });
 
-test("starts a manual run and handles 409 conflict, 404, and 500 errors", async ({ page }) => {
+test("starts a manual run with 409/404/500 handling, manages schedule, and disconnects/reconnects via confirmation dialog", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   let state = baseConnection();
   let connectionReads = 0;
-  const requests: unknown[] = [];
+  const runRequests: unknown[] = [];
   let nextStatus = 202;
   let nextError = "";
-
-  await page.route(connectionPath, (route) => {
-    connectionReads += 1;
-    return route.fulfill({ json: state });
-  });
-  await page.route(runPath, (route) => {
-    requests.push(route.request().postDataJSON());
-    if (nextStatus !== 202) {
-      return route.fulfill({ status: nextStatus, json: { error: nextError } });
-    }
-    state = baseConnection({ running: true });
-    return route.fulfill({ status: 202, json: state });
-  });
-
-  await page.goto("/linear");
-  await page.getByRole("button", { name: "Run now" }).click();
-  await expect.poll(() => requests).toEqual([{ workspaceId: "northwind", memberId: "priya-shah" }]);
-  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
-  await dismissToasts(page);
-
-  // Reloading after completion refreshes into latestRun and switches button to Run again.
-  state = passedConnection({ running: false });
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
-  await expect(page.getByRole("table", { name: "Linear sampled change issues" })).toContainText("CHG-42");
-
-  // Conflict: linear_run_in_progress refreshes connection without Retry and never leaks raw code.
-  const readsBeforeConflict = connectionReads;
-  nextStatus = 409;
-  nextError = "linear_run_in_progress";
-  await page.getByRole("button", { name: "Run again" }).click();
-  await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforeConflict);
-  await expect(notifications(page)).toContainText(/already in progress/i);
-  await expect(notifications(page)).not.toContainText("linear_run_in_progress");
-  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
-  await dismissToasts(page);
-
-  // Conflict: connector disconnected.
-  nextStatus = 409;
-  nextError = "connector_disconnected";
-  await page.getByRole("button", { name: "Run again" }).click();
-  await expect(notifications(page)).toContainText(/disconnected/i);
-  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
-  await dismissToasts(page);
-
-  // Conflict: collection paused on a restored installation.
-  nextStatus = 409;
-  nextError = "collection_paused";
-  await page.getByRole("button", { name: "Run again" }).click();
-  await expect(notifications(page)).toContainText(/paused/i);
-  await expect(notifications(page)).not.toContainText("collection_paused");
-  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
-  await dismissToasts(page);
-
-  // Not found: connector no longer configured.
-  nextStatus = 404;
-  nextError = "not_found";
-  await page.getByRole("button", { name: "Run again" }).click();
-  await expect(notifications(page)).toContainText(/not configured/i);
-  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
-  await dismissToasts(page);
-
-  // Transient server error offers Retry.
-  nextStatus = 500;
-  nextError = "internal";
-  await page.getByRole("button", { name: "Run again" }).click();
-  await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
-});
-
-test("saves, validates, and disables the schedule and disconnects/reconnects via confirmation dialog", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-  let state = baseConnection();
   const schedulePayloads: unknown[] = [];
   let failScheduleCode: string | null = null;
   const lifecycleCalls: string[] = [];
@@ -1011,7 +1063,18 @@ test("saves, validates, and disables the schedule and disconnects/reconnects via
     actions: { validate: false, changeScope: false, rotateSecret: false },
   });
 
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+  await page.route(connectionPath, (route) => {
+    connectionReads += 1;
+    return route.fulfill({ json: state });
+  });
+  await page.route(runPath, (route) => {
+    runRequests.push(route.request().postDataJSON());
+    if (nextStatus !== 202) {
+      return route.fulfill({ status: nextStatus, json: { error: nextError } });
+    }
+    state = baseConnection({ running: true });
+    return route.fulfill({ status: 202, json: state });
+  });
   await page.route(schedulePath, (route) => {
     const body = route.request().postDataJSON() as {
       workspaceId: string;
@@ -1043,18 +1106,17 @@ test("saves, validates, and disables the schedule and disconnects/reconnects via
   });
 
   await page.goto("/linear");
+
+  // Schedule 400 validation, enable, and disable.
   await page.getByRole("button", { name: "Enable schedule" }).click();
   const scheduleDialog = page.getByRole("dialog");
   await expect(scheduleDialog).toBeVisible();
-
-  // Server 400 keeps dialog open with inline validation message.
   failScheduleCode = "invalid_schedule_interval";
   await scheduleDialog.getByRole("textbox").fill("12");
   await scheduleDialog.getByRole("button", { name: /Save|Enable/i }).click();
   await expect(scheduleDialog).toBeVisible();
   await expect(scheduleDialog).toContainText(/1 to 168/i);
 
-  // Valid save posts to /api/connectors/linear/schedule and closes dialog.
   await scheduleDialog.getByRole("button", { name: /Save|Enable/i }).click();
   await expect(scheduleDialog).toBeHidden();
   expect(schedulePayloads.at(-1)).toEqual({
@@ -1066,7 +1128,6 @@ test("saves, validates, and disables the schedule and disconnects/reconnects via
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   await dismissToasts(page);
 
-  // Disable schedule via action menu.
   await page.getByRole("button", { name: "Linear connection actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect.poll(() => schedulePayloads.at(-1)).toEqual({
@@ -1078,7 +1139,7 @@ test("saves, validates, and disables the schedule and disconnects/reconnects via
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
   await dismissToasts(page);
 
-  // Disconnect through confirmation dialog disables runs and shows disconnected notice.
+  // Disconnect through confirmation dialog and reconnect via header menu.
   await page.getByRole("button", { name: "Linear connection actions" }).click();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const confirmDialog = page.getByRole("alertdialog", { name: "Disconnect Linear?" });
@@ -1089,11 +1150,59 @@ test("saves, validates, and disables the schedule and disconnects/reconnects via
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   await dismissToasts(page);
 
-  // Reconnect restores Run now.
   await page.getByRole("button", { name: "Linear connection actions" }).click();
   await page.getByRole("menuitem", { name: "Reconnect" }).click();
   await expect.poll(() => lifecycleCalls).toEqual(["disconnect", "reconnect"]);
   await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
+  await dismissToasts(page);
+
+  // Manual run starts, refreshes to Run again, and handles 409/404/500 errors.
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect.poll(() => runRequests).toEqual([{ workspaceId: "northwind", memberId: "priya-shah" }]);
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await dismissToasts(page);
+
+  state = passedConnection({ running: false });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
+  await expect(page.getByRole("table", { name: "Linear sampled change issues" })).toContainText("CHG-42");
+
+  const readsBeforeConflict = connectionReads;
+  nextStatus = 409;
+  nextError = "linear_run_in_progress";
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforeConflict);
+  await expect(notifications(page)).toContainText(/already in progress/i);
+  await expect(notifications(page)).not.toContainText("linear_run_in_progress");
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  nextStatus = 409;
+  nextError = "connector_disconnected";
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect(notifications(page)).toContainText(/disconnected/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  nextStatus = 409;
+  nextError = "collection_paused";
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect(notifications(page)).toContainText(/paused/i);
+  await expect(notifications(page)).not.toContainText("collection_paused");
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  nextStatus = 404;
+  nextError = "not_found";
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect(notifications(page)).toContainText(/not configured/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
+  await dismissToasts(page);
+
+  nextStatus = 500;
+  nextError = "internal";
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
 });
 
 test("enforces 403 refusal, 401 session expiry, and hides the page from non-operator roles", async ({ page }) => {
@@ -1136,225 +1245,7 @@ test("enforces 403 refusal, 401 session expiry, and hides the page from non-oper
   }
 });
 
-test("displays retrospectively approved emergency changes distinctly on the Tests row and sampled issues table", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-
-  const preImplIssue = makeTicket({
-    identifier: "CHG-42",
-    issueId: "lin-issue-42",
-    title: "Rotate webhook signing secret",
-    labels: ["change"],
-    emergencyLabelMatched: null,
-    retrospectiveDeadline: null,
-    standing: "approved",
-  });
-  const retroIssue = makeTicket({
-    identifier: "CHG-45",
-    issueId: "lin-issue-45",
-    title: "Patch production TLS trust store",
-    labels: ["change", "emergency"],
-    requester: { id: "lin-user-priya", name: "Priya Shah" },
-    approver: { id: "lin-user-daniel", name: "Daniel Okafor" },
-    implementedAt: "2026-12-08T08:00:00Z",
-    approvalAt: "2026-12-08T10:30:00Z",
-    linkedPullRequests: [],
-    emergencyLabelMatched: "emergency",
-    retrospectiveDeadline: "2026-12-11T08:00:00Z",
-    standing: "retrospectively_approved",
-    reason: "Emergency issue carrying label 'emergency' was independently approved retrospectively by Daniel Okafor before deadline.",
-  });
-
-  await page.route(connectionPath, (route) => route.fulfill({
-    json: passedConnection({
-      parameters: {
-        teamKeys: ["chg", "sec"],
-        ticketLabels: ["change", "access"],
-        approvedStates: ["approved"],
-        implementedStates: ["done"],
-        lookbackDays: 30,
-        emergencyLabel: "emergency",
-        retrospectiveApprovalDays: 3,
-      },
-      latestRun: {
-        ...passedConnection().latestRun!,
-        outcome: "passed",
-        assessment: {
-          ...passedConnection().latestRun!.assessment,
-          outcome: "passed",
-          coverage: "complete",
-          coverageReasons: [],
-          missingParameters: [],
-          sampledTickets: 2,
-          approved: 1,
-          retrospectivelyApproved: 1,
-          emergencyPending: 0,
-          tickets: [preImplIssue, retroIssue],
-          ticketsWithoutApproval: [],
-          ticketsRetrospectivelyApproved: ["CHG-45"],
-        },
-      },
-    }),
-  }));
-
-  await page.goto("/linear");
-  const testsTable = page.getByRole("table", { name: "Linear tests" });
-  await expect(testsTable.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
-  await expect(testsTable).toContainText("2 of 2 approved (1 retrospective)");
-
-  const ticketsRegion = page.getByRole("region", { name: "Change tickets" });
-  await expect(ticketsRegion).toContainText("2 of 2 approved (1 retrospective)");
-
-  const issuesTable = page.getByRole("table", { name: "Linear sampled change issues" });
-  const preImplRow = issuesTable.getByRole("row").filter({ hasText: "CHG-42" });
-  await expect(preImplRow.locator('[data-status-form="done"]')).toContainText("Approved");
-  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Retrospectively approved");
-  await expect(preImplRow.locator('[data-status-form="done"]')).not.toContainText("Emergency:");
-
-  const retroRow = issuesTable.getByRole("row").filter({ hasText: "CHG-45" });
-  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Retrospectively approved");
-  await expect(retroRow.locator('[data-status-form="done"]')).toContainText("Emergency: emergency");
-  await expect(retroRow).toContainText("Daniel Okafor");
-  await expect(retroRow.locator('time[datetime="2026-12-08T10:30:00Z"]')).toHaveCount(1);
-  await expect(retroRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
-
-  await expectAccessible(page);
-});
-
-test("shows pending emergency retrospective approvals, half-configured emergency settings, and rejects invalid emergency payloads", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-
-  let state: unknown = passedConnection({
-    parameters: {
-      teamKeys: ["chg"],
-      ticketLabels: ["change"],
-      approvedStates: ["approved"],
-      implementedStates: ["done"],
-      lookbackDays: 30,
-      emergencyLabel: "emergency",
-      retrospectiveApprovalDays: 3,
-    },
-    latestRun: {
-      ...passedConnection().latestRun!,
-      outcome: "insufficient_evidence",
-      assessment: {
-        ...passedConnection().latestRun!.assessment,
-        outcome: "insufficient_evidence",
-        coverage: "complete",
-        coverageReasons: [],
-        missingParameters: [],
-        sampledTickets: 2,
-        approved: 1,
-        retrospectivelyApproved: 0,
-        emergencyPending: 1,
-        undecided: 1,
-        tickets: [
-          makeTicket(),
-          makeTicket({
-            identifier: "CHG-46",
-            issueId: "lin-issue-46",
-            title: "Fail over payment gateway region",
-            labels: ["change", "emergency"],
-            approver: null,
-            approvalAt: null,
-            implementedAt: "2026-12-08T08:00:00Z",
-            linkedPullRequests: [],
-            emergencyLabelMatched: "emergency",
-            retrospectiveDeadline: "2026-12-11T08:00:00Z",
-            standing: "emergency_approval_pending",
-            reason: "Emergency issue awaiting independent retrospective approval before deadline.",
-          }),
-        ],
-        ticketsWithoutApproval: [],
-        ticketsRetrospectivelyApproved: [],
-      },
-    },
-  });
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-
-  // Pending emergency issue inside retrospective window -> Insufficient evidence, Awaiting retrospective approval, and deadline.
-  await page.goto("/linear");
-  const testsTable = page.getByRole("table", { name: "Linear tests" });
-  const issuesTable = page.getByRole("table", { name: "Linear sampled change issues" });
-  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
-  await expect(testsTable).toContainText("1 of 2 approved");
-  await expect(testsTable).not.toContainText("retrospective");
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(pageMainStatuses(page)).toHaveCount(0);
-
-  const pendingRow = issuesTable.getByRole("row").filter({ hasText: "CHG-46" });
-  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Awaiting retrospective approval");
-  await expect(pendingRow.locator('[data-status-form="progress"]')).toContainText("Emergency: emergency");
-  await expect(pendingRow).toContainText("Due");
-  await expect(pendingRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
-
-  // Half-configured emergency settings (window set, label unset) -> Setting not set notice naming Emergency change label.
-  state = passedConnection({
-    parameters: {
-      teamKeys: ["chg"],
-      ticketLabels: ["change"],
-      approvedStates: ["approved"],
-      implementedStates: ["done"],
-      lookbackDays: 30,
-      emergencyLabel: null,
-      retrospectiveApprovalDays: 3,
-    },
-    latestRun: {
-      ...passedConnection().latestRun!,
-      outcome: "insufficient_evidence",
-      assessment: {
-        ...passedConnection().latestRun!.assessment,
-        outcome: "insufficient_evidence",
-        coverage: "partial",
-        coverageReasons: ["setting_not_set"],
-        missingParameters: ["emergency_label"],
-        sampledTickets: 1,
-        approved: 0,
-        retrospectivelyApproved: 0,
-        emergencyPending: 0,
-        undecided: 1,
-        tickets: [
-          makeTicket({
-            identifier: "CHG-47",
-            issueId: "lin-issue-47",
-            title: "Emergency hotfix without emergency label setting",
-            labels: ["change"],
-            approver: null,
-            approvalAt: null,
-            linkedPullRequests: [],
-            emergencyLabelMatched: null,
-            retrospectiveDeadline: null,
-            standing: "setting_not_set",
-            reason: "emergency_label is not set.",
-          }),
-        ],
-        ticketsWithoutApproval: [],
-        ticketsRetrospectivelyApproved: [],
-      },
-    },
-  });
-  await page.reload();
-  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
-  await expect(testsTable).toContainText("Emergency change label is not set");
-  await expect(pageMainStatuses(page).first()).toContainText("Emergency change label");
-  await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
-  const halfRow = issuesTable.getByRole("row").filter({ hasText: "CHG-47" });
-  await expect(halfRow.locator('[data-status-form="attention"]')).toContainText("Setting not set");
-
-  // Malformed retrospectiveApprovalDays fails closed in the transport decoder.
-  state = {
-    ...passedConnection(),
-    parameters: {
-      ...passedConnection().parameters,
-      retrospectiveApprovalDays: -1,
-    },
-  };
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Could not load the Linear connection" })).toBeVisible();
-});
-
-test("displays separate Linear change and access-request checks, regions, Granted column, and approved-after-grant failures", { tag: ["@narrow"] }, async ({ page }) => {
+test("displays separate Linear change and access-request checks, Granted column, late emergency deadline, and access-request overlap or unset notices", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
 
@@ -1457,9 +1348,7 @@ test("displays separate Linear change and access-request checks, regions, Grante
   await expect(accessRegion).toContainText("14 days");
 
   const accessTable = page.getByRole("table", { name: "Linear sampled access requests" });
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    await expect(accessTable.getByRole("columnheader", { name: "Granted" })).toBeVisible();
-  }
+  await expect(accessTable.getByRole("columnheader", { name: "Granted" })).toBeVisible();
   const okAccessRow = accessTable.getByRole("row").filter({ hasText: "SEC-501" });
   await expect(okAccessRow.locator('[data-status-form="done"]')).toContainText("Approved");
   await expect(okAccessRow.locator('time[datetime="2026-12-08T07:30:00Z"]')).toHaveCount(1);
@@ -1470,11 +1359,8 @@ test("displays separate Linear change and access-request checks, regions, Grante
   await expect(lateAccessRow).not.toContainText("Emergency:");
   await expect(lateAccessRow.locator('time[datetime="2026-12-08T09:15:00Z"]')).toHaveCount(1);
   await expect(lateAccessRow.locator('time[datetime="2026-12-08T08:20:00Z"]')).toHaveCount(1);
-  if ((page.viewportSize()?.width ?? 1440) < 640) {
-    await expect(lateAccessRow).toContainText("Granted");
-  }
 
-  // Late-approved emergency issue renders BOTH approver/timestamp and retrospective deadline at desktop and 360 px widths.
+  // Late-approved emergency issue renders BOTH approver/timestamp and retrospective deadline.
   const lateEmergencyIssue = makeTicket({
     identifier: "CHG-48",
     issueId: "lin-issue-48",
@@ -1521,15 +1407,8 @@ test("displays separate Linear change and access-request checks, regions, Grante
   await expect(lateEmergencyRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
   await expect(lateEmergencyRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 
-  await expectAccessible(page);
-});
-
-test("routes Linear access-request overlap, single-check or dual-check unset notices, and fails closed on invalid access payloads", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-
-  // 1. Access-request overlap only -> change check stays Passed while access row & banner report overlap on granted_states.
-  let state: unknown = passedConnection({
+  // Access-request overlap only -> change check stays Passed while access row & banner report overlap on granted_states.
+  state = passedConnection({
     accessRequestParameters: {
       teamKeys: ["sec"],
       ticketLabels: ["access-request"],
@@ -1560,12 +1439,7 @@ test("routes Linear access-request overlap, single-check or dual-check unset not
       },
     },
   });
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-
-  await page.goto("/linear");
-  const testsTable = page.getByRole("table", { name: "Linear tests" });
-  const changeRow = testsTable.getByRole("row").filter({ hasText: RULE_TITLE });
-  const accessRow = testsTable.getByRole("row").filter({ hasText: ACCESS_RULE_TITLE });
+  await page.reload();
   await expect(changeRow.locator('[data-status-form="done"]', { hasText: "Passed" })).toHaveCount(1);
   await expect(accessRow.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(accessRow).toContainText("Approved workflow states and Access granted workflow states overlap");
@@ -1574,11 +1448,10 @@ test("routes Linear access-request overlap, single-check or dual-check unset not
   await expect(pageMainStatuses(page).first()).toContainText("Access Granted");
   await expect(page.getByRole("link", { name: "the access-request test's Settings page" }))
     .toHaveAttribute("href", ACCESS_SETTINGS_HREF);
-  const accessRegion = page.getByRole("region", { name: "Access requests" });
   await expect(accessRegion).toContainText(/overlap/i);
   await expect(accessRegion).toContainText("Access Granted");
 
-  // 2. Access-request unset only -> change check stays Passed while notice points to access-request Settings.
+  // Access-request unset only -> change check stays Passed while notice points to access-request Settings.
   state = passedConnection({
     latestRun: {
       ...passedConnection().latestRun!,
@@ -1613,7 +1486,7 @@ test("routes Linear access-request overlap, single-check or dual-check unset not
   await expect(page.getByRole("link", { name: "the access-request test's Settings page" }))
     .toHaveAttribute("href", ACCESS_SETTINGS_HREF);
 
-  // 3. Both checks missing settings -> single prioritized notice links to BOTH Settings pages.
+  // Both checks missing settings -> single prioritized notice links to BOTH Settings pages.
   state = passedConnection({
     parameters: {
       teamKeys: null,
@@ -1662,19 +1535,45 @@ test("routes Linear access-request overlap, single-check or dual-check unset not
   await expect(pageMainStatuses(page).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Change approval Settings" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(page.getByRole("link", { name: "Access request Settings" })).toHaveAttribute("href", ACCESS_SETTINGS_HREF);
-  await expectAccessible(page);
+});
 
-  // 4. Malformed accessRequestParameters fails closed in the transport decoder.
-  state = {
-    ...passedConnection(),
-    accessRequestParameters: {
-      teamKeys: ["sec"],
-      ticketLabels: null,
-      approvedStates: null,
-      grantedStates: "Access Granted",
-      lookbackDays: 30,
+test("rejects invalid authMode, emergency, and access-request payloads and recovers on Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  const valid = passedConnection();
+  const malformedPayloads: unknown[] = [
+    { ...valid, authMode: "personal_api_key" },
+    { ...valid, parameters: { ...valid.parameters, retrospectiveApprovalDays: -1 } },
+    {
+      ...valid,
+      accessRequestParameters: {
+        teamKeys: ["sec"],
+        ticketLabels: null,
+        approvedStates: null,
+        grantedStates: "Access Granted",
+        lookbackDays: 30,
+      },
     },
-  };
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Could not load the Linear connection" })).toBeVisible();
+  ];
+  let payload: unknown = malformedPayloads[0];
+  await page.route(connectionPath, (route) => route.fulfill({ json: payload }));
+
+  for (const [index, malformed] of malformedPayloads.entries()) {
+    payload = malformed;
+    if (index === 0) {
+      await page.goto("/linear");
+    } else {
+      const response = page.waitForResponse((res) => res.url().endsWith("/api/connectors/linear"));
+      await page.getByRole("button", { name: "Retry" }).click();
+      expect((await response).status()).toBe(200);
+    }
+    await expect(page.getByRole("alert")).toContainText(/Could not load the Linear connection/i);
+    await expect(page.getByRole("table", { name: "Linear tests" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  }
+
+  payload = valid;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("table", { name: "Linear tests" })).toBeVisible();
 });

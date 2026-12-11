@@ -513,6 +513,7 @@ pub(crate) async fn count_records(
                    AND EXISTS (
                        SELECT 1 FROM framework_requirement_mappings m
                        WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
+                         AND m.unmapped_at IS NULL
                    )) AS mapped,
                 (SELECT count(*) FROM framework_packs custom
                  WHERE custom.workspace_id = $1 AND custom.origin = 'custom') AS custom_packs

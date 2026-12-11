@@ -132,3 +132,30 @@ pub(super) async fn selected(
     .await
     .map_err(errors::database_unavailable)
 }
+
+/// Verifies that `(risk_id, revision)` is pinned to `engagement` for feedback targeting.
+pub(super) async fn verify_selected(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    risk_id: i64,
+    revision: i32,
+) -> Result<(), AppError> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM audit_engagement_risks
+             WHERE workspace_id = $1 AND engagement_id = $2
+               AND risk_id = $3 AND risk_revision = $4
+         )",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(risk_id)
+    .bind(revision)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !exists {
+        return Err(errors::not_found());
+    }
+    Ok(())
+}

@@ -119,6 +119,7 @@ export const LIFECYCLES = {
     approved: done("Accepted"),
     review_due: attention("Review due"),
     rejected: plain("Not accepted"),
+    withdrawn: plain("Withdrawn"),
     lapsed: plain("Not decided in time"),
     superseded: plain("Earlier revision"),
   },
@@ -406,6 +407,10 @@ export const LIFECYCLES = {
     restricted_export: on("Restricted export"),
   },
   trust_center_subprocessors: { shown: on("Shown"), hidden: plain("Hidden") },
+  restore_drill: {
+    passed: done("Passed"),
+    failed: failure("Failed"),
+  },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;
