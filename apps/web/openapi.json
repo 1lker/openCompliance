@@ -30285,6 +30285,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across finding title and scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated statuses: awaiting_report, finding_confirmed, still_open, inconclusive, resolved",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -30299,7 +30317,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor",
+            "description": "Invalid cursor or filter",
             "content": {
               "application/json": {
                 "schema": {
@@ -87470,7 +87488,8 @@
       "FindingPage": {
         "type": "object",
         "required": [
-          "findings"
+          "findings",
+          "total"
         ],
         "properties": {
           "findings": {
@@ -87484,6 +87503,10 @@
               "string",
               "null"
             ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

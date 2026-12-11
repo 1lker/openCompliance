@@ -16560,6 +16560,8 @@ export interface components {
         FindingPage: {
             findings: components["schemas"]["Finding"][];
             nextAfter?: string | null;
+            /** Format: int64 */
+            total: number;
         };
         /** @description The task a vendor finding or DSR affected system opened, as the parent record shows it. */
         FindingRemediation: {
@@ -55645,6 +55647,10 @@ export interface operations {
             query?: {
                 /** @description Use nextAfter from the preceding page */
                 after?: string;
+                /** @description Case-insensitive text search across finding title and scope */
+                q?: string;
+                /** @description Comma-separated statuses: awaiting_report, finding_confirmed, still_open, inconclusive, resolved */
+                status?: string;
             };
             header?: never;
             path?: never;
@@ -55661,7 +55667,7 @@ export interface operations {
                     "application/json": components["schemas"]["FindingPage"];
                 };
             };
-            /** @description Invalid cursor */
+            /** @description Invalid cursor or filter */
             400: {
                 headers: {
                     [name: string]: unknown;
