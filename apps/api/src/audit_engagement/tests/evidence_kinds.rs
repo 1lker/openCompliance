@@ -1849,9 +1849,12 @@ async fn items_to_review_matches_review_summary_waiting_for_review_under_redacti
     assert_parity("all 4 tombstoned without redaction", &list6, &detail6, 0, 4);
 }
 
-/// Controls and accepted evidence-request uploads belonging to another workspace must never appear
-/// in workspace A's evidence candidates, must be refused with 409 `selection_unavailable` on both
-/// engagement creation and add-evidence, and must never appear in engagement detail or export.
+/// Controls, accepted evidence-request uploads, and engagements belonging to another workspace must
+/// never appear in workspace A's evidence candidates, must report `"unavailable"` with no
+/// `governingDate` in `period-preview`, must be refused with 409 `selection_unavailable` on both
+/// engagement creation and add-evidence, must return byte-identical 404 on feedback, detail,
+/// download, withdraw, export-preview, and export routes, and must never leak into workspace A's
+/// engagement detail or export archive.
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned_or_exported() {
@@ -1875,6 +1878,7 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
     let operator_a = sign_in(&app, &pool, &workspace_a, "operator", Role::Operator, None).await;
     let reviewer_a = sign_in(&app, &pool, &workspace_a, "auditor", Role::Reviewer, None).await;
     let operator_b = sign_in(&app, &pool, &workspace_b, "operator", Role::Operator, None).await;
+    let reviewer_b = sign_in(&app, &pool, &workspace_b, "auditor", Role::Reviewer, None).await;
     let participant_b = sign_in(
         &app,
         &pool,
@@ -1974,8 +1978,73 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
             .any(|item| item["detail"]["evidenceRequestId"] == foreign_req_id),
         "{ws_b_uploads}"
     );
+    let (status, ws_b_preview) = call(
+        &app,
+        "/api/audit-engagements/period-preview",
+        &operator_b,
+        Some(json!({
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "records": [{
+                "kind": "evidence_request_upload",
+                "controlId": foreign_control_id,
+                "evidenceRequestId": foreign_req_id,
+                "attempt": 1,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ws_b_preview}");
+    assert_eq!(ws_b_preview["records"][0]["status"], "in_period");
+    assert_eq!(ws_b_preview["records"][0]["governingDate"], evidence_day);
 
-    // 1. Workspace A never sees workspace B's control or accepted upload in candidates (both branches).
+    // Workspace B pins its control and accepted upload into a released engagement.
+    let (status, created_b) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator_b,
+        Some(json!({
+            "workspaceId": workspace_b,
+            "memberId": "operator",
+            "requestId": "ws-b-valid-eng",
+            "title": "Workspace B Confidential Engagement",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "9999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [],
+            "controlIds": [foreign_control_id],
+            "evidenceRequestUploadSelections": [{
+                "controlId": foreign_control_id,
+                "evidenceRequestId": foreign_req_id,
+                "attempt": 1,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_b}");
+    let eng_b_id = created_b["id"].as_str().unwrap().to_owned();
+    release(&app, &operator_b, &created_b).await;
+    let (status, ws_b_detail) =
+        call(&app, &format!("{ENGAGEMENTS}/{eng_b_id}"), &reviewer_b, None).await;
+    assert_eq!(status, StatusCode::OK, "{ws_b_detail}");
+    assert_eq!(ws_b_detail["controls"][0]["controlId"], foreign_control_id);
+    assert_eq!(ws_b_detail["documentVersions"][0]["documentId"], foreign_doc_id);
+    let (status, ws_b_download) = raw_request(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/{eng_b_id}/documents/{foreign_doc_id}/versions/1/download"),
+        &reviewer_b,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ws_b_download.as_slice(), FOREIGN_PDF);
+
+    // 1. Workspace A never sees workspace B's control or accepted upload in candidates (both branches)
+    // or period-preview (`governing_request_upload` must not leak workspace B's governingDate).
     for path in [
         format!("{CANDIDATES}?kind=control"),
         format!("{CANDIDATES}?kind=control&search=Foreign"),
@@ -2005,6 +2074,40 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
             "{path} leaked foreign upload: {resp}"
         );
     }
+    let (status, preview_a) = call(
+        &app,
+        "/api/audit-engagements/period-preview",
+        &operator_a,
+        Some(json!({
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "records": [{
+                "kind": "evidence_request_upload",
+                "controlId": foreign_control_id,
+                "evidenceRequestId": foreign_req_id,
+                "attempt": 1,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_a}");
+    let preview_a_record = &preview_a["records"][0];
+    assert_eq!(
+        preview_a_record["status"], "unavailable",
+        "period-preview leaked foreign upload status: {preview_a}"
+    );
+    assert!(
+        preview_a_record.get("governingDate").is_none(),
+        "period-preview leaked foreign governingDate: {preview_a}"
+    );
+    assert!(
+        preview_a_record.get("governingDateKind").is_none(),
+        "period-preview leaked foreign governingDateKind: {preview_a}"
+    );
+    assert!(
+        !preview_a.to_string().contains(&evidence_day),
+        "period-preview leaked foreign evidence date: {preview_a}"
+    );
 
     // 2. Creating an engagement in workspace A with workspace B's control or upload returns 409 selection_unavailable.
     let (status, create_ctrl_err) = call(
@@ -2161,4 +2264,274 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
             );
         }
     }
+
+    // 5. Feedback, download, and withdraw on workspace A's engagement with workspace B's control
+    // or document ID return byte-identical 404s compared to nonexistent IDs.
+    let missing_id = "999999999";
+    let feedback_payload = |req_id: &str, selection: Value| {
+        json!({
+            "workspaceId": workspace_a,
+            "memberId": "auditor",
+            "requestId": req_id,
+            "action": "disposition",
+            "disposition": "accepted",
+            "selection": selection,
+            "rationale": "Cross-workspace feedback attempt.",
+        })
+        .to_string()
+        .into_bytes()
+    };
+
+    let (missing_ctrl_fb_status, missing_ctrl_fb_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/feedback"),
+        &reviewer_a,
+        Some("application/json"),
+        feedback_payload(
+            "ws-a-fb-missing-ctrl",
+            json!({"kind": "control", "controlId": missing_id, "revision": 1}),
+        ),
+    )
+    .await;
+    let (foreign_ctrl_fb_status, foreign_ctrl_fb_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/feedback"),
+        &reviewer_a,
+        Some("application/json"),
+        feedback_payload(
+            "ws-a-fb-foreign-ctrl",
+            json!({"kind": "control", "controlId": foreign_control_id, "revision": 1}),
+        ),
+    )
+    .await;
+    assert_eq!(missing_ctrl_fb_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_ctrl_fb_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_ctrl_fb_404, missing_ctrl_fb_404);
+
+    let (missing_doc_fb_status, missing_doc_fb_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/feedback"),
+        &reviewer_a,
+        Some("application/json"),
+        feedback_payload(
+            "ws-a-fb-missing-doc",
+            json!({"kind": "document_version", "documentId": missing_id, "version": 1}),
+        ),
+    )
+    .await;
+    let (foreign_doc_fb_status, foreign_doc_fb_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/feedback"),
+        &reviewer_a,
+        Some("application/json"),
+        feedback_payload(
+            "ws-a-fb-foreign-doc",
+            json!({"kind": "document_version", "documentId": foreign_doc_id, "version": 1}),
+        ),
+    )
+    .await;
+    assert_eq!(missing_doc_fb_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_doc_fb_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_doc_fb_404, missing_doc_fb_404);
+
+    for (role_label, cookie) in [("operator", &operator_a), ("reviewer", &reviewer_a)] {
+        let (missing_dl_status, missing_dl_404) = raw_request(
+            &app,
+            Method::GET,
+            &format!("{ENGAGEMENTS}/{eng_a_id}/documents/{missing_id}/versions/1/download"),
+            cookie,
+            None,
+            Vec::new(),
+        )
+        .await;
+        let (foreign_dl_status, foreign_dl_404) = raw_request(
+            &app,
+            Method::GET,
+            &format!("{ENGAGEMENTS}/{eng_a_id}/documents/{foreign_doc_id}/versions/1/download"),
+            cookie,
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(missing_dl_status, StatusCode::NOT_FOUND, "{role_label}");
+        assert_eq!(foreign_dl_status, StatusCode::NOT_FOUND, "{role_label}");
+        assert_eq!(foreign_dl_404, missing_dl_404, "{role_label}");
+        assert!(!foreign_dl_404.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF));
+    }
+
+    let withdraw_body = json!({
+        "workspaceId": workspace_a,
+        "memberId": "operator",
+        "reason": "Cross-workspace withdraw attempt",
+    })
+    .to_string()
+    .into_bytes();
+    let (missing_wd_a_status, missing_wd_a_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/documents/{missing_id}/versions/1/withdraw"),
+        &operator_a,
+        Some("application/json"),
+        withdraw_body.clone(),
+    )
+    .await;
+    let (foreign_wd_a_status, foreign_wd_a_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/documents/{foreign_doc_id}/versions/1/withdraw"),
+        &operator_a,
+        Some("application/json"),
+        withdraw_body.clone(),
+    )
+    .await;
+    assert_eq!(missing_wd_a_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_wd_a_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_wd_a_404, missing_wd_a_404);
+
+    // 6. Workspace A cannot view, download, withdraw, preview-export, export, or post feedback on
+    // workspace B's released engagement holding workspace B's control and accepted upload.
+    let missing_eng_id = "missing-foreign-engagement";
+    for (role_label, member_id, cookie) in [
+        ("operator", "operator", &operator_a),
+        ("reviewer", "auditor", &reviewer_a),
+    ] {
+        for suffix in [
+            String::new(),
+            format!("/documents/{foreign_doc_id}/versions/1/download"),
+            "/export-preview".to_owned(),
+        ] {
+            let (missing_status, missing_404) = raw_request(
+                &app,
+                Method::GET,
+                &format!("{ENGAGEMENTS}/{missing_eng_id}{suffix}"),
+                cookie,
+                None,
+                Vec::new(),
+            )
+            .await;
+            let (foreign_status, foreign_404) = raw_request(
+                &app,
+                Method::GET,
+                &format!("{ENGAGEMENTS}/{eng_b_id}{suffix}"),
+                cookie,
+                None,
+                Vec::new(),
+            )
+            .await;
+            assert_eq!(missing_status, StatusCode::NOT_FOUND, "{role_label} GET {suffix}");
+            assert_eq!(foreign_status, StatusCode::NOT_FOUND, "{role_label} GET {suffix}");
+            assert_eq!(foreign_404, missing_404, "{role_label} GET {suffix}");
+            assert!(!foreign_404.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF));
+            let text = String::from_utf8_lossy(&foreign_404);
+            assert!(
+                !text.contains("Foreign Secret") && !text.contains("Workspace B Confidential"),
+                "{role_label} GET {suffix} leaked foreign content: {text}"
+            );
+        }
+
+        let export_body = json!({"workspaceId": workspace_a, "memberId": member_id})
+            .to_string()
+            .into_bytes();
+        let (missing_exp_status, missing_exp_404) = raw_request(
+            &app,
+            Method::POST,
+            &format!("{ENGAGEMENTS}/{missing_eng_id}/export"),
+            cookie,
+            Some("application/json"),
+            export_body.clone(),
+        )
+        .await;
+        let (foreign_exp_status, foreign_exp_404) = raw_request(
+            &app,
+            Method::POST,
+            &format!("{ENGAGEMENTS}/{eng_b_id}/export"),
+            cookie,
+            Some("application/json"),
+            export_body,
+        )
+        .await;
+        assert_eq!(missing_exp_status, StatusCode::NOT_FOUND, "{role_label} export");
+        assert_eq!(foreign_exp_status, StatusCode::NOT_FOUND, "{role_label} export");
+        assert_eq!(foreign_exp_404, missing_exp_404, "{role_label} export");
+        assert!(!foreign_exp_404.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF));
+    }
+
+    let (missing_wd_b_status, missing_wd_b_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{missing_eng_id}/documents/{foreign_doc_id}/versions/1/withdraw"),
+        &operator_a,
+        Some("application/json"),
+        withdraw_body.clone(),
+    )
+    .await;
+    let (foreign_wd_b_status, foreign_wd_b_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_b_id}/documents/{foreign_doc_id}/versions/1/withdraw"),
+        &operator_a,
+        Some("application/json"),
+        withdraw_body,
+    )
+    .await;
+    assert_eq!(missing_wd_b_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_wd_b_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_wd_b_404, missing_wd_b_404);
+
+    for (tag, selection) in [
+        (
+            "ctrl",
+            json!({"kind": "control", "controlId": foreign_control_id, "revision": 1}),
+        ),
+        (
+            "doc",
+            json!({"kind": "document_version", "documentId": foreign_doc_id, "version": 1}),
+        ),
+    ] {
+        let (missing_fb_b_status, missing_fb_b_404) = raw_request(
+            &app,
+            Method::POST,
+            &format!("{ENGAGEMENTS}/{missing_eng_id}/feedback"),
+            &reviewer_a,
+            Some("application/json"),
+            feedback_payload(&format!("ws-a-missing-eng-fb-{tag}"), selection.clone()),
+        )
+        .await;
+        let (foreign_fb_b_status, foreign_fb_b_404) = raw_request(
+            &app,
+            Method::POST,
+            &format!("{ENGAGEMENTS}/{eng_b_id}/feedback"),
+            &reviewer_a,
+            Some("application/json"),
+            feedback_payload(&format!("ws-a-foreign-eng-fb-{tag}"), selection),
+        )
+        .await;
+        assert_eq!(missing_fb_b_status, StatusCode::NOT_FOUND, "{tag}");
+        assert_eq!(foreign_fb_b_status, StatusCode::NOT_FOUND, "{tag}");
+        assert_eq!(foreign_fb_b_404, missing_fb_b_404, "{tag}");
+    }
+
+    // Confirm workspace A's withdraw attempt left workspace B's pinned upload intact and downloadable.
+    let (status, ws_b_after_detail) =
+        call(&app, &format!("{ENGAGEMENTS}/{eng_b_id}"), &reviewer_b, None).await;
+    assert_eq!(status, StatusCode::OK, "{ws_b_after_detail}");
+    assert!(
+        ws_b_after_detail["documentVersions"][0]["withdrawnAt"].is_null(),
+        "workspace A withdraw mutated workspace B engagement: {ws_b_after_detail}"
+    );
+    let (status, ws_b_after_dl) = raw_request(
+        &app,
+        Method::GET,
+        &format!("{ENGAGEMENTS}/{eng_b_id}/documents/{foreign_doc_id}/versions/1/download"),
+        &reviewer_b,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ws_b_after_dl.as_slice(), FOREIGN_PDF);
 }
