@@ -564,6 +564,8 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await compactSecondRowLink.press("Enter");
   await expect(page).toHaveURL("/evidence?check=shared-two");
   await expect(page.getByRole("heading", { name: secondSharedCheck.title, exact: true, level: 2 })).toBeFocused();
+  await page.goto("/evidence?check=shared");
+  await expect(page.getByRole("heading", { name: sharedCheck.title, exact: true, level: 2 })).toBeFocused();
 });
 
 test("ignores stale in-flight session monitor 401 after newer checks confirm the same identity, then honors newer 401", async ({ page }) => {
