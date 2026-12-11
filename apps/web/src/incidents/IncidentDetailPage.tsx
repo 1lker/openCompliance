@@ -1028,7 +1028,7 @@ export default function IncidentDetailPage({
           headingLevel={2}
           title="Incident not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Button label="Back to incidents" variant="secondary" href={backHref} />}
+          actions={<Link href={backHref} hasUnderline>Back to incidents</Link>}
         />
       </Page>
     );

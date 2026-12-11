@@ -1,6 +1,7 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -167,16 +168,17 @@ export function DataSubjectRequestDetailPage({
           title="Request not found"
           description="It may not exist in this workspace, or it may not be shared with your engagement."
           actions={(
-            <Button
-              label="Back to data subject requests"
-              variant="secondary"
+            <Link
               href={backHref}
+              hasUnderline
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 onBack();
               }}
-            />
+            >
+              Back to data subject requests
+            </Link>
           )}
         />
       </Page>

@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -366,7 +367,7 @@ export default function ChangeRecordPage({
           headingLevel={2}
           title="Change record not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Button label="Back to changes" variant="secondary" href={registerHref} />}
+          actions={<Link href={registerHref} hasUnderline>Back to changes</Link>}
         />
       </Page>
     );
