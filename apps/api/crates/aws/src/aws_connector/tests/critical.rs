@@ -444,8 +444,10 @@ async fn s3_buckets_not_public_evaluates_effective_bpa_policy_acl_and_gaps() {
             permission: Some("READ".to_owned()),
         }])),
     );
-    let check = settled(&overridden, rules::S3_BUCKETS_NOT_PUBLIC).await;
-    assert_eq!(check.outcome(), Outcome::Passed);
+    assert_eq!(
+        settled(&overridden, rules::S3_BUCKETS_NOT_PUBLIC).await.0,
+        Outcome::Passed
+    );
 
     // 2. Account BPA off, bucket BPA off, only LogDelivery ACL grant and private policy -> passes.
     let mut log_delivery_only = healthy();
@@ -461,8 +463,12 @@ async fn s3_buckets_not_public_evaluates_effective_bpa_policy_acl_and_gaps() {
             permission: Some("WRITE".to_owned()),
         }])),
     );
-    let check = settled(&log_delivery_only, rules::S3_BUCKETS_NOT_PUBLIC).await;
-    assert_eq!(check.outcome(), Outcome::Passed);
+    assert_eq!(
+        settled(&log_delivery_only, rules::S3_BUCKETS_NOT_PUBLIC)
+            .await
+            .0,
+        Outcome::Passed
+    );
 
     // 3. Account BPA off, bucket BPA off, both public policy and AuthenticatedUsers ACL -> fails naming all reasons.
     let mut public_both = healthy();
@@ -500,31 +506,31 @@ async fn s3_buckets_not_public_evaluates_effective_bpa_policy_acl_and_gaps() {
         BACKUP_BUCKET.to_owned(),
         Ok(S3BucketPublicAccessBlockRead::Configured(all_on_bpa())),
     );
-    let check = settled(&bucket_bpa_override, rules::S3_BUCKETS_NOT_PUBLIC).await;
-    assert_eq!(check.outcome(), Outcome::Passed);
+    assert_eq!(
+        settled(&bucket_bpa_override, rules::S3_BUCKETS_NOT_PUBLIC)
+            .await
+            .0,
+        Outcome::Passed
+    );
 
     // 5. NoSuchBucket mid-run -> InsufficientEvidence (unproven).
     let mut disappeared = healthy();
     disappeared
         .s3_bucket_acl
         .insert(BACKUP_BUCKET.to_owned(), Ok(S3BucketAclRead::BucketNotFound));
-    let check = settled(&disappeared, rules::S3_BUCKETS_NOT_PUBLIC).await;
-    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        settled(&disappeared, rules::S3_BUCKETS_NOT_PUBLIC).await.0,
+        Outcome::InsufficientEvidence
+    );
 
     // 6. Denied s3:GetBucketAcl -> InsufficientEvidence with MissingPermission gap.
     let mut denied_acl = healthy();
     denied_acl
         .s3_bucket_acl
         .insert(BACKUP_BUCKET.to_owned(), Err(CallError::Denied));
-    let check = settled(&denied_acl, rules::S3_BUCKETS_NOT_PUBLIC).await;
-    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
-    assert!(
-        check
-            .collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::MissingPermission)
-    );
+    let (outcome, _, reasons) = settled(&denied_acl, rules::S3_BUCKETS_NOT_PUBLIC).await;
+    assert_eq!(outcome, Outcome::InsufficientEvidence);
+    assert!(reasons.contains(&CoverageReason::MissingPermission));
 }
 
 #[tokio::test]
@@ -549,10 +555,10 @@ async fn autoscaling_launchconfig_distinguishes_false_true_and_omitted_subnet_de
             security_groups: vec!["sg-1".to_owned()],
         }]),
     );
-    let check = settled(&fake, rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP).await;
-    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
-    assert!(region_fact(&check, EU).contains("subnet-default-lc"));
+    let eval = evaluated(&fake, rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(eval.coverage.state(), CoverageState::Complete);
+    assert!(region_fact(&eval, EU).contains("subnet-default-lc"));
 
     // Adding a `Some(true)` config turns outcome into Failed.
     fake.launch_configurations.insert(
@@ -563,9 +569,9 @@ async fn autoscaling_launchconfig_distinguishes_false_true_and_omitted_subnet_de
             security_groups: vec!["sg-2".to_owned()],
         }]),
     );
-    let check = settled(&fake, rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP).await;
-    assert_eq!(check.outcome(), Outcome::Failed);
-    assert!(region_fact(&check, US).contains("public-lc"));
+    let eval = evaluated(&fake, rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(region_fact(&eval, US).contains("public-lc"));
 }
 
 #[tokio::test]
@@ -584,9 +590,9 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
             has_capacity_provider: true,
         }),
     );
-    let check = settled(&cap, rules::BEDROCK_AGENTCORE_RUNTIME_VPC).await;
-    assert_eq!(check.outcome(), Outcome::Passed);
-    assert!(region_fact(&check, US).contains("capacity provider"));
+    let eval = evaluated(&cap, rules::BEDROCK_AGENTCORE_RUNTIME_VPC).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(region_fact(&eval, US).contains("capacity provider"));
 
     // Gateway with AUTHENTICATE_ONLY is InsufficientEvidence with Complete coverage for review.
     let mut auth_only = healthy();
@@ -600,10 +606,10 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
             gateway_url: None,
         }),
     );
-    let check = settled(&auth_only, rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER).await;
-    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
-    assert!(region_fact(&check, US).contains("AUTHENTICATE_ONLY"));
+    let eval = evaluated(&auth_only, rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(eval.coverage.state(), CoverageState::Complete);
+    assert!(region_fact(&eval, US).contains("AUTHENTICATE_ONLY"));
 
     // Gateway with CUSTOM_JWT passes.
     auth_only.agent_gateway.insert(
@@ -619,7 +625,7 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
     assert_eq!(
         settled(&auth_only, rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER)
             .await
-            .outcome(),
+            .0,
         Outcome::Passed
     );
 
@@ -638,7 +644,7 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
     assert_eq!(
         settled(&browser_gap, rules::BEDROCK_AGENTCORE_BROWSER_VPC)
             .await
-            .outcome(),
+            .0,
         Outcome::InsufficientEvidence
     );
 
@@ -655,9 +661,9 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
                 security_groups: Vec::new(),
             }),
         );
-        let check = settled(&ci, rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE).await;
-        assert_eq!(check.outcome(), Outcome::Failed, "{bad_mode}");
-        assert!(region_fact(&check, US).contains(bad_mode));
+        let eval = evaluated(&ci, rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE).await;
+        assert_eq!(eval.outcome, Outcome::Failed, "{bad_mode}");
+        assert!(region_fact(&eval, US).contains(bad_mode));
     }
 }
 
@@ -678,9 +684,9 @@ async fn codebuild_batches_100_projects_fails_omitted_type_and_reports_not_found
             projects_not_found: Vec::new(),
         }),
     );
-    let check = settled(&omitted_type, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS).await;
-    assert_eq!(check.outcome(), Outcome::Failed);
-    assert!(region_fact(&check, US).contains("defaults to PLAINTEXT"));
+    let eval = evaluated(&omitted_type, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(region_fact(&eval, US).contains("defaults to PLAINTEXT"));
 
     // 2. projectsNotFound -> InsufficientEvidence gap.
     let mut not_found = healthy();
@@ -691,9 +697,9 @@ async fn codebuild_batches_100_projects_fails_omitted_type_and_reports_not_found
             projects_not_found: vec!["api-build".to_owned()],
         }),
     );
-    let check = settled(&not_found, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS).await;
-    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
-    assert!(region_fact(&check, US).contains("projectsNotFound"));
+    let eval = evaluated(&not_found, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert!(region_fact(&eval, US).contains("projectsNotFound"));
 
     // 3. 125 projects are fetched in batches of 100 and 25.
     let mut many = healthy();
@@ -715,8 +721,12 @@ async fn codebuild_batches_100_projects_fails_omitted_type_and_reports_not_found
             }),
         );
     }
-    let check = settled(&many, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS).await;
-    assert_eq!(check.outcome(), Outcome::Passed);
+    assert_eq!(
+        settled(&many, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS)
+            .await
+            .0,
+        Outcome::Passed
+    );
     let sizes = many.codebuild_batch_sizes.lock().unwrap().clone();
     assert!(sizes.contains(&100) && sizes.contains(&25), "{sizes:?}");
 }
@@ -736,9 +746,9 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
             security_groups: vec!["sg-999".to_owned()],
         }]),
     );
-    let check = settled(&dms_pub, rules::DMS_REPLICATION_INSTANCE_NOT_PUBLIC).await;
-    assert_eq!(check.outcome(), Outcome::Failed);
-    let eu_detail = region_fact(&check, EU);
+    let eval = evaluated(&dms_pub, rules::DMS_REPLICATION_INSTANCE_NOT_PUBLIC).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    let eu_detail = region_fact(&eval, EU);
     assert!(eu_detail.contains("legacy-dms"));
     assert!(eu_detail.contains("vpc-999"));
 
@@ -768,7 +778,7 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
     assert_eq!(
         settled(&emr_fleet, rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP)
             .await
-            .outcome(),
+            .0,
         Outcome::Passed
     );
 
@@ -784,7 +794,7 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
     assert_eq!(
         settled(&emr_fleet, rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP)
             .await
-            .outcome(),
+            .0,
         Outcome::InsufficientEvidence
     );
 
@@ -802,11 +812,11 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
             created_at: None,
         }),
     );
-    let check = settled(&emr_bpa, rules::EMR_BLOCK_PUBLIC_ACCESS).await;
-    assert_eq!(check.outcome(), Outcome::Failed);
-    assert!(region_fact(&check, EU).contains("22-80"));
+    let eval = evaluated(&emr_bpa, rules::EMR_BLOCK_PUBLIC_ACCESS).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(region_fact(&eval, EU).contains("22-80"));
 
-    // OpenSearch in VPC: missing DomainStatus or VPCOptions without VPCId -> InsufficientEvidence.
+    // OpenSearch in VPC: VPCOptions without VPCId -> InsufficientEvidence.
     let mut os_gap = healthy();
     os_gap.domains.insert(
         US.to_owned(),
@@ -827,7 +837,7 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
         }),
     );
     assert_eq!(
-        settled(&os_gap, rules::OPENSEARCH_IN_VPC).await.outcome(),
+        settled(&os_gap, rules::OPENSEARCH_IN_VPC).await.0,
         Outcome::InsufficientEvidence
     );
 
@@ -842,9 +852,9 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
             security_groups: Vec::new(),
         }]),
     );
-    let check = settled(&msk, rules::MSK_NOT_PUBLIC).await;
-    assert_eq!(check.outcome(), Outcome::Passed);
-    assert!(region_fact(&check, EU).contains("not applicable"));
+    let eval = evaluated(&msk, rules::MSK_NOT_PUBLIC).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(region_fact(&eval, EU).contains("not applicable"));
 
     msk.msk_clusters.insert(
         (US.to_owned(), None),
@@ -856,7 +866,7 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
         }]),
     );
     assert_eq!(
-        settled(&msk, rules::MSK_NOT_PUBLIC).await.outcome(),
+        settled(&msk, rules::MSK_NOT_PUBLIC).await.0,
         Outcome::InsufficientEvidence
     );
 
@@ -872,7 +882,7 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
     assert_eq!(
         settled(&sm, rules::SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET)
             .await
-            .outcome(),
+            .0,
         Outcome::InsufficientEvidence
     );
 }

@@ -1262,12 +1262,19 @@ mod tests {
     use aws_sdk_emr::types::{
         BlockPublicAccessConfiguration, BlockPublicAccessConfigurationMetadata, PortRange,
     };
-    use aws_sdk_kafka::types::{
-        BrokerNodeGroupInfo, Cluster as KafkaCluster, ClusterType, ConnectivityInfo, Provisioned,
-        PublicAccess,
+    use aws_sdk_kafka::{
+        error::ErrorMetadata as KafkaErrorMetadata,
+        operation::list_clusters_v2::ListClustersV2Error,
+        types::{
+            BrokerNodeGroupInfo, Cluster as KafkaCluster, ClusterType, ConnectivityInfo,
+            Provisioned, PublicAccess,
+        },
     };
-    use aws_sdk_sagemaker::types::DirectInternetAccess;
-    use aws_smithy_types::error::ErrorMetadata;
+    use aws_sdk_sagemaker::{
+        error::ErrorMetadata as SageMakerErrorMetadata,
+        operation::describe_notebook_instance::DescribeNotebookInstanceError,
+        types::DirectInternetAccess,
+    };
 
     use super::*;
 
@@ -1478,11 +1485,17 @@ mod tests {
             ]
         );
 
-        let forbidden = ErrorMetadata::builder().code("ForbiddenException").build();
+        let forbidden = ListClustersV2Error::generic(
+            KafkaErrorMetadata::builder()
+                .code("ForbiddenException")
+                .build(),
+        );
         assert_eq!(classify(&forbidden), CallError::Denied);
-        let unauthorized = ErrorMetadata::builder()
-            .code("UnauthorizedException")
-            .build();
+        let unauthorized = ListClustersV2Error::generic(
+            KafkaErrorMetadata::builder()
+                .code("UnauthorizedException")
+                .build(),
+        );
         assert_eq!(classify(&unauthorized), CallError::Denied);
     }
 
@@ -1503,28 +1516,38 @@ mod tests {
             }
         );
 
-        let record_not_found = ErrorMetadata::builder()
-            .code("ValidationException")
-            .message("RecordNotFound")
-            .build();
+        let record_not_found = DescribeNotebookInstanceError::generic(
+            SageMakerErrorMetadata::builder()
+                .code("ValidationException")
+                .message("RecordNotFound")
+                .build(),
+        );
         assert_eq!(sagemaker_notebook_probe_result(&record_not_found), Ok(()));
 
-        let resource_not_found = ErrorMetadata::builder().code("ResourceNotFound").build();
+        let resource_not_found = DescribeNotebookInstanceError::generic(
+            SageMakerErrorMetadata::builder()
+                .code("ResourceNotFound")
+                .build(),
+        );
         assert_eq!(sagemaker_notebook_probe_result(&resource_not_found), Ok(()));
 
-        let bad_validation = ErrorMetadata::builder()
-            .code("ValidationException")
-            .message("Invalid notebook name")
-            .build();
+        let bad_validation = DescribeNotebookInstanceError::generic(
+            SageMakerErrorMetadata::builder()
+                .code("ValidationException")
+                .message("Invalid notebook name")
+                .build(),
+        );
         assert_eq!(
             sagemaker_notebook_probe_result(&bad_validation),
             Err(CallError::Unavailable)
         );
 
-        let denied = ErrorMetadata::builder()
-            .code("AccessDeniedException")
-            .message("RecordNotFound")
-            .build();
+        let denied = DescribeNotebookInstanceError::generic(
+            SageMakerErrorMetadata::builder()
+                .code("AccessDeniedException")
+                .message("RecordNotFound")
+                .build(),
+        );
         assert_eq!(
             sagemaker_notebook_probe_result(&denied),
             Err(CallError::Denied)

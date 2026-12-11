@@ -7107,7 +7107,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
 
     // A custom role missing any of the three Elastic Load Balancing read actions reports them as
     // missing in Verify connection and degrades connector health.
-    let mut without_elb = probe.granted.clone();
+    let mut without_elb = default_probe.granted.clone();
     for elb_action in [
         "elasticloadbalancing:DescribeLoadBalancers",
         "elasticloadbalancing:DescribeTargetGroups",
