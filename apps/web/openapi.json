@@ -120807,6 +120807,18 @@
           "current"
         ]
       },
+      "RecoveryEncryptionSecret": {
+        "type": "string",
+        "description": "Sealed-secret verification state reported by `verify-recovery`.",
+        "enum": [
+          "verified",
+          "not_referenced",
+          "secret_required",
+          "invalid_secret",
+          "unverified",
+          "not_checked"
+        ]
+      },
       "RecoveryPrivateEvidence": {
         "type": "string",
         "description": "Private evidence verification state reported by `verify-recovery`.",
@@ -120839,6 +120851,16 @@
         "properties": {
           "database": {
             "$ref": "#/components/schemas/RecoveryDatabaseState"
+          },
+          "encryptionSecret": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RecoveryEncryptionSecret"
+              }
+            ]
           },
           "privateEvidence": {
             "$ref": "#/components/schemas/RecoveryPrivateEvidence"

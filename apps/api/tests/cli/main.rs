@@ -4,5 +4,6 @@
 mod check_deployment;
 mod fetch_drata_snapshot;
 mod installation_recovery;
+mod ops_pins;
 mod prowler_offline;
 mod recovery_script_fixes;
