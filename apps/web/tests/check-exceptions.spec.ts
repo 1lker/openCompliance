@@ -588,7 +588,9 @@ test("pins the exact older compensating control explicitly, removes it and retri
   const writes: unknown[] = [];
   await page.route(controlsPath, (request) => {
     catalogReads += 1;
-    return request.fulfill({ json: { access: operator, controls: [sameName, compensating], nextBefore: null } });
+    const q = new URL(request.request().url()).searchParams.get("q");
+    const controls = [sameName, compensating].filter((control) => q === null || control.scope.includes(q));
+    return request.fulfill({ json: { access: operator, controls, nextBefore: null } });
   });
   await page.route(olderControlPath, (request) => {
     historyReads += 1;
@@ -610,15 +612,18 @@ test("pins the exact older compensating control explicitly, removes it and retri
   const pin = picker.getByRole("button", { name: "Pin compensating control" });
   const remove = picker.getByRole("button", { name: "Remove compensating control" });
   const preview = picker.getByRole("region", { name: "Control preview" });
-  const select = (id: string) => page.getByRole("option", { name: /^Review production releases/ }).filter({ hasText: `Control ${id}` });
+  const select = async (control: Control) => {
+    await picker.getByRole("combobox", { name: /^Control/ }).first().fill(control.scope);
+    const option = page.getByRole("option", { name: /^Review production releases/ });
+    await expect(option).toHaveCount(1);
+    await option.click();
+  };
   for (const step of [1, 2]) {
     await choose.press("Enter");
     await expect(pin).toBeDisabled();
-    await picker.getByRole("combobox", { name: /^Control/ }).click();
-    await select(sameName.id).click();
+    await select(sameName);
     await expect(preview).toContainText(sameName.scope);
-    await picker.getByRole("combobox", { name: /^Control/ }).click();
-    await select(compensating.id).click();
+    await select(compensating);
     await expect(preview).toContainText(compensating.scope);
     await picker.getByRole("button", { name: "View older control revisions" }).click();
     await picker.getByRole("combobox", { name: "Control revision", exact: true }).click();
@@ -648,7 +653,6 @@ test("pins the exact older compensating control explicitly, removes it and retri
   expect(writes[0]).toMatchObject({ compensatingControl: { controlId: historical.id, controlRevision: 1 } });
   expect((writes[0] as { compensatingControl: object }).compensatingControl).toEqual({ controlId: historical.id, controlRevision: 1 });
   expect(writes[1]).toEqual(writes[0]);
-  expect(catalogReads).toBe(2);
   expect(historyReads).toBe(2);
   await expect(currentResult(page)).toBeVisible();
 });
@@ -699,6 +703,7 @@ test("drops a held compensating control catalogue when the operator becomes a re
   const form = await enterProposal(page);
   const started = page.waitForRequest(controlsPath);
   await form.getByRole("button", { name: "Choose compensating control" }).click();
+  await form.getByRole("combobox", { name: /^Control/ }).click();
   await started;
   try {
     active = reviewer;
@@ -754,6 +759,7 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
   const form = await enterProposal(page);
   const catalogueStarted = page.waitForRequest(controlsPath);
   await form.getByRole("button", { name: "Choose compensating control" }).click();
+  await form.getByRole("combobox", { name: /^Control/ }).click();
   await catalogueStarted;
   const saveStarted = page.waitForRequest((request) => request.method() === "POST" && readPath.test(request.url()));
   await form.getByRole("button", { name: "Submit exception proposal" }).click();

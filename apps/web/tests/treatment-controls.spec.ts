@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -59,9 +59,23 @@ async function addControl(page: Page, section: Locator) {
   return drawer;
 }
 
-async function chooseControl(page: Page, form: Locator, id: string) {
-  await form.getByRole("combobox", { name: /^Control\b/ }).first().click();
-  await page.getByRole("option", { name: /^Approve deployments/ }).filter({ hasText: `Control ${id}` }).click();
+/** Answers a control search as the server does: the newest controls without text, otherwise every match of the text. */
+function searchControls(controls: Control[], reads: Array<string | null> = []) {
+  return (route: Route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    reads.push(q);
+    const matches = q === null ? controls
+      : controls.filter((control) => [control.title, control.objective, control.scope].some((text) => text.toLowerCase().includes(q.toLowerCase())));
+    return route.fulfill({ json: { access: operator, controls: matches.slice(0, 30), nextBefore: null, hasMore: matches.length > 30 } });
+  };
+}
+
+/** Finds a control by its scope, which tells controls of one title apart, and chooses it. */
+async function chooseControl(page: Page, form: Locator, control: Control) {
+  await form.getByRole("combobox", { name: /^Control\b/ }).first().fill(control.scope);
+  const option = page.getByRole("option", { name: new RegExp(`^${control.title}`) });
+  await expect(option).toHaveCount(1);
+  await option.click();
 }
 
 test("links each treatment control by title without an ID chip and unlinks via MoreMenu and confirm dialog", async ({ page }) => {
@@ -131,16 +145,12 @@ test("links each treatment control by title without an ID chip and unlinks via M
 
 test("previews matching titles, pins an exact older revision and accepts the canonical replay", async ({ page }) => {
   await sessions(page);
-  const controlCursors: Array<string | null> = [];
+  const controlReads: Array<string | null> = [];
   const revisionCursors: Array<string | null> = [];
   const linkCursors: Array<string | null> = [];
   const writes: LinkInput[] = [];
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
-  await page.route(controlsPath, (route) => {
-    const before = new URL(route.request().url()).searchParams.get("before");
-    controlCursors.push(before);
-    return route.fulfill({ json: { access: operator, controls: before ? [current] : [duplicate], nextBefore: before ? null : duplicate.id } });
-  });
+  await page.route(controlsPath, searchControls([duplicate, current], controlReads));
   await page.route(controlHistoryPath, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     revisionCursors.push(before);
@@ -166,17 +176,16 @@ test("previews matching titles, pins an exact older revision and accepts the can
   const section = await openTreatmentControls(page);
   const linked = section.getByRole("list", { name: "Linked treatment controls" });
   await expect(linked).toContainText("Risk revision 1");
-  expect(controlCursors).toHaveLength(0);
+  expect(controlReads).toHaveLength(0);
   expect(revisionCursors).toHaveLength(0);
   await section.getByRole("button", { name: "Load older treatment controls" }).click();
   await expect(linked).toContainText("Retired approval procedure");
   const form = await addControl(page, section);
-  await form.getByRole("button", { name: "Load older controls" }).click();
-  await chooseControl(page, form, duplicate.id);
+  await chooseControl(page, form, duplicate);
   const preview = form.getByRole("region", { name: "Control preview", exact: true });
   await expect(preview).toContainText(duplicate.objective);
   await expect(preview).toContainText(duplicate.scope);
-  await chooseControl(page, form, current.id);
+  await chooseControl(page, form, current);
   await expect(preview).toContainText(current.objective);
   await expect(preview).toContainText(current.scope);
   await expect(preview).not.toContainText(duplicate.scope);
@@ -206,7 +215,6 @@ test("previews matching titles, pins an exact older revision and accepts the can
     controlId: current.id, controlRevision: 1,
   })));
   expect(linkCursors.filter((cursor) => cursor !== null)).toEqual(["33"]);
-  expect(controlCursors.filter((cursor) => cursor !== null)).toEqual(["18"]);
   expect(revisionCursors).toEqual(["3", "2"]);
 });
 
@@ -233,7 +241,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
 
   const section = await openTreatmentControls(page);
   let form = await addControl(page, section);
-  await chooseControl(page, form, current.id);
+  await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The risk revision changed." })).toBeVisible();
   expect(reloads).toBe(0);
@@ -242,7 +250,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   form = await addControl(page, section);
   await expect(form).toContainText("risk revision 3");
   await expect(form.getByRole("button", { name: "Link treatment control" })).toBeDisabled();
-  await chooseControl(page, form, current.id);
+  await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(notifications(page).getByText("Treatment control linked.")).toBeVisible();
   const list = section.getByRole("list", { name: "Linked treatment controls" });
@@ -272,7 +280,7 @@ test("clears scoped content on an invalid receipt or denied role", async ({ page
   });
   const section = await openTreatmentControls(page);
   const form = await addControl(page, section);
-  await chooseControl(page, form, current.id);
+  await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
@@ -288,7 +296,7 @@ test("clears scoped content on an invalid receipt or denied role", async ({ page
 test("discards a held control revision response when the operator selects another control", async ({ page }) => {
   await sessions(page);
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
-  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [duplicate, current], nextBefore: null } }));
+  await page.route(controlsPath, searchControls([duplicate, current]));
   await page.route(treatmentPath, (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -307,13 +315,13 @@ test("discards a held control revision response when the operator selects anothe
 
   const section = await openTreatmentControls(page);
   const form = await addControl(page, section);
-  await chooseControl(page, form, current.id);
+  await chooseControl(page, form, current);
   const request = page.waitForRequest(controlHistoryPath);
   await form.getByRole("button", { name: "View older control revisions" }).click();
   await request;
   const preview = form.getByRole("region", { name: "Control preview" });
   try {
-    await chooseControl(page, form, duplicate.id);
+    await chooseControl(page, form, duplicate);
     await expect(preview).toContainText(duplicate.scope);
   } finally {
     release();
@@ -322,4 +330,44 @@ test("discards a held control revision response when the operator selects anothe
   await expect(form).toBeVisible();
   await expect(preview).not.toContainText(current.scope);
   await expect(form.getByRole("combobox", { name: "Control revision", exact: true })).toHaveCount(0);
+});
+
+test("finds a control past the newest controls by typing and links that control", async ({ page }) => {
+  await sessions(page);
+  const newest = Array.from({ length: 30 }, (_, index): Control => ({
+    ...current, id: String(200 - index), revision: 1, title: `Access review ${index + 1}`,
+  }));
+  const incidentPlan: Control = {
+    ...current, id: "5", revision: 1, title: "Incident response plan",
+    objective: "Contain and recover from security incidents.", scope: "Security incidents",
+  };
+  const writes: LinkInput[] = [];
+  await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
+  await page.route(controlsPath, searchControls([...newest, incidentPlan]));
+  await page.route(treatmentPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { access: operator, link: {
+      ...oldLink, id: "39", riskRevision: risk.revision, controlId: incidentPlan.id, controlRevision: 1,
+      controlTitle: incidentPlan.title, linkedByMemberId: operator.memberId, linkedBy: person(operator.memberId, "Priya Shah"),
+    } } });
+  });
+
+  const section = await openTreatmentControls(page);
+  const form = await addControl(page, section);
+  await form.getByRole("combobox", { name: /^Control\b/ }).first().click();
+  await expect(page.getByRole("option")).toHaveCount(30);
+  await expect(page.getByRole("option", { name: /^Incident response plan/ })).toHaveCount(0);
+  await page.keyboard.type("Incident response");
+  const found = page.getByRole("option", { name: /^Incident response plan/ });
+  await expect(found).toBeVisible();
+  await expect(found).not.toContainText(`Control ${incidentPlan.id}`);
+  await found.click();
+  await form.getByRole("button", { name: "Link treatment control" }).click();
+  await expect(notifications(page).getByText("Treatment control linked.")).toBeVisible();
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRiskRevision: risk.revision,
+    controlId: incidentPlan.id, controlRevision: 1,
+  }]);
+  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toContainText(incidentPlan.title);
 });

@@ -383,7 +383,6 @@ test("the Link policy drawer names an unloaded control and offers every policy a
   const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await row.getByRole("button", { name: "Link policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy" });
-  await expect(drawer.getByRole("button", { name: "Load more controls" })).toBeVisible();
   await expect(drawer).toContainText("Access control rules");
   await drawer.getByRole("button", { name: /^Policy/ }).click();
   await expect(page.getByRole("option", { name: new RegExp(developmentPolicy.title) })).toBeVisible();
