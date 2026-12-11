@@ -1470,19 +1470,20 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
     )
     .await;
 
-    let insert_self_reported_check = |ws: String,
-                                      check_id: &'static str,
-                                      title: &'static str,
-                                      repository: &'static str,
-                                      checked_at: &'static str,
-                                      status: &'static str,
-                                      rule_id: &'static str,
-                                      rule_title: &'static str,
-                                      request_key: &'static str| {
-        let pool = pool.clone();
-        async move {
-            let token_public_id = access::random_token().unwrap()[..16].to_owned();
-            let token_id: i64 = sqlx::query_scalar(
+    let insert_self_reported_check =
+        |ws: String,
+         check_id: &'static str,
+         title: &'static str,
+         repository: &'static str,
+         checked_at: &'static str,
+         status: &'static str,
+         rule_id: &'static str,
+         rule_title: &'static str,
+         request_key: &'static str| {
+            let pool = pool.clone();
+            async move {
+                let token_public_id = access::random_token().unwrap()[..16].to_owned();
+                let token_id: i64 = sqlx::query_scalar(
                 "INSERT INTO api_tokens
                      (workspace_id, public_id, secret_digest, name, scopes, created_by_member_id,
                       created_at, expires_at, request_id)
@@ -1497,21 +1498,21 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
             .fetch_one(&pool)
             .await
             .unwrap();
-            sqlx::query(
-                "INSERT INTO custom_rules
+                sqlx::query(
+                    "INSERT INTO custom_rules
                      (workspace_id, id, title, description, passes_when, fails_when,
                       cadence_hours, created_by_member_id, request_id)
                  VALUES ($1, $2, $3, 'Synthetic self-reported rule',
                          'Script reported pass', 'Script reported fail', 24, 'operator', $4)",
-            )
-            .bind(&ws)
-            .bind(rule_id)
-            .bind(rule_title)
-            .bind(request_key)
-            .execute(&pool)
-            .await
-            .unwrap();
-            sqlx::query(
+                )
+                .bind(&ws)
+                .bind(rule_id)
+                .bind(rule_title)
+                .bind(request_key)
+                .execute(&pool)
+                .await
+                .unwrap();
+                sqlx::query(
                 "INSERT INTO checks
                      (workspace_id, id, title, description, repository, checked_at, status, rule)
                  VALUES ($1, $2, $3, 'Synthetic fixture', $4, $5::timestamptz, $6::check_status, 'Fixture')",
@@ -1525,7 +1526,7 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
             .execute(&pool)
             .await
             .unwrap();
-            sqlx::query(
+                sqlx::query(
                 "INSERT INTO custom_rule_results
                      (workspace_id, check_id, rule_id, api_token_id, idempotency_key, request_digest,
                       subject, reported_outcome, observed_at, coverage, coverage_reason)
@@ -1543,8 +1544,8 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
             .execute(&pool)
             .await
             .unwrap();
-        }
-    };
+            }
+        };
 
     // Self-reported check whose check title/repository/id do not contain its custom rule id or title.
     insert_self_reported_check(
