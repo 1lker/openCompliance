@@ -812,8 +812,10 @@ test("handles 401 session expiry, 403 refusal, 404 load failure with Retry, and 
   await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
-for (const denied of [reviewer, participant, tester, controlOwner, complianceManager]) {
-  test(`member without workspace administration (${denied.role}${denied.presets ? `:${denied.presets.join(",")}` : ""}) sees View unavailable and fires zero GitLab requests`, async ({ page }) => {
+// Folded all 5 roles lacking workspace administration (reviewer, participant, tester, control_owner, compliance_manager).
+test("member without workspace administration (reviewer) sees View unavailable and fires zero GitLab requests", async ({ page }) => {
+  for (const denied of [reviewer, participant, tester, controlOwner, complianceManager]) {
+    await page.unrouteAll({ behavior: "wait" });
     await mockSession(page, denied);
     let requests = 0;
     await page.route(`${gitlabPath}**`, (route) => {
@@ -825,8 +827,8 @@ for (const denied of [reviewer, participant, tester, controlOwner, complianceMan
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Connect GitLab|Run now|Run again|Record retrospective approval/ })).toHaveCount(0);
     expect(requests).toBe(0);
-  });
-}
+  }
+});
 
 test("administrator without test-catalog capability administers GitLab without calling /api/test-catalog and sees no settings edit controls", async ({ page }) => {
   await mockSession(page, adminOnly);
