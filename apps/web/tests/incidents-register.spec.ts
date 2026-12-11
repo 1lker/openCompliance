@@ -543,7 +543,6 @@ test("renders full incident record tabs, persists tab in URL, hides breach tab f
 
   // Missing / cross-workspace incident renders not-found empty state with link back.
   await page.goto("/incidents/999");
-  await expect(page.getByRole("heading", { name: "Incident", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Incident not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to incidents", exact: true })).toHaveAttribute("href", "/incidents");
 

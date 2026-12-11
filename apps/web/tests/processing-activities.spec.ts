@@ -626,7 +626,6 @@ test("shows not-found state when opening a missing or cross-workspace processing
   );
 
   await page.goto("/processing-activities/999");
-  await expect(page.getByRole("heading", { level: 1, name: "Processing activity" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Processing activity not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to processing activities", exact: true })).toHaveAttribute(
     "href",

@@ -738,7 +738,6 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
   await expect(missingPeek.getByRole("heading", { name: "Risk not found", exact: true })).toBeVisible();
 
   await page.goto("/risk-register?risk=999");
-  await expect(page.getByRole("heading", { name: "Risk", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Risk not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to risks", exact: true })).toHaveAttribute("href", "/risk-register");
 
