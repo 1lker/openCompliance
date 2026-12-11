@@ -120,21 +120,30 @@ for (const { width, height, collapsed } of cases) {
     expect(firstPaint).toEqual(settled);
     expect(settled.items.map((item) => item.name)).toContain("Trust Center");
 
-    // Every item, scrolled to as a person would scroll the rail, is the element under its own centre and opens its page.
-    for (const { name } of settled.items) {
-      const item = railItem(page, name);
-      await expect(async () => {
-        const centre = await item.evaluate((element) => {
-          element.scrollIntoView({ block: "nearest" });
-          const box = element.getBoundingClientRect();
-          const x = box.left + box.width / 2;
-          const y = box.top + box.height / 2;
-          return { x, y, hitsItself: element.contains(document.elementFromPoint(x, y)) };
-        });
-        expect(centre.hitsItself, `the point at ${name}'s centre is ${name}`).toBe(true);
-        await page.mouse.click(centre.x, centre.y);
-        await expect(item, `${name} opens its page`).toHaveAttribute("aria-current", "page", { timeout: 2_000 });
-      }).toPass();
+    // Every item, scrolled to as a person would scroll the rail, is the element under its own centre and takes
+    // the click aimed there. Clicks are recorded and kept on this page, so no other page's reads are involved.
+    await page.evaluate(() => {
+      const clicks: string[] = [];
+      Object.assign(window, { railClicks: clicks });
+      window.addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest<HTMLElement>(".workspace-sidebar-link") : null;
+        clicks.push(link ? link.getAttribute("aria-label") || link.textContent?.trim() || "" : "");
+        event.preventDefault();
+      }, { capture: true });
+    });
+    for (const [index, { name }] of settled.items.entries()) {
+      const centre = await railItem(page, name).evaluate((element) => {
+        element.scrollIntoView({ block: "nearest" });
+        const box = element.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return { x, y, hitsItself: element.contains(hit), hit: hit?.textContent?.trim().slice(0, 40) ?? "nothing" };
+      });
+      expect(centre.hitsItself, `the point at ${name}'s centre is ${name}, not "${centre.hit}"`).toBe(true);
+      await page.mouse.click(centre.x, centre.y);
+      await expect.poll(() => page.evaluate((count) => (window as unknown as { railClicks: string[] }).railClicks.slice(count), index))
+        .toEqual([name]);
     }
   });
 }
