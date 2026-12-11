@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { readHistoryEntryKey, surfaceKey } from "../src/routes/scrollRestoration";
 import { routeChecks } from "./support/checkRoutes";
@@ -26,6 +27,34 @@ const operator: WorkspaceAccess = {
 
 const priya = person("priya-shah", "Priya Shah");
 const soc2 = { framework: "aicpa-soc2-security", frameworkName: "SOC 2 Security (Common Criteria)", edition: "2017" };
+
+function buildControls(count: number): Control[] {
+  return Array.from({ length: count }, (_, index) => {
+    const id = String(index + 1);
+    return {
+      id,
+      title: `Control ${String(index + 1).padStart(2, "0")} — Independent production review`,
+      objective: "Every production change receives independent review before deployment.",
+      scope: "Production services and deployment pipelines",
+      ownerMemberId: priya.id,
+      ownerActive: true,
+      owner: priya,
+      applicability: "applicable",
+      applicabilityRationale: null,
+      nextReviewOn: "2026-12-20",
+      reviewDueOn: "2026-12-20",
+      reviewState: "upcoming",
+      freshness: { state: "current", date: "2026-12-01" },
+      evidenceCadence: "continuous_automated",
+      createdByMemberId: priya.id,
+      createdAt: "2026-06-01T09:00:00Z",
+      revision: 1,
+      revisedByMemberId: priya.id,
+      revisedBy: priya,
+      revisedAt: "2026-11-01T09:00:00Z",
+    };
+  });
+}
 
 function buildTestEntries(count: number): CatalogEntry[] {
   return Array.from({ length: count }, (_, index) => {
@@ -97,10 +126,13 @@ function buildTestDetail(entry: CatalogEntry): TestRuleDetail {
 async function mockWorkspace(
   page: Page,
   options: {
+    controlsDelayOnReloadMs?: number;
     catalogDelayOnReloadMs?: number;
   } = {},
 ) {
+  const controls = buildControls(30);
   const testEntries = buildTestEntries(30);
+  let controlsReads = 0;
   let catalogReads = 0;
 
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -146,6 +178,17 @@ async function mockWorkspace(
   await page.route("**/api/connectors/github/**", (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
+  await page.route(/\/api\/controls(?:\?|$)/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    controlsReads += 1;
+    if (controlsReads > 1 && options.controlsDelayOnReloadMs) {
+      await new Promise((resolve) => setTimeout(resolve, options.controlsDelayOnReloadMs));
+    }
+    return route.fulfill({
+      json: { access: operator, controls, nextBefore: null, hasMore: false, owners: [priya] },
+    });
+  });
+
   // Register more general route before specific ones (Playwright evaluates route handlers in LIFO order).
   await page.route(/\/api\/test-catalog\/(?!custom-rules(?:[/?]|$))[^/?]+/, (route) => {
     const match = /\/api\/test-catalog\/([^/?]+)/.exec(route.request().url());
@@ -163,7 +206,15 @@ async function mockWorkspace(
   await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
 
-  return { testEntries };
+  return { controls, testEntries };
+}
+
+async function openNavigation(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  }
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  return page.getByRole("dialog", { name: "Navigation", exact: true });
 }
 
 type ScrollState = {
@@ -292,6 +343,58 @@ test(
       }, { timeout: 5000 }).toBeLessThanOrEqual(2);
     }
 
+    expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+  },
+);
+
+test(
+  "Browser Back restores the exact scroll position on Controls after leaving to Home, while a fresh forward visit starts at top",
+  async ({ page }) => {
+    const { controls } = await mockWorkspace(page, { controlsDelayOnReloadMs: 120 });
+    await page.goto("/controls");
+    await expect(page.getByRole("link", { name: controls[0]!.title })).toBeVisible();
+
+    const initialState = await readScrollState(page);
+    expect(initialState.maxScroll).toBeGreaterThan(250);
+    const scrolledTo = await scrollActiveContainer(page, Math.min(520, Math.floor(initialState.maxScroll * 0.6)));
+    expect(scrolledTo).toBeGreaterThanOrEqual(200);
+
+    const navToHome = await openNavigation(page);
+    await navToHome.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+    await expect.poll(async () => {
+      const state = await readScrollState(page);
+      return state.shellTop === 0 && state.pageTop === 0;
+    }).toBe(true);
+
+    await page.goBack();
+    await expect(page).toHaveURL("/controls");
+    await expect(page.getByRole("link", { name: controls[0]!.title })).toBeVisible();
+    await expect.poll(async () => {
+      const state = await readScrollState(page);
+      return Math.abs(state.activeTop - scrolledTo);
+    }, { timeout: 5000 }).toBeLessThanOrEqual(2);
+
+    // Forward to Home, then a brand-new forward push to Controls starts at the top (per history entry, not sticky by URL).
+    await page.goForward();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+    const navToControls = await openNavigation(page);
+    await navToControls.getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page).toHaveURL("/controls");
+    const controlsHeading = page.getByRole("heading", { level: 1, name: "Controls", exact: true });
+    const newControl = page.getByRole("button", { name: "New control", exact: true });
+    await expect(page.getByRole("link", { name: controls[0]!.title })).toBeVisible();
+    await expect.poll(async () => {
+      const state = await readScrollState(page);
+      return state.shellTop === 0 && state.pageTop === 0;
+    }).toBe(true);
+    await expect(controlsHeading).toBeInViewport();
+    await expect(newControl).toBeInViewport();
+
+    // Scroll restoration keeps storage and history state clean.
     expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
   },
 );

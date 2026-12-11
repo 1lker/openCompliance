@@ -11,7 +11,6 @@ const reviewer: WorkspaceAccess = { workspaceId, memberId: "daniel-okafor", role
 const tester: WorkspaceAccess = { workspaceId, memberId: "lena-fischer", role: "tester" };
 
 const exampleWorkspaceId = "approval-example";
-const exampleOperator: WorkspaceAccess = { workspaceId: exampleWorkspaceId, memberId: "example-operator", role: "operator" };
 const roster: ExampleRoster = {
   workspaceId: exampleWorkspaceId,
   members: [
@@ -44,7 +43,42 @@ function refusal(page: Page) {
 }
 
 test.describe("sign-in UI (IAN-308)", () => {
-  test("access code section has a heading, marks no field Required, explains why Sign in is disabled, and signs in", async ({ page }) => {
+  test("example role chooser names people without leaking member IDs and signs in", async ({ page }) => {
+    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
+
+    const switched: unknown[] = [];
+    await page.route("**/api/example/session", (route) => {
+      switched.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    });
+
+    await page.goto("/");
+    const list = page.getByRole("region", { name: "Example workspace" }).getByRole("list", { name: "Roles in the example workspace" });
+    await expect(list).toBeVisible();
+
+    const expected: readonly [string, string, string][] = [
+      ["Priya Shah", "Operator", "example-operator"],
+      ["Daniel Okafor", "Reviewer", "example-reviewer"],
+      ["Lena Fischer", "Tester", "example-tester"],
+      ["Marco Alvarez", "Participant", "example-participant"],
+    ];
+    for (const [displayName, roleLabel, memberId] of expected) {
+      const button = list.getByRole("button", { name: new RegExp(displayName) });
+      await expect(button).toBeVisible();
+      await expect(button).toContainText(roleLabel);
+      await expect(button).not.toContainText(memberId);
+    }
+
+    const landed = page.waitForURL(/\/my-work$/);
+    await list.getByRole("button", { name: /Daniel Okafor/ }).click();
+    await landed;
+    expect(switched).toEqual([{ memberId: "example-reviewer" }]);
+  });
+
+  test("access code sign-in explains why Sign in is disabled and signs in to the requested path", async ({ page }) => {
     let signedIn = false;
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -64,35 +98,25 @@ test.describe("sign-in UI (IAN-308)", () => {
     const field = page.getByLabel("Access code");
     const submit = form.getByRole("button", { name: "Sign in", exact: true });
     await expect(submit).toBeDisabled();
+    const reasonId = await submit.getAttribute("aria-describedby");
+    expect(reasonId).toBeTruthy();
+    const reason = page.locator(`[id="${reasonId!.split(/\s+/)[0]}"]`);
+    await expect(reason).toBeVisible();
+    await expect(reason).toHaveAttribute("role", "status");
 
     await field.fill("a".repeat(64));
     await expect(submit).toBeEnabled();
+    await expect(reason).toHaveCount(0);
+    expect(await submit.getAttribute("aria-describedby")).toBeNull();
+
     await submit.click();
     await expect(page).toHaveURL(/\/settings\/program-scope$/);
     await expect(page.getByRole("heading", { level: 1, name: "Program scope" })).toBeVisible();
-
-    // Merged deep-link sign-in from sign-in-and-recovery.spec.ts: entering an example role from a deep link lands on the requested address.
-    await page.unrouteAll({ behavior: "wait" });
-    let exampleAccess: WorkspaceAccess | undefined;
-    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-    await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
-    await page.route("**/api/session", (route) =>
-      route.fulfill(exampleAccess ? { json: exampleAccess } : { status: 401, json: { error: "sign_in_required" } }));
-    await page.route("**/api/example/session", (route) => {
-      exampleAccess = exampleOperator;
-      return route.fulfill({ status: 204 });
-    });
-
-    await page.goto("/controls?control=access-review");
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah\s+Operator/ }).click();
-    await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
-    await expect(page).toHaveURL(/\/controls\?control=access-review$/);
   });
 });
 
 test.describe("OIDC return-to deep link (IAN-347)", () => {
-  test("passes the opened same-origin workspace path through POST /api/oidc/start and lands there on return", async ({ page }) => {
+  test("passes the opened same-origin workspace path through POST /api/oidc/start after enabling SSO and lands there on return", async ({ page }) => {
     let signedIn = false;
     const posted: { workspaceId: string | null; returnTo: string | null }[] = [];
 
@@ -112,8 +136,19 @@ test.describe("OIDC return-to deep link (IAN-347)", () => {
     });
 
     await page.goto("/program-scope?show=active");
+    const submit = page.getByRole("button", { name: "Continue with SSO", exact: true });
+    await expect(submit).toBeDisabled();
+    const reasonId = await submit.getAttribute("aria-describedby");
+    expect(reasonId).toBeTruthy();
+    const reason = page.locator(`[id="${reasonId!.split(/\s+/)[0]}"]`);
+    await expect(reason).toBeVisible();
+    await expect(reason).toHaveAttribute("role", "status");
+
     await page.getByLabel("Workspace ID").fill(workspaceId);
-    await page.getByRole("button", { name: "Continue with SSO", exact: true }).click();
+    await expect(submit).toBeEnabled();
+    await expect(reason).toHaveCount(0);
+    expect(await submit.getAttribute("aria-describedby")).toBeNull();
+    await submit.click();
 
     await expect(page).toHaveURL(/\/settings\/program-scope\?show=active$/);
     await expect(page.getByRole("heading", { level: 1, name: "Program scope" })).toBeVisible();
@@ -162,8 +197,7 @@ test.describe("OIDC return-to deep link (IAN-347)", () => {
     await expect(page.locator('form input[name="returnTo"]')).toHaveCount(0);
   });
 
-
-  test("a reviewer returning from OIDC to /controls?control=ctrl-1 lands on the shared refusal, not an error", async ({ page }) => {
+  test("a reviewer or tester returning from OIDC to a restricted deep link lands on the shared refusal, not an error", async ({ page }) => {
     for (const scenario of [
       { access: reviewer, path: "/controls?control=ctrl-1", forbiddenApi: /\/api\/controls(?:\?|$)/ },
       { access: tester, path: "/evidence?check=chk-1", forbiddenApi: /\/api\/check-summaries(?:\?|$)/ },
