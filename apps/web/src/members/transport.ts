@@ -41,8 +41,8 @@ export const memberPresets: Record<MemberPreset, { label: string; description: s
   },
 };
 
-/** What an operator added without a choice holds, as the API gives it. */
-export const DEFAULT_OPERATOR_PRESETS: readonly MemberPreset[] = ["administrator", "compliance_manager"];
+/** Least-privilege permission checked by default when adding an operator on the web (no admin permissions). */
+export const DEFAULT_OPERATOR_PRESETS: readonly MemberPreset[] = ["contributor"];
 
 export function presetLabels(presets: readonly MemberPreset[] | undefined): string {
   return (presets ?? []).map((preset) => memberPresets[preset].label).join(", ");

@@ -149,10 +149,10 @@ test("operators add an operator with the permissions they choose", async ({ page
   await dialog.getByRole("textbox", { name: /Display name/ }).fill("Omar Haddad");
   await dialog.getByRole("combobox", { name: /Role/ }).click();
   await page.getByRole("option", { name: "Operator" }).click();
-  await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).toBeChecked();
-  await dialog.getByRole("checkbox", { name: /Administrator/ }).uncheck();
-  await dialog.getByRole("checkbox", { name: /Compliance manager/ }).uncheck();
+  await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Contributor/ })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: /Contributor/ }).uncheck();
   await dialog.getByRole("button", { name: "Add member" }).click();
   expect(writes).toHaveLength(0);
   await dialog.getByRole("checkbox", { name: /Control owner/ }).check();
@@ -168,6 +168,39 @@ test("operators add an operator with the permissions they choose", async ({ page
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner, Approver", { exact: true })).toBeVisible();
+});
+
+test("adding an operator without changing the default permissions grants no admin permission", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await expect(dialog.getByRole("textbox", { name: /Display name/ })).toBeFocused();
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Nadia Contributor");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Operator" }).click();
+
+  await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).not.toBeChecked();
+
+  await dialog.getByRole("button", { name: "Add member" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Nadia Contributor" });
+  await expect(codeDialog).toBeVisible();
+
+  expect(writes).toHaveLength(1);
+  const body = writes[0]!.body as Add;
+  expect(body.role).toBe("operator");
+  expect(body.presets).toEqual(["contributor"]);
+  expect(body.presets).not.toContain("administrator");
+  expect(body.presets).not.toContain("compliance_manager");
+
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(table.getByRole("row").filter({ hasText: "Nadia Contributor" }).getByText("Contributor", { exact: true })).toBeVisible();
 });
 
 test("operators change an operator's permissions from the row menu", async ({ page }) => {

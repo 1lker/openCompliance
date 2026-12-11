@@ -2,17 +2,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useRef, useState } from "react";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Page, PageFailure } from "../ui/layout";
+import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import { memberInSentence, memberLabel } from "../people/personRecord";
-import MemberTable, { type MemberAction } from "./MemberTable";
+import MemberTable, { sharedMemberNames, type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { memberRoles, presetLabels, type MemberPreset, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
 import { isFailure, MEMBER_CHANGED, useMembers, type MutationFailure } from "./useMembers";
@@ -48,6 +50,20 @@ function nextMenuTarget(members: readonly MemberRow[], memberId: string): FocusT
   return next ? { kind: "menu", memberId: next.memberId } : { kind: "heading" };
 }
 
+function matchesMemberSearch(member: MemberRow, needle: string): boolean {
+  if (!needle) return true;
+  const parts = [
+    member.displayName,
+    memberLabel(member),
+    member.contactEmail,
+    member.memberId,
+    member.role ? memberRoles[member.role] : "None",
+    member.role ? "active" : "ended",
+    member.role === "operator" ? presetLabels(member.presets) : "",
+  ];
+  return parts.filter(Boolean).join(" ").toLowerCase().includes(needle);
+}
+
 export default function MembersView({ access, addRequest, onAccessChange }: {
   access: WorkspaceAccess;
   addRequest: number;
@@ -60,8 +76,16 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   const [task, setTask] = useState<Task>();
   const [roleError, setRoleError] = useState("");
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
+  const [search, setSearch] = useState("");
   const seenRequest = useRef(addRequest);
+  const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const members = vm.directory?.members;
+  const needle = search.trim().toLowerCase();
+  const visibleMembers = useMemo(
+    () => (members ? members.filter((member) => matchesMemberSearch(member, needle)) : []),
+    [members, needle],
+  );
+  const sharedNames = useMemo(() => sharedMemberNames(members ?? []), [members]);
 
   useEffect(() => {
     if (addRequest === seenRequest.current) return;
@@ -71,9 +95,21 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
     setAdding(true);
   }, [addRequest]);
 
+  useEffect(() => () => {
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = null;
+  }, []);
+
   useEffect(() => {
-    if (!focusTarget || task || adding) return;
-    focusElement(focusTarget)?.focus();
+    if (task || adding) {
+      closeFocusCleanupRef.current?.();
+      closeFocusCleanupRef.current = null;
+      return;
+    }
+    if (!focusTarget) return;
+    const target = focusTarget;
+    closeFocusCleanupRef.current?.();
+    closeFocusCleanupRef.current = focusAfterClosingModals(() => focusElement(target));
     setFocusTarget(undefined);
   }, [focusTarget, task, adding, members]);
 
@@ -152,7 +188,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       return;
     }
     toast.done(`${memberInSentence(member)} was deactivated.`);
-    closeTask(nextMenuTarget(members ?? [], member.memberId));
+    closeTask(nextMenuTarget(visibleMembers, member.memberId));
   }
 
   async function add(input: Parameters<typeof vm.add>[0]) {
@@ -162,6 +198,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       return;
     }
     setAdding(false);
+    if (needle && !matchesMemberSearch(result.member, needle)) setSearch("");
     toast.done(`${memberInSentence(result.member)} was added.`);
     if (result.accessCode) {
       setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "add" } });
@@ -200,6 +237,15 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   const { directory } = vm;
   const count = directory.members.length;
   const hasExampleRoster = directory.members.some((member) => member.exampleRoster);
+  const hasMixedRoster = hasExampleRoster && directory.members.some((member) => !member.exampleRoster);
+  const isPaged = vm.page > 1 || vm.hasMore;
+  const countText = needle
+    ? isPaged
+      ? `${visibleMembers.length} of ${count} on this page`
+      : `${visibleMembers.length} of ${count} ${count === 1 ? "member" : "members"}`
+    : isPaged
+      ? `Showing ${count} ${count === 1 ? "member" : "members"}`
+      : `${count} ${count === 1 ? "member" : "members"}`;
   const notice = vm.status === "error" ? (
     <PageFailure
       kind="refresh"
@@ -212,7 +258,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       onRetry={vm.retry}
     />
   ) : undefined;
-  const pagination = (vm.page > 1 || vm.hasMore) ? (
+  const pagination = isPaged ? (
     <Pagination
       variant="none"
       page={vm.page}
@@ -222,52 +268,65 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       label="Member pages"
     />
   ) : undefined;
+  const roleTask = task?.kind === "role" ? task : null;
+  const presetsTask = task?.kind === "presets" ? task : null;
+  const deactivateTask = task?.kind === "deactivate" ? task : null;
+  const codeTask = task?.kind === "code" ? task : null;
   const overlays = (
     <>
-      <AddMemberDialog
-        isOpen={adding}
-        method={directory.signInMethod}
-        busy={vm.busy}
-        error={addError}
-        onClose={() => { setAdding(false); setAddError(""); setFocusTarget({ kind: "add" }); }}
-        onSubmit={(input) => void add(input)}
-      />
-      {task?.kind === "role" && (
-        <ChangeRoleDialog
-          member={task.member}
+      <OverlayPresence value={adding}>
+        <AddMemberDialog
+          method={directory.signInMethod}
           busy={vm.busy}
-          error={roleError}
-          onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
-          onSubmit={(role) => void changeRole(task.member, role)}
+          error={addError}
+          onClose={() => { setAdding(false); setAddError(""); setFocusTarget({ kind: "add" }); }}
+          onSubmit={(input) => void add(input)}
         />
-      )}
-      {task?.kind === "presets" && (
-        <ChangePresetsDialog
-          member={task.member}
-          busy={vm.busy}
-          error={roleError}
-          onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
-          onSubmit={(presets) => void changePresets(task.member, presets)}
-        />
-      )}
-      {task?.kind === "deactivate" && (
-        <ConfirmDialog
-          onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
-          title={`Deactivate ${memberLabel(task.member)}?`}
-          description={`${memberInSentence(task.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`}
-          error={task.error}
-          actionLabel={task.error ? "Retry deactivation" : "Deactivate member"}
-          isBusy={vm.busy}
-          onConfirm={() => void deactivate(task.member)}
-        />
-      )}
-      {task?.kind === "code" && (
-        <OneTimeCodeDialog
-          member={task.member}
-          code={task.code}
-          onClose={() => closeTask(task.returnTo)}
-        />
-      )}
+      </OverlayPresence>
+      <OverlayPresence value={roleTask}>
+        {(active) => (
+          <ChangeRoleDialog
+            member={active.member}
+            busy={vm.busy}
+            error={roleError}
+            onClose={() => closeTask({ kind: "menu", memberId: active.member.memberId })}
+            onSubmit={(role) => void changeRole(active.member, role)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={presetsTask}>
+        {(active) => (
+          <ChangePresetsDialog
+            member={active.member}
+            busy={vm.busy}
+            error={roleError}
+            onClose={() => closeTask({ kind: "menu", memberId: active.member.memberId })}
+            onSubmit={(presets) => void changePresets(active.member, presets)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={deactivateTask}>
+        {(active) => (
+          <ConfirmDialog
+            onClose={() => closeTask({ kind: "menu", memberId: active.member.memberId })}
+            title={`Deactivate ${memberLabel(active.member)}?`}
+            description={`${memberInSentence(active.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`}
+            error={active.error}
+            actionLabel={active.error ? "Retry deactivation" : "Deactivate member"}
+            isBusy={vm.busy}
+            onConfirm={() => void deactivate(active.member)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={codeTask}>
+        {(active) => (
+          <OneTimeCodeDialog
+            member={active.member}
+            code={active.code}
+            onClose={() => closeTask(active.returnTo)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 
@@ -281,18 +340,47 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
         />
       ) : (
         <ContentStack as="section" aria-label="Workspace members">
-          {hasExampleRoster && (
-            <Text color="secondary">Example roster members can't be changed.</Text>
-          )}
           {count > 0 ? (
-            <MemberTable
-              members={directory.members}
-              method={directory.signInMethod}
-              selfId={access.memberId}
-              isFetching={vm.isFetching}
-              pagination={pagination}
-              onAction={act}
-            />
+            <>
+              <FilterBar label="Filter members" count={countText}>
+                <TextInput
+                  label="Search members"
+                  isLabelHidden
+                  placeholder="Search members"
+                  type="search"
+                  startIcon="search"
+                  hasClear
+                  value={search}
+                  onChange={setSearch}
+                />
+              </FilterBar>
+              {hasExampleRoster && (
+                <Text color="secondary">Example roster members can't be changed.</Text>
+              )}
+              {visibleMembers.length > 0 ? (
+                <MemberTable
+                  members={visibleMembers}
+                  sharedNames={sharedNames}
+                  showExampleTag={hasMixedRoster}
+                  method={directory.signInMethod}
+                  selfId={access.memberId}
+                  isFetching={vm.isFetching}
+                  pagination={pagination}
+                  onAction={act}
+                />
+              ) : (
+                <>
+                  <EmptyState
+                    isCompact
+                    title="No members match"
+                    headingLevel={2}
+                    description="Change or clear the search to see more members."
+                    actions={<Button label="Clear search" variant="secondary" onClick={() => setSearch("")} />}
+                  />
+                  {pagination}
+                </>
+              )}
+            </>
           ) : (
             <>
               <EmptyState
