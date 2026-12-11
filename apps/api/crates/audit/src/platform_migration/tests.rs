@@ -670,60 +670,45 @@ fn migration_upload_config_validates_optional_limits_and_directory() {
 }
 
 #[test]
-fn default_migration_upload_directory_uses_unpredictable_0700_temp_dir() {
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+fn default_staged_upload_survives_a_restart_until_the_sweep_removes_it() {
+    use std::{
+        io::Read,
+        os::unix::fs::{MetadataExt, PermissionsExt},
+    };
 
-    use super::uploads::configure_from;
+    use super::uploads::{
+        MigrationUploadConfig, configure_from, create_staged_file, generate_upload_id,
+        open_staged_file_for_read, remove_staged_file, staged_file_path, write_chunk_at_offset,
+    };
 
-    let uid = rustix::process::getuid().as_raw();
-    let predictable = std::env::temp_dir().join(format!("open-compliance-migration-uploads-{uid}"));
-
+    let staged = b"chunk staged before the restart";
+    let upload_id = generate_upload_id().unwrap();
     let first = configure_from(&|_| None).unwrap();
-    let second = configure_from(&|_| None).unwrap();
-
-    let first_path = first.directory().to_path_buf();
-    let second_path = second.directory().to_path_buf();
-
-    assert_ne!(
-        first_path, predictable,
-        "default staging directory must not use the predictable uid-based path"
-    );
-    assert_ne!(
-        second_path, predictable,
-        "default staging directory must not use the predictable uid-based path"
-    );
-    assert_ne!(
-        first_path, second_path,
-        "each unconfigured startup must allocate a distinct unpredictable staging directory"
-    );
-
-    for path in [&first_path, &second_path] {
-        let meta = std::fs::symlink_metadata(path).unwrap();
-        assert!(meta.is_dir(), "temp staging path must exist as a directory");
-        assert!(
-            !meta.file_type().is_symlink(),
-            "temp staging path must not be a symlink"
-        );
-        assert_eq!(
-            meta.uid(),
-            uid,
-            "temp staging directory must be owner-owned"
-        );
-        assert_eq!(
-            meta.permissions().mode() & 0o777,
-            0o700,
-            "temp staging directory must be mode 0700"
-        );
-    }
-
+    create_staged_file(&first, &upload_id).unwrap();
+    write_chunk_at_offset(&first, &upload_id, 0, staged).unwrap();
     drop(first);
-    assert!(
-        !first_path.exists(),
-        "dropping the upload config should clean up its owned temporary directory"
+
+    // A process started after the first one stopped stages into the same private directory.
+    let restarted = configure_from(&|_| None).unwrap();
+    assert_eq!(
+        MigrationUploadConfig::default().directory(),
+        restarted.directory()
     );
-    assert!(second_path.exists());
-    drop(second);
-    assert!(!second_path.exists());
+    let directory = std::fs::symlink_metadata(restarted.directory()).unwrap();
+    assert!(directory.is_dir() && !directory.file_type().is_symlink());
+    assert_eq!(directory.uid(), rustix::process::getuid().as_raw());
+    assert_eq!(directory.permissions().mode() & 0o777, 0o700);
+
+    let mut read_back = Vec::new();
+    open_staged_file_for_read(&restarted, &upload_id, staged.len() as u64)
+        .unwrap()
+        .read_to_end(&mut read_back)
+        .unwrap();
+    assert_eq!(read_back, staged);
+
+    // The expiry sweep of the restarted process unlinks the earlier process's file.
+    remove_staged_file(&restarted, &upload_id);
+    assert!(!staged_file_path(&restarted, &upload_id).exists());
 }
 
 fn compressible_csv_bytes(target_size: usize, label: &str) -> Vec<u8> {
