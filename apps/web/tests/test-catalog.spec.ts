@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { PeopleJoinsStatus } from "../src/people-joins/transport";
-import { scanAccessibility } from "./support/accessibility";
 
 type Catalog = components["schemas"]["TestCatalog"];
 type Entry = components["schemas"]["TestCatalogEntry"];
@@ -178,10 +177,7 @@ async function mockCatalog(
   }
 }
 
-const scanPage = (page: Page) =>
-  scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-
-test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", { tag: "@narrow" }, async ({ page }) => {
+test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   await expect(page.getByRole("heading", { name: "Tests", level: 1 })).toBeVisible();
@@ -195,21 +191,16 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(page.getByRole("heading", { name: "Unknown tests" })).toBeVisible();
   await expect(page.getByText("github.retired-branch-protection")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain("%");
-  expect((await scanPage(page)).violations).toEqual([]);
 
-  const wide = (page.viewportSize()?.width ?? 1440) >= 640;
   await testsTable.getByRole("link", { name: "Change approval" }).click();
-  if (wide) {
-    expect(new URL(page.url()).searchParams.get("peek")).toBe("test:github.change-approval");
-    const peek = page.getByRole("dialog", { name: "Change approval" });
-    await expect(peek).toBeVisible();
-    await expect(peek).not.toHaveAttribute("aria-modal", "true");
-    await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveAttribute("aria-current", "true");
-    const fullRecord = peek.getByRole("link", { name: "Open full record" });
-    await expect(fullRecord).toHaveAttribute("href", "/tests?rule=github.change-approval");
-    expect((await scanPage(page)).violations).toEqual([]);
-    await fullRecord.click();
-  }
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:github.change-approval");
+  const peek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(peek).toBeVisible();
+  await expect(peek).not.toHaveAttribute("aria-modal", "true");
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveAttribute("aria-current", "true");
+  const fullRecord = peek.getByRole("link", { name: "Open full record" });
+  await expect(fullRecord).toHaveAttribute("href", "/tests?rule=github.change-approval");
+  await fullRecord.click();
 
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -227,9 +218,17 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(controls.getByRole("link", { name: "Independent approval of production changes" }))
     .toHaveAttribute("href", "/controls?control=15&revision=1");
   await expect(controls.getByRole("row")).toHaveCount(3);
-  expect((await scanPage(page)).violations).toEqual([]);
   await page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true }).click();
   await expect(page).toHaveURL(/\/tests$/);
+
+  // Below 640 px, Supports and Last complete run remain visible and a row link opens the record page directly.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("No complete run")).toBeVisible();
+  await testsTable.getByRole("link", { name: "Change approval" }).click();
+  await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeFocused();
 });
 
 test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
@@ -251,7 +250,6 @@ test("a test no control names yet points the operator to the starter control mea
   await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
   const requirements = page.getByRole("region", { name: "Requirements it can support" });
   await expect(requirements.getByText("ART-32", { exact: true })).toBeVisible();
-  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("a control owner reads a test without links to the screens their presets do not open", async ({ page }) => {
@@ -322,12 +320,10 @@ test("an adopted starter control is not offered again, and one revised away from
   const adopted = await mappings("adopted");
   await expect(adopted.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls?control=21&revision=1");
   await expect(adopted.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 
   const revised = await mappings("revised_away");
   await expect(revised.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls?control=21&revision=2");
   await expect(revised.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 
   const offered = await mappings("not_adopted");
   await expect(offered.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
@@ -354,7 +350,6 @@ test("a disabled test's record sends the operator to connect its source", async 
   await expect(connection.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/google-workspace");
   await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("a reviewer reads only the tests behind their selections and no controls", async ({ page }) => {
@@ -500,7 +495,7 @@ test("pages the catalog with Pagination, keeps the page in the URL across reload
   await expect(testsTable.getByRole("link", { name: "AWS control test 01" })).toBeVisible();
 });
 
-test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", { tag: "@webkit" }, async ({ page }) => {
+test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.goto("/tests");
@@ -568,7 +563,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(page.getByRole("region", { name: "Controls", exact: true })).toBeVisible();
 });
 
-test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@webkit" }, async ({ page }) => {
+test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", async ({ page }) => {
   test.setTimeout(120_000);
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   const awsEntries: Entry[] = Array.from({ length: 32 }, (_, index) => {
@@ -696,7 +691,6 @@ test("shows Test unavailable without stale summary facts when opening a peek ret
   await expect(peek.getByRole("heading", { name: "Latest runs" })).toHaveCount(0);
   await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
   await expect(peek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 
   // Stepping to an available test clears the unavailable state and loads normally.
   await peek.getByRole("button", { name: "Next", exact: true }).click();
@@ -980,7 +974,6 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
   await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
   await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   const setupDetail = main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd");

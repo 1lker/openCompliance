@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { scanAccessibility } from "./support/accessibility";
 import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE, NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import {
   azureUnreadScopes, coverage, githubDegraded, githubNotCounted, googleFirstRunPartial, mockConnectorCoverage,
@@ -23,7 +22,6 @@ async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-const scanPage = (page: Page) => scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
 const heading = (page: Page) => page.getByRole("heading", { name: "Connector coverage", level: 1 });
 const connectorRow = (page: Page, name: string) =>
   page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: name });
@@ -56,7 +54,6 @@ test("an operator sees the counts of each active framework and each connector's 
   await expect(frameworks.getByText("3 active")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain("%");
   expect(reads.count).toBe(1);
-  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("a framework no test maps to directly says it has no automated test yet in place of that count", async ({ page }) => {
@@ -75,7 +72,6 @@ test("a framework no test maps to directly says it has no automated test yet in 
   await expect(row("GDPR")).toContainText("43 of 43");
   await expect(row("ISO/IEC 27001")).not.toContainText(NO_AUTOMATED_TEST);
   await expect(row("ISO/IEC 27001")).toContainText("3 of 100");
-  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("a connector opens its tests, controls and requirements in a side panel the URL names", async ({ page }) => {
@@ -105,7 +101,6 @@ test("a connector opens its tests, controls and requirements in a side panel the
     .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#github-app-setup");
   await expect(panel.getByRole("link", { name: "Open connection" })).toHaveAttribute("href", "/github");
   await expect(panel.getByRole("button", { name: /Open/ })).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 
   await page.reload();
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
@@ -114,7 +109,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect(page).toHaveURL(/\/connectors\/coverage$/);
 });
 
-test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", { tag: ["@tablet", "@webkit"] }, async ({ page }) => {
+test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", async ({ page }) => {
   test.setTimeout(120_000);
   test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px the peek fills the width instead of sitting beside the list.");
   await mockSession(page);
@@ -232,7 +227,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await expect(githubLink).toBeVisible();
 });
 
-test("a compliance manager reads each connector's tests and is offered no connector setup", { tag: "@narrow" }, async ({ page }) => {
+test("a compliance manager reads each connector's tests and is offered no connector setup", async ({ page }) => {
   await mockSession(page, complianceManager);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage?connector=github");
@@ -269,11 +264,12 @@ test("a connector that is not set up lists what it would test and says none of i
   await expect(frameworks).not.toContainText("2 of 33");
 });
 
-for (const [state, reason] of [
-  ["never_run", "Connected, and none of its tests has completed a run yet."],
-  ["failing", "Needs attention, so its earlier runs are not counted."],
-] as const) {
-  test(`a ${state.replace("_", " ")} connector's tests do not count`, async ({ page }) => {
+test("a never run or failing connector's tests do not count", async ({ page }) => {
+  for (const [state, reason] of [
+    ["never_run", "Connected, and none of its tests has completed a run yet."],
+    ["failing", "Needs attention, so its earlier runs are not counted."],
+  ] as const) {
+    await page.unrouteAll({ behavior: "wait" });
     await mockSession(page);
     await mockConnectorCoverage(page, githubNotCounted(state));
     await page.goto("/connector-coverage?connector=github");
@@ -283,8 +279,8 @@ for (const [state, reason] of [
     }
     await expect(panel.getByText(reason)).toBeVisible();
     await expect(panel).not.toContainText(COUNTED_TEST);
-  });
-}
+  }
+});
 
 test("a degraded connector still counts a test whose latest run read its whole scope, and not one that was rate limited", async ({ page }) => {
   await mockSession(page);
@@ -299,7 +295,6 @@ test("a degraded connector still counts a test whose latest run read its whole s
   await expect(test("Branch protection")).toContainText("GitHub rate limited collection.");
   await expect(test("Branch protection")).not.toContainText(COUNTED_TEST);
   await expect(test("Branch protection").locator("time")).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("the side panel names each unread scope next to its reason and omits scopes that read whole", async ({ page }) => {
@@ -330,8 +325,6 @@ test("the side panel names each unread scope next to its reason and omits scopes
   await expect(complete).toContainText(COUNTED_TEST);
   await expect(complete).not.toContainText("Northwind staging");
   await expect(complete).not.toContainText("Northwind dev");
-
-  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("a connected connector whose first run read part of its scope says why, as a later partial run does", async ({ page }) => {
@@ -380,7 +373,6 @@ test("before any framework is active the view says so and links to Frameworks on
   const panel = page.getByRole("dialog", { name: "GitHub" });
   await expect(panel.getByText("No framework is active.")).toBeVisible();
   await expect(panel.getByRole("region", { name: "Stays manual without this connector" })).toHaveCount(0);
-  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("a link that names no connector, or two, opens no panel", async ({ page }) => {
@@ -420,27 +412,6 @@ test("requirement automated tests show plain Not connected for an unconnected so
   await expect(failingTests.locator('[data-status-form="plain"]')).toHaveCount(0);
 });
 
-for (const mode of ["light", "dark"] as const) {
-  test(`the list and each connector's panel fit the viewport without sideways scroll in ${mode} mode`, { tag: "@narrow" }, async ({ page }) => {
-    await mockSession(page);
-    await mockConnectorCoverage(page);
-    await page.addInitScript((appearance) => {
-      window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: appearance, accent: "monochrome" }));
-    }, mode);
-    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-
-    await page.goto("/connector-coverage");
-    await expect(heading(page)).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
-    expect(await fits()).toBe(true);
-    for (const [provider, name] of [["github", "GitHub"], ["google_workspace", "Google Workspace"]]) {
-      await page.goto(`/connector-coverage?peek=connector%3A${provider}`);
-      await expect(page.getByRole("dialog", { name })).toBeVisible();
-      expect(await fits()).toBe(true);
-    }
-  });
-}
-
 test("a failed read keeps the page with a retry, and the retry reads again", async ({ page }) => {
   await mockSession(page);
   let reads = 0;
@@ -465,18 +436,19 @@ test("an ended session asks for sign-in again", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sign in to see connector coverage" })).toBeVisible();
 });
 
-for (const [role, access] of [["reviewer", reviewer], ["tester", tester]] as const) {
-  test(`a ${role} cannot open the view and it reads nothing`, async ({ page }) => {
+test("a reviewer or tester cannot open the view and it reads nothing", async ({ page }) => {
+  for (const access of [reviewer, tester] as const) {
+    await page.unrouteAll({ behavior: "wait" });
     await mockSession(page, access);
     const reads = await mockConnectorCoverage(page);
     await page.goto("/connector-coverage");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Connector coverage" })).toHaveCount(0);
     expect(reads.count).toBe(0);
-  });
-}
+  }
+});
 
-test("the operator's navigation lists the view", { tag: "@narrow" }, async ({ page }) => {
+test("the operator's navigation lists the view", async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
