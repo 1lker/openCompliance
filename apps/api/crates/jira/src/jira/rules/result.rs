@@ -412,32 +412,24 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
         Vec::new()
     };
 
-    let (disabled_tickets, oversized_remotelink_tickets): (
-        BTreeSet<(&str, &str)>,
-        BTreeSet<(&str, &str)>,
-    ) = if domain == ApprovalDomain::Change {
-        let deduped = deduplicated_tickets(&spec.inputs.tickets);
-        let disabled = deduped
-            .iter()
-            .filter(|ticket| matches!(ticket.remote_links, RemoteLinksFetch::IssueLinkingDisabled))
-            .map(|ticket| (ticket.key.as_str(), ticket.issue_id.as_str()))
-            .collect();
-        let oversized = deduped
-            .iter()
-            .filter(|ticket| {
-                matches!(
-                    ticket.remote_links,
-                    RemoteLinksFetch::Error {
-                        error: SourceError::ResponseTooLarge
-                    }
-                )
-            })
-            .map(|ticket| (ticket.key.as_str(), ticket.issue_id.as_str()))
-            .collect();
-        (disabled, oversized)
-    } else {
-        (BTreeSet::new(), BTreeSet::new())
-    };
+    let mut disabled_tickets: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut oversized_remotelink_tickets: BTreeSet<(&str, &str)> = BTreeSet::new();
+    if domain == ApprovalDomain::Change {
+        for ticket in deduplicated_tickets(&spec.inputs.tickets) {
+            let key = (ticket.key.as_str(), ticket.issue_id.as_str());
+            match ticket.remote_links {
+                RemoteLinksFetch::IssueLinkingDisabled => {
+                    disabled_tickets.insert(key);
+                }
+                RemoteLinksFetch::Error {
+                    error: SourceError::ResponseTooLarge,
+                } => {
+                    oversized_remotelink_tickets.insert(key);
+                }
+                _ => {}
+            }
+        }
+    }
 
     if (spec.inputs.listing_error == Some(SourceError::ResponseTooLarge)
         && assessment.sampled_tickets > 0)
