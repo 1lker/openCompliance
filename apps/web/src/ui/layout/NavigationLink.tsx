@@ -3,19 +3,11 @@ import { LinkProvider } from "@astryxdesign/core/Link";
 import { useSideNavRenderMode } from "@astryxdesign/core/SideNav";
 import { useTopNavRenderMode } from "@astryxdesign/core/TopNav";
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useRef,
   type AnchorHTMLAttributes,
   type MouseEvent,
   type ReactNode,
   type Ref,
 } from "react";
-
-type NavigationClickHandler = (event: MouseEvent) => void;
-
-const NavigationClickContext = createContext<NavigationClickHandler | undefined>(undefined);
 
 type NavigationLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   ref?: Ref<HTMLAnchorElement>;
@@ -24,15 +16,42 @@ type NavigationLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
 };
 
 /**
- * Router-aware anchor component provided through Astryx's `LinkProvider`.
- * Runs any component-level `onClick` first, then forwards unhandled clicks on live anchors to the
- * enclosing `NavigationRoot` handler so links inside portalled layers (peeks, drawers, dialogs,
- * menus, and the mobile navigation drawer) route inside the app without a document reload.
- * Closes the Astryx mobile navigation drawer when an unmodified in-app click inside it is handled
- * here, while leaving the drawer open on modified clicks or browser-handled links.
+ * Runs `callback` once the click event finishes its bubble phase on `document` (after `App.tsx`'s
+ * workspace document click listener has run) if and only if that listener — or another
+ * bubble-phase handler — called `preventDefault()` on this exact native click event.
+ * Attaching to `document` rather than `window` keeps `callback` strictly between `App.tsx`'s
+ * `document` router and any `window` bubble observers.
+ */
+export function afterClickHandled(
+  event: MouseEvent,
+  callback: () => void,
+): void {
+  if (event.defaultPrevented || typeof document === "undefined" || typeof window === "undefined") return;
+  const nativeEvent = event.nativeEvent;
+  let active = true;
+  const cleanup = () => {
+    if (!active) return;
+    active = false;
+    document.removeEventListener("click", onDocumentClick);
+    window.clearTimeout(timer);
+  };
+  const onDocumentClick = (docEvent: globalThis.MouseEvent) => {
+    if (docEvent !== nativeEvent) return;
+    cleanup();
+    if (docEvent.defaultPrevented) callback();
+  };
+  const timer = window.setTimeout(cleanup, 0);
+  document.addEventListener("click", onDocumentClick);
+}
+
+/**
+ * Anchor component provided through Astryx's `LinkProvider`.
+ * Does not route clicks itself — `App.tsx`'s document click listener is the single workspace
+ * router for both page and portalled-layer links. Beyond rendering `<a>`, it closes Astryx's
+ * `MobileNav` drawer when an unhandled unmodified in-app link inside `MobileNav` is routed by the
+ * document listener, while leaving the drawer open on modified clicks or browser-handled links.
  */
 function NavigationLink({ onClick, to: _to, ref, ...props }: NavigationLinkProps) {
-  const onNavigate = useContext(NavigationClickContext);
   const { isMobileNavOpen, mobileNavId, closeMobileNav } = useAppShellMobile();
   const sideNavRenderMode = useSideNavRenderMode();
   const topNavRenderMode = useTopNavRenderMode();
@@ -44,54 +63,28 @@ function NavigationLink({ onClick, to: _to, ref, ...props }: NavigationLinkProps
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     const wasPrevented = event.defaultPrevented;
     onClick?.(event);
-    if (!event.defaultPrevented && event.currentTarget.hasAttribute("href")) {
-      onNavigate?.(event);
-      if (!wasPrevented && event.defaultPrevented && isMobileNavOpen) {
-        const inMobileNav =
-          isInMobileNavContext
-          || (mobileNavId !== undefined && event.currentTarget.closest("dialog")?.id === mobileNavId);
-        if (inMobileNav) closeMobileNav();
-      }
+    if (
+      wasPrevented
+      || event.defaultPrevented
+      || !isMobileNavOpen
+      || !event.currentTarget.hasAttribute("href")
+    ) {
+      return;
     }
+    const inMobileNav =
+      isInMobileNavContext
+      || (mobileNavId !== undefined && event.currentTarget.closest("dialog")?.id === mobileNavId);
+    if (!inMobileNav) return;
+    afterClickHandled(event, closeMobileNav);
   };
   return <a {...props} ref={ref} onClick={handleClick} />;
 }
 
-/** Active in-app link click handler from the nearest `NavigationRoot` (used by `useActionToast`). */
-export function useNavigationClick(): NavigationClickHandler | undefined {
-  return useContext(NavigationClickContext);
-}
-
 /**
  * Provides `NavigationLink` through Astryx's `LinkProvider` for every Astryx link component in the
- * subtree (`Link`, `Button`, `DropdownMenuItem`, `ListItem`, `SideNavItem`, `SideNavHeading`,
- * `BreadcrumbItem`, `Pagination`), composing cleanly when `NavigationRoot` instances are nested.
+ * workspace subtree (`Link`, `Button`, `DropdownMenuItem`, `ListItem`, `SideNavItem`,
+ * `SideNavHeading`, `BreadcrumbItem`, `Pagination`).
  */
-export function NavigationLinkProvider({
-  onNavigate,
-  children,
-}: {
-  onNavigate?: NavigationClickHandler;
-  children?: ReactNode;
-}) {
-  const parentNavigate = useContext(NavigationClickContext);
-  const ownRef = useRef(onNavigate);
-  ownRef.current = onNavigate;
-  const parentRef = useRef(parentNavigate);
-  parentRef.current = parentNavigate;
-
-  const handleNavigate = useCallback((event: MouseEvent) => {
-    ownRef.current?.(event);
-    if (!event.defaultPrevented) {
-      parentRef.current?.(event);
-    }
-  }, []);
-
-  return (
-    <NavigationClickContext.Provider value={handleNavigate}>
-      <LinkProvider component={NavigationLink}>
-        {children}
-      </LinkProvider>
-    </NavigationClickContext.Provider>
-  );
+export function NavigationLinkProvider({ children }: { children?: ReactNode }) {
+  return <LinkProvider component={NavigationLink}>{children}</LinkProvider>;
 }
