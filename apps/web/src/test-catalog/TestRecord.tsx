@@ -655,7 +655,7 @@ export default function TestRecord({
         label="Runs"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{runsTabCount}</Text> : undefined}
       />
-      {!(narrow && settings.length > 0) && <Tab value="details" label="Details" />}
+      <Tab value="details" label="Details" />
       {settings.length > 0 && (
         <Tab
           value="settings"
@@ -663,25 +663,27 @@ export default function TestRecord({
           endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{settings.length}</Text> : undefined}
         />
       )}
-      <Tab
-        value="mappings"
-        label="Mappings"
-        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
-      />
       {narrow && settings.length > 0 ? (
         <TabMenu
           label="More"
           options={[
-            { value: "details", label: "Details" },
+            { value: "mappings", label: "Mappings" },
             { value: "versions", label: "Versions" },
           ]}
         />
       ) : (
-        <Tab
-          value="versions"
-          label="Versions"
-          endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
-        />
+        <>
+          <Tab
+            value="mappings"
+            label="Mappings"
+            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
+          />
+          <Tab
+            value="versions"
+            label="Versions"
+            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
+          />
+        </>
       )}
     </TabList>
   );
