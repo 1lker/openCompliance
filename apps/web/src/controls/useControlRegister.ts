@@ -66,7 +66,7 @@ export function useControlRegister(
   onAccessChange: (error?: ApiError) => void,
   filters: ControlListFilters | null,
 ) {
-  const { q, owner, review, applicability, evidenceCadence, sort, page } = filters ?? {};
+  const { q, owner, review, applicability, evidenceCadence, freshness, sort, page } = filters ?? {};
   const enabled = filters !== null;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -97,12 +97,13 @@ export function useControlRegister(
     ...(review ? { review } : {}),
     ...(applicability ? { applicability } : {}),
     ...(evidenceCadence ? { evidenceCadence } : {}),
+    ...(freshness ? { freshness } : {}),
     ...(sort ? { sort } : {}),
     ...(page && page > 1 ? { page } : {}),
-  } : null), [enabled, q, owner, review, applicability, evidenceCadence, sort, page]);
+  } : null), [enabled, q, owner, review, applicability, evidenceCadence, freshness, sort, page]);
 
-  // Only filters the server must evaluate (review time state, text search, sort order, later pages) need a server relist after writes.
-  const needsServerRelist = Boolean(review || q || (sort && sort !== "newest") || (page && page > 1));
+  // Only filters the server must evaluate (review time state, evidence state, text search, sort order, later pages) need a server relist after writes.
+  const needsServerRelist = Boolean(review || freshness || q || (sort && sort !== "newest") || (page && page > 1));
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ControlScopeError) {

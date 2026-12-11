@@ -59,6 +59,7 @@ import {
   controlsRegisterFrom,
   controlsRegisterHref,
   controlsRegisterSearch,
+  FRESHNESS_OPTIONS,
   hasActiveFilters,
   isControlApplicability,
   parseControlsRegisterRoute,
@@ -70,7 +71,7 @@ import {
 } from "./registerRoute";
 import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
-import type { BulkControlOwnerOutcome, Control } from "./transport";
+import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
@@ -119,6 +120,7 @@ function sameRegisterRoute(left: ControlsRegisterRoute | null, right: ControlsRe
     && left.review === right.review
     && left.applicability === right.applicability
     && left.evidence === right.evidence
+    && left.freshness === right.freshness
     && left.sort === right.sort
     && left.page === right.page
     && samePeek(left.peek, right.peek);
@@ -188,6 +190,7 @@ export default function ControlRegister({
     route.review ?? null,
     route.applicability ?? null,
     route.evidence ?? null,
+    route.freshness ?? null,
     route.sort ?? null,
     route.page,
   ]);
@@ -206,6 +209,7 @@ export default function ControlRegister({
     route.review ?? null,
     route.applicability ?? null,
     route.evidence ?? null,
+    route.freshness ?? null,
     route.sort ?? null,
     route.page,
   ]);
@@ -232,7 +236,7 @@ export default function ControlRegister({
     [onNavigateSearch],
   );
 
-  function updateFilters(patch: Partial<Pick<ControlsRegisterRoute, "q" | "owner" | "review" | "applicability" | "evidence" | "sort">>) {
+  function updateFilters(patch: Partial<Pick<ControlsRegisterRoute, "q" | "owner" | "review" | "applicability" | "evidence" | "freshness" | "sort">>) {
     navigateRoute({ ...route, ...patch, page: 1 }, true);
   }
 
@@ -550,6 +554,7 @@ export default function ControlRegister({
     + (route.review ? 1 : 0)
     + (route.applicability ? 1 : 0)
     + (route.evidence ? 1 : 0)
+    + (route.freshness ? 1 : 0)
     + (route.sort ? 1 : 0);
 
   const secondaryFilterControls = (
@@ -593,6 +598,16 @@ export default function ControlRegister({
         hasClear
         isOptional
         onChange={(value) => updateFilters({ evidence: parseEvidenceTypeValue(value) })}
+      />
+      <Selector
+        label="Evidence state"
+        isLabelHidden
+        options={FRESHNESS_OPTIONS}
+        value={route.freshness ?? null}
+        placeholder="Any evidence state"
+        hasClear
+        isOptional
+        onChange={(value) => updateFilters({ freshness: isFreshnessState(value) ? value : undefined })}
       />
       <Selector
         label="Sort"
