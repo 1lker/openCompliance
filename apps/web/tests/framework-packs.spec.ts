@@ -1623,6 +1623,7 @@ test("a requirement detail's breadcrumb keeps its filters, and reload keeps the 
   // Following the requirement breadcrumb back to Requirements clears requirement while keeping filters.
   await detail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
   await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page).toHaveURL(/section=requirements/);
   await expect(page).toHaveURL(/state=mapped/);
   await expect(page).toHaveURL(/q=Access/);
 });
@@ -2091,7 +2092,9 @@ function requirementsRegion(page: Page) {
 
 async function chooseFacet(page: Page, label: FacetLabel, optionName: string | RegExp) {
   await requirementsRegion(page).getByRole("combobox", { name: new RegExp(`^${escapePattern(label)}`) }).click();
-  await page.getByRole("option", { name: optionName, exact: typeof optionName === "string" }).click();
+  const option = page.getByRole("option", { name: optionName, exact: typeof optionName === "string" });
+  await expect(option).toBeVisible();
+  await option.click();
 }
 
 async function expectFacetPickers(page: Page, expected: readonly FacetLabel[]) {
