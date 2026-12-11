@@ -1195,8 +1195,8 @@ test("does not claim a false total in Needs attention when program management ha
   }));
   await page.goto("/");
 
-  await expect(queue(page).getByText("Showing 30 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("Showing 5 open · most urgent first", { exact: true })).toBeVisible();
   await expect(queue(page).getByText(/of 35/)).toHaveCount(0);
   await expect(queue(page).getByRole("row").filter({ hasText: "Unowned control 1" }).first()).toBeVisible();
-  await expect(queue(page).getByRole("row").filter({ hasText: "Unowned control 30" })).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: "Unowned control 5" })).toBeVisible();
 });

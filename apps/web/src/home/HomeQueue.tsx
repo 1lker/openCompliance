@@ -19,7 +19,8 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-queue-heading";
-const DEFAULT_QUEUE_ROWS = 3;
+/** Reuses Home's five-row preview limit (`HomeRecentActivity.tsx` `RECENT_ACTIVITY_LIMIT = 5`, `OverviewSkeletonBody` 5 rows). */
+const HOME_QUEUE_PREVIEW_LIMIT = 5;
 const MAX_SKELETON_ROWS_WIDE = 35;
 const MAX_SKELETON_ROWS_NARROW = 16;
 
@@ -33,7 +34,7 @@ function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
     const raw = window.localStorage.getItem(queueRowsKey(access));
     if (raw === null || !/^\d+$/.test(raw)) return undefined;
     const parsed = Number(raw);
-    return Number.isSafeInteger(parsed) ? parsed : undefined;
+    return Number.isSafeInteger(parsed) ? Math.min(HOME_QUEUE_PREVIEW_LIMIT, parsed) : undefined;
   } catch {
     return undefined;
   }
@@ -41,15 +42,15 @@ function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
 
 function rememberQueueRows(access: WorkspaceAccess, count: number) {
   try {
-    window.localStorage.setItem(queueRowsKey(access), String(count));
+    window.localStorage.setItem(queueRowsKey(access), String(Math.min(HOME_QUEUE_PREVIEW_LIMIT, count)));
   } catch {
-    // Without storage, Home falls back to the default skeleton height.
+    // Without storage, Home falls back to the preview skeleton height.
   }
 }
 
 /** Maps a queue row count to `RegionSkeleton` bars (48 px stride) matching the rendered `WorkTable` height. */
 function queueSkeletonRows(rowCount: number | undefined, narrow: boolean): number {
-  const count = rowCount ?? DEFAULT_QUEUE_ROWS;
+  const count = rowCount ?? HOME_QUEUE_PREVIEW_LIMIT;
   if (count === 0) return 3;
   const estimatedHeight = narrow ? 36 + 136 * count : 41 + 65 * count;
   const bars = Math.round((estimatedHeight + 8) / 48);
@@ -141,7 +142,7 @@ export default function HomeQueue({
   const failed = status === "error";
   useHomeRead("queue", { failed, hasResult: Boolean(data), retry });
   const omitSetup = reachesSection(access, "setupChecklist");
-  const rows = data ? firstPage(data, omitSetup) : [];
+  const rows = data ? firstPage(data, omitSetup).slice(0, HOME_QUEUE_PREVIEW_LIMIT) : [];
   const shown = rows.length;
   useEffect(() => {
     if (data) rememberQueueRows(access, shown);

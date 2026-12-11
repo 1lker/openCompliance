@@ -175,7 +175,8 @@ test("a fresh workspace shows every stage at 0 with each stage's action on Home,
   await expect(region(page)).toBeVisible();
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });
   await expect(headings.nth(0)).toHaveText("Needs attention");
-  await expect(headings.nth(1)).toHaveText("Setup checklist");
+  await expect(headings.nth(1)).toHaveText("Coverage");
+  await expect(headings.nth(2)).toHaveText("Setup checklist");
   await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length);
   await expect(region(page).getByText("0 of 9 stages done", { exact: true })).toBeVisible();
   await expect(stageRow(page, "Frameworks and scope").getByText(`0 of ${SHIPPED_PACKS} frameworks active`)).toBeVisible();
