@@ -125,8 +125,8 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await form.getByRole("radio", { name: "Reference a document kept elsewhere" }).check();
   await form.getByLabel("Evidence title").fill("Custody receipt");
   await form.getByLabel("Evidence date").fill("2026-12-10");
-  await form.getByLabel("Custodian document reference").fill("rotation-2026");
-  await form.getByLabel("SHA-256 checksum").fill("a".repeat(64));
+  await form.getByLabel("Document reference").fill("rotation-2026");
+  await form.getByLabel("File checksum").fill("a".repeat(64));
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(entry).toContainText("Control revision 1");

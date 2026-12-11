@@ -12,7 +12,7 @@ import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
 import type { PublicTrustCenter, PublicTrustCenterState } from "./types";
 
 function defaultDescription(data: PublicTrustCenter): string {
-  return data.subprocessorsEnabled
+  return data.subprocessorsEnabled && data.subprocessors.length > 0
     ? "Published security documents and subprocessors approved for public disclosure."
     : "Security documents approved for public disclosure.";
 }
@@ -102,7 +102,7 @@ export function PublicTrustCenterPage({
 
       <PublicDocumentsSection documents={data.documents} />
 
-      {data.subprocessorsEnabled && (
+      {data.subprocessorsEnabled && data.subprocessors.length > 0 && (
         <PublicSubprocessorsSection
           enabled={data.subprocessorsEnabled}
           subprocessors={data.subprocessors}

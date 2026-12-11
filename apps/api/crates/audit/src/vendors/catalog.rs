@@ -397,8 +397,48 @@ mod tests {
 
     use super::*;
 
-    fn shipped_json() -> Value {
-        serde_json::from_str(SHIPPED).unwrap()
+    fn shipped_json_ref() -> &'static Value {
+        static PARSED: OnceLock<Value> = OnceLock::new();
+        PARSED.get_or_init(|| serde_json::from_str(SHIPPED).unwrap())
+    }
+
+    fn single_vendor_catalog() -> Value {
+        static SINGLE: OnceLock<Value> = OnceLock::new();
+        SINGLE
+            .get_or_init(|| {
+                let shipped = shipped_json_ref();
+                let vendor = shipped["vendors"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|vendor| {
+                        vendor["legalEntities"]
+                            .as_array()
+                            .is_some_and(|entities| !entities.is_empty())
+                            && vendor["hosting"].is_object()
+                            && vendor["certifications"]
+                                .as_array()
+                                .is_some_and(|certs| !certs.is_empty())
+                    })
+                    .expect("a vendor with a legal entity, hosting and a certification")
+                    .clone();
+                json!({
+                    "formatVersion": shipped["formatVersion"],
+                    "note": shipped["note"],
+                    "vendors": [vendor],
+                })
+            })
+            .clone()
+    }
+
+    fn two_vendor_catalog() -> Value {
+        let shipped = shipped_json_ref();
+        let vendors = shipped["vendors"].as_array().unwrap();
+        json!({
+            "formatVersion": shipped["formatVersion"],
+            "note": shipped["note"],
+            "vendors": [vendors[0].clone(), vendors[1].clone()],
+        })
     }
 
     #[test]
@@ -426,91 +466,81 @@ mod tests {
 
     #[test]
     fn format_version_mismatch_stops_startup() {
-        let mut broken = shipped_json();
+        let mut broken = single_vendor_catalog();
         broken["formatVersion"] = json!(FORMAT_VERSION + 1);
         assert!(startup_check(&parse(&broken.to_string())).is_err());
     }
 
     #[test]
     fn empty_vendor_list_stops_startup() {
-        let mut broken = shipped_json();
+        let mut broken = single_vendor_catalog();
         broken["vendors"] = json!([]);
         assert!(startup_check(&parse(&broken.to_string())).is_err());
     }
 
     #[test]
     fn name_over_register_limit_stops_startup() {
-        let mut at_limit = shipped_json();
+        let mut at_limit = single_vendor_catalog();
         at_limit["vendors"][0]["name"] = json!("a".repeat(TITLE_MAX));
         assert!(startup_check(&parse(&at_limit.to_string())).is_ok());
 
-        let mut over_limit = shipped_json();
+        let mut over_limit = single_vendor_catalog();
         over_limit["vendors"][0]["name"] = json!("a".repeat(TITLE_MAX + 1));
         assert!(startup_check(&parse(&over_limit.to_string())).is_err());
     }
 
     #[test]
     fn service_over_register_limit_stops_startup() {
-        let mut at_limit = shipped_json();
+        let mut at_limit = single_vendor_catalog();
         at_limit["vendors"][0]["service"] = json!("a".repeat(TEXT_MAX));
         assert!(startup_check(&parse(&at_limit.to_string())).is_ok());
 
-        let mut over_limit = shipped_json();
+        let mut over_limit = single_vendor_catalog();
         over_limit["vendors"][0]["service"] = json!("a".repeat(TEXT_MAX + 1));
         assert!(startup_check(&parse(&over_limit.to_string())).is_err());
     }
 
     #[test]
     fn country_and_legal_entity_name_over_limit_stop_startup() {
-        let base = shipped_json();
-        let index = base["vendors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .position(|vendor| {
-                vendor["legalEntities"]
-                    .as_array()
-                    .is_some_and(|entities| !entities.is_empty())
-            })
-            .expect("at least one vendor with a legal entity");
+        let base = single_vendor_catalog();
 
         let mut at_limit = base.clone();
-        at_limit["vendors"][index]["legalEntities"][0]["country"] = json!("a".repeat(TITLE_MAX));
+        at_limit["vendors"][0]["legalEntities"][0]["country"] = json!("a".repeat(TITLE_MAX));
         assert!(startup_check(&parse(&at_limit.to_string())).is_ok());
 
         let mut country_over = base.clone();
-        country_over["vendors"][index]["legalEntities"][0]["country"] =
+        country_over["vendors"][0]["legalEntities"][0]["country"] =
             json!("a".repeat(TITLE_MAX + 1));
         assert!(startup_check(&parse(&country_over.to_string())).is_err());
 
         let mut entity_name_over = base;
-        entity_name_over["vendors"][index]["legalEntities"][0]["name"] =
+        entity_name_over["vendors"][0]["legalEntities"][0]["name"] =
             json!("a".repeat(TITLE_MAX + 1));
         assert!(startup_check(&parse(&entity_name_over.to_string())).is_err());
     }
 
     #[test]
     fn duplicate_or_invalid_id_stops_startup() {
-        let mut duplicate = shipped_json();
+        let mut duplicate = two_vendor_catalog();
         let first_id = duplicate["vendors"][0]["id"].clone();
         duplicate["vendors"][1]["id"] = first_id;
         assert!(startup_check(&parse(&duplicate.to_string())).is_err());
 
-        let mut bad_slug = shipped_json();
+        let mut bad_slug = single_vendor_catalog();
         bad_slug["vendors"][0]["id"] = json!("Not_A_Slug");
         assert!(startup_check(&parse(&bad_slug.to_string())).is_err());
     }
 
     #[test]
     fn unknown_category_stops_startup() {
-        let mut broken = shipped_json();
+        let mut broken = single_vendor_catalog();
         broken["vendors"][0]["category"] = json!("unknown-category");
         assert!(startup_check(&parse(&broken.to_string())).is_err());
     }
 
     #[test]
     fn unknown_field_and_workspace_answers_stop_startup() {
-        let mut unknown = shipped_json();
+        let mut unknown = single_vendor_catalog();
         unknown["vendors"][0]["unexpectedField"] = json!("extra");
         assert!(startup_check(&parse(&unknown.to_string())).is_err());
 
@@ -523,7 +553,7 @@ mod tests {
             ("registerDefaults", json!({})),
             ("country", json!("US")),
         ] {
-            let mut broken = shipped_json();
+            let mut broken = single_vendor_catalog();
             broken["vendors"][0][field] = value;
             assert!(
                 startup_check(&parse(&broken.to_string())).is_err(),
@@ -534,28 +564,18 @@ mod tests {
 
     #[test]
     fn invalid_url_and_verified_certification_basis_stop_startup() {
-        let mut bad_website = shipped_json();
+        let mut bad_website = single_vendor_catalog();
         bad_website["vendors"][0]["website"] = json!("not-a-url");
         assert!(startup_check(&parse(&bad_website.to_string())).is_err());
 
-        let base = shipped_json();
-        let cert_vendor = base["vendors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .position(|vendor| {
-                vendor["certifications"]
-                    .as_array()
-                    .is_some_and(|certs| !certs.is_empty())
-            })
-            .expect("at least one vendor with a certification");
+        let base = single_vendor_catalog();
 
         let mut bad_cert_url = base.clone();
-        bad_cert_url["vendors"][cert_vendor]["certifications"][0]["sourceUrl"] = json!("");
+        bad_cert_url["vendors"][0]["certifications"][0]["sourceUrl"] = json!("");
         assert!(startup_check(&parse(&bad_cert_url.to_string())).is_err());
 
         let mut verified_cert = base;
-        verified_cert["vendors"][cert_vendor]["certifications"][0]["basis"] = json!("verified");
+        verified_cert["vendors"][0]["certifications"][0]["basis"] = json!("verified");
         assert!(startup_check(&parse(&verified_cert.to_string())).is_err());
     }
 
@@ -571,22 +591,8 @@ mod tests {
 
     #[test]
     fn every_vendor_field_rule_stops_startup_and_names_the_vendor() {
-        let base = shipped_json();
-        let index = base["vendors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .position(|vendor| {
-                vendor["legalEntities"]
-                    .as_array()
-                    .is_some_and(|entities| !entities.is_empty())
-                    && vendor["hosting"].is_object()
-                    && vendor["certifications"]
-                        .as_array()
-                        .is_some_and(|certs| !certs.is_empty())
-            })
-            .expect("a vendor with a legal entity, hosting and a certification");
-        let id = base["vendors"][index]["id"].as_str().unwrap().to_owned();
+        let base = single_vendor_catalog();
+        let id = base["vendors"][0]["id"].as_str().unwrap().to_owned();
         let over_title = json!("a".repeat(TITLE_MAX + 1));
         let over_text = json!("a".repeat(TEXT_MAX + 1));
         let not_a_url = json!("example.com/page");
@@ -616,7 +622,7 @@ mod tests {
         ];
         for (path, value) in cases {
             let mut broken = base.clone();
-            set(&mut broken["vendors"][index], path, value);
+            set(&mut broken["vendors"][0], path, value);
             let Err(error) = parse(&broken.to_string()) else {
                 panic!("{path} must stop startup");
             };
@@ -946,13 +952,13 @@ mod tests {
     }
 
     fn with_link(path: &str, value: &str) -> Result<VendorCatalog, String> {
-        let mut broken = shipped_json();
+        let mut broken = single_vendor_catalog();
         set(&mut broken["vendors"][0], path, json!(value));
         parse(&broken.to_string())
     }
 
     fn assert_link_refused(value: &str) {
-        let id = shipped_json()["vendors"][0]["id"]
+        let id = single_vendor_catalog()["vendors"][0]["id"]
             .as_str()
             .unwrap()
             .to_owned();
