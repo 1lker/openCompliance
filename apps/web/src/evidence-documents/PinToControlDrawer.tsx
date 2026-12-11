@@ -197,10 +197,10 @@ export function PinToControlDrawer({
         }))}
         renderOption={renderWrappedOption}
         renderValue={renderWrappedValue}
-        isDisabled={busy || versions.length <= 1}
+        isDisabled={busy || versions.length === 0}
       />
       {hasMoreVersions && (
-        <Actions>
+        <Actions stretchBelow="narrow">
           <Button
             label="Load older versions"
             variant="secondary"

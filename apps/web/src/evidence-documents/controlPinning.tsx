@@ -198,7 +198,7 @@ export function ControlPinFields({
         />
       )}
       {!isDenied && hasNextPage && (
-        <Actions>
+        <Actions stretchBelow="narrow">
           <Button
             label="Load more controls"
             variant="secondary"
