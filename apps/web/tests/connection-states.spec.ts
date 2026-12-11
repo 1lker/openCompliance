@@ -17,9 +17,9 @@ const states: { name: string; facts: Facts; mark: string }[] = [
   {
     name: "configured and never checked",
     facts: { health: "unchecked", healthReason: null, lastCompleteRunAt: null, lastRunCoverage: null },
-    mark: '[data-status-form="on"]',
+    mark: '[data-status-form="done"]',
   },
-  { name: "verified", facts: { health: "healthy", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "complete" }, mark: '[data-status-form="on"]' },
+  { name: "verified", facts: { health: "healthy", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "complete" }, mark: '[data-status-form="done"]' },
   {
     name: "refused, as after the installation or the grant was removed",
     facts: { health: "failing", healthReason: "missing_permission", lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
@@ -210,7 +210,7 @@ test("the GitHub page moves to needs attention on the next read after access is 
   let item = connector("github", states[1]!.facts);
   const reads = await openGitHub(page, () => item);
   const connection = fact(page, "Connection");
-  await expect(connection.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(connection.locator('[data-status-form="done"]')).toHaveCount(1);
   const lastRun = await words(page, "Last complete run");
 
   item = connector("github", states[2]!.facts);
@@ -265,7 +265,7 @@ test("disconnecting Google Workspace stops collection on the screen at once, bef
   const reads = await openGoogle(page, () => item, () => status);
   const run = page.getByRole("button", { name: "Run now", exact: true });
   await expect(run).toBeEnabled();
-  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "on");
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "done");
   const before = reads();
   // A refresh reads the latest run first; none may run before the screen has changed.
   let refreshes = 0;

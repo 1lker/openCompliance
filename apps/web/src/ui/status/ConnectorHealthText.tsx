@@ -6,17 +6,17 @@ import { formOf, StatusMark, type BadgeTone, type StatusTextSize } from "./Statu
 export type ConnectionHealthState = ConnectorHealth | "failing";
 
 type HealthForm =
-  | { label: string; form: "on" | "plain" }
+  | { label: string; form: "done" | "plain" }
   | { label: string; form: "badge"; tone: BadgeTone };
 
-const CONNECTED: HealthForm = { label: "Connected", form: "on" };
+const CONNECTED: HealthForm = { label: "Connected", form: "done" };
 const NEEDS_ATTENTION: HealthForm = { label: "Needs attention", form: "badge", tone: "warning" };
 
 /**
  * Connection health is its own fact, never merged with coverage or a check result. A working
- * connection is on; a connection nobody set up is a plain word. A degraded or revoked one is a
- * warning badge, and a failing one (access refused, unreachable, a failed probe) an error badge:
- * a broken connection is the one row in a list of connectors the reader must notice.
+ * connection is done, the good outcome next to the badges; a connection nobody set up is a plain word. A
+ * degraded or revoked one is a warning badge, and a failing one (access refused, unreachable, a failed probe) an
+ * error badge: a broken connection is the one row in a list of connectors the reader must notice.
  */
 export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> = {
   not_configured: { label: "Not connected", form: "plain" },

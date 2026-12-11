@@ -80,7 +80,7 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
   const channelList = page.getByRole("list", { name: "Notification channels" });
   await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-tone="warning"]')).toBeVisible();
-  await expect(channelList.getByRole("listitem").filter({ hasText: "Webhook" }).locator('[data-status-form="on"]')).toBeVisible();
+  await expect(channelList.getByRole("listitem").filter({ hasText: "Webhook" }).locator('[data-status-form="done"]')).toBeVisible();
   await expect(page.getByText("Within 3 days")).toBeVisible();
   await expect(page.getByText(/first retry after 5 minutes/)).toBeVisible();
   await expect(page.getByText(/300 s/)).toHaveCount(0);
@@ -94,7 +94,7 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await expect(retrying).toContainText("Server unreachable");
   await expect(retrying.locator("time").first()).toBeVisible();
   await expect(retrying.locator('[data-status-form="attention"]')).toHaveCount(1);
-  await expect(sent.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(sent.locator('[data-status-form="done"]')).toHaveCount(1);
   await expect(failed.locator('[data-status-form="failure"]')).toHaveCount(1);
   await expect(table.locator('[data-status-form="done"], [data-status-form="progress"]')).toHaveCount(0);
   await expect(sent.getByText(/\bYou\b/)).toBeVisible();
@@ -171,7 +171,7 @@ test("filters the delivery log by status on the server and offers the way back t
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("row").filter({ hasText: "Priya Shah" }).locator('[data-status-form="failure"]')).toHaveCount(1);
   // Channel health does not follow the filter.
-  await expect(page.getByRole("list", { name: "Notification channels" }).locator('[data-status-form="on"]')).toBeVisible();
+  await expect(page.getByRole("list", { name: "Notification channels" }).locator('[data-status-form="done"]')).toBeVisible();
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Sent", exact: true }).click();
@@ -223,7 +223,7 @@ test("shows NotSetUp without a Setup check link for an unconfigured channel whil
   await expect(page.getByRole("button", { name: "Send test" })).toBeEnabled();
   const channelList = page.getByRole("list", { name: "Notification channels" });
   await expect(channelList.getByRole("listitem")).toHaveCount(1);
-  await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="on"]')).toBeVisible();
+  await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="done"]')).toBeVisible();
   const unconfigured = page.getByRole("group", { name: "Webhook" });
   await expectNotSetUp(unconfigured, { isOperator: true, inSetupCheck: false });
   await expect(unconfigured.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);

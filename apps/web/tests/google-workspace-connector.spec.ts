@@ -608,7 +608,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.goto("/?view=google-workspace");
     await expect(runAgain).toBeEnabled();
     await expect(link).toHaveCount(0);
-    await expect(header.locator('[data-status-form="on"]')).toContainText("Connected");
+    await expect(header.locator('[data-status-form="done"]')).toContainText("Connected");
     expect(reads()).toBe(1);
 
     item = disconnected("google_workspace");
@@ -620,7 +620,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(runAgain).toBeDisabled();
     // The inventory's disconnection replaces the last recorded health beside the title, as on Connectors.
     await expect(header.locator('[data-status-form="plain"]')).toContainText("Disconnected");
-    await expect(header.locator('[data-status-form="on"]')).toHaveCount(0);
+    await expect(header.locator('[data-status-form="done"]')).toHaveCount(0);
     await expect(fact(page, "Next run")).toHaveText("Stopped");
     await expect(page.getByRole("button", { name: "Export collection", exact: true })).toBeEnabled();
 

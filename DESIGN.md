@@ -232,15 +232,16 @@ Every status in the product is drawn in one of these forms. The word is always p
 
 | Form | Means | Drawn with | Tone |
 | --- | --- | --- | --- |
-| **On** | A switch-like fact that is true: active, enabled, connected | `Icon` `oc:statusOn` (a check badge) in the primary ink + `Text` secondary | primary ink |
+| **On** | A switch-like fact that is in effect, with no attention or failure state beside it: active, enabled, published, in use | `Icon` `oc:statusOn` (a check badge) in the primary ink + `Text` secondary | primary ink |
 | **Plain** | Off, not yet, ended, a category value, or a recorded conclusion the product does not judge | `Text` secondary, no mark; a time state keeps its clock | neutral |
-| **Done** | A finished outcome that went well; nothing is asked of the reader | `Icon` `check` in the success colour + `Text` secondary | success |
+| **Done** | A good outcome that asks nothing of the reader: finished work, or the good side of a judgement (in force, compliant, encrypted, connected) | `Icon` `check` in the success colour + `Text` secondary | success |
 | **In progress** | Work is under way or waits on someone | `StatusDot variant="accent"`, drawn in the primary ink, + `Text` secondary | primary ink |
 | **Attention** | Someone must act | `Icon` `warning` (a triangle) + `Text` primary | warning |
 | **Failure** | Something failed and someone must act | `Icon` `error` (a cross in a circle) + `Text` primary | error |
 | **Badge** | A value the reader must notice (2.3) | tinted `Badge variant="error"` or `"warning"` with its icon | error / warning |
 
-- **On is never off.** On carries the check badge in the primary ink (near black in light, near white in dark); off is the bare word. `Connected` and `Not connected` differ by a mark and its colour, not by a grey tick.
+- **On is never off.** On carries the check badge in the primary ink (near black in light, near white in dark); off is the bare word.
+- **On or Done.** One rule picks between them. When the same family also has an attention or failure state, the state is the good side of a judgement (`In force` beside `Missing`, `Encrypted` beside `Not encrypted`, `Connected` beside `Needs attention`) and is Done, so a met requirement reads as a good outcome at a glance. When every other state of the family is plain or in progress, the state is only in effect (`Active`, `Enabled`, `Published`, `In use`) and stays On.
 - **Each form has its own shape and tone.** Done is the success check, in progress the dot, attention the warning triangle and failure the error cross. Done, attention and failure are Astryx glyphs at the icon's `sm` size, so the four read apart by shape in greyscale and with red-green colour blindness, not by hue alone. Done is the bare check, never a circled one, so it does not read like On's check badge. `StatusDot` is a fixed 8 px in Astryx, the smallest dot it draws; nothing resizes it.
 - **Never the accent.** On and in progress take the primary ink in every Appearance accent, because four accents (Amber, Orange, Pink, Teal) sit beside the warning, error and success hues. In Monochrome that is the accent's own near black. `appearance.tsx` draws the accent dot, which only in progress uses, in `--color-icon-primary`.
 - **The warning mark** is yellow 55 in light, which reads gold beside the warning badge, and yellow 50 on a checkbox-selected row, where yellow 55 falls under 3:1 in every accent. Dark keeps Neutral's yellow 80. `appearance.tsx` sets both on `--color-icon-warning`.
@@ -261,11 +262,11 @@ Seven kinds of fact. They are different facts and are never merged into one word
 | Family | Component | States → form |
 | --- | --- | --- |
 | Check result | `CheckResultBadge` | Failed → **Badge** error; Insufficient evidence → **Badge** warning; Passed → Done; Not applicable, Not run, Skipped → Plain |
-| Connection health | `ConnectorHealthText` | Connected → On; Needs attention, for a degraded or revoked connection → **Badge** warning; Needs attention, for a failing one (access refused, unreachable, a failed probe) → **Badge** error; Not connected, Paused → Plain. A connection nobody set up is `Not connected`; one that was set up and stopped working is `Needs attention` |
+| Connection health | `ConnectorHealthText` | Connected → Done; Needs attention, for a degraded or revoked connection → **Badge** warning; Needs attention, for a failing one (access refused, unreachable, a failed probe) → **Badge** error; Not connected, Paused → Plain. A connection nobody set up is `Not connected`; one that was set up and stopped working is `Needs attention` |
 | Source coverage | `CoverageText` (new) | Covered → Done; Partly covered, Not covered, Not assessed, No control → Attention (warning) |
 | Setup stage | `SetupStageText` (new) | Done → Done; In progress → In progress; Not started → Plain. A stage of Home's setup checklist, judged from the states of its steps |
 | Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Follow-up resolved → Done; Exception noted → Plain. The reviewer's name follows as text: `Accepted · Daniel Okafor` |
-| Record lifecycle and work state | `LifecycleText` | Active, In force, In use, Enabled, Published → On; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided, Rejected, Changed, a vulnerability's Accepted → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
+| Record lifecycle and work state | `LifecycleText` | Active, In use, Enabled, Published → On; In force, Compliant, Encrypted, Enrolled, Granted, Reported → Done, where the family also has an attention state; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided, Rejected, Changed, a vulnerability's Accepted → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
 | Time state | `DueText` | `Due 20 Dec 2026`, `Waiting since …`, `Period ended …` → Plain with a clock icon; `Overdue · due …`, `Expired …`, `Stale …` → Attention (warning) |
 | Ownership | `Person` | A person → avatar and name; `No owner` → Attention (warning); `Left the workspace` → supporting text |
 
