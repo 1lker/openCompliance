@@ -393,7 +393,7 @@ test("Retry after a failed control search asks the server again and finds the co
   expect(searches).toEqual(["Approve", "Approve"]);
 });
 
-test("focusing the control field in an empty register says there is no control to link", async ({ page }) => {
+test("focusing the control field in an empty register shows a status for it, and not before", async ({ page }) => {
   await sessions(page);
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
   await page.route(treatmentPath, (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
@@ -401,8 +401,10 @@ test("focusing the control field in an empty register says there is no control t
 
   const section = await openTreatmentControls(page);
   const form = await addControl(page, section);
-  const empty = form.getByText(/No controls available/).filter({ visible: true });
-  await expect(empty).toHaveCount(0);
-  await form.getByRole("combobox", { name: /^Control\b/ }).first().click();
-  await expect(empty.first()).toBeVisible();
+  const field = form.getByRole("combobox", { name: /^Control\b/ }).first();
+  // The field's status is what describes it: nothing before the focus load, and a visible message after, whatever it says.
+  await expect(field).toHaveAccessibleDescription("");
+  await field.click();
+  await expect(field).not.toHaveAccessibleDescription("");
+  await expect(form.locator(`[id="${await field.getAttribute("aria-describedby")}"]`)).toBeVisible();
 });

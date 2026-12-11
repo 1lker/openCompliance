@@ -113,7 +113,7 @@ export function ControlPicker(props: ControlPickerProps) {
 
   const unavailable = (id: string) => latest.current.unavailableReason?.(id);
   const status: TypeaheadStatus | undefined = nobody && !failed
-    ? { type: "warning", message: "No controls available to link." }
+    ? { type: "warning", message: "No controls yet. Create a control in Controls first." }
     : undefined;
   const menu: BaseTypeaheadMenu = {
     role: "listbox",
