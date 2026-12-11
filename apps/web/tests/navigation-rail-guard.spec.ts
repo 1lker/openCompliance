@@ -1077,7 +1077,15 @@ test("privacy-records background check waits for framework packs, skips active G
   expect(dsrRequests).toBe(0);
   expect(activityRequests).toBe(0);
 
+  // The rail remembers Privacy for the next full load; forget it, so each step below shows what its own reads decide.
+  const forgetRememberedRail = () => page.evaluate(() => {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith("open-compliance.rail:")) window.localStorage.removeItem(key);
+    }
+  });
+
   // 3. Fallback when /api/framework-packs fails: privacy-records read runs and surfaces Privacy when DSRs exist.
+  await forgetRememberedRail();
   packsStatus = 500;
   packsHeld = Promise.resolve();
   await page.route("**/api/data-subject-requests*", (route) => {
@@ -1090,6 +1098,7 @@ test("privacy-records background check waits for framework packs, skips active G
   expect(dsrRequests).toBe(1);
 
   // 4. Once records are confirmed true, window focus past the 60 s stale window does not refetch DSRs.
+  await forgetRememberedRail();
   await page.clock.install();
   packsStatus = 200;
   gdprActive = false;

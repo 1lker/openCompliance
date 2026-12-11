@@ -448,7 +448,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Paging on a page | Astryx `Pagination variant="none" hasMore getPageHref` passed through `RegisterTable`'s `pagination` slot, with the count text beside the filters (`Showing 30 controls · next review first`). Never a total we do not have |
 | Paging inside a picker | The Table's `useTableInfiniteScroll` plugin |
 | "Load more / older" buttons | Gone |
-| Below 640 px | `RegisterTable` swaps automatically to `narrowColumns` (stacked rows: title, then `reference · owner · status`, then result and due text) |
+| Stacked rows | `RegisterTable` measures the box it sits in and swaps automatically to `narrowColumns` (stacked rows: title, then `reference · owner · status`, then result and due text) when the box is narrower than 640 px, when the columns would scroll sideways, or when a word does not fit its column. Wide cells never break a word. The register tries its columns again when the box grows wider than where they did not fit |
 | Filters | One row above the table via `FilterBar`: search `TextInput`, `MultiSelector` per facet, `SegmentedControl` for a two- or three-way mode, then the count |
 
 ### 4.4 Links and buttons
@@ -546,7 +546,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
   | --- | --- | --- | --- | --- |
   | Navigation | Rail | Mobile drawer | Mobile drawer | `AppShell mobileNav.breakpoint` (1024 px) |
   | Page header actions | On the title row | On the title row | Stack under the title, full width | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
-  | Register table | Columns | Columns | Stacked rows | `RegisterTable` (`narrowColumns`) |
+  | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
   | Capped column (record, connection, settings) | `contentWidth` holds the line length | Fills | Fills | `Layout contentWidth` in `Page` |
   | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
   | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not (beside an inner sidebar at 1024 px) | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |

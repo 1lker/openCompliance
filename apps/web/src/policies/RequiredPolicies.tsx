@@ -2,11 +2,13 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Actions, InlineFacts, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import type { ReactNode } from "react";
+import { Actions, InlineFacts, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import {
   requirementGroups, type LinkedRequirement, type PolicyNeed, type RequiredPolicy, type RequiredPolicyList,
@@ -44,6 +46,14 @@ const needLabels: Record<PolicyNeed, string> = {
   required_when_proportionate: "Required when proportionate",
 };
 
+function acknowledgementText({ acknowledged, assigned }: { acknowledged: number; assigned: number }): string {
+  return assigned === 0 ? "No acknowledgements assigned" : `${acknowledged} of ${assigned} acknowledged`;
+}
+
+function moreLinkedText(count: number): string {
+  return `and ${count} more linked ${count === 1 ? "policy" : "policies"}`;
+}
+
 type FrameworkLine = {
   key: string;
   framework: string;
@@ -70,27 +80,31 @@ function frameworkLines(needs: RequiredPolicyNeed[], requirements: LinkedRequire
   return [...groups.values()];
 }
 
+/** One line per active framework that lists the policy, with its mark. */
+function FrameworkLines({ needs, requirements }: { needs: RequiredPolicyNeed[]; requirements: LinkedRequirement[] }) {
+  return frameworkLines(needs, requirements).map((line) => (
+    <Mark key={line.key} kind="framework" id={line.framework}>
+      <InlineFacts
+        items={[
+          <Text key="pack" as="span" type="supporting" color="primary">{line.packName}</Text>,
+          line.need ? needLabels[line.need] : false,
+          line.identifiers.length > 0 ? line.identifiers.join(", ") : false,
+        ]}
+      />
+    </Mark>
+  ));
+}
+
 /** The policy name and one line per active framework requirement, with its mark. */
 function RequiredFor({ title, needs, requirements }: {
   title: string;
   needs: RequiredPolicyNeed[];
   requirements: LinkedRequirement[];
 }) {
-  const lines = frameworkLines(needs, requirements);
   return (
     <TightStack>
       <Text as="span" weight="semibold" dir="auto">{title}</Text>
-      {lines.map((line) => (
-        <Mark key={line.key} kind="framework" id={line.framework}>
-          <InlineFacts
-            items={[
-              <Text key="pack" as="span" type="supporting" color="primary">{line.packName}</Text>,
-              line.need ? needLabels[line.need] : false,
-              line.identifiers.length > 0 ? line.identifiers.join(", ") : false,
-            ]}
-          />
-        </Mark>
-      ))}
+      <FrameworkLines needs={needs} requirements={requirements} />
     </TightStack>
   );
 }
@@ -111,22 +125,54 @@ function LinkedPolicy({ row }: { row: RequiredPolicy | undefined }) {
       <Text as="span" weight="semibold" dir="auto">{policy.title}</Text>
       {policy.state !== "in_force" && <PolicyStatus state={policy.state} revision={policy.currentRevision} />}
       {acknowledgements && (
-        <Text as="span" type="supporting" color="secondary">
-          {acknowledgements.assigned === 0 ? "No acknowledgements assigned"
-            : `${acknowledgements.acknowledged} of ${acknowledgements.assigned} acknowledged`}
-        </Text>
+        <Text as="span" type="supporting" color="secondary">{acknowledgementText(acknowledgements)}</Text>
       )}
       {others.length > 0 && (
-        <Text as="span" type="supporting" color="secondary">and {others.length} more linked {others.length === 1 ? "policy" : "policies"}</Text>
+        <Text as="span" type="supporting" color="secondary">{moreLinkedText(others.length)}</Text>
       )}
     </TightStack>
   );
 }
 
-function NextReview({ row, prefix }: { row: RequiredPolicy | undefined; prefix?: string }) {
+/**
+ * A stacked row in three layers: the policy with its state, the frameworks that list it, and the linked policy's
+ * facts. The row's actions follow.
+ */
+function StackedRequiredPolicy({ title, needs, requirements, row, actions }: {
+  title: string;
+  needs: RequiredPolicyNeed[];
+  requirements: LinkedRequirement[];
+  row: RequiredPolicy | undefined;
+  actions: ReactNode;
+}) {
+  const [first, ...others] = row?.policies ?? [];
+  const policy = first?.policy;
+  return (
+    <TightStack>
+      <InlineRow>
+        <Text as="span" weight="semibold" dir="auto">{title}</Text>
+        <RowStatus row={row} />
+      </InlineRow>
+      <FrameworkLines needs={needs} requirements={requirements} />
+      <InlineFacts
+        items={[
+          policy ? <bdi key="policy">{policy.title}</bdi> : "No policy linked",
+          policy && policy.state !== "in_force"
+            && <PolicyStatus key="state" state={policy.state} revision={policy.currentRevision} size="supporting" />,
+          first?.acknowledgements && acknowledgementText(first.acknowledgements),
+          others.length > 0 && moreLinkedText(others.length),
+          policy?.inForceRevision != null && <NextReview key="review" row={row} prefix="Next review" size="supporting" />,
+        ]}
+      />
+      {actions}
+    </TightStack>
+  );
+}
+
+function NextReview({ row, prefix, size }: { row: RequiredPolicy | undefined; prefix?: string; size?: StatusTextSize }) {
   const source = row?.policies[0]?.policy;
-  if (!source) return <DueText date={null} state="none" noDateText="No review date" />;
-  return <PolicyNextReview policy={source} prefix={prefix} />;
+  if (!source) return <DueText date={null} state="none" noDateText="No review date" size={size} />;
+  return <PolicyNextReview policy={source} prefix={prefix} size={size} />;
 }
 
 /**
@@ -207,17 +253,13 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),
-    renderCell: (item) => (
-      <TightStack>
-        {control(item)}
-        <LinkedPolicy row={adopted(item)} />
-        <RowStatus row={adopted(item)} />
-        {adopted(item)?.policies[0]?.policy.inForceRevision != null && (
-          <NextReview row={adopted(item)} prefix="Next review" />
-        )}
-        {action(item)}
-      </TightStack>
-    ),
+    renderCell: (item) => {
+      const listedFor = item.kind === "adopted" ? item.row : item.policy;
+      return (
+        <StackedRequiredPolicy title={listedFor.title} needs={listedFor.needs} requirements={listedFor.requirements}
+          row={adopted(item)} actions={action(item)} />
+      );
+    },
   }];
 
   if (state.status === "ready" && listed.length === 0 && !hasPolicies) return null;

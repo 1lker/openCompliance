@@ -4,6 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { hrefForViewSearch, prowlerScanRecordHref } from "../routes/paths";
@@ -308,7 +309,7 @@ export function ProwlerFindingsRegion({
       },
       {
         key: "verification",
-        header: "",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         align: "end",
         width: pixel(116),
         renderCell: (row) => (
