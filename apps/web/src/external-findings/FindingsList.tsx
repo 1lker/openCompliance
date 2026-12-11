@@ -87,9 +87,8 @@ export function FindingsFilterBar({
         isLabelHidden
         placeholder="Search findings"
         type="search"
-        maxLength={TITLE_MAX}
         value={route.q}
-        onChange={onSearchChange}
+        onChange={(value) => onSearchChange(Array.from(value).slice(0, TITLE_MAX).join(""))}
       />
       <MultiSelector
         label="Status"
