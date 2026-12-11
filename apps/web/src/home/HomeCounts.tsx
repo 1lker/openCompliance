@@ -9,6 +9,7 @@ import { readinessWords } from "../framework-packs/Readiness";
 import { packKey, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
+import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
 import { DividerRows, InlineRow, Region, RowWithAction } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -17,9 +18,32 @@ import { CheckCounts } from "../WorkspaceOverview";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-counts-heading";
+
+function frameworkRowsKey(access: WorkspaceAccess) {
+  return `open-compliance.home-framework-rows:${sessionScopeKey(access).join("|")}`;
+}
+
+/** How many active frameworks this member's Coverage listed on this device the last time, so the loading rows keep their place. A damaged value is ignored. */
+function rememberedFrameworkRows(access: WorkspaceAccess): number | undefined {
+  try {
+    const raw = window.localStorage.getItem(frameworkRowsKey(access));
+    if (raw === null || !/^\d+$/.test(raw)) return undefined;
+    return Math.min(HOME_PREVIEW_LIMIT, Number(raw));
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberFrameworkRows(access: WorkspaceAccess, count: number) {
+  try {
+    window.localStorage.setItem(frameworkRowsKey(access), String(count));
+  } catch {
+    // Without storage, Home keeps the one-row loading skeleton.
+  }
+}
 
 /** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
 function NoChecks({ access }: { access: WorkspaceAccess }) {
@@ -39,13 +63,14 @@ function NoChecks({ access }: { access: WorkspaceAccess }) {
 /**
  * One row per active framework: how ready it is, the percentage always with its count, linked to the framework.
  * With none active, activating one is the next step. A failed read is the page's one banner; these counts keep the
- * earlier result, or say they have none.
+ * earlier result, or say they have none. While they load, the skeleton keeps as many rows as this device last saw,
+ * so the work queue beneath does not move when they arrive; the first time, it keeps one.
  */
 function FrameworkCounts({ access, active, failed, loaded }: { access: WorkspaceAccess; active: PackSummary[]; failed: boolean; loaded: boolean }) {
   if (!loaded) {
     return failed
       ? <Text color="secondary">Framework counts not available</Text>
-      : <RegionSkeleton label="Loading active frameworks" rows={1} />;
+      : <RegionSkeleton label="Loading active frameworks" rows={rememberedFrameworkRows(access) || 1} />;
   }
   if (active.length === 0) {
     if (isRoleRestricted(access, "frameworks")) return null;
@@ -109,6 +134,10 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
   const { refetch } = packs;
   const retry = useCallback(() => void refetch(), [refetch]);
   const loaded = Boolean(packs.data);
+  const activeCount = active.length;
+  useEffect(() => {
+    if (loaded) rememberFrameworkRows(access, activeCount);
+  }, [access, loaded, activeCount]);
   useHomeRead("counts", { failed, hasResult: loaded, retry });
   return { active, failed, withdrawn, loaded, loadedAt: packs.dataUpdatedAt ? new Date(packs.dataUpdatedAt).toISOString() : undefined };
 }

@@ -719,6 +719,63 @@ test("shows a skeleton for the framework counts while the packs are read", async
   await expect(coverage.getByRole("status", { name: "Loading active frameworks" })).toHaveCount(0);
 });
 
+function activePacks(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    origin: "shipped",
+    framework: `framework-${index}`,
+    edition: "2022",
+    name: `Framework ${index}`,
+    requirementCount: 10,
+    mappedRequirementCount: 5,
+    active: true,
+    activation: null,
+    recorded: null,
+    licenceNote: "",
+    sourceNote: "",
+    readiness: { met: 5, applicable: 10, percent: 50, dueSoon: 0, notMet: 5, notApplicable: 0 },
+  }));
+}
+
+/** Opens Home as `access` with the framework counts held, reads how many skeleton rows Coverage reserves, then lets them load. */
+async function frameworkSkeletonRows(context: BrowserContext, access: WorkspaceAccess, activeFrameworks: number) {
+  const page = await context.newPage();
+  await routeHomeBase(page, access);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/framework-packs", async (route) => {
+    await gate;
+    return route.fulfill({ json: { access, packs: activePacks(activeFrameworks) } });
+  });
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  const skeleton = coverage.locator('[aria-busy="true"][aria-label="Loading active frameworks"]');
+  await expect(skeleton).toBeVisible();
+  const rows = await skeleton.locator(":scope > :not([role=status])").count();
+  release();
+  await expect(coverage.getByLabel("Active frameworks").getByRole("listitem")).toHaveCount(activeFrameworks);
+  await page.close();
+  return rows;
+}
+
+test("reserves as many framework rows as the member last saw, falls back for a damaged value and keeps members apart", async ({ context }) => {
+  const daniel = { ...operator, memberId: "daniel-okafor" };
+  // With nothing remembered, one row is reserved.
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(1);
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(3);
+  expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(1);
+  expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(2);
+
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.evaluate(() => {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith("open-compliance.home-framework-rows:")) window.localStorage.setItem(key, "2abc");
+    }
+  });
+  await page.close();
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(1);
+});
+
 function remediationTask(id: string) {
   return {
     id,
