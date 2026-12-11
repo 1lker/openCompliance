@@ -540,3 +540,64 @@ fn body_next(bytes: &[u8], page: &Url) -> NextLink {
             .ok_or(SourceError::PaginationGap),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+
+    use super::*;
+
+    #[test]
+    fn signs_and_verifies_es256_client_assertion() {
+        let key_pair = rcgen::KeyPair::generate().unwrap();
+        let okta = Okta::new(Url::parse("https://northwind.okta.example").unwrap()).unwrap();
+        let jwt = okta
+            .assertion(
+                &PrivateKey::new(key_pair.serialize_pem()),
+                "okta-client-id",
+                Some("key-1"),
+            )
+            .unwrap();
+
+        let (signing_input, sig_b64) = jwt.rsplit_once('.').unwrap();
+        let (header_b64, payload_b64) = signing_input.split_once('.').unwrap();
+        assert!(!payload_b64.contains('.'), "JWT must have 3 segments");
+
+        let header: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header_b64).unwrap()).unwrap();
+        assert_eq!(header["alg"], "ES256");
+        assert_eq!(header["kid"], "key-1");
+
+        let claims: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload_b64).unwrap()).unwrap();
+        assert_eq!(claims["sub"], "okta-client-id");
+        assert_eq!(claims["iss"], "okta-client-id");
+        assert_eq!(claims["aud"], okta.token_url().as_str());
+
+        // JWS ES256 requires raw 64-byte IEEE P1363 (r || s) wire encoding, not ASN.1 DER.
+        let sig_bytes = URL_SAFE_NO_PAD.decode(sig_b64).unwrap();
+        assert_eq!(sig_bytes.len(), 64, "ES256 signature must be 64 raw bytes");
+
+        let verifier = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, key_pair.public_key_raw());
+        verifier
+            .verify(signing_input.as_bytes(), &sig_bytes)
+            .expect("ring must verify raw 64-byte ES256 signature");
+
+        let mut tampered_sig = sig_bytes.clone();
+        tampered_sig[0] ^= 0x01;
+        assert!(
+            verifier
+                .verify(signing_input.as_bytes(), &tampered_sig)
+                .is_err(),
+            "ring must reject tampered ES256 signature"
+        );
+
+        let mut tampered_input = signing_input.as_bytes().to_vec();
+        tampered_input[0] ^= 0x01;
+        assert!(
+            verifier.verify(&tampered_input, &sig_bytes).is_err(),
+            "ring must reject tampered ES256 signing input"
+        );
+    }
+}
