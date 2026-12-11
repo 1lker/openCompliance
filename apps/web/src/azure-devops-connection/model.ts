@@ -15,26 +15,12 @@ import {
   type AzureDevopsRepository,
   type AzureDevopsRun,
   type AzureDevopsRunCheck,
+  type AzureDevopsTest,
 } from "./transport";
 
 export const AZURE_DEVOPS_MARK = { kind: "connector", id: "azure_devops" } as const;
 export const EMERGENCY_RULE_ID = "ado-merged-pr-approved";
 export const EMERGENCY_SETTING_KEYS = ["emergency_label", "retrospective_approval_days"] as const;
-
-/** All 11 Azure DevOps Services compliance rules shipped by the connector. */
-export const AZURE_DEVOPS_RULES = [
-  { ruleId: "ado-merged-pr-approved", title: "Completed pull requests approved" },
-  { ruleId: "ado-min-reviewers-policy", title: "Minimum reviewers policy enforced" },
-  { ruleId: "ado-creator-vote-not-counted", title: "Pull request creators cannot approve own changes" },
-  { ruleId: "ado-auditing-on", title: "Organisation auditing enabled" },
-  { ruleId: "ado-collection-admins-approved", title: "Project Collection Administrators approved" },
-  { ruleId: "ado-users-linked-to-current-people", title: "Users linked to current people" },
-  { ruleId: "ado-public-projects-approved", title: "Public projects approved" },
-  { ruleId: "ado-in-scope-repositories-covered", title: "In-scope repositories covered" },
-  { ruleId: "ado-advsec-scanning-enabled", title: "Advanced Security scanning enabled" },
-  { ruleId: "ado-advsec-critical-high-within-sla", title: "Critical and high Advanced Security alerts within SLA" },
-  { ruleId: "ado-advsec-secret-alerts-resolved", title: "Advanced Security secret alerts resolved in time" },
-] as const;
 
 export const AUTH_KIND_LABELS: Record<AzureDevopsAuthKind, string> = {
   entra_client_secret: "Entra client secret",
@@ -250,15 +236,18 @@ function summarizeChecks(checks: readonly AzureDevopsRunCheck[]): {
   return { result: worst, coverage, checkId: representative?.checkId ?? null };
 }
 
-/** Builds the 11-row Tests table from the latest Azure DevOps run. */
-export function buildAzureDevOpsTestRows(run: AzureDevopsRun | null): AzureDevOpsTestRow[] {
+/** Builds the Tests table, one row per check the API lists, from the latest Azure DevOps run. */
+export function buildAzureDevOpsTestRows(
+  tests: readonly AzureDevopsTest[],
+  run: AzureDevopsRun | null,
+): AzureDevOpsTestRow[] {
   const byRule = new Map<string, AzureDevopsRunCheck[]>();
   for (const check of run?.checks ?? []) {
     const existing = byRule.get(check.ruleId);
     if (existing) existing.push(check);
     else byRule.set(check.ruleId, [check]);
   }
-  return AZURE_DEVOPS_RULES.map((rule) => {
+  return tests.map((rule) => {
     const checks = byRule.get(rule.ruleId) ?? [];
     if (!run || checks.length === 0) {
       return {

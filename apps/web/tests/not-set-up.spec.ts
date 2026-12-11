@@ -440,7 +440,7 @@ const notSetUpConnectors: ReadonlyArray<{
     apiPath: "**/api/connectors/azure-devops",
     payload: {
       access: operator, configured: false, configuredAuthKind: null, connection: null, health: "not_configured",
-      scopes: [], repositories: [], notCovered: [], latestRun: null,
+      scopes: [], tests: [], repositories: [], notCovered: [], latestRun: null,
     },
   },
   {
