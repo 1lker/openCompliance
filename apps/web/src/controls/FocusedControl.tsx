@@ -38,7 +38,7 @@ import {
   type Control,
   type ControlDefinition,
 } from "./transport";
-import { controlRegisterKeys } from "./useControlRegister";
+import { invalidateControlData } from "./useControlRegister";
 
 /** The control a link opens. A link that names no revision opens the current one. */
 export type FocusedControlTarget = {
@@ -157,9 +157,6 @@ export default function FocusedControl({
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const invalidateRegister = useCallback(() => {
-    queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
-  }, [access, queryClient]);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
   const pendingFocus = useRef(false);
@@ -249,6 +246,7 @@ export default function FocusedControl({
   }, [editing, control, receiptRefresh]);
 
   const refreshControlQuietly = useCallback(async () => {
+    invalidateControlData(queryClient, access);
     const signal = lifetime.current?.signal;
     if (!controlId || !signal || signal.aborted) return;
     try {
@@ -262,7 +260,7 @@ export default function FocusedControl({
       }
       // Other transient failures stay quiet so an evidence change never clears the open control.
     }
-  }, [controlId, handleAccessError, readCurrent]);
+  }, [access, controlId, handleAccessError, queryClient, readCurrent]);
 
   async function reloadSelectedControl(signal: AbortSignal) {
     if (!control) return undefined;
@@ -271,6 +269,7 @@ export default function FocusedControl({
       throw new Error("Latest revision unavailable");
     }
     if (signal.aborted) return undefined;
+    invalidateControlData(queryClient, access);
     setControl(nextLatest);
     detailHeading.current?.focus();
     return nextLatest;
@@ -282,7 +281,7 @@ export default function FocusedControl({
     try {
       const result = await reviseControl(access, target.id, target.revision, definition, requestId,
         withRequestTimeout(signal));
-      invalidateRegister();
+      invalidateControlData(queryClient, access);
       return result;
     } catch (failure) {
       if (signal.aborted) return undefined;
@@ -305,6 +304,7 @@ export default function FocusedControl({
       const latest = await readCurrent(editing.id, signal);
       if (latest.revision <= editing.revision) throw new Error("Latest revision unavailable");
       if (!signal.aborted) {
+        invalidateControlData(queryClient, access);
         setControl(latest);
         setEditing(latest);
       }
@@ -333,7 +333,6 @@ export default function FocusedControl({
   }
 
   function showSaved(saved: Control) {
-    invalidateRegister();
     setControl(saved);
     follow(saved.revision);
     toast.done("Control revision saved.");
@@ -485,7 +484,7 @@ export default function FocusedControl({
           onReloadControl={reloadSelectedControl}
           onRefreshEvidence={() => void refreshControlQuietly()}
           onControlChange={(change) => {
-            invalidateRegister();
+            invalidateControlData(queryClient, access);
             setControl((current) => current && { ...current, ...change });
             if ("revision" in change) follow(change.revision);
           }}

@@ -3,7 +3,9 @@ import type { WorkspaceAccess } from "../src/api";
 import type { ChangeRecord, ChangeSettings } from "../src/change-records/types";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import type { MyWork, WorkScope } from "../src/my-work/transport";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 
 type Risk = components["schemas"]["ProgramRisk"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -675,6 +677,7 @@ test(
 
     let currentControl: Control = sampleControl;
     let failControlsRefresh = false;
+    let controlsGate: { requested: ReturnType<typeof deferred>; release: ReturnType<typeof deferred> } | null = null;
 
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
     await page.route("**/api/session", async (route) => {
@@ -729,7 +732,12 @@ test(
     await page.route(/\/api\/program\/policies\/\d+\/revisions\/\d+\/acknowledgements/, (route) =>
       route.fulfill({ json: { access: operator, assignments: [], nextBefore: null } }),
     );
-    await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    await page.route(/\/api\/controls(?:\?|$)/, async (route) => {
+      if (controlsGate) {
+        const gate = controlsGate;
+        gate.requested.resolve();
+        await gate.release.promise;
+      }
       if (failControlsRefresh) {
         return route.fulfill({ status: 503, json: { error: "unavailable" } });
       }
@@ -835,9 +843,329 @@ test(
     await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Approve all production releases", level: 1 })).toBeVisible();
 
+    // Hold GET /api/controls across the return so the test fails if the stale cached title renders.
+    const returnGate = { requested: deferred(), release: deferred() };
+    controlsGate = returnGate;
     await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
     await expect(page).toHaveURL("/controls");
+    await returnGate.requested.promise;
+    await expect(page.getByRole("link", { name: sampleControl.title, exact: true })).toHaveCount(0);
+    controlsGate = null;
+    returnGate.release.resolve();
     await expect(page.getByRole("link", { name: "Approve all production releases" })).toBeVisible();
     await expect(page.getByRole("link", { name: sampleControl.title, exact: true })).toHaveCount(0);
+  },
+);
+
+test(
+  "control writes from control evidence, My work bulk actions, and filtered creation invalidate cached Controls pages",
+  async ({ page }) => {
+    const manualDigest = `sha256:${"a".repeat(64)}`;
+    let currentControl: Control = {
+      ...sampleControl,
+      title: "Backup recovery verification",
+      freshness: { state: "never_provided", date: null },
+      reviewDueOn: "2027-02-12",
+    };
+    let createdControl: Control | null = null;
+    const manualEntries: Array<Record<string, unknown>> = [];
+    let controlsGate: { requested: ReturnType<typeof deferred>; release: ReturnType<typeof deferred> } | null = null;
+
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+    await page.route("**/api/workspace/members*", (route) =>
+      route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName], [marco.id, marco.displayName]]) }),
+    );
+    await page.route(/\/api\/assignment-members(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, members: [priya, marco], nextAfter: null } }),
+    );
+    await page.route(/\/api\/controls(?:\?|$)/, async (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as {
+          title: string;
+          objective: string;
+          scope: string;
+          ownerMemberId: string;
+          applicability: Control["applicability"];
+          nextReviewOn: string;
+        };
+        createdControl = {
+          ...sampleControl,
+          id: "13",
+          title: body.title,
+          objective: body.objective,
+          scope: body.scope,
+          ownerMemberId: body.ownerMemberId,
+          owner: body.ownerMemberId === marco.id ? marco : priya,
+          applicability: body.applicability,
+          nextReviewOn: body.nextReviewOn,
+          reviewDueOn: body.nextReviewOn,
+          freshness: { state: "never_provided", date: null },
+          revision: 1,
+        };
+        return route.fulfill({ status: 201, json: { access: operator, control: createdControl } });
+      }
+      if (controlsGate) {
+        const gate = controlsGate;
+        gate.requested.resolve();
+        await gate.release.promise;
+      }
+      const q = (new URL(route.request().url()).searchParams.get("q") ?? "").trim().toLowerCase();
+      const allControls = createdControl ? [createdControl, currentControl] : [currentControl];
+      const listed = q
+        ? allControls.filter((item) => item.title.toLowerCase().includes(q))
+        : allControls;
+      return route.fulfill({
+        json: {
+          access: operator,
+          controls: listed,
+          owners: [marco, priya],
+          nextBefore: null,
+          hasMore: false,
+        },
+      });
+    });
+    await page.route(/\/api\/controls\/\d+\/revisions(?:\?|$)/, (route) => {
+      const id = /\/api\/controls\/(\d+)\/revisions/.exec(route.request().url())?.[1];
+      const target = id === "13" && createdControl ? createdControl : currentControl;
+      return route.fulfill({ json: { access: operator, revisions: [target], nextBefore: null } });
+    });
+    await page.route(/\/api\/controls\/\d+\/manual-evidence(?:\?|$)/, (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as {
+          title: string;
+          documentReference: string;
+          documentDigest: string;
+          evidenceOn: string;
+        };
+        const saved = {
+          id: "91",
+          controlRevision: currentControl.revision,
+          title: body.title,
+          documentReference: body.documentReference,
+          documentDigest: body.documentDigest,
+          evidenceOn: body.evidenceOn,
+          recordedAt: "2026-12-11T10:20:00Z",
+          submittedByMemberId: priya.id,
+          submittedBy: priya,
+          acceptance: null,
+          document: null,
+        };
+        manualEntries.unshift(saved);
+        currentControl = {
+          ...currentControl,
+          freshness: { state: "current", date: body.evidenceOn },
+        };
+        return route.fulfill({ status: 201, json: { access: operator, evidence: saved } });
+      }
+      return route.fulfill({ json: { access: operator, evidence: manualEntries, nextBefore: null } });
+    });
+    await page.route(/\/api\/controls\/\d+\/evidence-items\/library-changes(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, version: 1, changes: [] } }),
+    );
+    await page.route(/\/api\/controls\/\d+\/prowler-findings(?:\?|$)/, (route) => {
+      const controlId = /\/api\/controls\/(\d+)\/prowler-findings/.exec(route.request().url())?.[1] ?? "12";
+      return route.fulfill({
+        json: {
+          access: operator,
+          controlId,
+          catalogRuleIds: [],
+          summary: {
+            passingCount: 0,
+            failingCount: 0,
+            exceptedCount: 0,
+            insufficientEvidenceCount: 0,
+            notAssessedCount: 0,
+            hasPassingEvidence: false,
+          },
+          scopeAssessments: [],
+          findings: [],
+          nextAfter: null,
+        },
+      });
+    });
+    await page.route(/\/api\/controls\/\d+\/(evidence-links|prowler-evidence|document-pins|evidence-items|evidence-requests|framework-references|scope-links|policies|reviews|evidence-periods|restore-drills)(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          configuredAccountId: null,
+          links: [],
+          evidence: [],
+          pins: [],
+          items: [],
+          requests: [],
+          references: [],
+          reviews: [],
+          periods: [],
+          drills: [],
+          nextBefore: null,
+          nextAfter: null,
+        },
+      }),
+    );
+    await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+      const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
+      const emptyGroup = { total: 0, items: [], nextCursor: null };
+      const queueItem = {
+        kind: "control_review" as const,
+        primaryAction: "review_control" as const,
+        id: currentControl.id,
+        parentId: null,
+        revision: currentControl.revision,
+        checkId: null,
+        evidenceRevisionDigest: null,
+        title: currentControl.title,
+        detail: null,
+        dueOn: currentControl.nextReviewOn,
+        waitingSince: null,
+        count: 1,
+        owner: currentControl.owner,
+        ownerActive: true,
+        canAssignOwner: true,
+        canMoveDueDate: true,
+      };
+      const payload: MyWork = {
+        access: operator,
+        scope,
+        asOf: "2026-12-11T10:00:00Z",
+        dueSoonDays: 7,
+        asked: ["control_review", "control_owner"],
+        groups: {
+          overdue: emptyGroup,
+          dueSoon: { total: 1, items: [queueItem], nextCursor: null },
+          upcoming: emptyGroup,
+          waiting: emptyGroup,
+          noDate: emptyGroup,
+        },
+      };
+      return route.fulfill({ json: payload });
+    });
+    await page.route("**/api/my-work/bulk/assign-owner", (route) => {
+      const body = route.request().postDataJSON() as { items: unknown[]; ownerMemberId: string };
+      currentControl = {
+        ...currentControl,
+        ownerMemberId: body.ownerMemberId,
+        owner: body.ownerMemberId === marco.id ? marco : priya,
+        revision: currentControl.revision + 1,
+      };
+      return route.fulfill({ status: 201, json: { access: operator, updated: body.items, skipped: [] } });
+    });
+    await page.route("**/api/my-work/bulk/due-date", (route) => {
+      const body = route.request().postDataJSON() as { items: unknown[]; dueOn: string };
+      currentControl = {
+        ...currentControl,
+        nextReviewOn: body.dueOn,
+        reviewDueOn: body.dueOn,
+        revision: currentControl.revision + 1,
+      };
+      return route.fulfill({ status: 201, json: { access: operator, updated: body.items, skipped: [] } });
+    });
+
+    // 1. Load /controls with "No evidence" cached, then record manual evidence on /controls/12 (486-11).
+    await page.goto("/controls");
+    const registerTable = page.getByRole("table", { name: "Control definitions" });
+    await expect(registerTable.getByRole("link", { name: currentControl.title })).toBeVisible();
+    await expect(registerTable.getByText("No evidence")).toBeVisible();
+
+    await registerTable.getByRole("link", { name: currentControl.title }).click();
+    await page.getByRole("dialog", { name: currentControl.title }).getByRole("link", { name: "Open full record" }).click();
+    await expect(page).toHaveURL(/\/controls\/12(?:\?|$)/);
+
+    const manualRegion = page.getByRole("region", { name: "Manual evidence", exact: true });
+    await manualRegion.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+    const manualDrawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
+    await manualDrawer.getByLabel("Evidence title").fill("December backup drill receipt");
+    await manualDrawer.getByLabel("Evidence date").fill("2026-12-11");
+    await manualDrawer.getByLabel("Document reference").fill("BACKUP-DRILL-2026-12.pdf");
+    await manualDrawer.getByLabel("File checksum").fill(manualDigest.slice("sha256:".length));
+    await manualDrawer.getByRole("button", { name: "Save manual evidence", exact: true }).click();
+    await expect(manualDrawer).toHaveCount(0);
+
+    // Hold GET /api/controls across return: stale "No evidence" row must not render from cache.
+    const evidenceReturnGate = { requested: deferred(), release: deferred() };
+    controlsGate = evidenceReturnGate;
+    await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page).toHaveURL("/controls");
+    await evidenceReturnGate.requested.promise;
+    await expect(page.getByText("No evidence")).toHaveCount(0);
+    controlsGate = null;
+    evidenceReturnGate.release.resolve();
+    await expect(registerTable.locator('time[datetime="2026-12-11"]')).toBeVisible();
+    await expect(registerTable.getByText("No evidence")).toHaveCount(0);
+
+    // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
+    await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
+    await expect(page).toHaveURL(/\/my-work(?:\?|$)/);
+    await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+    const dueSoon = page.getByRole("region", { name: "Due soon" });
+    await dueSoon.getByRole("checkbox", { name: currentControl.title }).check();
+    const bulkToolbar = page.getByRole("toolbar", { name: "Selected work items" });
+    await bulkToolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+    const assignDialog = page.getByRole("dialog", { name: "Assign owner" });
+    await assignDialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+    await page.getByRole("option", { name: /^Marco Alvarez/ }).click();
+    await assignDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
+    await expect(assignDialog).toHaveCount(0);
+    await expect(dueSoon.getByText("Marco Alvarez")).toBeVisible();
+
+    await dueSoon.getByRole("checkbox", { name: currentControl.title }).check();
+    await bulkToolbar.getByRole("button", { name: "Move due date", exact: true }).click();
+    const dueDialog = page.getByRole("dialog", { name: "Move due date" });
+    await dueDialog.getByLabel("New due date (UTC)").fill("2027-06-01");
+    await dueDialog.getByLabel("Reason").fill("Align review cycle with Q2 audit.");
+    await dueDialog.getByRole("button", { name: "Move due date", exact: true }).click();
+    await expect(dueDialog).toHaveCount(0);
+    await expect(dueSoon.locator('time[datetime="2027-06-01"]')).toBeVisible();
+
+    const myWorkReturnGate = { requested: deferred(), release: deferred() };
+    controlsGate = myWorkReturnGate;
+    await workspaceNav(page).getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page).toHaveURL("/controls");
+    await myWorkReturnGate.requested.promise;
+    await expect(registerTable.getByText("Priya Shah")).toHaveCount(0);
+    await expect(registerTable.locator('time[datetime="2027-02-12"]')).toHaveCount(0);
+    await expect(page.getByRole("link", { name: currentControl.title, exact: true })).toHaveCount(0);
+    controlsGate = null;
+    myWorkReturnGate.release.resolve();
+    await expect(registerTable.getByText("Marco Alvarez")).toBeVisible();
+    await expect(registerTable.locator('time[datetime="2027-06-01"]')).toBeVisible();
+
+    // 3. Under a server-evaluated filter (?q=backup), creating a non-matching control clears activePageKey (486-13).
+    await page.getByRole("searchbox", { name: "Search controls" }).fill("backup");
+    await expect(page).toHaveURL(/\/controls\?q=backup/);
+    await expect(registerTable.getByRole("link", { name: "Backup recovery verification" })).toBeVisible();
+
+    const relistGate = { requested: deferred(), release: deferred() };
+    controlsGate = relistGate;
+    await page.getByRole("button", { name: "New control", exact: true }).click();
+    const createDrawer = page.getByRole("dialog", { name: "New control definition" });
+    await createDrawer.getByLabel("Title").fill("Access reviews");
+    await createDrawer.getByLabel("Objective").fill("Review production access quarterly.");
+    await createDrawer.getByLabel("Scope").fill("Production IAM accounts");
+    await createDrawer.getByRole("combobox", { name: /^Control owner\b/ }).click();
+    await page.getByRole("option", { name: /^Priya Shah/ }).click();
+    await createDrawer.getByLabel("Next review date").fill("2027-05-01");
+    await createDrawer.getByRole("button", { name: "Save control", exact: true }).click();
+    await expect(createDrawer).toHaveCount(0);
+
+    const newPeek = page.getByRole("dialog", { name: "Access reviews" });
+    await expect(newPeek).toBeVisible();
+    await relistGate.requested.promise;
+    await newPeek.getByRole("link", { name: "Open full record" }).click();
+    await expect(page).toHaveURL(/\/controls\/13\?/);
+
+    // Release the aborted/superseded relist gate, then hold the return read to /controls?q=backup.
+    const filteredReturnGate = { requested: deferred(), release: deferred() };
+    controlsGate = filteredReturnGate;
+    relistGate.release.resolve();
+
+    await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page).toHaveURL("/controls?q=backup");
+    await filteredReturnGate.requested.promise;
+    await expect(page.getByRole("link", { name: "Access reviews", exact: true })).toHaveCount(0);
+    controlsGate = null;
+    filteredReturnGate.release.resolve();
+    await expect(registerTable.getByRole("link", { name: "Backup recovery verification" })).toBeVisible();
+    await expect(registerTable.getByRole("link", { name: "Access reviews", exact: true })).toHaveCount(0);
   },
 );

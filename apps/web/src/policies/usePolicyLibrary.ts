@@ -5,7 +5,7 @@ import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { policyKeys, policyLinkKeys } from "./queries";
+import { invalidatePolicyData, policyKeys } from "./queries";
 import { listPolicies, writePolicy, type PolicyDraft, type PolicyRevision } from "./transport";
 
 export type { PolicyAction } from "./usePolicyRecord";
@@ -57,8 +57,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
         if (controller.signal.aborted) return;
         pendingRequest.current = undefined;
         setCreating(false);
-        queryClient.removeQueries({ queryKey: policyKeys.list(access), exact: true });
-        void queryClient.invalidateQueries({ queryKey: policyLinkKeys.policyChoices(access), exact: true });
+        invalidatePolicyData(queryClient, access);
         onCreated(revision);
       },
       (failure: unknown) => {

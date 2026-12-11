@@ -18,8 +18,9 @@ export const policyLinkKeys = {
   required: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "required"] as const,
   policyControls: (access: WorkspaceAccess, policyId: string) =>
     [...policyLinkKeys.all(access), "policy", policyId] as const,
+  controlPoliciesAll: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "control"] as const,
   controlPolicies: (access: WorkspaceAccess, controlId: string) =>
-    [...policyLinkKeys.all(access), "control", controlId] as const,
+    [...policyLinkKeys.controlPoliciesAll(access), controlId] as const,
   /** Every policy of the workspace, for the policy picker. */
   policyChoices: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "policy-choices"] as const,
   /** The starter policy templates of this release. */
@@ -27,6 +28,30 @@ export const policyLinkKeys = {
   /** Controls by page, newest first, for the control picker. */
   controlChoices: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "control-choices"] as const,
 };
+
+/**
+ * Clears or invalidates cached views whose rows a policy write can change:
+ * the policy register list, policy picker choices, required-policy standings, and control policy links.
+ */
+export function invalidatePolicyData(
+  queryClient: QueryClient,
+  access: WorkspaceAccess,
+  options?: { keepMountedList?: boolean },
+) {
+  if (options?.keepMountedList) {
+    void queryClient.invalidateQueries({ queryKey: policyKeys.list(access), exact: true });
+  } else {
+    queryClient.removeQueries({ queryKey: policyKeys.list(access), exact: true });
+  }
+  void queryClient.invalidateQueries({ queryKey: policyLinkKeys.policyChoices(access), exact: true });
+  void queryClient.invalidateQueries({
+    queryKey: policyLinkKeys.required(access),
+    exact: true,
+    refetchType: options?.keepMountedList ? "none" : "active",
+  });
+  queryClient.removeQueries({ queryKey: policyLinkKeys.controlPoliciesAll(access), type: "inactive" });
+  void queryClient.invalidateQueries({ queryKey: policyLinkKeys.controlPoliciesAll(access), type: "active" });
+}
 
 /**
  * Invalidates the exact reads a link or unlink changes: the required list, the policy's links and

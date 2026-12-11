@@ -9,6 +9,7 @@ import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/cor
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { invalidateControlData } from "../controls/useControlRegister";
 import { isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -582,6 +583,9 @@ export default function MyWork({
             ? `${itemCount(outcome.updated.length)} assigned.`
             : `${itemCount(outcome.updated.length)} given a new due date.`,
         );
+      }
+      if (items.some((item) => item.kind === "control_owner" || item.kind === "control_review")) {
+        invalidateControlData(queryClient, access);
       }
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
       void retry().finally(() => {

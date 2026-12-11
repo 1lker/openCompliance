@@ -2,8 +2,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { controlRegisterKeys } from "../controls/useControlRegister";
-import { policyKeys } from "../policies/queries";
+import { invalidateControlData } from "../controls/useControlRegister";
+import { invalidatePolicyData } from "../policies/queries";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -627,8 +627,8 @@ export function useMigrationRehearsal(
       requestIdRef.current = createRequestId();
       queryClient.setQueryData(migrationKeys.report(access, report.import.id), report);
       void queryClient.invalidateQueries({ queryKey: migrationKeys.list(access), exact: true });
-      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
-      queryClient.removeQueries({ queryKey: policyKeys.list(access), exact: true });
+      invalidateControlData(queryClient, access);
+      invalidatePolicyData(queryClient, access);
     },
     onError: (failure) => {
       if (isAbortFailure(failure)) return;

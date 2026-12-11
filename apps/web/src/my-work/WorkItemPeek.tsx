@@ -9,7 +9,7 @@ import { EvidenceRequestStatus } from "../controls/EvidenceRequestFacts";
 import { awaitsSubmission, readEvidenceRequest } from "../controls/evidenceRequestTransport";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError, listControlRevisions } from "../controls/transport";
-import type { PeekedControlState } from "../controls/useControlRegister";
+import { controlRegisterKeys, type PeekedControlState } from "../controls/useControlRegister";
 import CheckPeek from "../evidence/CheckPeek";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -74,7 +74,7 @@ function ControlWorkItemPeek({
 }) {
   const validId = isProgramRecordId(controlId);
   const query = useQuery({
-    queryKey: ["control-peek", ...sessionScopeKey(access), controlId],
+    queryKey: controlRegisterKeys.peek(access, controlId),
     enabled: validId,
     queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
     retry: false,

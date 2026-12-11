@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import ControlRegister from "../../controls/ControlRegister";
-import { controlRegisterKeys } from "../../controls/useControlRegister";
+import { invalidateControlData } from "../../controls/useControlRegister";
 import FocusedControl, { parseControlsRoute } from "../../controls/FocusedControl";
 import FocusedEvidenceRequest from "../../controls/FocusedEvidenceRequest";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
@@ -50,7 +50,7 @@ export default function ControlsScreen() {
               onClose={({ created }) => {
                 starter.close();
                 if (created) {
-                  queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
+                  invalidateControlData(queryClient, access);
                   setAdditions((count) => count + 1);
                 }
               }}

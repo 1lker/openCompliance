@@ -14,7 +14,7 @@ import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { linkPolicyControls } from "./linksTransport";
-import { invalidateLinkReads, policyKeys, policyLinkKeys } from "./queries";
+import { invalidateLinkReads, invalidatePolicyData } from "./queries";
 import { planTemplate, type SkippedControl } from "./templatePlan";
 import type { PolicyTemplate } from "./templatesTransport";
 import { normalizePolicyDraft, writePolicy, type PolicyRevision } from "./transport";
@@ -67,8 +67,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       return { revision, links };
     },
     onSuccess: ({ revision, links }) => {
-      queryClient.removeQueries({ queryKey: policyKeys.list(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: policyLinkKeys.policyChoices(access), exact: true });
+      invalidatePolicyData(queryClient, access);
       return invalidateLinkReads(queryClient, access, revision.policyId, links);
     },
   });
@@ -125,8 +124,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       } else if (attempt.saved) {
         if (!attempt.reported) {
           attempt.reported = true;
-          void queryClient.invalidateQueries({ queryKey: policyKeys.list(access), exact: true });
-          void queryClient.invalidateQueries({ queryKey: policyLinkKeys.policyChoices(access), exact: true });
+          invalidatePolicyData(queryClient, access, { keepMountedList: true });
           onSaved();
         }
         setError("The draft was saved, but it could not be linked to its controls. Try again to finish linking it.");

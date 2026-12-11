@@ -1,6 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { controlReviewKeys } from "../control-reviews/queries";
+import { evidenceItemKeys } from "../evidence-items/queryKeys";
+import { policyLinkKeys } from "../policies/queries";
 import { isProgramRecordId } from "../program-scope/transport";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
@@ -21,12 +24,42 @@ import {
   type ControlWriteResult,
 } from "./transport";
 
-/** Query keys for cached Controls register pages, scoped to the verified session. */
+/** Query keys for cached Controls register pages and control peeks, scoped to the verified session. */
 export const controlRegisterKeys = {
   all: (access: WorkspaceAccess) => ["controls-register", ...sessionScopeKey(access)] as const,
   page: (access: WorkspaceAccess, filters: ControlListFilters) =>
     [...controlRegisterKeys.all(access), filters] as const,
+  peeks: (access: WorkspaceAccess) => ["control-peek", ...sessionScopeKey(access)] as const,
+  peek: (access: WorkspaceAccess, controlId: string) =>
+    [...controlRegisterKeys.peeks(access), controlId] as const,
 };
+
+/**
+ * Clears cached views whose rows a control or control-evidence write can change:
+ * register pages (including freshness, owner, and review schedule columns),
+ * cached control peeks, inactive review/evidence-item caches, and policy link control choices.
+ */
+export function invalidateControlData(
+  queryClient: QueryClient,
+  access: WorkspaceAccess,
+  options?: { preserveRegisterPageKey?: QueryKey },
+) {
+  if (options?.preserveRegisterPageKey) {
+    const preservedHash = JSON.stringify(options.preserveRegisterPageKey);
+    queryClient.removeQueries({
+      queryKey: controlRegisterKeys.all(access),
+      predicate: (query) => JSON.stringify(query.queryKey) !== preservedHash,
+    });
+  } else {
+    queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
+  }
+  queryClient.removeQueries({ queryKey: controlRegisterKeys.peeks(access), type: "inactive" });
+  void queryClient.invalidateQueries({ queryKey: controlRegisterKeys.peeks(access), type: "active" });
+  queryClient.removeQueries({ queryKey: controlReviewKeys.all(access), type: "inactive" });
+  void queryClient.invalidateQueries({ queryKey: controlReviewKeys.all(access), type: "active" });
+  queryClient.removeQueries({ queryKey: evidenceItemKeys.all(access), type: "inactive" });
+  void queryClient.invalidateQueries({ queryKey: policyLinkKeys.controlChoices(access), exact: true });
+}
 
 type ReadyState = {
   kind: "ready";
@@ -260,9 +293,8 @@ export function useControlRegister(
         awaiting,
       };
     });
-    if (activeFilters) {
+    if (activeFilters && !needsServerRelist) {
       const activePageKey = controlRegisterKeys.page(access, activeFilters);
-      const activePageHash = JSON.stringify(activePageKey);
       queryClient.setQueryData<ControlPage>(activePageKey, (current) => {
         if (!current) return current;
         const existing = current.controls.find(({ id }) => id === control.id);
@@ -277,12 +309,9 @@ export function useControlRegister(
           owners: control.owner ? mergeOwners(current.owners, [control]) : current.owners,
         };
       });
-      queryClient.removeQueries({
-        queryKey: controlRegisterKeys.all(access),
-        predicate: (query) => JSON.stringify(query.queryKey) !== activePageHash,
-      });
+      invalidateControlData(queryClient, access, { preserveRegisterPageKey: activePageKey });
     } else {
-      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
+      invalidateControlData(queryClient, access);
     }
     if (needsServerRelist) void relist("relist", true);
   }
@@ -488,7 +517,7 @@ export function useControlRegister(
     relisting,
     refreshAfterBulk: (controlIds: readonly string[]) => {
       for (const id of controlIds) pendingEvictIds.current.add(id);
-      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
+      invalidateControlData(queryClient, access);
       void relist("relist", true);
     },
     retryRelist: () => void relist(staleMode.current, false),
