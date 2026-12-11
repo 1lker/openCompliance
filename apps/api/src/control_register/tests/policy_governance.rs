@@ -581,3 +581,226 @@ async fn published_policies_from_before_governance_become_in_force_without_appro
     })
     .await;
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn policies_search_covers_older_pages_and_rejects_invalid_q() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+
+    let mut oldest_id = String::new();
+    for index in 0..31 {
+        let title = if index == 0 {
+            "Quantum Key Rotation Policy"
+        } else {
+            "Routine operational standard"
+        };
+        let (status, created) = call(
+            &app,
+            POLICIES,
+            Some(&author),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "author",
+                "requestId": format!("search-pol-{index}"),
+                "title": title,
+                "content": "Policy body text.",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        if index == 0 {
+            oldest_id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+        }
+    }
+
+    // Page 1 alone (30 newest) does not contain the oldest policy.
+    let (status, page1) = call(&app, POLICIES, Some(&author), None).await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    assert_eq!(page1["policies"].as_array().unwrap().len(), 30);
+    assert!(
+        !page1["policies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["id"] == oldest_id)
+    );
+
+    // Server-side ?q= finds the policy from page 2 case-insensitively.
+    let (status, matched) = call(&app, &format!("{POLICIES}?q=quantum%20key"), Some(&author), None).await;
+    assert_eq!(status, StatusCode::OK, "{matched}");
+    let items = matched["policies"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{matched}");
+    assert_eq!(items[0]["id"], oldest_id);
+    assert_eq!(matched["nextBefore"], Value::Null);
+
+    // Oversized or NUL-bearing query is rejected with 400.
+    let too_long = "a".repeat(161);
+    let (status, _) = call(&app, &format!("{POLICIES}?q={too_long}"), Some(&author), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(&app, &format!("{POLICIES}?q=bad%00text"), Some(&author), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_and_enforces_access()
+{
+    use crate::capabilities::Preset;
+
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator).await;
+    let target = sign_in(&pool, &app, &workspace, "target", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("approver")
+    .bind(&[Preset::Approver][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &other_workspace, "foreign", Role::Operator).await;
+
+    let create_policy = |member: &str, cookie: &str, ws: &str, req: &str, title: &str| {
+        let app = app.clone();
+        let cookie = cookie.to_owned();
+        let body = json!({
+            "workspaceId": ws,
+            "memberId": member,
+            "requestId": req,
+            "title": title,
+            "content": "Policy content.",
+        });
+        async move {
+            let (status, created) = call(&app, POLICIES, Some(&cookie), Some(body)).await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            created["revision"]["policyId"].as_str().unwrap().to_owned()
+        }
+    };
+
+    let active_one = create_policy("manager", &manager, &workspace, "pol-1", "Policy One").await;
+    let active_two = create_policy("manager", &manager, &workspace, "pol-2", "Policy Two").await;
+    let already_target = create_policy("target", &target, &workspace, "pol-3", "Policy Three").await;
+    let retired_id = create_policy("manager", &manager, &workspace, "pol-4", "Retired Policy").await;
+    let foreign_id = create_policy("foreign", &foreign, &other_workspace, "pol-f", "Foreign Policy").await;
+
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{retired_id}/retire"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "retire-pol-4",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    const REASSIGN: &str = "/api/program/policies/reassign-owner";
+
+    // Approver (can read policies, lacks program_management) and Reviewer are refused with 403.
+    for (member, cookie) in [("approver", &approver), ("reviewer", &reviewer)] {
+        let (status, body) = call(
+            &app,
+            REASSIGN,
+            Some(cookie),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": member,
+                "policyIds": [&active_one],
+                "ownerMemberId": "target",
+            })),
+        )
+        .await;
+        assert_eq!((status, body), (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})));
+    }
+
+    // Foreign workspace policy returns byte-identical 404 as missing policy and changes nothing.
+    let foreign_answer = call(
+        &app,
+        REASSIGN,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "policyIds": [&active_one, &foreign_id],
+            "ownerMemberId": "target",
+        })),
+    )
+    .await;
+    let missing_answer = call(
+        &app,
+        REASSIGN,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "policyIds": [&active_one, "999999999"],
+            "ownerMemberId": "target",
+        })),
+    )
+    .await;
+    assert_eq!(foreign_answer, (StatusCode::NOT_FOUND, json!({"error": "not_found"})));
+    assert_eq!(foreign_answer, missing_answer);
+
+    // Non-operator target owner is refused with 404.
+    let (status, _) = call(
+        &app,
+        REASSIGN,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "policyIds": [&active_one],
+            "ownerMemberId": "reviewer",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Valid bulk reassignment updates active policies and skips unchanged and retired.
+    let (status, outcome) = call(
+        &app,
+        REASSIGN,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "policyIds": [&active_one, &active_two, &already_target, &retired_id],
+            "ownerMemberId": "target",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{outcome}");
+    assert_eq!(
+        outcome["updated"],
+        json!([{"id": active_one}, {"id": active_two}])
+    );
+    assert_eq!(
+        outcome["skipped"],
+        json!([
+            {"id": already_target, "reason": "unchanged"},
+            {"id": retired_id, "reason": "retired"},
+        ])
+    );
+
+    // Confirm persisted owners.
+    for id in [&active_one, &active_two, &already_target] {
+        let (status, detail) = call(&app, &format!("{POLICIES}/{id}"), Some(&manager), None).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["policy"]["ownerMemberId"], "target");
+    }
+    let (status, retired_detail) =
+        call(&app, &format!("{POLICIES}/{retired_id}"), Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{retired_detail}");
+    assert_eq!(retired_detail["policy"]["ownerMemberId"], "manager");
+}

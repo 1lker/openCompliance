@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 150] {
+fn writers() -> [Writer; 152] {
     [
         Writer {
             name: "record a remediation fix",
@@ -150,6 +150,35 @@ fn writers() -> [Writer; 150] {
                 })
             },
             event: Some("control_revised"),
+        },
+        Writer {
+            name: "reassign policy owners in bulk",
+            method: Method::POST,
+            path: "/api/program/policies/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "policyIds": ["1"],
+                    "ownerMemberId": member,
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "reassign risk owners in bulk",
+            method: Method::POST,
+            path: "/api/program/risks/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "risk-owner-lock-1",
+                    "riskIds": ["1"],
+                    "ownerMemberId": member,
+                })
+            },
+            event: None,
         },
         Writer {
             name: "add a member",

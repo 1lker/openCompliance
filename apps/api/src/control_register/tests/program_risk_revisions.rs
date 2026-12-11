@@ -345,3 +345,320 @@ async fn risk_reassessment_waits_for_owner_revocation_without_locking_the_risk()
         (StatusCode::OK, saved)
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risks_search_covers_older_pages_matches_statement_and_respects_read_scope() {
+    use crate::capabilities::Preset;
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator).await;
+    let control_owner = sign_in(&pool, &app, &workspace, "owner-only", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("owner-only")
+    .bind(&[Preset::ControlOwner][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut oldest_id = String::new();
+    for index in 0..31 {
+        let (title, statement, owner) = if index == 0 {
+            (
+                "Legacy HSM Key Expiry",
+                "Cryptographic signing key could expire before rotation.",
+                "manager",
+            )
+        } else if index == 1 {
+            (
+                "Owner Scoped Risk",
+                "Only visible to owner-only member and managers.",
+                "owner-only",
+            )
+        } else {
+            (
+                "Routine operational risk",
+                "Standard description.",
+                "manager",
+            )
+        };
+        let (status, created) = call(
+            &app,
+            RISKS,
+            Some(&manager),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "manager",
+                "requestId": format!("search-risk-{index}"),
+                "title": title,
+                "riskStatement": statement,
+                "ownerMemberId": owner,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        if index == 0 {
+            oldest_id = created["risk"]["id"].as_str().unwrap().to_owned();
+        }
+    }
+
+    // Page 1 alone does not include the oldest risk.
+    let (status, page1) = call(&app, RISKS, Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    assert_eq!(page1["risks"].as_array().unwrap().len(), 30);
+    assert!(
+        !page1["risks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == oldest_id)
+    );
+
+    // Server-side ?q= finds the risk on page 2 by title and by statement.
+    let (status, by_title) = call(&app, &format!("{RISKS}?q=hsm%20key"), Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{by_title}");
+    assert_eq!(by_title["risks"].as_array().unwrap().len(), 1);
+    assert_eq!(by_title["risks"][0]["id"], oldest_id);
+
+    let (status, by_statement) =
+        call(&app, &format!("{RISKS}?q=cryptographic%20signing"), Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{by_statement}");
+    assert_eq!(by_statement["risks"].as_array().unwrap().len(), 1);
+    assert_eq!(by_statement["risks"][0]["id"], oldest_id);
+
+    // ControlOwner cannot search risks they do not own, but can find their own.
+    let (status, hidden) = call(&app, &format!("{RISKS}?q=hsm"), Some(&control_owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{hidden}");
+    assert_eq!(hidden["risks"], json!([]));
+
+    let (status, own) = call(&app, &format!("{RISKS}?q=owner%20scoped"), Some(&control_owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert_eq!(own["risks"].as_array().unwrap().len(), 1);
+
+    // Invalid ?q= returns 400.
+    let too_long = "a".repeat(161);
+    let (status, _) = call(&app, &format!("{RISKS}?q={too_long}"), Some(&manager), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(&app, &format!("{RISKS}?q=bad%00text"), Some(&manager), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bulk_reassign_risk_owners_revises_selected_preserves_scope_replays_and_enforces_access() {
+    use crate::capabilities::Preset;
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "bob", Role::Operator).await;
+    let control_owner = sign_in(&pool, &app, &workspace, "owner-only", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("owner-only")
+    .bind(&[Preset::ControlOwner][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &other_workspace, "foreign", Role::Operator).await;
+
+    let (status, scope) = call(
+        &app,
+        "/api/program/scope",
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "bulk-risk-scope",
+            "kind": "system",
+            "name": "Billing",
+            "description": "Billing service",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{scope}");
+    let scope_id = scope["entry"]["id"].as_str().unwrap().to_owned();
+
+    let (status, r1) = call(
+        &app,
+        RISKS,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "bulk-risk-1",
+            "title": "Risk One",
+            "riskStatement": "First risk statement.",
+            "ownerMemberId": "alice",
+            "scopeEntryIds": [&scope_id],
+            "likelihood": "medium",
+            "impact": "high",
+            "treatment": {"strategy": "mitigate", "rationale": "Automated alerting."},
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r1}");
+    let risk1 = r1["risk"]["id"].as_str().unwrap().to_owned();
+
+    let (status, r2) = call(
+        &app,
+        RISKS,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "bulk-risk-2",
+            "title": "Risk Two",
+            "riskStatement": "Already owned by Bob.",
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r2}");
+    let risk2 = r2["risk"]["id"].as_str().unwrap().to_owned();
+
+    let (status, rf) = call(
+        &app,
+        RISKS,
+        Some(&foreign),
+        Some(json!({
+            "workspaceId": other_workspace,
+            "memberId": "foreign",
+            "requestId": "bulk-risk-f",
+            "title": "Foreign Risk",
+            "riskStatement": "Other workspace.",
+            "ownerMemberId": "foreign",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rf}");
+    let foreign_risk = rf["risk"]["id"].as_str().unwrap().to_owned();
+
+    const REASSIGN: &str = "/api/program/risks/reassign-owner";
+
+    // Members without program_management are refused with 403.
+    for (member, cookie) in [("owner-only", &control_owner), ("reviewer", &reviewer)] {
+        let (status, body) = call(
+            &app,
+            REASSIGN,
+            Some(cookie),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": member,
+                "requestId": "denied-1",
+                "riskIds": [&risk1],
+                "ownerMemberId": "bob",
+            })),
+        )
+        .await;
+        assert_eq!((status, body), (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})));
+    }
+
+    // Foreign workspace risk returns byte-identical 404 as missing risk and leaves risk1 unchanged.
+    let foreign_ans = call(
+        &app,
+        REASSIGN,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "foreign-try",
+            "riskIds": [&risk1, &foreign_risk],
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    let missing_ans = call(
+        &app,
+        REASSIGN,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "missing-try",
+            "riskIds": [&risk1, "999999999"],
+            "ownerMemberId": "bob",
+        })),
+    )
+    .await;
+    assert_eq!(foreign_ans, (StatusCode::NOT_FOUND, json!({"error": "not_found"})));
+    assert_eq!(foreign_ans, missing_ans);
+
+    // Valid bulk reassignment creates revision 2 on risk1 and skips risk2.
+    let batch = json!({
+        "workspaceId": workspace,
+        "memberId": "manager",
+        "requestId": "reassign-batch-1",
+        "riskIds": [&risk1, &risk2],
+        "ownerMemberId": "bob",
+    });
+    let (status, outcome) = call(&app, REASSIGN, Some(&manager), Some(batch.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{outcome}");
+    assert_eq!(outcome["updated"], json!([{"id": risk1, "revision": 2}]));
+    assert_eq!(outcome["skipped"], json!([{"id": risk2, "reason": "unchanged"}]));
+
+    // Exact retry returns 200 with identical outcome and creates no revision 3.
+    let (status, replay) = call(&app, REASSIGN, Some(&manager), Some(batch)).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay, outcome);
+
+    // Reusing requestId with different owner returns 409 request_id_reused.
+    let (status, conflict) = call(
+        &app,
+        REASSIGN,
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "reassign-batch-1",
+            "riskIds": [&risk1, &risk2],
+            "ownerMemberId": "alice",
+        })),
+    )
+    .await;
+    assert_eq!((status, conflict), (StatusCode::CONFLICT, json!({"error": "request_id_reused"})));
+
+    // Risk 1 is now at revision 2 owned by Bob with scope entries and treatment preserved.
+    let (status, updated) = call(&app, &format!("{RISKS}/{risk1}"), Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["risk"]["revision"], 2);
+    assert_eq!(updated["risk"]["ownerMemberId"], "bob");
+    assert_eq!(updated["risk"]["scopeEntries"].as_array().unwrap().len(), 1);
+    assert_eq!(updated["risk"]["scopeEntries"][0]["id"], scope_id);
+    assert_eq!(updated["risk"]["treatment"]["strategy"], "mitigate");
+}

@@ -79,6 +79,14 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/program/policies/reassign-owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::governance::bulk_reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/program/policies/required",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
