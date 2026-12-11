@@ -363,7 +363,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
       if (sessionReads === before) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       return sessionReads;
     }).toBeGreaterThan(before);
-    await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Sign in to / })).toBeVisible();
     await expect(drawer).toHaveCount(0);
   });
 

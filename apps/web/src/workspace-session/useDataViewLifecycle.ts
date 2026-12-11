@@ -86,8 +86,6 @@ export function useDataViewLifecycle({
   setAttempt: Dispatch<SetStateAction<number>>;
 }) {
   const heldPageRef = useRef<HeldPage | undefined>(undefined);
-  /** The session the latest accepted check returned, so a held session change applies only while it is still current. */
-  const latestSessionRef = useRef<WorkspaceAccess | undefined>(undefined);
 
   useEffect(() => {
     if (!checkView) {
@@ -329,7 +327,6 @@ export function useDataViewLifecycle({
       (next, sessionSeq) => {
         const participantSwitch = next.role === "participant" && access?.role !== "participant";
         if (revision !== scopeRevision.current || sessionSeq < (participantSwitch ? latestSession200SeqRef.current : confirmedDataSeq.current)) return;
-        latestSessionRef.current = next;
         releaseDeferredFormSignIns(sessionSeq);
         if (access && sameAccess(access, next)) {
           latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
@@ -348,11 +345,10 @@ export function useDataViewLifecycle({
           setState({ kind: "loading" });
           setAttempt((value) => value + 1);
         };
-        // The same member's new role or scope waits for a drawer that holds typed input to close, and applies then
-        // only if no later check returned another session.
+        // The same member's new role or scope waits for a drawer that holds typed input to close.
         const applySwitch = () => {
           if (access && sameMember(access, next) && deferFormSessionChange(() => {
-            if (revision === scopeRevision.current && latestSessionRef.current === next) switchSession();
+            if (revision === scopeRevision.current) switchSession();
           })) {
             return;
           }

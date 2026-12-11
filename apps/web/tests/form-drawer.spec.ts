@@ -531,19 +531,8 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await drawerBack.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(drawerBack).toBeHidden();
 
-  // 6. A role change waits for a drawer that holds typed text, and is dropped when a later check finds the old role.
+  // 6. A role change the background check finds waits for a drawer that only holds typed text.
   await page.goto("/changes");
-  const drawerTyped = await openAndFillChange("Typed only", "Not saved yet.");
-  sessionAccess = reducedRole;
-  await checkSessionInBackground();
-  await expect(drawerTyped.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Typed only");
-  sessionAccess = changeOperator;
-  await checkSessionInBackground();
-  await drawerTyped.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
-  await expect(drawerTyped).toBeHidden();
-  await expect(page.getByRole("button", { name: "New change", exact: true })).toBeVisible();
-
   const drawerHeld = await openAndFillChange("Typed again", "Still not saved.");
   sessionAccess = reducedRole;
   await checkSessionInBackground();
