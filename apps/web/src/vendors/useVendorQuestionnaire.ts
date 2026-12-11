@@ -24,7 +24,7 @@ import {
   type VendorQuestionnaireDraft,
   type VendorReviewQuestionsResponse,
 } from "./transport";
-import type { DocumentVersionChoice } from "./VendorDocumentPicker";
+import type { DocumentVersionChoice } from "../controls/DocumentVersionPicker";
 
 export type QuestionnairePhase = "loading" | "tier_required" | "missing" | "failed" | "ready";
 export type DraftSaveState = "empty" | "saving" | "saved" | "failed";

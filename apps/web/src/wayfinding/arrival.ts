@@ -174,6 +174,9 @@ export function isCrossAreaTransition(
   return fromArea !== undefined && toArea !== undefined && fromArea !== toArea;
 }
 
+/** A record page (`<Page type="record">`): its region is labelled by the record's title. */
+const RECORD_PAGE = ".oc-page-region[aria-labelledby]";
+
 function headingTextFromLabelledBy(element: Element | null): string | undefined {
   if (!element || typeof document === "undefined") return undefined;
   const ids = element.getAttribute("aria-labelledby")?.trim();
@@ -211,7 +214,8 @@ function fallbackViewOriginLabel(view: ArrivalView, access?: WorkspaceAccess): s
  * Derives the human label shown in the arrival back link:
  * 1. Explicit `[data-oc-origin]` ancestor (e.g. `<OriginScope>` inside portaled peeks).
  * 2. On Home (`overview`), the nearest enclosing labelled region/section heading -> `"Home · <Heading>"`.
- * 3. Fallback human label for the current area/view.
+ * 3. The human label for the current area/view, followed by the record's title on a record page
+ *    -> `"Controls · <Control title>"`.
  */
 export function deriveOriginLabel(
   linkEl: Element | null | undefined,
@@ -230,7 +234,12 @@ export function deriveOriginLabel(
     return homeLabel;
   }
 
-  return fallbackViewOriginLabel(currentView, access);
+  const viewLabel = fallbackViewOriginLabel(currentView, access);
+  const recordTitle = headingTextFromLabelledBy(
+    linkEl?.closest(RECORD_PAGE) ?? (typeof document === "undefined" ? null : document.querySelector(RECORD_PAGE)),
+  );
+  const repeats = [viewLabel, viewLabel.split(" · ").at(-1)].some((label) => label?.toLowerCase() === recordTitle?.toLowerCase());
+  return recordTitle && !repeats ? `${viewLabel} · ${recordTitle}` : viewLabel;
 }
 
 function isNavAreaKey(value: unknown): value is NavAreaKey {
