@@ -600,7 +600,7 @@ test(
     // Successful submit keeps the dialog open with a receipt; empty DateField live regions must not block clean close.
     await exportDialog.getByRole("button", { name: "Export pseudonymised log", exact: true }).click();
     await expect(exportDialog).toContainText("dsr-q4-2026.json");
-    await exportDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await exportDialog.getByRole("button", { name: "Close", exact: true }).filter({ hasText: "Close" }).click();
     await expect(exportDialog).toBeHidden();
     await expect(discard).toHaveCount(0);
 
@@ -632,6 +632,7 @@ test(
     await page.getByRole("option", { name: /Elena Rostova/ }).click();
     await page.getByRole("option", { name: /Marco Alvarez/ }).click();
     await page.keyboard.press("Escape"); // closes the MultiSelector popover
+    await expect(peopleTrigger).toHaveAttribute("aria-expanded", "false");
 
     await page.keyboard.press("Escape");
     await expect(discard).toBeVisible();
@@ -646,9 +647,11 @@ test(
 
     // Selecting again and confirming Discard closes cleanly.
     const addMembersAgain = await openAddMembersDialog();
-    await addMembersAgain.getByRole("button", { name: /^People to add/ }).click();
+    const peopleTriggerAgain = addMembersAgain.getByRole("button", { name: /^People to add/ });
+    await peopleTriggerAgain.click();
     await page.getByRole("option", { name: /Elena Rostova/ }).click();
     await page.keyboard.press("Escape");
+    await expect(peopleTriggerAgain).toHaveAttribute("aria-expanded", "false");
     await addMembersAgain.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(discard).toBeVisible();
     await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
