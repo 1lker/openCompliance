@@ -121,8 +121,15 @@ export function useWorkspaceSession() {
   const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
   const prevSessionKeyRef = useRef(sessionKey);
   if (prevSessionKeyRef.current !== sessionKey) {
+    const previous = prevSessionKeyRef.current;
     prevSessionKeyRef.current = sessionKey;
-    verifiedSessionScopesRef.current.clear();
+    if (previous !== undefined || sessionKey === undefined) {
+      for (const entry of verifiedSessionScopesRef.current) {
+        if (!sessionKey || !entry.startsWith(`${sessionKey}\0`)) {
+          verifiedSessionScopesRef.current.delete(entry);
+        }
+      }
+    }
   }
 
   const recordVerifiedSessionScope = useCallback((confirmed: WorkspaceAccess, scopeName: string) => {
