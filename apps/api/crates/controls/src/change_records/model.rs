@@ -20,15 +20,15 @@ pub const CHECKLIST_LEN: usize = 6;
 pub const TICKET_REF_MAX: usize = TITLE_MAX;
 pub const SOURCE_NAME_MAX: usize = TITLE_MAX;
 
-/// Verbatim 6-step approval and rollback checklist from the 5 Dec 2026 research preset
-/// (`non-code-change-management.json`).
+/// Plain-language 6-step change management checklist. Steps 1–3 are ticked while preparing a
+/// draft; steps 4–6 reflect the recorded approval, implementation and closure stages on the record.
 pub const CHECKLIST_STEPS: [&str; CHECKLIST_LEN] = [
-    "1. Record change title, category, target system(s) from Program Scope, business reason, and change type (Standard, Normal, or Emergency).",
-    "2. Document security and privacy impact analysis (does this touch authentication, encryption, network boundaries, logging, or personal data? Trigger risk reassessment or DPIA screening if significant per CC3.4 / A.5.8).",
-    "3. Document pre-change test/validation results (or why non-prod testing is infeasible) and an explicit step-by-step rollback plan.",
-    "4. Capture pre-change state (screenshot, config export, or audit trail baseline) and obtain independent approval from someone other than the requester/executor (before execution for Normal; within operator SLA post-hoc for Emergency).",
-    "5. Execute within approved maintenance window, run post-change verification (including relevant Open Compliance connector checks), capture after-state proof, and backfill IaC if console drift occurred.",
-    "6. Close the change record cleanly so the full period population is ready for auditor sampling.",
+    "1. Record the title, category, affected system, business reason and change type.",
+    "2. Note security and privacy impact, and trigger a risk or privacy review if needed.",
+    "3. Record pre-change testing or validation results and a rollback plan.",
+    "4. Obtain independent approval from another operator (or pre-approval for a standard change).",
+    "5. Record implementation, post-change verification and supporting evidence.",
+    "6. Close the change record once review and verification are complete.",
 ];
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -161,6 +161,7 @@ pub enum ChangeHistoryAction {
     Created,
     Edited,
     Submitted,
+    ReturnedToDraft,
     Approved,
     Rejected,
     Implemented,
@@ -176,6 +177,7 @@ impl ChangeHistoryAction {
             Self::Created => "created",
             Self::Edited => "edited",
             Self::Submitted => "submitted",
+            Self::ReturnedToDraft => "returned_to_draft",
             Self::Approved => "approved",
             Self::Rejected => "rejected",
             Self::Implemented => "implemented",
@@ -519,6 +521,15 @@ pub struct UpdateChangeRecord {
 pub struct SubmitChangeRequest {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReturnChangeToDraftRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]

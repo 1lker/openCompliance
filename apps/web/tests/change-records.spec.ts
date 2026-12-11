@@ -311,8 +311,22 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   await page.getByLabel("Search changes").fill("firewall");
-  await page.getByLabel("Period from (UTC)").fill("2026-12-01");
-  await page.getByLabel("Period to (UTC)").fill("2026-12-31");
+  await page.getByRole("button", { name: /Filter by period/i }).click();
+  const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
+  const toInput = page.getByLabel("Period to (UTC)", { exact: true });
+  await fromInput.click();
+  await fromInput.fill("2026-12-01");
+  await expect(page).toHaveURL((url) => url.searchParams.get("from") === "2026-12-01");
+  // Editing the first period date keeps the collapsible mounted and preserves focus on the input.
+  await expect(fromInput).toBeFocused();
+  // Clearing the only active period date leaves the period panel open for continued editing.
+  await page.getByRole("button", { name: "Clear Period from (UTC)", exact: true }).click();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("from") && !url.searchParams.has("to"));
+  await expect(fromInput).toBeVisible();
+  await expect(toInput).toBeVisible();
+
+  await fromInput.fill("2026-12-01");
+  await toInput.fill("2026-12-31");
 
   await page.getByRole("combobox", { name: "State" }).click();
   await page.getByRole("option", { name: "Implemented without approval" }).click();
@@ -342,6 +356,9 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.reload();
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
+  // Navigating to or reloading a URL with active period params opens the period filter panel.
+  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toBeVisible();
   const lastQuery = listRequests.at(-1)!;
   expect(lastQuery.get("from")).toBe("2026-12-01");
   expect(lastQuery.get("to")).toBe("2026-12-31");
@@ -800,6 +817,96 @@ test("retries transient 503 detail responses once automatically while 404 fails 
   await page.goto("/changes/999");
   await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
   expect(notFoundAttempts).toBe(1);
+});
+
+test("shows only the refresh warning banner when a self-authored awaiting-approval change fails to refresh, and keeps Return to draft in More actions", async ({ page }) => {
+  const selfAuthoredAwaiting: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "105",
+    title: "Update production VPC peering route",
+    requesterMemberId: priya.id,
+    requester: priya,
+  };
+  await mockSession(page, operator);
+  let attempts = 0;
+  await mockChangeRoutes(page, operator, {
+    details: (id) => {
+      if (id !== "105") return undefined;
+      attempts += 1;
+      if (attempts === 2) {
+        return { change: selfAuthoredAwaiting, status: 500 };
+      }
+      return { change: selfAuthoredAwaiting, evidenceDocuments: [], history: [] };
+    },
+  });
+
+  await page.goto("/changes/105");
+  await expect(page.getByRole("heading", { level: 1, name: selfAuthoredAwaiting.title })).toBeVisible();
+
+  const awaitingNotice = page.getByRole("status").filter({
+    has: page.getByRole("button", { name: "Return to draft", exact: true }),
+  });
+  const refreshNotice = page.getByRole("status").filter({
+    has: page.getByRole("button", { name: "Retry", exact: true }),
+  });
+  const moreActions = page.getByRole("button", { name: `More actions for ${selfAuthoredAwaiting.title}` });
+
+  // Initial load shows the top self-approval notice without duplicating Return to draft in More actions.
+  await expect(awaitingNotice).toBeVisible();
+  await expect(refreshNotice).toHaveCount(0);
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Trigger a background detail refresh that fails: only the refresh banner renders (never two stacked
+  // banners) and Return to draft stays reachable in More actions.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(refreshNotice).toBeVisible();
+  await expect(awaitingNotice).toHaveCount(0);
+
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Retrying succeeds: refresh warning clears and the self-approval notice returns.
+  await refreshNotice.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(awaitingNotice).toBeVisible();
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expect(attempts).toBe(3);
+});
+
+test("hides filters and count on an empty register, keeps one New change button, and keeps one Record implementation button on an empty Implementation tab", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [], total: 0, nextAfter: null }),
+    details: {
+      "102": { change: awaitingApprovalOtherRequester, evidenceDocuments: [], history: [] },
+    },
+  });
+
+  const initialListResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET"
+      && new URL(response.url()).pathname === "/api/changes"
+      && response.ok(),
+  );
+  await page.goto("/changes");
+  await initialListResponse;
+  await expect(page.getByRole("heading", { level: 1, name: "Changes" })).toBeVisible();
+  await expect(page.getByRole("status", { name: "Loading changes" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Change log" }).getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(page.getByRole("search", { name: "Filter changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New change", exact: true })).toHaveCount(1);
+  await expect(page.getByText(/\b0 of 0\b/)).toHaveCount(0);
+
+  // Empty Implementation tab offers a single Record implementation button (not duplicated in region header + empty state).
+  await page.goto("/changes/102?tab=implementation");
+  const implPanel = page.getByRole("tabpanel", { name: "Implementation" });
+  await expect(implPanel).toBeVisible();
+  await expect(implPanel.getByRole("button", { name: "Record implementation", exact: true })).toHaveCount(1);
 });
 
 function detailFactValue(region: Locator, label: string) {

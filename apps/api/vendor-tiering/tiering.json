@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "note": "Proposed defaults awaiting product owner approval. A vendor's tier is the highest tier among its data shared and its answers. Each entry names its source.",
   "dataShared": {
     "source": "GDPR Art. 28 (processors of personal data) and ISO/IEC 27001:2022 A.5.19 (information the supplier receives)",
@@ -14,6 +14,7 @@
     {
       "id": "system_access",
       "text": "Does the vendor get access to your systems or networks?",
+      "help": "Answer Yes if the vendor's software or staff can connect to your systems, accounts, or internal network; Yes sets at least Medium tier.",
       "source": "ISO/IEC 27001:2022 A.5.19 and A.5.20; SOC 2 CC9.2",
       "options": [
         { "id": "no", "label": "No", "tier": "low" },
@@ -23,6 +24,7 @@
     {
       "id": "service_dependency",
       "text": "Would an outage of the vendor stop a service in program scope?",
+      "help": "Answer Yes if an outage at this vendor would interrupt a customer-facing or internal service in your program; Yes sets at least Medium tier.",
       "source": "ISO/IEC 27001:2022 A.5.21 and A.5.22; SOC 2 CC9.2",
       "options": [
         { "id": "no", "label": "No", "tier": "low" },

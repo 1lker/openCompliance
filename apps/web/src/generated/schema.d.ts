@@ -916,6 +916,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changes/{id}/return-to-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["returnChangeToDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changes/{id}/submit": {
         parameters: {
             query?: never;
@@ -11158,7 +11174,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        ChangeHistoryAction: "created" | "edited" | "submitted" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "imported" | "api_recorded";
+        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "imported" | "api_recorded";
         ChangeHistoryEvent: {
             action: components["schemas"]["ChangeHistoryAction"];
             actor: components["schemas"]["PersonRef"];
@@ -26898,6 +26914,10 @@ export interface components {
             retiredOn: string;
             workspaceId: string;
         };
+        ReturnChangeToDraftRequest: {
+            note?: string | null;
+            requestId: string;
+        };
         /** @enum {string} */
         ReviewActionStatus: "open" | "completed";
         ReviewAttendee: {
@@ -29404,6 +29424,8 @@ export interface components {
             tier: components["schemas"]["Tier"];
         };
         TierQuestion: {
+            /** @description Plain-language help explaining what a Yes answer means for this vendor. */
+            help?: string;
             id: string;
             options: components["schemas"]["TierOption"][];
             /** @description Framework references the question rests on. */
@@ -35807,6 +35829,87 @@ export interface operations {
                 };
             };
             /** @description Rejection could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    returnChangeToDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnChangeToDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Change returned to draft while keeping the submission in history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid requestId or note */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be returned to draft */
             500: {
                 headers: {
                     [name: string]: unknown;
