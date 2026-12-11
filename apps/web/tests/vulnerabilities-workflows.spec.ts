@@ -1003,12 +1003,36 @@ test("single-fact Change owner dialog updates owner without changing due date", 
 
   const dialog = page.getByRole("dialog", { name: "Change owner" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Save owner", exact: true })).toBeDisabled();
+  const ownerInput = dialog.getByRole("combobox", { name: /^Owner/ });
+  const saveButton = dialog.getByRole("button", { name: "Save owner", exact: true });
+  const footerStatus = dialog.locator("form").getByRole("status").filter({ hasText: /\S/ });
 
+  // No footer status text and no premature validation on open.
+  await expect(saveButton).toBeEnabled();
+  await expect(footerStatus).toHaveCount(0);
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+
+  // Submitting without changing the owner validates inline on the picker without sending a request.
+  await saveButton.click();
+  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
+  await expect(footerStatus).toHaveCount(0);
+  expect(updateBodies).toHaveLength(0);
+
+  // Clearing the current owner shows no validation or footer status text before submit.
   await dialog.getByRole("button", { name: "Clear selection" }).click();
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+  await expect(footerStatus).toHaveCount(0);
+
+  // Submitting while empty validates inline on the picker and focuses it without sending a request.
+  await saveButton.click();
+  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
+  await expect(ownerInput).toBeFocused();
+  await expect(footerStatus).toHaveCount(0);
+  expect(updateBodies).toHaveLength(0);
+
   await pickPerson(page, dialog, /^Owner/, "Marco Alvarez");
-  await expect(dialog.getByRole("button", { name: "Save owner", exact: true })).toBeEnabled();
-  await dialog.getByRole("button", { name: "Save owner", exact: true }).click();
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+  await saveButton.click();
 
   await expect(dialog).toHaveCount(0);
   expect(updateBodies).toHaveLength(1);
@@ -1639,4 +1663,33 @@ test("Add vulnerability pre-fills Owner with the signed-in operator and flags ev
   await expect(foundDate).toHaveAttribute("aria-invalid", "true");
   await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toHaveAttribute("aria-invalid", "true");
   expect(createBodies).toHaveLength(0);
+
+  // Switching to Scanner import with over-limit scanner fields and back to Manual entry never blocks submit.
+  await selectAstryxOption(page, drawer, /^Source/, "Scanner import");
+  const scannerInput = drawer.getByRole("textbox", { name: /^Scanner or report name/ });
+  const externalKeyInput = drawer.getByRole("textbox", { name: /^External finding key/ });
+  await scannerInput.fill("S".repeat(121));
+  await scannerInput.blur();
+  await externalKeyInput.fill("K".repeat(161));
+  await externalKeyInput.blur();
+  await expect(scannerInput).toHaveAttribute("aria-invalid", "true");
+  await expect(externalKeyInput).toHaveAttribute("aria-invalid", "true");
+
+  await selectAstryxOption(page, drawer, /^Source/, "Manual entry");
+  await expect(scannerInput).toHaveCount(0);
+  await expect(externalKeyInput).toHaveCount(0);
+
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Manual finding after scanner switch");
+  await foundDate.fill("2026-12-01");
+  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
+
+  await expect(drawer).toHaveCount(0);
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]).toMatchObject({
+    source: "manual",
+    title: "Manual finding after scanner switch",
+    scannerName: null,
+    externalKey: null,
+  });
 });
