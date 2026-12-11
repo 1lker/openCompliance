@@ -87,6 +87,29 @@ function findMainHeading(): HTMLElement | null {
   return isUsableFallbackTarget(heading) ? heading : null;
 }
 
+function isStillOnSameView(
+  openerLocation: { pathname: string; view: string | null } | null,
+  openerHeading: HTMLElement | null,
+  isMounted: boolean,
+  main: HTMLElement | null,
+): boolean {
+  const currentLocation = readCurrentViewLocation();
+  if (
+    openerLocation !== null
+    && currentLocation !== null
+    && (currentLocation.pathname !== openerLocation.pathname || currentLocation.view !== openerLocation.view)
+  ) {
+    return false;
+  }
+  if (openerHeading !== null && !openerHeading.isConnected) {
+    return false;
+  }
+  if (openerHeading === null && !isMounted && main?.querySelector(".oc-page-region")) {
+    return false;
+  }
+  return true;
+}
+
 function findRowControlInTable(tableRoot: HTMLElement): HTMLElement | null {
   if (!isUsableFallbackTarget(tableRoot)) return null;
   for (const selector of ["tbody a[href]", "tbody button:not(:disabled)"] as const) {
@@ -238,6 +261,7 @@ export function PeekPanel({
   const openerRegionRef = useRef<HTMLElement | null>(null);
   const openerLocationRef = useRef<{ pathname: string; view: string | null } | null>(null);
   const openerHeadingRef = useRef<HTMLElement | null>(null);
+  const externalFocusBeforeCloseRef = useRef<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
@@ -330,8 +354,29 @@ export function PeekPanel({
   // Record the exact `document.activeElement` right before child `<Drawer>`'s `useEffect` opens the
   // native popover host and snapshots its internal `triggerElementRef` (after any closing menu's
   // layout effect settles), while keeping the earlier trigger if the drawer reopened mid-exit.
+  // When closing (`effectiveOpen: true -> false`), record any interactive control the user focused
+  // outside the non-modal peek (e.g. a filter input) before `<Drawer>`'s `hidePopover()` runs so
+  // Astryx's synchronous trigger focus cannot steal focus away from it.
   useLayoutEffect(() => {
-    if (!effectiveOpen || pendingRestoreRef.current || typeof document === "undefined") return;
+    if (typeof document === "undefined") return;
+    if (!effectiveOpen) {
+      if (wasOpenRef.current) {
+        const dialog = dialogElRef.current;
+        const active = document.activeElement;
+        externalFocusBeforeCloseRef.current =
+          active instanceof HTMLElement
+          && active !== document.body
+          && active !== document.documentElement
+          && !dialog?.contains(active)
+          && !active.closest(TRANSIENT_OPENER_SELECTOR)
+          && isInteractiveOpener(active)
+            ? active
+            : null;
+      }
+      return;
+    }
+    externalFocusBeforeCloseRef.current = null;
+    if (pendingRestoreRef.current) return;
     openerLocationRef.current ??= readCurrentViewLocation();
     if (!openerHeadingRef.current?.isConnected) {
       openerHeadingRef.current = findMainHeading();
@@ -357,6 +402,23 @@ export function PeekPanel({
     }
   }, [effectiveOpen]);
 
+  // Capture external user focus on direct unmount while open (hosts without `OverlayPresence`).
+  useLayoutEffect(() => () => {
+    if (!wasOpenRef.current || typeof document === "undefined") return;
+    const dialog = dialogElRef.current;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement
+      && active !== document.body
+      && active !== document.documentElement
+      && !dialog?.contains(active)
+      && !active.closest(TRANSIENT_OPENER_SELECTOR)
+      && isInteractiveOpener(active)
+    ) {
+      externalFocusBeforeCloseRef.current = active;
+    }
+  }, []);
+
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
     pendingRestoreRef.current = false;
@@ -366,6 +428,7 @@ export function PeekPanel({
     const openerRegion = openerRegionRef.current;
     const openerLocation = openerLocationRef.current;
     const openerHeading = openerHeadingRef.current;
+    const externalFocusBeforeClose = externalFocusBeforeCloseRef.current;
     const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
     openerRef.current = null;
     astryxTriggerRef.current = null;
@@ -373,6 +436,7 @@ export function PeekPanel({
     openerRegionRef.current = null;
     openerLocationRef.current = null;
     openerHeadingRef.current = null;
+    externalFocusBeforeCloseRef.current = null;
     if (!mountedRef.current || !dialog?.isConnected) {
       dialogElRef.current = null;
     }
@@ -381,18 +445,27 @@ export function PeekPanel({
     // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or a user-focused filter control).
     if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
     const active = document.activeElement;
-    if (opener?.isConnected && active === opener) {
-      if (!isElementVisible(opener)) {
-        opener.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }
-      return;
-    }
     const focusIsOrphaned =
       !active
       || active === document.body
       || active === document.documentElement
       || !active.isConnected
       || Boolean(dialog?.contains(active));
+    const main = findMainContainer();
+    const sameView = isStillOnSameView(openerLocation, openerHeading, mountedRef.current, main);
+    if (sameView && isUsableFallbackTarget(externalFocusBeforeClose)) {
+      if (active === externalFocusBeforeClose) return;
+      if (focusIsOrphaned || active === astryxTrigger || active === opener) {
+        focusRestoredTarget(externalFocusBeforeClose);
+      }
+      return;
+    }
+    if (opener?.isConnected && active === opener) {
+      if (!isElementVisible(opener)) {
+        opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      return;
+    }
     // Astryx's `Drawer` captures its internal trigger once when opening the native popover host and
     // focuses it synchronously on close — even after stepping rows (`J`/`K`, Previous/Next, clicking
     // another row), a mid-exit reopen, or a WebKit mouse click that focused `<table tabindex="-1">`.
@@ -407,21 +480,7 @@ export function PeekPanel({
     // When the opener is null (e.g. deep-linked missing/off-page record) or disconnected (filtered
     // away, deleted, retired, or withdrawn), fall back only while still on the same register view
     // and pathname — never after "Open full record" or cross-view navigation.
-    const currentLocation = readCurrentViewLocation();
-    if (
-      openerLocation !== null
-      && currentLocation !== null
-      && (currentLocation.pathname !== openerLocation.pathname || currentLocation.view !== openerLocation.view)
-    ) {
-      return;
-    }
-    if (openerHeading !== null && !openerHeading.isConnected) {
-      return;
-    }
-    const main = findMainContainer();
-    if (openerHeading === null && !mountedRef.current && main?.querySelector(".oc-page-region")) {
-      return;
-    }
+    if (!sameView) return;
     const fallbackTarget = findFallbackFocusTarget(openerTable, openerRegion, main);
     if (fallbackTarget) {
       focusFallbackTarget(fallbackTarget);

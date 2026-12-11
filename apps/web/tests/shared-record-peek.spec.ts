@@ -612,11 +612,8 @@ test.describe("IAN-450 shared record peek contract", () => {
     await mockTrustCenter(page, [publishedDoc1]);
     await mockControls(page, [control1, control2, control3]);
 
-    // Visit a prior workspace view first so a second Browser Back after closing a stepped peek proves
-    // no extra history entry was left on the stack.
-    await page.goto("/trust-center");
-    await expect(page.getByRole("heading", { level: 1, name: "Trust Center" })).toBeVisible();
-
+    // Visit /controls directly for the interactive stepping, search-input, synthetic-click, and
+    // Close checks; the Browser Back history check below starts cleanly from /trust-center -> /controls.
     await page.goto("/controls");
     const table = page.getByRole("table", { name: "Control definitions", exact: true });
     const row1Link = table.getByRole("link", { name: control1.title, exact: true });
@@ -729,7 +726,14 @@ test.describe("IAN-450 shared record peek contract", () => {
     await expect(row1Link).toBeFocused();
 
     // Browser Back after stepping closes the peek straight to the list, puts focus on the last-shown
-    // row link, keeps the table mounted, and leaves no second history entry.
+    // row link, keeps the table mounted, and leaves no second history entry: start cleanly from a
+    // prior view (`/trust-center` -> `/controls`) so one further Back leaves `/controls`.
+    await page.goto("/trust-center");
+    await expect(page.getByRole("heading", { level: 1, name: "Trust Center" })).toBeVisible();
+    await page.goto("/controls");
+    await expect(row1Link).toBeVisible();
+    await markMounted(table, "controls-back-peek");
+
     await row1Link.click();
     await expect(row1Peek).toBeVisible();
     await page.keyboard.press("j");
@@ -740,7 +744,7 @@ test.describe("IAN-450 shared record peek contract", () => {
     await page.goBack();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).toHaveURL(/\/controls$/);
-    await expect.poll(() => readMountToken(table)).toBe("controls-shared-peek");
+    await expect.poll(() => readMountToken(table)).toBe("controls-back-peek");
     await expect(row3Link).toBeFocused();
     await page.goBack();
     await expect(page).toHaveURL(/\/trust-center$/);
