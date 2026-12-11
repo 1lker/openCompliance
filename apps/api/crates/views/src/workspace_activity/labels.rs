@@ -271,6 +271,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "change_record_submitted",
         "Change record submitted for approval",
     ),
+    (
+        "change_record_returned_to_draft",
+        "Change record returned to draft",
+    ),
     ("change_record_approved", "Change record approved"),
     ("change_record_rejected", "Change record rejected"),
     ("change_record_implemented", "Change record implemented"),
@@ -743,7 +747,8 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0191_people_joins_and_screening.sql");
+        let migration =
+            include_str!("../../../../migrations/0192_change_record_return_to_draft.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

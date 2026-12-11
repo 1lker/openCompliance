@@ -151,7 +151,7 @@ function TombstonePeekBody({
             ) : (
               <Person
                 person={tombstone.deletedBy}
-                secondary={tombstone.deletedBy.id === selfMemberId ? "You" : undefined}
+                markers={tombstone.deletedBy.id === selfMemberId ? "You" : undefined}
                 inline
               />
             )}

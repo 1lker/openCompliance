@@ -267,6 +267,7 @@ const labels = new Map<string, string>([
   ["audit_incident_read", "Incident viewed"],
   ["change_record_created", "Change record created"],
   ["change_record_submitted", "Change record submitted for approval"],
+  ["change_record_returned_to_draft", "Change record returned to draft"],
   ["change_record_approved", "Change record approved"],
   ["change_record_rejected", "Change record rejected"],
   ["change_record_implemented", "Change record implemented"],
