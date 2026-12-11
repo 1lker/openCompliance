@@ -5,7 +5,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkScope } from "../src/my-work/transport";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 type Risk = components["schemas"]["ProgramRisk"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -1150,8 +1150,7 @@ test(
     await createDrawer.getByLabel("Title").fill("Access reviews");
     await createDrawer.getByLabel("Objective").fill("Review production access quarterly.");
     await createDrawer.getByLabel("Scope").fill("Production IAM accounts");
-    await createDrawer.getByRole("combobox", { name: /^Control owner\b/ }).click();
-    await page.getByRole("option", { name: /^Priya Shah/ }).click();
+    await expect(chosenPerson(createDrawer, "Control owner")).toHaveText("Priya Shah");
     await createDrawer.getByLabel("Next review date").fill("2027-05-01");
     await createDrawer.getByRole("button", { name: "Save control", exact: true }).click();
     await expect(createDrawer).toHaveCount(0);
