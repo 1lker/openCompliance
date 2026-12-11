@@ -1526,3 +1526,63 @@ async fn next_link_fragment_only_difference_raises_pagination_gap() {
     assert_eq!(self_listing.items.len(), 1);
     assert_eq!(self_cycle.calls.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn client_assertion_signs_and_verifies_ps256_signature() {
+    use base64::engine::general_purpose::STANDARD;
+    use ring::signature::{RSA_PSS_2048_8192_SHA256, UnparsedPublicKey};
+    use x509_cert::{Certificate, der::Decode};
+
+    // Header and claims (`x5t#S256`, `aud`, `iss`, `sub`) are covered above in
+    // `token_auth_handles_secret_rsa_cert_non_rsa_key_and_error_classification`.
+    // Independently verify the raw PS256 signature (32-byte salt, MGF1-SHA256) produced by
+    // `client_assertion` against the X.509 certificate's public key using `ring`.
+    let pem = open_compliance_core::test_support::rsa_certificate_pem();
+    let audience = token_endpoint(TEST_TENANT);
+    let jwt = client_assertion(pem, TEST_CLIENT_ID, &audience).unwrap();
+
+    let (signing_input, sig_b64) = jwt.rsplit_once('.').unwrap();
+    let (header_b64, payload_b64) = signing_input.split_once('.').unwrap();
+    assert!(!payload_b64.contains('.'), "JWT must have 3 segments");
+    let header: Value =
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header_b64).unwrap()).unwrap();
+    assert_eq!(header["alg"], "PS256");
+
+    let cert_begin = "-----BEGIN CERTIFICATE-----";
+    let cert_end = "-----END CERTIFICATE-----";
+    let start = pem.find(cert_begin).expect("certificate PEM header");
+    let stop = pem[start..].find(cert_end).expect("certificate PEM footer");
+    let cert_b64: String = pem[start + cert_begin.len()..start + stop]
+        .lines()
+        .flat_map(|line| line.trim().chars())
+        .collect();
+    let cert_der = STANDARD.decode(cert_b64).expect("valid certificate base64");
+    let cert = Certificate::from_der(&cert_der).expect("valid X.509 certificate");
+    let public_key_der = cert
+        .tbs_certificate
+        .subject_public_key_info
+        .subject_public_key
+        .raw_bytes();
+
+    let sig_bytes = URL_SAFE_NO_PAD.decode(sig_b64).unwrap();
+    let verifier = UnparsedPublicKey::new(&RSA_PSS_2048_8192_SHA256, public_key_der);
+    verifier
+        .verify(signing_input.as_bytes(), &sig_bytes)
+        .expect("ring must verify PS256 signature against certificate public key");
+
+    let mut tampered_sig = sig_bytes.clone();
+    tampered_sig[0] ^= 0x01;
+    assert!(
+        verifier
+            .verify(signing_input.as_bytes(), &tampered_sig)
+            .is_err(),
+        "ring must reject tampered PS256 signature"
+    );
+
+    let mut tampered_input = signing_input.as_bytes().to_vec();
+    tampered_input[0] ^= 0x01;
+    assert!(
+        verifier.verify(&tampered_input, &sig_bytes).is_err(),
+        "ring must reject tampered PS256 signing input"
+    );
+}

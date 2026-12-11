@@ -89,6 +89,11 @@ pub(crate) struct ActivityEvent {
     /// Title of the audit engagement the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) audit_engagement_title: Option<String>,
+    /// Label of the reviewed item an audit feedback event is about, formatted the same way the
+    /// engagement screens name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) audit_feedback_item_title: Option<String>,
     /// The reviewer an audit team invitation or removal is about, by display name.
     #[schema(required = true)]
     #[sqlx(json(nullable))]
@@ -425,6 +430,9 @@ impl ActivityEvent {
         if self.audit_engagement_id.is_none() {
             self.audit_engagement_title = None;
         }
+        if self.audit_engagement_id.is_none() || self.audit_item_id.is_none() {
+            self.audit_feedback_item_title = None;
+        }
         if self.check_id.is_none() {
             self.check_title = None;
             self.exception_reason_code = None;
@@ -481,6 +489,7 @@ fn select_prefix() -> String {
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title,
+                resolved.audit_feedback_item_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
                 resolved.vendor_name,
@@ -741,7 +750,78 @@ fn select_prefix() -> String {
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
                      THEN (SELECT obj.title FROM isms_objectives obj
                            WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
-                END AS isms_objective_title
+                END AS isms_objective_title,
+                CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
+                      AND a.audit_engagement_id IS NOT NULL
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT
+                             CASE
+                               WHEN f.check_id IS NOT NULL THEN COALESCE(
+                                 (SELECT NULLIF(btrim(receipt.evidence->>'title'), '')
+                                  FROM review_evidence_receipts receipt
+                                  WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+                                      = (f.workspace_id, f.check_id, f.evidence_revision_digest)),
+                                 (SELECT chk.title
+                                  FROM checks chk
+                                  WHERE (chk.workspace_id, chk.id) = (f.workspace_id, f.check_id)),
+                                 'Check'
+                               )
+                               WHEN f.finding_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'External report · ' || ef.title || ', revision ' || r.revision_number::text
+                                  FROM external_finding_reports r
+                                  JOIN external_findings ef
+                                    ON (ef.workspace_id, ef.id) = (r.workspace_id, r.finding_id)
+                                  WHERE (r.workspace_id, r.finding_id, r.id)
+                                      = (f.workspace_id, f.finding_id, f.report_id)),
+                                 'External report'
+                               )
+                               WHEN f.manual_evidence_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Manual evidence · ' || e.title || ', control '
+                                         || COALESCE(rev.definition->>'title', ctl.title)
+                                         || ', revision ' || f.manual_control_revision::text
+                                  FROM control_manual_evidence e
+                                  JOIN program_controls ctl
+                                    ON (ctl.workspace_id, ctl.id) = (e.workspace_id, e.control_id)
+                                  LEFT JOIN program_control_revisions rev
+                                    ON (rev.workspace_id, rev.control_id, rev.revision)
+                                     = (e.workspace_id, e.control_id, f.manual_control_revision)
+                                  WHERE (e.workspace_id, e.control_id, e.id)
+                                      = (f.workspace_id, f.control_id, f.manual_evidence_id)),
+                                 'Manual evidence'
+                               )
+                               WHEN f.policy_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Policy · ' || prev.title || ', version ' || f.policy_revision::text
+                                  FROM program_policy_revisions prev
+                                  WHERE (prev.workspace_id, prev.policy_id, prev.revision)
+                                      = (f.workspace_id, f.policy_id, f.policy_revision)),
+                                 'Policy version ' || f.policy_revision::text
+                               )
+                               WHEN f.policy_roster_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Policy roster · ' || r.policy_title || ', version '
+                                         || r.revision::text || ' (' || to_char(r.as_of_on, 'FMDD Mon YYYY') || ')'
+                                  FROM audit_engagement_policy_rosters r
+                                  WHERE (r.workspace_id, r.engagement_id, r.id)
+                                      = (f.workspace_id, f.engagement_id, f.policy_roster_id)),
+                                 'Policy acknowledgement roster'
+                               )
+                               WHEN f.iso27001_soa_version_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'ISO 27001 Statement of Applicability · Version '
+                                         || soa.version_number::text || ' · ' || soa.title
+                                  FROM iso27001_soa_versions soa
+                                  WHERE (soa.workspace_id, soa.id) = (f.workspace_id, f.iso27001_soa_version_id)),
+                                 'ISO 27001 Statement of Applicability'
+                               )
+                               ELSE COALESCE(
+                                 (SELECT 'Risk assessment snapshot · ' || snap.title
+                                  FROM program_risk_assessment_snapshots snap
+                                  WHERE (snap.workspace_id, snap.id) = (f.workspace_id, f.risk_snapshot_id)),
+                                 'Risk assessment snapshot'
+                               )
+                             END
+                           FROM audit_engagement_feedback f
+                           WHERE (f.workspace_id, f.engagement_id, f.id)
+                               = (a.workspace_id, a.audit_engagement_id, a.audit_item_id::bigint))
+                END AS audit_feedback_item_title
               OFFSET 0
          ) resolved ON true
          WHERE a.workspace_id = ",
@@ -836,7 +916,7 @@ async fn fetch_activity_batch(
     get, path = "/api/workspace/activity", operation_id = "listWorkspaceActivity",
     params(ActivityQuery),
     responses(
-        (status = 200, description = "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested.", body = ActivityPage),
+        (status = 200, description = "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested; example-workspace role switches (`example_role_switched`) are excluded from default changes unless `recordType=member`, `reads=include`, or an explicit `kind` is requested.", body = ActivityPage),
         (status = 400, description = "Invalid filter or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
@@ -997,6 +1077,7 @@ mod tests {
             previous_member: None,
             report_file_id: None,
             audit_engagement_title: None,
+            audit_feedback_item_title: None,
             reviewer: None,
             access_change_reason: None,
             access_ends_on: None,

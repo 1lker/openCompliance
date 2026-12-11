@@ -66,16 +66,16 @@ export default function ManualEvidenceForm({
       <DateField label="Evidence date" value={date} onChange={setDate} isDisabled={busy}
         status={fieldStatus(problem, "evidenceOn")} />
       <TextInput
-        label="Custodian document reference"
-        description="Use the document identifier assigned by the custodian."
+        label="Document reference"
+        description="Identifier or location of the file kept outside Open Compliance."
         value={documentReference}
         onChange={setDocumentReference}
         isDisabled={busy}
         status={fieldStatus(problem, "documentReference")}
       />
       <TextInput
-        label="SHA-256 checksum"
-        description="Paste the 64-character hexadecimal checksum. The sha256: prefix is optional."
+        label="File checksum"
+        description="64-character checksum from the file (the sha256: prefix is optional)."
         value={documentDigest}
         onChange={setDocumentDigest}
         autoCapitalize="none"

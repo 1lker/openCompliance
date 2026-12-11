@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6c
 WORKDIR /workspace/apps/web
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
 RUN corepack enable \
-    && corepack prepare pnpm@11.25.0+sha512.5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956 --activate \
+    && corepack prepare --activate \
     && pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/ ./
 RUN pnpm build

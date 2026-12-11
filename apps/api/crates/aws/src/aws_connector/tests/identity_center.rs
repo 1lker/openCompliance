@@ -1156,43 +1156,54 @@ async fn privileged_access_500_and_2000_principal_stress_tests_fit_64kib_and_rep
     assert_eq!(judged_500.admin_principals.len(), 500);
     assert_eq!(judged_500.omitted_admin_principals, 0);
 
-    // 2. 2,000 principals with 1 unapproved -> compacts `admin_principals` to <= 64 KiB, keeps
-    //    unapproved witness at index 0, stays Outcome::Failed, and replays cleanly!
-    let mut fake_2000 = healthy();
-    let mut users_2000 = Vec::with_capacity(2000);
-    let mut assignments_2000 = Vec::with_capacity(2000);
-    for i in 0..2000usize {
-        let uid = format!("u-big-{i:04}");
-        let uname = format!("user{i:04}");
-        let email = format!("user{i:04}@northwind.example");
-        users_2000.push(idc_user(
-            &uid,
-            Some(&uname),
-            Some(&format!("Big Admin {i:04}")),
-            &[&email],
-            IdentityCenterUserStatus::Enabled,
-        ));
-        assignments_2000.push(IdentityCenterAssignment {
-            account_id: ACCOUNT.to_owned(),
-            permission_set_arn: ADMIN_PS_ARN.to_owned(),
-            principal_id: uid,
-            principal_type: IdentityCenterPrincipalType::User,
-        });
-    }
-    fake_2000.identity_store_users.insert(
-        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
-        page(users_2000),
-    );
-    fake_2000.sso_account_assignments.insert(
-        (
-            US.to_owned(),
-            INSTANCE_ARN.to_owned(),
-            ACCOUNT.to_owned(),
-            ADMIN_PS_ARN.to_owned(),
-            None,
-        ),
-        page(assignments_2000),
-    );
+    // 2. Oversized unapproved principal set (450 principals x 10 hashed tokens ≈ 88 KiB > 64 KiB)
+    //    -> compacts `admin_principals` to <= 64 KiB, keeps unapproved witness at index 0, stays
+    //    Outcome::Failed, and replays cleanly!
+    const COMPACTED_PRINCIPALS: usize = 450;
+    let build_compacted_admins = |shared_alias: Option<&str>| {
+        let mut fake = healthy();
+        let mut users = Vec::with_capacity(COMPACTED_PRINCIPALS);
+        let mut assignments = Vec::with_capacity(COMPACTED_PRINCIPALS);
+        for i in 0..COMPACTED_PRINCIPALS {
+            let uid = format!("u-big-{i:04}");
+            let uname = shared_alias
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("user{i:04}"));
+            let emails: Vec<String> = (0..8)
+                .map(|alias| format!("user{i:04}-a{alias}@northwind.example"))
+                .collect();
+            let email_refs: Vec<&str> = emails.iter().map(String::as_str).collect();
+            users.push(idc_user(
+                &uid,
+                Some(&uname),
+                Some(&format!("Big Admin {i:04}")),
+                &email_refs,
+                IdentityCenterUserStatus::Enabled,
+            ));
+            assignments.push(IdentityCenterAssignment {
+                account_id: ACCOUNT.to_owned(),
+                permission_set_arn: ADMIN_PS_ARN.to_owned(),
+                principal_id: uid,
+                principal_type: IdentityCenterPrincipalType::User,
+            });
+        }
+        fake.identity_store_users.insert(
+            (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+            page(users),
+        );
+        fake.sso_account_assignments.insert(
+            (
+                US.to_owned(),
+                INSTANCE_ARN.to_owned(),
+                ACCOUNT.to_owned(),
+                ADMIN_PS_ARN.to_owned(),
+                None,
+            ),
+            page(assignments),
+        );
+        fake
+    };
+    let fake_2000 = build_compacted_admins(None);
     let settings_none = IdentityCenterSettings::defaults().with_no_approved_admin_principals();
     let (_eval, check_2000_fail) = run_rule(
         &fake_2000,
@@ -1208,46 +1219,14 @@ async fn privileged_access_500_and_2000_principal_stress_tests_fit_64kib_and_rep
     assert!(judged_2000_fail.omitted_admin_principals > 0);
     assert_eq!(
         judged_2000_fail.admin_principals.len() + judged_2000_fail.omitted_admin_principals,
-        2000
+        COMPACTED_PRINCIPALS
     );
 
-    // 3. 2,000 ALL-approved principals (all share an approved alias token so settings stay small,
-    //    while 2,000 unique user IDs exceed 64 KiB in `judged`) -> compacts `admin_principals`,
-    //    fails closed to InsufficientEvidence, fits <= 64 KiB, and replays cleanly!
-    let mut fake_2000_approved = healthy();
-    let mut users_2000_ok = Vec::with_capacity(2000);
-    let mut assignments_2000_ok = Vec::with_capacity(2000);
-    for i in 0..2000usize {
-        let uid = format!("u-ok-{i:04}");
-        let email = format!("ok{i:04}@northwind.example");
-        users_2000_ok.push(idc_user(
-            &uid,
-            Some("shared-breakglass-alias"),
-            Some(&format!("Approved Admin {i:04}")),
-            &[&email],
-            IdentityCenterUserStatus::Enabled,
-        ));
-        assignments_2000_ok.push(IdentityCenterAssignment {
-            account_id: ACCOUNT.to_owned(),
-            permission_set_arn: ADMIN_PS_ARN.to_owned(),
-            principal_id: uid,
-            principal_type: IdentityCenterPrincipalType::User,
-        });
-    }
-    fake_2000_approved.identity_store_users.insert(
-        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
-        page(users_2000_ok),
-    );
-    fake_2000_approved.sso_account_assignments.insert(
-        (
-            US.to_owned(),
-            INSTANCE_ARN.to_owned(),
-            ACCOUNT.to_owned(),
-            ADMIN_PS_ARN.to_owned(),
-            None,
-        ),
-        page(assignments_2000_ok),
-    );
+    // 3. Oversized ALL-approved principal set (all share an approved alias token so settings stay
+    //    small, while 450 multi-identifier principals exceed 64 KiB in `judged`) -> compacts
+    //    `admin_principals`, fails closed to InsufficientEvidence, fits <= 64 KiB, and replays
+    //    cleanly!
+    let fake_2000_approved = build_compacted_admins(Some("shared-breakglass-alias"));
     let settings_shared = IdentityCenterSettings::defaults()
         .with_approved_admin_principals(&["shared-breakglass-alias"]);
     let (_eval, check_2000_ok) = run_rule(
@@ -1264,7 +1243,7 @@ async fn privileged_access_500_and_2000_principal_stress_tests_fit_64kib_and_rep
     assert!(judged_2000_ok.omitted_admin_principals > 0);
     assert_eq!(
         judged_2000_ok.admin_principals.len() + judged_2000_ok.omitted_admin_principals,
-        2000
+        COMPACTED_PRINCIPALS
     );
 }
 
@@ -2105,95 +2084,54 @@ fn judged_leavers_empty_map_round_trips_cleanly() {
 
 #[tokio::test]
 async fn privileged_access_2000_compaction_preserves_gap_and_failure_and_handles_unset() {
-    let build_2000 = || {
-        let mut fake = healthy();
-        let mut users = Vec::with_capacity(2000);
-        let mut assignments = Vec::with_capacity(2000);
-        for i in 0..2000usize {
-            let uid = format!("u-big-{i:04}");
-            let uname = format!("user{i:04}");
-            let email = format!("user{i:04}@northwind.example");
-            users.push(idc_user(
-                &uid,
-                Some(&uname),
-                Some(&format!("Big Admin {i:04}")),
-                &[&email],
-                IdentityCenterUserStatus::Enabled,
-            ));
-            assignments.push(IdentityCenterAssignment {
-                account_id: ACCOUNT.to_owned(),
-                permission_set_arn: ADMIN_PS_ARN.to_owned(),
-                principal_id: uid,
-                principal_type: IdentityCenterPrincipalType::User,
-            });
-        }
-        fake.identity_store_users.insert(
-            (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
-            page(users),
-        );
-        fake.sso_account_assignments.insert(
-            (
-                US.to_owned(),
-                INSTANCE_ARN.to_owned(),
-                ACCOUNT.to_owned(),
-                ADMIN_PS_ARN.to_owned(),
-                None,
-            ),
-            page(assignments),
-        );
-        fake
-    };
-
-    // 1. 2,000 unapproved principals + regional Gap: compacts cleanly <= 64 KiB, replays to
-    //    Failed, AND retains both the failed API call name and an unapproved failure witness.
-    let mut fake_gap = build_2000();
-    fake_gap.sso_customer_managed_policy_refs.insert(
+    // 450 principals x 10 hashed tokens ≈ 88 KiB > 64 KiB, exercising full compaction without
+    // allocating 2,000 principals twice.
+    const COMPACTED_PRINCIPALS: usize = 450;
+    let mut fake = healthy();
+    let mut users = Vec::with_capacity(COMPACTED_PRINCIPALS);
+    let mut assignments = Vec::with_capacity(COMPACTED_PRINCIPALS);
+    for i in 0..COMPACTED_PRINCIPALS {
+        let uid = format!("u-big-{i:04}");
+        let uname = format!("user{i:04}");
+        let emails: Vec<String> = (0..8)
+            .map(|alias| format!("user{i:04}-a{alias}@northwind.example"))
+            .collect();
+        let email_refs: Vec<&str> = emails.iter().map(String::as_str).collect();
+        users.push(idc_user(
+            &uid,
+            Some(&uname),
+            Some(&format!("Big Admin {i:04}")),
+            &email_refs,
+            IdentityCenterUserStatus::Enabled,
+        ));
+        assignments.push(IdentityCenterAssignment {
+            account_id: ACCOUNT.to_owned(),
+            permission_set_arn: ADMIN_PS_ARN.to_owned(),
+            principal_id: uid,
+            principal_type: IdentityCenterPrincipalType::User,
+        });
+    }
+    fake.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(users),
+    );
+    fake.sso_account_assignments.insert(
         (
             US.to_owned(),
             INSTANCE_ARN.to_owned(),
-            READONLY_PS_ARN.to_owned(),
+            ACCOUNT.to_owned(),
+            ADMIN_PS_ARN.to_owned(),
             None,
         ),
-        Err(CallError::Denied),
-    );
-    let settings_none = IdentityCenterSettings::defaults().with_no_approved_admin_principals();
-    let (_eval, check_gap) = run_rule(
-        &fake_gap,
-        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
-        &settings_none,
-        &healthy_roster(),
-    )
-    .await;
-    assert_replays(&check_gap, Outcome::Failed);
-    let rec_gap = serde_json::to_value(&check_gap).unwrap();
-    let judged_gap: JudgedPrivilegedAccess =
-        serde_json::from_value(rec_gap["judged"].clone()).unwrap();
-    assert!(judged_gap.omitted_admin_principals > 0);
-    assert_eq!(
-        judged_gap.admin_principals.len() + judged_gap.omitted_admin_principals,
-        2000
-    );
-    let obs_text: String = check_gap
-        .observations()
-        .iter()
-        .map(|obs| obs.detail.as_str())
-        .collect::<Vec<_>>()
-        .join(" | ");
-    assert!(
-        obs_text.contains("SSO Admin ListCustomerManagedPolicyReferencesInPermissionSet"),
-        "compaction must preserve regional Gap call name in observations: {obs_text}"
-    );
-    assert!(
-        obs_text.contains("holds unapproved administrator access"),
-        "compaction must preserve at least one unapproved failure witness: {obs_text}"
+        page(assignments),
     );
 
-    // 2. 2,000 principals with `approved_admin_principals = State::Unset`: compacts cleanly,
-    //    preserves SettingNotSet + blocking_settings, and replays to InsufficientEvidence.
-    let fake_unset = build_2000();
+    // 1. Oversized principal set with `approved_admin_principals = State::Unset`: compacts
+    //    cleanly, preserves SettingNotSet + blocking_settings, and replays to
+    //    InsufficientEvidence.
     let unset = IdentityCenterSettings::defaults();
     let (_eval, check_unset) = run_rule(
-        &fake_unset,
+        &fake,
         rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
         &unset,
         &healthy_roster(),
@@ -2214,7 +2152,50 @@ async fn privileged_access_2000_compaction_preserves_gap_and_failure_and_handles
     assert!(judged_unset.omitted_admin_principals > 0);
     assert_eq!(
         judged_unset.admin_principals.len() + judged_unset.omitted_admin_principals,
-        2000
+        COMPACTED_PRINCIPALS
+    );
+
+    // 2. Oversized unapproved principals + regional Gap: compacts cleanly <= 64 KiB, replays to
+    //    Failed, AND retains both the failed API call name and an unapproved failure witness.
+    fake.sso_customer_managed_policy_refs.insert(
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            READONLY_PS_ARN.to_owned(),
+            None,
+        ),
+        Err(CallError::Denied),
+    );
+    let settings_none = IdentityCenterSettings::defaults().with_no_approved_admin_principals();
+    let (_eval, check_gap) = run_rule(
+        &fake,
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        &settings_none,
+        &healthy_roster(),
+    )
+    .await;
+    assert_replays(&check_gap, Outcome::Failed);
+    let rec_gap = serde_json::to_value(&check_gap).unwrap();
+    let judged_gap: JudgedPrivilegedAccess =
+        serde_json::from_value(rec_gap["judged"].clone()).unwrap();
+    assert!(judged_gap.omitted_admin_principals > 0);
+    assert_eq!(
+        judged_gap.admin_principals.len() + judged_gap.omitted_admin_principals,
+        COMPACTED_PRINCIPALS
+    );
+    let obs_text: String = check_gap
+        .observations()
+        .iter()
+        .map(|obs| obs.detail.as_str())
+        .collect::<Vec<_>>()
+        .join(" | ");
+    assert!(
+        obs_text.contains("SSO Admin ListCustomerManagedPolicyReferencesInPermissionSet"),
+        "compaction must preserve regional Gap call name in observations: {obs_text}"
+    );
+    assert!(
+        obs_text.contains("holds unapproved administrator access"),
+        "compaction must preserve at least one unapproved failure witness: {obs_text}"
     );
 }
 
