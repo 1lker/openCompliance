@@ -553,19 +553,20 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
     "Single-button Region",
   );
 
-  // 2. Two-button PeekPanel footer (ControlPeek: primary on top, Open full record below at < 640 px).
+  // 2. PeekPanel footer (ControlPeek: primary on top, secondary actions below at < 640 px).
   await page.goto("/controls?peek=control%3A12");
   const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(controlPeek).toBeVisible();
   await waitForFiniteAnimations(page);
   const controlOpenFull = controlPeek.getByRole("link", { name: "Open full record", exact: true });
+  const controlRequestEvidence = controlPeek.getByRole("button", { name: "Request evidence", exact: true });
   const controlEdit = controlPeek.getByRole("button", { name: "Edit control", exact: true });
   await expectOverlayFooterOrdered(
     controlPeek.locator(".oc-actions").last(),
-    [controlOpenFull, controlEdit],
-    ["Open full record", "Edit control"],
-    [controlEdit, controlOpenFull],
-    ["Edit control", "Open full record"],
+    [controlOpenFull, controlRequestEvidence, controlEdit],
+    ["Open full record", "Request evidence", "Edit control"],
+    [controlEdit, controlOpenFull, controlRequestEvidence],
+    ["Edit control", "Open full record", "Request evidence"],
     viewportWidth,
     "ControlPeek",
   );

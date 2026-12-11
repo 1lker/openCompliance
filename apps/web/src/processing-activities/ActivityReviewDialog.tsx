@@ -210,7 +210,7 @@ export function MarkReviewedDialog({
         rows={3}
         value={note}
         isDisabled={busy}
-        description="Optional summary of what was verified during this review."
+        description="Summary of what was verified during this review."
         onChange={(value) => {
           setNote(value);
           setNoteError(undefined);
@@ -402,9 +402,11 @@ export function ChangeReviewIntervalDialog({
       || value === undefined
       || !Number.isSafeInteger(value)
       || value < 1
-      || value > MAX_WHOLE_NUMBER
     ) {
-      return `Enter a whole number of days from 1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")}.`;
+      return "Enter a whole number of days of at least 1.";
+    }
+    if (value > MAX_WHOLE_NUMBER) {
+      return "Enter a shorter review interval.";
     }
     return undefined;
   }
@@ -474,7 +476,7 @@ export function ChangeReviewIntervalDialog({
         value={days}
         isIntegerOnly
         isDisabled={busy}
-        description={`How often this processing activity must be reviewed (1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")} days).`}
+        description="Number of days between reviews."
         onChange={(value) => {
           committed.current.days = value ?? undefined;
           setDays(value ?? undefined);
