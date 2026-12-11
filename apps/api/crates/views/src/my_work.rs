@@ -201,8 +201,6 @@ pub(crate) enum WorkAction {
     OpenChangeRecord,
     OpenIncident,
     OpenIncidentFollowUp,
-    /// Answer an auditor's follow-up in its engagement thread.
-    AnswerFollowUp,
 }
 
 impl WorkAction {
@@ -238,7 +236,6 @@ impl WorkAction {
             Self::OpenChangeRecord => "open_change_record",
             Self::OpenIncident => "open_incident",
             Self::OpenIncidentFollowUp => "open_incident_follow_up",
-            Self::AnswerFollowUp => "answer_follow_up",
         }
     }
 }

@@ -29,7 +29,7 @@ async fn sign_in_presets(
     cookie
 }
 
-async fn seed_check(pool: &PgPool, workspace: &str, check_id: &str, title: &str) {
+pub(super) async fn seed_check(pool: &PgPool, workspace: &str, check_id: &str, title: &str) {
     sqlx::query(
         "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
          VALUES ($1, $2, $3, 'Synthetic review fixture', 'northwind/payments', '2026-01-01T00:00:00Z',

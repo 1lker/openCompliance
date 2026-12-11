@@ -105,7 +105,6 @@ const actionLabels: Record<WorkAction, string> = {
   open_change_record: "Open change",
   open_incident: "Open incident",
   open_incident_follow_up: "Open follow-up",
-  answer_follow_up: "Answer follow-up",
 };
 
 /** A row that stands for every item of its kind in its group, by the kinds the server groups. */
@@ -300,6 +299,8 @@ export function Why({ item, asOf, showOwner = false }: {
   }
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
   if (!showOwner && item.primaryAction === "assign_owner") return <Person person={null} />;
+  // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
+  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} secondary="Owner" />;
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
@@ -320,7 +321,13 @@ export function hasReason(item: WorkItem, showOwner = false): boolean {
     return true;
   }
   if (showOwner) return false;
-  return item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner";
+  return item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner"
+    || namesOtherOwner(item);
+}
+
+/** A remediation to assign that waits on this member because its owner may not open the task. */
+function namesOtherOwner(item: WorkItem): boolean {
+  return item.primaryAction === "assign_remediation" && item.ownerActive === false;
 }
 
 /** Owner cell shown in "everyone" and "no owner" scopes; workspace-wide triage items carry no owner slot. */
@@ -380,8 +387,7 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReaso
   ) : (
     <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
-  const writtenDetail = WRITTEN_DETAIL_KINDS.has(item.kind) || item.primaryAction === "answer_follow_up";
-  const detailText = item.detail && !isGroupedRow(item) && !writtenDetail
+  const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
     ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
     : null;
   const kindNode = <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;

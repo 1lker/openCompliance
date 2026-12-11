@@ -1,3 +1,6 @@
+use std::collections::BTreeSet;
+
+use super::review_follow_ups::seed_check;
 use super::*;
 
 /// Every item of `group` as `(kind, primaryAction, id)`.
@@ -20,13 +23,46 @@ fn row(kind: &str, action: &str, id: &str) -> (String, String, String) {
     (kind.to_owned(), action.to_owned(), id.to_owned())
 }
 
-/// Shares the finding's first report with the engagement, so an auditor can ask about it.
-async fn share_report(pool: &PgPool, workspace: &str, engagement: &str, finding: &str) -> String {
+/// The row of an auditor's follow-up on an engagement record.
+fn follow_up_row(id: i64) -> (String, String, String) {
+    row("review_follow_up", "respond", &format!("engagement:{id}"))
+}
+
+/// The waiting items of an operator's queue that are auditor follow-ups, by ID.
+fn follow_ups(body: &Value) -> BTreeSet<String> {
+    body["groups"]["waiting"]["items"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no waiting group: {body}"))
+        .iter()
+        .filter(|item| item["kind"] == "review_follow_up")
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn ids(follow_ups: &[i64]) -> BTreeSet<String> {
+    follow_ups
+        .iter()
+        .map(|id| format!("engagement:{id}"))
+        .collect()
+}
+
+const FOLLOW_UPS: &str = "/api/my-work?kind=review_follow_up";
+
+/// Confirms a new finding and shares its first report with the engagement, so an auditor can ask
+/// about it. Returns the finding and report IDs.
+async fn shared_report(
+    pool: &PgPool,
+    workspace: &str,
+    engagement: &str,
+    title: &str,
+) -> (String, String) {
+    let finding = seed::finding(pool, workspace, "tomas-novak", title).await;
+    seed::report(pool, workspace, &finding, 1, "tomas-novak", "finding_confirmed").await;
     let report: String = sqlx::query_scalar(
         "SELECT id FROM external_finding_reports WHERE workspace_id=$1 AND finding_id=$2 AND revision_number=1",
     )
     .bind(workspace)
-    .bind(finding)
+    .bind(&finding)
     .fetch_one(pool)
     .await
     .unwrap();
@@ -35,15 +71,15 @@ async fn share_report(pool: &PgPool, workspace: &str, engagement: &str, finding:
     )
     .bind(workspace)
     .bind(engagement)
-    .bind(finding)
+    .bind(&finding)
     .bind(&report)
     .execute(pool)
     .await
     .unwrap();
-    report
+    (finding, report)
 }
 
-/// Records one feedback event on the shared report and returns its ID.
+/// Records one feedback event on a shared report and returns its ID.
 #[allow(clippy::too_many_arguments)]
 async fn feedback(
     pool: &PgPool,
@@ -77,6 +113,67 @@ async fn feedback(
     .unwrap()
 }
 
+/// The auditor asks about `selection` through the engagement's feedback route.
+async fn ask(
+    app: &Router,
+    workspace: &str,
+    engagement: &str,
+    auditor: &str,
+    selection: Value,
+    request: &str,
+) -> i64 {
+    let (status, opened) = call(
+        app,
+        &format!("/api/audit-engagements/{engagement}/feedback"),
+        Some(auditor),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "ines-ortega", "requestId": request,
+            "action": "follow_up", "selection": selection, "prompt": "Who approved this?",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{opened}");
+    opened["id"].as_str().unwrap().parse().unwrap()
+}
+
+/// The auditor follow-ups waiting for the operator signed in with `cookie`, by ID.
+async fn listed(app: &Router, cookie: &str) -> BTreeSet<String> {
+    let (status, body) = call(app, FOLLOW_UPS, Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    follow_ups(&body)
+}
+
+/// The operator `priya-shah` withdraws a shared record through its withdraw route at `path`.
+async fn withdraw(app: &Router, workspace: &str, cookie: &str, path: &str, request: &str) {
+    let (status, withdrawn) = call(
+        app,
+        path,
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya-shah", "requestId": request,
+            "reason": "Shared by mistake",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+}
+
+/// Sets `columns` on the engagement; `$3` onwards are `dates`.
+async fn update_engagement(
+    pool: &PgPool,
+    workspace: &str,
+    engagement: &str,
+    columns: &str,
+    dates: &[NaiveDate],
+) {
+    let sql = format!("UPDATE audit_engagements SET {columns} WHERE workspace_id=$1 AND id=$2");
+    let mut query = sqlx::query(&sql).bind(workspace).bind(engagement);
+    for date in dates {
+        query = query.bind(*date);
+    }
+    query.execute(pool).await.unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
@@ -90,24 +187,16 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
 
     let engagement =
         seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
-    let finding = seed::finding(&pool, &workspace, "tomas-novak", "Weak TLS ciphers").await;
-    seed::report(
-        &pool,
-        &workspace,
-        &finding,
-        1,
-        "tomas-novak",
-        "finding_confirmed",
-    )
-    .await;
-    let report = share_report(&pool, &workspace, &engagement, &finding).await;
-    let target = (finding.as_str(), report.as_str());
+    let (tls, tls_report) =
+        shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+    let (port, port_report) =
+        shared_report(&pool, &workspace, &engagement, "Open admin port").await;
     let auditor = ("ines-ortega", "reviewer");
     let answered = feedback(
         &pool,
         &workspace,
         &engagement,
-        target,
+        (&tls, &tls_report),
         "follow_up",
         None,
         auditor,
@@ -118,7 +207,7 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
         &pool,
         &workspace,
         &engagement,
-        target,
+        (&port, &port_report),
         "follow_up",
         None,
         auditor,
@@ -126,27 +215,42 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
     )
     .await;
 
-    let path = format!("{MY_WORK}?kind=engagement");
-    let (status, body) = call(&app, &path, Some(&priya), None).await;
+    // The Kind filter's "Auditor follow-up" finds them beside follow-ups on checks.
+    let (status, body) = call(&app, FOLLOW_UPS, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let mut waiting = rows(&body, "waiting");
     waiting.sort();
-    let mut asked = vec![
-        row("engagement", "answer_follow_up", &answered.to_string()),
-        row("engagement", "answer_follow_up", &resolved.to_string()),
-    ];
+    let mut asked = vec![follow_up_row(answered), follow_up_row(resolved)];
     asked.sort();
     assert_eq!(waiting, asked);
-    let item = &body["groups"]["waiting"]["items"][0];
-    assert_eq!(item["parentId"], json!(engagement));
-    assert_eq!(item["title"], "FY2026 SOC 2 Type II");
-    assert_eq!(item["waitingSince"], json!(today));
-    assert_eq!(item["dueOn"], Value::Null);
-    // Home reads the same queue, so the follow-up counts there too.
+    // Each row names the record it asks about, so two on one engagement are told apart.
+    let items = body["groups"]["waiting"]["items"].as_array().unwrap();
+    let title = |id: i64| {
+        items
+            .iter()
+            .find(|item| item["id"] == json!(format!("engagement:{id}")))
+            .unwrap()["title"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(title(answered).contains("Weak TLS ciphers"), "{body}");
+    assert!(title(resolved).contains("Open admin port"), "{body}");
+    for item in items {
+        assert_eq!(item["parentId"], json!(engagement));
+        assert_eq!(item["waitingSince"], json!(today));
+        assert_eq!(item["dueOn"], Value::Null);
+    }
+    // Home reads the same queue, so the follow-ups count there too.
     let (_, all) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(all["groups"]["waiting"]["total"], json!(2), "{all}");
+    // An operator is asked for auditor follow-ups, not for audit engagements: an empty queue
+    // promises only work that reaches it.
+    let operator_kinds = all["asked"].as_array().unwrap();
+    assert!(operator_kinds.contains(&json!("review_follow_up")), "{all}");
+    assert!(!operator_kinds.contains(&json!("engagement")), "{all}");
     let (status, everyone) =
-        call(&app, &format!("{path}&scope=everyone"), Some(&priya), None).await;
+        call(&app, &format!("{FOLLOW_UPS}&scope=everyone"), Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{everyone}");
     assert_eq!(rows(&everyone, "waiting").len(), 2, "{everyone}");
     // The auditor who asked is not asked to answer.
@@ -158,7 +262,7 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
         &pool,
         &workspace,
         &engagement,
-        target,
+        (&tls, &tls_report),
         "response",
         Some(answered),
         ("priya-shah", "operator"),
@@ -169,15 +273,143 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
         &pool,
         &workspace,
         &engagement,
-        target,
+        (&port, &port_report),
         "resolution",
         Some(resolved),
         auditor,
         "resolve",
     )
     .await;
-    let (_, body) = call(&app, &path, Some(&priya), None).await;
+    let (_, body) = call(&app, FOLLOW_UPS, Some(&priya), None).await;
     assert!(rows(&body, "waiting").is_empty(), "{body}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_follow_up_leaves_once_the_check_or_report_it_asks_about_is_withdrawn() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+    sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
+    let engagement =
+        seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
+
+    seed_check(&pool, &workspace, "change-approval", "Change approval").await;
+    let (status, review) = call(&app, "/api/checks/change-approval/review", Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO audit_engagement_checks (workspace_id,engagement_id,check_id,evidence_revision_digest,effective_on)
+         VALUES ($1,$2,'change-approval',$3,DATE '2026-06-01')",
+    )
+    .bind(&workspace)
+    .bind(&engagement)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (finding, report) =
+        shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+
+    let on_check = ask(
+        &app,
+        &workspace,
+        &engagement,
+        &ines,
+        json!({"kind": "check", "checkId": "change-approval", "evidenceRevisionDigest": digest}),
+        "ask-check",
+    )
+    .await;
+    let on_report = ask(
+        &app,
+        &workspace,
+        &engagement,
+        &ines,
+        json!({"kind": "report", "findingId": finding, "reportId": report}),
+        "ask-report",
+    )
+    .await;
+    assert_eq!(listed(&app, &priya).await, ids(&[on_check, on_report]));
+
+    // Neither side can answer a follow-up on a withdrawn record, so it no longer waits.
+    withdraw(
+        &app,
+        &workspace,
+        &priya,
+        &format!("/api/audit-engagements/{engagement}/checks/change-approval/revisions/{digest}/withdraw"),
+        "withdraw-check",
+    )
+    .await;
+    assert_eq!(listed(&app, &priya).await, ids(&[on_report]));
+    withdraw(
+        &app,
+        &workspace,
+        &priya,
+        &format!("/api/audit-engagements/{engagement}/findings/{finding}/reports/{report}/withdraw"),
+        "withdraw-report",
+    )
+    .await;
+    assert!(listed(&app, &priya).await.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_follow_up_leaves_when_the_engagement_is_revoked_completed_or_its_access_ended() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+    sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
+    let today = today(&pool).await;
+    let engagement =
+        seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
+    let (finding, report) =
+        shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+    let asked = ask(
+        &app,
+        &workspace,
+        &engagement,
+        &ines,
+        json!({"kind": "report", "findingId": finding, "reportId": report}),
+        "ask",
+    )
+    .await;
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]));
+
+    update_engagement(
+        &pool,
+        &workspace,
+        &engagement,
+        "revoked_at=now(),revoked_by_member_id='priya-shah'",
+        &[],
+    )
+    .await;
+    assert!(listed(&app, &priya).await.is_empty(), "revoked");
+    update_engagement(
+        &pool,
+        &workspace,
+        &engagement,
+        "revoked_at=NULL,revoked_by_member_id=NULL,completed_at=now(),completed_by_member_id='priya-shah'",
+        &[],
+    )
+    .await;
+    assert!(listed(&app, &priya).await.is_empty(), "completed");
+    // Access that ended by date: the auditor can no longer read an answer.
+    update_engagement(
+        &pool,
+        &workspace,
+        &engagement,
+        "completed_at=NULL,completed_by_member_id=NULL,access_starts_on=$3,access_ends_on=$4",
+        &[behind(today, 10), behind(today, 1)],
+    )
+    .await;
+    assert!(listed(&app, &priya).await.is_empty(), "access ended");
+    // Its last day of access still takes an answer.
+    update_engagement(&pool, &workspace, &engagement, "access_ends_on=$3", &[today]).await;
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]), "last day of access");
 }
 
 #[tokio::test]
@@ -236,6 +468,7 @@ async fn a_finding_asks_its_tester_for_the_next_report_and_its_owner_for_a_remed
     let app = app(&pool, None);
     let workspace = access::random_token().unwrap();
     let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marta = sign_in(&pool, &app, &workspace, "marta-silva", Role::Operator).await;
     let tomas = sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
 
     let new = seed::finding(&pool, &workspace, "tomas-novak", "Public bucket listing").await;
@@ -277,6 +510,7 @@ async fn a_finding_asks_its_tester_for_the_next_report_and_its_owner_for_a_remed
     expected.sort();
     assert_eq!(tester_rows, expected);
 
+    // An owner who may open the remediation task is asked, and no other program manager.
     let findings = format!("{MY_WORK}?kind=finding");
     let (status, body) = call(&app, &findings, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -284,6 +518,9 @@ async fn a_finding_asks_its_tester_for_the_next_report_and_its_owner_for_a_remed
         rows(&body, "noDate"),
         [row("finding", "assign_remediation", &confirmed)]
     );
+    assert_eq!(body["groups"]["noDate"]["items"][0]["ownerActive"], true);
+    let (_, body) = call(&app, &findings, Some(&marta), None).await;
+    assert!(rows(&body, "noDate").is_empty(), "{body}");
     // The workspace queue lists each finding once, for its tester.
     let (status, everyone) =
         call(&app, &format!("{findings}&scope=everyone"), Some(&priya), None).await;
@@ -304,4 +541,59 @@ async fn a_finding_asks_its_tester_for_the_next_report_and_its_owner_for_a_remed
     .unwrap();
     let (_, body) = call(&app, &findings, Some(&priya), None).await;
     assert!(rows(&body, "noDate").is_empty(), "{body}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_remediation_owner_who_may_not_open_the_task_leaves_it_to_program_managers() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marta = sign_in(&pool, &app, &workspace, "marta-silva", Role::Operator).await;
+    let carl = sign_in(&pool, &app, &workspace, "carl-contrib", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets=ARRAY['contributor']::member_preset[]
+         WHERE workspace_id=$1 AND member_id='carl-contrib'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let finding = seed::finding(&pool, &workspace, "tomas-novak", "Weak TLS ciphers").await;
+    seed::report(
+        &pool,
+        &workspace,
+        &finding,
+        1,
+        "tomas-novak",
+        "finding_confirmed",
+    )
+    .await;
+    sqlx::query("UPDATE external_findings SET remediation_owner_member_id='carl-contrib' WHERE workspace_id=$1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let findings = format!("{MY_WORK}?kind=finding");
+    let (status, body) = call(&app, MY_WORK, Some(&carl), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        !flat(&body).iter().any(|(_, kind, _)| kind == "finding"),
+        "{body}"
+    );
+    // Every member who may open the task is asked, and the row names the owner who may not.
+    for manager in [&priya, &marta] {
+        let (status, body) = call(&app, &findings, Some(manager), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            rows(&body, "noDate"),
+            [row("finding", "assign_remediation", &finding)]
+        );
+        let item = &body["groups"]["noDate"]["items"][0];
+        assert_eq!(item["owner"]["id"], "carl-contrib", "{item}");
+        assert_eq!(item["ownerActive"], false, "{item}");
+    }
 }

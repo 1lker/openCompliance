@@ -87,7 +87,6 @@ const workActions: readonly WorkAction[] = [
   "open_change_record",
   "open_incident",
   "open_incident_follow_up",
-  "answer_follow_up",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -507,6 +506,9 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
   }
 }
 
+/** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
+const ENGAGEMENT_FOLLOW_UP = "engagement:";
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
   switch (item.kind) {
@@ -542,10 +544,6 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
         item.primaryAction === "assign_remediation" ? "remediation" : undefined,
       ));
     case "engagement":
-      // An auditor's follow-up names its engagement and opens its thread there.
-      if (item.primaryAction === "answer_follow_up") {
-        return item.parentId ? engagementHref({ engagementId: item.parentId, followUpId: item.id }) : views.engagements.href;
-      }
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_review":
     case "vendor_certificate":
@@ -581,6 +579,10 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "corrective_action":
       return nonconformityHref(item.id);
     case "review_follow_up":
+      // A follow-up on an engagement record names its engagement and opens its thread there.
+      if (item.parentId && item.id.startsWith(ENGAGEMENT_FOLLOW_UP)) {
+        return engagementHref({ engagementId: item.parentId, followUpId: item.id.slice(ENGAGEMENT_FOLLOW_UP.length) });
+      }
       return item.checkId ? workspaceHref("evidence", { check: item.checkId, followUp: item.id }) : views.evidence.href;
     case "setup_evidence":
       return item.parentId ? controlRecordHref(item.parentId, { tab: "evidence" }) : views.controls.href;
