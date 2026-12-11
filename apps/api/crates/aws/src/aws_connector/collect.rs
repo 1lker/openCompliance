@@ -1038,12 +1038,6 @@ pub(crate) fn s3_public_access_from_read(
     }
 }
 
-#[cfg(test)]
-pub(crate) async fn s3_public_access<S: Source>(source: &S) -> Evaluation {
-    let read = source.public_access_block().await;
-    s3_public_access_from_read(&read)
-}
-
 /// The status and selectors of one trail, read once however many Regions list it.
 #[derive(Clone, Debug)]
 struct TrailFacts {

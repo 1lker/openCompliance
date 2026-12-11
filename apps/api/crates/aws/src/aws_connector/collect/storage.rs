@@ -22,8 +22,10 @@ const RECOVERY_POINTS_CALL: &str = "Backup ListRecoveryPointsByBackupVault";
 
 /// Every selected Region's OpenSearch/Elasticsearch domains and their `DescribeDomain` details,
 /// read once and shared by `aws-opensearch-encrypted-at-rest` and `aws-opensearch-in-vpc`.
-pub(crate) type RegionalDomains =
-    Vec<(String, Result<Vec<(Domain, Result<DomainDetails, CallError>)>, CallError>)>;
+pub(crate) type RegionalDomains = Vec<(
+    String,
+    Result<Vec<(Domain, Result<DomainDetails, CallError>)>, CallError>,
+)>;
 
 /// What one Region's reads found for one test: one sentence for each resource that fails, the
 /// reads that left a gap, and whether any read answered.
@@ -283,16 +285,6 @@ pub(crate) fn domains_encrypted_from_reads(domains: &RegionalDomains) -> Evaluat
         "Amazon OpenSearch Service ListDomainNames and DescribeDomain",
         verdicts,
     )
-}
-
-#[cfg(test)]
-pub(crate) async fn domains_encrypted<S: Source>(
-    source: &S,
-    regions: &[String],
-    deadline: Instant,
-) -> Evaluation {
-    let read = read_domains(source, regions, deadline).await;
-    domains_encrypted_from_reads(&read)
 }
 
 /// `aws-redshift-encrypted-at-rest`: the `Encrypted` flag of every provisioned Redshift cluster

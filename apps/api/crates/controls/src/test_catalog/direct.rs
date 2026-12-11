@@ -3063,7 +3063,10 @@ mod tests {
             direct_codes("aws-codebuild-no-plaintext-aws-credentials")
                 .contains(&("tr-big-rehberi".to_owned(), "3.2.1.4".to_owned()))
         );
-        for data_exposure in ["aws-dms-replication-instance-not-public", "aws-msk-not-public"] {
+        for data_exposure in [
+            "aws-dms-replication-instance-not-public",
+            "aws-msk-not-public",
+        ] {
             let mapped = direct_codes(data_exposure);
             assert!(mapped.contains(&("eu-gdpr".to_owned(), "ART-32".to_owned())));
             assert!(mapped.contains(&("uk-gdpr".to_owned(), "ART-32".to_owned())));

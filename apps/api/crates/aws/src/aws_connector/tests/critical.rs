@@ -515,9 +515,10 @@ async fn s3_buckets_not_public_evaluates_effective_bpa_policy_acl_and_gaps() {
 
     // 5. NoSuchBucket mid-run -> InsufficientEvidence (unproven).
     let mut disappeared = healthy();
-    disappeared
-        .s3_bucket_acl
-        .insert(BACKUP_BUCKET.to_owned(), Ok(S3BucketAclRead::BucketNotFound));
+    disappeared.s3_bucket_acl.insert(
+        BACKUP_BUCKET.to_owned(),
+        Ok(S3BucketAclRead::BucketNotFound),
+    );
     assert_eq!(
         settled(&disappeared, rules::S3_BUCKETS_NOT_PUBLIC).await.0,
         Outcome::InsufficientEvidence
@@ -697,8 +698,11 @@ async fn codebuild_batches_100_projects_fails_omitted_type_and_reports_not_found
             projects_not_found: vec!["api-build".to_owned()],
         }),
     );
+    let (outcome, state, _) =
+        settled(&not_found, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS).await;
+    assert_eq!(outcome, Outcome::InsufficientEvidence);
+    assert_eq!(state, CoverageState::Partial);
     let eval = evaluated(&not_found, rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS).await;
-    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
     assert!(region_fact(&eval, US).contains("projectsNotFound"));
 
     // 3. 125 projects are fetched in batches of 100 and 25.

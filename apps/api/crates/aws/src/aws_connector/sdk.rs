@@ -47,15 +47,15 @@ use super::{
         ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
         EmrClusterSummary, EmrInstance, EmrInstanceCollection, FileSystem, FunctionUrl,
         GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding, IdentityCenterAssignment,
-        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
-        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
-        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
-        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
-        ManagedInstance, ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
-        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
-        RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
+        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterManagedPolicy,
+        IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
+        InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LaunchConfiguration,
+        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
+        ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page, PasswordPolicy,
+        PolicyRead, PolicyResource, Principal, ProtectedResource, PublicAccessBlock,
+        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket,
+        S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
         S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead,
         SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
@@ -2066,11 +2066,7 @@ impl Source for Session {
         storage::domains(&self.regional(region)).await
     }
 
-    async fn domain_details(
-        &self,
-        region: &str,
-        domain: &str,
-    ) -> Result<DomainDetails, CallError> {
+    async fn domain_details(&self, region: &str, domain: &str) -> Result<DomainDetails, CallError> {
         storage::domain_details(&self.regional(region), domain).await
     }
 

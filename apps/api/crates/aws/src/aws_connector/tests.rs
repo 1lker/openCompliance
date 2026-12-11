@@ -28,19 +28,19 @@ use super::{
         EmrClusterSummary, EmrInstance, EmrInstanceCollection, EmrPortRange, FileSystem,
         FunctionUrl, GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
         GuardDutyDetectorFeature, GuardDutyFinding, IdentityCenterAssignment,
-        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
-        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
-        IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
-        IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
-        IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus, InspectorConfiguration,
-        InspectorCoveredResource, InspectorFinding, LaunchConfiguration, LogEventsPage, LogGroup,
-        LogMetricFilter, LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
-        MetricTransformation, MskCluster, NetworkInterface, Page, PasswordPolicy, PolicyRead,
-        PolicyResource, Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus,
-        RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant,
-        S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-        S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock,
-        S3ObjectLockRead, SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
+        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
+        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterInstanceRegion,
+        IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
+        IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+        ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, MskCluster,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant, S3BucketAclRead,
+        S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+        S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead,
+        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
         Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
         UserCredentials, Volume, Workgroup,
@@ -93,6 +93,8 @@ type SsoAccountAssignmentAnswers = HashMap<
 >;
 type IdentityStoreMembershipAnswers =
     HashMap<(String, String, String, Option<String>), Answer<Page<IdentityCenterGroupMembership>>>;
+type EmrPrimaryInstanceAnswers =
+    HashMap<(String, String, EmrInstanceCollection, Option<String>), Answer<Page<EmrInstance>>>;
 
 #[derive(Clone)]
 struct Fake {
@@ -258,10 +260,7 @@ struct Fake {
         HashMap<(String, Option<String>), Answer<Page<DmsReplicationInstance>>>,
     emr_clusters: HashMap<(String, Option<String>), Answer<Page<EmrClusterSummary>>>,
     emr_cluster: HashMap<(String, String), Answer<EmrClusterDetails>>,
-    emr_primary_instances: HashMap<
-        (String, String, EmrInstanceCollection, Option<String>),
-        Answer<Page<EmrInstance>>,
-    >,
+    emr_primary_instances: EmrPrimaryInstanceAnswers,
     emr_block_public_access: HashMap<String, Answer<EmrBlockPublicAccess>>,
     msk_clusters: HashMap<(String, Option<String>), Answer<Page<MskCluster>>>,
     sagemaker_notebook_names: HashMap<(String, Option<String>), Answer<Page<String>>>,
@@ -1738,11 +1737,7 @@ impl Source for Fake {
     ) -> Answer<Page<AgentRuntimeSummary>> {
         get(&self.agent_runtimes, &(region.to_owned(), token))
     }
-    async fn agent_runtime(
-        &self,
-        region: &str,
-        runtime_id: &str,
-    ) -> Answer<AgentRuntimeDetails> {
+    async fn agent_runtime(&self, region: &str, runtime_id: &str) -> Answer<AgentRuntimeDetails> {
         get(
             &self.agent_runtime,
             &(region.to_owned(), runtime_id.to_owned()),
@@ -1755,11 +1750,7 @@ impl Source for Fake {
     ) -> Answer<Page<AgentGatewaySummary>> {
         get(&self.agent_gateways, &(region.to_owned(), token))
     }
-    async fn agent_gateway(
-        &self,
-        region: &str,
-        gateway_id: &str,
-    ) -> Answer<AgentGatewayDetails> {
+    async fn agent_gateway(&self, region: &str, gateway_id: &str) -> Answer<AgentGatewayDetails> {
         get(
             &self.agent_gateway,
             &(region.to_owned(), gateway_id.to_owned()),
@@ -1772,11 +1763,7 @@ impl Source for Fake {
     ) -> Answer<Page<AgentBrowserSummary>> {
         get(&self.agent_browsers, &(region.to_owned(), token))
     }
-    async fn agent_browser(
-        &self,
-        region: &str,
-        browser_id: &str,
-    ) -> Answer<AgentBrowserDetails> {
+    async fn agent_browser(&self, region: &str, browser_id: &str) -> Answer<AgentBrowserDetails> {
         get(
             &self.agent_browser,
             &(region.to_owned(), browser_id.to_owned()),
@@ -1806,13 +1793,12 @@ impl Source for Fake {
     ) -> Answer<Page<String>> {
         get(&self.codebuild_project_names, &(region.to_owned(), token))
     }
-    async fn codebuild_projects(
-        &self,
-        region: &str,
-        names: &[String],
-    ) -> Answer<CodeBuildBatch> {
+    async fn codebuild_projects(&self, region: &str, names: &[String]) -> Answer<CodeBuildBatch> {
         self.codebuild_batch_sizes.lock().unwrap().push(names.len());
-        get(&self.codebuild_projects, &(region.to_owned(), names.to_vec()))
+        get(
+            &self.codebuild_projects,
+            &(region.to_owned(), names.to_vec()),
+        )
     }
     async fn dms_replication_instances(
         &self,
@@ -1849,11 +1835,7 @@ impl Source for Fake {
     async fn emr_block_public_access(&self, region: &str) -> Answer<EmrBlockPublicAccess> {
         get(&self.emr_block_public_access, &region.to_owned())
     }
-    async fn msk_clusters(
-        &self,
-        region: &str,
-        token: Option<String>,
-    ) -> Answer<Page<MskCluster>> {
+    async fn msk_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<MskCluster>> {
         get(&self.msk_clusters, &(region.to_owned(), token))
     }
     async fn sagemaker_notebook_names(
@@ -6160,11 +6142,7 @@ impl Source for Hanging {
     ) -> Answer<Page<AgentRuntimeSummary>> {
         self.0.agent_runtimes(region, token).await
     }
-    async fn agent_runtime(
-        &self,
-        region: &str,
-        runtime_id: &str,
-    ) -> Answer<AgentRuntimeDetails> {
+    async fn agent_runtime(&self, region: &str, runtime_id: &str) -> Answer<AgentRuntimeDetails> {
         self.0.agent_runtime(region, runtime_id).await
     }
     async fn agent_gateways(
@@ -6174,11 +6152,7 @@ impl Source for Hanging {
     ) -> Answer<Page<AgentGatewaySummary>> {
         self.0.agent_gateways(region, token).await
     }
-    async fn agent_gateway(
-        &self,
-        region: &str,
-        gateway_id: &str,
-    ) -> Answer<AgentGatewayDetails> {
+    async fn agent_gateway(&self, region: &str, gateway_id: &str) -> Answer<AgentGatewayDetails> {
         self.0.agent_gateway(region, gateway_id).await
     }
     async fn agent_browsers(
@@ -6188,11 +6162,7 @@ impl Source for Hanging {
     ) -> Answer<Page<AgentBrowserSummary>> {
         self.0.agent_browsers(region, token).await
     }
-    async fn agent_browser(
-        &self,
-        region: &str,
-        browser_id: &str,
-    ) -> Answer<AgentBrowserDetails> {
+    async fn agent_browser(&self, region: &str, browser_id: &str) -> Answer<AgentBrowserDetails> {
         self.0.agent_browser(region, browser_id).await
     }
     async fn agent_code_interpreters(
@@ -6218,11 +6188,7 @@ impl Source for Hanging {
     ) -> Answer<Page<String>> {
         self.0.codebuild_project_names(region, token).await
     }
-    async fn codebuild_projects(
-        &self,
-        region: &str,
-        names: &[String],
-    ) -> Answer<CodeBuildBatch> {
+    async fn codebuild_projects(&self, region: &str, names: &[String]) -> Answer<CodeBuildBatch> {
         self.0.codebuild_projects(region, names).await
     }
     async fn dms_replication_instances(
@@ -6256,11 +6222,7 @@ impl Source for Hanging {
     async fn emr_block_public_access(&self, region: &str) -> Answer<EmrBlockPublicAccess> {
         self.0.emr_block_public_access(region).await
     }
-    async fn msk_clusters(
-        &self,
-        region: &str,
-        token: Option<String>,
-    ) -> Answer<Page<MskCluster>> {
+    async fn msk_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<MskCluster>> {
         self.0.msk_clusters(region, token).await
     }
     async fn sagemaker_notebook_names(
@@ -8916,7 +8878,7 @@ async fn aws_verify_identity_center_targets_primary_region_handles_account_insta
     );
 }
 
-/// Shared AWS API reads are hoisted once per run/Region/trail/detector across all 65 rules, and
+/// Shared AWS API reads are hoisted once per run/Region/trail/detector across all 78 rules, and
 /// `logs:DescribeLogGroups` is skipped entirely when no log-group setting or CloudTrail-linked
 /// CloudWatch log group ARN requires it.
 #[tokio::test]

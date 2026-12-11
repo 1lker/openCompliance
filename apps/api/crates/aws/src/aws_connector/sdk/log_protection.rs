@@ -128,8 +128,8 @@ fn parse_s3_bucket_acl_xml(xml_body: &str) -> Result<Vec<S3BucketAclGrant>, Call
         let Some(grant_body) = grant else {
             return Err(CallError::Unavailable);
         };
-        let grantee = xml::single_direct_child(grant_body, "Grantee")
-            .map_err(|()| CallError::Unavailable)?;
+        let grantee =
+            xml::single_direct_child(grant_body, "Grantee").map_err(|()| CallError::Unavailable)?;
         let grantee_uri = match grantee {
             Some(grantee_body) => {
                 xml::unique_direct_text(grantee_body, "URI").map_err(|()| CallError::Unavailable)?
@@ -287,10 +287,7 @@ pub(super) async fn probe_s3_bucket_policy(
 }
 
 /// Harmless permission probe for `s3:GetBucketAcl`.
-pub(super) async fn probe_s3_bucket_acl(
-    session: &Session,
-    region: &str,
-) -> Result<(), CallError> {
+pub(super) async fn probe_s3_bucket_acl(session: &Session, region: &str) -> Result<(), CallError> {
     sigv4::s3_get_subresource(session, PROBE_NAME, Some(region), "acl")
         .await
         .map(drop)
@@ -629,9 +626,7 @@ mod tests {
                     permission: Some("FULL_CONTROL".to_owned()),
                 },
                 S3BucketAclGrant {
-                    grantee_uri: Some(
-                        "http://acs.amazonaws.com/groups/global/AllUsers".to_owned()
-                    ),
+                    grantee_uri: Some("http://acs.amazonaws.com/groups/global/AllUsers".to_owned()),
                     permission: Some("READ".to_owned()),
                 },
                 S3BucketAclGrant {
@@ -641,7 +636,9 @@ mod tests {
             ])
         );
         assert_eq!(
-            parse_s3_bucket_acl_xml("<AccessControlPolicy><AccessControlList/></AccessControlPolicy>"),
+            parse_s3_bucket_acl_xml(
+                "<AccessControlPolicy><AccessControlList/></AccessControlPolicy>"
+            ),
             Ok(Vec::new())
         );
         assert_eq!(
@@ -649,7 +646,9 @@ mod tests {
             Err(CallError::Unavailable)
         );
         assert_eq!(
-            parse_s3_bucket_acl_xml("<AccessControlPolicy><AccessControlList><Grant/></AccessControlList></AccessControlPolicy>"),
+            parse_s3_bucket_acl_xml(
+                "<AccessControlPolicy><AccessControlList><Grant/></AccessControlList></AccessControlPolicy>"
+            ),
             Err(CallError::Unavailable)
         );
     }

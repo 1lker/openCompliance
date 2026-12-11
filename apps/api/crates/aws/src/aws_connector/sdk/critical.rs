@@ -21,9 +21,7 @@ use aws_sdk_bedrockagentcorecontrol::{
             GetCodeInterpreterOutput, builders::GetCodeInterpreterFluentBuilder,
         },
         get_gateway::{GetGatewayOutput, builders::GetGatewayFluentBuilder},
-        list_agent_runtimes::{
-            ListAgentRuntimesOutput, builders::ListAgentRuntimesFluentBuilder,
-        },
+        list_agent_runtimes::{ListAgentRuntimesOutput, builders::ListAgentRuntimesFluentBuilder},
         list_browsers::{ListBrowsersOutput, builders::ListBrowsersFluentBuilder},
         list_code_interpreters::{
             ListCodeInterpretersOutput, builders::ListCodeInterpretersFluentBuilder,
@@ -614,9 +612,7 @@ fn codebuild_project_names_page(
     client.list_projects().set_next_token(token)
 }
 
-fn codebuild_project_names_listing(
-    output: &ListProjectsOutput,
-) -> Result<Page<String>, CallError> {
+fn codebuild_project_names_listing(output: &ListProjectsOutput) -> Result<Page<String>, CallError> {
     Ok(Page {
         items: output
             .projects()
@@ -781,9 +777,7 @@ fn emr_clusters_probe(client: &aws_sdk_emr::Client) -> ListClustersFluentBuilder
     client.list_clusters().cluster_states(ClusterState::Running)
 }
 
-fn emr_clusters_listing(
-    output: &ListClustersOutput,
-) -> Result<Page<EmrClusterSummary>, CallError> {
+fn emr_clusters_listing(output: &ListClustersOutput) -> Result<Page<EmrClusterSummary>, CallError> {
     Ok(Page {
         items: output
             .clusters()
@@ -899,11 +893,15 @@ pub(super) async fn emr_primary_instances(
     collection: EmrInstanceCollection,
     token: Option<String>,
 ) -> Result<Page<EmrInstance>, CallError> {
-    let output =
-        emr_primary_instances_page(&aws_sdk_emr::Client::new(config), cluster_id, collection, token)
-            .send()
-            .await
-            .map_err(|error| classify(&error))?;
+    let output = emr_primary_instances_page(
+        &aws_sdk_emr::Client::new(config),
+        cluster_id,
+        collection,
+        token,
+    )
+    .send()
+    .await
+    .map_err(|error| classify(&error))?;
     emr_instances_listing(&output)
 }
 
@@ -1374,7 +1372,12 @@ mod tests {
             .build()
             .unwrap();
         let output = BatchGetProjectsOutput::builder()
-            .projects(Project::builder().name("deploy-app").environment(env).build())
+            .projects(
+                Project::builder()
+                    .name("deploy-app")
+                    .environment(env)
+                    .build(),
+            )
             .projects_not_found("gone-project")
             .build();
         let batch = codebuild_projects_batch(&output).unwrap();

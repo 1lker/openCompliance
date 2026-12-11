@@ -996,7 +996,10 @@ mod tests {
                 .encrypted_at_rest,
             None
         );
-        assert_eq!(domain_status_details(&described(None)).encrypted_at_rest, None);
+        assert_eq!(
+            domain_status_details(&described(None)).encrypted_at_rest,
+            None
+        );
         assert_eq!(
             domain_status_details(&DescribeDomainOutput::builder().build()),
             DomainDetails {

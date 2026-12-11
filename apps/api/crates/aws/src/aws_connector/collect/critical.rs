@@ -65,7 +65,9 @@ fn public_acl_group_label(uri: &str) -> Option<&'static str> {
         "http://acs.amazonaws.com/groups/global/AllUsers"
         | "https://acs.amazonaws.com/groups/global/AllUsers" => Some("AllUsers"),
         "http://acs.amazonaws.com/groups/global/AuthenticatedUsers"
-        | "https://acs.amazonaws.com/groups/global/AuthenticatedUsers" => Some("AuthenticatedUsers"),
+        | "https://acs.amazonaws.com/groups/global/AuthenticatedUsers" => {
+            Some("AuthenticatedUsers")
+        }
         _ => None,
     }
 }
@@ -103,7 +105,12 @@ fn effective_bpa(account: Option<bool>, bucket: Option<bool>) -> Option<bool> {
 }
 
 fn bucket_label(bucket: &S3Bucket) -> String {
-    match bucket.region.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+    match bucket
+        .region
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
         Some(region) => format!("S3 bucket {} ({region})", bucket.name),
         None => format!("S3 bucket {}", bucket.name),
     }
@@ -157,7 +164,10 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
     let (acct_ignore, acct_restrict) = match account_bpa {
         Ok(Some(bpa)) => {
             read_any = true;
-            (Some(bpa.ignore_public_acls), Some(bpa.restrict_public_buckets))
+            (
+                Some(bpa.ignore_public_acls),
+                Some(bpa.restrict_public_buckets),
+            )
         }
         Ok(None) => {
             read_any = true;
@@ -1060,9 +1070,7 @@ pub(crate) fn opensearch_in_vpc(domains: &storage::RegionalDomains) -> Evaluatio
                 for (listed, details_res) in entries {
                     let name = storage::domain_label(listed);
                     match details_res {
-                        Err(error) => {
-                            gaps.push(Gap::call_for(storage::DOMAIN_CALL, &name, *error))
-                        }
+                        Err(error) => gaps.push(Gap::call_for(storage::DOMAIN_CALL, &name, *error)),
                         Ok(details) => {
                             if !details.has_status {
                                 gaps.push(Gap::unreadable_for(
