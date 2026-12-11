@@ -7,9 +7,10 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, useMemo, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, type ReactNode } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   FilterBar,
@@ -86,6 +87,24 @@ export function VendorList({
     || route.owner.length > 0;
   const pageNumber = route.before ? 2 : 1;
   const nextBefore = page?.nextBefore ?? null;
+
+  const searchBox = useDebouncedSearch(route.search, (committed) => {
+    onRoute({ search: committed, before: null }, true);
+  });
+  const { discardPending } = searchBox;
+  const prevNavRef = useRef({ peekId: route.peekId, before: route.before });
+  useEffect(() => {
+    if (prevNavRef.current.peekId !== route.peekId || prevNavRef.current.before !== route.before) {
+      prevNavRef.current = { peekId: route.peekId, before: route.before };
+      discardPending();
+    }
+  }, [discardPending, route.before, route.peekId]);
+
+  const updateListRoute = (patch: Partial<VendorRoute>) => {
+    const search = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
+    if ("search" in patch) searchBox.reset(search);
+    onRoute({ ...patch, search }, true);
+  };
 
   const ownerOptions = useMemo(() => {
     const map = new Map<string, VendorOwnerRef>();
@@ -194,7 +213,7 @@ export function VendorList({
     <TabList
       role="tablist"
       value={route.view}
-      onChange={(value) => onRoute({ view: value === "subprocessors" ? "subprocessors" : "all", before: null, peekId: null }, true)}
+      onChange={(value) => updateListRoute({ view: value === "subprocessors" ? "subprocessors" : "all", before: null, peekId: null })}
       aria-label="Vendor lists"
     >
       <Tab id={allTabId} value="all" label="All vendors" panelId={panelId} />
@@ -209,8 +228,10 @@ export function VendorList({
         isLabelHidden
         placeholder="Search by name"
         type="search"
-        value={route.search}
-        onChange={(value) => onRoute({ search: value, before: null }, true)}
+        enterKeyHint="search"
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
       />
       <MultiSelector
         label="Status"
@@ -219,7 +240,7 @@ export function VendorList({
         hasClear
         value={route.status}
         options={VENDOR_STATUSES.map((status) => ({ value: status, label: statusLabels[status] }))}
-        onChange={(values) => onRoute({ status: values as VendorStatus[], before: null }, true)}
+        onChange={(values) => updateListRoute({ status: values as VendorStatus[], before: null })}
       />
       <MultiSelector
         label="Tier"
@@ -231,7 +252,7 @@ export function VendorList({
           value: tier,
           label: tier === NO_TIER ? "No tier" : tierLabels[tier],
         }))}
-        onChange={(values) => onRoute({ tier: values as VendorTierFilter[], before: null }, true)}
+        onChange={(values) => updateListRoute({ tier: values as VendorTierFilter[], before: null })}
       />
       <MultiSelector
         label="Owner"
@@ -240,7 +261,7 @@ export function VendorList({
         hasClear
         value={route.owner}
         options={ownerOptions}
-        onChange={(values) => onRoute({ owner: values, before: null }, true)}
+        onChange={(values) => updateListRoute({ owner: values, before: null })}
       />
     </FilterBar>
   );
@@ -315,7 +336,7 @@ export function VendorList({
               <Button
                 label="Clear filters"
                 variant="secondary"
-                onClick={() => onRoute({ search: "", status: [], tier: [], owner: [], before: null }, true)}
+                onClick={() => updateListRoute({ search: "", status: [], tier: [], owner: [], before: null })}
               />
             )}
           />
