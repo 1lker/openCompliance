@@ -3,6 +3,7 @@ import type { ApiError, Overview, WorkspaceAccess } from "../api";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
 import GitHubSchedule from "../GitHubSchedule";
 import OverdueEvidenceRequests from "../overdue-evidence/OverdueEvidenceRequests";
+import { InstallationIdentityNotice } from "../recovery/InstallationIdentityNotice";
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import { Page } from "../ui/layout";
@@ -41,7 +42,18 @@ export default function OperatorHome({
       <Page
         type="overview"
         description={homeDescription({ access, overview })}
-        notice={<HomeReadsBanner />}
+        notice={(
+          <>
+            {!isDemoWorkspace && (
+              <InstallationIdentityNotice
+                access={access}
+                collectionPause={overview?.collectionPause}
+                onAccessChange={onAccessChange}
+              />
+            )}
+            <HomeReadsBanner />
+          </>
+        )}
       >
         {!isDemoWorkspace && (
           <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />

@@ -269,6 +269,12 @@ test("rotates the signing key after a confirmation, keeps the retired key listed
   await page.route("**/api/handoff-signing-keys", (route) => route.fulfill({
     json: { access: operator, configured: true, keys: current, nextAfter: null },
   }));
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access: operator, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, drills: [], nextBefore: null },
+  }));
   const rotations: Array<Record<string, unknown>> = [];
   await page.route("**/api/handoff-signing-keys/rotate", (route) => {
     rotations.push(route.request().postDataJSON());

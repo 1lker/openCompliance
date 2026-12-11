@@ -251,6 +251,14 @@ export const sectionRequirements = {
     route: "GET /api/vendors/{id}/review-questions",
     requires: "program_management:workspace",
   },
+  installationIdentity: {
+    route: "GET /api/installation/identity",
+    requires: "workspace_administration:workspace",
+  },
+  restoreDrills: {
+    route: "GET /api/recovery/drills",
+    requires: "workspace_administration:workspace | contribution:own_controls",
+  },
 } as const satisfies Record<string, { route: string; requires: string }>;
 
 export type Section = keyof typeof sectionRequirements;

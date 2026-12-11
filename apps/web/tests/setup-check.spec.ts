@@ -83,6 +83,12 @@ async function mockSession(
   await page.route("**/api/handoff-signing-keys", (route) => route.fulfill({
     json: { access, configured: signingConfigured, keys: [], nextAfter: null },
   }));
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access, drills: [], nextBefore: null },
+  }));
 }
 
 async function expectAccessible(page: Page) {
