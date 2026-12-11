@@ -47,7 +47,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/render": "the scopes are the fixed read-only set the release asks for, and the latest run lists one summary per shipped Render test",
   "/api/connectors/digitalocean": "the scopes are the fixed read-only set the release asks for, and the latest run lists one summary per shipped DigitalOcean test",
   "/api/connectors/mongodb-atlas": "the permissions are the fixed read-only set the release asks for, and the latest run lists one summary per shipped MongoDB Atlas test",
-  "/api/connectors/azure-devops": "the scopes and not-covered items are the fixed set the release defines; the repositories are the organisation's discovered repositories read for selection",
+  "/api/connectors/azure-devops": "the scopes, tests and not-covered items are the fixed set the release defines; the repositories are the organisation's discovered repositories read for selection",
   "/api/connectors/bitbucket": "the required scopes and not-covered items are fixed; the repositories, manual evidence and retrospective approvals belong to the connected workspace",
   "/api/connectors/gitlab": "the required scopes are the fixed read-only set the release asks for; the projects are the connected instance's discovered projects read for selection",
   "/api/connectors/azure": "the tests are the shipped Azure set; the subscriptions are the ones the server's settings name, which every run reads in full; results are the latest result of each test per configured subscription",
