@@ -451,6 +451,33 @@ test("reads in the dark appearance", { tag: "@narrow" }, async ({ page }) => {
   await expectAccessible(page);
 });
 
+test("Add domain validates on blur and submit and clears the error on edit", async ({ page }) => {
+  await open(page, empty);
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add domain" });
+  const domainField = drawer.getByRole("textbox", { name: "Domain" });
+  const selectorsField = drawer.getByLabel("Signing key names");
+  const submit = drawer.getByRole("button", { name: "Add domain" });
+
+  await expect(submit).toBeEnabled();
+  await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
+
+  await submit.click();
+  await expect(domainField).toHaveAttribute("aria-invalid", "true");
+  await expect(domainField).toBeFocused();
+
+  await domainField.fill("not a domain");
+  await domainField.blur();
+  await expect(domainField).toHaveAttribute("aria-invalid", "true");
+  await domainField.fill("northwind.example");
+  await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
+
+  await selectorsField.fill("bad selector!");
+  await selectorsField.blur();
+  await expect(selectorsField).toHaveAttribute("aria-invalid", "true");
+});
+
 test("initial load and refresh failure banners carry level-2 headings and recover on Retry", async ({ page }) => {
   // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
   const interval = 15_000;
