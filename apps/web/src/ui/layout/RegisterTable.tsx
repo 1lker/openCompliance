@@ -120,6 +120,42 @@ function boxWidth(container: HTMLElement): number {
 }
 
 /**
+ * True when a word in the cell reaches past its content box. A word can overflow into the cell's
+ * padding without growing `scrollWidth`, so this reads each word's own edge. The space a line
+ * wraps at may hang past the edge, so only words count. A word in a box that clips it (a
+ * truncated line) counts by that box's edge, not by the hidden text.
+ */
+function cellOverflows(cell: HTMLTableCellElement, range: Range): boolean {
+  if (cell.getClientRects().length === 0) return false;
+  const style = window.getComputedStyle(cell);
+  const contentRight = cell.getBoundingClientRect().right
+    - (Number.parseFloat(style.paddingRight) || 0)
+    - (Number.parseFloat(style.borderRightWidth) || 0);
+  range.selectNodeContents(cell);
+  if (range.getBoundingClientRect().right <= contentRight) return false;
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent ?? "";
+    if (!text.trim()) continue;
+    let clip: Element | null = null;
+    for (let element = node.parentElement; element && element !== cell; element = element.parentElement) {
+      if (window.getComputedStyle(element).overflowX !== "visible") clip = element;
+    }
+    if (clip) {
+      if (clip.getBoundingClientRect().right > contentRight) return true;
+      continue;
+    }
+    for (const word of text.matchAll(/\S+/g)) {
+      const start = word.index ?? 0;
+      range.setStart(node, start);
+      range.setEnd(node, start + word[0].length);
+      if (range.getBoundingClientRect().right > contentRight) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * True when the wide table on screen does not fit its box: the table scrolls sideways, or a
  * header or cell holds a word wider than its column (cells render with `WHOLE_WORD_CELL_STYLE`).
  */
@@ -130,8 +166,9 @@ function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolea
     if (element.scrollWidth > element.clientWidth) return true;
   }
   if (!checkCells) return false;
+  const range = document.createRange();
   for (const cell of table.querySelectorAll<HTMLTableCellElement>(":scope > thead > tr > th, :scope > tbody > tr > td")) {
-    if (cell.scrollWidth > cell.clientWidth) return true;
+    if (cellOverflows(cell, range)) return true;
   }
   return false;
 }
