@@ -41,12 +41,12 @@ export default function FrameworkReferenceForm({
   const isDirty = Boolean(framework || edition || referenceCode);
   return (
     <FormDrawer
-      title="Add framework reference"
-      subtitle={`Control revision ${revision}`}
+      title="Add external reference"
+      subtitle={`Control revision ${revision} · Does not count toward readiness`}
       formRef={formRef}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel="Save framework reference"
+      submitLabel="Save external reference"
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}

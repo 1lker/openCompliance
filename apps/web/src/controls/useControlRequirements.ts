@@ -30,5 +30,9 @@ export function useControlRequirements(
     return () => controller.abort();
   }, [load]);
 
-  return { state, retry: () => { setState({ status: "loading" }); void load(); } };
+  return {
+    state,
+    reload: () => load(),
+    retry: () => { setState({ status: "loading" }); void load(); },
+  };
 }
