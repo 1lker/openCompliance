@@ -132,7 +132,7 @@ async fn bounds_provider_data_and_never_follows_redirects() {
         ("1", SourceError::Unavailable),
         ("2", SourceError::ScopeDenied),
         ("3", SourceError::RateLimited),
-        ("4", SourceError::InvalidResponse),
+        ("4", SourceError::ResponseTooLarge),
     ] {
         assert_eq!(
             directory.collect(&scope(&[id]), "fixture-access").await,
@@ -609,4 +609,47 @@ fn http_error_classification_distinguishes_auth_scope_quota_and_unknown_codes() 
             "{status}"
         );
     }
+}
+
+#[tokio::test]
+async fn deployment_limit_replaces_google_workspace_built_in_limit() {
+    let app = Router::new().route(
+        ACCOUNT_PATH,
+        get(async |Path(id): Path<String>| match id.as_str() {
+            "small" => Json(account("small")).into_response(),
+            "padded" => format!("{}{}", account("padded"), " ".repeat(4096)).into_response(),
+            _ => panic!("unexpected account request"),
+        }),
+    );
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(std::time::Duration::from_millis(1));
+
+    // Unset keeps the built-in 4 KiB cap: >4 KiB response is rejected as ResponseTooLarge.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
+        assert_eq!(
+            directory.collect(&scope(&["padded"]), "fixture-access").await,
+            Err(SourceError::ResponseTooLarge)
+        );
+    })
+    .await;
+
+    // Setting a larger deployment limit replaces the built-in 4 KiB cap so the >4 KiB body succeeds.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(8192), async {
+        let observations = directory
+            .collect(&scope(&["padded"]), "fixture-access")
+            .await
+            .unwrap();
+        assert_eq!(observations.len(), 1);
+    })
+    .await;
+
+    // Setting a smaller deployment limit rejects normal account responses with ResponseTooLarge.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(64), async {
+        assert_eq!(
+            directory.collect(&scope(&["small"]), "fixture-access").await,
+            Err(SourceError::ResponseTooLarge)
+        );
+    })
+    .await;
 }

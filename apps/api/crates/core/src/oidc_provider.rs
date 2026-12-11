@@ -482,6 +482,7 @@ mod tests {
     #[derive(Clone, Copy)]
     enum Discovery {
         Valid,
+        ValidOversized,
         Redirect,
         Oversized,
         WrongIssuer,
@@ -542,6 +543,21 @@ mod tests {
                             )
                                 .into_response(),
                             Discovery::Oversized => json("x".repeat(MAX_RESPONSE_BYTES + 1)),
+                            Discovery::ValidOversized => {
+                                let padding = "x".repeat(MAX_RESPONSE_BYTES + 128);
+                                json(format!(
+                                    r#"{{
+                                "issuer":"{discovery_issuer}",
+                                "authorization_endpoint":"{discovery_issuer}/authorization",
+                                "token_endpoint":"{discovery_issuer}/token",
+                                "jwks_uri":"{discovery_issuer}/keys",
+                                "response_types_supported":["code"],
+                                "subject_types_supported":["public"],
+                                "id_token_signing_alg_values_supported":["HS256"],
+                                "padding":"{padding}"
+                            }}"#
+                                ))
+                            }
                             _ => {
                                 let claimed_issuer = if matches!(mode, Discovery::WrongIssuer) {
                                     format!("{discovery_issuer}/other")
@@ -875,5 +891,42 @@ mod tests {
         let with_return = serde_json::to_string(&attempt.pending).unwrap();
         let decoded_with: PendingLogin = serde_json::from_str(&with_return).unwrap();
         assert_eq!(decoded_with.return_to(), Some("/controls?control=ctrl-1"));
+    }
+
+    #[tokio::test]
+    async fn deployment_limit_replaces_built_in_limit_and_unset_preserves_it() {
+        let valid_fixture = Fixture::start(Discovery::Valid).await;
+        let oversized_fixture = Fixture::start(Discovery::ValidOversized).await;
+
+        // Unset keeps the built-in 256 KiB limit: a valid >256 KiB discovery document is rejected.
+        crate::connector_response_limit::with_limit_for_tests(None, async {
+            assert!(matches!(
+                Provider::discover(oversized_fixture.config(None)).await,
+                Err(Error::Discovery)
+            ));
+        })
+        .await;
+
+        // Setting a smaller deployment limit tightens discovery below the built-in cap.
+        crate::connector_response_limit::with_limit_for_tests(Some(64), async {
+            assert!(matches!(
+                Provider::discover(valid_fixture.config(None)).await,
+                Err(Error::Discovery)
+            ));
+        })
+        .await;
+
+        // Setting a larger deployment limit replaces the built-in 256 KiB cap.
+        crate::connector_response_limit::with_limit_for_tests(
+            Some(MAX_RESPONSE_BYTES + 4096),
+            async {
+                assert!(
+                    Provider::discover(oversized_fixture.config(None))
+                        .await
+                        .is_ok()
+                );
+            },
+        )
+        .await;
     }
 }

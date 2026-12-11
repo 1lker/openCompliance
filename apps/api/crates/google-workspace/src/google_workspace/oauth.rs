@@ -735,4 +735,55 @@ mod tests {
             .unwrap();
         assert_eq!(scopes.len(), 4);
     }
+
+    #[tokio::test]
+    async fn deployment_limit_bounds_google_oauth_token_responses() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/token", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/token",
+            post(async || {
+                Json(json!({
+                    "access_token": "fixture-token",
+                    "token_type": "Bearer",
+                    "scope": SCOPES.join(" "),
+                    "refresh_token": "1//fixture-refresh"
+                }))
+            }),
+        );
+        let server = tokio::spawn(axum::serve(listener, app).into_future());
+        let mut oauth = OAuth::new("fixture-client", REDIRECT).unwrap();
+        oauth.client = oauth.client.set_token_uri(TokenUrl::new(endpoint).unwrap());
+
+        open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
+            assert!(
+                oauth
+                    .exchange(
+                        AuthorizationCode::new("valid".to_owned()),
+                        PkceCodeVerifier::new(VERIFIER.to_owned()),
+                        &ClientSecret::new("fixture-secret".into()),
+                    )
+                    .await
+                    .is_ok()
+            );
+        })
+        .await;
+
+        open_compliance_core::connector_response_limit::with_limit_for_tests(Some(32), async {
+            assert_eq!(
+                oauth
+                    .exchange(
+                        AuthorizationCode::new("valid".to_owned()),
+                        PkceCodeVerifier::new(VERIFIER.to_owned()),
+                        &ClientSecret::new("fixture-secret".into()),
+                    )
+                    .await
+                    .unwrap_err(),
+                Error::Exchange
+            );
+        })
+        .await;
+
+        server.abort();
+    }
 }

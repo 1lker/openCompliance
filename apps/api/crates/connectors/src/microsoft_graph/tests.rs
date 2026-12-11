@@ -1586,3 +1586,33 @@ fn client_assertion_signs_and_verifies_ps256_signature() {
         "ring must reject tampered PS256 signing input"
     );
 }
+
+#[tokio::test]
+async fn deployment_limit_bounds_microsoft_graph_responses() {
+    let payload = json!({ "value": [{ "id": "rd-1", "padding": "x".repeat(512) }] });
+    let (origin, _, task) = spawn_scripted(vec![Scripted::ok(payload.clone()), Scripted::ok(payload)])
+        .await;
+    let target_url = format!("{GRAPH}/identityProtection/riskDetections");
+    let graph = Graph::new(http_client().unwrap(), "synthetic-test-token".to_owned())
+        .with_graph_origin(&origin)
+        .with_backoff_unit(Duration::from_millis(5))
+        .with_deadline(Instant::now() + Duration::from_secs(5));
+
+    // Unset leaves Microsoft Graph uncapped so the >512 byte body succeeds.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
+        let body = graph.get(target_url.clone()).await.unwrap();
+        assert_eq!(body["value"][0]["id"], "rd-1");
+    })
+    .await;
+
+    // Setting a 128-byte deployment limit ends the Graph read with ResponseTooLarge.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(128), async {
+        assert_eq!(
+            graph.get(target_url).await,
+            Err(SourceError::ResponseTooLarge)
+        );
+    })
+    .await;
+
+    task.abort();
+}
