@@ -494,7 +494,11 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await nav.getByRole("link", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
-  await nav.getByRole("link", { name: "Notifications", exact: true }).click();
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings sections", exact: true })
+    .getByRole("link", { name: "Notifications", exact: true })
+    .click();
   await expect(page.getByRole("table", { name: "Delivery log" })).toBeVisible();
   await expect(statusBanner).toHaveCount(0);
 

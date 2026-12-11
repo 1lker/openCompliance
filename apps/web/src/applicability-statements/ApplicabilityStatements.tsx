@@ -1,53 +1,93 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
+import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { InlineFact, InlineFacts, ItemLines, Page, RegisterTable } from "../ui/layout";
+import { InlineFact, InlineFacts, ItemLines, Page, PageFailure, RegisterTable } from "../ui/layout";
+import type { MarkRef } from "../ui/marks/manifest";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { useStatementRegister } from "./queries";
 import {
-  parseStatementRoute, statementListSearch, statementPageHref, statementPageSearch, statementPeekHref, statementPeekSearch,
+  parseStatementRoute,
+  statementListHref,
+  statementListSearch,
+  statementPageHref,
+  statementPageSearch,
+  statementPeekHref,
+  statementPeekSearch,
 } from "./route";
 import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import StatementPeek from "./StatementPeek";
 import { createStatement, type Statement, type StatementInput } from "./transport";
 
+export type ApplicabilityStatementsRoutes = {
+  listHref: () => string;
+  listSearch: () => string;
+  peekHref: (id: string) => string;
+  peekSearch: (id: string) => string;
+  pageHref: (id: string) => string;
+  pageSearch: (id: string) => string;
+};
+
+export type ApplicabilityStatementsHost = {
+  title: string;
+  mark: MarkRef;
+  description: string;
+  emptyDescription: string;
+  breadcrumbs: ReactNode;
+  listDocumentTitle: string;
+  detailListLabel: string;
+  routes: ApplicabilityStatementsRoutes;
+};
+
+const STANDALONE_ROUTES: ApplicabilityStatementsRoutes = {
+  listHref: statementListHref,
+  listSearch: statementListSearch,
+  peekHref: statementPeekHref,
+  peekSearch: statementPeekSearch,
+  pageHref: statementPageHref,
+  pageSearch: statementPageSearch,
+};
+
 function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
 export default function ApplicabilityStatements({
-  access, search, onNavigateSearch, onAccessChange,
+  access, search, onNavigateSearch, onAccessChange, host,
 }: {
   access: WorkspaceAccess;
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
+  host?: ApplicabilityStatementsHost;
 }) {
   const route = useMemo(() => parseStatementRoute(search), [search]);
   const register = useStatementRegister(access, onAccessChange, route.kind === "list");
+  const routes = host?.routes ?? STANDALONE_ROUTES;
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const toast = useActionToast();
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
+
+  useRecordTitle(route.kind === "list" ? host?.listDocumentTitle : undefined);
 
   if (route.kind === "record") {
     const cached = route.statementId ? register.findCached(route.statementId) : undefined;
@@ -57,6 +97,8 @@ export default function ApplicabilityStatements({
         access={access}
         statementId={route.statementId}
         initialStatement={cached}
+        listHref={host ? routes.listHref() : undefined}
+        listLabel={host?.detailListLabel}
         onAccessChange={onAccessChange}
       />
     );
@@ -81,7 +123,7 @@ export default function ApplicabilityStatements({
       register.remember(saved);
       setFormOpen(false);
       toast.done("Statement saved.");
-      onNavigateSearch(statementPageSearch(saved.id), { settled: true });
+      onNavigateSearch(routes.pageSearch(saved.id), { settled: true });
     } catch (failure) {
       if (signal.aborted || register.rejectScope(failure)) return;
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
@@ -103,29 +145,34 @@ export default function ApplicabilityStatements({
   function openForm() {
     setError("");
     // DESIGN.md 1.6: two drawers are never visible at once.
-    if (routePeekId) onNavigateSearch(statementListSearch(), { unwindPeek: true, settled: true });
+    if (routePeekId) onNavigateSearch(routes.listSearch(), { unwindPeek: true, settled: true });
     setFormOpen(true);
   }
 
   function openPeek(id: string) {
-    onNavigateSearch(statementPeekSearch(id), { replace: Boolean(routePeekId), settled: true });
+    onNavigateSearch(routes.peekSearch(id), { replace: Boolean(routePeekId), settled: true });
   }
 
   function stepPeek(id: string) {
-    onNavigateSearch(statementPeekSearch(id), { replace: true, settled: true });
+    onNavigateSearch(routes.peekSearch(id), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(statementListSearch(), { unwindPeek: true, settled: true });
+    onNavigateSearch(routes.listSearch(), { unwindPeek: true, settled: true });
   }
 
   function openRecord(id: string) {
-    onNavigateSearch(statementPageSearch(id), { settled: true });
+    onNavigateSearch(routes.pageSearch(id), { settled: true });
   }
 
   if (register.unavailable) {
     return (
-      <Page type="register">
+      <Page
+        type="register"
+        title={host?.title}
+        mark={host?.mark}
+        breadcrumbs={host?.breadcrumbs}
+      >
         <EmptyState
           title="Applicability statements unavailable"
           description="Recheck access to reload, or ask a workspace administrator to confirm your access."
@@ -137,6 +184,18 @@ export default function ApplicabilityStatements({
   }
 
   if (register.loading && !register.data) {
+    if (host) {
+      return (
+        <Page
+          type="register"
+          title={host.title}
+          mark={host.mark}
+          breadcrumbs={host.breadcrumbs}
+        >
+          <PageSkeleton kind="register" label="Loading applicability statements" rows={5} />
+        </Page>
+      );
+    }
     return <WorkspacePending view="applicability-statements" />;
   }
 
@@ -155,7 +214,7 @@ export default function ApplicabilityStatements({
       <ItemLines
         lead={(
           <Link
-            href={statementPageHref(statement.id)}
+            href={routes.pageHref(statement.id)}
             hasUnderline
             aria-current={peekId === statement.id ? "true" : undefined}
             onClick={(event) => {
@@ -185,7 +244,7 @@ export default function ApplicabilityStatements({
       width: proportional(2),
       renderCell: (statement) => (
         <Link
-          href={statementPeekHref(statement.id)}
+          href={routes.peekHref(statement.id)}
           hasUnderline
           aria-current={peekId === statement.id ? "true" : undefined}
           onClick={(event) => {
@@ -234,6 +293,7 @@ export default function ApplicabilityStatements({
             access={access}
             statementId={active.peekId}
             initialStatement={active.peekInitial}
+            recordHref={routes.pageHref}
             onClose={closePeek}
             onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
             onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
@@ -260,25 +320,23 @@ export default function ApplicabilityStatements({
   return (
     <Page
       type="register"
+      title={host?.title}
+      mark={host?.mark}
+      description={host?.description}
+      breadcrumbs={host?.breadcrumbs}
       primaryAction={register.data ? (
         <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
       ) : undefined}
-      toolbar={(
-        <Text color="secondary">
-          Manage the 93-control versioned ISO/IEC 27001:2022 Annex A Statement of Applicability in the{" "}
-          <Link href={workspaceHref("iso27001-isms", { section: "soa" })} type="inherit" hasUnderline>
-            ISO 27001 ISMS workspace
-          </Link>
-          .
-        </Text>
-      )}
       notice={register.failure ? (
-        <Banner
-          status="error"
-          role="alert"
-          title="Could not load applicability statements."
-          description={register.data ? "Showing the last loaded page." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={register.retry} />}
+        <PageFailure
+          kind={register.data ? "refresh" : "load"}
+          announcement="alert"
+          title={register.data
+            ? (register.page === 1 ? "Could not refresh applicability statements." : "Could not load older applicability statements.")
+            : "Could not load applicability statements."}
+          description={register.data && !register.loadedAt ? "Showing the last loaded page." : undefined}
+          loadedAt={register.data ? register.loadedAt : undefined}
+          onRetry={register.retry}
         />
       ) : undefined}
       overlays={overlays}
@@ -307,7 +365,7 @@ export default function ApplicabilityStatements({
           <EmptyState
             title="No applicability statements yet"
             headingLevel={2}
-            description="Use New statement to record which controls apply to the program and why others are excluded."
+            description={host?.emptyDescription ?? "Use New statement to record which controls apply to the program and why others are excluded."}
           />
         )
       )}
