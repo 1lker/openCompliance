@@ -908,7 +908,7 @@ test(
     await mock17ItemDesktopRail(page);
 
     await page.goto("/audits");
-    await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
     await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
