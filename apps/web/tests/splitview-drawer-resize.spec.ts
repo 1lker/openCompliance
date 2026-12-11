@@ -804,3 +804,36 @@ test(
     expect(wideDetailBox?.width ?? 0).toBeGreaterThanOrEqual(320);
   },
 );
+
+test(
+  "an open requirement replaces the whole requirement list at 360 px, and Back brings the list back with focus on its node (IAN-723)",
+  async ({ page }) => {
+    await mockFrameworksWorkspace(page);
+    await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) =>
+      route.fulfill({
+        json: {
+          ...isoGaps,
+          requirements: isoGaps.requirements.map((item) =>
+            item.identifier === "A.5.15" ? { ...item, readiness: "not_met" } : item),
+        },
+      }),
+    );
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
+
+    const search = page.getByRole("textbox", { name: "Search requirements", exact: true });
+    const node = page.getByRole("treeitem", { name: /A\.5\.15 Access control/ });
+    await expect(search).toBeVisible();
+    await node.click();
+
+    // The requirement takes the list's place: its heading and status are on screen, and the list's search is gone.
+    const detail = page.getByRole("complementary", { name: "Selected requirement" });
+    await expect(detail.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeInViewport({ ratio: 1 });
+    await expect(detail.getByText("Not met", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeHidden();
+
+    await detail.getByRole("link", { name: "Back to requirements", exact: true }).click();
+    await expect(search).toBeVisible();
+    await expect(node).toBeFocused();
+  },
+);

@@ -151,7 +151,9 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
 
-  // Signed-in /applicability-statements redirects with replace: true to Frameworks' top-level Applicability statements tab and preserves #hash.
+  // Signed-in /applicability-statements redirects with replace: true to Frameworks' top-level Applicability statements tab and preserves #hash,
+  // without waiting on the framework list, so a failed framework list read does not keep the reader on the old page.
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ status: 500, json: { error: "unexpected" } }));
   await page.goto("/applicability-statements#statement-7");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
   const landed = new URL(page.url());
