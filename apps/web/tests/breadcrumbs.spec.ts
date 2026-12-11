@@ -296,6 +296,37 @@ test.describe("narrow breadcrumbs", { tag: "@matrix" }, () => {
     await clickPoint(await outerEdgePoint(testTestsLink, "top"));
     await expect(page, "clicking top edge of wrapped Tests").toHaveURL(/\/tests$/);
     await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
+
+    // 3. Long unbroken title wraps inside PageHeader at 360 px with no horizontal scroll or right-edge overflow.
+    const longTitle = "UnbrokenLongIdentifierCheck_ProductionKubernetesClusterAdmissionControllerAndCryptographicImageVerificationBeforeDeploymentToCustomerEnvironments2026";
+    await page.route(/\/api\/custom-rules\/backups\.restore-tested(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          entry: { ...restoreEntry, rule: { ...restoreEntry.rule, title: longTitle } },
+          results: [],
+          nextAfter: null,
+          controls: [],
+        } satisfies CustomRuleDetail,
+      }),
+    );
+    await page.goto("/tests?custom=backups.restore-tested");
+    await expect(page.getByRole("heading", { level: 1, name: longTitle })).toBeVisible();
+    const headerFit = await page.evaluate(() => {
+      const header = document.querySelector("header");
+      const h1 = header?.querySelector("h1");
+      const crumb = header?.querySelector("nav [aria-current='page']");
+      const width = document.documentElement.clientWidth;
+      return {
+        scrollOverflow: document.documentElement.scrollWidth > width,
+        h1Right: h1 ? Math.round(h1.getBoundingClientRect().right) : 0,
+        crumbRight: crumb ? Math.round(crumb.getBoundingClientRect().right) : 0,
+        width,
+      };
+    });
+    expect(headerFit.scrollOverflow).toBe(false);
+    expect(headerFit.h1Right).toBeLessThanOrEqual(headerFit.width);
+    expect(headerFit.crumbRight).toBeLessThanOrEqual(headerFit.width);
   });
 });
 

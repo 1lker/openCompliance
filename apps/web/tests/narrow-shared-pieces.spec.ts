@@ -422,31 +422,61 @@ async function expectRowWithMoreMenu(
   expect(await actionDomLabels(container), `${label} DOM order at ${viewportWidth} px`).toEqual(expectedLabels);
 
   if (viewportWidth < 640) {
-    if (buttons.length === 1) {
-      const btnBox = buttonBoxes[0]!;
-      expect(
-        Math.abs(btnBox.y - menuBox!.y),
-        `${label} single button and More menu share one row at 360 px`,
-      ).toBeLessThanOrEqual(6);
-      expect(
-        btnBox.width,
-        `${label} single button fills space beside compact More menu (${Math.round(btnBox.width)} vs ${Math.round(containerBox!.width)})`,
-      ).toBeGreaterThanOrEqual(containerBox!.width - menuBox!.width - 24);
-    } else {
-      for (const [index, box] of buttonBoxes.entries()) {
+    const menuLabel = (await menu.textContent())?.trim() || (await menu.getAttribute("aria-label")) || "";
+    const menuIndex = expectedLabels.indexOf(menuLabel);
+    const pairedIndex = menuIndex > 0 ? menuIndex - 1 : menuIndex + 1;
+    const pairedLabel = expectedLabels[pairedIndex];
+    const orderedControls = await Promise.all(
+      expectedLabels.map(async (name) => ({
+        name,
+        box: await container.getByRole("button", { name, exact: true }).boundingBox(),
+      })),
+    );
+    for (const control of orderedControls) {
+      expect(control.box, `${label} control ${control.name} box`).not.toBeNull();
+    }
+
+    for (const control of orderedControls) {
+      if (control.name === menuLabel) continue;
+      if (control.name === pairedLabel) {
         expect(
-          box!.width,
-          `${label} button[${index}] fills narrow width (${Math.round(box!.width)} vs ${Math.round(containerBox!.width)})`,
+          Math.abs(control.box!.y - menuBox!.y),
+          `${label} paired button (${control.name}) and More menu share one row at 360 px`,
+        ).toBeLessThanOrEqual(6);
+        expect(
+          control.box!.width,
+          `${label} paired button (${control.name}) fills space beside compact More menu (${Math.round(control.box!.width)} vs ${Math.round(containerBox!.width)})`,
+        ).toBeGreaterThanOrEqual(containerBox!.width - menuBox!.width - 24);
+      } else {
+        expect(
+          control.box!.width,
+          `${label} button (${control.name}) fills narrow width (${Math.round(control.box!.width)} vs ${Math.round(containerBox!.width)})`,
         ).toBeGreaterThanOrEqual(containerBox!.width - 2);
       }
-      const orderedControls = await Promise.all(
-        expectedLabels.map((name) => container.getByRole("button", { name, exact: true }).boundingBox()),
-      );
-      for (let index = 1; index < orderedControls.length; index += 1) {
+    }
+
+    let prevRowBottom = -Infinity;
+    for (let index = 0; index < orderedControls.length; index += 1) {
+      const current = orderedControls[index]!;
+      const prev = orderedControls[index - 1];
+      const sharesPrevRow =
+        prev !== undefined
+        && ((prev.name === pairedLabel && current.name === menuLabel)
+          || (prev.name === menuLabel && current.name === pairedLabel));
+      if (sharesPrevRow) {
         expect(
-          orderedControls[index]!.y,
-          `${label} control[${index}] (${expectedLabels[index]}) stacks below control[${index - 1}]`,
-        ).toBeGreaterThanOrEqual(orderedControls[index - 1]!.y + orderedControls[index - 1]!.height - 1);
+          current.box!.x,
+          `${label} control ${current.name} sits beside ${prev.name} at 360 px`,
+        ).toBeGreaterThan(prev.box!.x);
+        prevRowBottom = Math.max(prevRowBottom, current.box!.y + current.box!.height);
+      } else {
+        if (prev !== undefined) {
+          expect(
+            current.box!.y,
+            `${label} control (${current.name}) stacks below previous row`,
+          ).toBeGreaterThanOrEqual(prevRowBottom - 1);
+        }
+        prevRowBottom = current.box!.y + current.box!.height;
       }
     }
   } else {
@@ -877,7 +907,7 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("stretched action rows keep one button beside a More menu on one row and stack two or more buttons full width with a compact menu trigger", { tag: "@matrix" }, async ({ page }) => {
+test("stretched action rows keep a More menu beside its adjacent button at 360 px and stack other buttons full width", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const complianceManager: WorkspaceAccess = {
     workspaceId: "northwind",
