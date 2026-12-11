@@ -355,8 +355,6 @@ function NextStep({ result }: { result: SetupCheckResult }) {
 
 function Results({ result }: { result: SetupCheckResult }) {
   const attention = result.probes.filter(needsAttention);
-  const [isFullCheckOpen, setFullCheckOpen] = useState(false);
-  const fullCheckId = useId();
   return (
     <>
       {attention.length > 0 && (
@@ -367,43 +365,50 @@ function Results({ result }: { result: SetupCheckResult }) {
         </Region>
       )}
       <NextStep result={result} />
-      <Region
-        title="Full check"
-        level={3}
-        actions={(
-          <Button
-            label={isFullCheckOpen ? "Hide" : "Show all"}
-            variant="secondary"
-            aria-expanded={isFullCheckOpen}
-            aria-controls={isFullCheckOpen ? fullCheckId : undefined}
-            onClick={() => setFullCheckOpen((open) => !open)}
-          />
-        )}
-      >
-        {isFullCheckOpen && (
-          <ContentStack id={fullCheckId}>
-            {groups.map((group) => {
-              const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
-              if (probes.length === 0) return null;
-              return (
-                <Region
-                  key={group.title}
-                  title={group.title}
-                  level={4}
-                  actions={group.title === "Connectors"
-                    ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
-                    : undefined}
-                >
-                  <Rows aria-label={`${group.title} items`}>
-                    {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
-                  </Rows>
-                </Region>
-              );
-            })}
-          </ContentStack>
-        )}
-      </Region>
     </>
+  );
+}
+
+// Every item of the check, grouped, shown on demand.
+function FullCheck({ result }: { result: SetupCheckResult }) {
+  const [isOpen, setOpen] = useState(false);
+  const contentId = useId();
+  return (
+    <Region
+      title="Full check"
+      actions={(
+        <Button
+          label={isOpen ? "Hide" : "Show all"}
+          variant="secondary"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? contentId : undefined}
+          onClick={() => setOpen((open) => !open)}
+        />
+      )}
+    >
+      {isOpen && (
+        <ContentStack id={contentId}>
+          {groups.map((group) => {
+            const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
+            if (probes.length === 0) return null;
+            return (
+              <Region
+                key={group.title}
+                title={group.title}
+                level={3}
+                actions={group.title === "Connectors"
+                  ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
+                  : undefined}
+              >
+                <Rows aria-label={`${group.title} items`}>
+                  {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
+                </Rows>
+              </Region>
+            );
+          })}
+        </ContentStack>
+      )}
+    </Region>
   );
 }
 
@@ -509,6 +514,7 @@ export default function SetupCheck({
           <RegionSkeleton label="Running the setup check" rows={6} />
         )}
       </Region>
+      {shown && <FullCheck result={shown} />}
       {children}
     </Page>
   );
