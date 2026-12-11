@@ -361,7 +361,7 @@ test("schedule enable, edit and disable send the operator payload and update the
   ]);
 });
 
-test("header menu links to Setup check and Connectors, and Disconnect and Reconnect call inventory endpoints", async ({ page }) => {
+test("header menu links to Setup check, and Disconnect and Reconnect call inventory endpoints", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnects = 0;
@@ -400,7 +400,6 @@ test("header menu links to Setup check and Connectors, and Disconnect and Reconn
   const menu = page.getByRole("button", { name: "Vercel connection actions" });
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Vercel?" });

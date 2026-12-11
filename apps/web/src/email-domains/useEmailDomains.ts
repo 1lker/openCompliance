@@ -5,7 +5,7 @@ import { apiErrorCode } from "../shared/apiError";
 import { emailDomainKeys, emailDomainsQuery, isAccessFailure } from "./queries";
 import {
   addEmailDomain, clearEmailDomainSchedule, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
-  type EmailDomains,
+  updateEmailDomain, type EmailDomains,
 } from "./transport";
 
 export type EmailDomainsStatus = "loading" | "ready" | "error" | "unavailable";
@@ -49,11 +49,16 @@ export function useEmailDomains(access: WorkspaceAccess) {
 
   const remember = { onSuccess: (next: EmailDomains) => queryClient.setQueryData(key, next) };
   const add = useMutation({ mutationFn: (domain: NewDomain) => addEmailDomain(access, domain), ...remember });
+  const update = useMutation({
+    mutationFn: ({ name, sendsMail, selectors }: NewDomain) => updateEmailDomain(access, name, { sendsMail, selectors }),
+    ...remember,
+  });
   const remove = useMutation({ mutationFn: (name: string) => removeEmailDomain(access, name), ...remember });
   const saveSchedule = useMutation({ mutationFn: (hours: number) => setEmailDomainSchedule(access, hours), ...remember });
   const clearSchedule = useMutation({ mutationFn: () => clearEmailDomainSchedule(access), ...remember });
   const run = useMutation({ mutationFn: () => runEmailDomains(access), ...remember });
-  const busy = add.isPending || remove.isPending || saveSchedule.isPending || clearSchedule.isPending || run.isPending;
+  const busy = add.isPending || update.isPending || remove.isPending
+    || saveSchedule.isPending || clearSchedule.isPending || run.isPending;
 
   async function act(write: () => Promise<EmailDomains>): Promise<EmailDomains | Failure> {
     try {
@@ -75,6 +80,7 @@ export function useEmailDomains(access: WorkspaceAccess) {
     busy,
     reload: () => query.refetch(),
     add: (domain: NewDomain) => act(() => add.mutateAsync(domain)),
+    update: (domain: NewDomain) => act(() => update.mutateAsync(domain)),
     remove: (name: string) => act(() => remove.mutateAsync(name)),
     setInterval: (hours: number) => act(() => saveSchedule.mutateAsync(hours)),
     clearSchedule: () => act(() => clearSchedule.mutateAsync()),
