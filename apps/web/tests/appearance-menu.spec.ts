@@ -352,4 +352,132 @@ test.describe("Account -> Appearance menu (IAN-649)", () => {
       await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-teal");
     },
   );
+
+  test(
+    "moves across each accent swatch row with Left and Right Arrow, closes only from the first column or Escape, and picks with Enter and Space",
+    { tag: "@matrix" },
+    async ({ page }) => {
+      await routeExampleWorkspace(page);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+
+      const area = await openAccountArea(page);
+      const trigger = area.getByRole("button", { name: /Priya Shah/ });
+      await expect(trigger).toBeVisible();
+
+      const stepDownTo = async (target: Locator) => {
+        for (let step = 0; step < 12; step += 1) {
+          if (await target.evaluate((el) => document.activeElement === el)) break;
+          await page.keyboard.press("ArrowDown");
+        }
+        await expect(target).toBeFocused();
+      };
+
+      await page.mouse.move(1, 1);
+      const menu = await openAppearanceSubmenuByKeyboard(page, trigger);
+      const appearanceRow = page.getByRole("menuitem", { name: "Appearance", exact: true });
+      const swatch = (name: (typeof expectedAccents)[number]) =>
+        menu.getByRole("menuitemradio", { name, exact: true });
+
+      const reopenSubmenuFromAppearance = async () => {
+        await page.keyboard.press("Enter");
+        await expect(menu).toBeVisible();
+        await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+        await waitForFiniteAnimations(page);
+      };
+
+      // Row 1: Right Arrow steps across all four swatches and wraps at the row edge,
+      // matching the menu's wrap behaviour.
+      await stepDownTo(swatch("Monochrome"));
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Blue")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Violet")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Teal")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Monochrome")).toBeFocused();
+
+      // Row 1: Left Arrow from columns 2-4 steps left without closing the submenu;
+      // Left Arrow from column 1 closes the submenu and returns focus to Appearance.
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Violet")).toBeFocused();
+      await page.keyboard.press("ArrowLeft");
+      await expect(swatch("Blue")).toBeFocused();
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("ArrowLeft");
+      await expect(swatch("Monochrome")).toBeFocused();
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("ArrowLeft");
+      await expect(menu).toBeHidden();
+      await expect(appearanceRow).toBeFocused();
+
+      // Row 2: Right Arrow steps across all four swatches and wraps at the row edge;
+      // Left Arrow steps left from columns 2-4 and closes the submenu from column 1.
+      await reopenSubmenuFromAppearance();
+      await stepDownTo(swatch("Cyan"));
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Pink")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Orange")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Amber")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Cyan")).toBeFocused();
+
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Orange")).toBeFocused();
+      await page.keyboard.press("ArrowLeft");
+      await expect(swatch("Pink")).toBeFocused();
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("ArrowLeft");
+      await expect(swatch("Cyan")).toBeFocused();
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("ArrowLeft");
+      await expect(menu).toBeHidden();
+      await expect(appearanceRow).toBeFocused();
+
+      // Escape still closes the submenu from a swatch outside column 1.
+      await reopenSubmenuFromAppearance();
+      await stepDownTo(swatch("Monochrome"));
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Blue")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      await expect(appearanceRow).toBeFocused();
+
+      // Up and Down keep working, and Enter picks the focused colour reached with Right Arrow.
+      await reopenSubmenuFromAppearance();
+      await stepDownTo(swatch("Monochrome"));
+      await page.keyboard.press("ArrowUp");
+      await expect(menu.getByRole("menuitemradio", { name: "System", exact: true })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(swatch("Monochrome")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Violet")).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(menu).toBeHidden();
+      await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-violet");
+
+      // Switch to Dark mode via keyboard, then verify Space picks a row-2 colour navigated with Left/Right Arrow.
+      await openAppearanceSubmenuByKeyboard(page, trigger);
+      await stepDownTo(menu.getByRole("menuitemradio", { name: "Dark", exact: true }));
+      await page.keyboard.press("Enter");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+      await openAppearanceSubmenuByKeyboard(page, trigger);
+      await stepDownTo(swatch("Cyan"));
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await expect(swatch("Orange")).toBeFocused();
+      await page.keyboard.press("ArrowLeft");
+      await expect(swatch("Pink")).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(menu).toBeHidden();
+      await expect(page.locator("html")).toHaveAttribute("data-astryx-theme", "open-compliance-pink");
+    },
+  );
 });
