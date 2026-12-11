@@ -1,7 +1,7 @@
-import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { keepPreviousData, useQuery, type QueryKey } from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useScopeWithdrawal } from "./useScopeWithdrawal";
 
 export type CursorPagedQueryStatus = "loading" | "ready" | "error" | "unavailable";
 
@@ -43,90 +43,44 @@ export function useCursorPagedQuery<T>({
   pageKey,
   read,
   getNextCursor,
-  isOutOfScope = isScopeFailure,
+  isOutOfScope,
   onWithdraw,
 }: CursorPagedQueryOptions<T>) {
-  const queryClient = useQueryClient();
   const familyId = JSON.stringify(family);
-  const [state, setState] = useState<{ scope: string; cursors: string[]; unavailable: boolean }>({
-    scope: familyId,
-    cursors: [],
-    unavailable: false,
-  });
+  const [state, setState] = useState<{ scope: string; cursors: string[] }>({ scope: familyId, cursors: [] });
 
   if (state.scope !== familyId) {
-    setState({ scope: familyId, cursors: [], unavailable: false });
+    setState({ scope: familyId, cursors: [] });
   }
 
   const activeCursors = state.scope === familyId ? state.cursors : [];
-  const activeUnavailable = state.scope === familyId && state.unavailable;
   const cursor = activeCursors.at(-1) ?? null;
 
-  const familyRef = useRef(family);
-  familyRef.current = family;
   const familyIdRef = useRef(familyId);
   familyIdRef.current = familyId;
-  const onWithdrawRef = useRef(onWithdraw);
-  onWithdrawRef.current = onWithdraw;
+
+  const queryKey = pageKey(cursor);
+  const { withdrawn: outOfScope, withdraw, readByHand } = useScopeWithdrawal({
+    queryKey, family, scope: familyId, isOutOfScope, onWithdraw,
+  });
 
   const query = useQuery({
-    queryKey: pageKey(cursor),
+    queryKey,
     queryFn: ({ signal }) => read(cursor, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
-    enabled: !activeUnavailable,
+    enabled: !outOfScope,
   });
 
   const queryRef = useRef(query);
   queryRef.current = query;
 
   const kept = useRef<KeptPage<T> | undefined>(undefined);
-  if (!activeUnavailable && query.data !== undefined && !query.isPlaceholderData) {
+  if (outOfScope) {
+    kept.current = undefined;
+  } else if (query.data !== undefined && !query.isPlaceholderData) {
     kept.current = { scope: familyId, cursor, data: query.data, at: query.dataUpdatedAt };
   }
-  const withdrawnScope = useRef<string | undefined>(undefined);
-
-  const withdraw = useCallback(() => {
-    withdrawnScope.current = familyIdRef.current;
-    onWithdrawRef.current?.();
-    kept.current = undefined;
-    setState((current) =>
-      current.scope === familyIdRef.current && current.unavailable
-        ? current
-        : {
-          scope: familyIdRef.current,
-          cursors: current.scope === familyIdRef.current ? current.cursors : [],
-          unavailable: true,
-        },
-    );
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    // Remove inactive pages immediately; the active page is removed in the passive effect below
-    // once useQuery's own effect has applied `enabled: false` to its observer, so removing it does
-    // not kick off a second fetch.
-    queryClient.removeQueries({ queryKey: familyRef.current, type: "inactive" });
-  }, [queryClient]);
-
   const failure = query.error;
-  const failureOutOfScope = failure !== null && isOutOfScope(failure);
-  useLayoutEffect(() => {
-    if (activeUnavailable || !failureOutOfScope) return;
-    withdraw();
-  }, [activeUnavailable, failureOutOfScope, withdraw]);
-
-  // Runs after useQuery's passive effect has disabled the observer (`enabled: false`), safely
-  // purging the active page as well without triggering another read.
-  useEffect(() => {
-    if (!activeUnavailable) return;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-  }, [activeUnavailable, queryClient]);
-
-  useEffect(() => () => {
-    if (withdrawnScope.current === familyIdRef.current) {
-      queryClient.removeQueries({ queryKey: familyRef.current });
-    }
-  }, [queryClient]);
-
-  const outOfScope = activeUnavailable || failureOutOfScope;
   const keptForScope = kept.current?.scope === familyId ? kept.current : undefined;
   // A page that failed before it was ever read keeps the one read last in this scope.
   const shown = outOfScope
@@ -162,31 +116,23 @@ export function useCursorPagedQuery<T>({
       setState((existing) => ({
         scope: familyIdRef.current,
         cursors: [...(existing.scope === familyIdRef.current ? existing.cursors : []), nextCursor],
-        unavailable: existing.scope === familyIdRef.current && existing.unavailable,
       }));
     } else if (target < page) {
       setState((existing) => ({
         scope: familyIdRef.current,
         cursors: (existing.scope === familyIdRef.current ? existing.cursors : []).slice(0, Math.max(0, target - 1)),
-        unavailable: existing.scope === familyIdRef.current && existing.unavailable,
       }));
     }
   }, [nextCursor, page, settled]);
 
   const retry = useCallback(() => {
-    if (!outOfScope && !isFetching) void refetchQuery();
-  }, [isFetching, outOfScope, refetchQuery]);
+    if (!isFetching) readByHand(refetchQuery);
+  }, [isFetching, readByHand, refetchQuery]);
 
-  const refetch = useCallback(() => {
-    void queryRef.current.refetch();
-  }, []);
+  const refetch = useCallback(() => readByHand(queryRef.current.refetch), [readByHand]);
 
   const resetToFirstPage = useCallback(() => {
-    setState((existing) => ({
-      scope: familyIdRef.current,
-      cursors: [],
-      unavailable: existing.scope === familyIdRef.current && existing.unavailable,
-    }));
+    setState({ scope: familyIdRef.current, cursors: [] });
   }, []);
 
   const updateKept = useCallback((targetCursor: string | null, updater: (existing: T) => T) => {

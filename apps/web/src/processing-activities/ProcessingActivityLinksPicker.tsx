@@ -1,8 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SelectorOption } from "@astryxdesign/core/Selector";
-import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQuery, type QueryKey } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import {
   listAssignmentMembers,
@@ -10,8 +10,8 @@ import {
   type ListAssignmentMembersQuery,
 } from "../assignment-members/transport";
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError } from "../shared/apiError";
@@ -165,33 +165,19 @@ function MultiRecordLinkField<T>({
   isDisabled?: boolean;
   status?: LinkFieldStatus;
 }) {
-  const queryClient = useQueryClient();
-  const keyHash = JSON.stringify(queryKey);
-  const keyRef = useRef(queryKey);
-  keyRef.current = queryKey;
-  const onAuthFailureRef = useRef(onAuthFailure);
-  onAuthFailureRef.current = onAuthFailure;
-  const [unavailable, setUnavailable] = useState(false);
-
-  useEffect(() => {
-    setUnavailable(false);
-  }, [keyHash]);
+  const { withdrawn: outOfScope } = useScopeWithdrawal({
+    queryKey,
+    scope: JSON.stringify(queryKey),
+    onWithdraw: (failure) => {
+      if (!isAuthError(failure)) onAuthFailure(failure instanceof ApiError ? failure : undefined);
+    },
+  });
 
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => loadAllPages(fetchPage, signal),
-    enabled: enabled && !unavailable,
+    enabled: enabled && !outOfScope,
   });
-
-  const failure = query.error;
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (!isAuthError(failure)) onAuthFailureRef.current(failure instanceof ApiError ? failure : undefined);
-  }, [failure, queryClient, unavailable]);
 
   const loadedOptions = useMemo(
     () => (outOfScope ? [] : (query.data ?? []).map(toOption)),
@@ -528,34 +514,20 @@ export function useDpiaApprovers(
   enabled: boolean,
   onAuthFailure: (error?: ApiError) => void,
 ): DpiaApproversState {
-  const queryClient = useQueryClient();
   const queryKey = processingActivityLinkKeys.dpiaApprovers(access);
-  const keyHash = JSON.stringify(queryKey);
-  const keyRef = useRef(queryKey);
-  keyRef.current = queryKey;
-  const onAuthFailureRef = useRef(onAuthFailure);
-  onAuthFailureRef.current = onAuthFailure;
-  const [unavailable, setUnavailable] = useState(false);
-
-  useEffect(() => {
-    setUnavailable(false);
-  }, [keyHash]);
+  const { withdrawn: outOfScope } = useScopeWithdrawal({
+    queryKey,
+    scope: JSON.stringify(queryKey),
+    onWithdraw: (failure) => {
+      if (!isAuthError(failure)) onAuthFailure(failure instanceof ApiError ? failure : undefined);
+    },
+  });
 
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => loadAllDpiaApprovers(access, signal),
-    enabled: enabled && !unavailable,
+    enabled: enabled && !outOfScope,
   });
-
-  const failure = query.error;
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (!isAuthError(failure)) onAuthFailureRef.current(failure instanceof ApiError ? failure : undefined);
-  }, [failure, queryClient, unavailable]);
 
   const options = useMemo(
     () => (outOfScope ? [] : (query.data ?? [])),

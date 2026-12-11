@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sessionScopeKey } from "../shared/access";
 import { isNotFoundError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -31,69 +31,25 @@ export const customRuleKeys = {
  */
 function useKeptPage<T>(family: QueryKey, queryKey: QueryKey, read: (signal: AbortSignal) => Promise<T>,
   enabled = true) {
-  const queryClient = useQueryClient();
   const familyId = JSON.stringify(family);
-  const [unavailableScope, setUnavailableScope] = useState<{ scope: string; notFound: boolean } | null>(null);
-  const activeUnavailable = unavailableScope?.scope === familyId ? unavailableScope : null;
-  const unavailable = activeUnavailable !== null;
+  const { withdrawn, failure: withdrawnFor, withdraw, readByHand } = useScopeWithdrawal({
+    queryKey, family, scope: familyId,
+  });
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => read(withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
-    enabled: enabled && !unavailable,
+    enabled: enabled && !withdrawn,
   });
   const kept = useRef<{ scope: string; data: T; at: number } | undefined>(undefined);
-  if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
+  if (withdrawn) {
+    kept.current = undefined;
+  } else if (query.data !== undefined && !query.isPlaceholderData) {
     kept.current = { scope: familyId, data: query.data, at: query.dataUpdatedAt };
   }
-  const familyRef = useRef(family);
-  familyRef.current = family;
-  const familyIdRef = useRef(familyId);
-  familyIdRef.current = familyId;
-  const withdrawnScopeRef = useRef<string | undefined>(undefined);
-
-  const withdraw = useCallback((notFound = false) => {
-    withdrawnScopeRef.current = familyIdRef.current;
-    kept.current = undefined;
-    setUnavailableScope((current) =>
-      current?.scope === familyIdRef.current && current.notFound === notFound
-        ? current
-        : { scope: familyIdRef.current, notFound },
-    );
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    // Remove inactive pages immediately; the active page is removed in the passive effect below
-    // once useQuery's own effect has applied `enabled: false` to its observer, so removing it does
-    // not kick off a second fetch.
-    queryClient.removeQueries({ queryKey: familyRef.current, type: "inactive" });
-  }, [queryClient]);
-
-  const failure = query.error;
-  const failureOutOfScope = failure !== null && isScopeFailure(failure);
-  const failureNotFound = isNotFoundError(failure);
-  useLayoutEffect(() => {
-    if (unavailable || !failureOutOfScope) return;
-    withdraw(failureNotFound);
-  }, [failureNotFound, failureOutOfScope, unavailable, withdraw]);
-
-  // Runs after useQuery's passive effect has disabled the observer (`enabled: false`), safely
-  // purging the active page as well without triggering another read.
-  useEffect(() => {
-    if (!unavailable) return;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-  }, [unavailable, queryClient]);
-
-  useEffect(() => () => {
-    if (withdrawnScopeRef.current === familyIdRef.current) {
-      queryClient.removeQueries({ queryKey: familyRef.current });
-    }
-  }, [queryClient]);
-
-  const outOfScope = unavailable || failureOutOfScope;
-  const notFound = activeUnavailable ? activeUnavailable.notFound : failureNotFound;
   const keptForScope = kept.current?.scope === familyId ? kept.current : undefined;
   // A page that failed before it was ever read shows the one read last.
-  const shown = outOfScope ? undefined
+  const shown = withdrawn ? undefined
     : query.data !== undefined ? { data: query.data, at: query.dataUpdatedAt }
       : query.isError ? keptForScope : undefined;
   return {
@@ -102,12 +58,12 @@ function useKeptPage<T>(family: QueryKey, queryKey: QueryKey, read: (signal: Abo
     /** When the data shown was read. */
     loadedAt: shown?.at,
     /** The page the open key read itself: not one shown while it loads, nor one kept after it failed. */
-    current: outOfScope || query.isPlaceholderData ? undefined : query.data,
-    failure: outOfScope ? null : failure,
-    unavailable: outOfScope,
-    notFound,
+    current: withdrawn || query.isPlaceholderData ? undefined : query.data,
+    failure: withdrawn ? null : query.error,
+    unavailable: withdrawn,
+    notFound: withdrawn && isNotFoundError(withdrawnFor),
     withdraw,
-    retry: () => { if (!outOfScope && !query.isFetching) void query.refetch(); },
+    retry: () => { if (!query.isFetching) readByHand(query.refetch); },
   };
 }
 

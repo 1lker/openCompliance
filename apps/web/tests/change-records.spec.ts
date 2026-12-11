@@ -8,6 +8,7 @@ import type {
   ChangeSettings,
 } from "../src/change-records/types";
 import { person } from "./support/people";
+import { settleReads } from "./support/settledReads";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -884,4 +885,28 @@ test("renders Not recorded for empty or whitespace-only change notes on the Over
   await expect(detailFactValue(populatedDetails, "Risk and impact")).toHaveText(unapprovedNormalChange.riskImpactNote!);
   await expect(detailFactValue(populatedDetails, "Testing note")).toHaveText(unapprovedNormalChange.testingNote!);
   await expect(detailFactValue(populatedDetails, "Rollback plan")).toHaveText(unapprovedNormalChange.rollbackPlan!);
+});
+
+test("reads an older history page answered for another member only once, and opens the record again on page 1", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: () => ({ change: unapprovedNormalChange, history: changeHistory, nextHistoryBefore: "30" }),
+  });
+  const reads: Array<string | null> = [];
+  await page.route(/\/api\/changes\/101(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    return before ? route.fulfill({ json: {
+      access: { ...operator, memberId: "someone-else" }, change: unapprovedNormalChange,
+      evidenceDocuments: [], history: changeHistory, nextHistoryBefore: null,
+    } }) : route.fallback();
+  });
+
+  await page.goto("/changes/101?tab=history");
+  const pagination = page.getByRole("navigation", { name: "Change history pages" });
+  await pagination.getByRole("button", { name: /next/i }).click();
+  await expect.poll(() => reads.lastIndexOf(null)).toBeGreaterThan(0);
+  await expect(pagination).toBeVisible();
+  await settleReads(page);
+  expect(reads).toEqual([null, "30", null]);
 });

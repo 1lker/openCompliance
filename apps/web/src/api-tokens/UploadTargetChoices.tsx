@@ -3,12 +3,12 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -45,27 +45,21 @@ export function useUploadTargets<T>({ name, access, enabled, read, onWithdrawn, 
   onWithdrawn: () => void;
   onAccessChange: (error?: ApiError) => void;
 }): UploadTargets<T> {
-  const queryClient = useQueryClient();
   const key = apiTokenUploadTargetKeys.list(name, access);
-  const [unavailable, setUnavailable] = useState(false);
+  const { withdrawn: outOfScope } = useScopeWithdrawal({
+    queryKey: key,
+    onWithdraw: (failure) => {
+      onWithdrawn();
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+  });
   const query = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam, signal }) => read(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
-    enabled: enabled && !unavailable,
+    enabled: enabled && !outOfScope,
   });
-  const failure = query.error;
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
-    setUnavailable(true);
-    onWithdrawn();
-    void queryClient.cancelQueries({ queryKey: key, exact: true });
-    queryClient.removeQueries({ queryKey: key, exact: true });
-    if (failure instanceof ControlScopeError) onAccessChange();
-    // key is derived from access, which this drawer's lifetime does not change.
-  }, [failure, unavailable]);
   const choices = useMemo(
     () => (outOfScope ? [] : query.data?.pages.flatMap((page) => page.items) ?? []),
     [outOfScope, query.data],

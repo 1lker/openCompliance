@@ -14,6 +14,7 @@ import type {
   IncidentSummary,
 } from "../src/incidents/types";
 import { person } from "./support/people";
+import { settleReads } from "./support/settledReads";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -439,16 +440,20 @@ test("separates exercises from real incident totals and persists mode and filter
 test("pages server-side by cursor and keeps loaded rows under the error banner on Retry", async ({ page }) => {
   await mockSession(page, () => operator);
   let failSecondPage = true;
+  let secondPageMissing = false;
   let secondPageAttempts = 0;
+  let reads: Array<string | null> = [];
 
   await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
     if (!before) {
       return route.fulfill({
         json: pagePayload(operator, [breachIncident], { total: 2, nextBefore: "cursor-page-2" }),
       });
     }
     secondPageAttempts += 1;
+    if (secondPageMissing) return route.fulfill({ status: 404, json: { error: "not_found" } });
     if (failSecondPage) {
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
@@ -473,6 +478,15 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
   await page.getByRole("region", { name: "Recorded incidents" }).getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
   await expect(alert).toHaveCount(0);
+
+  // A later page out of the member's scope withdraws the register, and no page is read again.
+  secondPageMissing = true;
+  reads = [];
+  await page.goto("/incidents");
+  await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
+  await expect(page.getByRole("heading", { name: "Incidents unavailable" })).toBeVisible();
+  await settleReads(page);
+  expect(reads).toEqual([null, "cursor-page-2"]);
 });
 
 test("renders full incident record tabs, persists tab in URL, hides breach tab for security-only incidents, and handles 404 and legacy redirects", async ({ page }) => {

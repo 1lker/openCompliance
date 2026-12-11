@@ -3,15 +3,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listCustomRules } from "../custom-rules/transport";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sessionScopeKey } from "../shared/access";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -74,29 +74,23 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   const canUploadEvidence = canUploadRequests || canUploadControls;
   const availableScopes = scopeKeys.filter((scope) => scope !== "upload_evidence" || canUploadEvidence);
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");
-  const queryClient = useQueryClient();
   const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
   // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
   // before are withdrawn, and none is read again.
-  const [rulesUnavailable, setRulesUnavailable] = useState(false);
+  const { withdrawn: rulesOutOfScope } = useScopeWithdrawal({
+    queryKey: rulesKey,
+    onWithdraw: (failure) => {
+      setCustomRules([]);
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+  });
   const rules = useInfiniteQuery({
     queryKey: rulesKey,
     queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
-    enabled: pushes && !rulesUnavailable,
+    enabled: pushes && !rulesOutOfScope,
   });
-  const rulesFailure = rules.error;
-  const rulesOutOfScope = rulesUnavailable || (rulesFailure !== null && isScopeFailure(rulesFailure));
-  useLayoutEffect(() => {
-    if (rulesUnavailable || !rulesFailure || !isScopeFailure(rulesFailure)) return;
-    setRulesUnavailable(true);
-    setCustomRules([]);
-    void queryClient.cancelQueries({ queryKey: rulesKey, exact: true });
-    queryClient.removeQueries({ queryKey: rulesKey, exact: true });
-    if (rulesFailure instanceof ControlScopeError) onAccessChange();
-    // rulesKey is derived from access, which this drawer's lifetime does not change.
-  }, [rulesFailure, rulesUnavailable]);
   const ruleChoices = rulesOutOfScope ? [] : rules.data?.pages.flatMap((page) => page.rules) ?? [];
   // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
   const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined

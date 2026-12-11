@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tans
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { isProgramRecordId } from "../program-scope/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { type ApiError, isAuthError } from "../shared/apiError";
 import {
   vulnerabilityHistoryQuery,
@@ -32,33 +32,26 @@ function useScopedKeptQuery<T>(
   onAccessChange: (error?: ApiError) => void,
   enabled = true,
 ) {
-  const queryClient = useQueryClient();
-  const [unavailable, setUnavailable] = useState(false);
+  const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
+    queryKey: queryOptions.queryKey,
+    family: familyKey,
+    onWithdraw: (failure) => {
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+  });
   const query = useQuery({
     queryKey: queryOptions.queryKey,
     queryFn: ({ signal }) => queryOptions.queryFn({ signal }),
     placeholderData: keepPreviousData,
-    enabled: enabled && !unavailable,
+    enabled: enabled && !outOfScope,
   });
 
   const kept = useRef<{ data: T; at: number } | undefined>(undefined);
-  if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
+  if (outOfScope) {
+    kept.current = undefined;
+  } else if (query.data !== undefined && !query.isPlaceholderData) {
     kept.current = { data: query.data, at: query.dataUpdatedAt };
   }
-  const familyRef = useRef(familyKey);
-  familyRef.current = familyKey;
-
-  const failure = query.error;
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
-    setUnavailable(true);
-    kept.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    if (failure instanceof ControlScopeError) onAccessChange();
-  }, [failure, onAccessChange, queryClient, unavailable]);
-
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
   const shown = outOfScope
     ? undefined
     : query.data !== undefined
@@ -72,13 +65,11 @@ function useScopedKeptQuery<T>(
     data: shown?.data,
     loadedAt: shown?.at,
     current: outOfScope || query.isPlaceholderData ? undefined : query.data,
-    failure: outOfScope ? null : failure,
+    failure: outOfScope ? null : query.error,
     unavailable: outOfScope,
     isFetching: query.isFetching,
     settled: !query.isPlaceholderData,
-    retry: () => {
-      if (!outOfScope) void query.refetch();
-    },
+    retry: () => readByHand(query.refetch),
   };
 }
 
@@ -133,26 +124,25 @@ export function useVulnerabilityDetail(
 ) {
   const queryClient = useQueryClient();
   const validId = id !== null && isProgramRecordId(id);
-  const [unavailable, setUnavailable] = useState(false);
+  const queryKey = vulnerabilityKeys.detail(access, id ?? "none");
+  const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
+    queryKey,
+    family: vulnerabilityKeys.all(access),
+    isOutOfScope: isDetailScopeFailure,
+    onWithdraw: (failure) => {
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+  });
 
   const query = useQuery<VulnerabilityDetail>({
-    queryKey: vulnerabilityKeys.detail(access, id ?? "none"),
+    queryKey,
     queryFn: ({ signal }) => (validId
       ? getVulnerability(access, id, signal)
       : Promise.reject(new VulnerabilityApiError(404, "not_found"))),
-    enabled: enabled && validId && !unavailable,
+    enabled: enabled && validId && !outOfScope,
   });
 
   const failure = query.error;
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isDetailScopeFailure(failure)) return;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: vulnerabilityKeys.all(access) });
-    queryClient.removeQueries({ queryKey: vulnerabilityKeys.all(access) });
-    if (failure instanceof ControlScopeError) onAccessChange();
-  }, [access, failure, onAccessChange, queryClient, unavailable]);
-
-  const outOfScope = unavailable || (failure !== null && isDetailScopeFailure(failure));
   const missing = !validId
     || (!outOfScope && failure instanceof VulnerabilityApiError && (failure.status === 404 || failure.status === 400));
 
@@ -178,7 +168,7 @@ export function useVulnerabilityDetail(
             : ("loading" as const),
     isFetching: query.isFetching,
     retry: () => {
-      if (!outOfScope && validId) void query.refetch();
+      if (validId) readByHand(query.refetch);
     },
     setDetail,
     invalidateDetail,
