@@ -1658,3 +1658,250 @@ async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
         );
     }
 }
+
+async fn delete_call(app: &axum::Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Method, Request, header},
+    };
+    use tower::ServiceExt;
+
+    let mut request = Request::builder()
+        .method(Method::DELETE)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, body)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unmapping_a_control_updates_readiness_and_enforces_scope_and_roles() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    // Import an active custom pack with one section and two requirements.
+    let pack = "/api/framework-packs/custom/unmap-ops/2026";
+    let csv = "identifier,title,parent\nS1,Section one,\nR1,Requirement one,S1\nR2,Requirement two,S1\n";
+    let (status, imported) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "import-unmap-pack",
+            "format": "csv",
+            "content": csv,
+            "framework": "unmap-ops",
+            "name": "Unmap operations",
+            "edition": "2026",
+            "sourceNote": "Operator defined",
+            "licenceNote": "Internal use"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+
+    // Create a control with current manual evidence so mapping it makes the requirement met.
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "create-unmap-control",
+            "title": "Change approval",
+            "objective": "Approve changes before release.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let control_row_id: i64 = control.parse().unwrap();
+
+    sqlx::query(
+        "INSERT INTO control_manual_evidence
+            (workspace_id, control_id, control_revision, title, document_reference, document_digest,
+             evidence_on, valid_until, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'Synthetic record', 'synthetic-record', $3,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date - 5, NULL, 'operator', 'manual-unmap-1')",
+    )
+    .bind(&workspace)
+    .bind(control_row_id)
+    .bind(format!("sha256:{}", "a".repeat(64)))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Readiness starts with 0 met out of 2 applicable.
+    let (status, before_readiness) =
+        call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{before_readiness}");
+    assert_eq!(before_readiness["readiness"]["figure"]["met"], 0);
+    assert_eq!(before_readiness["readiness"]["figure"]["applicable"], 2);
+
+    // Map R1 -> readiness climbs to 1 met of 2.
+    let (status, mapped) = call(
+        &app,
+        &format!("{pack}/mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "map-r1",
+            "requirementIdentifier": "R1",
+            "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+    let mapping_id = mapped["mapping"]["id"].as_str().unwrap().to_owned();
+
+    let (status, mapped_readiness) =
+        call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{mapped_readiness}");
+    assert_eq!(mapped_readiness["readiness"]["figure"]["met"], 1);
+    assert_eq!(mapped_readiness["readiness"]["figure"]["percent"], 50);
+
+    // Non-operator roles are refused with 403; another workspace gets a byte-identical 404.
+    let unmap_path = format!("{pack}/mappings/R1/{control}");
+    for (who, cookie) in [
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+        ("participant", &participant),
+    ] {
+        let (status, body) = delete_call(&app, &unmap_path, Some(cookie)).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})),
+            "{who} must be refused"
+        );
+    }
+    let missing_resp = delete_call(&app, &format!("{pack}/mappings/R1/999999999"), Some(&operator)).await;
+    assert_eq!(missing_resp, (StatusCode::NOT_FOUND, json!({"error": "not_found"})));
+    assert_eq!(delete_call(&app, &unmap_path, Some(&foreign)).await, missing_resp);
+
+    // Malformed control ID returns 400; section returns 409.
+    assert_eq!(
+        delete_call(&app, &format!("{pack}/mappings/R1/not-an-id"), Some(&operator))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        delete_call(&app, &format!("{pack}/mappings/S1/{control}"), Some(&operator)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "requirement_is_section"})
+        )
+    );
+
+    // Deactivating the pack refuses unmap with 409 pack_inactive, keeping the mapping intact.
+    let (status, _) = call(
+        &app,
+        &format!("{pack}/activation"),
+        Some(&operator),
+        Some(activation(&workspace, "deactivate-unmap-pack", false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        delete_call(&app, &unmap_path, Some(&operator)).await,
+        (StatusCode::CONFLICT, json!({"error": "pack_inactive"}))
+    );
+    let (status, _) = call(
+        &app,
+        &format!("{pack}/activation"),
+        Some(&operator),
+        Some(activation(&workspace, "reactivate-unmap-pack", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Unmapping removes the mapping and readiness drops back to 0 met.
+    let (status, removed) = delete_call(&app, &unmap_path, Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert_eq!(removed["mapping"]["id"], mapping_id);
+    assert_eq!(removed["mapping"]["requirementIdentifier"], "R1");
+    assert_eq!(removed["mapping"]["controlId"], control);
+
+    // A second unmap reports 404.
+    assert_eq!(delete_call(&app, &unmap_path, Some(&operator)).await, missing_resp);
+
+    // Control requirements list, gap view counts, pack summary and readiness all reflect the unmap.
+    let (status, for_control) = call(
+        &app,
+        &format!("/api/framework-packs/controls/{control}/requirements"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{for_control}");
+    assert_eq!(for_control["requirements"], json!([]));
+
+    let (status, gaps) = call(&app, &format!("{pack}/requirements"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{gaps}");
+    assert_eq!(gaps["counts"], json!({"noControl": 2, "mapped": 0}));
+    assert_eq!(requirement(&gaps, "R1")["state"], "no_control");
+
+    let (status, after_readiness) =
+        call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{after_readiness}");
+    assert_eq!(after_readiness["readiness"]["figure"]["met"], 0);
+    assert_eq!(after_readiness["readiness"]["figure"]["percent"], 0);
+
+    // Remapping the same control to the same requirement succeeds with 201.
+    let (status, remapped) = call(
+        &app,
+        &format!("{pack}/mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "remap-r1",
+            "requirementIdentifier": "R1",
+            "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{remapped}");
+    let (status, remapped_readiness) =
+        call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{remapped_readiness}");
+    assert_eq!(remapped_readiness["readiness"]["figure"]["met"], 1);
+}

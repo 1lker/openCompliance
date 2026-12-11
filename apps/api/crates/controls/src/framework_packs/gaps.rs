@@ -546,6 +546,88 @@ pub async fn map(
     ))
 }
 
+/// Identifies one control-to-requirement mapping of one pack version from the route.
+#[derive(Deserialize)]
+pub struct MappingPath {
+    origin: Origin,
+    framework: String,
+    edition: String,
+    requirement_identifier: String,
+    control_id: String,
+}
+
+#[utoipa::path(
+    delete, path = "/api/framework-packs/{origin}/{framework}/{edition}/mappings/{requirement_identifier}/{control_id}",
+    operation_id = "unmapControlFromFrameworkRequirement",
+    params(
+        ("origin" = Origin, Path, description = "shipped or custom"),
+        ("framework" = String, Path, description = "Pack framework identifier"),
+        ("edition" = String, Path, description = "Pack edition"),
+        ("requirement_identifier" = String, Path, description = "Requirement identifier"),
+        ("control_id" = String, Path, description = "Control ID")
+    ),
+    responses(
+        (status = 200, description = "Mapping removed from this active framework pack", body = MappingResponse),
+        (status = 400, description = "Invalid control ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Pack, requirement, control or mapping unavailable in this scope", body = ApiError),
+        (status = 409, description = "Pack inactive or requirement is a section", body = ApiError),
+        (status = 500, description = "The mapping could not be removed", body = ApiError)
+    )
+)]
+pub async fn unmap(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    path: Result<Path<MappingPath>, PathRejection>,
+) -> Result<Json<MappingResponse>, AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let Path(path) = path.map_err(|_| not_found())?;
+    let control_id = positive_id(&path.control_id)?;
+    let pack_path = PackPath {
+        origin: path.origin,
+        framework: path.framework,
+        edition: path.edition,
+    };
+    let pack = active_pack(&mut tx, &member, &pack_path, true).await?;
+    let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
+        "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
+         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(pack.id)
+    .bind(&path.requirement_identifier)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let Some((requirement_id, is_section)) = requirement else {
+        return Err(not_found());
+    };
+    if is_section {
+        return Err(conflict(ErrorCode::RequirementIsSection));
+    }
+    require_control(&mut tx, &member, control_id, true).await?;
+    let mapping = sqlx::query_as::<_, Mapping>(&format!(
+        "DELETE FROM framework_requirement_mappings m
+         USING framework_pack_requirements r
+         WHERE m.workspace_id = $1 AND m.requirement_id = $2 AND m.control_id = $3
+           AND (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         RETURNING {MAPPING_FIELDS}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(requirement_id)
+    .bind(control_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(MappingResponse {
+        access: member,
+        mapping,
+    }))
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlRequirement {
