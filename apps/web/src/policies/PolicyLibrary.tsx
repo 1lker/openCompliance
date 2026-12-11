@@ -8,12 +8,13 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { viewForPath } from "../routes/paths";
-import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { TITLE_MAX } from "../shared/limits";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
 import { useIsAutoHeightViewport } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { Page, PageFailure, Region, SelectionToolbarFrame } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -31,7 +32,7 @@ import {
   setPolicyRecordHandoff,
 } from "./policyHandoff";
 import PolicyRegister from "./PolicyRegister";
-import { capPolicySearchQuery, parsePoliciesRoute, policyListSearch, policyRecordSearch } from "./policyRoute";
+import { parsePoliciesRoute, policyListSearch, policyRecordSearch } from "./policyRoute";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
@@ -98,28 +99,23 @@ export default function PolicyLibrary({
 }) {
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
-  const [searchInput, setSearchInput] = useState(routeQuery);
   const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
   const prevRouteQuery = useRef(routeQuery);
-  const debounceTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (prevRouteQuery.current === routeQuery) return;
     prevRouteQuery.current = routeQuery;
-    if (debounceTimer.current !== null) {
-      window.clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
-    }
-    setSearchInput(routeQuery);
     setActiveQuery(routeQuery.trim());
   }, [routeQuery]);
 
-  useEffect(() => () => {
-    if (debounceTimer.current !== null) {
-      window.clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
-    }
-  }, []);
+  const searchBox = useDebouncedSearch(
+    activeQuery,
+    (committed) => {
+      setActiveQuery(committed);
+      onNavigateSearch(policyListSearch(committed), { replace: true, settled: true });
+    },
+    { maxLength: TITLE_MAX },
+  );
 
   const vm = usePolicyLibrary(access, onAccessChange, activeQuery);
   const { records } = vm;
@@ -254,24 +250,8 @@ export default function PolicyLibrary({
     wasCreating.current = vm.creating;
   }, [vm.creating]);
 
-  const handleQueryChange = (next: string) => {
-    const capped = capPolicySearchQuery(next);
-    setSearchInput(capped);
-    if (debounceTimer.current !== null) window.clearTimeout(debounceTimer.current);
-    debounceTimer.current = window.setTimeout(() => {
-      debounceTimer.current = null;
-      const trimmed = capped.trim();
-      setActiveQuery(trimmed);
-      onNavigateSearch(policyListSearch(trimmed), { replace: true, settled: true });
-    }, SEARCH_DEBOUNCE_MS);
-  };
-
   const handleClearQuery = () => {
-    if (debounceTimer.current !== null) {
-      window.clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
-    }
-    setSearchInput("");
+    searchBox.reset("");
     setActiveQuery("");
     onNavigateSearch(policyListSearch(""), { replace: true, settled: true });
   };
@@ -554,9 +534,10 @@ export default function PolicyLibrary({
               hasPage={records.page !== undefined}
               searching={records.status === "loading" && !records.page}
               hasOlder={cursor !== null}
-              query={searchInput}
+              query={searchBox.draft}
               activeQuery={activeQuery}
-              onQueryChange={handleQueryChange}
+              onQueryChange={searchBox.onChange}
+              onQueryKeyDown={searchBox.onKeyDown}
               onClearQuery={handleClearQuery}
               canOpen={vm.canChoose}
               canManage={canManagePolicies}

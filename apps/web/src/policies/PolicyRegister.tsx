@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { pixel, proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import {
@@ -34,6 +34,7 @@ type Props = {
   /** Active trimmed server-side search query. */
   activeQuery: string;
   onQueryChange: (next: string) => void;
+  onQueryKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   onClearQuery: () => void;
   canOpen: boolean;
   canManage?: boolean;
@@ -128,6 +129,7 @@ export default function PolicyRegister({
   query,
   activeQuery,
   onQueryChange,
+  onQueryKeyDown,
   onClearQuery,
   canOpen,
   canManage = true,
@@ -207,6 +209,7 @@ export default function PolicyRegister({
           if (next.trim() !== activeQuery) onRecentlySavedEnd?.();
           onQueryChange(next);
         }}
+        onKeyDown={onQueryKeyDown}
       />
     </FilterBar>
   );

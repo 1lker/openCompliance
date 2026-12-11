@@ -11,10 +11,11 @@ import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -28,7 +29,7 @@ import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
-import { buildRiskSearch, capRiskSearchQuery, parseRiskRoute, type RiskTab } from "./route";
+import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
 import { readRisk, type BulkRiskOwnerOutcome, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
@@ -65,28 +66,23 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 }) {
   const route = useMemo(() => parseRiskRoute(search), [search]);
   const routeQuery = route.riskId === null ? route.q : "";
-  const [searchInput, setSearchInput] = useState(routeQuery);
   const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
   const prevRouteQuery = useRef(routeQuery);
-  const debounceTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (prevRouteQuery.current === routeQuery) return;
     prevRouteQuery.current = routeQuery;
-    if (debounceTimer.current !== null) {
-      window.clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
-    }
-    setSearchInput(routeQuery);
     setActiveQuery(routeQuery.trim());
   }, [routeQuery]);
 
-  useEffect(() => () => {
-    if (debounceTimer.current !== null) {
-      window.clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
-    }
-  }, []);
+  const searchBox = useDebouncedSearch(
+    activeQuery,
+    (committed) => {
+      setActiveQuery(committed);
+      onNavigateSearch(buildRiskSearch({ q: committed }), { replace: true, settled: true });
+    },
+    { maxLength: TITLE_MAX },
+  );
 
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
     route.riskId ? `record:${route.riskId}` : `list:${activeQuery}`,
@@ -262,24 +258,12 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   function handleQueryChange(next: string) {
-    const capped = capRiskSearchQuery(next);
-    if (capped.trim() !== activeQuery) clearSaved();
-    setSearchInput(capped);
-    if (debounceTimer.current !== null) window.clearTimeout(debounceTimer.current);
-    debounceTimer.current = window.setTimeout(() => {
-      debounceTimer.current = null;
-      const trimmed = capped.trim();
-      setActiveQuery(trimmed);
-      onNavigateSearch(buildRiskSearch({ q: trimmed }), { replace: true, settled: true });
-    }, SEARCH_DEBOUNCE_MS);
+    if (next.trim() !== activeQuery) clearSaved();
+    searchBox.onChange(next);
   }
 
   function handleClearQuery() {
-    if (debounceTimer.current !== null) {
-      window.clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
-    }
-    setSearchInput("");
+    searchBox.reset("");
     setActiveQuery("");
     onNavigateSearch(buildRiskSearch({}), { replace: true, settled: true });
   }
@@ -412,7 +396,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   );
 
   const isFiltered = activeQuery.length > 0;
-  const showFilterBar = hasLoadedOnce && (items.length > 0 || isFiltered || searchInput.trim().length > 0 || searching);
+  const showFilterBar = hasLoadedOnce && (items.length > 0 || isFiltered || searchBox.draft.trim().length > 0 || searching);
   const countText = !records.page
     ? undefined
     : cursor !== null
@@ -428,8 +412,9 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         startIcon="search"
         placeholder="Search risks"
         hasClear
-        value={searchInput}
+        value={searchBox.draft}
         onChange={handleQueryChange}
+        onKeyDown={searchBox.onKeyDown}
       />
     </FilterBar>
   ) : undefined;
