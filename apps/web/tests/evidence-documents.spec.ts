@@ -205,9 +205,13 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
   expect(api.uploads).toHaveLength(0);
   await drawer.locator("input[type=file]").setInputFiles({ name: "Access review Q1.pdf", mimeType: "application/pdf", buffer: first });
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Access review Q1");
-  const pinControls = drawer.getByRole("combobox", { name: /^Pin to controls/ });
+  const pinControls = drawer
+    .getByRole("combobox", { name: /^Pin to controls/ })
+    .or(drawer.getByRole("button", { name: /^Pin to controls/ }))
+    .first();
   await expect(pinControls).toBeVisible();
   await pinControls.click();
+  await expect(page.getByRole("option", { name: "Quarterly access review" })).toBeVisible();
   await page.getByRole("option", { name: "Quarterly access review" }).click();
   await page.keyboard.press("Escape");
   const uploadDate = drawer.getByLabel("Evidence date");
@@ -261,7 +265,13 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
   await pinFromPeek.click();
   const pinDrawer = page.getByRole("dialog", { name: "Pin to control" });
   await expect(pinDrawer).toBeVisible();
-  await pinDrawer.getByRole("combobox", { name: /^Controls/ }).click();
+  const controlsTrigger = pinDrawer
+    .getByRole("combobox", { name: /^Controls/ })
+    .or(pinDrawer.getByRole("button", { name: /^Controls/ }))
+    .first();
+  await expect(controlsTrigger).toBeVisible();
+  await controlsTrigger.click();
+  await expect(page.getByRole("option", { name: "Quarterly access review" })).toBeVisible();
   await page.getByRole("option", { name: "Quarterly access review" }).click();
   await page.keyboard.press("Escape");
   await pinDrawer.getByLabel("Evidence date").fill("2026-12-11");
