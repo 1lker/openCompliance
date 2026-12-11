@@ -21,6 +21,8 @@ export function useScopeRecords<T extends { id: string }>(
   onAccessError: (failure: unknown) => void,
 ) {
   const [page, setPage] = useState<ScopePage<T>>();
+  // The reader whose read produced `page`.
+  const [pageReader, setPageReader] = useState<{ read: typeof read }>({ read: null });
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const lifetime = useRef<AbortController | null>(null);
   const pending = useRef(false);
@@ -43,6 +45,7 @@ export function useScopeRecords<T extends { id: string }>(
       const next = await read(before, withRequestTimeout(signal));
       if (signal.aborted) return;
       setPage((current) => before && current ? { ...next, items: merge(current.items, next.items) } : next);
+      setPageReader({ read });
       setStatus("ready");
     } catch (failure) {
       if (!signal.aborted && !rejectScope(failure)) setStatus("error");
@@ -62,6 +65,8 @@ export function useScopeRecords<T extends { id: string }>(
 
   return {
     page, status, load, rejectScope,
+    /** Whether `page` was read by the current reader rather than by one a new search or filter replaced. */
+    isPageCurrent: pageReader.read === read,
     mutationSignal: () => pending.current ? undefined : lifetime.current?.signal,
     remember: (item: T) => setPage((current) => current && { ...current, items: merge(current.items, [item]) }),
   };
