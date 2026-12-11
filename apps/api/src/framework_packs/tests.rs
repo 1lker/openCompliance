@@ -2038,6 +2038,19 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO control_manual_evidence
+            (workspace_id, control_id, control_revision, title, document_reference, document_digest,
+             evidence_on, valid_until, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 2, 'Synthetic record rev 2', 'synthetic-record-2', $3,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date - 1, NULL, 'second-operator', 'manual-unmap-2')",
+    )
+    .bind(&workspace)
+    .bind(control_row_id)
+    .bind(format!("sha256:{}", "b".repeat(64)))
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let (status, remapped) = call(
         &app,

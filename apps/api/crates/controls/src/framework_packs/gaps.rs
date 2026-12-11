@@ -408,8 +408,6 @@ pub struct MapControl {
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Mapping {
-    #[serde(skip)]
-    pack_id: i64,
     id: String,
     requirement_identifier: String,
     control_id: String,
@@ -424,7 +422,7 @@ pub struct MappingResponse {
     mapping: Mapping,
 }
 
-const MAPPING_FIELDS: &str = "r.pack_id, m.id::text AS id, r.identifier AS requirement_identifier,
+const MAPPING_FIELDS: &str = "m.id::text AS id, r.identifier AS requirement_identifier,
     m.control_id::text AS control_id, m.control_revision, m.mapped_by_member_id, m.mapped_at";
 
 #[derive(FromRow)]
@@ -442,7 +440,6 @@ struct ReplayMapping {
 impl From<ReplayMapping> for Mapping {
     fn from(row: ReplayMapping) -> Self {
         Self {
-            pack_id: row.pack_id,
             id: row.id,
             requirement_identifier: row.requirement_identifier,
             control_id: row.control_id,
@@ -510,7 +507,7 @@ pub async fn map(
     let pack = active_pack(&mut tx, &member, &path, true).await?;
 
     let replay = sqlx::query_as::<_, ReplayMapping>(&format!(
-        "SELECT {MAPPING_FIELDS}, m.unmapped_at IS NOT NULL AS ended
+        "SELECT r.pack_id, {MAPPING_FIELDS}, m.unmapped_at IS NOT NULL AS ended
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          WHERE m.workspace_id = $1 AND m.mapped_by_member_id = $2 AND m.request_id = $3"
