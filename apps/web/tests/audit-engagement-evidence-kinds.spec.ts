@@ -855,15 +855,16 @@ test("Selected evidence count excludes policies and rosters across peek and reco
   await page.goto("/?view=engagements&peek=eng-policy-only");
   const policyPeek = page.getByRole("dialog", { name: policyOnlyEngagement.title });
   const policySections = policyPeek.getByRole("list", { name: "Engagement sections" });
-  await expect(policySections.getByRole("listitem").filter({ hasText: "Policies & scope" })).toContainText("2");
-  await expect(policySections.getByRole("link", { name: "Selected evidence" })).toHaveCount(0);
+  await expect(policySections.getByRole("listitem").filter({ hasText: "Selected evidence" })).toContainText("0");
+  await expect(policySections.getByRole("listitem").filter({ hasText: /^Policies\b/ })).toContainText("1");
+  await expect(policySections.getByRole("listitem").filter({ hasText: "Policy rosters" })).toContainText("1");
 
   // 2. Mixed peek counts only evidence items (1 control + 1 document = 2, excluding policy) and opens Selected evidence directly.
   await page.goto("/?view=engagements&peek=eng-mixed");
   const mixedPeek = page.getByRole("dialog", { name: mixedEngagement.title });
   const mixedSections = mixedPeek.getByRole("list", { name: "Engagement sections" });
   await expect(mixedSections.getByRole("listitem").filter({ hasText: "Selected evidence" })).toContainText("2");
-  await expect(mixedSections.getByRole("listitem").filter({ hasText: "Policies & scope" })).toContainText("1");
+  await expect(mixedSections.getByRole("listitem").filter({ hasText: /^Policies\b/ })).toContainText("1");
   await mixedSections.getByRole("link", { name: "Selected evidence", exact: true }).click();
   await expect(page).toHaveURL(/engagement=eng-mixed/);
   await expect(page).toHaveURL(/section=evidence/);
