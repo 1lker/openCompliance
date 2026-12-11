@@ -138,7 +138,6 @@ export const allWorkKinds: readonly WorkKind[] = [
   "change_record",
   "security_incident",
   "incident_follow_up",
-  "engagement_follow_up",
 ];
 const workKinds = allWorkKinds;
 
@@ -543,6 +542,10 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
         item.primaryAction === "assign_remediation" ? "remediation" : undefined,
       ));
     case "engagement":
+      // An auditor's follow-up names its engagement and opens its thread there.
+      if (item.primaryAction === "answer_follow_up") {
+        return item.parentId ? engagementHref({ engagementId: item.parentId, followUpId: item.id }) : views.engagements.href;
+      }
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_review":
     case "vendor_certificate":
@@ -599,9 +602,5 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
         : views.incidents.href;
-    case "engagement_follow_up":
-      return item.parentId
-        ? engagementHref({ engagementId: item.parentId, followUpId: item.id })
-        : views.engagements.href;
   }
 }

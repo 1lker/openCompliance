@@ -6,7 +6,7 @@ use crate::route_guard::MANAGE_PROGRAM;
 /// completed). The work has no deadline: it waits from the UTC date the auditor asked. The parent
 /// is the engagement, whose thread the row opens.
 pub(super) const SOURCE: Source = Source {
-    kind: WorkKind::EngagementFollowUp,
+    kind: WorkKind::Engagement,
     action: WorkAction::AnswerFollowUp,
     asks: MANAGE_PROGRAM,
     grouped: false,

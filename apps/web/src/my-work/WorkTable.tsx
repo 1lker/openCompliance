@@ -72,7 +72,6 @@ export const kindLabels: Record<WorkKind, string> = {
   change_record: "Change record",
   security_incident: "Security incident",
   incident_follow_up: "Incident follow-up",
-  engagement_follow_up: "Engagement follow-up",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -350,7 +349,6 @@ function OwnerCell({ item, inline = false, size = "body" }: {
 const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_request",
   "review_follow_up",
-  "engagement_follow_up",
   "exception_decision",
 ]);
 
@@ -382,7 +380,8 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReaso
   ) : (
     <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
-  const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
+  const writtenDetail = WRITTEN_DETAIL_KINDS.has(item.kind) || item.primaryAction === "answer_follow_up";
+  const detailText = item.detail && !isGroupedRow(item) && !writtenDetail
     ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
     : null;
   const kindNode = <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;

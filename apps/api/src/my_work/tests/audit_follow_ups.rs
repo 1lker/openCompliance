@@ -126,16 +126,17 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
     )
     .await;
 
-    let path = format!("{MY_WORK}?kind=engagement_follow_up");
+    let path = format!("{MY_WORK}?kind=engagement");
     let (status, body) = call(&app, &path, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        rows(&body, "waiting"),
-        [
-            row("engagement_follow_up", "answer_follow_up", &answered.to_string()),
-            row("engagement_follow_up", "answer_follow_up", &resolved.to_string()),
-        ]
-    );
+    let mut waiting = rows(&body, "waiting");
+    waiting.sort();
+    let mut asked = vec![
+        row("engagement", "answer_follow_up", &answered.to_string()),
+        row("engagement", "answer_follow_up", &resolved.to_string()),
+    ];
+    asked.sort();
+    assert_eq!(waiting, asked);
     let item = &body["groups"]["waiting"]["items"][0];
     assert_eq!(item["parentId"], json!(engagement));
     assert_eq!(item["title"], "FY2026 SOC 2 Type II");

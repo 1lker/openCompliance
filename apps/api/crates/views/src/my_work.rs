@@ -71,11 +71,10 @@ pub enum WorkKind {
     ChangeRecord,
     SecurityIncident,
     IncidentFollowUp,
-    EngagementFollowUp,
 }
 
 impl WorkKind {
-    const ALL: [Self; 33] = [
+    const ALL: [Self; 32] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -108,7 +107,6 @@ impl WorkKind {
         Self::ChangeRecord,
         Self::SecurityIncident,
         Self::IncidentFollowUp,
-        Self::EngagementFollowUp,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -145,7 +143,6 @@ impl WorkKind {
             Self::ChangeRecord => "change_record",
             Self::SecurityIncident => "security_incident",
             Self::IncidentFollowUp => "incident_follow_up",
-            Self::EngagementFollowUp => "engagement_follow_up",
         }
     }
 
@@ -306,7 +303,7 @@ struct WorkItem {
     primary_action: WorkAction,
     /// Record ID, unique within its kind.
     id: String,
-    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an engagement follow-up, its engagement.
+    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement.
     #[schema(required = true)]
     parent_id: Option<String>,
     /// Control or processing activity revision the link opens.
