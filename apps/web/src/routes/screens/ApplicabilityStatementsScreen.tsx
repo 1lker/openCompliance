@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { WorkspaceAccess } from "../../api";
 import ApplicabilityStatements from "../../applicability-statements/ApplicabilityStatements";
-import type { ApiError } from "../../shared/apiError";
+import { packsQuery } from "../../framework-packs/queries";
+import { ApiError, isAuthError } from "../../shared/apiError";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { isRoleRestricted } from "../../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
@@ -20,9 +22,13 @@ function ApplicabilityStatementsResolver({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const canReadFrameworks = access.workspaceId !== "demo" && !isRoleRestricted(access, "frameworks");
+  const packs = useQuery({
+    ...packsQuery(access),
+    enabled: canReadFrameworks,
+  });
 
   const redirectSearch = useMemo<string | null>(() => {
-    if (!canReadFrameworks) return null;
+    if (!canReadFrameworks || !packs.data) return null;
     const params = new URLSearchParams(search);
     const statementIds = params.getAll("statement");
     const peekValues = params.getAll("peek");
@@ -38,7 +44,7 @@ function ApplicabilityStatementsResolver({
       next.append("peek", value);
     }
     return `?${next}`;
-  }, [canReadFrameworks, search]);
+  }, [canReadFrameworks, packs.data, search]);
 
   useEffect(() => {
     if (!redirectSearch) return;
@@ -46,6 +52,12 @@ function ApplicabilityStatementsResolver({
     onNavigateSearch(redirectSearch, { replace: true, ...(hash ? { hash } : {}) });
   }, [onNavigateSearch, redirectSearch]);
 
+  if (canReadFrameworks && packs.isPending && !packs.data) {
+    return <WorkspacePending view="applicability-statements" />;
+  }
+  if (canReadFrameworks && packs.isError && !packs.data && isAuthError(packs.error)) {
+    return <WorkspacePending view="applicability-statements" />;
+  }
   if (redirectSearch !== null) {
     return <WorkspacePending view="applicability-statements" />;
   }

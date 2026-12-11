@@ -145,7 +145,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   });
   expect(catalogCursors).toEqual([null, "64", "34", "4"]);
 
-  await expect(page).toHaveURL("/frameworks?tab=applicability&statement=48");
+  await expect(page).toHaveURL("/applicability-statements?statement=48");
   await expect(page.getByRole("heading", { name: header.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Priya Shah");
   const controlsTable = page.getByRole("table", { name: "Statement controls" });
@@ -362,7 +362,7 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
   expect(writes).toHaveLength(1);
   expect(writes[0]?.entries).toHaveLength(255);
 
-  await expect(page).toHaveURL("/frameworks?tab=applicability&statement=49");
+  await expect(page).toHaveURL("/applicability-statements?statement=49");
   await expect(page.getByRole("heading", { name: "Full 255-control statement", level: 1 })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("255 controls");
   await expect(page.getByRole("main")).toContainText("Showing 1–30 of 255 controls");
