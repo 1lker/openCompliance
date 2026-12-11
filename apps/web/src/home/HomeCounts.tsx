@@ -26,7 +26,7 @@ function frameworkRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-framework-rows:${sessionScopeKey(access).join("|")}`;
 }
 
-/** How many active frameworks this member's Coverage listed on this device the last time, so the loading rows keep their place. A damaged value is ignored. */
+/** How many active frameworks this member's Coverage listed on this device the last time, at most the preview limit. A damaged value is ignored. */
 function rememberedFrameworkRows(access: WorkspaceAccess): number | undefined {
   try {
     const raw = window.localStorage.getItem(frameworkRowsKey(access));
@@ -43,6 +43,13 @@ function rememberFrameworkRows(access: WorkspaceAccess, count: number) {
   } catch {
     // Without storage, Home keeps the one-row loading skeleton.
   }
+}
+
+/** Skeleton bars while the packs load: what this device last saw, one the first time, and three where it saw the empty state, as the queue and Recent activity reserve. */
+function frameworkSkeletonRows(access: WorkspaceAccess): number {
+  const remembered = rememberedFrameworkRows(access);
+  if (remembered === 0) return isRoleRestricted(access, "frameworks") ? 1 : 3;
+  return remembered ?? 1;
 }
 
 /** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
@@ -70,7 +77,7 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
   if (!loaded) {
     return failed
       ? <Text color="secondary">Framework counts not available</Text>
-      : <RegionSkeleton label="Loading active frameworks" rows={rememberedFrameworkRows(access) || 1} />;
+      : <RegionSkeleton label="Loading active frameworks" rows={frameworkSkeletonRows(access)} />;
   }
   if (active.length === 0) {
     if (isRoleRestricted(access, "frameworks")) return null;

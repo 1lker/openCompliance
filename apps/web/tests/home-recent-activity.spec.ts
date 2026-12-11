@@ -752,7 +752,11 @@ async function frameworkSkeletonRows(context: BrowserContext, access: WorkspaceA
   await expect(skeleton).toBeVisible();
   const rows = await skeleton.locator(":scope > :not([role=status])").count();
   release();
-  await expect(coverage.getByLabel("Active frameworks").getByRole("listitem")).toHaveCount(activeFrameworks);
+  if (activeFrameworks === 0) {
+    await expect(coverage.getByRole("heading", { name: "No active framework" })).toBeVisible();
+  } else {
+    await expect(coverage.getByLabel("Active frameworks").getByRole("listitem")).toHaveCount(activeFrameworks);
+  }
   await page.close();
   return rows;
 }
@@ -764,6 +768,10 @@ test("reserves as many framework rows as the member last saw, falls back for a d
   expect(await frameworkSkeletonRows(context, operator, 3)).toBe(3);
   expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(1);
   expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(2);
+  // A device that saw no active framework reserves the empty state's three rows, as the queue does.
+  const dana = { ...operator, memberId: "dana-reyes" };
+  expect(await frameworkSkeletonRows(context, dana, 0)).toBe(1);
+  expect(await frameworkSkeletonRows(context, dana, 0)).toBe(3);
 
   const page = await context.newPage();
   await page.goto("/");
