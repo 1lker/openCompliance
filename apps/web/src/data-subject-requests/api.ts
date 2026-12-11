@@ -135,7 +135,7 @@ export const dsrReasonMessages: Record<string, string> = {
   dsr_task_controls_system_status: "A system backed by a remediation task updates automatically when its task closes.",
   identity_verification_required: "Verify the requester's identity or mark verification not needed before accepting this request.",
   already_accepted: "This request has already been accepted and its system remediation tasks are open.",
-  invalid_remediation_owner: "Choose a Compliance Manager, Control Owner, or Contributor who can own remediation tasks.",
+  invalid_remediation_owner: "Choose an operator who can own remediation tasks.",
   remediation_conflict: "This remediation task is already closed.",
   remediation_fix_recorded: "A fix document is already waiting for verification on this task. Verify or send it back first.",
   retention_legal_basis_required: "One or more targeted records are held. Record a legal basis for retaining each held record before submitting.",

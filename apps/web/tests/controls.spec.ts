@@ -135,11 +135,6 @@ test("creates a definition with an active operator owner and retries the exact r
   await form.getByLabel("Title").fill(first.title);
   await form.getByLabel("Objective").fill(first.objective);
   await form.getByLabel("Scope").fill(first.scope);
-  const owner = form.getByRole("combobox", { name: "Control owner" });
-  await owner.click();
-  await expect(page.getByRole("option", { name: /^Oscar Operator/ })).toBeVisible();
-  await owner.press("ArrowDown");
-  await page.keyboard.press("Enter");
   await expect(chosenPerson(form, "Control owner")).toHaveText("Oscar Operator");
   await form.getByRole("radio", { name: "Excluded" }).check();
   await form.getByLabel("Next review date").fill(first.nextReviewOn);
@@ -442,8 +437,7 @@ test("loads the actual latest revision after a replayed creation", async ({ page
   await form.getByLabel("Title").fill(receipt.title);
   await form.getByLabel("Objective").fill(receipt.objective);
   await form.getByLabel("Scope").fill(receipt.scope);
-  await form.getByRole("combobox", { name: "Control owner" }).click();
-  await page.getByRole("option", { name: /^Oscar Operator/ }).click();
+  await expect(chosenPerson(form, "Control owner")).toHaveText("Oscar Operator");
   await form.getByLabel("Next review date").fill(receipt.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();
@@ -545,9 +539,8 @@ test("hides previous controls when the owner picker refuses the current scope", 
   try {
     await page.goto("/?view=controls");
     await expect(page.getByRole("link", { name: first.title })).toBeVisible();
-    await page.getByRole("button", { name: "New control" }).click();
     scopeChanged = true;
-    await page.getByRole("combobox", { name: "Control owner" }).click();
+    await page.getByRole("button", { name: "New control" }).click();
     await expect(page.getByRole("table", { name: "Control definitions" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: first.title })).toHaveCount(0);
 

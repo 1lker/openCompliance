@@ -88,11 +88,11 @@ function severityLabel(severity: string): string {
 function scopeSourceText(source: SnykScopeSource): string {
   switch (source) {
     case "parameter":
-      return "Test setting override";
+      return "Selected in test settings";
     case "scm_connectors":
       return "Connected code hosts";
     case "snyk_targets":
-      return "Discovered Snyk targets";
+      return "Repositories found in Snyk";
   }
 }
 
@@ -441,7 +441,7 @@ export function SnykRepositoriesRegion({
           <>
             {monitoredIncomplete && (
               <Text as="p" color="secondary">
-                Some Snyk target or project listings did not complete; repository statuses that could not be verified remain not decided.
+                Some Snyk repository or project lists did not finish loading; unverified repositories remain not decided.
               </Text>
             )}
             <RepositoriesTable
@@ -676,7 +676,7 @@ export function SnykFindingsRegion({
           </MetadataListItem>
         )}
         {overdueSummary !== null && (
-          <MetadataListItem label="Past deadline">
+          <MetadataListItem label="Overdue">
             {overdueSummary}
           </MetadataListItem>
         )}
@@ -689,7 +689,7 @@ export function SnykFindingsRegion({
 
       {hasDistinctSlaScope && (
         <Text as="p" color="secondary">
-          {`Deadline settings override in-scope repositories (${parameters.slaInScopeRepositories.length} configured).`}
+          {`Deadline settings use a separate list of in-scope repositories (${parameters.slaInScopeRepositories.length} configured).`}
         </Text>
       )}
 
@@ -708,7 +708,7 @@ export function SnykFindingsRegion({
           <>
             {!hasCompleteCollection(sla) && (
               <Text as="p" color="secondary">
-                Some Snyk listings did not complete; observed findings are shown below while incomplete scope remains insufficient evidence.
+                Some Snyk lists did not finish loading; findings read so far are shown below, and incomplete coverage stays insufficient evidence.
               </Text>
             )}
             <FindingsTable rows={rows} />
@@ -717,11 +717,11 @@ export function SnykFindingsRegion({
           <Text as="p" color="secondary">No repositories in scope in the latest run.</Text>
         ) : hasUnsetScanWindow(sla) ? (
           <Text as="p" color="secondary">
-            Findings could not be confirmed clean because Scan freshness window is not set in Deadline settings.
+            Open findings could not be verified because Scan freshness window is not set in Deadline settings.
           </Text>
         ) : isScanCoverageIncompleteForSla(sla) || sla.outcome !== "passed" ? (
           <Text as="p" color="secondary">
-            Findings could not be confirmed clean because one or more in-scope repositories lack a recent active Snyk scan.
+            Open findings could not be verified because one or more in-scope repositories lack a recent active Snyk scan.
           </Text>
         ) : (
           <Text as="p" color="secondary">No open critical or high findings or ignored issues in scope in the latest run.</Text>

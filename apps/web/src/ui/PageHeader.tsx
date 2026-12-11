@@ -62,7 +62,13 @@ export function PageHeader({
 }) {
   const narrow = useIsNarrow();
   const heading = (
-    <Heading level={1} id={headingId} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+    <Heading
+      level={1}
+      id={headingId}
+      ref={headingRef}
+      tabIndex={headingRef ? -1 : undefined}
+      className="oc-header-heading"
+    >
       {title}
     </Heading>
   );
@@ -81,27 +87,27 @@ export function PageHeader({
   ) : null;
 
   const titleBlock = (
-    <VStack gap={1}>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+    <VStack gap={1} className="oc-header-title">
+      <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
         {markedTitle}
         {status}
       </HStack>
-      {description && <Text color="secondary">{description}</Text>}
+      {description && <Text color="secondary" className="oc-header-description">{description}</Text>}
     </VStack>
   );
 
   return (
-    <VStack as="header" gap={2}>
+    <VStack as="header" gap={2} className="oc-page-header">
       {arrivalBack}
       {breadcrumbs}
       {narrow ? (
-        <VStack gap={3}>
+        <VStack gap={3} className="oc-page-header-row">
           {titleBlock}
           {actionsContent}
         </VStack>
       ) : (
-        <HStack gap={4} justify="between" vAlign="start" wrap="nowrap">
-          <StackItem size="fill" className="oc-header-title">{titleBlock}</StackItem>
+        <HStack gap={4} justify="between" vAlign="start" wrap="nowrap" className="oc-page-header-row">
+          <StackItem size="fill" className="oc-header-title-slot">{titleBlock}</StackItem>
           {actionsContent}
         </HStack>
       )}

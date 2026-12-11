@@ -5,7 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
 import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 type Catalog = components["schemas"]["TestCatalog"];
 type Entry = components["schemas"]["TestCatalogEntry"];
@@ -259,8 +259,7 @@ test("keeps a filtered register to the controls that match after a revision or a
   await form.getByLabel("Title").fill(handWritten.title);
   await form.getByLabel("Objective").fill(handWritten.objective);
   await form.getByLabel("Scope").fill(handWritten.scope);
-  await form.getByRole("combobox", { name: "Control owner" }).click();
-  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await expect(chosenPerson(form, "Control owner")).toHaveText("Priya Shah");
   await form.getByLabel("Next review date").fill(handWritten.nextReviewOn);
   await form.getByRole("button", { name: "Save control" }).click();
   await expect(notifications(page).getByText("Control saved.")).toBeVisible();
