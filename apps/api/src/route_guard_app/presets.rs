@@ -157,6 +157,7 @@ fn evidence_item_write(workspace: &str, actor: &str, request: &str) -> Value {
         "type":"record","cadence":"when_it_happens","interval":null,"providingRole":"Engineering",
         "need":"suggested","requiredWhen":null,"rule":null,"notApplicableReason":null,
         "documentId":"1","version":1,"evidenceOn":"2026-03-14",
+        "checkId":"chk-1","evidenceRevisionDigest":format!("sha256:{}", "a".repeat(64)),
         "libraryItemIds":["background-checks/screening-results"]})
 }
 
@@ -270,6 +271,7 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         format!("/api/controls/{other}/evidence-items"),
         format!("/api/controls/{other}/evidence-items/1/revisions"),
         format!("/api/controls/{other}/evidence-items/1/documents"),
+        format!("/api/controls/{other}/evidence-items/1/checks"),
         format!("/api/controls/{other}/evidence-items/library-changes"),
     ] {
         assert_eq!(

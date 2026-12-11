@@ -6,7 +6,7 @@ import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import { isMissingOrIncompleteRoster } from "./OnePasswordNotice";
@@ -92,6 +92,21 @@ function eventSummaryLine(events: OnepasswordUserEventMetadata): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+function mfaEventActionLabel(action: string): string {
+  switch (action) {
+    case "user.mfa.create":
+      return "MFA set up";
+    case "user.mfa.disable":
+      return "MFA disabled";
+    case "user.mfa.update":
+      return "MFA updated";
+    case "account.mfa.disable":
+      return "Account-wide MFA disabled";
+    default:
+      return "MFA event";
+  }
+}
+
 function EventMetadataCell({ events }: { events: OnepasswordUserEventMetadata }) {
   const summary = eventSummaryLine(events);
   if (!summary) {
@@ -104,9 +119,7 @@ function EventMetadataCell({ events }: { events: OnepasswordUserEventMetadata })
       : events.lastMfaEventAt
         ? <>Last MFA event <DateText value={events.lastMfaEventAt} withTime /></>
         : null;
-  const action = events.lastMfaEventAction
-    ? <MachineText type="supporting" color="secondary"><BreakAtSeparators value={events.lastMfaEventAction} /></MachineText>
-    : null;
+  const action = events.lastMfaEventAction ? mfaEventActionLabel(events.lastMfaEventAction) : null;
 
   return (
     <TightStack>
@@ -124,29 +137,29 @@ function notEvaluatedReason(connection: OnepasswordConnection): string {
       : "No run yet. Choose Run now to read 1Password users and 120-day audit events and compare them against the HR people roster.";
   }
   if (run.failure !== null) {
-    return "The latest run could not authenticate with 1Password, so workforce enrolment and leavers were not evaluated.";
+    return "The latest run could not authenticate with 1Password, so workforce enrollment and leavers were not evaluated.";
   }
   if (connection.health === "revoked") {
-    return "1Password refused the OAuth credentials, so workforce enrolment and leavers were not evaluated.";
+    return "1Password refused the OAuth credentials, so workforce enrollment and leavers were not evaluated.";
   }
   if (run.assessment.scimUnsupported) {
-    return "Automated provisioning (SCIM) is active on this 1Password account, so the Users API is not supported and workforce enrolment was not evaluated.";
+    return "Automated account provisioning from your identity provider (SCIM) is active on this 1Password account, so 1Password cannot list accounts and workforce enrollment was not evaluated.";
   }
   if (connection.scopes.some((scope) => scope.granted === false)) {
-    return "1Password refused a required read scope, so workforce enrolment and leavers were not evaluated.";
+    return "1Password refused a required read scope, so workforce enrollment and leavers were not evaluated.";
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return "1Password rate-limited the latest run, so workforce enrolment and leavers were not evaluated.";
+    return "1Password rate-limited the latest run, so workforce enrollment and leavers were not evaluated.";
   }
   if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return "The 1Password listing ended early, so workforce enrolment and leavers were not evaluated.";
+    return "The 1Password listing ended early, so workforce enrollment and leavers were not evaluated.";
   }
   if (isMissingOrIncompleteRoster(connection)) {
     return run.assessment.rosterSource
-      ? `The latest HR people roster from ${run.assessment.rosterSource} is incomplete, so workforce enrolment and leavers were not evaluated.`
-      : "No HR people roster is recorded for this workspace yet, so workforce enrolment and leavers were not evaluated.";
+      ? `The latest HR people roster from ${run.assessment.rosterSource} is incomplete, so workforce enrollment and leavers were not evaluated.`
+      : "No HR people roster is recorded for this workspace yet, so workforce enrollment and leavers were not evaluated.";
   }
-  return "The latest run did not read 1Password users and audit events in full, so workforce enrolment and leavers were not evaluated.";
+  return "The latest run did not read 1Password users and audit events in full, so workforce enrollment and leavers were not evaluated.";
 }
 
 function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] }) {
@@ -223,7 +236,7 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
   return (
     <RegisterTable
       kind="log"
-      aria-label="1Password workforce enrolment and leavers"
+      aria-label="1Password workforce enrollment and leavers"
       data={people}
       idKey="personId"
       columns={columns}
@@ -343,11 +356,11 @@ export default function OnePasswordPeopleRegion({
 
   return (
     <Region
-      title="Workforce enrolment and leavers"
+      title="Workforce enrollment and leavers"
       description="HR people matched by work email against 1Password accounts."
       actions={<Link href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
-      <Facts placement="page" aria-label="Enrolment and leaver parameters">
+      <Facts placement="page" aria-label="Enrollment and leaver parameters">
         <MetadataListItem label="HR people roster">{rosterFactText(run)}</MetadataListItem>
         <MetadataListItem label="Leaver grace period">{daysText(parameters.leaverGraceDays)}</MetadataListItem>
         <MetadataListItem label="Approved unmatched">

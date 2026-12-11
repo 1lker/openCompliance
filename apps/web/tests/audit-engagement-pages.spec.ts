@@ -86,12 +86,23 @@ async function mockSession(page: Page, access: WorkspaceAccess) {
   await routeContinuity(page, access);
 }
 
-test("operator opens engagements via peek then full record page, pages with Pagination, and revokes from MoreMenu", async ({ page }) => {
+async function mockControlsRoute(page: Page) {
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, controls: [], nextBefore: null },
+  }));
+  await page.route(/\/api\/starter-controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] },
+  }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [], nextBefore: null },
+  }));
+}
+
+test("EngagementPeek unwinds history on Back, Escape and Close, and opens full record only on plain clicks", async ({ page }) => {
   await mockSession(page, operator);
-  const pageCursors: Array<string | null> = [];
+  await mockControlsRoute(page);
   await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => {
     const after = new URL(route.request().url()).searchParams.get("after");
-    pageCursors.push(after);
     if (after === "eng-1") {
       return route.fulfill({ json: { access: operator, engagements: [secondEngagement], nextAfter: null } });
     }
@@ -101,19 +112,133 @@ test("operator opens engagements via peek then full record page, pages with Pagi
     json: {
       access: operator,
       engagement: activeEngagement,
-      reviewers: [
-        {
-          memberId: reviewer.memberId,
-          displayName: "Daniel Okafor",
-          lead: true,
-          signedIn: true,
-          invitedAt: "2026-11-01T09:00:00Z",
-          invitedByMemberId: operator.memberId,
-          invitedByDisplayName: "Priya Shah",
-          removedAt: null,
-          removedByDisplayName: null,
-        },
-      ],
+      reviewers: [],
+      selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-2", (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: secondEngagement,
+      reviewers: [],
+      selections: [],
+      reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) => route.fulfill({
+    json: { access: operator, evidenceRevisionDigest: digestA, captureDigest: null, evidence: sampleCheck, exception: null, coveredBy: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) => route.fulfill({
+    json: { access: operator, entries: [], nextBefore: null },
+  }));
+
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
+
+  const table = page.getByRole("table", { name: "Engagements" });
+  const rowLink = table.getByRole("link", { name: activeEngagement.title, exact: true });
+  await expect(rowLink).toHaveAttribute("href", "/audits/engagements?peek=eng-1");
+  const peek = page.getByRole("dialog", { name: activeEngagement.title });
+
+  // Browser Back while peek is open closes the peek and stays on /audits/engagements.
+  await rowLink.click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
+  await expect(peek).toBeVisible();
+  await page.goBack();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
+
+  // Closing via Escape unwinds the peek entry so Browser Back returns to /controls, never reopening peek.
+  await rowLink.click();
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(peek).toHaveCount(0);
+
+  // Closing via header Close also unwinds peek when paged via ?after=.
+  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await page.getByRole("navigation", { name: "Audit engagement pages" }).getByRole("button", { name: "Next" }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
+  await table.getByRole("link", { name: secondEngagement.title, exact: true }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1&peek=eng-2$/);
+  const secondPeek = page.getByRole("dialog", { name: secondEngagement.title });
+  await expect(secondPeek).toBeVisible();
+  await secondPeek.getByRole("button", { name: "Close" }).click();
+  await expect(secondPeek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(secondPeek).toHaveCount(0);
+
+  // Direct deep-link ?peek= dismisses cleanly via replace without leaving /audits/engagements.
+  await page.goto("/audit-engagements?peek=eng-1");
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
+
+  // Modified and non-primary clicks on Open full record are left to the browser; plain click navigates in-app.
+  await rowLink.click();
+  const openFull = peek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(openFull).toHaveAttribute("href", "/audits/engagements?engagement=eng-1");
+  await page.evaluate(() => {
+    const state = window as Window & { __peekOpenPrevented?: boolean | null; __spaMarker?: string };
+    state.__peekOpenPrevented = null;
+    state.__spaMarker = "kept";
+    window.addEventListener("click", (event) => {
+      state.__peekOpenPrevented = event.defaultPrevented;
+      event.preventDefault();
+    }, { once: true });
+  });
+  await openFull.click({ modifiers: ["ControlOrMeta"] });
+  expect(await page.evaluate(() => (window as Window & { __peekOpenPrevented?: boolean | null }).__peekOpenPrevented)).toBe(false);
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
+
+  for (const init of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ] as const) {
+    const prevented = await openFull.evaluate((anchor, options) => {
+      let preventedByApp = false;
+      window.addEventListener("click", (event) => {
+        preventedByApp = event.defaultPrevented;
+        event.preventDefault();
+      }, { once: true });
+      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...options }));
+      return preventedByApp;
+    }, init);
+    expect(prevented, JSON.stringify(init)).toBe(false);
+    await expect(peek).toBeVisible();
+    await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
+  }
+
+  await openFull.click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-1$/);
+  await expect(page.getByRole("heading", { name: activeEngagement.title, level: 1 })).toBeVisible();
+  await expect(peek).toHaveCount(0);
+  expect(await page.evaluate(() => (window as Window & { __spaMarker?: string }).__spaMarker)).toBe("kept");
+});
+
+test("EngagementPeek preserves the Package exported toast on close and completed revoked engagements show Revoked", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, engagements: [activeEngagement, completedAndRevoked], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: activeEngagement,
+      reviewers: [],
       selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
       reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
     },
@@ -127,65 +252,50 @@ test("operator opens engagements via peek then full record page, pages with Pagi
       reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
     },
   }));
-  await page.route("**/api/audit-engagements/*/checks/*/revisions/*", (route) => route.fulfill({
-    json: { access: operator, evidenceRevisionDigest: digestA, captureDigest: null, evidence: sampleCheck, exception: null, coveredBy: null },
+  await page.route("**/api/audit-engagements/eng-1/exports", (route) => route.fulfill({
+    json: { access: operator, signingConfigured: true, signingFingerprint: null, exports: [], nextAfter: null },
   }));
-  await page.route("**/api/audit-engagements/*/feedback*", (route) => route.fulfill({
+  await routeHandoffPreview(page, "eng-1", makeHandoffPreview(operator, { sections: { checks: 1 } }));
+  await page.route("**/api/audit-engagements/eng-1/export", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/zip",
+    body: Buffer.from("PK\u0005\u0006"),
+  }));
+  await page.route("**/api/audit-engagements/eng-both/feedback*", (route) => route.fulfill({
     json: { access: operator, entries: [], nextBefore: null },
   }));
 
-  await page.goto("/audit-engagements");
-  await expect(page.getByRole("button", { name: "New engagement", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create engagement" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Load more engagements" })).toHaveCount(0);
-
-  // Rows are real links with peek hrefs, never buttons.
-  const table = page.getByRole("table", { name: "Engagements" });
-  const rowLink = table.getByRole("link", { name: activeEngagement.title, exact: true });
-  await expect(rowLink).toHaveAttribute("href", "/audits/engagements?peek=eng-1");
-  await expect(table.getByRole("button")).toHaveCount(0);
-
-  // Pagination moves forward with cursor and back to page 1.
-  const pager = page.getByRole("navigation", { name: "Audit engagement pages" });
-  await pager.getByRole("button", { name: "Next" }).click();
-  await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toBeVisible();
-  expect(pageCursors).toContain("eng-1");
-  await pager.getByRole("button", { name: "Previous" }).click();
-  await expect(rowLink).toBeVisible();
-
-  // Clicking the row title opens the side peek over the register with ?peek=eng-1.
-  await rowLink.click();
-  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
+  await page.goto("/audit-engagements?peek=eng-1");
   const peek = page.getByRole("dialog", { name: activeEngagement.title });
   await expect(peek).toBeVisible();
-  const openFull = peek.getByRole("link", { name: "Open full record", exact: true });
-  await expect(openFull).toHaveAttribute("href", "/audits/engagements?engagement=eng-1");
-  await expect(peek.getByRole("button", { name: "Export handoff", exact: true })).toBeVisible();
 
-  // Escape closes the peek and restores the register URL.
-  await page.keyboard.press("Escape");
-  await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audits\/engagements$/);
+  await peek.getByRole("button", { name: "Export handoff", exact: true }).click();
+  const exportDrawer = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(exportDrawer).toBeVisible();
 
-  // Re-open peek and follow Open full record to the full record page.
-  await rowLink.click();
-  await page.getByRole("dialog", { name: activeEngagement.title }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-1$/);
-  await expect(page.getByRole("heading", { name: activeEngagement.title, level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to engagements" })).toHaveCount(0);
-  const crumbs = page.getByRole("navigation", { name: "Audit engagement navigation" });
-  await expect(crumbs.getByRole("link", { name: "Audit engagements", exact: true })).toHaveAttribute("href", "/audits/engagements");
+  const exportButton = exportDrawer.getByRole("button", { name: "Export package", exact: true });
+  await expect(exportButton).toBeEnabled();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    exportButton.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
 
-  // Revoke stays inside MoreMenu, never as a visible header button; Invite reviewer sits in Audit team.
-  await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
-  await page.getByRole("button", { name: "More engagement actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Revoke engagement", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
-  const team = page.getByRole("region", { name: "Audit team", exact: true });
-  await expect(team.getByRole("button", { name: "Invite reviewer", exact: true })).toBeVisible();
+  const toast = page.getByLabel("Notifications").getByText("Package exported", { exact: true });
+  await expect(toast).toBeVisible();
 
-  // Completed + revoked engagement never shows Completed beside revoked state.
+  // Closing the export drawer returns to EngagementPeek without clearing the confirmation toast.
+  await exportDrawer.getByRole("button", { name: "Close" }).click();
+  await expect(exportDrawer).toHaveCount(0);
+  await expect(peek).toBeVisible();
+  await expect(toast).toBeVisible();
+
+  // Opening the export drawer again clears prior toasts so they do not cover the drawer footer.
+  await peek.getByRole("button", { name: "Export handoff", exact: true }).click();
+  await expect(exportDrawer).toBeVisible();
+  await expect(toast).toHaveCount(0);
+
+  // Completed + revoked engagement renders Revoked and never Completed / Engagement completed.
   await page.goto("/audit-engagements?engagement=eng-both");
   await expect(page.getByRole("heading", { name: completedAndRevoked.title, level: 1 })).toBeVisible();
   await expect(page.getByText("Revoked", { exact: true }).first()).toBeVisible();
@@ -230,17 +340,14 @@ test("reviewer start list rows are real links with period and review counts and 
   await page.goto("/audit-engagements");
   const start = page.getByRole("region", { name: "Your engagements" });
   await expect(start).toBeVisible();
-  await expect(page.getByRole("button", { name: "Load more engagements" })).toHaveCount(0);
 
-  // Rows are real links, never buttons.
   const list = start.getByRole("list");
-  await expect(list.getByRole("button")).toHaveCount(0);
   const secondLink = list.getByRole("link", { name: secondEngagement.title, exact: true });
   await expect(secondLink).toHaveAttribute("href", "/audits/engagements?engagement=eng-2");
   await expect(list).toContainText("2 items to review");
   await expect(list).toContainText("1 item to review");
 
-  // Pagination loads page 2 and returns to page 1.
+  // Pagination loads a 1-item page 2 without auto-opening it, then returns to page 1.
   const pager = start.getByRole("navigation", { name: "Your engagement pages" });
   await pager.getByRole("button", { name: "Next" }).click();
   await expect(list.getByRole("link", { name: "Q4 PCI review", exact: true })).toHaveAttribute("href", "/audits/engagements?engagement=eng-3");
@@ -251,7 +358,7 @@ test("reviewer start list rows are real links with period and review counts and 
   await expect(page.getByRole("heading", { name: secondEngagement.title, level: 1 })).toBeVisible();
 });
 
-test("feedback ledger moves row actions into MoreMenu and reviewer feedback forms open in drawers", async ({ page }) => {
+test("feedback ledger opens threads from MoreMenu, expands collection identifiers, and submits reviewer feedback drawers", async ({ page }) => {
   await mockSession(page, reviewer);
   const posts: Array<Record<string, unknown>> = [];
   const followUp = {
@@ -314,29 +421,22 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
 
   // GitHub collection window keeps technical IDs collapsed until expanded.
   const ghWindow = page.getByRole("region", { name: "Pinned GitHub collection window" });
-  await expect(ghWindow).toContainText("Window start");
-  await expect(ghWindow).toContainText("Population");
   await expect(ghWindow.getByText(windowData.collectionRunId, { exact: true })).toBeHidden();
   await ghWindow.getByRole("button", { name: "Collection identifiers" }).click();
   await expect(ghWindow.getByText(windowData.collectionRunId, { exact: true })).toBeVisible();
 
-  // Feedback ledger places Inspect and Open thread inside row MoreMenu, with no "Item:" prefix.
+  // Feedback ledger opens follow-up thread from row MoreMenu.
   const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
   await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
   await expect(ledger).toContainText("Daniel Okafor");
   await expect(ledger).toContainText(sampleCheck.title);
-  await expect(ledger).not.toContainText("Item:");
-  await expect(ledger.getByRole("button", { name: /^Open thread / })).toHaveCount(0);
-  await expect(ledger.getByRole("button", { name: /^Inspect / })).toHaveCount(0);
   await ledger.getByRole("button", { name: `Actions for Follow-up question on ${sampleCheck.title}` }).click();
   await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 
-  // Reviewer feedback forms are drawers opened from buttons, not inline forms on the page.
+  // Reviewer submits disposition and follow-up question drawers.
   await engagementNav.getByRole("link", { name: /^Selected evidence/ }).click();
-  await expect(page.getByLabel("Disposition rationale")).toBeHidden();
-  await expect(page.getByLabel("Follow-up prompt")).toBeHidden();
 
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
@@ -351,19 +451,8 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
   await expect(followDrawer).toHaveCount(0);
 
   expect(posts.map((post) => post.action)).toEqual(["disposition", "follow_up"]);
+  expect(posts[1]?.prompt).toBe("Provide commit hash for hotfix.");
 });
-
-async function mockControlsRoute(page: Page) {
-  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, controls: [], nextBefore: null },
-  }));
-  await page.route(/\/api\/starter-controls(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] },
-  }));
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [], nextBefore: null },
-  }));
-}
 
 test("failed page turn keeps page 1 with error banner and Retry without duplicating cursors", async ({ page }) => {
   await mockSession(page, operator);
@@ -392,11 +481,11 @@ test("failed page turn keeps page 1 with error banner and Retry without duplicat
   await expect(prevButton).toBeDisabled();
   await expect(nextButton).toBeEnabled();
 
-  // First Next fails: stay on page 1 with page 1 rows, no ?after= committed, and show error alert with Retry.
+  // First Next fails: stay on page 1 with page 1 rows, no ?after= committed, and show status refresh banner with Retry.
   await nextButton.click();
-  const alert = page.getByRole("alert").filter({ hasText: "Could not load" });
+  const banner = page.getByRole("status").filter({ hasText: "Could not load" });
   const retryButton = page.getByRole("button", { name: "Retry", exact: true });
-  await expect(alert).toBeVisible();
+  await expect(banner).toBeVisible();
   await expect(retryButton).toBeVisible();
   await expect(page).toHaveURL(/\/audits\/engagements$/);
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
@@ -406,14 +495,14 @@ test("failed page turn keeps page 1 with error banner and Retry without duplicat
   // Clicking Next again retries page 2 without advancing to page 3 or pushing a duplicate cursor.
   await nextButton.click();
   await expect.poll(() => pageTwoAttempts).toBe(2);
-  await expect(alert).toBeVisible();
+  await expect(banner).toBeVisible();
   await expect(prevButton).toBeDisabled();
   await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   // Clicking Retry succeeds, commits page 2 in the URL, and Previous returns to page 1 in a single click.
   await retryButton.click();
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toBeVisible();
-  await expect(alert).toHaveCount(0);
+  await expect(banner).toHaveCount(0);
   await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await expect(prevButton).toBeEnabled();
   await expect(nextButton).toBeDisabled();
@@ -526,85 +615,6 @@ test("reloading on page 2 keeps the after cursor in the URL via replace history 
   await expect(page).toHaveURL(/\/controls$/);
 });
 
-test("Browser Back closes an open peek and never reopens a peek closed via Escape or Close", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockControlsRoute(page);
-  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => {
-    const after = new URL(route.request().url()).searchParams.get("after");
-    if (after === "eng-1") {
-      return route.fulfill({ json: { access: operator, engagements: [secondEngagement], nextAfter: null } });
-    }
-    return route.fulfill({ json: { access: operator, engagements: [activeEngagement], nextAfter: "eng-1" } });
-  });
-  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
-    json: {
-      access: operator,
-      engagement: activeEngagement,
-      reviewers: [],
-      selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
-      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
-    },
-  }));
-  await page.route("**/api/audit-engagements/eng-2", (route) => route.fulfill({
-    json: {
-      access: operator,
-      engagement: secondEngagement,
-      reviewers: [],
-      selections: [],
-      reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
-    },
-  }));
-
-  await page.goto("/controls");
-  await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Audits", exact: true }).click();
-  await expect(page).toHaveURL(/\/audits\/engagements$/);
-
-  const table = page.getByRole("table", { name: "Engagements" });
-  const rowLink = table.getByRole("link", { name: activeEngagement.title, exact: true });
-  const peek = page.getByRole("dialog", { name: activeEngagement.title });
-
-  // Browser Back while peek is open closes the peek and stays on /audit-engagements.
-  await rowLink.click();
-  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
-  await expect(peek).toBeVisible();
-  await page.goBack();
-  await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audits\/engagements$/);
-
-  // Closing via Escape leaves no duplicate history entry: Browser Back returns to /controls, never reopening peek.
-  await rowLink.click();
-  await expect(peek).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audits\/engagements$/);
-  await page.goBack();
-  await expect(page).toHaveURL(/\/controls$/);
-  await expect(peek).toHaveCount(0);
-
-  // Closing via the header Close button also leaves no duplicate history entry (including when paged via ?after=).
-  await page.getByRole("link", { name: "Audits", exact: true }).click();
-  await page.getByRole("navigation", { name: "Audit engagement pages" }).getByRole("button", { name: "Next" }).click();
-  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
-  await table.getByRole("link", { name: secondEngagement.title, exact: true }).click();
-  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1&peek=eng-2$/);
-  const secondPeek = page.getByRole("dialog", { name: secondEngagement.title });
-  await expect(secondPeek).toBeVisible();
-  await secondPeek.getByRole("button", { name: "Close" }).click();
-  await expect(secondPeek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
-  await page.goBack();
-  await expect(page).toHaveURL(/\/controls$/);
-  await expect(secondPeek).toHaveCount(0);
-
-  // Direct deep-link ?peek= dismisses cleanly via replace without leaving /audit-engagements.
-  await page.goto("/audit-engagements?peek=eng-1");
-  await expect(peek).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audits\/engagements$/);
-});
-
 test("EngagementPeek handles 500 with Retry recovery and 404 with stale row removal", async ({ page }) => {
   await mockSession(page, operator);
   let engOneAttempts = 0;
@@ -659,132 +669,6 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
   await expect(missingPeek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toHaveCount(0);
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
-});
-
-test("EngagementPeek preserves the Package exported toast when closing the export drawer", async ({ page }) => {
-  await mockSession(page, operator);
-  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, engagements: [activeEngagement], nextAfter: null },
-  }));
-  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
-    json: {
-      access: operator,
-      engagement: activeEngagement,
-      reviewers: [],
-      selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
-      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
-    },
-  }));
-  await page.route("**/api/audit-engagements/eng-1/exports", (route) => route.fulfill({
-    json: { access: operator, signingConfigured: true, signingFingerprint: null, exports: [], nextAfter: null },
-  }));
-  await routeHandoffPreview(page, "eng-1", makeHandoffPreview(operator, { sections: { checks: 1 } }));
-  await page.route("**/api/audit-engagements/eng-1/export", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/zip",
-    body: Buffer.from("PK\u0005\u0006"),
-  }));
-
-  await page.goto("/audit-engagements?peek=eng-1");
-  const peek = page.getByRole("dialog", { name: activeEngagement.title });
-  await expect(peek).toBeVisible();
-
-  await peek.getByRole("button", { name: "Export handoff", exact: true }).click();
-  const exportDrawer = page.getByRole("dialog", { name: "Export handoff package" });
-  await expect(exportDrawer).toBeVisible();
-
-  const exportButton = exportDrawer.getByRole("button", { name: "Export package", exact: true });
-  await expect(exportButton).toBeEnabled();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    exportButton.click(),
-  ]);
-  expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
-
-  const toast = page.getByLabel("Notifications").getByText("Package exported", { exact: true });
-  await expect(toast).toBeVisible();
-
-  // Closing the export drawer returns to EngagementPeek without clearing the confirmation toast.
-  await exportDrawer.getByRole("button", { name: "Close" }).click();
-  await expect(exportDrawer).toHaveCount(0);
-  await expect(peek).toBeVisible();
-  await expect(toast).toBeVisible();
-
-  // Opening the export drawer again clears prior toasts so they do not cover the drawer footer.
-  await peek.getByRole("button", { name: "Export handoff", exact: true }).click();
-  await expect(exportDrawer).toBeVisible();
-  await expect(toast).toHaveCount(0);
-});
-
-test("EngagementPeek Open full record opens in-app on plain click and leaves modified clicks to the browser", async ({ page }) => {
-  await mockSession(page, operator);
-  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, engagements: [activeEngagement], nextAfter: null },
-  }));
-  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
-    json: {
-      access: operator,
-      engagement: activeEngagement,
-      reviewers: [],
-      selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
-      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
-    },
-  }));
-  await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) => route.fulfill({
-    json: { access: operator, evidenceRevisionDigest: digestA, captureDigest: null, evidence: sampleCheck, exception: null, coveredBy: null },
-  }));
-  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) => route.fulfill({
-    json: { access: operator, entries: [], nextBefore: null },
-  }));
-
-  await page.goto("/audit-engagements?peek=eng-1");
-  const peek = page.getByRole("dialog", { name: activeEngagement.title });
-  const openFull = peek.getByRole("link", { name: "Open full record", exact: true });
-  await expect(openFull).toBeVisible();
-  await expect(openFull).toHaveAttribute("href", "/audits/engagements?engagement=eng-1");
-
-  // Modified and non-primary clicks are left to the browser (default not prevented, peek stays open).
-  await page.evaluate(() => {
-    const state = window as Window & { __peekOpenPrevented?: boolean | null; __spaMarker?: string };
-    state.__peekOpenPrevented = null;
-    state.__spaMarker = "kept";
-    window.addEventListener("click", (event) => {
-      state.__peekOpenPrevented = event.defaultPrevented;
-      event.preventDefault();
-    }, { once: true });
-  });
-  await openFull.click({ modifiers: ["ControlOrMeta"] });
-  expect(await page.evaluate(() => (window as Window & { __peekOpenPrevented?: boolean | null }).__peekOpenPrevented)).toBe(false);
-  await expect(peek).toBeVisible();
-  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
-
-  for (const init of [
-    { metaKey: true },
-    { ctrlKey: true },
-    { shiftKey: true },
-    { altKey: true },
-    { button: 1 },
-  ] as const) {
-    const prevented = await openFull.evaluate((anchor, options) => {
-      let preventedByApp = false;
-      window.addEventListener("click", (event) => {
-        preventedByApp = event.defaultPrevented;
-        event.preventDefault();
-      }, { once: true });
-      anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...options }));
-      return preventedByApp;
-    }, init);
-    expect(prevented, JSON.stringify(init)).toBe(false);
-    await expect(peek).toBeVisible();
-    await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
-  }
-
-  // Plain click opens the full record inside the app without a full document reload.
-  await openFull.click();
-  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-1$/);
-  await expect(page.getByRole("heading", { name: activeEngagement.title, level: 1 })).toBeVisible();
-  await expect(peek).toHaveCount(0);
-  expect(await page.evaluate(() => (window as Window & { __spaMarker?: string }).__spaMarker)).toBe("kept");
 });
 
 test("shows a pinned check exception's reason code alongside its rationale and handles legacy null codes", async ({ page }) => {

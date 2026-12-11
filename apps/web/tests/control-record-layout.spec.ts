@@ -231,7 +231,7 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Pinned documents", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Prowler scanner results", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Prowler scanner results", exact: true })).toHaveCount(0);
 
   // Details tab: URL updates, shows Definition, Automated test and Reviews.
   await tab("Details").click();

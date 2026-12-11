@@ -62,8 +62,16 @@ function isCheckCursor(value: unknown): value is CheckCursor {
   return isRecord(value) && id(value.id) && isTimestamp(value.checkedAt);
 }
 
-export async function listEvidenceChoices(access: WorkspaceAccess, cursor: CheckCursor | null, signal: AbortSignal) {
+export async function listEvidenceChoices(
+  access: WorkspaceAccess,
+  cursor: CheckCursor | null,
+  signal: AbortSignal,
+  results?: readonly CheckSummary["status"][],
+) {
   const query = new URLSearchParams({ limit: "15" });
+  if (results?.length) {
+    query.set("result", results.join(","));
+  }
   if (cursor) {
     query.set("afterCheckedAt", cursor.checkedAt);
     query.set("afterId", cursor.id);

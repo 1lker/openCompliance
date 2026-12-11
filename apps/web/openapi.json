@@ -22624,6 +22624,127 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/controls/{id}/evidence-items/{item}/checks": {
+      "post": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "linkControlEvidenceItemCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkItemCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link already recorded for this request ID or check revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The exact check revision pinned to the control's current revision and linked to the item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, item or check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item was retired, the check is not applicable, its revision changed or was tombstoned, or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/{id}/evidence-items/{item}/documents": {
       "post": {
         "tags": [
@@ -54562,7 +54683,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused with different inputs, or this document version is already published",
+            "description": "Non-public disclosure confirmation required, request ID reused with different inputs, or this document version is already published",
             "content": {
               "application/json": {
                 "schema": {
@@ -60066,6 +60187,23 @@
           }
         }
       },
+      "ActivityDisclosureAcknowledgement": {
+        "type": "object",
+        "required": [
+          "confirmedBy",
+          "classification"
+        ],
+        "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/Classification",
+            "description": "The evidence document's classification at the time it was published."
+          },
+          "confirmedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The operator who explicitly confirmed publishing the non-public document."
+          }
+        }
+      },
       "ActivityEvent": {
         "type": "object",
         "required": [
@@ -60210,6 +60348,17 @@
               "null"
             ],
             "description": "Title of the custom rule the event is about."
+          },
+          "disclosureAcknowledgement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityDisclosureAcknowledgement",
+                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nwhen publishing a non-public evidence document."
+              }
+            ]
           },
           "documentId": {
             "type": [
@@ -84222,6 +84371,7 @@
           "digitalocean_token_refused",
           "digitalocean_token_unreadable",
           "digitalocean_unavailable",
+          "disclosure_confirmation_required",
           "disposition_not_exception_noted",
           "document_access_denied",
           "document_already_published",
@@ -84273,6 +84423,7 @@
           "entra_run_in_progress",
           "entropy_unavailable",
           "entry_unavailable",
+          "evidence_check_not_applicable",
           "evidence_date_after_upload",
           "evidence_date_outside_period",
           "evidence_grace_too_long",
@@ -85501,10 +85652,17 @@
               "dueOn",
               "latestDocument",
               "documentCount",
+              "latestCheck",
+              "checkCount",
               "revisedBy",
               "revisedAt"
             ],
             "properties": {
+              "checkCount": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Check revisions covering the item."
+              },
               "documentCount": {
                 "type": "integer",
                 "format": "int64",
@@ -85520,6 +85678,16 @@
               },
               "id": {
                 "type": "string"
+              },
+              "latestCheck": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LinkedEvidenceCheck"
+                  }
+                ]
               },
               "latestDocument": {
                 "oneOf": [
@@ -102079,6 +102247,28 @@
           "setting_not_set"
         ]
       },
+      "LinkItemCheck": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "evidenceRevisionDigest"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "evidenceRevisionDigest": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "LinkItemDocument": {
         "allOf": [
           {
@@ -102289,6 +102479,43 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "LinkedEvidenceCheck": {
+        "type": "object",
+        "description": "The newest check revision covering an item: either explicitly linked to the item, or pinned\nto the control's current revision for the item's automated rule.",
+        "required": [
+          "linkId",
+          "checkId",
+          "checkTitle",
+          "result",
+          "checkedAt",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "linkId": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "selfReported": {
+            "$ref": "#/components/schemas/SelfReportedSource",
+            "description": "Present when a script reported the linked check for a custom rule through an API token:\nthe result is self-reported."
           }
         }
       },
@@ -119301,6 +119528,10 @@
           "documentId"
         ],
         "properties": {
+          "confirmNonPublicDisclosure": {
+            "type": "boolean",
+            "description": "Explicit operator acknowledgement required before publishing an `internal`, `confidential`,\nor `restricted` evidence document publicly on the Trust Center."
+          },
           "documentId": {
             "type": "string"
           },
