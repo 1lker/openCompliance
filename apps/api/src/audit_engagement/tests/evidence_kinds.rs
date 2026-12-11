@@ -2030,7 +2030,10 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
         call(&app, &format!("{ENGAGEMENTS}/{eng_b_id}"), &reviewer_b, None).await;
     assert_eq!(status, StatusCode::OK, "{ws_b_detail}");
     assert_eq!(ws_b_detail["controls"][0]["controlId"], foreign_control_id);
-    assert_eq!(ws_b_detail["documentVersions"][0]["documentId"], foreign_doc_id);
+    assert_eq!(
+        ws_b_detail["documentVersions"][0]["documentId"],
+        foreign_doc_id
+    );
     let (status, ws_b_download) = raw_request(
         &app,
         Method::GET,
@@ -2268,6 +2271,7 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
     // 5. Feedback, download, and withdraw on workspace A's engagement with workspace B's control
     // or document ID return byte-identical 404s compared to nonexistent IDs.
     let missing_id = "999999999";
+    let has_pdf = |bytes: &[u8]| bytes.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF);
     let feedback_payload = |req_id: &str, selection: Value| {
         json!({
             "workspaceId": workspace_a,
@@ -2360,7 +2364,7 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
         assert_eq!(missing_dl_status, StatusCode::NOT_FOUND, "{role_label}");
         assert_eq!(foreign_dl_status, StatusCode::NOT_FOUND, "{role_label}");
         assert_eq!(foreign_dl_404, missing_dl_404, "{role_label}");
-        assert!(!foreign_dl_404.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF));
+        assert!(!has_pdf(&foreign_dl_404));
     }
 
     let withdraw_body = json!({
@@ -2422,10 +2426,18 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
                 Vec::new(),
             )
             .await;
-            assert_eq!(missing_status, StatusCode::NOT_FOUND, "{role_label} GET {suffix}");
-            assert_eq!(foreign_status, StatusCode::NOT_FOUND, "{role_label} GET {suffix}");
+            assert_eq!(
+                missing_status,
+                StatusCode::NOT_FOUND,
+                "{role_label} GET {suffix}"
+            );
+            assert_eq!(
+                foreign_status,
+                StatusCode::NOT_FOUND,
+                "{role_label} GET {suffix}"
+            );
             assert_eq!(foreign_404, missing_404, "{role_label} GET {suffix}");
-            assert!(!foreign_404.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF));
+            assert!(!has_pdf(&foreign_404));
             let text = String::from_utf8_lossy(&foreign_404);
             assert!(
                 !text.contains("Foreign Secret") && !text.contains("Workspace B Confidential"),
@@ -2454,10 +2466,18 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
             export_body,
         )
         .await;
-        assert_eq!(missing_exp_status, StatusCode::NOT_FOUND, "{role_label} export");
-        assert_eq!(foreign_exp_status, StatusCode::NOT_FOUND, "{role_label} export");
+        assert_eq!(
+            missing_exp_status,
+            StatusCode::NOT_FOUND,
+            "{role_label} export"
+        );
+        assert_eq!(
+            foreign_exp_status,
+            StatusCode::NOT_FOUND,
+            "{role_label} export"
+        );
         assert_eq!(foreign_exp_404, missing_exp_404, "{role_label} export");
-        assert!(!foreign_exp_404.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF));
+        assert!(!has_pdf(&foreign_exp_404));
     }
 
     let (missing_wd_b_status, missing_wd_b_404) = raw_request(

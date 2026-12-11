@@ -4553,7 +4553,12 @@ async fn audit_feedback_activity_names_every_target_kind_without_fallback() {
     .unwrap();
 
     let expected_cases = [
-        ("check_id", "audit_feedback_recorded", fb_check, "Production change approval #404"),
+        (
+            "check_id",
+            "audit_feedback_recorded",
+            fb_check,
+            "Production change approval #404",
+        ),
         (
             "finding_id",
             "audit_feedback_recorded",
