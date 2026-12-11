@@ -46,6 +46,22 @@ export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNav
 
 const SHELL_PACKS_STALE_TIME_MS = 60_000;
 
+function readCachedPacksStatus(
+  queryClient: QueryClient,
+  access: WorkspaceAccess | undefined,
+): "idle" | "fetching" | "success" | "error" {
+  if (!access) return "idle";
+  const query = queryClient.getQueryCache().find<PackSummary[]>({
+    queryKey: packKeys.list(access),
+    exact: true,
+  });
+  if (!query) return "idle";
+  if (query.state.data !== undefined) return "success";
+  if (query.state.fetchStatus === "fetching") return "fetching";
+  if (query.state.status === "error") return "error";
+  return "idle";
+}
+
 function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAccess | undefined): boolean {
   if (!access) return false;
   for (const [, data] of queryClient.getQueriesData<DataSubjectRequestPage>({ queryKey: dsrKeys.lists(access) })) {
@@ -208,18 +224,30 @@ export default function WorkspaceShell({
 
   const viewLoadsPacks = view === "overview" || view === "frameworks" || view === "applicability-statements";
 
-  // Passively observe the main framework-packs query cache so activating/deactivating GDPR,
-  // UK GDPR, or KVKK in Frameworks toggles Privacy in the rail immediately with zero reload.
-  const cachedPacks = useQuery<PackSummary[]>({
-    queryKey: access ? packKeys.list(access) : (["shell-privacy-packs-noop"] as const),
-    queryFn: ({ signal }) => (access ? listPacks(access, withRequestTimeout(signal)) : Promise.resolve([])),
-    enabled: false,
-  });
+  const queryClient = useQueryClient();
+  const subscribeToQueryCache = useCallback(
+    (onStoreChange: () => void) => queryClient.getQueryCache().subscribe(() => onStoreChange()),
+    [queryClient],
+  );
+
+  // Passively observe the main framework-packs query cache directly via QueryCache so
+  // activating/deactivating GDPR, UK GDPR, or KVKK toggles Privacy immediately without
+  // creating a disabled observer that `removeQueries({ type: "inactive" })` can orphan.
+  const cachedPacksData = useSyncExternalStore(
+    subscribeToQueryCache,
+    () => (access ? queryClient.getQueryData<PackSummary[]>(packKeys.list(access)) : undefined),
+    () => undefined,
+  );
+  const cachedPacksStatus = useSyncExternalStore(
+    subscribeToQueryCache,
+    () => readCachedPacksStatus(queryClient, access),
+    () => "idle" as const,
+  );
 
   // Isolated background fetch used only when neither the passive cache nor the current screen
   // reads `/api/framework-packs`; `meta.shellBackground` suppresses session expiry while letting
   // aborts and 5xx errors reject naturally instead of poisoning the 60 s cache.
-  const bgPacksEnabled = shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacks.data === undefined;
+  const bgPacksEnabled = shouldCheckPrivacyPacks && !viewLoadsPacks && cachedPacksData === undefined;
   const bgPacks = useQuery<PackSummary[]>({
     queryKey: access
       ? (["shell-privacy-packs", ...sessionScopeKey(access)] as const)
@@ -234,22 +262,17 @@ export default function WorkspaceShell({
     meta: { shellBackground: true },
   });
 
-  const activePacks = cachedPacks.data ?? bgPacks.data;
+  const activePacks = cachedPacksData ?? bgPacks.data;
   const privacyActive = Boolean(
     activePacks?.some((pack) => pack.active && PRIVACY_FRAMEWORK_IDS.has(pack.framework)),
   );
   const packsSettled = Boolean(
     activePacks !== undefined
-    || (!cachedPacks.isFetching
+    || (cachedPacksStatus !== "fetching"
       && !bgPacks.isFetching
-      && (bgPacksEnabled ? bgPacks.isError : cachedPacks.isError)),
+      && (bgPacksEnabled ? bgPacks.isError : cachedPacksStatus === "error")),
   );
 
-  const queryClient = useQueryClient();
-  const subscribeToQueryCache = useCallback(
-    (onStoreChange: () => void) => queryClient.getQueryCache().subscribe(() => onStoreChange()),
-    [queryClient],
-  );
   const cachedHasPrivacyRecords = useSyncExternalStore(
     subscribeToQueryCache,
     () => readCachedPrivacyRecords(queryClient, access),
