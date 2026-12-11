@@ -55,11 +55,11 @@ function guardView(view: WorkspaceView) {
   };
 }
 
-const loadedScreenViews = new Set<WorkspaceView>();
+const loadedScreenRouteIds = new Set<string>();
 
-/** True once a view's lazy route module has been loaded in this browser session. */
-export function isScreenLoaded(view: WorkspaceView): boolean {
-  return loadedScreenViews.has(view);
+/** True once a route's lazy screen module has resolved in this browser session. */
+export function isScreenRouteLoaded(routeId: string): boolean {
+  return loadedScreenRouteIds.has(routeId);
 }
 
 /**
@@ -69,10 +69,7 @@ export function isScreenLoaded(view: WorkspaceView): boolean {
  * page, and that reload would cancel the user's navigation and bring back the page they left.
  */
 function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
-  return () => load().then((mod) => {
-    loadedScreenViews.add(view);
-    return mod;
-  }).catch((cause: unknown) => {
+  return () => load().catch((cause: unknown) => {
     throw new ScreenLoadError(view, cause);
   });
 }
@@ -867,6 +864,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     context: { session: {} },
     parseSearch: parseUrlSearch,
     stringifySearch: stringifyUrlSearch,
+  });
+  router.subscribe("onResolved", () => {
+    const lastMatch = router.state.matches[router.state.matches.length - 1];
+    if (lastMatch && lastMatch.status === "success") {
+      loadedScreenRouteIds.add(lastMatch.routeId);
+    }
   });
   installWorkspaceScrollRestoration(router);
   return router;

@@ -14,7 +14,7 @@ import {
   viewForPath,
   viewSearchForLocation,
 } from "../routes/paths";
-import { isScreenLoaded } from "../routes/router";
+import { isScreenRouteLoaded } from "../routes/router";
 import {
   captureCurrentScroll,
   clearScheduledScrollRestore,
@@ -209,13 +209,13 @@ export function useWorkspaceNavigation(
   /** Re-entrancy guard preventing rapid double Escape/Close from popping past the register in async history engines. */
   const pendingBackTargetRef = useRef<string | undefined>(undefined);
   /** Deferred commit waiting for TanStack Router's match resolution on an already-loaded, already-verified screen. */
-  const pendingCommitRef = useRef<{ fromPopState: boolean; targetView: WorkspaceView } | null>(null);
-  const routerMatchedView = useRouterState({
-    select: (state) => viewForPath(state.matches[state.matches.length - 1]?.routeId ?? ""),
+  const pendingCommitRef = useRef<{ fromPopState: boolean; targetRouteId: string } | null>(null);
+  const routerMatchedRouteId = useRouterState({
+    select: (state) => state.matches[state.matches.length - 1]?.routeId ?? "",
   });
   const pendingCommit = pendingCommitRef.current;
   const effectiveLocationState =
-    pendingCommit !== null && routerMatchedView === pendingCommit.targetView
+    pendingCommit !== null && routerMatchedRouteId === pendingCommit.targetRouteId
       ? readLocationState({ pathname: router.state.location.pathname, search: router.state.location.searchStr })
       : locationState;
   const { pathname, rawSearch, search, notFound } = effectiveLocationState;
@@ -468,17 +468,20 @@ export function useWorkspaceNavigation(
   const scheduleCommit = useCallback((nextPathname: string, nextRawSearch: string, nextSearch: string, fromPopState: boolean) => {
     const targetNotFound = isUnknownWorkspaceLocation(nextPathname, nextRawSearch);
     const targetView = targetNotFound || isLegacyViewSearch(nextRawSearch) ? undefined : viewForPath(nextPathname);
-    const matchedView = viewForPath(router.state.matches[router.state.matches.length - 1]?.routeId ?? "");
+    const [, , foundRoute] = router.getMatchedRoutes(nextPathname);
+    const targetRouteId = foundRoute?.id;
+    const currentRouteId = router.state.matches[router.state.matches.length - 1]?.routeId ?? "";
     const canAwaitRouteMatch =
       targetView !== undefined
       && targetView !== "settings"
       && targetView !== "privacy"
       && targetView !== "audits"
-      && isScreenLoaded(targetView)
+      && targetRouteId !== undefined
+      && isScreenRouteLoaded(targetRouteId)
       && canSkipSessionGateRef.current(nextSearch, targetNotFound)
-      && matchedView !== targetView;
+      && currentRouteId !== targetRouteId;
     if (canAwaitRouteMatch) {
-      pendingCommitRef.current = { fromPopState, targetView };
+      pendingCommitRef.current = { fromPopState, targetRouteId };
       return;
     }
     pendingCommitRef.current = null;
@@ -487,14 +490,14 @@ export function useWorkspaceNavigation(
 
   useLayoutEffect(() => {
     const pending = pendingCommitRef.current;
-    if (pending !== null && routerMatchedView === pending.targetView) {
+    if (pending !== null && routerMatchedRouteId === pending.targetRouteId) {
       pendingCommitRef.current = null;
       const loc = router.state.location;
       commitSearch(loc.pathname, loc.searchStr, locationViewSearch({ pathname: loc.pathname, search: loc.searchStr }), pending.fromPopState);
     }
     stampPendingPeekOrigin(pathnameRef.current, search);
     applyPendingArrival(pathnameRef.current, rawSearchRef.current, search, notFoundRef.current);
-  }, [applyPendingArrival, commitSearch, pathname, rawSearch, router, routerMatchedView, search, stampPendingPeekOrigin]);
+  }, [applyPendingArrival, commitSearch, pathname, rawSearch, router, routerMatchedRouteId, search, stampPendingPeekOrigin]);
 
   const visit = useCallback((href: string, replace: boolean, arrivalIntent?: VisitArrivalIntent) => {
     const prevPath = pathnameRef.current;

@@ -4,7 +4,7 @@ import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 
 type Risk = components["schemas"]["ProgramRisk"];
-type Policy = components["schemas"]["PolicyRecord"];
+type Policy = components["schemas"]["PolicySummary"];
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -46,21 +46,21 @@ const refreshedRisk: Risk = {
 const samplePolicy: Policy = {
   id: "49",
   title: "Backup and recovery policy",
-  category: "operations",
-  ownerMemberId: "priya-shah",
-  ownerActive: true,
-  owner: priya,
-  reviewCadenceDays: 365,
-  nextReviewDueOn: "2027-01-01",
   currentRevision: 1,
-  currentStatus: "published",
+  currentState: "in_force",
   latestPublishedRevision: 1,
   lastPublishedAt: "2026-12-01T09:00:00Z",
-  updatedAt: "2026-12-01T09:00:00Z",
-  updatedByMemberId: "priya-shah",
-  updatedBy: priya,
-  activeControlCount: 0,
-  acknowledgements: null,
+  createdAt: "2026-12-01T08:00:00Z",
+  createdByMemberId: "priya-shah",
+  createdBy: priya,
+  ownerMemberId: "priya-shah",
+  owner: priya,
+  reviewIntervalMonths: 12,
+  inForceRevision: 1,
+  effectiveFrom: "2026-12-01",
+  nextReviewOn: "2027-12-01",
+  reviewDue: false,
+  retiredAt: null,
 };
 
 function deferred() {
@@ -102,7 +102,7 @@ test(
       return route.fulfill({ json: { access: operator, risks: [initialRisk], nextBefore: null } });
     });
     await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-      route.fulfill({ json: { access: operator, required: [], nextAfter: null } }),
+      route.fulfill({ json: { access: operator, required: [], notAdopted: [], nextAfter: null } }),
     );
     await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
       route.fulfill({ json: { access: operator, policies: [samplePolicy], nextBefore: null } }),
