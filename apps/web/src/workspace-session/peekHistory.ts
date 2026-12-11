@@ -35,6 +35,7 @@ const MULTI_VALUE_PARAMS: Partial<Record<string, readonly string[]>> = {
   tests: ["provider", "status", "framework"],
   incidents: ["kind", "severity", "state"],
   findings: ["status"],
+  activity: ["actor", "kind"],
 };
 
 function deleteDefaultParam(params: URLSearchParams, key: string, defaultValue: string): void {
@@ -138,9 +139,10 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
  * query parameters (`show=active` on `program-scope`, `page=1` on paginated registers,
  * `status=all` on `trust-center`, `status=active` on `processing-activities`,
  * `section=audits` on `internal-audits`, `section=overview` on `iso27001-isms`, `list=all` on
- * `vendors`, `mode=incidents` on `incidents`, `sort=newest` on `controls`), normalizes
- * comma-separated vs repeated multi-value facet parameters, and sorts `[key, value]` pairs
- * lexicographically so parameter encoding or order never breaks peek origin matching.
+ * `vendors`, `mode=incidents` on `incidents`, `sort=newest` on `controls`, `reads=exclude` on
+ * `activity`), normalizes comma-separated vs repeated multi-value facet parameters, and sorts
+ * `[key, value]` pairs lexicographically so parameter encoding or order never breaks peek origin
+ * matching.
  */
 export function normalizedSearchKey(search: string): string {
   const canonical = canonicalViewSearch(search);
@@ -162,6 +164,7 @@ export function normalizedSearchKey(search: string): string {
   if (view === "vendors") deleteDefaultParam(params, "list", "all");
   if (view === "incidents") deleteDefaultParam(params, "mode", "incidents");
   if (view === "controls") deleteDefaultParam(params, "sort", "newest");
+  if (view === "activity") deleteDefaultParam(params, "reads", "exclude");
   if (
     view === "tests"
     || view === "controls"

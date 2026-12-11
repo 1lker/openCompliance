@@ -9,7 +9,8 @@ import type { PolicyControlLink } from "./linksTransport";
 /** Query keys of the policy register, scoped to the signed-in session. */
 export const policyKeys = {
   all: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access)] as const,
-  list: (access: WorkspaceAccess) => [...policyKeys.all(access), "list"] as const,
+  lists: (access: WorkspaceAccess) => [...policyKeys.all(access), "list"] as const,
+  list: (access: WorkspaceAccess, q = "") => [...policyKeys.lists(access), q.trim()] as const,
 };
 
 /** Query keys of policy links and the required-policy list, all scoped to the signed-in session. */
@@ -39,9 +40,9 @@ export function invalidatePolicyData(
   options?: { keepMountedList?: boolean },
 ) {
   if (options?.keepMountedList) {
-    void queryClient.invalidateQueries({ queryKey: policyKeys.list(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: policyKeys.lists(access) });
   } else {
-    queryClient.removeQueries({ queryKey: policyKeys.list(access), exact: true });
+    queryClient.removeQueries({ queryKey: policyKeys.lists(access) });
   }
   void queryClient.invalidateQueries({ queryKey: policyLinkKeys.policyChoices(access), exact: true });
   void queryClient.invalidateQueries({

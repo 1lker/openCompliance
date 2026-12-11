@@ -14,8 +14,10 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerField } from "../ui/people/OwnerField";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PolicyDate } from "./dates";
+import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
 import PolicyControls from "./PolicyControls";
@@ -122,9 +124,10 @@ export default function PolicyRecord({
     setStatusFilter(initialStatus);
   }, [initialStatus]);
 
+  // The heading takes focus when a different policy opens, not when the open one changes (an owner saved in place).
   useLayoutEffect(() => {
     return focusAfterClosingModals(() => heading.current);
-  }, [detail]);
+  }, [detail.policy.id]);
 
   useLayoutEffect(() => {
     // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
@@ -157,6 +160,7 @@ export default function PolicyRecord({
   const main = mainAction(detail, { canManage, canReview, canPublish });
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
+  const saveOwner = usePolicyOwnerSave(access);
 
   function headerMenuButton(): HTMLButtonElement | null {
     return document.querySelector<HTMLButtonElement>('button[aria-label="More policy actions"]');
@@ -248,7 +252,23 @@ export default function PolicyRecord({
         placement="page"
         items={[
           { label: "Status", value: <PolicyStatus state={policy.currentState} /> },
-          { label: "Owner", value: <MemberPerson person={policy.owner} /> },
+          {
+            label: "Owner",
+            value: policy.owner ? (
+              <OwnerField
+                access={access}
+                owner={policy.owner}
+                canChange={canManage && !retired && !disabled}
+                onSave={async (memberId) => {
+                  const owner = await saveOwner(policy, memberId);
+                  if (owner) vm.showOwner(owner);
+                  else vm.reload();
+                }}
+                onReload={vm.reload}
+                onAuthFailure={(failure) => { if (failure) vm.rejectScope(failure); }}
+              />
+            ) : <MemberPerson person={policy.owner} />,
+          },
           {
             label: sameAsInForce ? "Effective from" : "In force",
             value:

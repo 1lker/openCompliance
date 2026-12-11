@@ -5369,6 +5369,23 @@
       ]
     },
     {
+      "rule": "azure-devops-auditing-and-stream-protection",
+      "source": {
+        "file": "tests-azure-devops.json",
+        "test": "azure-devops-auditing-and-stream-protection"
+      },
+      "review": "Evidences that Azure DevOps Services organisation auditing is enabled and at least one enabled Audit Stream exports events to an external destination before 90-day native audit log expiry (failing when auditing is off, no stream is configured, or streams are disabled including disabledBySystem after repeated delivery failures). Directly evidences Essential Eight ISM-1815 (partial: proves active export out of Azure DevOps, while immutability of the downstream Azure Monitor Logs, Splunk, or Event Grid destination must be verified separately at the destination). SOC 2 CC7.2 stays unmapped because this check does not verify anomaly detection, and general logging requirements remain mapped on ado-auditing-on.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-event-log-immutability-and-access-protection",
       "source": {
         "file": "tests-essential-eight.json",

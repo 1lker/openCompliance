@@ -523,7 +523,7 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   await expect(connectionFact).toContainText("Verified");
 
   await header.getByRole("button", { name: "More GitHub connection actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
   await expect(confirm).toBeVisible();
@@ -697,7 +697,8 @@ test("keeps the loaded page and typed capture input with a refresh notice when b
   // Initial load failure renders PageFailure kind="load" with Retry and recovers when Retry succeeds.
   await page.goto("/?view=github");
   const main = page.getByRole("main");
-  const loadAlert = main.getByRole("alert");
+  // The load failure's banner, not the empty live regions the date inputs of Collect date window keep once the page is up.
+  const loadAlert = main.getByRole("alert").filter({ hasText: /\S/ });
   await expect(loadAlert).toBeVisible();
   const loadRetry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(loadRetry).toBeVisible();

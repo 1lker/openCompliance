@@ -1,18 +1,19 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { loadAuthentication, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { Facts, PageFailure, Region } from "../ui/layout";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { useWorkspaceRead } from "./workspaceReads";
 
-const WORKSPACE_SECTION_DESCRIPTION =
-  "Workspace name and sign-in policy are configured on the server that runs Open Compliance.";
+const WORKSPACE_SECTION_DESCRIPTION = "Managed by your server administrator.";
 
 /**
  * Read-only workspace identity and sign-in policy summary hosted above Setup check
- * on `/settings/workspace` (IAN-601). The loading skeleton matches single-line body height
- * so the Setup check page never shifts layout as `/api/authentication` resolves.
+ * on `/settings/workspace` (IAN-601, IAN-731). The loading skeleton matches single-line body height
+ * so the page never shifts layout as `/api/authentication` resolves.
  */
 export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
   const { isExampleWorkspace } = useExampleIdentity(access);
@@ -23,6 +24,16 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
     retry: false,
     staleTime: 60_000,
   });
+  const { refetch } = authQuery;
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const coordinated = useWorkspaceRead("auth", {
+    failed: authQuery.isError,
+    hasResult: authQuery.data !== undefined,
+    isRetrying: authQuery.isFetching,
+    retry,
+  });
 
   const workspaceLabel = isExampleWorkspace
     ? "Example workspace"
@@ -30,7 +41,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
       ? "Public demo"
       : access.workspaceId;
 
-  if (authQuery.isError) {
+  if (authQuery.isError && !coordinated) {
     return (
       <Region title="Workspace identity" description={WORKSPACE_SECTION_DESCRIPTION}>
         <Facts
@@ -43,7 +54,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           title="Could not load sign-in method"
           description="Try again to check how this workspace signs members in."
           isRetrying={authQuery.isFetching}
-          onRetry={() => void authQuery.refetch()}
+          onRetry={retry}
         />
       </Region>
     );
@@ -51,8 +62,10 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
 
   const signInValue = authQuery.isPending ? (
     <InlineTextSkeleton label="Loading sign-in method" />
+  ) : authQuery.isError ? (
+    <Text color="secondary">Not available</Text>
   ) : (
-    <Text>{authQuery.data ? "OpenID Connect (OIDC)" : "Access codes"}</Text>
+    <Text>{authQuery.data ? "Single sign-on (OpenID Connect)" : "Access codes"}</Text>
   );
 
   return (

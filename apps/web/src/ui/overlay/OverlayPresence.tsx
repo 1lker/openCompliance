@@ -176,16 +176,66 @@ export function hasOpenMenuOrListbox(): boolean {
   return false;
 }
 
+const TOAST_VIEWPORT_SELECTOR = '[role="region"][aria-label="Notifications"]';
+/** Astryx's side panels (`FormDrawer`, `InfoDrawer`, `PeekPanel`) and their pinned `LayoutFooter`. */
+const SIDE_PANEL_SELECTOR = "dialog.astryx-drawer";
+const PANEL_FOOTER_SELECTOR = ".astryx-layout-footer";
+/** The edge inset Astryx's toast viewport sits at (LayerProvider's declared layer inset, `0px` when unset). */
+const TOAST_BLOCK_END_INSET = "--astryx-layer-inset-block-end";
+
+let toastViewport: HTMLElement | null = null;
+let stopWatchingPanels: Array<() => void> = [];
+
+/** The pinned footer of an open side panel, not a footer nested in its scrolling content. */
+function openPanelFooters(): HTMLElement[] {
+  const footers: HTMLElement[] = [];
+  for (const panel of document.querySelectorAll<HTMLDialogElement>(SIDE_PANEL_SELECTOR)) {
+    if (!isDialogElementOpen(panel) || panel.getAttribute(DRAWER_CLOSING_ATTR) === "true") continue;
+    for (const footer of panel.querySelectorAll<HTMLElement>(PANEL_FOOTER_SELECTOR)) {
+      if (footer.parentElement?.closest(".astryx-layout-content, dialog") === panel) footers.push(footer);
+    }
+  }
+  return footers;
+}
+
+/**
+ * Keeps toasts clear of side-panel footers: while a drawer or peek with a pinned footer is open, the
+ * toast viewport's block-end inset is the height that footer covers at the bottom of the screen, so a
+ * toast raised after a save sits above the panel's buttons instead of on top of them. The inset is
+ * measured, and it goes back to Astryx's default once the panel closes.
+ */
+export function placeToastViewport(): void {
+  if (typeof document === "undefined") return;
+  const found = document.querySelector<HTMLElement>(TOAST_VIEWPORT_SELECTOR);
+  if (found) toastViewport = found;
+  const viewport = toastViewport;
+  for (const stop of stopWatchingPanels) stop();
+  stopWatchingPanels = [];
+  if (!viewport?.isConnected) return;
+  const footers = openPanelFooters();
+  const covered = Math.max(0, ...footers.map((footer) => window.innerHeight - footer.getBoundingClientRect().top));
+  if (covered > 0) {
+    viewport.style.setProperty(TOAST_BLOCK_END_INSET, `${Math.ceil(covered)}px`);
+    for (const footer of footers) {
+      const panel = footer.closest<HTMLDialogElement>("dialog");
+      if (panel) stopWatchingPanels.push(watchDialogClose(panel, placeToastViewport));
+    }
+  } else {
+    viewport.style.removeProperty(TOAST_BLOCK_END_INSET);
+  }
+}
+
 /**
  * Re-promotes Astryx's top-layer `ToastViewport` (`[role="region"][aria-label="Notifications"]`)
  * above any open non-modal `InfoDrawer` or `PeekPanel` (`popover="manual"`) so toasts remain
  * clickable even when a non-modal drawer opens on the same render a toast is raised or a previous
- * modal drawer is mid-exit.
+ * modal drawer is mid-exit, and places it above any open panel footer (`placeToastViewport`).
  */
 export function raiseToastViewport(): void {
   if (typeof document === "undefined") return;
+  placeToastViewport();
   if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
-  const region = document.querySelector<HTMLElement>('[role="region"][aria-label="Notifications"]');
+  const region = document.querySelector<HTMLElement>(TOAST_VIEWPORT_SELECTOR);
   if (!region) return;
   const popover = region.closest<HTMLElement>("[popover]");
   if (!popover) return;

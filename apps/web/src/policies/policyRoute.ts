@@ -24,7 +24,7 @@ export type PolicyRecordTarget = {
 };
 
 export type PoliciesRoute =
-  | { kind: "list" }
+  | { kind: "list"; q: string }
   | { kind: "record"; target: PolicyRecordTarget };
 
 /** Parses canonical `/policies/$policyId` and legacy `/policies?policy=<id>` view searches. */
@@ -33,7 +33,7 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
   const policyIds = params.getAll("policyId");
   const legacyPolicies = params.getAll("policy");
   if (policyIds.length === 0 && legacyPolicies.length === 0) {
-    return { kind: "list" };
+    return { kind: "list", q: params.get("q") ?? "" };
   }
   const canonicalPath = policyIds.length === 1 && legacyPolicies.length === 0;
   const rawId = canonicalPath
@@ -53,9 +53,12 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
   };
 }
 
-/** View search string for the Policies register (`/policies`). */
-export function policyListSearch(): string {
-  return "?view=policies";
+/** View search string for the Policies register (`/policies`), preserving an active search query. */
+export function policyListSearch(q?: string): string {
+  const params = new URLSearchParams({ view: "policies" });
+  const trimmed = q?.trim() ?? "";
+  if (trimmed) params.set("q", trimmed);
+  return `?${params}`;
 }
 
 export type PolicyRecordRouteOptions = {

@@ -413,11 +413,14 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         {(activeItem) => (
           <DocumentPinDrawer
             isOpen
+            access={access}
+            onAccessError={onAccessError}
             busy={busy}
             error={error}
             label="Link document"
             subtitle={`The control keeps this exact version as evidence for ${activeItem.name}.`}
             submitLabel="Link version"
+            uploadSubmitLabel="Upload and link"
             onPin={(choice: ItemDocumentChoice) => {
               void run({
                 payload: { kind: "link", item: activeItem.id, choice },
