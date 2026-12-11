@@ -431,7 +431,7 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
   // My work uses the same bottom-sticky placement at 200% zoom while keeping both actions side-by-side (>= 640 px).
   await page.setViewportSize({ width: 720, height: 450 });
   await page.goto("/my-work");
-  await page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Quarterly control review 1" }).check();
+  await page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Select Quarterly control review 1", exact: true }).check();
   const myWorkToolbar = page.getByRole("toolbar", { name: "Selected work items", exact: true });
   await expect(myWorkToolbar.getByRole("button", { name: "Assign owner", exact: true })).toBeVisible();
   await expect(myWorkToolbar.getByRole("button", { name: "Move due date", exact: true })).toBeVisible();
