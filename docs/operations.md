@@ -12,7 +12,7 @@ See [Backup, restore, and upgrade](workspace-recovery.md) for backups and recove
 | `open_compliance_scheduler_lag_seconds{connector="..."}` | Sustained value above `0` for an enabled connector | Scheduled collection is overdue or stalled because the connector is paused, failing, or backing off. |
 | `open_compliance_connector_failed_runs_total{connector="..."}` | Counter increasing, or `open_compliance_connector_last_complete_collection_timestamp_seconds` stale past your collection cadence | Connector runs are failing or completing with gaps (expired provider credentials, revoked consent, rate limits, or upstream outages). |
 | `open_compliance_due_work_queue{kind="..."}` | Sustained growth across `connector_schedules`, `notification_deliveries`, or `collection_alerts` | Background workers are falling behind or unable to drain due work. |
-| `open_compliance_notification_failures_total{channel="..."}` | Counter increasing for `email` or `webhook` | Notification deliveries reached permanent failure (check SMTP credentials/TLS or webhook URL and signing secret). |
+| `open_compliance_notification_failures_total{channel="..."}` | Counter increasing for `email`, `webhook`, `slack`, or `teams` | Notification deliveries reached permanent failure (check SMTP credentials/TLS, Slack/Teams webhook URL, or custom webhook URL and signing secret). |
 | `open_compliance_db_pool_connections` | `state="active"` approaching `open_compliance_db_pool_max_connections` (or `state="idle"` sustained at `0`) | Database pool saturation; requests wait up to the pool acquire timeout before failing. |
 | `open_compliance_evidence_store_bytes` | Approaching available volume capacity | The private evidence store volume is filling up. Pair with `OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES` in `check-deployment --live`. |
 | Sign-in throttling (`sign_in_throttled` Activity events / HTTP `429` on `POST /api/session`) | Repeated throttle bursts from one source or targeting one member | Possible access-code brute-force attempt or misconfigured proxy allowlist (`OPEN_COMPLIANCE_TRUSTED_PROXY_IPS`). |
@@ -75,7 +75,7 @@ All metric labels come from fixed enumerations (connector provider, queue kind, 
 | `open_compliance_connector_last_complete_collection_timestamp_seconds` | gauge | `connector` | Unix timestamp of the latest complete collection (`0` if none) |
 | `open_compliance_connector_failed_runs_total` | counter | `connector` | Recorded failed or incomplete collection runs |
 | `open_compliance_due_work_queue` | gauge | `kind` (`connector_schedules`, `notification_deliveries`, `collection_alerts`) | Currently due, unclaimed background work items |
-| `open_compliance_notification_failures_total` | counter | `channel` (`email`, `webhook`) | Permanent notification delivery failures |
+| `open_compliance_notification_failures_total` | counter | `channel` (`email`, `webhook`, `slack`, `teams`) | Permanent notification delivery failures |
 | `open_compliance_db_pool_connections` | gauge | `state` (`total`, `idle`, `active`) | PostgreSQL connection pool size by state |
 | `open_compliance_db_pool_max_connections` | gauge | — | Configured maximum PostgreSQL pool connections |
 | `open_compliance_evidence_store_configured` | gauge | — | `1` when a private evidence directory is configured, `0` otherwise |
