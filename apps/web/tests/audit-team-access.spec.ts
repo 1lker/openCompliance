@@ -217,30 +217,28 @@ async function signInWithCode(page: Page, start: string) {
   return reads;
 }
 
-test("a reviewer who signs in with a code at the start page, engagements, or evidence reads the session once, never loads Overview and ends on the target view", async ({ page }) => {
-  for (const { start, view, lands } of [
-    { start: "/", view: "my-work", lands: "the start page" },
-    { start: "/?view=engagements", view: "engagements", lands: "the engagements page" },
-    { start: "/?view=evidence", view: "evidence", lands: "a link to Evidence" },
-  ] as const) {
-    const tab = await page.context().newPage();
-    try {
-      await tab.clock.install();
-      const reads = await signInWithCode(tab, start);
+for (const { start, view, lands } of [
+  { start: "/", view: "my-work", lands: "the start page" },
+  { start: "/?view=engagements", view: "engagements", lands: "the engagements page" },
+  { start: "/?view=evidence", view: "evidence", lands: "a link to Evidence" },
+] as const) {
+  test(`a reviewer who signs in with a code at ${lands} reads the session once, never loads Overview and ends on ${view}`, async ({ page }) => {
+    await page.clock.install();
+    const reads = await signInWithCode(page, start);
 
-      await expect(tab, lands).toHaveURL(new RegExp(`${viewPaths[view]}(\\?|$)`));
-      if (view === "engagements") {
-        await expect(tab.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true })).toBeVisible();
-        await expect(tab.getByText("No checks yet")).toHaveCount(0);
-      }
-      await tab.clock.fastForward(750);
-      await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      expect(reads, lands).toEqual({ session: 1, overview: 0 });
-    } finally {
-      await tab.close();
+    if (view === "engagements") {
+      await expect(page.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true })).toBeVisible();
+      await expect(page.getByText("No checks yet")).toHaveCount(0);
     }
-  }
-});
+    if (view === "evidence") {
+      await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
+    }
+    await expect(page).toHaveURL(new RegExp(`${viewPaths[view]}(\\?|$)`));
+    await page.clock.fastForward(750);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(reads).toEqual({ session: 1, overview: 0 });
+  });
+}
 
 test("activity names the engagement, the reviewer and the recorded reason of an access change and a fieldwork change", async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
