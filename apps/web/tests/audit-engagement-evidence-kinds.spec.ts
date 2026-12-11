@@ -79,11 +79,15 @@ const pinnedDoc: SelectedDocumentVersion = {
   version: 1,
   documentTitle: "Q1 Access Review",
   fileName: "q1-access-review.pdf",
+  contentType: "application/pdf",
   sizeBytes: 4200,
   digest: digestB,
   evidenceOn: "2026-02-15",
   uploadedAt: "2026-02-15T10:00:00Z",
   withdrawnAt: null,
+  withdrawnByMemberId: null,
+  withdrawnByName: null,
+  withdrawnReason: null,
 };
 
 const pinnedUpload: SelectedDocumentVersion = {
@@ -94,11 +98,15 @@ const pinnedUpload: SelectedDocumentVersion = {
   version: 1,
   documentTitle: "Privileged Access Export",
   fileName: "priv-access-q1.pdf",
+  contentType: "application/pdf",
   sizeBytes: 3100,
   digest: digestC,
   evidenceOn: "2026-02-18",
   uploadedAt: "2026-02-18T11:30:00Z",
   withdrawnAt: null,
+  withdrawnByMemberId: null,
+  withdrawnByName: null,
+  withdrawnReason: null,
 };
 
 const pinnedControl: SelectedControl = {
@@ -397,6 +405,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
       disposition: body.disposition as AuditFeedbackEvent["disposition"],
       message: String(body.rationale ?? ""),
       authorMemberId: currentAccess.memberId,
+      authorDisplayName: "Daniel Okafor",
       author: person(currentAccess.memberId, "Daniel Okafor"),
       authorRole: "reviewer",
       recordedAt: new Date(Date.UTC(2026, 3, 1, 10, state.feedback.length)).toISOString(),

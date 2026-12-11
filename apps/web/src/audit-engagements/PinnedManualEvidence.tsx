@@ -110,6 +110,9 @@ export default function PinnedManualEvidence({
 
   const active = inspection && selections.some((selection) => selectionKey(selection) === selectionKey(inspection.selection))
     ? inspection : undefined;
+  const ready = active?.result.kind === "ready"
+    ? { selection: active.selection, evidence: active.result.evidence }
+    : undefined;
 
   return (
     <Region
@@ -150,9 +153,9 @@ export default function PinnedManualEvidence({
           })}
         </Rows>
         {active?.result.kind === "loading" && <RegionSkeleton label="Loading pinned manual evidence" rows={2} />}
-        {active?.result.kind === "ready" && (
+        {ready && (
           <ContentStack>
-            <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />
+            <ManualEvidenceMetadata evidence={ready.evidence} canDownload={access.role === "operator"} />
             {onOpenFeedback && (
               <Region
                 title="Reviewer feedback"
@@ -164,30 +167,30 @@ export default function PinnedManualEvidence({
                       label="Record disposition"
                       variant="secondary"
                       onClick={() => {
-                        const matched = selections.find((item) => selectionKey(item) === selectionKey(active.selection));
+                        const matched = selections.find((item) => selectionKey(item) === selectionKey(ready.selection));
                         const target: DispositionSelection = {
                           kind: "manual_evidence",
-                          controlId: active.selection.controlId,
-                          manualEvidenceId: active.selection.manualEvidenceId,
-                          controlRevision: active.result.evidence.controlRevision,
-                          documentDigest: active.result.evidence.documentDigest,
+                          controlId: ready.selection.controlId,
+                          manualEvidenceId: ready.selection.manualEvidenceId,
+                          controlRevision: ready.evidence.controlRevision,
+                          documentDigest: ready.evidence.documentDigest,
                         };
-                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : active.result.evidence.title, "disposition");
+                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : ready.evidence.title, "disposition");
                       }}
                     />
                     <Button
                       label="Open follow-up"
                       variant="secondary"
                       onClick={() => {
-                        const matched = selections.find((item) => selectionKey(item) === selectionKey(active.selection));
+                        const matched = selections.find((item) => selectionKey(item) === selectionKey(ready.selection));
                         const target: DispositionSelection = {
                           kind: "manual_evidence",
-                          controlId: active.selection.controlId,
-                          manualEvidenceId: active.selection.manualEvidenceId,
-                          controlRevision: active.result.evidence.controlRevision,
-                          documentDigest: active.result.evidence.documentDigest,
+                          controlId: ready.selection.controlId,
+                          manualEvidenceId: ready.selection.manualEvidenceId,
+                          controlRevision: ready.evidence.controlRevision,
+                          documentDigest: ready.evidence.documentDigest,
                         };
-                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : active.result.evidence.title, "follow_up");
+                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : ready.evidence.title, "follow_up");
                       }}
                     />
                   </Actions>
