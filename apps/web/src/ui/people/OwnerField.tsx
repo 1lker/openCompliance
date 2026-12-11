@@ -2,7 +2,7 @@ import { ComplexSelector } from "@astryxdesign/core/ComplexSelector";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceAccess } from "../../api";
 import type { AssignmentRole } from "../../assignment-members/transport";
-import { ApiError } from "../../shared/apiError";
+import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { useActionToast } from "../feedback";
 import { NO_OWNER_LABEL, Person, personName, type PersonRecord } from "../Person";
@@ -35,10 +35,6 @@ export type OwnerFieldProps = {
 };
 
 const CURRENT_OWNER_REASON = "Current owner";
-
-function isAuthFailure(failure: unknown): failure is ApiError {
-  return failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
-}
 
 /** The record changed, or was closed, since it was loaded: sending the same choice again cannot succeed. */
 function isConflict(failure: unknown): boolean {
@@ -84,7 +80,7 @@ export function OwnerField({
       await onSave(memberId, requestId);
       toast.done("Owner updated.");
     } catch (failure: unknown) {
-      if (isAuthFailure(failure)) onAuthFailure?.(failure);
+      if (isAuthError(failure)) onAuthFailure?.(failure);
       if (isConflict(failure)) {
         toast.failed("The record changed since you opened it.", { reload: onReload });
       } else {
