@@ -359,3 +359,33 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
   await expect(page.getByText("sha256:bbbbbb…bbbb", { exact: true })).toBeVisible();
   expect(checkApiReads).toBe(0);
 });
+
+test("an operator's run links stay pointed at Evidence and never read audit engagements", async ({ page }) => {
+  let engagementReads = 0;
+  await page.route("**/api/audit-engagements*", (route) => {
+    engagementReads += 1;
+    return route.abort();
+  });
+  await mockRuleAndCustomRoutes(page, operator);
+
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("link", { name: "Pull request #184" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
+  await expect(page.getByRole("link", { name: "Pull request #183" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-5e02");
+
+  await page.goto("/tests?peek=test:github.change-approval");
+  const testPeek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(testPeek.getByRole("link", { name: "Pull request #184" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
+  await expect(testPeek.getByRole("link", { name: "Pull request #183" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-5e02");
+
+  await page.goto("/tests?custom=backups.restore-tested");
+  const results = page.getByRole("region", { name: "Results" });
+  await expect(results.getByRole("row").filter({ hasText: "orders-db" }).getByRole("link"))
+    .toHaveAttribute("href", "/evidence?check=custom-1");
+  await expect(results.getByRole("row").filter({ hasText: "billing-db" }).getByRole("link"))
+    .toHaveAttribute("href", "/evidence?check=custom-2");
+  expect(engagementReads).toBe(0);
+});
