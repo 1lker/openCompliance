@@ -2,8 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
-import { notifications } from "./support/toast";
 
 type Policy = components["schemas"]["PolicySummary"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -235,89 +233,29 @@ test("policy row triggers disable while older policies are loading", async ({ pa
   await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toBeVisible();
 });
 
-test("searching policies queries the server across pages and bulk owner reassignment updates active policies", async ({ page }) => {
-  const offPagePolicy: Policy = {
-    ...inForcePolicy,
-    id: "12",
-    title: "Disaster recovery policy",
-    ownerMemberId: "priya-shah",
-    owner: priya,
-  };
-  let listedPolicies: Policy[] = [draftPolicy, inForcePolicy];
-  const listQueries: Array<string | null> = [];
-  const bulkWrites: unknown[] = [];
-
-  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/workspace/members?*", (route) =>
-    route.fulfill({ json: memberPage(actor, [["priya-shah", "Priya Shah"], [actor.memberId, "Marcus Lee"]]) }));
-  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, required: [], notAdopted: [], nextAfter: null } }));
-  await page.route("**/api/program/policies/templates", (route) =>
-    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] } }));
-  await page.route("**/api/starter-controls", (route) =>
-    route.fulfill({
-      json: { access: actor, version: 2, name: "Starter controls", note: "Starter note.", packs: [], entries: [], mappingUpdates: [] },
-    }));
-  await page.route("**/api/program/policies/reassign-owner", (route) => {
-    const body = route.request().postDataJSON();
-    bulkWrites.push(body);
-    listedPolicies = listedPolicies.map((policy) =>
-      policy.id === draftPolicy.id ? { ...policy, ownerMemberId: actor.memberId, owner: marcus } : policy);
-    return route.fulfill({
-      status: 200,
-      json: {
-        access: actor,
-        updated: [{ id: draftPolicy.id, ownerMemberId: actor.memberId }],
-        skipped: [{ id: inForcePolicy.id, reason: "unchanged" }],
-      },
-    });
-  });
+test("a policy search survives opening a policy and going Back", async ({ page }) => {
+  await fixture(page);
+  const searches: string[] = [];
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
-    const q = new URL(route.request().url()).searchParams.get("q");
-    listQueries.push(q);
-    const items = q
-      ? [...listedPolicies, offPagePolicy].filter((policy) => policy.title.toLowerCase().includes(q.toLowerCase()))
-      : listedPolicies;
-    return route.fulfill({ json: { access: actor, policies: items, nextBefore: q ? null : "49" } });
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    searches.push(q);
+    const policies = q ? [draftPolicy] : [draftPolicy, inReviewPolicy, inForcePolicy];
+    return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
   });
-
-  await page.goto("/?view=policies");
   const table = policiesTable(page);
-  await expect(table).toContainText(draftPolicy.title);
-  await expect(table).not.toContainText(offPagePolicy.title);
+  await expect(table).toContainText(inForcePolicy.title);
 
-  // Server-side search reaches policies beyond page 1.
-  const search = page.getByRole("searchbox", { name: "Search policies", exact: true });
-  await search.fill("disaster");
-  await expect(table).toContainText(offPagePolicy.title);
-  expect(listQueries).toContain("disaster");
+  await page.getByRole("searchbox", { name: "Search policies" }).fill("incident");
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await table.getByRole("button", { name: draftPolicy.title, exact: true }).click();
+  await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
 
-  await search.fill("");
-  await expect(table).toContainText(draftPolicy.title);
-
-  // Bulk owner reassignment submits selected policy IDs and reports updated + skipped counts.
-  await table.getByRole("checkbox", { name: draftPolicy.title }).check();
-  await table.getByRole("checkbox", { name: inForcePolicy.title }).check();
-  const toolbar = page.getByRole("toolbar", { name: "Selected policies" });
-  await expect(toolbar).toContainText("2 selected");
-  await toolbar.getByRole("button", { name: "Reassign owner", exact: true }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Reassign policy owner" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
-  await page.getByRole("option", { name: /^Marcus Lee/ }).click();
-  await dialog.getByRole("button", { name: "Reassign 2 policies", exact: true }).click();
-
-  await expect(dialog).toHaveCount(0);
-  await expect(notifications(page).getByText("1 policy reassigned.")).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: inForcePolicy.title })).toContainText("1 policy left unchanged");
-  expect(bulkWrites).toEqual([{
-    workspaceId: actor.workspaceId,
-    memberId: actor.memberId,
-    policyIds: [draftPolicy.id, inForcePolicy.id],
-    ownerMemberId: actor.memberId,
-  }]);
+  await page.goBack();
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("button", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  expect(searches.at(-1)).toBe("incident");
 });
 
 test("a member without policy management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {

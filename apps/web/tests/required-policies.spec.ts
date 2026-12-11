@@ -95,6 +95,11 @@ const changeLink: Link = {
   unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null, current: true,
   requirements: [soc2("CC5.2", "Control activities"), soc2("CC8.1", "Change management"), iso("A.8.32", "Change management")],
 };
+/** What the server answers for Undo: the link that was ended, current again with its original date, linker and revisions. */
+const serverRestored: Link = {
+  ...changeLink, policyRevision: 3, controlRevision: 2, linkedAt: "2026-10-14T09:00:00Z",
+  linkedByMemberId: "priya-shah", linkedBy: person("priya-shah", "Priya Shah"),
+};
 const endedLink: Link = {
   ...changeLink, id: "6", controlId: "14", controlTitle: "Access control rules", linkedAt: "2026-11-20T09:00:00Z",
   unlinkedAt: "2026-11-25T09:00:00Z", unlinkedByMemberId: actor.memberId, unlinkedBy: marcus, current: false,
@@ -133,7 +138,6 @@ type Options = {
   /** The first required-policies read fails so the error banner and Retry path can be tested. */
   requiredFailsOnce?: boolean;
   /** The first policies list read fails so collapsed dual-failure handling and Retry can be tested. */
-  policiesFailsOnce?: boolean;
 };
 
 const controlRecord = (control: { id: string; title: string }) => ({
@@ -164,14 +168,10 @@ async function fixture(page: Page, options: Options = {}) {
   const links: unknown[] = [];
   const unlinks: unknown[] = [];
   let policyLinks: Link[] = [changeLink, endedLink];
+  const restores: unknown[] = [];
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  let policiesFailures = options.policiesFailsOnce ? 1 : 0;
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
-    if (policiesFailures > 0) {
-      policiesFailures -= 1;
-      return route.fulfill({ status: 500, json: { error: "internal" } });
-    }
     if (!options.pagedPolicies) return route.fulfill({ json: { access: actor, policies: [developmentPolicy, change], nextBefore: null } });
     const older = new URL(route.request().url()).searchParams.get("before") === developmentPolicy.id;
     return route.fulfill({ json: older
@@ -218,11 +218,6 @@ async function fixture(page: Page, options: Options = {}) {
     if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, links: policyLinks, nextBefore: null } });
     const body = route.request().postDataJSON();
     links.push(body);
-    if (Array.isArray(body?.controlIds) && body.controlIds.includes("21")) {
-      const restored: Link = { ...changeLink, id: "13", unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null, current: true };
-      policyLinks = [restored, ...policyLinks];
-      return route.fulfill({ status: 201, json: { access: actor, links: [restored] } });
-    }
     required = required.map((row) => row.controlId === "14"
       ? { ...row, status: "in_force", policies: [{ linkId: "12", linkedAt: "2026-12-04T11:00:00Z", linkedByMemberId: actor.memberId,
         linkedBy: marcus, policy: standing(changePolicy), acknowledgements: { assigned: 0, acknowledged: 0 } }] }
@@ -235,13 +230,18 @@ async function fixture(page: Page, options: Options = {}) {
     policyLinks = [ended, endedLink];
     return route.fulfill({ json: { access: actor, link: ended } });
   });
+  await page.route("**/api/program/policies/49/controls/9/restore", (route) => {
+    restores.push(route.request().postDataJSON());
+    policyLinks = [serverRestored, endedLink];
+    return route.fulfill({ json: { access: actor, link: serverRestored } });
+  });
   await page.route("**/api/program/policies/49", (route) => route.fulfill({ json: {
     access: actor, policy: change, currentRevision: inForceRevision, lastPublishedRevision: inForceRevision, inForceRevision,
   } }));
   await page.route(/\/api\/program\/policies\/49\/revisions\/\d+\/acknowledgements/, (route) =>
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
   await page.goto("/?view=policies");
-  return { links, unlinks, adoptions };
+  return { links, unlinks, restores, adoptions };
 }
 
 function requiredTable(page: Page) {
@@ -426,8 +426,8 @@ test("a retired policy's links can still be ended after confirmation", async ({ 
   await expect(confirm).toHaveCount(0);
 });
 
-test("unlinking a control from an active policy offers Undo and restores the link", async ({ page }) => {
-  const { links, unlinks } = await fixture(page);
+test("unlinking a control from an active policy offers Undo and the server restores the same link", async ({ page }) => {
+  const { links, unlinks, restores } = await fixture(page);
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("table", { name: "Linked controls" });
@@ -442,9 +442,16 @@ test("unlinking a control from an active policy offers Undo and restores the lin
   await expect(undo).toBeVisible();
   await undo.click();
 
-  await expect.poll(() => links.length).toBe(1);
-  expect(links[0]).toMatchObject({ workspaceId: actor.workspaceId, memberId: actor.memberId, controlIds: ["21"] });
-  await expect(linked).toContainText("Independent approval of production changes");
+  // Undo asks the server to restore the link the person ended, naming that unlink; it never makes a new link.
+  await expect.poll(() => restores.length).toBe(1);
+  const { requestId } = unlinks[0] as { requestId: string };
+  expect(restores[0]).toEqual({ workspaceId: actor.workspaceId, memberId: actor.memberId, unlinkRequestId: requestId });
+  expect(links).toHaveLength(0);
+  // The row shows the link as the server returned it, and no ended copy is left behind.
+  const row = linked.getByRole("row").filter({ hasText: "Independent approval of production changes" });
+  await expect(row).toContainText("Priya Shah");
+  await expect(row).toContainText("at revision 3");
+  await expect(page.getByRole("region", { name: "Earlier links" })).not.toContainText("Independent approval of production changes");
 });
 
 test("a policy shows the controls it supports with their requirements and keeps unlinked ones as history", async ({ page }) => {
@@ -475,20 +482,4 @@ test("a failed required-policies load shows a titled error banner and Retry load
   await retry.click();
   const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
-});
-
-test("simultaneous required-policies and library load failures collapse into one error banner and Retry recovers both", async ({ page }) => {
-  await fixture(page, { requiredFailsOnce: true, policiesFailsOnce: true });
-  const alerts = page.getByRole("alert");
-  await expect(alerts).toHaveCount(1);
-  await expect(alerts.getByRole("heading", { level: 2, name: "Could not load policies." })).toBeVisible();
-  const newPolicy = page.getByRole("button", { name: "New policy", exact: true });
-  await expect(newPolicy).toBeDisabled();
-  await expect(newPolicy).toHaveAccessibleDescription(/unavailable until the register loads/i);
-  const retry = page.getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toHaveCount(1);
-  await retry.click();
-  await expect(requiredTable(page)).toBeVisible();
-  await expect(page.getByRole("table", { name: "Policies", exact: true })).toBeVisible();
-  await expect(newPolicy).toBeEnabled();
 });

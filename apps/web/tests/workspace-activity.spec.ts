@@ -341,6 +341,23 @@ test("names each control a policy was linked to or unlinked from", async ({ page
   }
 });
 
+test("names the policy and the risk a bulk owner change was recorded for", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const events = [
+    { ...first, id: "35", kind: "policy_owner_changed", policyId: "41", policyRevision: 2, policyTitle: "Change management policy" },
+    { ...first, id: "34", kind: "risk_revised", riskId: "29", riskTitle: "Legacy batch signing" },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Policy owner changed");
+  await expect(rows.nth(0)).toContainText("Policy: Change management policy, revision 2");
+  await expect(rows.nth(1)).toContainText("Risk revised");
+  await expect(rows.nth(1)).toContainText("Risk: Legacy batch signing");
+});
+
 test("names who acted and the member each event concerns", async ({ page }) => {
   await mockSession(page, () => operator);
   const named = {

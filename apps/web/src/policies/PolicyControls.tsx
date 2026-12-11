@@ -20,7 +20,8 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import LinkControlsDrawer from "./LinkControlsDrawer";
-import { linkPolicyControls, listPolicyControls, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
+import { ApiError } from "../shared/apiError";
+import { listPolicyControls, restorePolicyControl, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
@@ -46,10 +47,10 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
       unlinkPolicyControl(access, link, requestId, signal),
     onSuccess: (ended) => invalidateLinkReads(queryClient, access, policy.id, [ended]),
   });
-  const relinkLink = useMutation({
-    mutationFn: ({ controlId, requestId, signal }: { controlId: string; requestId: string; signal: AbortSignal }) =>
-      linkPolicyControls(access, policy.id, [controlId], requestId, signal),
-    onSuccess: (created) => invalidateLinkReads(queryClient, access, policy.id, created),
+  const restoreLink = useMutation({
+    mutationFn: ({ link, unlinkRequestId, signal }: { link: PolicyControlLink; unlinkRequestId: string; signal: AbortSignal }) =>
+      restorePolicyControl(access, link, unlinkRequestId, signal),
+    onSuccess: (restored) => invalidateLinkReads(queryClient, access, policy.id, [restored]),
   });
   const toast = useActionToast();
   const [linking, setLinking] = useState(false);
@@ -57,38 +58,33 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   const [confirmError, setConfirmError] = useState("");
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
-  const relinkRequest = useRef<{ key: string; id: string } | undefined>(undefined);
-  const relinkPending = useRef(false);
-  const busy = unlinkLink.isPending || relinkLink.isPending;
+  const restoring = useRef(new Set<string>());
+  const busy = unlinkLink.isPending || restoreLink.isPending;
   const all = links.data ?? [];
   // On its own policy a link stays listed until it is ended, so a retired policy's links can still be ended.
   const current = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
   const retired = policy.retiredAt !== null;
 
-  async function relink(link: PolicyControlLink) {
+  async function restore(link: PolicyControlLink, unlinkRequestId: string) {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || relinkPending.current || links.status === "unavailable") return;
-    const requestKey = `${policy.id}:${link.controlId}`;
-    if (relinkRequest.current?.key !== requestKey) {
-      relinkRequest.current = { key: requestKey, id: createRequestId() };
-    }
-    relinkPending.current = true;
+    if (!signal || signal.aborted || restoring.current.has(link.id) || links.status === "unavailable") return;
+    restoring.current.add(link.id);
     setError("");
     try {
-      await relinkLink.mutateAsync({
-        controlId: link.controlId,
-        requestId: relinkRequest.current.id,
-        signal: withRequestTimeout(signal),
-      });
-      relinkRequest.current = undefined;
-      toast.done(`Linked to ${link.controlTitle}.`);
+      await restoreLink.mutateAsync({ link, unlinkRequestId, signal: withRequestTimeout(signal) });
+      toast.done(`Link to ${link.controlTitle} restored.`);
     } catch (failure) {
-      if (!signal.aborted && !links.rejectScope(failure)) {
-        toast.failed(`Could not relink ${link.controlTitle}.`, { retry: () => void relink(link) });
+      if (signal.aborted || links.rejectScope(failure)) return;
+      const refusal = restoreRefusal(failure, link);
+      if (refusal) {
+        void invalidateLinkReads(queryClient, access, policy.id, [link]);
+        toast.failed(refusal);
+      } else {
+        toast.failed(`Could not restore the link to ${link.controlTitle}.`, { retry: () => void restore(link, unlinkRequestId) });
       }
     } finally {
-      relinkPending.current = false;
+      restoring.current.delete(link.id);
     }
   }
 
@@ -100,13 +96,14 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
     setError("");
     setConfirmError("");
     try {
-      await unlinkLink.mutateAsync({ link, requestId: request.current.id, signal: withRequestTimeout(signal) });
+      const unlinkRequestId = request.current.id;
+      await unlinkLink.mutateAsync({ link, requestId: unlinkRequestId, signal: withRequestTimeout(signal) });
       request.current = undefined;
       if (fromConfirm) setConfirmUnlink(null);
       if (retired) {
         toast.done(`Unlinked from ${link.controlTitle}.`);
       } else {
-        toast.done(`Unlinked from ${link.controlTitle}.`, { undo: () => void relink(link) });
+        toast.done(`Unlinked from ${link.controlTitle}.`, { undo: () => void restore(link, unlinkRequestId) });
       }
     } catch (failure) {
       if (signal.aborted) return;
@@ -263,4 +260,19 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
       </OverlayPresence>
     </Region>
   );
+}
+
+/** Why the server would not undo an unlink, when retrying cannot help. */
+function restoreRefusal(failure: unknown, link: PolicyControlLink): string | null {
+  if (!(failure instanceof ApiError) || failure.status !== 409) return null;
+  switch (failure.code) {
+    case "control_already_linked":
+      return `${link.controlTitle} is already linked again.`;
+    case "link_changed":
+      return `The link to ${link.controlTitle} changed after you unlinked it, so it was not restored.`;
+    case "policy_retired":
+      return "This policy was retired, so the link cannot be restored.";
+    default:
+      return null;
+  }
 }

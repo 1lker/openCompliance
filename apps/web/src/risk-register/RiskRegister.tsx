@@ -7,6 +7,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
@@ -23,40 +25,28 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import BulkReassignRiskOwnerDialog from "./BulkReassignRiskOwnerDialog";
 import { riskRegisterKeys } from "./queries";
 import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
 import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
-import { readRisk, type BulkRiskOwnerOutcome, type Risk } from "./transport";
+import { readRisk, reassignRiskOwners, type BulkRiskOwnerOutcome, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
 
 type BulkTarget = { id: string; title: string };
-type SkippedNotice = { updatedCount: number; skipped: BulkTarget[] };
 
-/** Matches existing 5-item inline preview cap (`ControlRegister.tsx:85`). */
-const NAMED_SKIPPED_LIMIT = 5;
 const EMPTY_RISKS: Risk[] = [];
-
-function skippedNoticeTitle({ updatedCount, skipped }: SkippedNotice): string {
-  const count = skipped.length;
-  if (updatedCount === 0) {
-    return count === 1
-      ? "1 risk already has that owner"
-      : `All ${count} selected risks already have that owner`;
-  }
-  return `${count} ${count === 1 ? "risk" : "risks"} left unchanged`;
-}
-
-function skippedNoticeDescription(skipped: readonly BulkTarget[]): string {
-  const shown = skipped.slice(0, NAMED_SKIPPED_LIMIT).map((item) => item.title);
-  const remaining = skipped.length - shown.length;
-  const list = remaining > 0 ? `${shown.join(", ")}, and ${remaining} more` : shown.join(", ");
-  return `Already had that owner: ${list}.`;
-}
+const RISK_NOUN = { one: "risk", many: "risks" };
+const riskOwnerBatch: OwnerBatchRegister<BulkRiskOwnerOutcome> = {
+  noun: RISK_NOUN,
+  requestPrefix: "risk-owner",
+  describe: (count) => count === 1
+    ? "Choose a new owner for 1 selected risk. A new revision will be recorded; if this member already owns it, it will be left unchanged."
+    : `Choose a new owner for ${count} selected risks. Each updated risk gets a new revision; risks already owned by this member are left unchanged.`,
+  reassign: reassignRiskOwners,
+};
 
 export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -113,7 +103,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
-  const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
   const items = records.page?.items ?? EMPTY_RISKS;
@@ -280,9 +270,10 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     const titleById = new Map<string, string>();
     for (const risk of items) titleById.set(risk.id, risk.title);
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
-    const skipped: BulkTarget[] = outcome.skipped.map((item) => ({
+    const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
       title: titleById.get(item.id) ?? "A risk",
+      reason: item.reason,
     }));
     pendingTableFocus.current = true;
     setSelectedKeys(new Set());
@@ -390,7 +381,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       status={records.status}
       hasOlder={cursor !== null}
       disabled={formOpen}
-      headingLevel={!records.page ? 2 : 3}
+      headingLevel={!records.page ? 2 : undefined}
       load={() => void records.load(cursor)}
     />
   );
@@ -448,8 +439,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     <Banner
       status="info"
       role="status"
-      title={skippedNoticeTitle(skippedNotice)}
-      description={skippedNoticeDescription(skippedNotice.skipped)}
+      title={skippedNoticeTitle(skippedNotice, RISK_NOUN)}
+      description={skippedNoticeDescription(skippedNotice.skipped, RISK_NOUN)}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
@@ -463,7 +454,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     <>
       <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
         {(activeTargetIds) => (
-          <BulkReassignRiskOwnerDialog
+          <OwnerBatchDialog
+            register={riskOwnerBatch}
             isOpen
             access={access}
             selectedIds={activeTargetIds}

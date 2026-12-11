@@ -247,11 +247,13 @@ export async function reassignPolicyOwners(
   access: WorkspaceAccess,
   policyIds: readonly string[],
   ownerMemberId: string,
+  requestId: string,
   signal: AbortSignal,
 ): Promise<BulkPolicyOwnerOutcome> {
   const body: BulkReassignPolicyOwner = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
+    requestId,
     policyIds: [...policyIds],
     ownerMemberId,
   };
@@ -261,7 +263,7 @@ export async function reassignPolicyOwners(
     body: JSON.stringify(body),
     signal,
   });
-  if (status !== 200) throw new ControlScopeError();
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
   return decodeBulkPolicyOwnerOutcome(payload, access, policyIds);
 }
 

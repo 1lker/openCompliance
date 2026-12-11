@@ -5,6 +5,8 @@ import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { viewForPath } from "../routes/paths";
@@ -21,7 +23,6 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import BulkReassignPolicyOwnerDialog from "./BulkReassignPolicyOwnerDialog";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
@@ -38,51 +39,21 @@ import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } fro
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import type { BulkPolicyOwnerOutcome, Policy, SkippedPolicyOwner } from "./transport";
+import { reassignPolicyOwners, type BulkPolicyOwnerOutcome, type Policy } from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
 type BulkTarget = { id: string; title: string };
-type SkippedItem = { id: string; title: string; reason: SkippedPolicyOwner["reason"] };
-type SkippedNotice = { updatedCount: number; skipped: SkippedItem[] };
 
-/** Matches existing 5-item inline preview cap (`ControlRegister.tsx:85`). */
-const NAMED_SKIPPED_LIMIT = 5;
 const EMPTY_POLICIES: Policy[] = [];
-
-function formatSkippedNames(items: readonly SkippedItem[]): string {
-  const shown = items.slice(0, NAMED_SKIPPED_LIMIT).map((item) => item.title);
-  const remaining = items.length - shown.length;
-  return remaining > 0 ? `${shown.join(", ")}, and ${remaining} more` : shown.join(", ");
-}
-
-function skippedNoticeTitle({ updatedCount, skipped }: SkippedNotice): string {
-  const count = skipped.length;
-  const allUnchanged = skipped.every((item) => item.reason === "unchanged");
-  const allRetired = skipped.every((item) => item.reason === "retired");
-  if (updatedCount === 0) {
-    if (allUnchanged) {
-      return count === 1
-        ? "1 policy already has that owner"
-        : `All ${count} selected policies already have that owner`;
-    }
-    if (allRetired) {
-      return count === 1
-        ? "1 retired policy was left unchanged"
-        : `All ${count} selected policies are retired`;
-    }
-    return `All ${count} selected policies were left unchanged`;
-  }
-  return `${count} ${count === 1 ? "policy" : "policies"} left unchanged`;
-}
-
-function skippedNoticeDescription(skipped: readonly SkippedItem[]): string {
-  const unchanged = skipped.filter((item) => item.reason === "unchanged");
-  const retired = skipped.filter((item) => item.reason === "retired");
-  const parts: string[] = [];
-  if (unchanged.length > 0) parts.push(`Already had that owner: ${formatSkippedNames(unchanged)}.`);
-  if (retired.length > 0) parts.push(`Retired policies cannot change owner: ${formatSkippedNames(retired)}.`);
-  return parts.join(" ");
-}
+const POLICY_NOUN = { one: "policy", many: "policies" };
+const policyOwnerBatch: OwnerBatchRegister<BulkPolicyOwnerOutcome> = {
+  noun: POLICY_NOUN,
+  requestPrefix: "policy-owner",
+  describe: (count) => count === 1
+    ? "Choose a new owner for 1 selected policy. If this member already owns it or it is retired, it will be left unchanged."
+    : `Choose a new owner for ${count} selected policies. Policies already owned by this member or retired are left unchanged.`,
+  reassign: reassignPolicyOwners,
+};
 
 export default function PolicyLibrary({
   access,
@@ -143,7 +114,7 @@ export default function PolicyLibrary({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
-  const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
   const actionsUnavailableId = useId();
   const newButton = useRef<HTMLButtonElement>(null);
   const policiesTableRef = useRef<HTMLTableElement>(null);
@@ -268,7 +239,7 @@ export default function PolicyLibrary({
     const titleById = new Map<string, string>();
     for (const policy of policies) titleById.set(policy.id, policy.title);
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
-    const skipped: SkippedItem[] = outcome.skipped.map((item) => ({
+    const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
       title: titleById.get(item.id) ?? "A policy",
       reason: item.reason,
@@ -395,8 +366,8 @@ export default function PolicyLibrary({
     <Banner
       status="info"
       role="status"
-      title={skippedNoticeTitle(skippedNotice)}
-      description={skippedNoticeDescription(skippedNotice.skipped)}
+      title={skippedNoticeTitle(skippedNotice, POLICY_NOUN)}
+      description={skippedNoticeDescription(skippedNotice.skipped, POLICY_NOUN)}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
@@ -406,7 +377,8 @@ export default function PolicyLibrary({
     <>
       <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
         {(activeTargetIds) => (
-          <BulkReassignPolicyOwnerDialog
+          <OwnerBatchDialog
+            register={policyOwnerBatch}
             isOpen
             access={access}
             selectedIds={activeTargetIds}
@@ -558,6 +530,7 @@ export default function PolicyLibrary({
               status={records.status}
               hasOlder={cursor !== null}
               disabled={vm.writing || vm.creating}
+              headingLevel={3}
               description={policiesLoadFailed ? loadFailureDescription : undefined}
               load={() => void records.load(cursor)}
             />

@@ -566,8 +566,8 @@ pub(crate) async fn replay_owner_batch<Updated, Skipped>(
     digest: &[u8],
 ) -> Result<Option<OwnerBatchResult<Updated, Skipped>>, AppError>
 where
-    Updated: DeserializeOwned + Send + Unpin,
-    Skipped: DeserializeOwned + Send + Unpin,
+    Updated: DeserializeOwned + Send + Unpin + 'static,
+    Skipped: DeserializeOwned + Send + Unpin + 'static,
 {
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended(

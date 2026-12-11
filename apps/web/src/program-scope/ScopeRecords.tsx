@@ -28,7 +28,7 @@ export function ScopeRecordTime({ member, timestamp, label }: {
 }
 
 export function ScopePageActions({
-  label, status, hasOlder, disabled, load, headingLevel = 3, description,
+  label, status, hasOlder, disabled, load, headingLevel, description,
 }: {
   label: string;
   status: "loading" | "ready" | "error" | "unavailable";

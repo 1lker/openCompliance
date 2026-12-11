@@ -273,6 +273,10 @@ export const riskAcceptanceEventLabels = new Map([
   ["risk_acceptance_rejected", "Risk acceptance rejected"],
   ["risk_acceptance_withdrawn", "Risk acceptance withdrawn"],
 ]);
+/** Risk events that name the risk but no acceptance. */
+export const riskRevisionEventLabels = new Map([
+  ["risk_revised", "Risk revised"],
+]);
 export const policyEventLabels = new Map([
   ["policy_revision_recorded", "Policy revision recorded"],
   ["policy_revision_reviewed", "Policy revision reviewed"],
@@ -286,6 +290,7 @@ export const policyEventLabels = new Map([
   ["policy_directory_exclusion_recorded", "Policy directory exclusion recorded"],
   ["policy_control_linked", "Policy linked to a control"],
   ["policy_control_unlinked", "Policy unlinked from a control"],
+  ["policy_owner_changed", "Policy owner changed"],
 ]);
 
 /** Audit engagement events about pinned policy versions and dated rosters. */
@@ -828,7 +833,12 @@ function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId 
 function decodeRiskAcceptanceEvent(
   kind: string, memberId: string, { riskId, riskTitle, riskAcceptance }: Record<string, unknown>,
 ): Pick<ActivityEvent, "riskId" | "riskTitle" | "riskAcceptance"> {
-  if (!riskAcceptanceEventLabels.has(kind)) {
+  if (riskRevisionEventLabels.has(kind)) {
+    const title = optionalText(riskTitle);
+    if (isPositiveId(riskId) && title !== null && (riskAcceptance ?? null) === null) {
+      return { riskId, riskTitle: title, riskAcceptance: null };
+    }
+  } else if (!riskAcceptanceEventLabels.has(kind)) {
     if ((riskId ?? null) === null && (riskTitle ?? null) === null && (riskAcceptance ?? null) === null) {
       return { riskId: null, riskTitle: null, riskAcceptance: null };
     }
