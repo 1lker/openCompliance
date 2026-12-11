@@ -3,10 +3,15 @@
 
 use super::{
     ACCOUNT, AlarmMetricRef, CallError, CloudWatchMetricAlarm, CoverageReason, CoverageState, EU,
-    Ec2Instance, EssentialEightSettings, Fake, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+    ElbTarget, EssentialEightSettings, Fake, LogGroup, LogMetricFilter, LogSubscriptionFilter,
     MetricTransformation, Outcome, Page, RuleIdentity, SERVER_LOG_GROUP, SsmAssociation, US,
-    collect, details, eval_rule, healthy, page, regions, replay_eval, replayed, rules,
-    settled_with,
+    collect, details, eval_rule,
+    fixtures::{
+        WIN_INSTANCE_ID, classic_lb, composite_alarm, ec2_instance, elb_v2_lb, elb_v2_tg,
+        log_metric_filter, metric_alarm, protected_log_group, running_ec2_with_private_ips,
+        subscription_filter, wire_elb_v2_targets,
+    },
+    healthy, page, regions, replay_eval, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
@@ -37,17 +42,14 @@ fn alarm_topic_arn(region: &str) -> String {
 }
 
 fn server_log_group(region: &str, name: &str, retention_days: Option<i32>) -> LogGroup {
-    LogGroup {
-        name: name.to_owned(),
+    protected_log_group(
+        region,
+        name,
         retention_days,
-        arn: Some(format!(
-            "arn:aws:logs:{region}:{ACCOUNT}:log-group:{name}:*"
-        )),
-        deletion_protection_enabled: Some(true),
-        kms_key_id: Some(format!(
+        Some(format!(
             "arn:aws:kms:{region}:{ACCOUNT}:key/12345678-1234-1234-1234-1234567890ab"
         )),
-    }
+    )
 }
 
 /// Ensures `SERVER_LOG_GROUP` (with 90-day retention) is present in every Region of `fake`,
@@ -90,33 +92,29 @@ fn wire_metric_filter_and_alarm(fake: &mut Fake, actions_enabled: Option<bool>, 
         );
         fake.log_metric_filters.insert(
             (region.clone(), SERVER_LOG_GROUP.to_owned(), None),
-            page(vec![LogMetricFilter {
-                filter_name: FILTER_NAME.to_owned(),
-                log_group_name: SERVER_LOG_GROUP.to_owned(),
-                filter_pattern: Some(FILTER_PATTERN.to_owned()),
-                metric_transformations: vec![MetricTransformation {
-                    metric_name: METRIC_NAME.to_owned(),
-                    metric_namespace: METRIC_NAMESPACE.to_owned(),
-                    dimension_names: Vec::new(),
-                }],
-            }]),
+            page(vec![log_metric_filter(
+                FILTER_NAME,
+                SERVER_LOG_GROUP,
+                Some(FILTER_PATTERN),
+                METRIC_NAME,
+                METRIC_NAMESPACE,
+                &[],
+            )]),
         );
         fake.cloudwatch_metric_alarms.insert(
             (region.clone(), None),
-            page(vec![CloudWatchMetricAlarm {
-                alarm_name: ALARM_NAME.to_owned(),
+            page(vec![metric_alarm(
+                ALARM_NAME,
                 actions_enabled,
-                alarm_actions: if actions {
+                if actions {
                     vec![alarm_topic_arn(&region)]
                 } else {
                     Vec::new()
                 },
-                metrics: vec![AlarmMetricRef {
-                    metric_name: METRIC_NAME.to_owned(),
-                    namespace: METRIC_NAMESPACE.to_owned(),
-                    dimension_names: Vec::new(),
-                }],
-            }]),
+                METRIC_NAME,
+                METRIC_NAMESPACE,
+                &[],
+            )]),
         );
     }
 }
@@ -253,12 +251,12 @@ async fn alternate_shipper_and_zero_running_ec2_handle_ssm_manage_agent_correctl
     for region in regions() {
         fake.ec2_instances.insert(
             (region, None),
-            page(vec![Ec2Instance {
-                id: "i-0stopped000000001".to_owned(),
-                running: false,
-                public_ip: true,
-                is_windows: false,
-            }]),
+            page(vec![ec2_instance(
+                "i-0stopped000000001",
+                false,
+                true,
+                false,
+            )]),
         );
     }
     assert_eq!(
@@ -340,13 +338,11 @@ async fn missing_log_group_missing_retention_or_unapproved_siem_fails() {
     let mut wrong_siem = server_logs_healthy();
     wrong_siem.log_subscription_filters.insert(
         (US.to_owned(), SERVER_LOG_GROUP.to_owned(), None),
-        page(vec![LogSubscriptionFilter {
-            filter_name: "other-stream".to_owned(),
-            log_group_name: SERVER_LOG_GROUP.to_owned(),
-            destination_arn: format!(
-                "arn:aws:firehose:{US}:{ACCOUNT}:deliverystream/unapproved-sink"
-            ),
-        }]),
+        page(vec![subscription_filter(
+            "other-stream",
+            SERVER_LOG_GROUP,
+            format!("arn:aws:firehose:{US}:{ACCOUNT}:deliverystream/unapproved-sink"),
+        )]),
     );
     assert_eq!(
         settled_with(&wrong_siem, RULE, &settings).await,
@@ -1309,12 +1305,12 @@ async fn failing_server_logs_receipt_never_leaks_injected_secrets_or_tokens() {
     // plus an HTTP/SDK call failure in EU whose raw error body/headers never reach receipts.
     fake.ec2_instances.insert(
         (US.to_owned(), None),
-        page(vec![Ec2Instance {
-            id: format!("i-0{SYNTHETIC_KEY_ID}"),
-            running: true,
-            public_ip: true,
-            is_windows: false,
-        }]),
+        page(vec![ec2_instance(
+            &format!("i-0{SYNTHETIC_KEY_ID}"),
+            true,
+            true,
+            false,
+        )]),
     );
     fake.ssm_associations.insert(
         (US.to_owned(), None),
@@ -1438,5 +1434,859 @@ async fn failing_server_logs_receipt_never_leaks_injected_secrets_or_tokens() {
             .unwrap()
             .outcome,
         Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn load_balancer_targets_classify_private_ec2_exposure_for_alb_nlb_classic_and_internal() {
+    let settings = siem_settings();
+
+    // 1. Internet-facing ALB (instance target): private-IP WIN_INSTANCE_ID becomes internet-facing.
+    let mut alb_instance = server_logs_healthy();
+    wire_elb_v2_targets(
+        &mut alb_instance,
+        US,
+        elb_v2_lb(
+            US,
+            "public-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
+        elb_v2_tg(US, "web-inst-tg", Some("instance")),
+        &[WIN_INSTANCE_ID],
+    );
+    let (eval, finished_at) = eval_rule(&alb_instance, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    let text = details(&eval);
+    assert!(
+        text.contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "ALB instance target must promote private EC2 to ISM-1906: {text}"
+    );
+    assert_eq!(
+        replay_eval(&alb_instance, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 2. Internet-facing ALB (IP target): private IP 10.0.1.20 on WIN_INSTANCE_ID matches.
+    let mut alb_ip = server_logs_healthy();
+    wire_elb_v2_targets(
+        &mut alb_ip,
+        US,
+        elb_v2_lb(
+            US,
+            "public-ip-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
+        elb_v2_tg(US, "web-ip-tg", Some("ip")),
+        &["10.0.1.20"],
+    );
+    let (eval, finished_at) = eval_rule(&alb_ip, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "ALB IP target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&alb_ip, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 3. Internet-facing NLB (direct instance target AND transitive TargetType=alb -> internal ALB).
+    let mut nlb_direct = server_logs_healthy();
+    wire_elb_v2_targets(
+        &mut nlb_direct,
+        US,
+        elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network")),
+        elb_v2_tg(US, "nlb-inst-tg", Some("instance")),
+        &[WIN_INSTANCE_ID],
+    );
+    let (eval, finished_at) = eval_rule(&nlb_direct, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "NLB instance target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&nlb_direct, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    let mut nlb_to_alb = server_logs_healthy();
+    let edge_nlb = elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network"));
+    let internal_alb = elb_v2_lb(US, "backend-alb", Some("internal"), Some("application"));
+    let nlb_tg = elb_v2_tg(US, "nlb-alb-tg", Some("alb"));
+    let alb_tg = elb_v2_tg(US, "alb-ip-tg", Some("ip"));
+    nlb_to_alb.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.9.0.5"],
+            true,
+        )]),
+    );
+    nlb_to_alb.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![edge_nlb.clone(), internal_alb.clone()]),
+    );
+    nlb_to_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), edge_nlb.arn, None),
+        page(vec![nlb_tg.clone()]),
+    );
+    nlb_to_alb.elb_v2_target_health.insert(
+        (US.to_owned(), nlb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: internal_alb.arn.clone(),
+        }]),
+    );
+    nlb_to_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), internal_alb.arn, None),
+        page(vec![alb_tg.clone()]),
+    );
+    nlb_to_alb.elb_v2_target_health.insert(
+        (US.to_owned(), alb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: "10.9.0.5".to_owned(),
+        }]),
+    );
+    let (eval, finished_at) = eval_rule(&nlb_to_alb, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains("1 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "NLB -> internal ALB transitive target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&nlb_to_alb, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 4. Internet-facing Classic Load Balancer target.
+    let mut classic = server_logs_healthy();
+    classic.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "legacy-public-elb",
+            Some("internet-facing"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&classic, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains("2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"),
+        "Classic internet-facing LB target must promote private EC2 to ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&classic, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 5. Internal ALB, NLB, and Classic LB keep private EC2 classified as non-internet-facing.
+    let mut internal_only = server_logs_healthy();
+    internal_only.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    internal_only.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![
+            elb_v2_lb(US, "int-alb", Some("internal"), Some("application")),
+            elb_v2_lb(US, "int-nlb", Some("internal"), Some("network")),
+        ]),
+    );
+    internal_only.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "int-classic",
+            Some("internal"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&internal_only, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains("0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
+        "internal load balancers must keep private EC2 non-internet-facing (ISM-1907): {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&internal_only, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn load_balancer_read_failures_yield_insufficient_evidence_never_pass_and_replay() {
+    let settings = siem_settings();
+
+    // 1. ELBv2 DescribeLoadBalancers denied -> InsufficientEvidence (never Passed).
+    let mut v2_denied = server_logs_healthy();
+    v2_denied
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        settled_with(&v2_denied, RULE, &settings).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let (eval, finished_at) = eval_rule(&v2_denied, &settings, RULE).await;
+    assert_eq!(
+        replay_eval(&v2_denied, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. ELBv2 DescribeTargetGroups denied on an internet-facing ALB -> InsufficientEvidence
+    //    (and gap observation strips account ID from LB ARN).
+    let mut tg_denied = server_logs_healthy();
+    let pub_alb = elb_v2_lb(
+        US,
+        "public-alb",
+        Some("internet-facing"),
+        Some("application"),
+    );
+    tg_denied
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), page(vec![pub_alb.clone()]));
+    tg_denied
+        .elb_v2_target_groups
+        .insert((US.to_owned(), pub_alb.arn, None), Err(CallError::Denied));
+    let (eval, finished_at) = eval_rule(&tg_denied, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    let text = details(&eval);
+    assert!(
+        text.contains("DescribeTargetGroups for app/public-alb/1234567890abcdef")
+            && !text.contains(":loadbalancer/"),
+        "ELB gap must name DescribeTargetGroups with short LB suffix and no raw ARN: {text}"
+    );
+    assert_eq!(
+        replay_eval(&tg_denied, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 3. ELBv2 DescribeTargetHealth throttled -> InsufficientEvidence (RateLimit).
+    let mut health_throttled = server_logs_healthy();
+    let pub_nlb = elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network"));
+    let tg = elb_v2_tg(US, "edge-tg", Some("instance"));
+    health_throttled
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), page(vec![pub_nlb.clone()]));
+    health_throttled
+        .elb_v2_target_groups
+        .insert((US.to_owned(), pub_nlb.arn, None), page(vec![tg.clone()]));
+    health_throttled
+        .elb_v2_target_health
+        .insert((US.to_owned(), tg.arn), Err(CallError::Throttled));
+    assert_eq!(
+        settled_with(&health_throttled, RULE, &settings).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    // 4. Classic DescribeLoadBalancers denied -> InsufficientEvidence.
+    let mut classic_denied = server_logs_healthy();
+    classic_denied
+        .classic_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        settled_with(&classic_denied, RULE, &settings).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+
+    // 5. Omitted or unrecognized Scheme fails closed as InsufficientEvidence (never Pass).
+    let mut unknown_scheme = server_logs_healthy();
+    unknown_scheme.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![elb_v2_lb(
+            US,
+            "mystery-alb",
+            None,
+            Some("application"),
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&unknown_scheme, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_eval(&unknown_scheme, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 6. Confirmed State::None with running EC2 and ELB read failure in ALL active Regions
+    //    yields InsufficientEvidence and replays cleanly (satisfying consistent() invariants).
+    let none_settings = EssentialEightSettings::defaults().with_no_server_log_groups();
+    let mut state_none_elb_err = server_logs_healthy();
+    for region in regions() {
+        state_none_elb_err
+            .elb_v2_load_balancers
+            .insert((region, None), Err(CallError::Denied));
+    }
+    let (eval, finished_at) = eval_rule(&state_none_elb_err, &none_settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_eval(&state_none_elb_err, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn composite_alarm_with_enabled_actions_satisfies_metric_filter_and_disabled_fails() {
+    const COMPOSITE_NAME: &str = "ServerSecurityComposite";
+    let by_filter = metric_alarm_settings(&[FILTER_NAME]);
+    let by_metric_alarm = metric_alarm_settings(&[ALARM_NAME]);
+    let by_composite = metric_alarm_settings(&[COMPOSITE_NAME]);
+
+    // 1. Metric alarm with enabled actions itself still passes directly.
+    let mut direct_metric = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut direct_metric, Some(true), true);
+    assert_eq!(
+        settled_with(&direct_metric, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // 2. Metric alarm with no AlarmActions feeding an enabled composite alarm with actions -> Pass
+    //    (matched by filter name, metric alarm name, AND composite alarm name; supports suppressor
+    //    AND NOT ALARM(...) and ARN child references).
+    let mut composite_ok = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_ok, Some(true), false);
+    for region in regions() {
+        let rule = format!(
+            r#"ALARM("arn:aws:cloudwatch:{region}:{ACCOUNT}:alarm:{ALARM_NAME}") AND NOT ALARM("MaintenanceMode")"#
+        );
+        composite_ok.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(true),
+                vec![alarm_topic_arn(&region)],
+                Some(&rule),
+            )]),
+        );
+    }
+    for (label, settings) in [
+        ("by filter", &by_filter),
+        ("by metric alarm", &by_metric_alarm),
+        ("by composite alarm", &by_composite),
+    ] {
+        let (eval, finished_at) = eval_rule(&composite_ok, settings, RULE).await;
+        assert_eq!(eval.outcome, Outcome::Passed, "{label}");
+        assert_eq!(eval.coverage.state(), CoverageState::Complete, "{label}");
+        let text = details(&eval);
+        assert!(
+            text.contains(COMPOSITE_NAME)
+                && text.contains(ALARM_NAME)
+                && text.contains("ActionsEnabled=true")
+                && text.contains(&alarm_topic_arn(US)),
+            "{label}: expected composite alarm evidence, got: {text}"
+        );
+        assert_eq!(
+            replay_eval(&composite_ok, RULE, eval, finished_at).unwrap(),
+            Outcome::Passed,
+            "{label}"
+        );
+    }
+
+    // 3. Nested composite alarm (MetricAlarm -> MidComposite without actions -> TopComposite with
+    //    enabled actions) also satisfies the required metric filter.
+    let mut nested = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut nested, Some(false), false);
+    for region in regions() {
+        nested.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![
+                composite_alarm(
+                    "MidComposite",
+                    Some(false),
+                    Vec::new(),
+                    Some(&format!("ALARM({ALARM_NAME})")),
+                ),
+                composite_alarm(
+                    "TopComposite",
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(r#"ALARM("MidComposite")"#),
+                ),
+            ]),
+        );
+    }
+    assert_eq!(
+        settled_with(&nested, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // 4. Composite alarm with ActionsEnabled=false -> Failed (never Pass) and replays offline.
+    let mut composite_disabled = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_disabled, Some(true), false);
+    for region in regions() {
+        composite_disabled.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(false),
+                vec![alarm_topic_arn(&region)],
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    for (label, settings) in [("by filter", &by_filter), ("by composite", &by_composite)] {
+        let (eval, finished_at) = eval_rule(&composite_disabled, settings, RULE).await;
+        assert_eq!(eval.outcome, Outcome::Failed, "{label}");
+        assert!(
+            details(&eval).contains(COMPOSITE_NAME)
+                && details(&eval).contains("ActionsEnabled=false"),
+            "{label}: {}",
+            details(&eval)
+        );
+        assert_eq!(
+            replay_eval(&composite_disabled, RULE, eval, finished_at).unwrap(),
+            Outcome::Failed,
+            "{label}"
+        );
+    }
+
+    // 5. Composite alarm with empty AlarmActions -> Failed.
+    let mut composite_empty_actions = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_empty_actions, Some(true), false);
+    for region in regions() {
+        composite_empty_actions.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(true),
+                Vec::new(),
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    assert_eq!(
+        settled_with(&composite_empty_actions, RULE, &by_filter).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+
+    // 6. Negated suppressor NOT ALARM(metric_alarm) or plain OK(metric_alarm) does NOT count as wired -> Failed.
+    for (label, rule) in [
+        (
+            "negated suppressor",
+            format!(r#"ALARM("Other") AND NOT ALARM("{ALARM_NAME}")"#),
+        ),
+        ("plain OK state", format!(r#"OK("{ALARM_NAME}")"#)),
+        (
+            "wrong region ARN",
+            format!(r#"ALARM("arn:aws:cloudwatch:ap-southeast-2:{ACCOUNT}:alarm:{ALARM_NAME}")"#),
+        ),
+    ] {
+        let mut not_wired = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut not_wired, Some(true), false);
+        for region in regions() {
+            not_wired.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    COMPOSITE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&rule),
+                )]),
+            );
+        }
+        assert_eq!(
+            settled_with(&not_wired, RULE, &by_filter).await,
+            (Outcome::Failed, CoverageState::Complete, Vec::new()),
+            "{label} must not count as wired"
+        );
+    }
+
+    // 7. Composite alarm with omitted ActionsEnabled -> InsufficientEvidence (never Pass).
+    let mut composite_omitted = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut composite_omitted, Some(true), false);
+    for region in regions() {
+        composite_omitted.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                None,
+                vec![alarm_topic_arn(&region)],
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    assert_eq!(
+        settled_with(&composite_omitted, RULE, &by_filter).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Complete,
+            Vec::new()
+        )
+    );
+
+    // 8. Multi-page CompositeAlarm pagination passes; DescribeAlarms(CompositeAlarm) error yields
+    //    InsufficientEvidence (never Pass).
+    let mut paged = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut paged, Some(true), false);
+    for region in regions() {
+        paged.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            Ok(Page {
+                items: vec![composite_alarm(
+                    "UnrelatedComposite",
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(r#"ALARM("OtherAlarm")"#),
+                )],
+                next: Some("comp-page-2".to_owned()),
+            }),
+        );
+        paged.cloudwatch_composite_alarms.insert(
+            (region.clone(), Some("comp-page-2".to_owned())),
+            page(vec![composite_alarm(
+                COMPOSITE_NAME,
+                Some(true),
+                vec![alarm_topic_arn(&region)],
+                Some(&format!("ALARM({ALARM_NAME})")),
+            )]),
+        );
+    }
+    assert_eq!(
+        settled_with(&paged, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    let mut comp_denied = paged;
+    comp_denied.cloudwatch_composite_alarms.insert(
+        (US.to_owned(), Some("comp-page-2".to_owned())),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled_with(&comp_denied, RULE, &by_filter).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+}
+
+#[tokio::test]
+async fn composite_alarm_constant_false_or_true_absorption_does_not_wire_metric_filter() {
+    const COMPOSITE_NAME: &str = "ConstantAbsorbedComposite";
+    let by_filter = metric_alarm_settings(&[FILTER_NAME]);
+    let by_metric_alarm = metric_alarm_settings(&[ALARM_NAME]);
+
+    for (label, rule) in [
+        ("AND FALSE", format!(r#"ALARM("{ALARM_NAME}") AND FALSE"#)),
+        (
+            "AND NOT TRUE",
+            format!(r#"ALARM("{ALARM_NAME}") AND NOT TRUE"#),
+        ),
+        (
+            "De Morgan FALSE",
+            format!(r#"NOT (NOT ALARM("{ALARM_NAME}") OR TRUE)"#),
+        ),
+        ("OR TRUE", format!(r#"ALARM("{ALARM_NAME}") OR TRUE"#)),
+        (
+            "OR NOT FALSE",
+            format!(r#"ALARM("{ALARM_NAME}") OR NOT FALSE"#),
+        ),
+        (
+            "De Morgan TRUE",
+            format!(r#"NOT (NOT ALARM("{ALARM_NAME}") AND FALSE)"#),
+        ),
+    ] {
+        let mut fake = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut fake, Some(true), false);
+        for region in regions() {
+            fake.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    COMPOSITE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&rule),
+                )]),
+            );
+        }
+        for (lookup, settings) in [("by filter", &by_filter), ("by alarm", &by_metric_alarm)] {
+            let (eval, finished_at) = eval_rule(&fake, settings, RULE).await;
+            assert_eq!(
+                eval.outcome,
+                Outcome::Failed,
+                "{label} ({lookup}) must fail rather than pass"
+            );
+            assert_eq!(
+                eval.coverage.state(),
+                CoverageState::Complete,
+                "{label} ({lookup})"
+            );
+            assert_eq!(
+                replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+                Outcome::Failed,
+                "{label} ({lookup})"
+            );
+        }
+    }
+
+    // Constant identity (AND TRUE, OR FALSE, or a live branch beside a FALSE branch) still wires.
+    for (label, rule) in [
+        ("AND TRUE", format!(r#"ALARM("{ALARM_NAME}") AND TRUE"#)),
+        (
+            "FALSE branch OR live branch",
+            format!(r#"(ALARM("OtherAlarm") AND FALSE) OR ALARM("{ALARM_NAME}")"#),
+        ),
+    ] {
+        let mut fake = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut fake, Some(true), false);
+        for region in regions() {
+            fake.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    COMPOSITE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&rule),
+                )]),
+            );
+        }
+        assert_eq!(
+            settled_with(&fake, RULE, &by_filter).await,
+            (Outcome::Passed, CoverageState::Complete, Vec::new()),
+            "{label} must still wire the metric filter"
+        );
+    }
+}
+
+#[tokio::test]
+async fn unreadable_composite_alarm_rule_yields_insufficient_evidence_never_failed() {
+    const OPAQUE_NAME: &str = "OpaqueServerComposite";
+    const MID_OPAQUE: &str = "MidOpaqueComposite";
+    const TOP_COMPOSITE: &str = "TopServerComposite";
+    let by_filter = metric_alarm_settings(&[FILTER_NAME]);
+    let by_metric_alarm = metric_alarm_settings(&[ALARM_NAME]);
+    let by_top = metric_alarm_settings(&[TOP_COMPOSITE]);
+
+    // 1. Step 5: enabled composite with actions and omitted, blank, or unparseable AlarmRule
+    //    turns an otherwise unwired required filter or metric alarm into InsufficientEvidence
+    //    (never Failed) and names the unreadable composite.
+    for (label, rule) in [
+        ("omitted rule", None),
+        ("blank rule", Some("   ")),
+        ("unparseable rule", Some("ALARM(")),
+    ] {
+        let mut fake = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut fake, Some(true), false);
+        for region in regions() {
+            fake.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![composite_alarm(
+                    OPAQUE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    rule,
+                )]),
+            );
+        }
+        for (lookup, settings) in [("by filter", &by_filter), ("by alarm", &by_metric_alarm)] {
+            let (eval, finished_at) = eval_rule(&fake, settings, RULE).await;
+            assert_eq!(
+                eval.outcome,
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup}) must be InsufficientEvidence, never Failed"
+            );
+            assert_eq!(eval.coverage.state(), CoverageState::Complete);
+            let text = details(&eval);
+            assert!(
+                text.contains(OPAQUE_NAME),
+                "{label} ({lookup}) must name the unreadable composite {OPAQUE_NAME}: {text}"
+            );
+            assert_eq!(
+                replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup})"
+            );
+        }
+    }
+
+    // 2. Nested chain: TopComposite (enabled with actions, readable ALARM(MidOpaque)) depends on
+    //    MidOpaque (no actions, omitted/unparseable AlarmRule). All three lookup modes (filter,
+    //    metric alarm, and TopComposite) yield InsufficientEvidence naming MidOpaque.
+    for (label, mid_rule) in [("omitted mid", None), ("unparseable mid", Some("ALARM("))] {
+        let mut nested = server_logs_healthy();
+        wire_metric_filter_and_alarm(&mut nested, Some(true), false);
+        for region in regions() {
+            nested.cloudwatch_composite_alarms.insert(
+                (region.clone(), None),
+                page(vec![
+                    composite_alarm(MID_OPAQUE, Some(false), Vec::new(), mid_rule),
+                    composite_alarm(
+                        TOP_COMPOSITE,
+                        Some(true),
+                        vec![alarm_topic_arn(&region)],
+                        Some(&format!(r#"ALARM("{MID_OPAQUE}")"#)),
+                    ),
+                ]),
+            );
+        }
+        for (lookup, settings) in [
+            ("by filter", &by_filter),
+            ("by alarm", &by_metric_alarm),
+            ("by top composite", &by_top),
+        ] {
+            let (eval, finished_at) = eval_rule(&nested, settings, RULE).await;
+            assert_eq!(
+                eval.outcome,
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup}) must be InsufficientEvidence, never Failed"
+            );
+            let text = details(&eval);
+            assert!(
+                text.contains(MID_OPAQUE),
+                "{label} ({lookup}) must name the unreadable nested composite {MID_OPAQUE}: {text}"
+            );
+            assert_eq!(
+                replay_eval(&nested, RULE, eval, finished_at).unwrap(),
+                Outcome::InsufficientEvidence,
+                "{label} ({lookup})"
+            );
+        }
+    }
+
+    // 3. Step 5b: required composite matches a metric filter with disabled actions, while an
+    //    enabled unreadable parent composite exists -> InsufficientEvidence naming it.
+    let mut named_mid = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut named_mid, Some(true), false);
+    for region in regions() {
+        named_mid.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![
+                composite_alarm(
+                    "MidReadableComposite",
+                    Some(false),
+                    Vec::new(),
+                    Some(&format!(r#"ALARM("{ALARM_NAME}")"#)),
+                ),
+                composite_alarm(
+                    OPAQUE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    None,
+                ),
+            ]),
+        );
+    }
+    let by_mid = metric_alarm_settings(&["MidReadableComposite"]);
+    let (eval, finished_at) = eval_rule(&named_mid, &by_mid, RULE).await;
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        details(&eval).contains(OPAQUE_NAME),
+        "expected {OPAQUE_NAME} in observation: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&named_mid, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. A readable enabled path still passes even when an unrelated unreadable composite exists.
+    let mut readable_wins = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut readable_wins, Some(true), false);
+    for region in regions() {
+        readable_wins.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![
+                composite_alarm(
+                    OPAQUE_NAME,
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    None,
+                ),
+                composite_alarm(
+                    "WorkingComposite",
+                    Some(true),
+                    vec![alarm_topic_arn(&region)],
+                    Some(&format!(r#"ALARM("{ALARM_NAME}")"#)),
+                ),
+            ]),
+        );
+    }
+    assert_eq!(
+        settled_with(&readable_wins, RULE, &by_filter).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // 5. A disabled unreadable composite that feeds no enabled composite cannot wire the alarm,
+    //    so an unwired metric alarm still fails.
+    let mut disabled_opaque = server_logs_healthy();
+    wire_metric_filter_and_alarm(&mut disabled_opaque, Some(true), false);
+    for region in regions() {
+        disabled_opaque.cloudwatch_composite_alarms.insert(
+            (region.clone(), None),
+            page(vec![composite_alarm(
+                OPAQUE_NAME,
+                Some(false),
+                Vec::new(),
+                None,
+            )]),
+        );
+    }
+    assert_eq!(
+        settled_with(&disabled_opaque, RULE, &by_filter).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+}
+
+#[tokio::test]
+async fn empty_target_group_keeps_read_complete_and_exposes_no_instance() {
+    let settings = siem_settings();
+    let mut fake = server_logs_healthy();
+    fake.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    wire_elb_v2_targets(
+        &mut fake,
+        US,
+        elb_v2_lb(
+            US,
+            "public-empty-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
+        elb_v2_tg(US, "empty-tg", Some("instance")),
+        &[],
+    );
+
+    assert_eq!(
+        settled_with(&fake, RULE, &settings).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert_eq!(eval.coverage.state(), CoverageState::Complete);
+    let text = details(&eval);
+    assert!(
+        text.contains("0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"),
+        "empty target group must expose no instance and keep read complete: {text}"
+    );
+    assert_eq!(
+        replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
     );
 }

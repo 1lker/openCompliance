@@ -4,74 +4,23 @@
 use chrono::Duration as ChronoDuration;
 
 use super::{
-    ACCOUNT, CallError, CoverageReason, CoverageState, EU, Ec2Instance, GuardDutyAdditionalConfig,
-    GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, Outcome, Page,
-    RuleIdentity, US, collect, details, eval_rule, eval_rule_in, healthy, page, regions,
-    replay_eval, replay_eval_in, replayed, rules, settled_with,
+    ACCOUNT, CallError, CoverageReason, CoverageState, EU, ElbTarget, GuardDutyAdditionalConfig,
+    GuardDutyDetector, GuardDutyDetectorFeature, Outcome, Page, RuleIdentity, US, collect, details,
+    eval_rule, eval_rule_in,
+    fixtures::{
+        LINUX_INSTANCE_ID, WIN_INSTANCE_ID, classic_lb, ec2_instance, elb_v2_lb, elb_v2_tg,
+        gd_cluster_coverage, gd_ec2_coverage,
+        guardduty_detector_with_configs as detector_with_runtime_configs,
+        guardduty_detector_with_features as detector_with_features, recorded_check,
+        running_ec2_with_private_ips, wire_elb_v2_targets,
+    },
+    healthy, page, regions, replay_eval, replay_eval_in, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::EssentialEightSettings, connector_contract::portable,
 };
 
 const RULE: RuleIdentity = rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE;
-const LINUX_INSTANCE_ID: &str = "i-0lnx123456789abcd";
-const WIN_INSTANCE_ID: &str = "i-0win123456789abcd";
-
-fn detector_with_runtime_configs(
-    id: &str,
-    flow: &str,
-    dns: &str,
-    runtime: &str,
-    additional: &[(&str, &str)],
-) -> GuardDutyDetector {
-    let additional_configuration = additional
-        .iter()
-        .map(|(name, status)| GuardDutyAdditionalConfig {
-            name: (*name).to_owned(),
-            status: Some((*status).to_owned()),
-        })
-        .collect();
-    GuardDutyDetector {
-        id: id.to_owned(),
-        status: Some("ENABLED".to_owned()),
-        features: vec![
-            GuardDutyDetectorFeature {
-                name: "FLOW_LOGS".to_owned(),
-                status: Some(flow.to_owned()),
-                additional_configuration: Vec::new(),
-            },
-            GuardDutyDetectorFeature {
-                name: "DNS_LOGS".to_owned(),
-                status: Some(dns.to_owned()),
-                additional_configuration: Vec::new(),
-            },
-            GuardDutyDetectorFeature {
-                name: "RUNTIME_MONITORING".to_owned(),
-                status: Some(runtime.to_owned()),
-                additional_configuration,
-            },
-        ],
-    }
-}
-
-fn detector_with_features(
-    id: &str,
-    flow: &str,
-    dns: &str,
-    runtime: &str,
-    ec2_agent_mgmt: Option<&str>,
-) -> GuardDutyDetector {
-    match ec2_agent_mgmt {
-        Some(status) => detector_with_runtime_configs(
-            id,
-            flow,
-            dns,
-            runtime,
-            &[("EC2_AGENT_MANAGEMENT", status)],
-        ),
-        None => detector_with_runtime_configs(id, flow, dns, runtime, &[]),
-    }
-}
 
 #[tokio::test]
 async fn guardduty_runtime_passes_with_healthy_internet_internal_ec2_and_clusters_and_replays() {
@@ -80,42 +29,38 @@ async fn guardduty_runtime_passes_with_healthy_internet_internal_ec2_and_cluster
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det.clone(), None),
         page(vec![
-            GuardDutyCoverageResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.2".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: WIN_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.2".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: "prod-eks".to_owned(),
-                resource_type: Some("EKS".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.6.0".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: "prod-ecs".to_owned(),
-                resource_type: Some("ECS".to_owned()),
-                ecs_is_fargate: true,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: None,
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
+            gd_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.2"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
+            gd_ec2_coverage(
+                WIN_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.2"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
+            gd_cluster_coverage(
+                "prod-eks",
+                "EKS",
+                false,
+                "HEALTHY",
+                Some("1.6.0"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
+            gd_cluster_coverage(
+                "prod-ecs",
+                "ECS",
+                true,
+                "HEALTHY",
+                None,
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
         ]),
     );
 
@@ -266,12 +211,12 @@ async fn guardduty_runtime_fails_when_required_features_or_ec2_agent_management_
     let mut fake = healthy();
     fake.ec2_instances.insert(
         (US.to_owned(), None),
-        page(vec![Ec2Instance {
-            id: "i-0stopped000000000".to_owned(),
-            running: false,
-            public_ip: false,
-            is_windows: false,
-        }]),
+        page(vec![ec2_instance(
+            "i-0stopped000000000",
+            false,
+            false,
+            false,
+        )]),
     );
     fake.guardduty_detector.insert(
         (US.to_owned(), us_det.clone()),
@@ -288,15 +233,15 @@ async fn guardduty_runtime_fails_when_required_features_or_ec2_agent_management_
     );
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det, None),
-        page(vec![GuardDutyCoverageResource {
-            resource_id: "eks-only".to_owned(),
-            resource_type: Some("EKS".to_owned()),
-            ecs_is_fargate: false,
-            coverage_status: Some("HEALTHY".to_owned()),
-            agent_version: Some("1.6.0".to_owned()),
-            issue: None,
-            updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-        }]),
+        page(vec![gd_cluster_coverage(
+            "eks-only",
+            "EKS",
+            false,
+            "HEALTHY",
+            Some("1.6.0"),
+            None,
+            Some(fake.now_utc - ChronoDuration::hours(1)),
+        )]),
     );
     assert_eq!(
         settled_with(&fake, RULE, &EssentialEightSettings::defaults()).await,
@@ -313,24 +258,20 @@ async fn guardduty_runtime_fails_on_unhealthy_or_uncovered_running_servers_and_c
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det.clone(), None),
         page(vec![
-            GuardDutyCoverageResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("UNHEALTHY".to_owned()),
-                agent_version: Some("1.7.0".to_owned()),
-                issue: Some("SSM agent offline".to_owned()),
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(2)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: WIN_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
+            gd_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "UNHEALTHY",
+                Some("1.7.0"),
+                Some("SSM agent offline"),
+                Some(fake.now_utc - ChronoDuration::hours(2)),
+            ),
+            gd_ec2_coverage(
+                WIN_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.0"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
         ]),
     );
     let (eval, _) = eval_rule(&fake, &EssentialEightSettings::defaults(), RULE).await;
@@ -348,15 +289,13 @@ async fn guardduty_runtime_fails_on_unhealthy_or_uncovered_running_servers_and_c
     let mut fake = healthy();
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det.clone(), None),
-        page(vec![GuardDutyCoverageResource {
-            resource_id: LINUX_INSTANCE_ID.to_owned(),
-            resource_type: Some("EC2".to_owned()),
-            ecs_is_fargate: false,
-            coverage_status: Some("HEALTHY".to_owned()),
-            agent_version: Some("1.9.0".to_owned()),
-            issue: None,
-            updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-        }]),
+        page(vec![gd_ec2_coverage(
+            LINUX_INSTANCE_ID,
+            "HEALTHY",
+            Some("1.9.0"),
+            None,
+            Some(fake.now_utc - ChronoDuration::hours(1)),
+        )]),
     );
     let (eval, _) = eval_rule(&fake, &EssentialEightSettings::defaults(), RULE).await;
     assert_eq!(eval.outcome, Outcome::Failed);
@@ -373,33 +312,29 @@ async fn guardduty_runtime_fails_on_unhealthy_or_uncovered_running_servers_and_c
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det, None),
         page(vec![
-            GuardDutyCoverageResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: WIN_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: "staging-eks".to_owned(),
-                resource_type: Some("EKS".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("UNHEALTHY".to_owned()),
-                agent_version: Some("1.4.0".to_owned()),
-                issue: Some("DaemonSet pending".to_owned()),
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
+            gd_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.0"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
+            gd_ec2_coverage(
+                WIN_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.0"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
+            gd_cluster_coverage(
+                "staging-eks",
+                "EKS",
+                false,
+                "UNHEALTHY",
+                Some("1.4.0"),
+                Some("DaemonSet pending"),
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
         ]),
     );
     let (eval, _) = eval_rule(&fake, &EssentialEightSettings::defaults(), RULE).await;
@@ -483,15 +418,13 @@ async fn guardduty_runtime_disabled_detector_and_errors_yield_insufficient_evide
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det.clone(), None),
         Ok(Page {
-            items: vec![GuardDutyCoverageResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            }],
+            items: vec![gd_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.0"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            )],
             next: Some("page-2".to_owned()),
         }),
     );
@@ -546,24 +479,8 @@ async fn guardduty_runtime_disabled_detector_and_errors_yield_insufficient_evide
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det, None),
         page(vec![
-            GuardDutyCoverageResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("PENDING_FUTURE_STATE".to_owned()),
-                agent_version: None,
-                issue: None,
-                updated_at: None,
-            },
-            GuardDutyCoverageResource {
-                resource_id: WIN_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: None,
-            },
+            gd_ec2_coverage(LINUX_INSTANCE_ID, "PENDING_FUTURE_STATE", None, None, None),
+            gd_ec2_coverage(WIN_INSTANCE_ID, "HEALTHY", Some("1.9.0"), None, None),
         ]),
     );
     assert_eq!(
@@ -592,20 +509,16 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
     multi.ec2_instances.insert(
         (active_region.to_owned(), None),
         page(vec![
-            Ec2Instance {
-                id: LINUX_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: true,
-                is_windows: false,
-            },
-            Ec2Instance {
-                id: WIN_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: false,
-                is_windows: true,
-            },
+            ec2_instance(LINUX_INSTANCE_ID, true, true, false),
+            ec2_instance(WIN_INSTANCE_ID, true, false, true),
         ]),
     );
+    multi
+        .elb_v2_load_balancers
+        .insert((active_region.to_owned(), None), page(Vec::new()));
+    multi
+        .classic_load_balancers
+        .insert((active_region.to_owned(), None), page(Vec::new()));
     multi.detectors.insert(
         (active_region.to_owned(), None),
         page(vec![active_det.clone()]),
@@ -623,24 +536,20 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
     multi.guardduty_coverage.insert(
         (active_region.to_owned(), active_det, None),
         page(vec![
-            GuardDutyCoverageResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: Some(multi.now_utc - ChronoDuration::hours(1)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: WIN_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: Some(multi.now_utc - ChronoDuration::hours(1)),
-            },
+            gd_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.0"),
+                None,
+                Some(multi.now_utc - ChronoDuration::hours(1)),
+            ),
+            gd_ec2_coverage(
+                WIN_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.0"),
+                None,
+                Some(multi.now_utc - ChronoDuration::hours(1)),
+            ),
         ]),
     );
 
@@ -681,15 +590,15 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
         .insert((US.to_owned(), None), page(Vec::new()));
     eks_fake.guardduty_coverage.insert(
         (US.to_owned(), us_det.clone(), None),
-        page(vec![GuardDutyCoverageResource {
-            resource_id: "prod-eks".to_owned(),
-            resource_type: Some("EKS".to_owned()),
-            ecs_is_fargate: false,
-            coverage_status: Some("HEALTHY".to_owned()),
-            agent_version: Some("1.6.0".to_owned()),
-            issue: None,
-            updated_at: Some(eks_fake.now_utc - ChronoDuration::hours(1)),
-        }]),
+        page(vec![gd_cluster_coverage(
+            "prod-eks",
+            "EKS",
+            false,
+            "HEALTHY",
+            Some("1.6.0"),
+            None,
+            Some(eks_fake.now_utc - ChronoDuration::hours(1)),
+        )]),
     );
     eks_fake.guardduty_detector.insert(
         (US.to_owned(), us_det.clone()),
@@ -738,15 +647,15 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
         .insert((US.to_owned(), None), page(Vec::new()));
     fargate_fake.guardduty_coverage.insert(
         (US.to_owned(), us_det.clone(), None),
-        page(vec![GuardDutyCoverageResource {
-            resource_id: "fargate-ecs".to_owned(),
-            resource_type: Some("ECS".to_owned()),
-            ecs_is_fargate: true,
-            coverage_status: Some("HEALTHY".to_owned()),
-            agent_version: None,
-            issue: None,
-            updated_at: Some(fargate_fake.now_utc - ChronoDuration::hours(1)),
-        }]),
+        page(vec![gd_cluster_coverage(
+            "fargate-ecs",
+            "ECS",
+            true,
+            "HEALTHY",
+            None,
+            None,
+            Some(fargate_fake.now_utc - ChronoDuration::hours(1)),
+        )]),
     );
     fargate_fake.guardduty_detector.insert(
         (US.to_owned(), us_det.clone()),
@@ -799,15 +708,15 @@ async fn guardduty_runtime_scopes_features_to_active_workloads_and_checks_eks_ec
         .insert((US.to_owned(), None), page(Vec::new()));
     ec2_ecs_fake.guardduty_coverage.insert(
         (US.to_owned(), us_det.clone(), None),
-        page(vec![GuardDutyCoverageResource {
-            resource_id: "ec2-backed-ecs".to_owned(),
-            resource_type: Some("ECS".to_owned()),
-            ecs_is_fargate: false,
-            coverage_status: Some("HEALTHY".to_owned()),
-            agent_version: None,
-            issue: None,
-            updated_at: Some(ec2_ecs_fake.now_utc - ChronoDuration::hours(1)),
-        }]),
+        page(vec![gd_cluster_coverage(
+            "ec2-backed-ecs",
+            "ECS",
+            false,
+            "HEALTHY",
+            None,
+            None,
+            Some(ec2_ecs_fake.now_utc - ChronoDuration::hours(1)),
+        )]),
     );
     ec2_ecs_fake.guardduty_detector.insert(
         (US.to_owned(), us_det.clone()),
@@ -965,41 +874,27 @@ async fn guardduty_runtime_failing_receipt_never_leaks_injected_secrets_or_token
     fake.ec2_instances.insert(
         (US.to_owned(), None),
         page(vec![
-            Ec2Instance {
-                id: LINUX_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: true,
-                is_windows: false,
-            },
-            Ec2Instance {
-                id: stopped_secret_id.clone(),
-                running: false,
-                public_ip: false,
-                is_windows: false,
-            },
+            ec2_instance(LINUX_INSTANCE_ID, true, true, false),
+            ec2_instance(&stopped_secret_id, false, false, false),
         ]),
     );
     fake.guardduty_coverage.insert(
         (US.to_owned(), us_det, None),
         page(vec![
-            GuardDutyCoverageResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("HEALTHY".to_owned()),
-                agent_version: Some("1.9.0".to_owned()),
-                issue: None,
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
-            GuardDutyCoverageResource {
-                resource_id: stopped_secret_id,
-                resource_type: Some("EC2".to_owned()),
-                ecs_is_fargate: false,
-                coverage_status: Some("UNHEALTHY".to_owned()),
-                agent_version: None,
-                issue: Some(format!("{SYNTHETIC_TOKEN} {SYNTHETIC_SECRET}")),
-                updated_at: Some(fake.now_utc - ChronoDuration::hours(1)),
-            },
+            gd_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "HEALTHY",
+                Some("1.9.0"),
+                None,
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
+            gd_ec2_coverage(
+                &stopped_secret_id,
+                "UNHEALTHY",
+                None,
+                Some(&format!("{SYNTHETIC_TOKEN} {SYNTHETIC_SECRET}")),
+                Some(fake.now_utc - ChronoDuration::hours(1)),
+            ),
         ]),
     );
     // Simulate a failed HTTP/SDK coverage call in EU whose raw error body/headers are discarded
@@ -1017,15 +912,7 @@ async fn guardduty_runtime_failing_receipt_never_leaks_injected_secrets_or_token
         "expected failing feature and EU coverage error in observations: {obs}"
     );
 
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
-        RULE,
-        eval,
-        fake.now_utc,
-        finished_at,
-    );
+    let check = recorded_check(&fake, RULE, eval, finished_at);
     assert_eq!(check.outcome(), Outcome::Failed);
     assert!(portable::fits("northwind", &check));
 
@@ -1051,5 +938,308 @@ async fn guardduty_runtime_failing_receipt_never_leaks_injected_secrets_or_token
             .unwrap()
             .outcome,
         Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn guardduty_runtime_classifies_alb_nlb_classic_and_internal_load_balancer_targets() {
+    let defaults = EssentialEightSettings::defaults();
+
+    // 1. Internet-facing ALB target (instance) promotes private WIN_INSTANCE_ID to ISM-1906.
+    let mut alb = healthy();
+    wire_elb_v2_targets(
+        &mut alb,
+        US,
+        elb_v2_lb(
+            US,
+            "public-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
+        elb_v2_tg(US, "web-tg", Some("instance")),
+        &[WIN_INSTANCE_ID],
+    );
+    let (eval, finished_at) = eval_rule(&alb, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    let text = details(&eval);
+    assert!(
+        text.contains(&format!("{WIN_INSTANCE_ID} (internet-facing (ISM-1906))"))
+            && text.contains(
+                "running EC2: 2 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)"
+            ),
+        "ALB target must classify WIN_INSTANCE_ID as ISM-1906: {text}"
+    );
+    assert_eq!(
+        replay_eval(&alb, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 2. Internet-facing NLB target (IP target matching ENI private IP) promotes private EC2.
+    let mut nlb_ip = healthy();
+    wire_elb_v2_targets(
+        &mut nlb_ip,
+        US,
+        elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network")),
+        elb_v2_tg(US, "edge-ip-tg", Some("ip")),
+        &["10.0.1.20"],
+    );
+    let (eval, finished_at) = eval_rule(&nlb_ip, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains(&format!("{WIN_INSTANCE_ID} (internet-facing (ISM-1906))")),
+        "NLB IP target must classify WIN_INSTANCE_ID as ISM-1906: {}",
+        details(&eval)
+    );
+    assert_eq!(
+        replay_eval(&nlb_ip, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+
+    // 3. Internet-facing NLB -> internal ALB (TargetType=alb) transitive target promotes EC2.
+    let mut nlb_alb = healthy();
+    let edge_nlb = elb_v2_lb(US, "edge-nlb", Some("internet-facing"), Some("network"));
+    let int_alb = elb_v2_lb(US, "int-alb", Some("internal"), Some("application"));
+    let nlb_tg = elb_v2_tg(US, "nlb-alb-tg", Some("alb"));
+    let alb_tg = elb_v2_tg(US, "alb-inst-tg", Some("instance"));
+    nlb_alb.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![edge_nlb.clone(), int_alb.clone()]),
+    );
+    nlb_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), edge_nlb.arn, None),
+        page(vec![nlb_tg.clone()]),
+    );
+    nlb_alb.elb_v2_target_health.insert(
+        (US.to_owned(), nlb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: int_alb.arn.clone(),
+        }]),
+    );
+    nlb_alb.elb_v2_target_groups.insert(
+        (US.to_owned(), int_alb.arn, None),
+        page(vec![alb_tg.clone()]),
+    );
+    nlb_alb.elb_v2_target_health.insert(
+        (US.to_owned(), alb_tg.arn),
+        Ok(vec![ElbTarget {
+            id: WIN_INSTANCE_ID.to_owned(),
+        }]),
+    );
+    let (eval, _) = eval_rule(&nlb_alb, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(
+        details(&eval).contains(&format!("{WIN_INSTANCE_ID} (internet-facing (ISM-1906))")),
+        "NLB -> internal ALB transitive target must classify WIN_INSTANCE_ID as ISM-1906: {}",
+        details(&eval)
+    );
+
+    // 4. Internet-facing Classic Load Balancer promotes private EC2 (and tags failure as ISM-1906).
+    let mut classic = healthy();
+    classic.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "public-classic",
+            Some("internet-facing"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let us_det = format!("detector-{US}");
+    classic.guardduty_coverage.insert(
+        (US.to_owned(), us_det, None),
+        page(vec![gd_ec2_coverage(
+            LINUX_INSTANCE_ID,
+            "HEALTHY",
+            Some("1.9.0"),
+            None,
+            Some(classic.now_utc - ChronoDuration::hours(1)),
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&classic, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Failed);
+    let text = details(&eval);
+    assert!(
+        text.contains(WIN_INSTANCE_ID)
+            && text.contains("internet-facing (ISM-1906)")
+            && text.contains("absent from GuardDuty ListCoverage"),
+        "uncovered Classic-LB target must be reported under ISM-1906: {text}"
+    );
+    assert_eq!(
+        replay_eval(&classic, RULE, eval, finished_at).unwrap(),
+        Outcome::Failed
+    );
+
+    // 5. Internal ALB, NLB, and Classic LB keep private-IP EC2 classified as ISM-1907.
+    let mut internal_only = healthy();
+    internal_only.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    internal_only.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![
+            elb_v2_lb(US, "int-alb", Some("internal"), Some("application")),
+            elb_v2_lb(US, "int-nlb", Some("internal"), Some("network")),
+        ]),
+    );
+    internal_only.classic_load_balancers.insert(
+        (US.to_owned(), None),
+        page(vec![classic_lb(
+            "int-classic",
+            Some("internal"),
+            &[WIN_INSTANCE_ID],
+        )]),
+    );
+    let (eval, finished_at) = eval_rule(&internal_only, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    let text = details(&eval);
+    assert!(
+        text.contains(&format!(
+            "{WIN_INSTANCE_ID} (non-internet-facing (ISM-1907))"
+        )) && text.contains(
+            "running EC2: 0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"
+        ),
+        "internal load balancers must keep private EC2 as ISM-1907: {text}"
+    );
+    assert_eq!(
+        replay_eval(&internal_only, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn guardduty_runtime_elb_read_failure_yields_insufficient_evidence_never_pass() {
+    let defaults = EssentialEightSettings::defaults();
+
+    // 1. ELBv2 DescribeLoadBalancers denied -> InsufficientEvidence, never Pass.
+    let mut denied = healthy();
+    denied
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        settled_with(&denied, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let (eval, finished_at) = eval_rule(&denied, &defaults, RULE).await;
+    assert_eq!(
+        replay_eval(&denied, RULE, eval, finished_at).unwrap(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. Classic DescribeLoadBalancers throttled -> InsufficientEvidence (RateLimit).
+    let mut throttled = healthy();
+    throttled
+        .classic_load_balancers
+        .insert((US.to_owned(), None), Err(CallError::Throttled));
+    assert_eq!(
+        settled_with(&throttled, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    // 3. DescribeTargetHealth unavailable on an internet-facing ALB -> InsufficientEvidence.
+    let mut health_err = healthy();
+    let alb = elb_v2_lb(
+        US,
+        "public-alb",
+        Some("internet-facing"),
+        Some("application"),
+    );
+    let tg = elb_v2_tg(US, "web-tg", Some("instance"));
+    health_err
+        .elb_v2_load_balancers
+        .insert((US.to_owned(), None), page(vec![alb.clone()]));
+    health_err
+        .elb_v2_target_groups
+        .insert((US.to_owned(), alb.arn, None), page(vec![tg.clone()]));
+    health_err
+        .elb_v2_target_health
+        .insert((US.to_owned(), tg.arn), Err(CallError::Unavailable));
+    assert_eq!(
+        settled_with(&health_err, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+
+    // 4. Truncated ELB pagination (page 2 fails) -> InsufficientEvidence.
+    let mut truncated = healthy();
+    truncated.elb_v2_load_balancers.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    truncated.elb_v2_load_balancers.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled_with(&truncated, RULE, &defaults).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+}
+
+#[tokio::test]
+async fn guardduty_runtime_empty_target_group_keeps_read_complete_and_exposes_no_instance() {
+    let defaults = EssentialEightSettings::defaults();
+    let mut fake = healthy();
+    fake.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![running_ec2_with_private_ips(
+            WIN_INSTANCE_ID,
+            &["10.0.1.20"],
+            true,
+        )]),
+    );
+    wire_elb_v2_targets(
+        &mut fake,
+        US,
+        elb_v2_lb(
+            US,
+            "public-empty-alb",
+            Some("internet-facing"),
+            Some("application"),
+        ),
+        elb_v2_tg(US, "empty-tg", Some("instance")),
+        &[],
+    );
+
+    assert_eq!(
+        settled_with(&fake, RULE, &defaults).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    let (eval, finished_at) = eval_rule(&fake, &defaults, RULE).await;
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert_eq!(eval.coverage.state(), CoverageState::Complete);
+    let text = details(&eval);
+    assert!(
+        text.contains(&format!(
+            "{WIN_INSTANCE_ID} (non-internet-facing (ISM-1907))"
+        )) && text.contains(
+            "running EC2: 0 internet-facing (ISM-1906), 1 non-internet-facing (ISM-1907)"
+        ),
+        "empty target group must expose no instance and keep read complete: {text}"
+    );
+    assert_eq!(
+        replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+        Outcome::Passed
     );
 }

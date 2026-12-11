@@ -14,12 +14,15 @@ use super::{
     ProbeTargetCache, Session,
     sigv4::{self, AwsHttpError, JsonPost},
 };
-use crate::aws_connector::source::{
-    CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
-    IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
-    IdentityCenterInstanceDetails, IdentityCenterInstanceRegion, IdentityCenterInstanceStatus,
-    IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
-    IdentityCenterUser, IdentityCenterUserStatus, Page,
+use crate::aws_connector::{
+    collect::policy_match::aws_partition,
+    source::{
+        CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
+        IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
+        IdentityCenterInstanceDetails, IdentityCenterInstanceRegion, IdentityCenterInstanceStatus,
+        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
+        IdentityCenterUser, IdentityCenterUserStatus, Page,
+    },
 };
 
 /// AWS JSON 1.1 content type required by both `sso-admin` and `identitystore`.
@@ -99,25 +102,6 @@ pub(crate) struct ProbeTarget {
     pub(super) instance_arn: String,
     pub(super) permission_set_arn: String,
     pub(super) identity_store_id: String,
-}
-
-/// AWS partition identifier for a Region, matching every partition in `sigv4::dns_suffix`.
-fn aws_partition(region: &str) -> &'static str {
-    if region.starts_with("cn-") {
-        "aws-cn"
-    } else if region.starts_with("us-gov-") {
-        "aws-us-gov"
-    } else if region.starts_with("us-iso-") {
-        "aws-iso"
-    } else if region.starts_with("us-isob-") {
-        "aws-iso-b"
-    } else if region.starts_with("eu-isoe-") {
-        "aws-iso-e"
-    } else if region.starts_with("us-isof-") {
-        "aws-iso-f"
-    } else {
-        "aws"
-    }
 }
 
 fn sso_admin_url(region: &str) -> Result<Url, CallError> {
