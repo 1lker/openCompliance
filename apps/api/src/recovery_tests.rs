@@ -1622,8 +1622,14 @@ async fn restore_drills_require_workspace_administration_and_refuse_control_owne
         assert_eq!(body["error"], "role_not_allowed");
         assert!(body.get("link").is_none());
         let text = body.to_string();
-        assert!(!text.contains(&digest_hex), "no backup digest leaked on attach refusal");
-        assert!(!text.contains(drill_note), "no drill notes leaked on attach refusal");
+        assert!(
+            !text.contains(&digest_hex),
+            "no backup digest leaked on attach refusal"
+        );
+        assert!(
+            !text.contains(drill_note),
+            "no drill notes leaked on attach refusal"
+        );
     }
 
     // Reviewer also stays refused on control-attached drill listing.
