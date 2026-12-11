@@ -18,6 +18,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
+import { workspaceApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
 import { FrameworkCoverage, frameworkCoverageFactItems } from "./FrameworkCoverage";
 import FrameworkPageShell from "./FrameworkPageShell";
 import { readinessWords } from "./Readiness";
@@ -28,7 +29,8 @@ import { isScopeFailure } from "./useFrameworkPacks";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { FilterBar, InlineFacts, Page, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { AreaNav, FilterBar, InlineFacts, Page, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 
 type Props = {
@@ -86,7 +88,46 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
       </Page>
     );
   }
-  return <PackCatalogue access={access} onAccessChange={onAccessChange} />;
+  const activeTab: "frameworks" | "applicability" =
+    params.get("tab") === "applicability" ? "applicability" : "frameworks";
+  const viewingStatement = activeTab === "applicability" && params.has("statement");
+  const frameworksTabs = (
+    <AreaNav
+      label="Frameworks sections"
+      currentId={activeTab}
+      hasDivider={false}
+      items={[
+        { id: "frameworks", label: "All frameworks", href: workspaceHref("frameworks") },
+        { id: "applicability", label: "Applicability statements", href: workspaceApplicabilityHref() },
+      ]}
+    />
+  );
+
+  if (activeTab === "applicability") {
+    return (
+      <PageHostProvider
+        mark={null}
+        areaTabs={viewingStatement ? undefined : frameworksTabs}
+        areaBreadcrumbs={[
+          { label: "Program" },
+          { label: "Frameworks", href: workspaceHref("frameworks") },
+        ]}
+      >
+        <WorkspaceApplicabilitySection
+          access={access}
+          search={search}
+          onNavigateSearch={onNavigateSearch}
+          onAccessChange={onAccessChange}
+        />
+      </PageHostProvider>
+    );
+  }
+
+  return (
+    <PageHostProvider areaTabs={frameworksTabs}>
+      <PackCatalogue access={access} onAccessChange={onAccessChange} />
+    </PageHostProvider>
+  );
 }
 
 function resultCount(shown: number, total: number) {

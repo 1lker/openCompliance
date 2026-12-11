@@ -276,17 +276,17 @@ test("active non-ISO framework hosts Requirements and Applicability in place wit
   expect(detailUrl.searchParams.get("tab")).toBe("applicability");
   expect(detailUrl.searchParams.get("statement")).toBe("48");
 
-  // Legacy /applicability-statements?statement=48 redirects in place to the active non-ISO framework's Applicability statement.
+  // Legacy /applicability-statements?statement=48 redirects to the Frameworks Applicability statements tab.
   await page.goto("/applicability-statements?statement=48");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
   const redirectedStatement = new URL(page.url());
-  expect(redirectedStatement.searchParams.get("pack")).toBe(SOC2_PACK_KEY);
+  expect(redirectedStatement.searchParams.get("pack")).toBeNull();
   expect(redirectedStatement.searchParams.get("tab")).toBe("applicability");
   expect(redirectedStatement.searchParams.get("statement")).toBe("48");
   await expect(page.getByRole("heading", { level: 1, name: existingStatement.title, exact: true })).toBeVisible();
 });
 
-test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 is active", async ({ page }) => {
+test("legacy /applicability-statements stays reachable on Frameworks Applicability tab when only ISO 27001 is active", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);
 
@@ -294,13 +294,17 @@ test("legacy /applicability-statements redirects to ISO SoA when only ISO 27001 
   await page.route("**/api/framework-packs", (route) =>
     route.fulfill({ json: { access: operator, packs: [isoPack] } }),
   );
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [existingStatement], nextBefore: null } }),
+  );
   await mockIsoReadiness(page, () => true);
 
   await page.goto("/applicability-statements");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
   const landed = new URL(page.url());
-  expect(landed.searchParams.get("pack")).toBe(ISO_PACK_KEY);
-  expect(landed.searchParams.get("section")).toBe("soa");
+  expect(landed.searchParams.get("pack")).toBeNull();
+  expect(landed.searchParams.get("tab")).toBe("applicability");
+  await expect(page.getByRole("link", { name: existingStatement.title, exact: true })).toBeVisible();
 });
 
 test("failed requirements load keeps framework heading, breadcrumbs, tabs, and compact ISO section picker usable", async ({ page }) => {
@@ -353,7 +357,7 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
 
   await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Overview");
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("overview");
-  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
 });
@@ -387,7 +391,9 @@ test("clicking Requirements in active ISO requirement navigation breadcrumb stay
   await expect(page.getByRole("heading", { level: 2, name: /A\.5\.1 Policies for information security/ })).toBeVisible();
 
   const requirementNav = page.getByRole("navigation", { name: "Requirement navigation", exact: true });
-  await requirementNav.getByRole("link", { name: "Requirements", exact: true }).click();
+  const reqCrumb = requirementNav.getByRole("link", { name: "Requirements", exact: true });
+  await expect(reqCrumb).toHaveAttribute("href", /section=requirements/);
+  await reqCrumb.click();
 
   await expect.poll(() => new URL(page.url()).searchParams.get("requirement")).toBeNull();
   const afterUrl = new URL(page.url());

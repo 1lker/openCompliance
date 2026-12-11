@@ -2834,16 +2834,16 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     });
   }
 
-  // ISO/IEC 27001 below 1024 px uses the below-header section picker (InnerNavLayout) and keeps ISO/IEC 27001 as h1.
+  // ISO/IEC 27001 below 1024 px uses the below-header section picker (InnerNavLayout) and keeps each section's own h1.
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections" })).toHaveCount(0);
   const isoPicker = page.getByRole("combobox", { name: "ISO/IEC 27001 sections" });
   await expect(isoPicker).toBeVisible();
   await isoPicker.click();
   await page.getByRole("option", { name: "Clauses 4–10", exact: true }).click();
   await expect(page).toHaveURL(/section=clauses/);
-  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Clauses 4–10", exact: true })).toBeVisible();
   await expect(isoPicker).toContainText("Clauses 4–10");
 
   // Narrow overflowing tab strip (/controls/101): roving focus, clipped-tab alignment, manual scroll, and resize reset.

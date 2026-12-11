@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import Iso27001IsmsWorkspace from "../iso27001-isms/Iso27001IsmsWorkspace";
 import { iso27001IsmsKeys, iso27001ReadinessQuery } from "../iso27001-isms/queries";
@@ -18,9 +18,10 @@ import { starterKeys } from "../starter-controls/queries";
 import { useIsCompact } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { AreaNav, ContentStack, Facts, NavigationRoot, Page, PageFailure } from "../ui/layout";
+import { AreaNav, ContentStack, Facts, Page, PageFailure } from "../ui/layout";
 import { InnerNavLayout } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
@@ -133,9 +134,16 @@ export default function FrameworkPageShell({
   const isIso = isIso27001Pack(pack);
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const isoRoute = useMemo(() => parseIso27001Route(search), [search]);
+  const activeIsoSectionForRead = isIso ? resolveIsoSection(params) : null;
+  const packSummary = useMemo(
+    () => packs.data?.find((candidate) => packKey(candidate) === targetKey),
+    [packs.data, targetKey],
+  );
+  const fetchIsoReadinessInShell = isIso && Boolean(packSummary?.active) && activeIsoSectionForRead === "requirements";
   const cachedIsoReadiness = useQuery({
     ...iso27001ReadinessQuery(access, isoRoute.engagementId),
-    enabled: false,
+    enabled: fetchIsoReadinessInShell,
+    meta: fetchIsoReadinessInShell ? { shellBackground: true } : undefined,
   });
 
   const [activateOpen, setActivateOpen] = useState(false);
@@ -160,11 +168,6 @@ export default function FrameworkPageShell({
       onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
     }
   }, [scopeFailure, onAccessChange]);
-
-  const packSummary = useMemo(
-    () => packs.data?.find((candidate) => packKey(candidate) === targetKey),
-    [packs.data, targetKey],
-  );
 
   useEffect(() => {
     setActivateOpen(false);
@@ -213,48 +216,6 @@ export default function FrameworkPageShell({
       onNavigateSearch(`?${nextParams}`, options);
     },
     [onNavigateSearch],
-  );
-
-  const handleIsoRequirementBreadcrumbClick = useCallback(
-    (event: MouseEvent) => {
-      if (
-        event.defaultPrevented
-        || event.button !== 0
-        || event.metaKey
-        || event.ctrlKey
-        || event.shiftKey
-        || event.altKey
-      ) {
-        return;
-      }
-      if (!(event.target instanceof Element)) return;
-      const link = event.target.closest<HTMLAnchorElement>('nav[aria-label="Requirement navigation"] a[href]');
-      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-      const destination = new URL(link.href, window.location.origin);
-      if (
-        destination.origin !== window.location.origin
-        || destination.pathname.replace(/\/+$/, "") !== workspaceHref("frameworks")
-        || destination.hash
-      ) {
-        return;
-      }
-      if (
-        destination.searchParams.get("pack") !== targetKey
-        || destination.searchParams.has("section")
-        || destination.searchParams.has("requirement")
-      ) {
-        return;
-      }
-      event.preventDefault();
-      const nextParams = new URLSearchParams({ view: "frameworks" });
-      for (const [key, value] of destination.searchParams) {
-        if (key === "view") continue;
-        nextParams.append(key, value);
-      }
-      nextParams.set("section", "requirements");
-      onNavigateSearch(`?${nextParams}`, { settled: true });
-    },
-    [onNavigateSearch, targetKey],
   );
 
   const engagementId = isoRoute.engagementId;
@@ -388,8 +349,8 @@ export default function FrameworkPageShell({
       access.workspaceId !== "demo"
       && meets(access, "program_management:workspace");
     const inactiveDescription = isIso
-      ? "Activate ISO/IEC 27001 to track requirements and readiness and open its ISMS workspace — Overview, Statement of Applicability, Risks, Clauses 4–10, Traceability, Gaps, and Requirements. Activating creates no controls and changes none."
-      : "Activate this framework to track requirement readiness and review workspace-wide applicability statements.";
+      ? `Activate ${packSummary.name} to track its ${packSummary.requirementCount} requirements, readiness, and Statement of Applicability.`
+      : `Activate ${packSummary.name} to track its ${packSummary.requirementCount} requirements and readiness.`;
 
     return (
       <PageHostProvider
@@ -442,20 +403,24 @@ export default function FrameworkPageShell({
               }}
             />
           ) : undefined}
-          overlays={activateOpen ? (
-            <ActivateFrameworksDialog
-              names={[packSummary.name]}
-              isBusy={activateMutation.isPending}
-              error={activateMutation.isError && !isScopeFailure(activateMutation.error)
-                ? `Could not activate ${packSummary.name}. Nothing was changed.`
-                : undefined}
-              onConfirm={() => activateMutation.mutate(packSummary)}
-              onCancel={() => {
-                setActivateOpen(false);
-                activateMutation.reset();
-              }}
-            />
-          ) : undefined}
+          overlays={(
+            <OverlayPresence value={activateOpen ? packSummary : null}>
+              {(activePack) => (
+                <ActivateFrameworksDialog
+                  names={[activePack.name]}
+                  isBusy={activateMutation.isPending}
+                  error={activateMutation.isError && !isScopeFailure(activateMutation.error)
+                    ? `Could not activate ${activePack.name}. Nothing was changed.`
+                    : undefined}
+                  onConfirm={() => activateMutation.mutate(activePack)}
+                  onCancel={() => {
+                    setActivateOpen(false);
+                    activateMutation.reset();
+                  }}
+                />
+              )}
+            </OverlayPresence>
+          )}
         >
           <EmptyState
             title={`${packSummary.name} is not active`}
@@ -472,7 +437,10 @@ export default function FrameworkPageShell({
   if (isIso) {
     const activeIsoSection = resolveIsoSection(params);
     const activeIsoSectionLabel = ISO_SECTION_LABELS[activeIsoSection];
-    const isoGapsCount = cachedIsoReadiness.data?.gaps.length;
+    const isoReadiness = cachedIsoReadiness.data;
+    const isoHasSoa = Boolean(isoReadiness?.soaSummary.latestApproved || isoReadiness?.soaSummary.activeDraft);
+    const isoGapsCount = isoReadiness?.gaps.length;
+    const showIsoGapsCount = isoGapsCount !== undefined && (isoHasSoa || isoGapsCount > 0);
 
     return (
       <ShellActionsContext.Provider value={childShellActions}>
@@ -485,10 +453,13 @@ export default function FrameworkPageShell({
               id: "iso",
               items: ISO_FRAMEWORK_SECTIONS.map((section) => ({
                 id: section.id,
-                label: section.label,
+                label:
+                  section.id === "gaps" && isCompact && showIsoGapsCount
+                    ? `${section.label} (${isoGapsCount})`
+                    : section.label,
                 href: isoSectionHref(section.id),
                 endContent:
-                  section.id === "gaps" && isoGapsCount !== undefined
+                  section.id === "gaps" && showIsoGapsCount
                     ? <Text type="supporting" hasTabularNumbers>{isoGapsCount}</Text>
                     : undefined,
               })),
@@ -498,32 +469,30 @@ export default function FrameworkPageShell({
           onSelect={selectIsoSection}
         >
           <PageHostProvider
-            title={isCompact && activeIsoSection !== "requirements" ? packSummary.name : undefined}
-            mark={isCompact ? { kind: "framework", id: "iso-iec-27001" } : undefined}
+            mark={isCompact && activeIsoSection === "requirements" ? { kind: "framework", id: "iso-iec-27001" } : null}
             fallbackTitle={activeIsoSection === "requirements" ? packSummary.name : undefined}
-            fallbackMark={activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}
+            fallbackMark={isCompact && activeIsoSection === "requirements" ? { kind: "framework", id: packSummary.framework } : undefined}
             areaBreadcrumbs={[
               { label: "Program" },
               { label: "Frameworks", href: workspaceHref("frameworks") },
               { label: packSummary.name, href: isoSectionHref("overview") },
             ]}
-            breadcrumbSuffix={isCompact ? undefined : activeIsoSectionLabel}
+            breadcrumbSuffix={activeIsoSectionLabel}
           >
             {activeIsoSection === "requirements" ? (
-              <NavigationRoot onClick={handleIsoRequirementBreadcrumbClick}>
-                <GapView
-                  access={access}
-                  pack={pack}
-                  search={search}
-                  requirement={params.get("requirement")}
-                  missing={parseMissingPart(params.get("missing"))}
-                  period={params.get("period")}
-                  onNavigateSearch={handleIsoGapNavigateSearch}
-                  onAccessChange={onAccessChange}
-                  onAddStarter={onAddStarter}
-                  additions={additions}
-                />
-              </NavigationRoot>
+              <GapView
+                access={access}
+                pack={pack}
+                search={search}
+                section="requirements"
+                requirement={params.get("requirement")}
+                missing={parseMissingPart(params.get("missing"))}
+                period={params.get("period")}
+                onNavigateSearch={handleIsoGapNavigateSearch}
+                onAccessChange={onAccessChange}
+                onAddStarter={onAddStarter}
+                additions={additions}
+              />
             ) : (
               <Iso27001IsmsWorkspace
                 access={access}
