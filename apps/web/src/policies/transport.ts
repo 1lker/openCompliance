@@ -23,6 +23,10 @@ type Append = paths["/api/program/policies/{id}/revisions"]["post"]["requestBody
 type Review = paths["/api/program/policies/{id}/revisions/{revision}/review"]["post"]["requestBody"]["content"]["application/json"];
 type Publish = paths["/api/program/policies/{id}/revisions/{revision}/publish"]["post"]["requestBody"]["content"]["application/json"];
 type Submit = paths["/api/program/policies/{id}/revisions/{revision}/submit"]["post"]["requestBody"]["content"]["application/json"];
+type BulkReassignPolicyOwner = paths["/api/program/policies/reassign-owner"]["post"]["requestBody"]["content"]["application/json"];
+export type ReassignedPolicy = Schemas["ReassignedPolicy"];
+export type SkippedPolicyOwner = Schemas["SkippedPolicyOwner"];
+export type BulkPolicyOwnerOutcome = Schemas["BulkPolicyOwnerOutcome"];
 export type Policy = OptionalPeople<Schemas["PolicySummary"], "owner" | "createdBy">;
 export type PolicyDetail = Omit<Schemas["PolicyDetail"], "policy" | "currentRevision" | "inForceRevision" | "lastPublishedRevision"> & {
   policy: Policy;
@@ -193,8 +197,72 @@ function samePublication(left: PolicyRevision, right: PolicyRevision) {
   return left.publication?.publishedAt === right.publication?.publishedAt && left.publication?.publishedByMemberId === right.publication?.publishedByMemberId;
 }
 
-export function listPolicies(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
-  return listProgramRecords(policiesPath, "policies", decodeSummary, access, before, signal);
+export function listPolicies(access: WorkspaceAccess, before: string | null, signal: AbortSignal, q?: string) {
+  const trimmed = q?.trim() ?? "";
+  const path = trimmed ? `${policiesPath}?${new URLSearchParams({ q: trimmed })}` : policiesPath;
+  return listProgramRecords(path, "policies", decodeSummary, access, before, signal, undefined, trimmed ? "&" : "?");
+}
+
+function isReassignedPolicy(value: unknown): value is ReassignedPolicy {
+  return isRecord(value) && isProgramRecordId(value.id);
+}
+
+function isSkippedPolicyOwner(value: unknown): value is SkippedPolicyOwner {
+  return isRecord(value)
+    && isProgramRecordId(value.id)
+    && (value.reason === "unchanged" || value.reason === "retired");
+}
+
+function decodeBulkPolicyOwnerOutcome(
+  payload: Record<string, unknown>,
+  access: WorkspaceAccess,
+  sentPolicyIds: readonly string[],
+): BulkPolicyOwnerOutcome {
+  const { updated, skipped } = payload;
+  if (!Array.isArray(updated) || !Array.isArray(skipped)) {
+    throw new ControlScopeError();
+  }
+  const known = new Set(sentPolicyIds);
+  const seen = new Set<string>();
+  const decodedUpdated: ReassignedPolicy[] = [];
+  for (const item of updated) {
+    if (!isReassignedPolicy(item) || !known.has(item.id) || seen.has(item.id)) {
+      throw new ControlScopeError();
+    }
+    seen.add(item.id);
+    decodedUpdated.push({ id: item.id });
+  }
+  const decodedSkipped: SkippedPolicyOwner[] = [];
+  for (const item of skipped) {
+    if (!isSkippedPolicyOwner(item) || !known.has(item.id) || seen.has(item.id)) {
+      throw new ControlScopeError();
+    }
+    seen.add(item.id);
+    decodedSkipped.push({ id: item.id, reason: item.reason });
+  }
+  return { access, updated: decodedUpdated, skipped: decodedSkipped };
+}
+
+export async function reassignPolicyOwners(
+  access: WorkspaceAccess,
+  policyIds: readonly string[],
+  ownerMemberId: string,
+  signal: AbortSignal,
+): Promise<BulkPolicyOwnerOutcome> {
+  const body: BulkReassignPolicyOwner = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    policyIds: [...policyIds],
+    ownerMemberId,
+  };
+  const { payload, status } = await requestControlResponse(`${policiesPath}/reassign-owner`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (status !== 200) throw new ControlScopeError();
+  return decodeBulkPolicyOwnerOutcome(payload, access, policyIds);
 }
 
 export function listPolicyRevisions(access: WorkspaceAccess, id: string, before: string | null, signal: AbortSignal) {
