@@ -2080,7 +2080,10 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(row_count, 2, "undo must re-open R1 in place with no duplicate row");
+    assert_eq!(
+        row_count, 2,
+        "undo must re-open R1 in place with no duplicate row"
+    );
 
     let (status, remapped_readiness) =
         call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
