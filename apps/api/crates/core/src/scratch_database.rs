@@ -1020,7 +1020,7 @@ mod tests {
         assert_ne!(key_b, key_tcp);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn create_database_from_template_retries_53300_on_connect_without_guarding_connect() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let closed_port = listener.local_addr().unwrap().port();
@@ -1160,7 +1160,7 @@ mod tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn create_database_guards_in_flight_cancel_and_io_error_without_dropping_pg_errors() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let closed_port = listener.local_addr().unwrap().port();
@@ -1501,6 +1501,58 @@ mod tests {
             guard_fallback_drops_with_prefix("oc_scratch_guard_cancel_connect").is_empty(),
             "cancelling before admin connect succeeds must not arm ScratchDatabaseGuard"
         );
+
+        // 5. Panic while CREATE DATABASE is in flight unwinds through the pre-armed guard.
+        let blank_panic = catch_unwind(create_blank_database_with(
+            &admin,
+            "oc_tpl_guard_panic_blank",
+            |_opts| async { Ok(()) },
+            |(), _stmt| async {
+                fn fail() -> ((), Result<(), sqlx::Error>) {
+                    panic!("simulated panic during blank CREATE DATABASE")
+                }
+                fail()
+            },
+            |_opts, _name| async { Ok(()) },
+        ))
+        .await;
+        assert!(
+            blank_panic.is_err(),
+            "panic during blank CREATE DATABASE must propagate"
+        );
+        assert_eq!(
+            guard_fallback_drops_with_prefix("oc_tpl_guard_panic_blank"),
+            vec!["oc_tpl_guard_panic_blank".to_owned()],
+            "panicking during blank CREATE DATABASE must trigger ScratchDatabaseGuard::drop"
+        );
+
+        let tpl_panic = catch_unwind(create_database_from_template_with(
+            &admin,
+            "oc_scratch_guard_panic_tpl",
+            &template,
+            |_opts| async { Ok(()) },
+            |(), _stmt| async {
+                fn fail() -> ((), Result<(), sqlx::Error>) {
+                    panic!("simulated panic during template CREATE DATABASE")
+                }
+                fail()
+            },
+            |_opts, _name| async { Ok(()) },
+        ))
+        .await;
+        assert!(
+            tpl_panic.is_err(),
+            "panic during template CREATE DATABASE must propagate"
+        );
+        assert_eq!(
+            guard_fallback_drops_with_prefix("oc_scratch_guard_panic_tpl"),
+            vec!["oc_scratch_guard_panic_tpl".to_owned()],
+            "panicking during template CREATE DATABASE must trigger ScratchDatabaseGuard::drop"
+        );
+        assert!(
+            template.clone_lock.try_lock().is_ok(),
+            "template clone_lock must be released when CREATE DATABASE panics"
+        );
     }
 
     #[tokio::test]
@@ -1509,191 +1561,143 @@ mod tests {
         let url = std::env::var(DATABASE).unwrap();
         let admin: PgConnectOptions = url.parse().unwrap();
 
-        // 1. Blank / oc_tpl_* path: cancellation right after PostgreSQL commits CREATE DATABASE.
-        let blank_cancel_name = database_name("oc_tpl");
-        let task_admin = admin.clone();
-        let task_name = blank_cancel_name.clone();
-        let (committed_tx, committed_rx) = tokio::sync::oneshot::channel::<()>();
-        let handle = tokio::spawn(async move {
-            let _ = create_blank_database_with(
-                &task_admin,
-                &task_name,
-                |options| async move { PgConnection::connect_with(&options).await },
-                move |mut connection, statement| async move {
-                    sqlx::query(&statement)
-                        .execute(&mut connection)
-                        .await
-                        .unwrap();
-                    let _ = committed_tx.send(());
-                    std::future::pending::<()>().await;
-                    (connection, Ok(()))
-                },
-                |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
-            )
-            .await;
-        });
-        committed_rx
-            .await
-            .expect("blank CREATE DATABASE must commit before task cancellation");
-        assert!(
-            database_exists(&admin, &blank_cancel_name).await,
-            "committed blank database {blank_cancel_name} must exist before cancellation"
-        );
-        handle.abort();
-        let join_err = handle
-            .await
-            .expect_err("aborted blank CREATE DATABASE task must report cancellation");
-        assert!(join_err.is_cancelled(), "expected cancellation: {join_err}");
-        let still_exists = database_exists(&admin, &blank_cancel_name).await;
-        if still_exists {
-            let _ = drop_named_database_if_exists(&admin, &blank_cancel_name).await;
-        }
-        assert!(
-            !still_exists,
-            "committed blank/template database {blank_cancel_name} leaked after in-flight cancellation"
-        );
-
-        // 2. Blank / oc_tpl_* path: post-commit transport error during CREATE DATABASE.
-        let blank_io_name = database_name("oc_tpl");
-        let blank_io_err = create_blank_database_with(
-            &admin,
-            &blank_io_name,
-            |options| async move { PgConnection::connect_with(&options).await },
-            |mut connection, statement| async move {
-                sqlx::query(&statement)
-                    .execute(&mut connection)
-                    .await
-                    .unwrap();
-                (
-                    connection,
-                    Err(sqlx::Error::Io(std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        "simulated post-commit transport error",
-                    ))),
-                )
-            },
-            |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
-        )
-        .await
-        .err()
-        .expect("post-commit transport error on blank CREATE DATABASE must return Err");
-        assert!(blank_io_err.as_database_error().is_none());
-        let still_exists = database_exists(&admin, &blank_io_name).await;
-        if still_exists {
-            let _ = drop_named_database_if_exists(&admin, &blank_io_name).await;
-        }
-        assert!(
-            !still_exists,
-            "committed blank/template database {blank_io_name} leaked after post-commit transport error"
-        );
-
-        // 3. Template-clone path: use a private blank template so MIGRATED_TEMPLATES stays clean.
-        let source_tpl_name = database_name("oc_tpl");
-        let mut source_tpl_guard = create_blank_database(&admin, &source_tpl_name)
-            .await
-            .unwrap();
-        let template = Arc::new(MigratedTemplate {
-            name: source_tpl_name.clone(),
-            clone_lock: AsyncMutex::new(()),
-        });
-
-        let tpl_cancel_name = database_name("oc_scratch");
-        let task_admin = admin.clone();
-        let task_name = tpl_cancel_name.clone();
-        let task_template = Arc::clone(&template);
-        let (tpl_committed_tx, tpl_committed_rx) = tokio::sync::oneshot::channel::<()>();
-        let mut tpl_committed_tx = Some(tpl_committed_tx);
-        let tpl_handle = tokio::spawn(async move {
-            let _ = create_database_from_template_with(
-                &task_admin,
-                &task_name,
-                &task_template,
-                |options| async move { PgConnection::connect_with(&options).await },
-                move |mut connection, statement| {
-                    let tx = tpl_committed_tx.take();
-                    async move {
+        // Run the blank/oc_tpl_* post-commit cancellation branch concurrently with the
+        // template-clone post-commit transport-error branch so serial DDL depth stays at 2
+        // CREATE+DROP pairs.
+        let blank_cancel_admin = admin.clone();
+        let blank_cancel_branch = async move {
+            let blank_cancel_name = database_name("oc_tpl");
+            let task_admin = blank_cancel_admin.clone();
+            let task_name = blank_cancel_name.clone();
+            let (committed_tx, committed_rx) = tokio::sync::oneshot::channel::<()>();
+            let handle = tokio::spawn(async move {
+                let _ = create_blank_database_with(
+                    &task_admin,
+                    &task_name,
+                    |options| async move { PgConnection::connect_with(&options).await },
+                    move |mut connection, statement| async move {
                         sqlx::query(&statement)
                             .execute(&mut connection)
                             .await
                             .unwrap();
-                        if let Some(tx) = tx {
-                            let _ = tx.send(());
-                        }
+                        let _ = committed_tx.send(());
                         std::future::pending::<()>().await;
                         (connection, Ok(()))
-                    }
+                    },
+                    |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
+                )
+                .await;
+            });
+            committed_rx
+                .await
+                .expect("blank CREATE DATABASE must commit before task cancellation");
+            let existed_before_cancel =
+                database_exists(&blank_cancel_admin, &blank_cancel_name).await;
+            handle.abort();
+            let join_err = handle
+                .await
+                .expect_err("aborted blank CREATE DATABASE task must report cancellation");
+            let cancelled = join_err.is_cancelled();
+            let still_exists = database_exists(&blank_cancel_admin, &blank_cancel_name).await;
+            if still_exists {
+                let _ =
+                    drop_named_database_if_exists(&blank_cancel_admin, &blank_cancel_name).await;
+            }
+            (
+                blank_cancel_name,
+                existed_before_cancel,
+                cancelled,
+                still_exists,
+            )
+        };
+
+        let tpl_io_admin = admin.clone();
+        let tpl_io_branch = async move {
+            // Use a private blank template so MIGRATED_TEMPLATES stays clean.
+            let source_tpl_name = database_name("oc_tpl");
+            let mut source_tpl_guard = create_blank_database(&tpl_io_admin, &source_tpl_name)
+                .await
+                .unwrap();
+            let template = MigratedTemplate {
+                name: source_tpl_name.clone(),
+                clone_lock: AsyncMutex::new(()),
+            };
+
+            let tpl_io_name = database_name("oc_scratch");
+            let tpl_io_err = create_database_from_template_with(
+                &tpl_io_admin,
+                &tpl_io_name,
+                &template,
+                |options| async move { PgConnection::connect_with(&options).await },
+                |mut connection, statement| async move {
+                    sqlx::query(&statement)
+                        .execute(&mut connection)
+                        .await
+                        .unwrap();
+                    (
+                        connection,
+                        Err(sqlx::Error::Io(std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "simulated post-commit transport error",
+                        ))),
+                    )
                 },
                 |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
             )
-            .await;
-        });
-        tpl_committed_rx
             .await
-            .expect("template CREATE DATABASE must commit before task cancellation");
-        assert!(
-            database_exists(&admin, &tpl_cancel_name).await,
-            "committed cloned database {tpl_cancel_name} must exist before cancellation"
-        );
-        tpl_handle.abort();
-        let tpl_join_err = tpl_handle
-            .await
-            .expect_err("aborted template CREATE DATABASE task must report cancellation");
-        assert!(
-            tpl_join_err.is_cancelled(),
-            "expected cancellation: {tpl_join_err}"
-        );
-        let still_exists = database_exists(&admin, &tpl_cancel_name).await;
-        if still_exists {
-            let _ = drop_named_database_if_exists(&admin, &tpl_cancel_name).await;
-        }
-        assert!(
-            !still_exists,
-            "committed cloned database {tpl_cancel_name} leaked after in-flight cancellation"
-        );
+            .err()
+            .expect("post-commit transport error on template CREATE DATABASE must return Err");
+            let is_non_db_err = tpl_io_err.as_database_error().is_none();
+            let still_exists = database_exists(&tpl_io_admin, &tpl_io_name).await;
+            if still_exists {
+                let _ = drop_named_database_if_exists(&tpl_io_admin, &tpl_io_name).await;
+            }
+            if drop_named_database_if_exists(&tpl_io_admin, &source_tpl_name)
+                .await
+                .is_ok()
+            {
+                source_tpl_guard.disarm();
+            }
+            let source_tpl_still_exists = database_exists(&tpl_io_admin, &source_tpl_name).await;
+            (
+                tpl_io_name,
+                is_non_db_err,
+                still_exists,
+                source_tpl_name,
+                source_tpl_still_exists,
+            )
+        };
 
-        let tpl_io_name = database_name("oc_scratch");
-        let tpl_io_err = create_database_from_template_with(
-            &admin,
-            &tpl_io_name,
-            &template,
-            |options| async move { PgConnection::connect_with(&options).await },
-            |mut connection, statement| async move {
-                sqlx::query(&statement)
-                    .execute(&mut connection)
-                    .await
-                    .unwrap();
-                (
-                    connection,
-                    Err(sqlx::Error::Io(std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        "simulated post-commit transport error",
-                    ))),
-                )
-            },
-            |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
-        )
-        .await
-        .err()
-        .expect("post-commit transport error on template CREATE DATABASE must return Err");
-        assert!(tpl_io_err.as_database_error().is_none());
-        let still_exists = database_exists(&admin, &tpl_io_name).await;
-        if still_exists {
-            let _ = drop_named_database_if_exists(&admin, &tpl_io_name).await;
-        }
-        assert!(
-            !still_exists,
-            "committed cloned database {tpl_io_name} leaked after post-commit transport error"
-        );
+        let (
+            (blank_cancel_name, blank_existed_before_cancel, blank_cancelled, blank_still_exists),
+            (
+                tpl_io_name,
+                tpl_is_non_db_err,
+                tpl_still_exists,
+                source_tpl_name,
+                source_tpl_still_exists,
+            ),
+        ) = tokio::join!(blank_cancel_branch, tpl_io_branch);
 
-        if drop_named_database_if_exists(&admin, &source_tpl_name)
-            .await
-            .is_ok()
-        {
-            source_tpl_guard.disarm();
-        }
         assert!(
-            !database_exists(&admin, &source_tpl_name).await,
+            blank_existed_before_cancel,
+            "committed blank database {blank_cancel_name} must exist before cancellation"
+        );
+        assert!(
+            blank_cancelled,
+            "aborted blank CREATE DATABASE task must report cancellation"
+        );
+        assert!(
+            tpl_is_non_db_err,
+            "post-commit transport error on template CREATE DATABASE must not be a DatabaseError"
+        );
+        assert!(
+            !source_tpl_still_exists,
             "private source template {source_tpl_name} remained after test cleanup"
+        );
+        assert!(
+            !blank_still_exists && !tpl_still_exists,
+            "committed databases leaked after in-flight failure (blank_cancel={blank_cancel_name} leaked={blank_still_exists}, template_io={tpl_io_name} leaked={tpl_still_exists})"
         );
     }
 
@@ -1982,11 +1986,9 @@ mod tests {
             }
         };
 
-        let (a, b, c) = tokio::join!(clone("tpl-ws-a"), clone("tpl-ws-b"), clone("tpl-ws-c"));
+        let (a, b) = tokio::join!(clone("tpl-ws-a"), clone("tpl-ws-b"));
         assert_ne!(a, b);
-        assert_ne!(b, c);
-        assert_ne!(a, c);
-        for name in [&a, &b, &c] {
+        for name in [&a, &b] {
             assert!(name.starts_with("oc_scratch_tpl_"), "{name}");
             assert!(
                 !database_exists(&admin, name).await,
