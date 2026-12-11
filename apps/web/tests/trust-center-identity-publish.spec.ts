@@ -363,7 +363,7 @@ test("publish drawer disables submit until a document is chosen, shows classific
   // Submit stays disabled with a status reason until a document is chosen.
   const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
   await expect(submitButton).toBeDisabled();
-  await expect(drawer.getByRole("status")).toBeVisible();
+  await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
 
   // Picker options expose each document's classification.
   await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
