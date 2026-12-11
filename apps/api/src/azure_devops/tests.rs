@@ -2901,4 +2901,49 @@ async fn azure_devops_auditing_and_stream_protection_end_to_end_and_settings() {
         entry_s404.coverage_reasons,
         vec![open_compliance_connectors::connector_contract::CoverageReason::SourceUnavailable]
     );
+
+    // 6. An empty audit log with an enabled stream, the operator not having confirmed auditing off:
+    //    the API alone cannot tell auditing off from no recent entries, so the answer is neither
+    //    Passed nor Failed.
+    fake.set_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({"decoratedAuditLogEntries": [], "hasMore": false})),
+    );
+    fake.set_path(
+        "/northwind/_apis/audit/streams",
+        ScriptedResponse::ok_json(json!({
+            "count": 1,
+            "value": [{"id": 301, "consumerType": "Splunk", "status": "enabled"}]
+        })),
+    );
+    let (run_empty, entry_empty, _) = run_and_find(&pool, &cfg, &ws).await;
+    assert!(run_empty.complete);
+    assert_eq!(entry_empty.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(entry_empty.coverage_state, "complete");
+
+    // 7. A 400 from the audit log whose body says auditing is disabled is an unavailable answer,
+    //    whatever it says: Insufficient evidence, until the operator confirms auditing is off.
+    fake.set_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::status_json(
+            StatusCode::BAD_REQUEST,
+            json!({"message": "Auditing is disabled for this organization."}),
+        ),
+    );
+    let (_, entry_400, _) = run_and_find(&pool, &cfg, &ws).await;
+    assert_eq!(entry_400.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        entry_400.coverage_reasons,
+        vec![open_compliance_connectors::connector_contract::CoverageReason::SourceUnavailable]
+    );
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/azure-devops/schedule",
+        &op,
+        json!({"intervalHours": 24, "enabled": true, "auditingPolicyConfirmed": "off"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, entry_400_off, _) = run_and_find(&pool, &cfg, &ws).await;
+    assert_eq!(entry_400_off.outcome, Outcome::Failed);
 }
