@@ -1118,13 +1118,15 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     };
 
     let manifest_json: Value = serde_json::from_slice(&read_entry(MANIFEST_FILE)).unwrap();
-    let controls_section = manifest_json["sections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["name"] == "controls")
-        .expect("controls section missing from manifest");
-    assert_eq!(controls_section["status"], "included");
+    for section_name in ["selectedEvidence", "documentVersions"] {
+        let section = manifest_json["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == section_name)
+            .unwrap_or_else(|| panic!("{section_name} section missing from manifest"));
+        assert_eq!(section["status"], "included", "{section_name}: {section}");
+    }
 
     let handoff_json: Value = serde_json::from_slice(&read_entry(HANDOFF_FILE)).unwrap();
     assert_eq!(handoff_json["controls"].as_array().unwrap().len(), 1);
@@ -1135,6 +1137,16 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     assert_eq!(
         control_file,
         format!("controls/{control_id}/r1/control.json")
+    );
+    let manifest_paths: Vec<&str> = manifest_json["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|entry| entry["path"].as_str())
+        .collect();
+    assert!(
+        manifest_paths.contains(&control_file.as_str()),
+        "manifest missing {control_file}: {manifest_paths:?}"
     );
     let exported_control: Value = serde_json::from_slice(&read_entry(&control_file)).unwrap();
     assert_eq!(exported_control["revision"], 1);
