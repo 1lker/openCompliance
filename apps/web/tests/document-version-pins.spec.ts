@@ -107,7 +107,7 @@ test("a control keeps its pinned version, notes the newer one and token provenan
     return route.fulfill({ json: { access: operator, pins: [tokenPin, pin], nextBefore: null } });
   });
   const newest = documentVersion({ version: 2, digest: digestTwo, sizeBytes: 50211, contentType: "application/pdf", fileName: "access-review-q4.pdf", uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-02T08:00:00Z" });
-  const versions = [
+  const pinnedVersions = [
     newest,
     documentVersion({ version: 1, digest: digestOne, sizeBytes: 48213, contentType: "application/pdf", fileName: pin.fileName, uploadedByMemberId: operator.memberId, uploadedAt: pin.uploadedAt, uploadedThrough: throughToken }),
   ];
@@ -119,7 +119,7 @@ test("a control keeps its pinned version, notes the newer one and token provenan
   await page.route("**/api/documents/7", (route) => route.fulfill({
     json: { access: operator, document: pinned, nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-      versions },
+      versions: pinnedVersions },
   }));
 
   await page.goto("/controls/12");
