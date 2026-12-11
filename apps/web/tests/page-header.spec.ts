@@ -113,7 +113,7 @@ const operatorViews: ViewCase[] = [
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
     primary: "Upload document",
   },
-  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App" },
+  { name: "GitHub, not set up", path: viewPaths.github, title: "GitHub", primary: "Create GitHub App" },
   {
     name: "AWS, connected", path: viewPaths.aws, title: "AWS",
     actions: ["Enable schedule", "Run again", "AWS connection actions"],

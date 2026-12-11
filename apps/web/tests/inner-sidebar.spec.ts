@@ -144,10 +144,10 @@ test(
     }
     await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true })).toHaveCount(0);
 
-    const breadcrumb = page.getByRole("navigation", { name: "Connector navigation", exact: true });
+    const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
     await expect(breadcrumb).toContainText("Evidence");
     await expect(breadcrumb).toContainText("Connectors");
-    await expect(breadcrumb).toContainText("GitHub connection");
+    await expect(breadcrumb.getByText("GitHub", { exact: true })).toHaveCount(1);
 
     // Return to All connectors, then switch to Connector coverage via inner sidebar or section picker.
     if (width >= 1024) {
@@ -291,7 +291,7 @@ test("cold-loading an unconfigured GitHub connector lists only the connected con
   const reads = await routeInventory(page, operator, () => [connector("aws"), connector("snyk")]);
 
   await page.goto("/github");
-  await expect(page.getByRole("heading", { level: 1, name: "GitHub connection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "GitHub", exact: true })).toBeVisible();
 
   const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
   await expect(innerNav).toBeVisible();

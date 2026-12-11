@@ -981,7 +981,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await routeOwnReads(page);
   const pages: [path: string, title: string][] = [
-    ["/github", "GitHub connection"],
+    ["/github", "GitHub"],
     ["/google-workspace", "Google Workspace"],
     ["/google-cloud", "Google Cloud"],
     ["/slack", "Slack"],
@@ -1660,7 +1660,7 @@ test("loads a not_configured inventory connector without offering a Disconnect a
     actions: { validate: false, changeScope: false, rotateSecret: false },
   };
   await openInventory(page, [github, herokuNotConfigured]);
-  await expect(page.getByText("Connectors could not be loaded.")).toHaveCount(0);
+  await expect(page.getByText("Connectors could not be loaded")).toHaveCount(0);
 
   const herokuRow = connectorRow(page, "Heroku");
   await expect(herokuRow).toBeVisible();

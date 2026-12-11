@@ -211,7 +211,7 @@ test("omits verification for an unconfigured connector", async ({ page }) => {
     json: { workspaceId: "example", memberId: "operator", configured: false },
   }));
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 });
 
@@ -447,7 +447,7 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   await routeInventory(page, operatorAccess, () => []);
   await page.goto("/?view=github");
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   await expect(header).toBeVisible();
   await expect(header.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
   const headerText = await header.evaluate((element) => {
@@ -466,7 +466,7 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   expect(headerText).toMatch(/\.$/);
 
   await expect(page.getByRole("link", { name: "Back to evidence" })).toHaveCount(0);
-  const breadcrumb = page.getByRole("navigation", { name: "Connector navigation" });
+  const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
   const connectorsCrumb = breadcrumb.getByRole("link", { name: "Connectors", exact: true });
   await expect(connectorsCrumb).toHaveAttribute("href", "/connectors");
   const precedesHeading = await breadcrumb.evaluate((nav) => {
@@ -475,9 +475,10 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   });
   expect(precedesHeading).toBe(true);
 
-  const notSetUp = page.getByRole("group", { name: "GitHub connection" });
+  const notSetUp = page.getByRole("group", { name: "GitHub" });
   await expectNotSetUp(notSetUp, { isOperator: true });
-  await expect(notSetUp).not.toContainText("GitHub connection");
+  // The page title names the capability, so the block starts with its status and repeats no name.
+  await expect(notSetUp).toHaveText(/^Not connected/);
   const consequence = await notSetUp.getByText(/cannot be tested/i).innerText();
   expect(consequence.trim().split(/[.!?]+/).filter((part) => part.trim().length > 0)).toHaveLength(1);
 
@@ -511,7 +512,7 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   });
 
   await page.goto("/?view=github");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   await expect(header.getByRole("button", { name: "Run now" })).toBeVisible();
 
   const connectionFact = page.locator("dt", { hasText: /^Connection$/ }).first().locator("xpath=following-sibling::dd[1]");
@@ -550,7 +551,7 @@ test("disables Run tests, Verify connection and Verify repositories while discon
   await page.goto("/?view=github");
   await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   const repositoriesRegion = page.getByRole("region", { name: "Repositories", exact: true });
   const testsRegion = page.getByRole("region", { name: "Repository settings tests" });
   const verificationRegion = page.getByRole("region", { name: "Connection verification" });
@@ -660,7 +661,7 @@ test("reloads settings tests immediately after selecting the first repository", 
   });
 
   await page.goto("/?view=github");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   const testsRegion = page.getByRole("region", { name: "Repository settings tests" });
   const repositoriesFact = page.locator("dt", { hasText: /^Repositories$/ }).first().locator("xpath=following-sibling::dd[1]");
 
