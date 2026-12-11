@@ -235,14 +235,14 @@ async fn holds_request_upload(
                AND rev.decision IN ({ACCEPTING_DECISIONS}))"
     );
     sqlx::query_scalar(&query)
-    .bind(&engagement.workspace_id)
-    .bind(&engagement.id)
-    .bind(control_id)
-    .bind(request_id)
-    .bind(attempt)
-    .fetch_one(connection)
-    .await
-    .map_err(errors::database_unavailable)
+        .bind(&engagement.workspace_id)
+        .bind(&engagement.id)
+        .bind(control_id)
+        .bind(request_id)
+        .bind(attempt)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(

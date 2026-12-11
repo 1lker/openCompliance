@@ -912,14 +912,14 @@ pub(super) async fn attach_request_upload(
          FOR SHARE OF s, v"
     );
     let (evidence_on, tombstoned_at): (NaiveDate, Option<DateTime<Utc>>) = sqlx::query_as(&query)
-    .bind(&engagement.workspace_id)
-    .bind(control)
-    .bind(request_id)
-    .bind(attempt)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(selection_unavailable)?;
+        .bind(&engagement.workspace_id)
+        .bind(control)
+        .bind(request_id)
+        .bind(attempt)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(selection_unavailable)?;
     if tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
