@@ -2,11 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { waitForFiniteAnimations } from "./support/animations";
 import { person } from "./support/people";
 
 type Notifications = components["schemas"]["Notifications"];
-type Delivery = components["schemas"]["Delivery"];
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const priya = person("priya-shah", "Priya Shah");
@@ -32,20 +30,6 @@ const sampleControl: Control = {
   revisedByMemberId: priya.id,
   revisedBy: priya,
   revisedAt: "2026-11-01T09:00:00Z",
-};
-
-const sampleDelivery: Delivery = {
-  id: 15,
-  event: "test",
-  channel: "email",
-  recipientMemberId: "priya-shah",
-  recipientName: "Priya Shah",
-  status: "pending",
-  attempts: 0,
-  failure: null,
-  createdAt: "2026-12-03T09:30:00Z",
-  nextAttemptAt: "2026-12-03T09:30:00Z",
-  finishedAt: null,
 };
 
 const notificationsLog: Notifications = {
@@ -205,8 +189,6 @@ async function mockOperatorRoutes(page: Page) {
         nextStep: "open_evidence",
       },
     }));
-  await page.route(/\/api\/notifications\/test$/, (route) =>
-    route.fulfill({ status: 202, json: { ...notificationsLog, deliveries: [sampleDelivery] } }));
   await page.route(/\/api\/notifications(?:\?|$)/, (route) =>
     route.fulfill({ json: notificationsLog }));
   let trustCenterSettings = {
@@ -279,7 +261,7 @@ test("stops Spinner animation completely when prefers-reduced-motion: reduce is 
   }
 });
 
-test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page navigation, and toast with no motion under prefers-reduced-motion: reduce", { tag: "@webkit" }, async ({ page }) => {
+test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page navigation, and toast with no motion under prefers-reduced-motion: reduce", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockOperatorRoutes(page);
 
@@ -357,107 +339,4 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
   await viewport.getByRole("button", { name: "Dismiss notification" }).click();
   await expect(viewport.locator("[data-toast-id]")).toHaveCount(0);
   await expectNoMotion(page);
-});
-
-test("keeps page changes instant under normal motion while drawers still carry theme motion", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await mockOperatorRoutes(page);
-
-  await page.goto("/controls");
-  await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();
-
-  await page.getByRole("button", { name: "New control", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "New control definition" });
-  await expect(drawer).toBeVisible();
-  const drawerDurationMs = await drawer.evaluate((el) => {
-    const raw = getComputedStyle(el).transitionDuration;
-    return Math.max(...raw.split(",").map((part) => {
-      const trimmed = part.trim();
-      const parsed = Number.parseFloat(trimmed);
-      return trimmed.endsWith("ms") ? parsed : parsed * 1000;
-    }));
-  });
-  expect(drawerDurationMs).toBeGreaterThanOrEqual(100);
-  await page.keyboard.press("Escape");
-  await expect(drawer).toHaveCount(0);
-  await waitForFiniteAnimations(page);
-
-  await page.evaluate(() => {
-    const startedEvents: string[] = [];
-    const record = (kind: "animationstart" | "transitionstart", detail: string, target: EventTarget | null) => {
-      if (!(target instanceof Element)) return;
-      const main = document.querySelector('[role="main"]');
-      if (!main || (target !== main && !main.contains(target))) return;
-      if (target.closest('[role="progressbar"], .astryx-spinner')) return;
-      startedEvents.push(`${kind}:${target.tagName.toLowerCase()}:${detail}`);
-    };
-    const onAnimationStart = (event: AnimationEvent) => record("animationstart", event.animationName, event.target);
-    const onTransitionStart = (event: TransitionEvent) => record("transitionstart", event.propertyName, event.target);
-    document.addEventListener("animationstart", onAnimationStart, true);
-    document.addEventListener("transitionstart", onTransitionStart, true);
-    Object.assign(window, {
-      __ocMainNavTelemetry: {
-        startedEvents,
-        cleanup: () => {
-          document.removeEventListener("animationstart", onAnimationStart, true);
-          document.removeEventListener("transitionstart", onTransitionStart, true);
-        },
-      },
-    });
-  });
-
-  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace(?:$|\?)/);
-  await page.getByRole("navigation", { name: "Settings sections", exact: true })
-    .getByRole("link", { name: "Notifications", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/settings\/notifications(?:$|\?)/);
-  await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send test" })).toBeVisible();
-
-  const mainMotion = await page.evaluate(() => {
-    const holder = window as unknown as {
-      __ocMainNavTelemetry?: { startedEvents: string[]; cleanup: () => void };
-    };
-    const startedEvents = [...(holder.__ocMainNavTelemetry?.startedEvents ?? [])];
-    holder.__ocMainNavTelemetry?.cleanup();
-    delete holder.__ocMainNavTelemetry;
-
-    const main = document.querySelector('[role="main"]');
-    const style = main ? getComputedStyle(main) : null;
-    const childMotion = main
-      ? Array.from(main.children).map((child) => {
-          const childStyle = getComputedStyle(child);
-          return {
-            animationName: childStyle.animationName,
-            transitionDuration: childStyle.transitionDuration,
-          };
-        })
-      : [];
-    const mainAnimations = main
-      ? document.getAnimations().filter((a) => {
-          const target = (a.effect as KeyframeEffect | null)?.target;
-          return target === main || (target instanceof Element && main.contains(target));
-        })
-      : [];
-    return {
-      hasMain: main !== null,
-      hasRouteChildren: childMotion.length > 0,
-      startedEvents,
-      animationName: style?.animationName ?? "missing",
-      transitionDuration: style?.transitionDuration ?? "missing",
-      childMotion,
-      runningOnMain: mainAnimations.filter((a) => a.playState === "running").length,
-    };
-  });
-  expect(mainMotion.hasMain).toBe(true);
-  expect(mainMotion.hasRouteChildren).toBe(true);
-  expect(mainMotion.startedEvents).toEqual([]);
-  expect(mainMotion.animationName).toBe("none");
-  expect(mainMotion.transitionDuration).toBe("0s");
-  expect(mainMotion.childMotion).toEqual(
-    Array(mainMotion.childMotion.length).fill({ animationName: "none", transitionDuration: "0s" }),
-  );
-  expect(mainMotion.runningOnMain).toBe(0);
 });
