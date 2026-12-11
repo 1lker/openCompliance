@@ -39,6 +39,7 @@ const sourceErrors = new Set([
   "pagination_gap",
   "unavailable",
   "invalid_response",
+  "response_too_large",
 ]);
 const coverages = new Set(["complete", "partial", "unknown"]);
 const hrStatuses = new Set(["active", "not_started", "leaver", "other"]);

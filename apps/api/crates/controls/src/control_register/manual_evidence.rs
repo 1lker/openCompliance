@@ -100,7 +100,7 @@ fn acceptance_json(evidence: &str) -> String {
 }
 
 /// SQL list of the review decisions that accept a submission as control evidence.
-pub(crate) const ACCEPTING_DECISIONS: &str = "'accepted','follow_up_requested'";
+pub const ACCEPTING_DECISIONS: &str = "'accepted','follow_up_requested'";
 /// Longest custodian document reference, in characters.
 pub(crate) const DOCUMENT_REFERENCE_MAX: usize = super::TITLE_MAX;
 

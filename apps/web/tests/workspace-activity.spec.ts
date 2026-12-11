@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { riskAcceptanceReasons } from "../src/risk-register/acceptance";
 import { truncateMiddle } from "../src/ui/truncate";
+import { mockActivityRecords } from "./support/activityMocks";
 import { person } from "./support/people";
 
 type ActivityEvent = components["schemas"]["ActivityEvent"];
@@ -1579,9 +1580,7 @@ test("a scope first-day correction names the entry, both dates, the reason, and 
   await page.route(activityPath, (route) => route.fulfill({
     json: { access: operator, events: [corrected], nextBefore: null },
   }));
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, entries: [{ id: "22", name: "Payments API" }], nextBefore: null },
-  }));
+  await mockActivityRecords(page, { scope_entry: [{ id: "22", title: "Payments API" }] }, operator);
 
   await page.goto("/activity");
   const rows = activityRows(page);

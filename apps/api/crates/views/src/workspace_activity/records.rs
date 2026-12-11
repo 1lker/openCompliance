@@ -42,8 +42,8 @@ pub struct ActivityRecordQuery {
     /// The register to search.
     #[param(inline)]
     pub record_type: ActivityRecordType,
-    /// Words the record's title or identifying detail contains, in any order and ignoring case, or
-    /// the record's exact ID; at most 160 characters. Cannot be combined with `recordId`.
+    /// Words the record's title or identifying detail contains, in any order, or the record's exact
+    /// ID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.
     pub search: Option<String>,
     /// Answers this one record, to name a record that is already selected.
     pub record_id: Option<String>,
@@ -160,9 +160,10 @@ fn reach(record_type: ActivityRecordType, member: &Member) -> Result<Option<Reac
     })
 }
 
-/// One register's rows as `id`, `title`, `detail`, `recorded_at`, `state` and `search_text`. `$1`
-/// is the workspace, `$2` the owner the reader is limited to and `$3` whether that owner also
-/// reads risks with an acceptance proposal. `None` for a type the database holds no register of.
+/// One register's rows as `id`, `title`, `detail`, `recorded_at`, `state` and `search_text`, ending
+/// in its `WHERE` clause. `$1` is the workspace, `$2` the owner the reader is limited to and `$3`
+/// whether that owner also reads risks with an acceptance proposal. `None` for a type the database
+/// holds no register of.
 fn source(record_type: ActivityRecordType) -> Option<String> {
     let revised = |table: &str, revisions: &str, key: &str, title: &str| {
         format!(
@@ -228,9 +229,8 @@ fn source(record_type: ActivityRecordType) -> Option<String> {
                               to_char(checks.checked_at AT TIME ZONE 'UTC',
                                       'YYYY-MM-DD FMDD Mon YYYY')) AS search_text
              FROM checks
-             WHERE ({check_scope})
-                OR (checks.workspace_id = $1 AND $2::text IS NULL
-                    AND checks.tombstoned_at IS NOT NULL)",
+             WHERE checks.workspace_id = $1
+               AND (({check_scope}) OR ($2::text IS NULL AND checks.tombstoned_at IS NOT NULL))",
             check_scope = checks::check_scope(),
         ),
         ActivityRecordType::Engagement => titled("audit_engagements", "title"),
@@ -329,7 +329,8 @@ fn source(record_type: ActivityRecordType) -> Option<String> {
              LEFT JOIN workspace_members belongs
                ON (belongs.workspace_id, belongs.member_id) = ($1, person.member_id)
              LEFT JOIN workspace_member_profiles profile
-               ON (profile.workspace_id, profile.member_id) = ($1, person.member_id)"
+               ON (profile.workspace_id, profile.member_id) = ($1, person.member_id)
+             WHERE TRUE"
             .to_owned(),
         ActivityRecordType::Test
         | ActivityRecordType::Change
@@ -338,6 +339,22 @@ fn source(record_type: ActivityRecordType) -> Option<String> {
         | ActivityRecordType::Connector
         | ActivityRecordType::RestoreDrill => return None,
     })
+}
+
+/// The rows of a [`source`] the search `$5` names by ID, or whose text holds each of its words `$6`.
+const MATCHING: &str = "WHERE lower(record.id) = lower($5)
+    OR 0 < ALL (SELECT strpos(lower(record.search_text), lower(word)) FROM unnest($6::text[]) word)";
+
+/// The one record `$4` of a [`source`], compared in the type of its key so the key's index finds it.
+fn named(record_type: ActivityRecordType) -> &'static str {
+    match record_type {
+        ActivityRecordType::Check => "checks.id = $4::text",
+        ActivityRecordType::Member => "person.member_id = $4::text",
+        ActivityRecordType::Engagement
+        | ActivityRecordType::Finding
+        | ActivityRecordType::CustomRule => "record.id = $4::text",
+        _ => "record.id = $4::text::bigint",
+    }
 }
 
 /// The shipped tests that match, in the order the registers' records are offered. The catalogue
@@ -369,6 +386,7 @@ fn tests(search: Option<&str>, record_id: Option<&str>) -> Vec<ActivityRecord> {
     records.sort_by_cached_key(|record| {
         let title = record.title.to_lowercase();
         (
+            record.id.to_lowercase() != wanted,
             title != wanted,
             !title.starts_with(&wanted),
             title,
@@ -382,7 +400,7 @@ fn tests(search: Option<&str>, record_id: Option<&str>) -> Vec<ActivityRecord> {
     get, path = "/api/workspace/activity/records", operation_id = "listWorkspaceActivityRecords",
     params(ActivityRecordQuery),
     responses(
-        (status = 200, description = "Up to 50 records of one type the Record filter of Activity can be set to, including retired records and incident exercises: checks newest first, every other type by title with the closest title matches first. A member is offered only the records that type's own register shows them.", body = ActivityRecordPage),
+        (status = 200, description = "Up to 50 records of one type the Record filter of Activity can be set to, including retired records and incident exercises: the record whose exact ID is searched for, then checks newest first and every other type by title with the closest title matches first. A member is offered only the records that type's own register shows them.", body = ActivityRecordPage),
         (status = 400, description = "Missing, unknown or unpickable record type, invalid search or record ID, or both a search and a record ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed, for Activity or for the register of this record type", body = ApiError),
@@ -425,22 +443,34 @@ pub async fn list(
                 .into_iter()
                 .flat_map(str::split_whitespace)
                 .collect();
+            let one = if record_id.is_some() {
+                format!("AND {}", named(record_type))
+            } else {
+                String::new()
+            };
             let order = if record_type == ActivityRecordType::Check {
                 "record.recorded_at DESC, record.id"
             } else {
-                // A title the search names exactly is never pushed out by longer ones.
-                "(lower(record.title) = lower($5)) DESC NULLS LAST,
-                 starts_with(lower(record.title), lower($5)) DESC NULLS LAST,
-                 lower(record.title), record.id"
+                "NULLIF(lower(record.title), '') NULLS LAST, record.id"
+            };
+            // A record the search names exactly, by its ID or its title, is never pushed out by
+            // others that contain the same words.
+            let (matching, closest) = match (&search, record_type) {
+                (None, _) => ("", ""),
+                (Some(_), ActivityRecordType::Check) => {
+                    (MATCHING, "(lower(record.id) = lower($5)) DESC,")
+                }
+                (Some(_), _) => (
+                    MATCHING,
+                    "(lower(record.id) = lower($5)) DESC,
+                     (lower(record.title) = lower($5)) DESC NULLS LAST,
+                     starts_with(lower(record.title), lower($5)) DESC NULLS LAST,",
+                ),
             };
             sqlx::query_as::<_, ActivityRecord>(&format!(
                 "SELECT record.id, record.title, record.detail, record.recorded_at, record.state
-                 FROM ({source}) record
-                 WHERE ($4::text IS NULL OR record.id = $4)
-                   AND (record.id = $5::text
-                        OR 0 < ALL (SELECT strpos(lower(record.search_text), lower(word))
-                                    FROM unnest($6::text[]) word))
-                 ORDER BY {order} LIMIT $7"
+                 FROM ({source} {one}) record {matching}
+                 ORDER BY {closest} {order} LIMIT $7"
             ))
             .bind(&member.workspace_id)
             .bind(reach.owner)

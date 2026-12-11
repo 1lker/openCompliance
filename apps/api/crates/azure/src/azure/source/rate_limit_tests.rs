@@ -3,7 +3,7 @@ use std::{
     net::TcpListener as StdTcpListener,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc,
     },
     time::Duration,
@@ -551,7 +551,7 @@ async fn consecutive_429s_stop_at_backoff_doublings_bound_and_preserve_rate_limi
     let server = start_scripted_server(vec![ScriptedResponse::too_many_requests(None)]).await;
     let arm = Arm::new(test_client(), "arm-tok".to_owned())
         .with_arm_origin(&server.origin)
-        .with_backoff_unit(Duration::from_millis(5))
+        .with_backoff_unit(Duration::from_millis(1))
         .with_deadline(Instant::now() + Duration::from_secs(5));
     assert_eq!(arm.get(arm_sub_url()).await, Err(SourceError::RateLimited));
     assert_eq!(server.hit_count(), BACKOFF_DOUBLINGS as usize + 2);
@@ -605,6 +605,26 @@ fn read_http_headers(stream: &mut std::net::TcpStream) {
             break;
         }
     }
+}
+
+fn accept_until_stopped(
+    listener: &StdTcpListener,
+    stop: &AtomicBool,
+) -> Option<std::net::TcpStream> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !stop.load(Ordering::Acquire) && std::time::Instant::now() < deadline {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let _ = stream.set_nonblocking(false);
+                return Some(stream);
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 fn spawn_raw_http_once(reply: impl Into<Vec<u8>>) -> (String, std::thread::JoinHandle<()>) {
@@ -664,10 +684,19 @@ async fn truncated_graph_error_bodies_return_unavailable_and_slow_body_preserves
     // 429 followed by headers arriving immediately but body stalling past deadline still
     // returns RateLimited rather than Unavailable.
     let listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<()>();
     let (done_tx, done_rx) = mpsc::channel::<()>();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_server = Arc::clone(&stop);
+    let partial_sent = Arc::new(AtomicBool::new(false));
+    let partial_sent_server = Arc::clone(&partial_sent);
     let handle = std::thread::spawn(move || {
-        let (mut first, _) = listener.accept().unwrap();
+        let _ = ready_tx.send(());
+        let Some(mut first) = accept_until_stopped(&listener, &stop_server) else {
+            return;
+        };
         let _ = first.set_read_timeout(Some(Duration::from_secs(5)));
         read_http_headers(&mut first);
         let reply_429 = concat!(
@@ -681,7 +710,9 @@ async fn truncated_graph_error_bodies_return_unavailable_and_slow_body_preserves
         let _ = first.flush();
         drop(first);
 
-        let (mut second, _) = listener.accept().unwrap();
+        let Some(mut second) = accept_until_stopped(&listener, &stop_server) else {
+            return;
+        };
         let _ = second.set_read_timeout(Some(Duration::from_secs(5)));
         read_http_headers(&mut second);
         let partial_200 = concat!(
@@ -691,17 +722,24 @@ async fn truncated_graph_error_bodies_return_unavailable_and_slow_body_preserves
             "Connection: close\r\n\r\n",
             "{\"partial\":"
         );
-        let _ = second.write_all(partial_200.as_bytes());
-        let _ = second.flush();
+        if second.write_all(partial_200.as_bytes()).is_ok() && second.flush().is_ok() {
+            partial_sent_server.store(true, Ordering::Release);
+        }
         let _ = done_rx.recv_timeout(Duration::from_secs(3));
     });
+    ready_rx.await.unwrap();
     let arm = Arm::new(test_client(), "arm-tok".to_owned())
         .with_arm_origin(&origin)
         .with_backoff_unit(Duration::from_millis(5))
         .with_deadline(Instant::now() + Duration::from_millis(400));
     let err = arm.get(arm_sub_url()).await;
+    stop.store(true, Ordering::Release);
     drop(done_tx);
     handle.join().unwrap();
+    assert!(
+        partial_sent.load(Ordering::Acquire),
+        "slow-body test must reach and send partial 200 headers before timing out"
+    );
     assert_eq!(err, Err(SourceError::RateLimited));
 }
 

@@ -202,6 +202,10 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
                             unread(SourceError::Unavailable),
                             stored.granted_scopes.clone(),
                         ),
+                        Err(RefreshError::ResponseTooLarge) => (
+                            unread(SourceError::ResponseTooLarge),
+                            stored.granted_scopes.clone(),
+                        ),
                         Ok((access, scopes)) => {
                             let granted = if scopes.is_empty() {
                                 stored.granted_scopes.clone()

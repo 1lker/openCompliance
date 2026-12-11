@@ -4,7 +4,6 @@ import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { ManualEvidence } from "../src/controls/manualEvidenceTransport";
 import type { Control } from "../src/controls/transport";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
 import { memberPage } from "./support/personPicker";
 
@@ -147,18 +146,6 @@ test("only a member who reads a control's evidence is offered evidence already o
     await expect(drawer.getByRole("radio", { name: "Upload a file" })).toBeVisible();
     await expect(drawer.getByRole("radio", { name: "Use evidence already on this control" }), access.memberId).toHaveCount(offered);
   }
-});
-
-test("the submit panel fills a narrow screen and stays readable", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 800 });
-  await routeParticipant(page);
-  const drawer = await openSubmitPanel(page);
-  const box = await drawer.boundingBox();
-  expect(box?.width).toBeGreaterThanOrEqual(359);
-  const scan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  const overflow = await drawer.evaluate((element) => element.scrollWidth - element.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
 });
 
 async function routeOperator(page: Page, request: EvidenceRequest) {

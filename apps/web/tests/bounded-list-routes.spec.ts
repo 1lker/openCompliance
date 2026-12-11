@@ -92,6 +92,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/prowler-imports/{id}": "one scan's expected-scope assessments are bounded by the checks, regions and services configured for that scan",
   "/api/iso-27001/readiness": "workspace ISO 27001 ISMS readiness summary across the fixed 7 Clauses 4–10, 93 Annex A controls, active Reduce-risk traceability, open gaps and engagement reviewer dispositions",
   "/api/retention/overview": "the workspace's retention schedule has one summary row per fixed evidence class (four classes)",
+  "/api/workspace/activity/records": "a search answers at most 50 records of one type and says when more match; a longer search narrows them",
   "/api/retention/records/{evidence_class}/{record_id}/status": "active holders blocking one evidence record's deletion are bounded by that single record's pins, open engagements, publications and holds",
 };
 

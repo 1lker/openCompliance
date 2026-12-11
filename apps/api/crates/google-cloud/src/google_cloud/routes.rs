@@ -516,7 +516,9 @@ pub async fn verify(
             match error {
                 AuthError::Unreadable => CredentialState::Unreadable,
                 AuthError::Refused => CredentialState::Refused,
-                AuthError::Unavailable => CredentialState::Unavailable,
+                AuthError::Unavailable | AuthError::ResponseTooLarge => {
+                    CredentialState::Unavailable
+                }
             },
             Vec::new(),
             false,

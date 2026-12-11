@@ -677,7 +677,10 @@ pub(crate) fn add_m365_gap(coverage: Coverage, observed: bool, error: SourceErro
             .and(observed, CoverageReason::MissingPermission)
             .and(observed, CoverageReason::OutOfLicence),
         SourceError::NotFound => coverage.and(observed, CoverageReason::OutOfLicence),
-        SourceError::Unauthorized | SourceError::NoToken | SourceError::Unavailable => {
+        SourceError::Unauthorized
+        | SourceError::NoToken
+        | SourceError::Unavailable
+        | SourceError::ResponseTooLarge => {
             coverage.and(observed, CoverageReason::SourceUnavailable)
         }
         SourceError::RateLimited => coverage.and(observed, CoverageReason::RateLimit),
@@ -712,6 +715,10 @@ pub(crate) fn read_m365_error_text(error: SourceError, permission: &str, licence
             "Not observed: Microsoft Graph could not be read in full or returned an unexpected payload."
                 .to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Not observed: {}",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        ),
     }
 }
 

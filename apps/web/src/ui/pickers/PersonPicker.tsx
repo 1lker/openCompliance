@@ -1,5 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Icon } from "@astryxdesign/core/Icon";
 import {
   Typeahead,
   TypeaheadItem,
@@ -33,6 +35,8 @@ type RoleSource = {
   onAuthFailure: (error?: ApiError) => void;
   /** Every member ID the server has returned in this scope, for forms that only submit a returned member. */
   onReturnedIdsChange?: (returnedIds: ReadonlySet<string>) => void;
+  /** Optional reason disabling an otherwise selectable member (such as the current owner of every selected item). */
+  disabledMemberReason?: (memberId: string) => string | undefined;
   people?: never;
 };
 
@@ -43,6 +47,7 @@ type ListSource = {
   role?: never;
   onAuthFailure?: never;
   onReturnedIdsChange?: never;
+  disabledMemberReason?: never;
 };
 
 export type PersonPickerProps = (RoleSource | ListSource) & {
@@ -108,7 +113,7 @@ function UnavailablePerson({ children }: { children: ReactNode }) {
       option.removeEventListener("mousedown", keepFocus, true);
     };
   }, []);
-  return <div ref={mark}>{children}</div>;
+  return <div ref={mark} className="oc-person-picker-option">{children}</div>;
 }
 
 /**
@@ -139,6 +144,7 @@ export function PersonPicker(props: PersonPickerProps) {
   const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(() => new Set());
   // The chosen member whose lookup failed: their name is not known, which is not the same as no such member.
   const [lookupFailed, setLookupFailed] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
   const returned = useRef<Set<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
   const menu = useRef<BaseTypeaheadHandle>(null);
@@ -222,11 +228,16 @@ export function PersonPicker(props: PersonPickerProps) {
         const before = returned.current.size;
         for (const id of page.memberIds) returned.current.add(id);
         if (returned.current.size !== before) current.onReturnedIdsChange?.(new Set(returned.current));
-        return page.memberIds.map((memberId) => toItem({
-          memberId,
-          displayName: pageName(memberId, members),
-          detail: serverDetail(roleLabel, members.get(memberId)),
-        }));
+        return page.memberIds.map((memberId) => {
+          const disabledReason = latest.current.disabledMemberReason?.(memberId);
+          return toItem({
+            memberId,
+            displayName: pageName(memberId, members),
+            // Drop contact email on disabled options so the disabled reason stays fully readable at narrow widths.
+            detail: disabledReason ? roleLabel : serverDetail(roleLabel, members.get(memberId)),
+            disabledReason,
+          });
+        });
       } catch (failure: unknown) {
         if (own.signal.aborted && !(failure instanceof DOMException && failure.name === "TimeoutError")) return [];
         if (isScopeFailure(failure)) {
@@ -307,6 +318,9 @@ export function PersonPicker(props: PersonPickerProps) {
   const fieldStatus: TypeaheadStatus | undefined = nobody && !loadError
     ? { type: "warning", message: `No ${roleNoun} members in this workspace yet. Add one in Members.` }
     : status;
+  const menuErrorMessage = menuOpen && fieldStatus?.type === "error" && fieldStatus.message
+    ? fieldStatus.message
+    : undefined;
 
   // One block: a failure and its Retry stay under this field in any row of fields.
   return (
@@ -322,6 +336,7 @@ export function PersonPicker(props: PersonPickerProps) {
         onChange={(item) => {
           if (!item?.auxiliaryData?.disabledReason) onChange(item?.id ?? "");
         }}
+        onOpenChange={setMenuOpen}
         hasEntriesOnFocus
         maxMenuItems={EVERY_RESULT}
         isRequired={isRequired}
@@ -335,6 +350,19 @@ export function PersonPicker(props: PersonPickerProps) {
           role: "listbox",
           render: ({ listbox, isEmptySearch }) => (
             <>
+              {menuErrorMessage && (
+                <div aria-hidden="true">
+                  <VStack paddingInline={3} paddingBlock={2}>
+                    <div className="oc-person-picker-menu-error">
+                      <span className="oc-person-picker-menu-error-icon">
+                        <Icon icon="error" size="sm" color="inherit" />
+                      </span>
+                      <span>{menuErrorMessage}</span>
+                    </div>
+                  </VStack>
+                  <Divider />
+                </div>
+              )}
               {listbox}
               {hasMore && !isEmptySearch && (
                 <MoreMatches>More people match. Type more of the name to narrow the list.</MoreMatches>
@@ -348,7 +376,8 @@ export function PersonPicker(props: PersonPickerProps) {
             <TypeaheadItem
               item={item}
               isDisabled={Boolean(reason)}
-              description={[item.auxiliaryData?.detail, reason].filter(Boolean).join(" · ") || undefined}
+              className="oc-person-picker-option"
+              description={[reason, item.auxiliaryData?.detail].filter(Boolean).join(" · ") || undefined}
             />
           );
           return reason ? <UnavailablePerson>{option}</UnavailablePerson> : option;

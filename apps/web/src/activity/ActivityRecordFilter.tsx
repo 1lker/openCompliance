@@ -17,13 +17,12 @@ import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { MoreMatches } from "../ui/pickers/MoreMatches";
 import { activityRecordTypePlural, activityRecordTypeSingular, type ActivityRecordType } from "./filters";
 import {
-  ActivityScopeError,
   listActivityRecords,
   type ActivityEvent,
   type ActivityRecord,
   type ActivityRecordState,
 } from "./transport";
-import { activityKeys, canReadRecordChoices } from "./useWorkspaceActivity";
+import { activityKeys, canReadRecordChoices, isActivityScopeFailure } from "./useWorkspaceActivity";
 
 type RecordItem = SearchableItem<{ record: ActivityRecord | null; description?: string }>;
 
@@ -153,7 +152,8 @@ export function useActivityRecordFilter({ access, recordType, recordId, events, 
       return records[0] ?? null;
     },
   });
-  const isForeign = naming.error instanceof ActivityScopeError;
+  // The session boundary itself settles a 401 or 403 of any query.
+  const isForeign = isActivityScopeFailure(naming.error) && !isAuthError(naming.error);
   useLayoutEffect(() => {
     if (isForeign) latest.current.onAccessChange();
   }, [isForeign]);
@@ -177,13 +177,13 @@ export function useActivityRecordFilter({ access, recordType, recordId, events, 
           : items;
       } catch (failure) {
         if (own.signal.aborted) return [];
-        if (failure instanceof ActivityScopeError || isAuthError(failure)) {
-          latest.current.onAccessChange(isAuthError(failure) ? failure : undefined);
-          return [];
-        }
-        setAnswer({ listKey, failed: true, hasMore: false });
-        // The notice above the list says what failed and offers Retry; an empty menu would read as no records.
+        // An empty menu would read as no records, so a failed read leaves none open.
         menuRef.current?.close();
+        if (isActivityScopeFailure(failure)) {
+          latest.current.onAccessChange(isAuthError(failure) ? failure : undefined);
+        } else {
+          setAnswer({ listKey, failed: true, hasMore: false });
+        }
         throw failure;
       }
     };
@@ -218,10 +218,18 @@ export function useActivityRecordFilter({ access, recordType, recordId, events, 
       if (namingFailed) void refetch();
       if (!list.failed) return;
       const input = inputRef.current;
-      input?.focus();
-      if (input !== null && input.ownerDocument.activeElement === input) menuRef.current?.open();
       // Filters collapsed on a narrow screen have no list to open; it is read when they are opened again.
-      else setAnswer({ listKey, failed: false, hasMore: false });
+      if (input === null || input.getClientRects().length === 0) {
+        setAnswer({ listKey, failed: false, hasMore: false });
+        return;
+      }
+      const text = input.value;
+      const hadFocus = input.ownerDocument.activeElement === input;
+      // A click on the field, as a person would make: it also brings back the search box that the chosen record's name
+      // covers. The field then reads the list itself when it gains focus with no text, or when the click put a new text
+      // in it. Only when it did neither is the list opened here, so one Retry sends one request.
+      input.parentElement?.click();
+      if (input.value === text && (text !== "" || hadFocus)) menuRef.current?.open();
     },
     remember: (item) => {
       const picked = item?.auxiliaryData?.record;
@@ -270,7 +278,7 @@ export function ActivityRecordFilter({ recordType, filter, onChange }: {
           <>
             {listbox}
             {filter.hasMore && !isEmptySearch && (
-              <MoreMatches>{`There are more ${plural}. Type more of the title to narrow the list.`}</MoreMatches>
+              <MoreMatches>{`There are more ${plural}. Type more to narrow the list.`}</MoreMatches>
             )}
           </>
         ),

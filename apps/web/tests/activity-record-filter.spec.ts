@@ -152,7 +152,9 @@ test("offers incident exercises and the workspace's own system actor", async ({ 
 test("reports a failed or malformed record list once and reads it again on Retry", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   let mode: "fail" | "malformed" | "answer" = "fail";
+  let reads = 0;
   await page.route(activityRecordsPath, (route) => {
+    reads += 1;
     if (mode === "fail") return route.fulfill({ status: 500, json: { error: "unavailable" } });
     const url = new URL(route.request().url());
     const answer = activityRecordPage(operator, scopeEntries, url);
@@ -183,6 +185,8 @@ test("reports a failed or malformed record list once and reads it again on Retry
   mode = "answer";
   await retryButton(page).click();
   await expect(page.getByRole("option", { name: /^Billing Core/ })).toHaveCount(2);
+  // The first read and one for each Retry.
+  expect(reads).toBe(3);
   await expect(retryButton(page)).toHaveCount(0);
   await expect(recordField(page)).not.toHaveAttribute("aria-invalid", "true");
 
@@ -194,6 +198,7 @@ test("reports a failed or malformed record list once and reads it again on Retry
   await retryButton(page).click();
   await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toBeVisible();
   await expect(recordField(page)).toHaveValue("legacy");
+  expect(reads).toBe(5);
 
   // Collapsed filters have no list to open, so Retry withdraws the notice and opening them reads the list.
   if (page.viewportSize()!.width < 640) {
@@ -225,6 +230,123 @@ test("keeps the filter and offers Retry when the selected record cannot be named
   fails = false;
   await retryButton(page).click();
   await expect(chosenValue(page, "Record")).toContainText("Legacy Payroll");
+  await expect(retryButton(page)).toHaveCount(0);
+});
+
+test("Retry opens the search of a record that is already chosen, with one read per click", { tag: "@webkit" }, async ({ page }) => {
+  await mockSession(page);
+  let fails = false;
+  const searches: Array<string | null> = [];
+  await page.route(activityRecordsPath, (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("recordId")) searches.push(url.searchParams.get("search"));
+    return fails
+      ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+      : route.fulfill({ json: activityRecordPage(operator, scopeEntries, url) });
+  });
+  await mockActivity(page);
+
+  await page.goto(`/activity?recordType=scope_entry&recordId=${LEGACY_PAYROLL_ID}`);
+  const chosen = chosenValue(page, "Record");
+  await expect(chosen).toContainText("Legacy Payroll");
+
+  // Leaving the field for Retry puts the chosen record's name back over the search box.
+  fails = true;
+  await chosen.click();
+  await expect(retryButton(page)).toBeVisible();
+  fails = false;
+  await retryButton(page).click();
+  await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toBeVisible();
+  await expect(chosen).toHaveCount(0);
+  await expect(recordField(page)).toBeFocused();
+  await expect(recordField(page)).toHaveValue("Legacy Payroll");
+  expect(searches).toEqual(["Legacy Payroll", "Legacy Payroll"]);
+
+  // The same after another search failed: what is typed next is searched and can be chosen.
+  fails = true;
+  await page.keyboard.type("billing");
+  await expect(retryButton(page)).toBeVisible();
+  fails = false;
+  await retryButton(page).click();
+  await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toBeVisible();
+  await expect(chosen).toHaveCount(0);
+  await page.keyboard.type("billing");
+  const billing = page.getByRole("option", { name: /^Billing Core/ });
+  await expect(billing).toHaveCount(2);
+  await billing.first().click();
+  await expect(page).toHaveURL(new RegExp(`recordId=${ACTIVE_BILLING_CORE_ID}(?:&|$)`));
+  expect(searches).toEqual(["Legacy Payroll", "Legacy Payroll", "billing", "Legacy Payroll", "billing"]);
+});
+
+test("drops a slower answer to an earlier search or record type", async ({ page }) => {
+  await mockSession(page);
+  const held: Array<() => Promise<void>> = [];
+  await page.route(activityRecordsPath, (route) => {
+    const url = new URL(route.request().url());
+    const search = url.searchParams.get("search");
+    if (search === "platform" || search === "billing") {
+      const answer = search === "platform"
+        ? { json: activityRecordPage(operator, scopeEntries, url) }
+        : { status: 500, json: { error: "unavailable" } };
+      // The page has given the request up by the time it is answered.
+      held.push(() => route.fulfill(answer).catch(() => undefined));
+      return undefined;
+    }
+    const records = url.searchParams.get("recordType") === "incident"
+      ? [{ id: "31", title: "Ransomware tabletop" }]
+      : scopeEntries;
+    return route.fulfill({ json: activityRecordPage(operator, records, url) });
+  });
+  await mockActivity(page);
+
+  await page.goto("/activity");
+  await expect(activityTable(page)).toBeVisible();
+  await chooseRecordType(page, "Scope entry");
+  // "platform" matches more records than one answer holds.
+  await recordField(page).fill("platform");
+  await expect.poll(() => held.length).toBe(1);
+  await recordField(page).fill("payroll");
+  const payroll = page.getByRole("option", { name: /^Legacy Payroll/ });
+  await expect(payroll).toBeVisible();
+  await held[0]!();
+  // A search the page sends later shows that the late answer had its turn.
+  await recordField(page).fill("legacy payroll");
+  await expect(payroll).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByText(/^There are more scope entries/)).toHaveCount(0);
+
+  await recordField(page).fill("billing");
+  await expect.poll(() => held.length).toBe(2);
+  await page.keyboard.press("Escape");
+  await chooseRecordType(page, "Incident");
+  await recordField(page).click();
+  await expect(page.getByRole("option", { name: "Ransomware tabletop" })).toBeVisible();
+  await held[1]!();
+  await recordField(page).fill("ransomware");
+  await expect(page.getByRole("option", { name: "Ransomware tabletop" })).toBeVisible();
+  await expect(retryButton(page)).toHaveCount(0);
+});
+
+test("checks the session again, with no empty list, when the server no longer finds the records", async ({ page }) => {
+  let sessionRequests = 0;
+  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
+  let isFound = true;
+  await page.route(activityRecordsPath, (route) => (isFound
+    ? route.fulfill({ json: activityRecordPage(operator, scopeEntries, new URL(route.request().url())) })
+    : route.fulfill({ status: 404, json: { error: "not_found" } })));
+  await mockActivity(page);
+
+  await page.goto("/activity");
+  await expect(activityTable(page)).toBeVisible();
+  await chooseRecordType(page, "Scope entry");
+  await recordField(page).click();
+  await expect(page.getByRole("option", { name: /^Billing Core/ })).toHaveCount(2);
+  const sessionsBefore = sessionRequests;
+  isFound = false;
+  await recordField(page).fill("payroll");
+  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore);
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(page.getByText("No scope entry matches this search")).toHaveCount(0);
   await expect(retryButton(page)).toHaveCount(0);
 });
 

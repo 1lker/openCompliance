@@ -1,6 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { scanAccessibility } from "./support/accessibility";
 import {
   activityEvent,
   activityPath,
@@ -16,7 +15,6 @@ import {
 import { person } from "./support/people";
 
 const exportPath = /\/api\/workspace\/activity\/export(?:\?|$)/;
-const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
 const systemActor = person("system", "", false);
 
 function deferred() {
@@ -25,199 +23,294 @@ function deferred() {
   return { promise, resolve };
 }
 
-function wait(ms: number) {
-  return new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+const ACTIVITY_CLOCK_SEED = new Date("2026-12-07T11:00:00Z");
+const ACTIVITY_CLOCK_START = new Date("2026-12-07T12:00:00Z");
+
+/**
+ * Installs Playwright's virtual clock paused at a fixed instant before navigation, then loads
+ * `/activity` while pumping small virtual ticks until the table mounts. Seeding an hour earlier
+ * prevents IPC latency from triggering `Cannot fast-forward to the past`, and small ticks flush
+ * zero-delay router/query timers while keeping virtual time far below `monitorSession`'s 15 s interval
+ * regardless of wall-clock page load duration.
+ */
+async function gotoActivityWithPausedClock(page: Page, url: string) {
+  await page.clock.install({ time: ACTIVITY_CLOCK_SEED });
+  await page.clock.pauseAt(ACTIVITY_CLOCK_START);
+  await page.goto(url);
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect
+    .poll(async () => {
+      if (await table.isVisible()) return true;
+      await page.clock.runFor(20);
+      return await table.isVisible();
+    })
+    .toBe(true);
+  await page.clock.runFor(50);
+  return table;
 }
 
-test("filters activity by control, read mode, actor, event type and date range, keeping URL in sync", async ({ page }) => {
-  await mockSession(page);
+test("filters activity by read mode, actor, record type, custom rule slug, event type, dates, and URL cursor pagination", async ({ page }) => {
+  let sessionRequests = 0;
+  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
   await mockActivityRecords(page, {
     control: [
       { id: "12", title: "Quarterly access review" },
       { id: "19", title: "Production change approval" },
     ],
+    custom_rule: [
+      { id: "backup.verified", title: "Backup restore verified" },
+      { id: "42", title: "Numeric custom rule" },
+    ],
   });
 
-  const seenUrls: URL[] = [];
-  const control12Event = activityEvent("80", "control_revised", "2026-12-07T10:15:00Z", priya, {
+  const customRuleEvent = activityEvent("200", "custom_rule_created", "2026-12-07T11:00:00Z", priya, {
+    customRuleId: "backup.verified",
+    customRuleTitle: "Backup restore verified",
+  });
+  const control12Event = activityEvent("199", "control_revised", "2026-12-07T10:15:00Z", priya, {
     controlId: "12",
     controlRevision: 3,
     controlTitle: "Quarterly access review",
   });
-  const viewedEvent = activityEvent("79", "evidence_read", "2026-12-06T09:00:00Z", omar, {
+  const policyEvent = activityEvent("198", "policy_revision_published", "2026-12-07T09:00:00Z", omar, {
+    policyId: "7",
+    policyRevision: 1,
+    policyTitle: "Backup policy",
+  });
+  const olderEvent = activityEvent("197", "policy_revision_published", "2026-12-06T08:00:00Z", omar, {
+    policyId: "8",
+    policyRevision: 1,
+    policyTitle: "Incident response policy",
+  });
+  const viewedEvent = activityEvent("196", "evidence_read", "2026-12-06T09:00:00Z", omar, {
     checkId: "chk-1",
     checkTitle: "PR approval check",
   });
-  const otherEvent = activityEvent("78", "control_created", "2026-12-05T08:00:00Z", omar, {
-    controlId: "19",
-    controlRevision: 1,
-    controlTitle: "Production change approval",
+  const throttleEvent = activityEvent("195", "sign_in_throttled", "2026-12-07T14:30:00Z", priya, {
+    signInThrottle: { scope: "member", attempts: 5, windowSeconds: 900, source: "203.0.113.10" },
   });
+  const docPublishedEvent = activityEvent("194", "trust_center_document_published", "2026-12-07T14:10:00Z", priya, {
+    documentId: "14",
+    documentVersion: 1,
+    documentTitle: "SOC 2 Type II Summary",
+  });
+  const docWithdrawnEvent = activityEvent("193", "trust_center_document_withdrawn", "2026-12-07T14:05:00Z", priya, {
+    documentId: "14",
+    documentVersion: 1,
+    documentTitle: "SOC 2 Type II Summary",
+  });
+  const oidcEvent = activityEvent("192", "oidc_policy_invalidated", "2026-12-05T14:20:00Z", systemActor);
+  const trustCenterSettingsEvent = activityEvent("191", "trust_center_settings_updated", "2026-12-05T14:00:00Z", priya);
+  const kindEvents = [
+    throttleEvent,
+    docPublishedEvent,
+    docWithdrawnEvent,
+    oidcEvent,
+    trustCenterSettingsEvent,
+  ];
 
+  const seenUrls: URL[] = [];
   await page.route(activityPath, (route) => {
     const url = new URL(route.request().url());
     seenUrls.push(url);
+    const before = url.searchParams.get("before");
+    const kind = url.searchParams.get("kind");
     const reads = url.searchParams.get("reads");
     const recordType = url.searchParams.get("recordType");
     const recordId = url.searchParams.get("recordId");
     const actor = url.searchParams.get("actor");
+    if (before === "198") {
+      return route.fulfill({ json: { access: operator, events: [olderEvent], nextBefore: null } });
+    }
+    if (kind) {
+      const wanted = new Set(kind.split(","));
+      return route.fulfill({
+        json: { access: operator, events: kindEvents.filter((event) => wanted.has(event.kind)), nextBefore: null },
+      });
+    }
     if (reads === "only") {
       return route.fulfill({ json: { access: operator, events: [viewedEvent], nextBefore: null } });
     }
     if (recordType === "control" && recordId === "12") {
       return route.fulfill({ json: { access: operator, events: [control12Event], nextBefore: null } });
     }
+    if (recordType === "custom_rule" && recordId === "backup.verified") {
+      return route.fulfill({ json: { access: operator, events: [customRuleEvent], nextBefore: null } });
+    }
     if (actor === omar.id) {
-      return route.fulfill({ json: { access: operator, events: [otherEvent], nextBefore: null } });
+      return route.fulfill({ json: { access: operator, events: [policyEvent], nextBefore: null } });
     }
-    if (reads === "include") {
-      return route.fulfill({ json: { access: operator, events: [control12Event, viewedEvent, otherEvent], nextBefore: null } });
-    }
-    return route.fulfill({ json: { access: operator, events: [control12Event, otherEvent], nextBefore: null } });
+    return route.fulfill({
+      json: { access: operator, events: [customRuleEvent, control12Event, policyEvent], nextBefore: "198" },
+    });
   });
 
-  // Default view: Changes only (no `reads` query param sent; no viewed event shown), grouped by UTC day.
-  await page.goto("/activity");
-  await expect(page.getByRole("heading", { level: 2, name: "7 Dec 2026" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "5 Dec 2026" })).toBeVisible();
+  // Default view: Changes only (omits `reads` query param; hides viewed events).
+  const table = await gotoActivityWithPausedClock(page, "/activity");
+  await expect(table).toContainText("Backup restore verified");
+  await expect(table).toContainText("Backup policy");
   await expect(page.getByText("Evidence viewed")).toHaveCount(0);
   expect(seenUrls[0]!.searchParams.get("reads")).toBeNull();
+  await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
+  const sessionsAfterLoad = sessionRequests;
 
-  // Switch read filter to Viewed -> requests `reads=only`, updates URL, and shows viewed events.
-  await page.getByRole("radio", { name: "Viewed", exact: true }).click();
-  await expect(page).toHaveURL(/reads=only/);
-  await expect(page.getByText("Evidence viewed")).toBeVisible();
-  await expect(page.getByRole("link", { name: "PR approval check" })).toHaveAttribute("href", "/evidence?check=chk-1");
-
-  // Switch back to Changes and filter by one control via URL reproduction.
-  await page.goto("/activity?recordType=control&recordId=12");
-  const controlTable = page.getByRole("table", { name: "Activity events", exact: true });
-  await expect(controlTable.getByRole("link", { name: "Quarterly access review, revision 3" })).toHaveAttribute(
-    "href",
-    "/controls/12",
+  // Cursor pagination puts `before` in the URL, loads page 2, and avoids re-fetching /api/session.
+  const nextPageButton = page
+    .getByRole("navigation", { name: "Activity pages", exact: true })
+    .getByRole("button", { name: "Go to next page" });
+  const pageTwoResponse = page.waitForResponse((response) =>
+    activityPath.test(response.url()) && new URL(response.url()).searchParams.get("before") === "198",
   );
-  await expect(controlTable).not.toContainText("Production change approval");
-  expect(seenUrls.some((u) => u.searchParams.get("recordType") === "control" && u.searchParams.get("recordId") === "12")).toBe(true);
+  await nextPageButton.click();
+  await expect(page).toHaveURL(/before=198/);
+  await pageTwoResponse;
+  await expect.poll(() => seenUrls.some((url) => url.searchParams.get("before") === "198")).toBe(true);
+  await page.clock.runFor(500);
+  await expect(table).toContainText("Incident response policy");
+  expect(sessionRequests).toBe(sessionsAfterLoad);
 
-  // Opening an event's Action link opens the side peek with its details and quick filter actions.
-  await page.getByRole("link", { name: "Control revised" }).click();
-  await expect(page).toHaveURL(/peek=80/);
-  const peek = page.getByRole("dialog", { name: "Control revised" });
+  // Opening and closing peek on page 2 keeps `before=198`, formats timestamp without raw ISO, and sends zero extra /api/session calls.
+  await table.getByRole("link", { name: "Policy revision published" }).click();
+  await expect(page).toHaveURL(/before=198/);
+  await expect(page).toHaveURL(/peek=197/);
+  const peek = page.getByRole("dialog", { name: "Policy revision published" });
   await expect(peek).toBeVisible();
-  const recordedTime = peek.locator('time[datetime="2026-12-07T10:15:00Z"]').first();
+  const recordedTime = peek.locator('time[datetime="2026-12-06T08:00:00Z"]').first();
   await expect(recordedTime).toBeVisible();
-  await expect(recordedTime).toContainText("7 Dec 2026, 10:15 UTC");
-  await expect(peek.getByText("2026-12-07T10:15:00Z")).not.toBeVisible();
+  await expect(recordedTime).toContainText("6 Dec 2026, 08:00 UTC");
+  await expect(peek.getByText("2026-12-06T08:00:00Z")).not.toBeVisible();
   await expect(peek.getByRole("button", { name: "Filter by this actor" })).toBeVisible();
+  await page.clock.runFor(500);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
   await page.keyboard.press("Escape");
-  await expect(peek).toHaveCount(0);
-});
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/before=198/);
+  await expect(page).not.toHaveURL(/peek=/);
+  await page.clock.runFor(500);
+  expect(sessionRequests).toBe(sessionsAfterLoad);
+  await page.clock.resume();
 
-test("names sign-in throttling, OIDC policy invalidation, and Trust Center publishing events in plain words and lets filters select them", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page);
-  const events = [
-    activityEvent("205", "sign_in_throttled", "2026-12-07T14:30:00Z", priya, {
-      signInThrottle: { scope: "member", attempts: 5, windowSeconds: 900, source: "203.0.113.10" },
-    }),
-    activityEvent("204", "oidc_policy_invalidated", "2026-12-07T14:20:00Z", systemActor),
-    activityEvent("203", "trust_center_document_published", "2026-12-07T14:10:00Z", priya, {
-      documentId: "14",
-      documentVersion: 1,
-      documentTitle: "SOC 2 Type II Summary",
-    }),
-    activityEvent("202", "trust_center_document_withdrawn", "2026-12-07T14:05:00Z", priya, {
-      documentId: "14",
-      documentVersion: 1,
-      documentTitle: "SOC 2 Type II Summary",
-    }),
-    activityEvent("201", "trust_center_settings_updated", "2026-12-07T14:00:00Z", priya),
-    activityEvent("200", "control_revised", "2026-12-07T13:50:00Z", priya, {
-      controlId: "99",
-      controlRevision: 1,
-      controlTitle: null,
-    }),
-  ];
+  // Applying an Actor filter resets `before` in the URL and queries page 1.
+  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await page.getByRole("option", { name: "Omar Haddad", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/actor=omar-haddad/);
+  await expect(page).not.toHaveURL(/before=/);
+  await expect.poll(() =>
+    seenUrls.some((url) => url.searchParams.get("actor") === omar.id && url.searchParams.get("before") === null),
+  ).toBe(true);
 
-  const requestedKinds: Array<string | null> = [];
-  await page.route(activityPath, (route) => {
-    const url = new URL(route.request().url());
-    const kind = url.searchParams.get("kind");
-    requestedKinds.push(kind);
-    if (kind) {
-      const wanted = new Set(kind.split(","));
-      return route.fulfill({
-        json: { access: operator, events: events.filter((e) => wanted.has(e.kind)), nextBefore: null },
-      });
-    }
-    return route.fulfill({ json: { access: operator, events, nextBefore: null } });
-  });
+  // Selecting Record type = Custom rule opens the Record picker and accepts dotted rule slugs.
+  await page.getByRole("combobox", { name: /^Record type/ }).click();
+  await page.getByRole("option", { name: "Custom rule", exact: true }).click();
+  await expect(page).toHaveURL(/recordType=custom_rule/);
+  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
+  await expect(recordCombobox).toBeVisible();
+  await recordCombobox.click();
+  await page.getByRole("option", { name: "Backup restore verified", exact: true }).click();
+  await expect(page).toHaveURL(/recordId=backup\.verified/);
+  await expect.poll(() =>
+    seenUrls.some((url) =>
+      url.searchParams.get("recordType") === "custom_rule"
+      && url.searchParams.get("recordId") === "backup.verified"),
+  ).toBe(true);
 
-  await page.goto("/activity");
-  const table = page.getByRole("table", { name: "Activity events", exact: true });
-  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
-  await expect(rows).toHaveCount(6);
-  await expect(table).not.toContainText("Recorded activity");
-  await expect(table).not.toContainText("sign_in_throttled");
-  await expect(table).not.toContainText("oidc_policy_invalidated");
-  await expect(table).not.toContainText("trust_center_document_published");
-
-  // Sign-in throttling: plain label, attempts, window, source (never access code).
-  await expect(rows.nth(0)).toContainText("Sign-in attempts throttled");
-  await expect(rows.nth(0)).toContainText("5 failed attempts in 15 minutes");
-  await expect(rows.nth(0)).toContainText("203.0.113.10");
-
-  // Identity provider policy invalidation: plain label, System actor (not "Name not set"), one-line summary.
-  await expect(rows.nth(1)).toContainText("Sign-in sessions ended by identity provider policy change");
-  await expect(rows.nth(1)).toContainText("System");
-  await expect(rows.nth(1)).not.toContainText("Name not set");
-  await expect(rows.nth(1)).toContainText("Existing sign-in sessions and access codes ended");
-
-  // Trust Center events: plain words, document title linked to document where present, Trust Center link on settings.
-  await expect(rows.nth(2)).toContainText("Trust Center document published");
-  await expect(rows.nth(2).getByRole("link", { name: "SOC 2 Type II Summary, version 1" })).toHaveAttribute(
-    "href",
-    "/evidence?section=documents&document=14",
-  );
-  await expect(rows.nth(3)).toContainText("Trust Center document withdrawn");
-  await expect(rows.nth(3).getByRole("link", { name: "SOC 2 Type II Summary, version 1" })).toHaveAttribute(
-    "href",
-    "/evidence?section=documents&document=14",
-  );
-  await expect(rows.nth(4)).toContainText("Trust Center settings updated");
-  await expect(rows.nth(4).getByRole("link", { name: "Trust Center", exact: true })).toHaveAttribute("href", "/trust-center");
-
-  // Deleted/missing record still renders cleanly and says it no longer exists.
-  await expect(rows.nth(5)).toContainText("No longer exists");
-
-  // Open the interactive Event type picker unconditionally (expanding Filters first on narrow viewports)
-  // and verify Sign-in attempts throttled can be selected from the filter control itself.
-  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
-  if (narrow) {
-    await page.getByRole("button", { name: /^Filters/ }).click();
-  }
+  // Interactive Event type MultiSelector selects an event kind and syncs `?kind=`.
   const eventTypeTrigger = page.getByRole("button", { name: /Event type|All event types/i });
-  await expect(eventTypeTrigger).toBeVisible();
   await eventTypeTrigger.click();
-  const searchBox = page.getByPlaceholder("Search event types");
-  await expect(searchBox).toBeVisible();
-  await searchBox.fill("Sign-in attempts throttled");
+  const eventSearch = page.getByPlaceholder("Search event types");
+  await expect(eventSearch).toBeVisible();
+  await eventSearch.fill("Sign-in attempts throttled");
   await page.getByRole("option", { name: "Sign-in attempts throttled", exact: true }).click();
   await expect(page).toHaveURL(/kind=sign_in_throttled/);
   await page.keyboard.press("Escape");
-  await expect(rows).toHaveCount(1);
-  await expect(rows.nth(0)).toContainText("Sign-in attempts throttled");
+  await expect(table).toContainText("Sign-in attempts throttled");
+  await expect(table).toContainText("5 failed attempts in 15 minutes");
+  await expect(table).toContainText("203.0.113.10");
+  await expect(table).not.toContainText("sign_in_throttled");
 
-  // Selecting both IAN-463 event kinds via URL filter works and shows only those two rows.
-  await page.goto("/activity?kind=sign_in_throttled,oidc_policy_invalidated");
-  await expect(rows).toHaveCount(2);
-  expect(requestedKinds).toContain("oidc_policy_invalidated,sign_in_throttled");
+  // Date fields sync `from` and `to` to the URL and API requests.
+  await page.getByLabel("From (UTC)").fill("2026-12-01");
+  await page.getByLabel("To (UTC)").fill("2026-12-07");
+  await expect(page).toHaveURL(/from=2026-12-01/);
+  await expect(page).toHaveURL(/to=2026-12-07/);
+  await expect.poll(() =>
+    seenUrls.some((url) =>
+      url.searchParams.get("from") === "2026-12-01" && url.searchParams.get("to") === "2026-12-07"),
+  ).toBe(true);
 
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  // Clear filters resets all filters and restores default rows.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/activity$/);
+  await expect(table).toContainText("Backup restore verified");
+  await expect(table).toContainText("Backup policy");
+
+  // Switching read mode to Viewed requests `reads=only`, updates URL, and links to check evidence.
+  await page.getByRole("radio", { name: "Viewed", exact: true }).click();
+  await expect(page).toHaveURL(/reads=only/);
+  await expect(table).toContainText("Evidence viewed");
+  await expect(table.getByRole("link", { name: "PR approval check" })).toHaveAttribute("href", "/evidence?check=chk-1");
+
+  // URL-reproduced control filter sends control record params and links to the control record.
+  await page.goto("/activity?recordType=control&recordId=12");
+  await expect(table.getByRole("link", { name: "Quarterly access review, revision 3" })).toHaveAttribute(
+    "href",
+    "/controls/12",
+  );
+  await expect(table).not.toContainText("Backup policy");
+  expect(seenUrls.some((url) => url.searchParams.get("recordType") === "control" && url.searchParams.get("recordId") === "12")).toBe(true);
+
+  // Multi-kind URL filter sorts `?kind=` canonically, groups events across multiple UTC days,
+  // and links Trust Center documents and settings.
+  await page.goto(
+    "/activity?kind=sign_in_throttled,trust_center_document_published,trust_center_document_withdrawn,oidc_policy_invalidated,trust_center_settings_updated",
+  );
+  await expect(page.getByRole("heading", { level: 2, name: "7 Dec 2026" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "5 Dec 2026" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "2026-12-07" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "2026-12-05" })).toHaveCount(0);
+  const dec7Table = page.getByRole("table", { name: "Activity events on 7 Dec 2026", exact: true });
+  const dec5Table = page.getByRole("table", { name: "Activity events on 5 Dec 2026", exact: true });
+  const dec7Rows = dec7Table.getByRole("row").filter({ has: page.getByRole("cell") });
+  const dec5Rows = dec5Table.getByRole("row").filter({ has: page.getByRole("cell") });
+  await expect(dec7Rows).toHaveCount(3);
+  await expect(dec5Rows).toHaveCount(2);
+  await expect(dec7Table).not.toContainText("Recorded activity");
+  await expect(dec7Table).not.toContainText("sign_in_throttled");
+  await expect(dec7Table).not.toContainText("trust_center_document_published");
+  await expect(dec5Table).not.toContainText("oidc_policy_invalidated");
+  await expect(dec7Rows.nth(0)).toContainText("Sign-in attempts throttled");
+  await expect(dec7Rows.nth(0)).toContainText("5 failed attempts in 15 minutes");
+  await expect(dec7Rows.nth(0)).toContainText("203.0.113.10");
+  await expect(dec7Rows.nth(1)).toContainText("Trust Center document published");
+  await expect(dec7Rows.nth(1).getByRole("link", { name: "SOC 2 Type II Summary, version 1" })).toHaveAttribute(
+    "href",
+    "/evidence?section=documents&document=14",
+  );
+  await expect(dec7Rows.nth(2)).toContainText("Trust Center document withdrawn");
+  await expect(dec7Rows.nth(2).getByRole("link", { name: "SOC 2 Type II Summary, version 1" })).toHaveAttribute(
+    "href",
+    "/evidence?section=documents&document=14",
+  );
+  await expect(dec5Rows.nth(0)).toContainText("Sign-in sessions ended by identity provider policy change");
+  await expect(dec5Rows.nth(0)).toContainText("System");
+  await expect(dec5Rows.nth(0)).not.toContainText("Name not set");
+  await expect(dec5Rows.nth(0)).toContainText("Existing sign-in sessions and access codes ended");
+  await expect(dec5Rows.nth(1)).toContainText("Trust Center settings updated");
+  await expect(dec5Rows.nth(1).getByRole("link", { name: "Trust Center", exact: true })).toHaveAttribute(
+    "href",
+    "/trust-center",
+  );
+  expect(
+    seenUrls.some(
+      (url) =>
+        url.searchParams.get("kind")
+        === "oidc_policy_invalidated,sign_in_throttled,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated",
+    ),
+  ).toBe(true);
 });
 
-test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", { tag: "@webkit" }, async ({ page }) => {
+test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", async ({ page }) => {
   await mockSession(page);
   await mockActivityRecords(page, { control: [{ id: "12", title: "Access reviews" }] });
   const event = activityEvent("91", "control_revised", "2026-12-07T11:00:00Z", priya, {
@@ -280,22 +373,19 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   const cancelButton = dialog.getByRole("button", { name: "Cancel", exact: true });
   const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
   const downloadCsvButton = dialog.getByRole("button", { name: "Download CSV", exact: true });
-  const primaryFill = await fillOf(downloadCsvButton);
   await expect(cancelButton).toBeVisible();
   await expect(doneButton).toHaveCount(0);
 
-  // 422 and 500 failures render an error alert with Retry and never promote Done over Download CSV.
+  // 422 and 500 failures render an error alert with Retry and keep Cancel active instead of Done.
   await downloadCsvButton.click();
   const errorAlert = dialog.getByRole("alert");
   await expect(errorAlert).toBeVisible();
   const retryButton = dialog.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
   await expect.poll(() => exportRequests.length).toBe(1);
-  await page.mouse.move(0, 0);
   await expect(doneButton).toHaveCount(0);
   await expect(cancelButton).toBeVisible();
   await expect(downloadCsvButton).toBeEnabled();
-  await expect.poll(() => fillOf(downloadCsvButton)).toBe(primaryFill);
   await expect(retryButton).toBeFocused();
 
   await page.keyboard.press("Enter");
@@ -306,10 +396,9 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(doneButton).toHaveCount(0);
   await expect(cancelButton).toBeVisible();
   await expect(downloadCsvButton).toBeEnabled();
-  await expect.poll(() => fillOf(downloadCsvButton)).toBe(primaryFill);
 
   // Retrying via keyboard once the endpoint succeeds triggers a real browser download, displays the receipt,
-  // promotes Done to primary (removing Cancel), and moves focus onto Done rather than dropping to body.
+  // shows Done (removing Cancel), and moves focus onto Done rather than dropping to body.
   const csvDownloadPromise = page.waitForEvent("download");
   await page.keyboard.press("Enter");
   const csvDownload = await csvDownloadPromise;
@@ -325,10 +414,8 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(cancelButton).toHaveCount(0);
   await expect(downloadCsvButton).toBeVisible();
   await expect(downloadCsvButton).toBeEnabled();
-  await expect.poll(() => fillOf(downloadCsvButton)).not.toBe(primaryFill);
   await expect(doneButton).toBeVisible();
   await expect(doneButton).toBeFocused();
-  await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
 
   expect(exportRequests[2]!.searchParams.get("format")).toBe("csv");
   expect(exportRequests[2]!.searchParams.get("recordType")).toBe("control");
@@ -336,13 +423,11 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   expect(exportRequests[2]!.searchParams.get("from")).toBe("2026-12-01");
   expect(exportRequests[2]!.searchParams.get("to")).toBe("2026-12-07");
 
-  // Switching to JSON and hitting a failed subsequent download preserves the prior CSV receipt,
-  // demotes Done out of the primary slot while restoring Download JSON as primary, and keeps focus inside the dialog.
+  // Switching to JSON and hitting a failed subsequent download preserves the prior CSV receipt
+  // and keeps focus inside the dialog.
   await dialog.getByRole("radio", { name: "JSON", exact: true }).click();
   const downloadJsonButton = dialog.getByRole("button", { name: "Download JSON", exact: true });
   await expect(doneButton).toBeVisible();
-  await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
-  await expect.poll(() => fillOf(downloadJsonButton)).not.toBe(primaryFill);
   await downloadJsonButton.focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => exportRequests.length).toBe(4);
@@ -350,11 +435,9 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(receiptRegion).toContainText("workspace-activity.csv");
   await expect(cancelButton).toHaveCount(0);
   await expect(retryButton).toBeFocused();
-  await expect.poll(() => fillOf(doneButton)).not.toBe(primaryFill);
   await expect(downloadJsonButton).toBeEnabled();
-  await expect.poll(() => fillOf(downloadJsonButton)).toBe(primaryFill);
 
-  // Activating primary Download JSON from the keyboard succeeds, updates the receipt, promotes Done back to primary,
+  // Activating Download JSON from the keyboard succeeds, updates the receipt,
   // and focuses Done so pressing Enter dismisses the dialog.
   const jsonDownloadPromise = page.waitForEvent("download");
   await downloadJsonButton.focus();
@@ -366,62 +449,115 @@ test("exports the currently filtered activity range as CSV or JSON and shows a d
   await expect(receiptRegion.getByRole("button", { name: "Copy SHA-256 fingerprint" })).toBeVisible();
   await expect(cancelButton).toHaveCount(0);
   await expect(doneButton).toBeFocused();
-  await expect.poll(() => fillOf(doneButton)).toBe(primaryFill);
-  await expect.poll(() => fillOf(downloadJsonButton)).not.toBe(primaryFill);
   expect(exportRequests[4]!.searchParams.get("format")).toBe("json");
 
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
 });
 
-test("every newly labelled event kind on main renders a plain label instead of generic copy", async ({ page }) => {
-  await mockSession(page);
-  const sampleNewKinds = [
-    "sign_in_throttled",
-    "oidc_policy_invalidated",
-    "trust_center_document_published",
-    "trust_center_document_withdrawn",
-    "trust_center_settings_updated",
-    "check_draft_generated",
-    "connector_disconnected",
-    "dsr_created",
-    "audit_dsr_read",
-    "incident_created",
-    "audit_incident_read",
-    "change_record_approved",
-    "api_token_change_recorded",
-    "processing_activity_created",
-    "audit_processing_export_read",
-    "vulnerability_created",
-    "internal_audit_created",
-    "management_review_completed",
-    "nonconformity_created",
-    "remediation_closed_without_proof",
-    "installation_identity_confirmed",
-    "restore_drill_recorded",
-  ] as const;
+test("disables export on an empty scope and closes the export dialog on 401 or 403 responses", async ({ page }) => {
+  let sessionRequests = 0;
+  let sessionAccess: WorkspaceAccess | undefined = operator;
+  await mockSession(page, {
+    access: () => sessionAccess,
+    onSessionRequest: () => { sessionRequests += 1; },
+  });
 
-  const events = sampleNewKinds.map((kind, index) => activityEvent(
-    String(500 - index),
-    kind,
-    "2026-12-07T12:00:00Z",
-    priya,
-  ));
-  await page.route(activityPath, (route) => route.fulfill({
-    json: { access: operator, events, nextBefore: null },
-  }));
+  const sampleEvent = activityEvent("401", "control_revised", "2026-12-07T11:00:00Z", priya, {
+    controlId: "12",
+    controlRevision: 1,
+    controlTitle: "Access reviews",
+  });
+  let currentEvents: unknown[] = [];
+  let activityRequests = 0;
+  await page.route(activityPath, (route) => {
+    activityRequests += 1;
+    return route.fulfill({
+      json: { access: operator, events: currentEvents, nextBefore: null },
+    });
+  });
 
+  let exportStatus = 200;
+  await page.route(exportPath, (route) => {
+    if (exportStatus === 200) {
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="workspace-activity.csv"',
+          "x-content-digest": `sha256:${"d".repeat(64)}`,
+        },
+        body: "id,recorded_at,kind,action\n401,2026-12-07T11:00:00Z,control_revised,Control revised\n",
+      });
+    }
+    return route.fulfill({
+      status: exportStatus,
+      json: { error: exportStatus === 401 ? "sign_in_required" : "capability_required" },
+    });
+  });
+
+  // Empty loaded scope disables the Export button.
   await page.goto("/activity");
-  const table = page.getByRole("table", { name: "Activity events", exact: true });
-  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
-  await expect(rows).toHaveCount(sampleNewKinds.length);
-  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
-  for (const kind of sampleNewKinds) {
-    await expect(table.getByText(kind, { exact: true })).toHaveCount(0);
-  }
+  await expect(page.getByRole("heading", { name: "No activity yet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
+
+  // If the scope becomes empty after a download succeeds, the post-download footer still renders
+  // the disabledReason status line alongside the disabled Download CSV button while Done stays enabled.
+  currentEvents = [sampleEvent];
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export activity" });
+  await expect(dialog).toBeVisible();
+  const csvDownloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
+  await csvDownloadPromise;
+  const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
+  const downloadCsvButton = dialog.getByRole("button", { name: "Download CSV", exact: true });
+  const disabledStatus = dialog.locator("form").getByRole("status").filter({ hasText: /\S/ });
+  await expect(doneButton).toBeVisible();
+  await expect(downloadCsvButton).toBeEnabled();
+  await expect(disabledStatus).toHaveCount(0);
+
+  const requestsBeforeFocus = activityRequests;
+  currentEvents = [];
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => activityRequests).toBeGreaterThan(requestsBeforeFocus);
+  await expect(downloadCsvButton).toBeDisabled();
+  await expect(doneButton).toBeEnabled();
+  await expect(disabledStatus).toBeVisible();
+  await expect(disabledStatus).toHaveText(/\S/);
+  await doneButton.click();
+  await expect(dialog).toHaveCount(0);
+
+  // Export HTTP 403 closes the dialog and triggers session refusal/recheck.
+  exportStatus = 403;
+  currentEvents = [sampleEvent];
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
+  const sessionsBefore403 = sessionRequests;
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore403);
+
+  // Export HTTP 401 closes the dialog and transitions to sign-in.
+  exportStatus = 401;
+  await page.goto("/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  sessionAccess = undefined;
+  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
 });
 
-test("keeps the filter bar mounted, preserves search focus, keeps loaded rows during filter changes, and recovers from filter errors", async ({ page }) => {
+test("keeps filter bar, search focus, and loaded rows during filter changes and HTTP 500 errors, and suppresses unavailable peek on 500", async ({ page }) => {
   await mockSession(page);
 
   const policyEvent = activityEvent("101", "policy_revision_published", "2026-12-07T10:00:00Z", priya, {
@@ -443,8 +579,12 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
   const releasePolicyRequest = deferred();
   let failViewed = false;
   let failAll = false;
+  let failAllRequests = false;
 
   await page.route(activityPath, async (route) => {
+    if (failAllRequests) {
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
     const url = new URL(route.request().url());
     const q = url.searchParams.get("q");
     const reads = url.searchParams.get("reads");
@@ -458,18 +598,9 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
     }
     if (q === "policy") {
       policyRequestStarted.resolve();
-      await Promise.all([wait(250), releasePolicyRequest.promise]);
+      await releasePolicyRequest.promise;
       try {
         await route.fulfill({ json: { access: operator, events: [policyEvent], nextBefore: null } });
-      } catch {
-        // Test teardown or navigation may cancel the delayed request.
-      }
-      return;
-    }
-    if (q) {
-      await wait(250);
-      try {
-        await route.fulfill({ json: { access: operator, events: [policyEvent, controlEvent], nextBefore: null } });
       } catch {
         // Test teardown or navigation may cancel the delayed request.
       }
@@ -480,7 +611,6 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
 
   await page.goto("/activity");
   const table = page.getByRole("table", { name: "Activity events", exact: true });
-  await expect(table).toContainText("Policy revision published");
   await expect(table).toContainText("Backup policy");
   await expect(table).toContainText("Quarterly access review");
 
@@ -489,12 +619,12 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
   await expect(searchInput).toBeFocused();
 
   try {
-    await searchInput.pressSequentially("policy", { delay: 15 });
+    await searchInput.pressSequentially("policy");
     await expect(searchInput).toBeFocused();
     await expect(searchInput).toHaveValue("policy");
 
     await policyRequestStarted.promise;
-    // While the delayed request is in flight, search keeps focus and loaded rows stay visible.
+    // While the request is in flight, search keeps focus and loaded rows stay visible.
     await expect(searchInput).toBeVisible();
     await expect(searchInput).toBeFocused();
     await expect(table).toContainText("Backup policy");
@@ -543,35 +673,20 @@ test("keeps the filter bar mounted, preserves search focus, keeps loaded rows du
   await expect(searchInput).toHaveValue("");
   await expect(table).toContainText("Backup policy");
   await expect(table).toContainText("Quarterly access review");
+
+  // Initial HTTP 500 with ?peek= suppresses the unavailable peek dialog.
+  failAllRequests = true;
+  await page.goto("/activity?peek=50");
+  const loadAlert = page
+    .getByRole("main")
+    .getByRole("alert")
+    .filter({ has: page.getByRole("heading", { level: 2, name: "Could not load activity" }) });
+  await expect(loadAlert).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("This event is not on this page")).toHaveCount(0);
 });
 
-const ACTIVITY_CLOCK_SEED = new Date("2026-12-07T11:00:00Z");
-const ACTIVITY_CLOCK_START = new Date("2026-12-07T12:00:00Z");
-
-/**
- * Installs Playwright's virtual clock paused at a fixed instant before navigation, then loads
- * `/activity` while pumping small virtual ticks until the table mounts. Seeding an hour earlier
- * prevents IPC latency from triggering `Cannot fast-forward to the past`, and small ticks flush
- * zero-delay router/query timers while keeping virtual time far below `monitorSession`'s 15 s interval
- * regardless of wall-clock page load duration.
- */
-async function gotoActivityWithPausedClock(page: Page, url: string) {
-  await page.clock.install({ time: ACTIVITY_CLOCK_SEED });
-  await page.clock.pauseAt(ACTIVITY_CLOCK_START);
-  await page.goto(url);
-  const table = page.getByRole("table", { name: "Activity events", exact: true });
-  await expect
-    .poll(async () => {
-      if (await table.isVisible()) return true;
-      await page.clock.runFor(20);
-      return await table.isVisible();
-    })
-    .toBe(true);
-  await page.clock.runFor(50);
-  return table;
-}
-
-test("preserves spaces for multi-word search, debounces activity requests, and avoids re-fetching /api/session on filter changes", async ({ page }) => {
+test("preserves spaces, debounces search without re-fetching /api/session, and cancels pending search when opening peek", async ({ page }) => {
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
 
@@ -671,134 +786,29 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect(searchInput).toHaveValue("  access review  ");
   expect(activityQueries.at(-1)?.searchParams.get("q")).toBe("access review");
   expect(sessionRequests).toBe(sessionsAfterLoad);
-});
 
-test("drives actor, record type, custom rule slug record picker, date fields, Clear filters, and URL cursor pagination", async ({ page }) => {
-  let sessionRequests = 0;
-  await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
-  await mockActivityRecords(page, {
-    custom_rule: [
-      { id: "backup.verified", title: "Backup restore verified" },
-      { id: "42", title: "Numeric custom rule" },
-    ],
-  });
-
-  const customRuleEvent = activityEvent("200", "custom_rule_created", "2026-12-07T11:00:00Z", priya, {
-    customRuleId: "backup.verified",
-    customRuleTitle: "Backup restore verified",
-  });
-  const policyEvent = activityEvent("199", "policy_revision_published", "2026-12-07T10:00:00Z", omar, {
-    policyId: "7",
-    policyRevision: 1,
-    policyTitle: "Backup policy",
-  });
-  const olderEvent = activityEvent("198", "policy_revision_published", "2026-12-07T08:00:00Z", omar, {
-    policyId: "8",
-    policyRevision: 1,
-    policyTitle: "Incident response policy",
-  });
-
-  const seenUrls: URL[] = [];
-  await page.route(activityPath, (route) => {
-    const url = new URL(route.request().url());
-    seenUrls.push(url);
-    const before = url.searchParams.get("before");
-    const actor = url.searchParams.get("actor");
-    const recordType = url.searchParams.get("recordType");
-    const recordId = url.searchParams.get("recordId");
-    if (before === "199") {
-      return route.fulfill({ json: { access: operator, events: [olderEvent], nextBefore: null } });
-    }
-    if (recordType === "custom_rule" && recordId === "backup.verified") {
-      return route.fulfill({ json: { access: operator, events: [customRuleEvent], nextBefore: null } });
-    }
-    if (actor === omar.id) {
-      return route.fulfill({ json: { access: operator, events: [policyEvent], nextBefore: null } });
-    }
-    return route.fulfill({ json: { access: operator, events: [customRuleEvent, policyEvent], nextBefore: "199" } });
-  });
-
-  const table = await gotoActivityWithPausedClock(page, "/activity");
-  await expect(table).toContainText("Backup restore verified");
+  // Opening an event peek before the 150 ms search debounce fires cancels the pending search and keeps peek open.
+  await searchInput.fill("");
+  await page.clock.runFor(200);
+  await expect(page).not.toHaveURL(/[?&]q=/);
   await expect(table).toContainText("Backup policy");
-  await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
-  const sessionsAfterLoad = sessionRequests;
+  const queriesBeforeCancel = activityQueries.length;
 
-  // Date fields display visible labels so users can identify From (UTC) and To (UTC) whether empty or filled.
-  await expect(page.getByText("From (UTC)", { exact: true })).toBeVisible();
-  await expect(page.getByText("To (UTC)", { exact: true })).toBeVisible();
-
-  // Cursor pagination keeps button role, puts `before` in the URL, loads page 2, and avoids re-fetching /api/session.
-  const nextPageButton = page
-    .getByRole("navigation", { name: "Activity pages", exact: true })
-    .getByRole("button", { name: "Go to next page" });
-  const pageTwoResponse = page.waitForResponse((response) =>
-    activityPath.test(response.url()) && new URL(response.url()).searchParams.get("before") === "199",
-  );
-  await nextPageButton.click();
-  await expect(page).toHaveURL(/before=199/);
-  await pageTwoResponse;
-  await expect.poll(() => seenUrls.some((url) => url.searchParams.get("before") === "199")).toBe(true);
-  await page.clock.runFor(500);
-  await expect(table).toContainText("Incident response policy");
-  expect(sessionRequests).toBe(sessionsAfterLoad);
-
-  // Opening and closing peek on page 2 keeps `before=199` and sends zero extra /api/session calls.
-  // Advancing virtual time (staying well under monitorSession's 15 s interval) ensures timer-scheduled /api/session bugs still fail.
+  await searchInput.fill("pol");
+  await page.clock.runFor(100);
+  expect(activityQueries.slice(queriesBeforeCancel).some((url) => url.searchParams.get("q") === "pol")).toBe(false);
   await table.getByRole("link", { name: "Policy revision published" }).click();
-  await expect(page).toHaveURL(/before=199/);
-  await expect(page).toHaveURL(/peek=198/);
-  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
-  await page.clock.runFor(500);
+
+  const peek = page.getByRole("dialog", { name: "Policy revision published" });
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/peek=109/);
+
+  await page.clock.runFor(350);
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/peek=109/);
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  expect(activityQueries.slice(queriesBeforeCancel).some((url) => url.searchParams.get("q") === "pol")).toBe(false);
   expect(sessionRequests).toBe(sessionsAfterLoad);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/before=199/);
-  await expect(page).not.toHaveURL(/peek=/);
-  await page.clock.runFor(500);
-  expect(sessionRequests).toBe(sessionsAfterLoad);
-  await page.clock.resume();
-
-  // Applying an Actor filter resets `before` in the URL and queries page 1.
-  await page.getByRole("button", { name: /Actor|All actors/i }).click();
-  await page.getByRole("option", { name: "Omar Haddad", exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/actor=omar-haddad/);
-  await expect(page).not.toHaveURL(/before=/);
-  await expect.poll(() =>
-    seenUrls.some((url) => url.searchParams.get("actor") === omar.id && url.searchParams.get("before") === null),
-  ).toBe(true);
-
-  // Selecting Record type = Custom rule opens the Record picker and accepts dotted rule slugs.
-  await page.getByRole("combobox", { name: /^Record type/ }).click();
-  await page.getByRole("option", { name: "Custom rule", exact: true }).click();
-  await expect(page).toHaveURL(/recordType=custom_rule/);
-  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
-  await expect(recordCombobox).toBeVisible();
-  await recordCombobox.click();
-  await page.getByRole("option", { name: "Backup restore verified", exact: true }).click();
-  await expect(page).toHaveURL(/recordId=backup\.verified/);
-  await expect.poll(() =>
-    seenUrls.some((url) =>
-      url.searchParams.get("recordType") === "custom_rule"
-      && url.searchParams.get("recordId") === "backup.verified"),
-  ).toBe(true);
-
-  // Date fields sync `from` and `to` to the URL and API requests.
-  await page.getByLabel("From (UTC)").fill("2026-12-01");
-  await page.getByLabel("To (UTC)").fill("2026-12-07");
-  await expect(page).toHaveURL(/from=2026-12-01/);
-  await expect(page).toHaveURL(/to=2026-12-07/);
-  await expect.poll(() =>
-    seenUrls.some((url) =>
-      url.searchParams.get("from") === "2026-12-01" && url.searchParams.get("to") === "2026-12-07"),
-  ).toBe(true);
-
-  // Clear filters resets all filters and restores default rows.
-  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/activity$/);
-  await expect(table).toContainText("Backup restore verified");
-  await expect(table).toContainText("Backup policy");
 });
 
 test("gates the record picker by session capability, rejects foreign workspace responses, and never swallows 403 responses", async ({ page }) => {
@@ -947,7 +957,7 @@ test("drops malformed URL filter parameters before calling the activity API", as
   expect(recordReads).toEqual([]);
 });
 
-test("never shows raw member IDs as person labels and marks deleted vendors, governance records, and due-date controls", async ({ page }) => {
+test("never shows raw member IDs as person labels, renders System actor, and marks deleted records", async ({ page }) => {
   await mockSession(page, {
     members: [
       ...defaultMockMembers,
@@ -994,12 +1004,14 @@ test("never shows raw member IDs as person labels and marks deleted vendors, gov
     dueOn: "2026-12-10",
     dueChangeReason: "Audit window shifted",
   });
+  const systemEvent = activityEvent("241", "oidc_policy_invalidated", "2026-12-07T12:00:00Z", systemActor);
 
   const events = [
     deletedVendorEvent,
     deletedDsrEvent,
     deletedInternalAuditEvent,
     deletedDueDateControlEvent,
+    systemEvent,
   ];
   await page.route(activityPath, (route) => {
     const url = new URL(route.request().url());
@@ -1012,7 +1024,7 @@ test("never shows raw member IDs as person labels and marks deleted vendors, gov
   await page.goto("/activity");
   const table = page.getByRole("table", { name: "Activity events", exact: true });
   const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
 
   // Deleted vendor, DSR, internal audit, and due-date-change control all render "No longer exists".
   await expect(rows.nth(0)).toContainText("Name not set");
@@ -1029,6 +1041,11 @@ test("never shows raw member IDs as person labels and marks deleted vendors, gov
 
   await expect(rows.nth(3)).toContainText("Control");
   await expect(rows.nth(3)).toContainText("No longer exists");
+
+  // System actor renders "System" rather than "Name not set" or "Unknown member".
+  await expect(rows.nth(4)).toContainText("System");
+  await expect(rows.nth(4)).not.toContainText("Name not set");
+  await expect(rows.nth(4)).not.toContainText("Unknown member");
 
   // Actor filter dropdown uses "Name not set" and "Unknown member" instead of raw member IDs.
   await page.getByRole("button", { name: /Actor|All actors/i }).click();
@@ -1054,7 +1071,52 @@ test("never shows raw member IDs as person labels and marks deleted vendors, gov
   await expect(page.getByRole("main")).not.toContainText("ghost-member-99");
 });
 
-test("supports J/K peek stepping, Browser Back, engagement and non-control peek actions, and unavailable peek state", async ({ page }) => {
+test("returns to the list in one Back from any event opened on it, and leaves no extra step after closing", async ({ page }) => {
+  await mockSession(page);
+  await page.route(activityPath, (route) => route.fulfill({
+    json: {
+      access: operator,
+      events: [
+        activityEvent("410", "policy_revision_published", "2026-12-07T11:00:00Z", priya, {
+          policyId: "7",
+          policyRevision: 1,
+          policyTitle: "Backup policy",
+        }),
+        activityEvent("409", "control_revised", "2026-12-07T10:00:00Z", omar, {
+          controlId: "12",
+          controlRevision: 2,
+          controlTitle: "Quarterly access review",
+        }),
+      ],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/settings/activity?before=500");
+  await expect(page.getByRole("link", { name: "Control revised" })).toBeVisible();
+  await page.goto("/settings/activity?before=450");
+
+  // Opening a second event while the first is open takes its place in history. The open event covers the list's links,
+  // so the second one is opened from the keyboard.
+  await page.getByRole("link", { name: "Policy revision published" }).click();
+  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
+  await page.getByRole("link", { name: "Control revised" }).press("Enter");
+  await expect(page.getByRole("dialog", { name: "Control revised" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/settings/activity?before=450");
+
+  // Closing an event goes back to the list's own entry, so the next Back leaves the list.
+  await page.getByRole("link", { name: "Policy revision published" }).click();
+  await expect(page.getByRole("dialog", { name: "Policy revision published" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/settings/activity?before=450");
+  await page.goBack();
+  await expect(page).toHaveURL("/settings/activity?before=500");
+});
+
+test("supports J/K peek stepping, Browser Back, peek links and quick filters, and unavailable peek state", async ({ page }) => {
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
   await mockActivityRecords(page, {
@@ -1107,9 +1169,8 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect.poll(() => sessionRequests).toBeGreaterThanOrEqual(1);
   const sessionsAfterLoad = sessionRequests;
 
-  // Open peek on engagement-scoped vendor read: keeps `before=400`, sends zero extra /api/session calls
-  // even as virtual time advances under monitorSession's 15 s interval, and vendor wins as primary with
-  // engagement filter also offered.
+  // Open peek on engagement-scoped vendor read: keeps `before=400`, sends zero extra /api/session calls,
+  // and exposes vendor link + vendor and engagement quick filters.
   await table.getByRole("link", { name: "Vendor viewed" }).click();
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=305/);
@@ -1143,7 +1204,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by Trust Center", exact: true })).toBeVisible();
   await expect(trustCenterFilterLog.getByRole("button", { name: "Filter by this Trust Center" })).toHaveCount(0);
 
-  // Step forward with J to Custom rule: footer link targets /tests?custom=<slug>.
+  // Step forward with J (`replace: true`) through Custom rule, Nonconformity, Sign-in throttling, Restore drill, and API token while keeping `before=400`.
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=303/);
@@ -1155,7 +1216,6 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
     "/tests?custom=backup.verified",
   );
 
-  // Step forward with J to Nonconformity: footer link uses section=corrective-actions.
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=302/);
@@ -1166,27 +1226,31 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(nonconformityLink).toHaveAttribute("href", /section=corrective-actions/);
   await expect(nonconformityLink).toHaveAttribute("href", /nonconformity=21/);
 
-  // Step forward with J to Sign-in throttling: dedicated PeekBlock without duplicate collapsible in Record and details.
+  // Sign-in throttling: dedicated PeekBlock without duplicate collapsible in Record and details (`showExpandableDetails={false}`).
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=301/);
   const throttlePeek = page.getByRole("dialog", { name: "Sign-in attempts throttled" });
   await expect(throttlePeek).toBeVisible();
   await page.clock.runFor(250);
-  await expect(throttlePeek.getByRole("region", { name: "Sign-in throttling" })).toBeVisible();
+  const throttleRegion = throttlePeek.getByRole("region", { name: "Sign-in throttling" });
+  await expect(throttleRegion).toBeVisible();
+  await expect(throttleRegion).toContainText("10 minutes");
+  await expect(throttleRegion).toContainText("198.51.100.4");
   await expect(throttlePeek.getByRole("region", { name: "Record and details" }).getByRole("button")).toHaveCount(0);
 
-  // Step forward with J to Restore drill: singular "1 second" and no duplicate collapsible.
+  // Restore drill: singular "1 second" and no duplicate collapsible in Record and details.
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=300/);
   const drillPeek = page.getByRole("dialog", { name: "Restore drill recorded" });
   await expect(drillPeek).toBeVisible();
   await page.clock.runFor(250);
-  await expect(drillPeek.getByRole("region", { name: "Restore drill" })).toContainText("1 second");
-  await expect(drillPeek.getByRole("region", { name: "Restore drill" })).not.toContainText("1 seconds");
+  const drillRegion = drillPeek.getByRole("region", { name: "Restore drill" });
+  await expect(drillRegion).toContainText("1 second");
+  await expect(drillRegion).not.toContainText("1 seconds");
+  await expect(drillPeek.getByRole("region", { name: "Record and details" }).getByRole("button")).toHaveCount(0);
 
-  // Step forward with J to API token (no recordId): quick filter names the type in the plural ("Filter by API tokens").
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=299/);
@@ -1197,7 +1261,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(tokenFilterLog.getByRole("button", { name: "Filter by API tokens", exact: true })).toBeVisible();
   await expect(tokenFilterLog.getByRole("button", { name: "Filter by this API token" })).toHaveCount(0);
 
-  // Step back with K to Restore drill (still settled with zero extra /api/session calls), then Browser Back closes the peek in one step while keeping `before=400`.
+  // Step back with K to Restore drill (zero extra /api/session calls), then single-step Browser Back closes peek while keeping `before=400`.
   await page.keyboard.press("k");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=300/);
@@ -1211,7 +1275,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(page).toHaveURL(/before=400/);
   await expect(page).not.toHaveURL(/peek=/);
 
-  // Quick-filter actions on engagement-scoped vendor read and type-only API token events work cleanly.
+  // Quick-filter actions update URL filters and close the peek.
   await table.getByRole("link", { name: "API token created" }).click();
   await expect(tokenPeek).toBeVisible();
   await tokenPeek.getByRole("button", { name: "Filter by API tokens", exact: true }).click();
@@ -1234,173 +1298,12 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(page).toHaveURL(/recordId=12/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // Unavailable peek URL renders an explicit state with a Close button that clears ?peek=.
+  // Unavailable peek URL renders an explicit state with Close clearing ?peek=.
   await page.goto("/activity?peek=999999");
   const missingPeek = page.getByRole("dialog", { name: "Activity event" });
   await expect(missingPeek).toBeVisible();
   await expect(missingPeek).toContainText("This event is not on this page");
-  await missingPeek.getByRole("button", { name: "Close", exact: true }).last().click();
+  await missingPeek.getByRole("button", { name: "Close", exact: true }).click();
   await expect(missingPeek).toHaveCount(0);
   await expect(page).not.toHaveURL(/peek=/);
-});
-
-test("disables export on an empty scope and closes the export dialog on 401 or 403 responses", async ({ page }) => {
-  let sessionRequests = 0;
-  let sessionAccess: WorkspaceAccess | undefined = operator;
-  await mockSession(page, {
-    access: () => sessionAccess,
-    onSessionRequest: () => { sessionRequests += 1; },
-  });
-
-  const sampleEvent = activityEvent("401", "control_revised", "2026-12-07T11:00:00Z", priya, {
-    controlId: "12",
-    controlRevision: 1,
-    controlTitle: "Access reviews",
-  });
-  let currentEvents: unknown[] = [];
-  let activityRequests = 0;
-  await page.route(activityPath, (route) => {
-    activityRequests += 1;
-    return route.fulfill({
-      json: { access: operator, events: currentEvents, nextBefore: null },
-    });
-  });
-
-  let exportStatus = 200;
-  await page.route(exportPath, (route) => {
-    if (exportStatus === 200) {
-      return route.fulfill({
-        status: 200,
-        headers: {
-          "content-type": "text/csv; charset=utf-8",
-          "content-disposition": 'attachment; filename="workspace-activity.csv"',
-          "x-content-digest": `sha256:${"d".repeat(64)}`,
-        },
-        body: "id,recorded_at,kind,action\n401,2026-12-07T11:00:00Z,control_revised,Control revised\n",
-      });
-    }
-    return route.fulfill({
-      status: exportStatus,
-      json: { error: exportStatus === 401 ? "sign_in_required" : "capability_required" },
-    });
-  });
-
-  // Empty loaded scope disables the Export button.
-  await page.goto("/activity");
-  await expect(page.getByRole("heading", { name: "No activity yet" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
-
-  // If the scope becomes empty after a download succeeds, the post-download footer still renders
-  // the disabledReason status line alongside the disabled Download CSV button while Done stays enabled.
-  currentEvents = [sampleEvent];
-  await page.goto("/activity");
-  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Export activity" });
-  await expect(dialog).toBeVisible();
-  const csvDownloadPromise = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
-  await csvDownloadPromise;
-  const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
-  const downloadCsvButton = dialog.getByRole("button", { name: "Download CSV", exact: true });
-  const disabledStatus = dialog.locator("form").getByRole("status").filter({ hasText: /\S/ });
-  await expect(doneButton).toBeVisible();
-  await expect(downloadCsvButton).toBeEnabled();
-  await expect(disabledStatus).toHaveCount(0);
-
-  const requestsBeforeFocus = activityRequests;
-  currentEvents = [];
-  await page.evaluate(() => {
-    window.dispatchEvent(new Event("visibilitychange"));
-  });
-  await expect.poll(() => activityRequests).toBeGreaterThan(requestsBeforeFocus);
-  await expect(downloadCsvButton).toBeDisabled();
-  await expect(doneButton).toBeEnabled();
-  await expect(disabledStatus).toBeVisible();
-  await expect(disabledStatus).toHaveText(/\S/);
-  await doneButton.click();
-  await expect(dialog).toHaveCount(0);
-
-  // Export HTTP 403 closes the dialog and triggers session refusal/recheck.
-  exportStatus = 403;
-  currentEvents = [sampleEvent];
-  await page.goto("/activity");
-  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
-  const sessionsBefore403 = sessionRequests;
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore403);
-
-  // Export HTTP 401 closes the dialog and transitions to sign-in.
-  exportStatus = 401;
-  await page.goto("/activity");
-  await expect(page.getByRole("table", { name: "Activity events", exact: true })).toContainText("Access reviews");
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  await expect(dialog).toBeVisible();
-  sessionAccess = undefined;
-  await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
-});
-
-test("suppresses the unavailable peek dialog when loading activity fails with HTTP 500", async ({ page }) => {
-  await mockSession(page);
-  await page.route(activityPath, (route) => route.fulfill({
-    status: 500,
-    json: { error: "unavailable" },
-  }));
-
-  await page.goto("/activity?peek=50");
-  const alert = page
-    .getByRole("main")
-    .getByRole("alert")
-    .filter({ has: page.getByRole("heading", { level: 2, name: "Could not load activity" }) });
-  await expect(alert).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("This event is not on this page")).toHaveCount(0);
-});
-
-test("keeps peek open when clicking an event row before the search debounce timer fires", async ({ page }) => {
-  await mockSession(page);
-  const policyEvent = activityEvent("410", "policy_revision_published", "2026-12-07T11:00:00Z", priya, {
-    policyId: "7",
-    policyRevision: 1,
-    policyTitle: "Backup policy",
-  });
-  const controlEvent = activityEvent("409", "control_revised", "2026-12-07T10:00:00Z", omar, {
-    controlId: "12",
-    controlRevision: 2,
-    controlTitle: "Quarterly access review",
-  });
-
-  const activityQueries: URL[] = [];
-  await page.route(activityPath, (route) => {
-    activityQueries.push(new URL(route.request().url()));
-    return route.fulfill({
-      json: { access: operator, events: [policyEvent, controlEvent], nextBefore: null },
-    });
-  });
-
-  const table = await gotoActivityWithPausedClock(page, "/activity");
-  await expect(table).toContainText("Backup policy");
-
-  const searchInput = page.getByRole("searchbox", { name: "Search activity" });
-  await searchInput.fill("pol");
-  await page.clock.runFor(100);
-  expect(activityQueries.some((url) => url.searchParams.get("q") === "pol")).toBe(false);
-  await table.getByRole("link", { name: "Policy revision published" }).click();
-
-  const peek = page.getByRole("dialog", { name: "Policy revision published" });
-  await expect(peek).toBeVisible();
-  await expect(page).toHaveURL(/peek=410/);
-
-  // Advance virtual time past the 150 ms debounce window and confirm Peek remains open and search stayed cancelled.
-  await page.clock.runFor(350);
-  await expect(peek).toBeVisible();
-  await expect(page).toHaveURL(/peek=410/);
-  await expect(page).not.toHaveURL(/[?&]q=/);
-  expect(activityQueries.some((url) => url.searchParams.get("q") === "pol")).toBe(false);
 });

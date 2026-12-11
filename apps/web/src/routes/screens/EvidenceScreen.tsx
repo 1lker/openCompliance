@@ -6,7 +6,13 @@ import EvidenceRegister from "../../evidence-register/EvidenceRegister";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
-import { evidencePageSearch, parseEvidenceRoute } from "../../evidence/route";
+import {
+  evidencePageSearch,
+  hasActiveEvidenceFilters,
+  pageKey,
+  parseEvidenceRoute,
+  type EvidenceFilters,
+} from "../../evidence/route";
 import { Page } from "../../ui/layout";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
@@ -53,13 +59,28 @@ export default function EvidenceScreen() {
     );
   }
   const evidenceRoute = parseEvidenceRoute(search);
-  if (session.selected || session.openingId !== null || evidenceRoute.result !== null || evidenceRoute.cursor !== null) {
+  const filters: EvidenceFilters = {
+    q: evidenceRoute.q,
+    result: evidenceRoute.result,
+    provider: evidenceRoute.provider,
+    repository: evidenceRoute.repository,
+  };
+  const currentPageKey = pageKey(evidenceRoute);
+  const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
+  const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
+  if (
+    session.selected
+    || session.openingId !== null
+    || hasActiveEvidenceFilters(filters)
+    || evidenceRoute.cursor !== null
+    || waitingForClearedFilters
+  ) {
     return (
       <EvidenceWorkspace
         checks={session.checks}
         cursor={evidenceRoute.cursor}
         nextCursor={session.nextCursor}
-        result={evidenceRoute.result}
+        filters={filters}
         check={session.selected}
         retentionDueAt={session.selectedRetentionDueAt}
         openingId={session.openingId ?? undefined}
@@ -74,7 +95,10 @@ export default function EvidenceScreen() {
         onReviewNotFound={session.handleReviewNotFound}
         onAccessChange={onAccessChange}
         onSelect={session.selectCheck}
-        onResultChange={(nextResult) => onNavigateSearch(evidencePageSearch(null, nextResult))}
+        onFiltersChange={(nextFilters, options) => onNavigateSearch(
+          evidencePageSearch(null, nextFilters),
+          { replace: options?.replace, settled: true },
+        )}
       />
     );
   }

@@ -614,6 +614,7 @@ test("a change the API never answers gives up after the request timeout and leav
   await expect(dialog.getByRole("alert")).toBeVisible({ timeout: REQUEST_TIMEOUT_MS * 2 });
   await expect(dialog.getByRole("button", { name: "Save setting" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row(section, "Break-glass accounts")).toContainText("Not set");
   expect(api.changes).toHaveLength(1);

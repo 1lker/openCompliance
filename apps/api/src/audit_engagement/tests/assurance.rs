@@ -2147,7 +2147,16 @@ async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
     };
     assert_eq!(
         summary(&w.auditor).await,
-        json!({"accepted": 0, "flagged": 0, "waitingForReview": 4})
+        json!({
+            "accepted": 0,
+            "flagged": 0,
+            "waitingForReview": 4,
+            "notProvided": 0,
+            "byKind": [
+                {"kind": "check", "total": 3, "accepted": 0, "waitingForReview": 3, "flagged": 0, "notProvided": 0},
+                {"kind": "report", "total": 1, "accepted": 0, "waitingForReview": 1, "flagged": 0, "notProvided": 0}
+            ]
+        })
     );
     let feedback = format!("{detail}/feedback");
     for (request, selection, disposition) in [
@@ -2177,7 +2186,16 @@ async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    let expected = json!({"accepted": 1, "flagged": 2, "waitingForReview": 1});
+    let expected = json!({
+        "accepted": 1,
+        "flagged": 2,
+        "waitingForReview": 1,
+        "notProvided": 0,
+        "byKind": [
+            {"kind": "check", "total": 3, "accepted": 1, "waitingForReview": 1, "flagged": 1, "notProvided": 0},
+            {"kind": "report", "total": 1, "accepted": 0, "waitingForReview": 0, "flagged": 1, "notProvided": 0}
+        ]
+    });
     assert_eq!(summary(&w.auditor).await, expected);
     assert_eq!(summary(&w.operator).await, expected);
     // A later disposition replaces the earlier one for the same item.
@@ -2193,6 +2211,15 @@ async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(
         summary(&w.auditor).await,
-        json!({"accepted": 2, "flagged": 1, "waitingForReview": 1})
+        json!({
+            "accepted": 2,
+            "flagged": 1,
+            "waitingForReview": 1,
+            "notProvided": 0,
+            "byKind": [
+                {"kind": "check", "total": 3, "accepted": 2, "waitingForReview": 1, "flagged": 0, "notProvided": 0},
+                {"kind": "report", "total": 1, "accepted": 0, "waitingForReview": 0, "flagged": 1, "notProvided": 0}
+            ]
+        })
     );
 }

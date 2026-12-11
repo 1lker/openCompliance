@@ -295,6 +295,25 @@ async fn the_record_filter_offers_every_type_with_retired_records_and_exercises(
         members,
         [json!(["Sam Former", "sam@example.com", "removed"])]
     );
+    // A member with no recorded name comes after the named ones.
+    let (members, _) = offered(&app, &owner, "recordType=member").await;
+    assert_eq!(
+        members,
+        [
+            json!(["Sam Former", "sam@example.com", "removed"]),
+            json!(["", none, none])
+        ]
+    );
+    // An ID names its record whatever the case it is typed in.
+    for (record_type, id, title) in [
+        ("engagement", "ENGAGEMENT", "FY26 SOC 2"),
+        ("finding", "Finding", "Session tokens outlive sign-out"),
+        ("custom_rule", "BACKUP.verified", "Backup restore verified"),
+    ] {
+        let query = format!("recordType={record_type}&search={id}");
+        let (records, _) = offered(&app, &owner, &query).await;
+        assert_eq!(records, [json!([title, none, none])], "{record_type}");
+    }
     let (tests, more_tests) = offered(&app, &owner, "recordType=test").await;
     assert_eq!((tests.len(), more_tests), (LIMIT, true));
     let rule = crate::test_catalog::SHIPPED.last().unwrap().rule;
@@ -302,6 +321,13 @@ async fn the_record_filter_offers_every_type_with_retired_records_and_exercises(
         &app,
         &owner,
         &format!("recordType=test&recordId={}", rule.id),
+    )
+    .await;
+    assert_eq!(named, [json!([rule.title, none, none])]);
+    let (named, _) = offered(
+        &app,
+        &owner,
+        &format!("recordType=test&search={}", rule.id.to_uppercase()),
     )
     .await;
     assert_eq!(named, [json!([rule.title, none, none])]);
@@ -413,6 +439,70 @@ async fn the_record_filter_finds_any_record_of_a_large_register_in_bounded_answe
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_record_filter_offers_the_record_whose_id_is_searched_for_first() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = app_for(&pool);
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             next_review_on, created_by_member_id, request_id)
+         VALUES ($1, 'Quarterly access review', 'Objective', 'Scope', 'owner', 'applicable',
+                 '2027-03-01', 'owner', 'control')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // More controls than one answer holds carry the ID in their title, and more newer checks than
+    // one answer holds have an ID that starts with the one searched for.
+    sqlx::query(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             next_review_on, created_by_member_id, request_id)
+         SELECT $1, 'Access control ' || $2::bigint || '-' || n, 'Objective', 'Scope', 'owner',
+                'applicable', '2027-03-01', 'owner', 'control-' || n
+         FROM generate_series(1, 60) n",
+    )
+    .bind(&workspace)
+    .bind(control)
+    .execute(&pool)
+    .await
+    .unwrap();
+    run(
+        &pool,
+        &workspace,
+        &["INSERT INTO checks
+            (workspace_id, id, title, description, repository, checked_at, status, rule)
+           SELECT $1, 'check-' || n, 'Approvals', 'Fixture', 'acme/repo-' || n,
+                  timestamptz '2026-06-01T10:00:00Z' + n * interval '1 day', 'passed', 'Fixture'
+           FROM generate_series(1, 199) n"],
+    )
+    .await;
+
+    let none = Value::Null;
+    let query = format!("recordType=control&search={control}");
+    let (records, has_more) = offered(&app, &owner, &query).await;
+    assert_eq!((records.len(), has_more), (LIMIT, true));
+    assert_eq!(records[0], json!(["Quarterly access review", none, none]));
+    let (records, has_more) = offered(&app, &owner, "recordType=check&search=CHECK-1").await;
+    assert_eq!((records.len(), has_more), (LIMIT, true));
+    assert_eq!(
+        records[..2],
+        [
+            json!(["Approvals", "acme/repo-1", none]),
+            json!(["Approvals", "acme/repo-199", none])
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_record_filter_offers_only_what_the_members_own_registers_show() {
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
@@ -480,11 +570,104 @@ async fn the_record_filter_offers_only_what_the_members_own_registers_show() {
             "{record_type}"
         );
     }
+    run(
+        &pool,
+        &workspace,
+        &[
+            "INSERT INTO remediation_tasks
+                (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
+                 severity, default_due_on, due_on)
+             VALUES ($1, 'review_disposition', 'check-old', 'admin', 'owner', 'owner', 'high',
+                     '2027-01-15', '2027-01-15')",
+            "INSERT INTO nonconformities
+                (workspace_id, source_kind, discovered_on, created_by_member_id, request_id,
+                 request_digest)
+             VALUES ($1, 'incident', '2026-12-04', 'owner', 'own-nonconformity',
+                     decode(repeat('6', 64), 'hex'))",
+            "INSERT INTO nonconformity_revisions
+                (workspace_id, nonconformity_id, revision, title, description, severity,
+                 owner_member_id, due_on, status, revised_by_member_id, request_id, request_digest)
+             SELECT workspace_id, id, 1, 'Access review ran late', 'Synthetic', 'high', 'admin',
+                    '2026-12-30', 'open', 'owner', 'own-nonconformity-1',
+                    decode(repeat('7', 64), 'hex')
+             FROM nonconformities WHERE workspace_id = $1 AND request_id = 'own-nonconformity'",
+        ],
+    )
+    .await;
+    let task_check = [json!(["Approvals", "acme/web", none])];
+    let only = async |record_type: &str, expected: &[Value], others: &[String]| {
+        let query = format!("recordType={record_type}");
+        assert_eq!(
+            offered(&app, &admin, &query).await,
+            (expected.to_vec(), false),
+            "{record_type}"
+        );
+        // Naming a record by its ID reaches no further than the list does.
+        for id in others {
+            assert_eq!(
+                offered(&app, &admin, &format!("{query}&recordId={id}")).await,
+                (Vec::new(), false),
+                "{record_type} {id}"
+            );
+        }
+    };
+    let owned_by = async |statement: &str| -> Vec<String> {
+        sqlx::query_scalar(statement)
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let other_nonconformities = owned_by(
+        "SELECT id::text FROM nonconformities
+         WHERE workspace_id = $1 AND request_id = 'nonconformity'",
+    )
+    .await;
+    let other_risks = owned_by(
+        "SELECT id::text FROM program_risks WHERE workspace_id = $1 AND owner_member_id = 'owner'",
+    )
+    .await;
+    assert_eq!((other_nonconformities.len(), other_risks.len()), (1, 1));
+    let unread_checks = ["check-new", "check-gone"].map(str::to_owned);
+    only("check", &task_check, &unread_checks).await;
+    only(
+        "nonconformity",
+        &[json!(["Access review ran late", none, none])],
+        &other_nonconformities,
+    )
+    .await;
+    only("risk", &own_risk, &other_risks).await;
 
     // An approver also reads risks with an acceptance proposal, and checks with an exception one.
     hold(&[Preset::Administrator, Preset::Approver]).await;
-    assert_eq!(offered(&app, &admin, "recordType=risk").await.0, own_risk);
-    assert!(offered(&app, &admin, "recordType=check").await.0.is_empty());
+    only("risk", &own_risk, &other_risks).await;
+    only(
+        "check",
+        &[],
+        &["check-new", "check-old", "check-gone"].map(str::to_owned),
+    )
+    .await;
+    run(
+        &pool,
+        &workspace,
+        &[
+            "INSERT INTO review_evidence_receipts
+                (workspace_id, check_id, evidence_revision_digest, evidence)
+             VALUES ($1, 'check-new', 'sha256:' || repeat('a', 64), '{}'::jsonb)",
+            "INSERT INTO check_exception_proposals
+                (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason,
+                 expires_at, proposed_by_member_id, request_id)
+             VALUES ($1, 'check-new', 'sha256:' || repeat('a', 64), 'owner', 'Synthetic',
+                     statement_timestamp() + interval '30 days', 'owner', 'exception')",
+        ],
+    )
+    .await;
+    only(
+        "check",
+        &[json!(["Approvals", "acme/api", none])],
+        &["check-old", "check-gone"].map(str::to_owned),
+    )
+    .await;
     run(
         &pool,
         &workspace,

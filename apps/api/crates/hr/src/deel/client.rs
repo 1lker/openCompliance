@@ -648,11 +648,28 @@ impl Deel {
             };
             match response.status() {
                 StatusCode::OK => {
-                    return match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => Ok(bytes.to_vec()),
-                        Ok(Err(_)) => Err(SourceError::Unavailable),
-                        Err(_) if rate_limited => Err(SourceError::RateLimited),
-                        Err(_) => Err(SourceError::Unavailable),
+                    return match open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    {
+                        Ok(bytes) => Ok(bytes),
+                        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                            Err(SourceError::ResponseTooLarge)
+                        }
+                        Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+                            Err(SourceError::Unavailable)
+                        }
+                        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+                            if rate_limited =>
+                        {
+                            Err(SourceError::RateLimited)
+                        }
+                        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+                            Err(SourceError::Unavailable)
+                        }
                     };
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
@@ -726,7 +743,8 @@ impl Deel {
                     let mapped = match error {
                         SourceError::Authentication
                         | SourceError::ScopeDenied
-                        | SourceError::RateLimited => error,
+                        | SourceError::RateLimited
+                        | SourceError::ResponseTooLarge => error,
                         other if first => other,
                         _ => SourceError::PaginationGap,
                     };

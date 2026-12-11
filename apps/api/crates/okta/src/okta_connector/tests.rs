@@ -1598,3 +1598,117 @@ async fn log_streaming_honours_rate_limit_reset_and_degrades_only_itself_beyond_
     );
     assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 2);
 }
+
+#[tokio::test]
+async fn oversized_response_ends_that_read_as_incomplete_and_keeps_other_reads_going() {
+    let (_dir, key, _) = private_key();
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+    fake.set(
+        &format!("/api/v1/users/{MARCUS}"),
+        Page::ok(json!({"id": MARCUS, "status": "SUSPENDED", "profile": {"login": "marcus.lee@northwind.example"}})),
+    );
+    fake.set(
+        &format!("/api/v1/users/{AIKO}/factors"),
+        Page::ok(json!([{"factorType": "webauthn", "status": "ACTIVE"}])),
+    );
+    let oversized_name = format!("AWS Stream {}", "x".repeat(4096));
+    fake.set(
+        LOG_STREAMS_PAGE_1,
+        Page::ok(json!([aws_eventbridge_stream_json(
+            "lstaws1",
+            &oversized_name,
+            "ACTIVE"
+        )])),
+    );
+
+    // Unset leaves Okta uncapped so both admin MFA and the >4 KiB log streams response pass.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+        assert_eq!(
+            collected.log_streams_check.outcome(),
+            ContractOutcome::Passed
+        );
+    })
+    .await;
+
+    // A 2 KiB deployment limit ends only the oversized log-streams read as incomplete
+    // (`insufficient_evidence`, `source_unavailable`) with the stored reason explaining the
+    // response was larger than the deployment allows, while admin MFA still runs and passes.
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(2048), async {
+        let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+        assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+        assert_eq!(
+            collected.log_streams_check.outcome(),
+            ContractOutcome::InsufficientEvidence
+        );
+        assert_eq!(
+            collected.log_streams_check.collection().coverage.reasons(),
+            &[CoverageReason::SourceUnavailable]
+        );
+        let stored_text = format!(
+            "{} {}",
+            collected.log_streams_check.description(),
+            collected
+                .log_streams_check
+                .observations()
+                .iter()
+                .map(|obs| obs.detail.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert!(
+            stored_text.to_ascii_lowercase().contains(
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
+            "expected stored reason to mention deployment response limit, got: {stored_text}"
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn oversized_token_response_records_response_too_large_with_valid_run_failure() {
+    let (_dir, key, _) = private_key();
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(32), async {
+        let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+        assert_eq!(collected.failure, Some(Failure::Unavailable));
+        assert_eq!(
+            collected.receipt.inputs.discovery_error,
+            Some(SourceError::ResponseTooLarge)
+        );
+        let admin_check = super::rules::result(
+            &collected.receipt.inputs,
+            &collected.receipt.assessment,
+            collected.started_at,
+        );
+        for check in [&admin_check, &collected.log_streams_check] {
+            assert_eq!(check.outcome(), ContractOutcome::InsufficientEvidence);
+            assert_eq!(
+                check.collection().coverage.reasons(),
+                &[CoverageReason::SourceUnavailable]
+            );
+            let stored = format!(
+                "{} {}",
+                check.description(),
+                check
+                    .observations()
+                    .iter()
+                    .map(|obs| obs.detail.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            assert!(
+                stored.to_ascii_lowercase().contains(
+                    open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+                ),
+                "expected deployment-limit reason in stored evidence, got: {stored}"
+            );
+        }
+    })
+    .await;
+}

@@ -77,6 +77,8 @@ pub enum SourceError {
     /// Unreadable JSON body, malformed date, missing `employeeId`, repeated cursor, or missing
     /// pagination metadata.
     InvalidResponse,
+    /// A BambooHR response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a BambooHR API error to a contract [`CoverageReason`]. Refused credentials
@@ -86,9 +88,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::ScopeDenied | SourceError::FieldsRedacted => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::Authentication
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -497,6 +500,9 @@ fn error_detail(error: SourceError) -> &'static str {
         }
         SourceError::InvalidResponse => {
             "BambooHR returned an unreadable or invalid employee listing response."
+        }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
         }
     }
 }

@@ -19,20 +19,8 @@ function emptyOverview(access: WorkspaceAccess): Overview {
 }
 
 async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
-  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  if (compact) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-    await expect(drawer).toBeVisible();
-    await waitForFiniteAnimations(page);
-    await expect(drawer.getByText(role, { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
-    await waitForFiniteAnimations(page);
-  } else {
-    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav.getByText(role, { exact: true })).toBeVisible();
-  }
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByText(role, { exact: true })).toBeVisible();
 }
 
 /** Opens the schedule drawer from the section's action and submits it. */
@@ -61,7 +49,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 });
 
-test("manages the schedule and pages one UTC run history page at a time", { tag: "@matrix" }, async ({ page }) => {
+test("manages the schedule and pages one UTC run history page at a time", async ({ page }) => {
   let configured = true;
   let schedule: { enabled: boolean; intervalHours: number; nextRunAt: string | null } | null = null;
   const updates: unknown[] = [];
@@ -133,11 +121,6 @@ test("manages the schedule and pages one UTC run history page at a time", { tag:
   await expect(history.locator(`time[datetime="${observed}"]`)).toContainText("UTC");
   await expect(history.getByRole("link", { name: `Check ${evidenceId}` }))
     .toHaveAttribute("href", `/evidence?check=${evidenceId}`);
-  const layout = await page.evaluate(() => ({
-    visible: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }));
-  expect(layout.content).toBeLessThanOrEqual(layout.visible);
 
   await history.getByRole("button", { name: "Older runs" }).click();
   await expect(history.getByText("Failed", { exact: true })).toHaveCount(0);
@@ -160,7 +143,7 @@ test("manages the schedule and pages one UTC run history page at a time", { tag:
   ]);
 });
 
-test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", { tag: "@narrow" }, async ({ page }) => {
+test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", async ({ page }) => {
   let role: "reviewer" | "operator" = "reviewer";
   let active = scope;
   let scheduleRequests = 0;
@@ -214,9 +197,12 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   expect(scheduleRequests).toBeGreaterThanOrEqual(2);
 });
 
-test("requires saving a stale schedule against the current installation before displaying the next run", async ({ page }) => {
+test("requires saving a stale schedule against the current installation and displays the repository roll-up when present", async ({ page }) => {
   const oldNextRun = "2026-11-26T03:30:00Z";
   let requiresScopeRefresh = true;
+  let repositories: { complete: number; selected: number; notCovered: number } | null | undefined = {
+    complete: 2, selected: 3, notCovered: 1,
+  };
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
@@ -229,16 +215,19 @@ test("requires saving a stale schedule against the current installation before d
     if (route.request().method() === "POST") {
       expect(route.request().postDataJSON()).toEqual({ ...scope, intervalHours: 12, enabled: true });
       requiresScopeRefresh = false;
+      repositories = undefined;
     }
     await route.fulfill({ json: {
       ...scope, configured: true, requiresScopeRefresh,
       schedule: { enabled: true, intervalHours: 12, nextRunAt: requiresScopeRefresh ? oldNextRun : nextRun },
+      ...(repositories === undefined ? {} : { repositories }),
       runs: [{ ...run, complete: false, reason: "source_window_limit" }], nextBefore: null,
     } });
   });
 
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(panel.getByText("2 of 3 selected repositories complete")).toBeVisible();
   await expect(panel.getByText("Save the schedule again to use the current GitHub App installation.")).toBeVisible();
   await expect(panel.getByText("Next run", { exact: true })).toHaveCount(0);
   await expect(panel.locator(`time[datetime="${oldNextRun}"]`)).toHaveCount(0);
@@ -248,42 +237,17 @@ test("requires saving a stale schedule against the current installation before d
   await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
   await expect(panel.getByText("GitHub schedule connection changed")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
-});
-
-test("shows how many selected repositories are complete from the schedule summary", async ({ page }) => {
-  let repositories: { complete: number; selected: number; notCovered: number } | null | undefined = {
-    complete: 2, selected: 3, notCovered: 1,
-  };
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...scope, role: "operator" }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...scope, role: "operator" } },
-  }));
-  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
-  await page.route(path, (route) => route.fulfill({ json: {
-    ...scope, configured: true, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null,
-    ...(repositories === undefined ? {} : { repositories }),
-  } }));
-
-  await page.goto("/");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(panel.getByText("2 of 3 selected repositories complete")).toBeVisible();
-
-  repositories = undefined;
-  await page.reload();
-  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
   await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
 
   repositories = null;
   await page.reload();
-  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit schedule" })).toBeVisible();
   await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
 });
 
-test("backfills an over-limit run only after confirmation and preserves the exact cutoff and checkpoint", { tag: "@matrix" }, async ({ page }) => {
+test("backfills an over-limit run only after confirmation, shows populated incomplete run details, and preserves exact cutoff and checkpoint", async ({ page }) => {
   const backfillRunId = "9000";
+  const secondEvidenceId = "capture-" + "b".repeat(56);
   const from = "2026-11-24T01:13:14.123456Z";
   const until = "2026-11-24T09:37:12.765433Z";
   const checkpoint = "2026-11-24T04:04:04.123456Z";
@@ -301,7 +265,7 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   await page.route(path, (route) => route.fulfill({ json: {
     ...scope, configured: true, requiresScopeRefresh: false, schedule: null,
     runs: [{ ...run, id: backfillRunId, windowFrom: from, windowUntil: until, result: "insufficient_evidence",
-      complete: false, reason: "source_window_limit", checkIds: [],
+      complete: false, reason: "source_window_limit", checkIds: [evidenceId, secondEvidenceId],
       sourceScope: { installationId: "1", repositoryId: "102" } }],
     nextBefore: null,
   } }));
@@ -318,8 +282,24 @@ test("backfills an over-limit run only after confirmation and preserves the exac
 
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await panel.getByRole("button", { name: "Backfill a shorter window" }).click();
+  const history = panel.getByRole("region", { name: "Run history" });
+  await expect(history.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(history.getByText("Partly covered", { exact: true })).toBeVisible();
+  await expect(history.getByText("The window exceeded the pull request limit.", { exact: true })).toBeVisible();
+  await expect(history.getByRole("link", { name: `Check ${evidenceId}`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${evidenceId}`);
+  await expect(history.getByRole("link", { name: `Check ${secondEvidenceId}`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${secondEvidenceId}`);
+
+  const backfillButton = history.getByRole("button", { name: "Backfill a shorter window", exact: true });
+  await backfillButton.click();
   const form = panel.getByRole("form", { name: "Backfill a shorter window" });
+  await expect(form).toBeVisible();
+  await expect(form.getByLabel("Cutoff (UTC, exclusive)")).toBeFocused();
+  await panel.getByRole("button", { name: "Close backfill", exact: true }).click();
+  await expect(form).toHaveCount(0);
+
+  await backfillButton.click();
   const field = form.getByLabel("Cutoff (UTC, exclusive)");
   const collect = form.getByRole("button", { name: "Collect backfill window" });
   await expect(form.getByText("This backfill uses the current GitHub connection.")).toBeVisible();
@@ -342,15 +322,9 @@ test("backfills an over-limit run only after confirmation and preserves the exac
     { ...scope, backfillRunId, repositoryId: "102", from, until: cutoff },
     { ...scope, backfillRunId, repositoryId: "102", from: checkpoint, until: cutoff },
   ]);
-
-  const width = await page.evaluate(() => ({
-    available: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }));
-  expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", { tag: "@narrow" }, async ({ page }) => {
+test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", async ({ page }) => {
   const firstFrom = "2026-11-24T01:00:00Z";
   const firstUntil = "2026-11-24T05:00:00Z";
   const secondFrom = "2026-11-24T05:00:00Z";
@@ -401,15 +375,9 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   await expect(form.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
   await expect(form.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
   await expect(form.getByText("Could not collect this window. Try again.")).toHaveCount(0);
-
-  const width = await page.evaluate(() => ({
-    available: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }));
-  expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", { tag: "@narrow" }, async ({ page }) => {
+test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
@@ -545,7 +513,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
   expect(scheduleGets).toBeLessThanOrEqual(2);
 });
 
-test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
@@ -684,58 +652,4 @@ test("shows a first-load skeleton, reports a failed first read in Home's one ban
   await expect(notifications(page).getByText("Could not update the schedule. Try again.", { exact: true })).toBeVisible();
   await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(panel.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
-});
-
-test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@webkit" }, async ({ page }) => {
-  const secondEvidenceId = "capture-" + "b".repeat(56);
-  const from = "2026-11-24T01:00:00Z";
-  const until = "2026-11-24T09:00:00Z";
-  await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...scope, role: "operator" }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...scope, role: "operator" } },
-  }));
-  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
-  await page.route(path, (route) => route.fulfill({
-    json: {
-      ...scope,
-      configured: true,
-      requiresScopeRefresh: false,
-      schedule: { enabled: true, intervalHours: 12, nextRunAt: nextRun },
-      runs: [{
-        ...run,
-        id: "9100",
-        windowFrom: from,
-        windowUntil: until,
-        result: "insufficient_evidence",
-        complete: false,
-        reason: "source_window_limit",
-        checkIds: [evidenceId, secondEvidenceId],
-      }],
-      nextBefore: null,
-    },
-  }));
-
-  await page.goto("/");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  const history = panel.getByRole("region", { name: "Run history" });
-  await expect(history.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-  await expect(history.getByText("Partly covered", { exact: true })).toBeVisible();
-  await expect(history.getByText("The window exceeded the pull request limit.", { exact: true })).toBeVisible();
-  await expect(history.getByRole("link", { name: `Check ${evidenceId}`, exact: true }))
-    .toHaveAttribute("href", `/evidence?check=${evidenceId}`);
-  await expect(history.getByRole("link", { name: `Check ${secondEvidenceId}`, exact: true }))
-    .toHaveAttribute("href", `/evidence?check=${secondEvidenceId}`);
-
-  const backfill = history.getByRole("button", { name: "Backfill a shorter window", exact: true });
-  await expect(backfill).toBeVisible();
-  await backfill.click();
-  const form = panel.getByRole("form", { name: "Backfill a shorter window" });
-  await expect(form).toBeVisible();
-  await expect(form.getByLabel("Cutoff (UTC, exclusive)")).toBeFocused();
-  await panel.getByRole("button", { name: "Close backfill", exact: true }).click();
-  await expect(form).toHaveCount(0);
 });

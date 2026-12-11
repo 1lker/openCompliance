@@ -594,7 +594,8 @@ pub async fn connect(
             SourceError::RateLimited => AppError::bad_gateway(ErrorCode::BitbucketRateLimited),
             SourceError::PaginationGap
             | SourceError::Unavailable
-            | SourceError::InvalidResponse => {
+            | SourceError::InvalidResponse
+            | SourceError::ResponseTooLarge => {
                 AppError::bad_gateway(ErrorCode::BitbucketUnavailable)
             }
         })?;
@@ -611,7 +612,8 @@ pub async fn connect(
             SourceError::NotFound
             | SourceError::PaginationGap
             | SourceError::Unavailable
-            | SourceError::InvalidResponse => {
+            | SourceError::InvalidResponse
+            | SourceError::ResponseTooLarge => {
                 AppError::bad_gateway(ErrorCode::BitbucketUnavailable)
             }
         };

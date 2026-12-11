@@ -278,7 +278,8 @@ impl Config {
                 | SourceError::RateLimited
                 | SourceError::PaginationGap
                 | SourceError::Unavailable
-                | SourceError::InvalidResponse => LiveProbeOutcome::Unreachable,
+                | SourceError::InvalidResponse
+                | SourceError::ResponseTooLarge => LiveProbeOutcome::Unreachable,
             };
         }
         if let Some((oid, org_tok)) = org_audit {
@@ -295,7 +296,8 @@ impl Config {
                     SourceError::RateLimited
                     | SourceError::PaginationGap
                     | SourceError::Unavailable
-                    | SourceError::InvalidResponse,
+                    | SourceError::InvalidResponse
+                    | SourceError::ResponseTooLarge,
                 ) => return LiveProbeOutcome::Unreachable,
             }
         }

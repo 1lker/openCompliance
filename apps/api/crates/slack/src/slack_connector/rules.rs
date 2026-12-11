@@ -181,7 +181,9 @@ pub(crate) fn reason(error: SlackError) -> CoverageReason {
         SlackError::Plan => CoverageReason::OutOfLicence,
         SlackError::RateLimited => CoverageReason::RateLimit,
         SlackError::InvalidResponse => CoverageReason::PaginationGap,
-        SlackError::Unavailable | SlackError::NoActiveMembers => CoverageReason::SourceUnavailable,
+        SlackError::Unavailable | SlackError::NoActiveMembers | SlackError::ResponseTooLarge => {
+            CoverageReason::SourceUnavailable
+        }
     }
 }
 

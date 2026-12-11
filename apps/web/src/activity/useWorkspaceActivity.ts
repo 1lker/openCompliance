@@ -48,7 +48,8 @@ export const activityKeys = {
     ["workspace-activity-record", ...sessionScopeKey(access), recordType, recordId] as const,
 };
 
-function isActivityScopeFailure(error: unknown): boolean {
+/** Whether a read failed because the session may no longer read activity here, which the session boundary settles. */
+export function isActivityScopeFailure(error: unknown): boolean {
   return error instanceof ActivityScopeError || isAuthError(error) || isNotFoundError(error);
 }
 

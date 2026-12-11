@@ -100,6 +100,12 @@ Each throttle burst records one summarized `sign_in_throttled` event in Activity
 
 When deploying behind the bundled HTTPS proxy (`deploy/nginx/open-compliance.conf.template`, which sets `X-Forwarded-For $remote_addr`) or another reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` to a comma-separated list of your proxy's IP addresses or CIDR ranges (for example the Docker proxy network CIDR). Otherwise, all proxied requests share the proxy container's IP for per-source throttling.
 
+## Connector response size limit
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` | unset | Optional maximum HTTP response body size, in whole bytes greater than zero, applied across connector HTTP readers and OIDC discovery/token reads. When unset, readers with a built-in limit keep their built-in limit and uncapped readers stay uncapped. When set, it replaces built-in reader limits; invalid values stop startup. A response larger than the limit ends that read as incomplete (`insufficient_evidence`) with a stored reason explaining that the response was larger than the deployment allows, while other reads in the run continue. |
+
 ## Structured logs and request IDs
 
 Logs are written to `stderr`, one event per line.

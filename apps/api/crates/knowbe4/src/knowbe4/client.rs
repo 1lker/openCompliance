@@ -815,19 +815,37 @@ impl KnowBe4 {
             match response.status() {
                 StatusCode::OK => {
                     let headers = response.headers().clone();
-                    return match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => Ok((bytes.to_vec(), headers)),
-                        Err(_) if rate_limited => Err(SourceError::RateLimited),
-                        Ok(Err(_)) | Err(_) => Err(SourceError::Unavailable),
+                    return match open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    {
+                        Ok(bytes) => Ok((bytes, headers)),
+                        Err(
+                            open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                        ) => Err(SourceError::ResponseTooLarge),
+                        Err(
+                            open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                        ) if rate_limited => Err(SourceError::RateLimited),
+                        Err(
+                            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                        ) => Err(SourceError::Unavailable),
                     };
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
-                        .await
-                        .ok()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
+                    let bytes = open_compliance_core::connector_response_limit::read_error_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
                     return Err(classify_forbidden(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
@@ -906,7 +924,8 @@ impl KnowBe4 {
                     error @ (SourceError::Authentication
                     | SourceError::RateLimited
                     | SourceError::AccessDenied
-                    | SourceError::OutOfLicence),
+                    | SourceError::OutOfLicence
+                    | SourceError::ResponseTooLarge),
                 ) => {
                     return Listing {
                         items,

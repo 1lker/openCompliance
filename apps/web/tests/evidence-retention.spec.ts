@@ -12,6 +12,7 @@ import type { DocumentVersion, EvidenceDocument, RedactionRecord } from "../src/
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { mockActivityRecords } from "./support/activityMocks";
 import { releasedTeam } from "./support/auditTeam";
 import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
@@ -827,6 +828,7 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await releaseDialog.getByRole("button", { name: "Release hold" }).click();
   await expect(releaseDialog.getByRole("alert")).toContainText(/already been released/i);
   await releaseDialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
 
   // Initial 500 on Tombstones suppresses false "No tombstones recorded yet" empty state.
   await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
@@ -2592,6 +2594,7 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
     });
     return route.fulfill({ json: { access: fullOperator, events: filtered, nextBefore: null } });
   });
+  await mockActivityRecords(page, { member: [{ id: priya.id, title: priya.displayName }] }, fullOperator);
 
   await page.goto("/activity");
   const table = page.getByRole("table", { name: "Activity events", exact: true });

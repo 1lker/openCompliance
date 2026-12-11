@@ -596,7 +596,10 @@ fn add_gap(coverage: Coverage, observed: bool, error: SourceError) -> Coverage {
             .and(observed, CoverageReason::MissingPermission)
             .and(observed, CoverageReason::OutOfLicence),
         SourceError::NotFound => coverage.and(observed, CoverageReason::OutOfLicence),
-        SourceError::Unauthorized | SourceError::NoToken | SourceError::Unavailable => {
+        SourceError::Unauthorized
+        | SourceError::NoToken
+        | SourceError::Unavailable
+        | SourceError::ResponseTooLarge => {
             coverage.and(observed, CoverageReason::SourceUnavailable)
         }
         SourceError::RateLimited => coverage.and(observed, CoverageReason::RateLimit),
@@ -632,6 +635,10 @@ fn read_error_text(error: SourceError) -> String {
             "Not observed: Microsoft Graph could not be read in full or returned an unexpected payload."
                 .to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Not observed: {}",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        ),
     }
 }
 

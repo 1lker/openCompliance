@@ -11,31 +11,45 @@ import type {
 
 export function useReviewSnapshots({
   checkId,
+  scopeToken,
   confirmed404,
   revalidateSession,
   triggerScopeRecheck,
 }: {
   checkId: string;
+  scopeToken?: string;
   confirmed404?: ConfirmedReview404;
   revalidateSession: (fallbackError?: ApiError, callerSignal?: AbortSignal) => Promise<boolean>;
   triggerScopeRecheck: (scope: ReviewNotFoundScope) => void;
 }) {
-  const [snapshot, setSnapshot] = useState<SnapshotState | undefined>(() =>
+  const initialSnapshot = (): SnapshotState | undefined =>
     confirmed404?.kind === "snapshot"
       ? {
           kind: "error",
           digest: confirmed404.digest,
           message: "This historical evidence snapshot is not retained for the selected revision.",
         }
-      : undefined,
-  );
+      : undefined;
+  const effectiveToken = scopeToken ?? checkId;
+  const [activeToken, setActiveToken] = useState(effectiveToken);
+  const [snapshot, setSnapshot] = useState<SnapshotState | undefined>(initialSnapshot);
   const [loadedReceipts, setLoadedReceipts] = useState<Record<string, ReviewedEvidenceReceipt>>({});
 
   const lastSnapshotTriggerRef = useRef<HTMLButtonElement | null>(null);
   const receiptCacheRef = useRef<Map<string, ReviewedEvidenceReceipt>>(new Map());
   const snapshotAbortRef = useRef<AbortController | undefined>(undefined);
 
-  useEffect(() => () => snapshotAbortRef.current?.abort(), []);
+  if (activeToken !== effectiveToken) {
+    setActiveToken(effectiveToken);
+    setSnapshot(initialSnapshot());
+    setLoadedReceipts({});
+  }
+
+  useEffect(() => {
+    receiptCacheRef.current.clear();
+    lastSnapshotTriggerRef.current = null;
+    return () => snapshotAbortRef.current?.abort();
+  }, [effectiveToken]);
 
   const clearActiveSnapshot = useCallback(() => {
     snapshotAbortRef.current?.abort();
