@@ -448,6 +448,14 @@ export default function ChangeRegisterView({
   const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: CHANGE_SOURCE_LABELS[source] }));
 
   const hasPeriodFilter = Boolean(route.from || route.to);
+  const [periodOpen, setPeriodOpen] = useState(hasPeriodFilter);
+  const [prevHasPeriodFilter, setPrevHasPeriodFilter] = useState(hasPeriodFilter);
+  if (hasPeriodFilter !== prevHasPeriodFilter) {
+    setPrevHasPeriodFilter(hasPeriodFilter);
+    if (hasPeriodFilter) {
+      setPeriodOpen(true);
+    }
+  }
   const activeSecondaryFilterCount = [
     route.from,
     route.to,
@@ -515,16 +523,12 @@ export default function ChangeRegisterView({
     <>
       <DateField
         label="Period from (UTC)"
-        isLabelHidden={!narrow}
-        placeholder="Period from (UTC)"
         hasClear
         value={dateValue(route.from)}
         onChange={(value) => updateFilters({ from: value ?? "" })}
       />
       <DateField
         label="Period to (UTC)"
-        isLabelHidden={!narrow}
-        placeholder="Period to (UTC)"
         hasClear
         value={dateValue(route.to)}
         onChange={(value) => updateFilters({ to: value ?? "" })}
@@ -701,8 +705,8 @@ export default function ChangeRegisterView({
                   {facetSelectors}
                 </FilterBar>
                 <Collapsible
-                  key={hasPeriodFilter ? "period-open" : "period-closed"}
-                  defaultIsOpen={hasPeriodFilter}
+                  isOpen={periodOpen}
+                  onOpenChange={setPeriodOpen}
                   trigger={(
                     <Text as="span" type="supporting" color="secondary">
                       {hasPeriodFilter ? "Period filter (active)" : "Filter by period"}

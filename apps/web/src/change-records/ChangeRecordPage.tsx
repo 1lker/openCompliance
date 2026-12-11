@@ -401,6 +401,7 @@ export default function ChangeRecordPage({
   const canReturn = canReturnToDraft(access, record);
   const blockedSelfApproval = isBlockedSelfApproval(access, record);
   const awaitingOtherApprover = isAwaitingOtherApprover(access, record);
+  const showingAwaitingNotice = awaitingOtherApprover && !error;
 
   const menuItems: MoreMenuProps["items"] = [];
   if (canEdit) {
@@ -409,7 +410,7 @@ export default function ChangeRecordPage({
   if (canSubmitChange(access, record) && primary?.kind !== "submit") {
     menuItems.push({ label: "Submit for approval", onClick: () => setActiveAction("submit") });
   }
-  if (canReturn && !awaitingOtherApprover) {
+  if (canReturn && !showingAwaitingNotice) {
     menuItems.push({ label: "Return to draft", onClick: () => setActiveAction("return_to_draft") });
   }
   if (canApproveChangeIndependently(access, record) && primary?.kind !== "approve") {
@@ -518,7 +519,7 @@ export default function ChangeRecordPage({
     />
   ) : undefined;
 
-  const awaitingNotice = awaitingOtherApprover ? (
+  const awaitingNotice = showingAwaitingNotice ? (
     <Banner
       status="info"
       role="status"
@@ -527,7 +528,9 @@ export default function ChangeRecordPage({
         ? (canApprove
           ? "You requested this change, so another operator must approve it. Return it to draft if you need to edit details."
           : "An operator with approval rights must approve this change. Return it to draft if you need to edit details.")
-        : "You requested this emergency change, so another operator must record post-hoc approval."}
+        : (canApprove
+          ? "You requested this emergency change, so another operator must record post-hoc approval."
+          : "An operator with approval rights must record post-hoc approval for this emergency change.")}
       endContent={canReturn ? (
         <Button
           label="Return to draft"
@@ -538,12 +541,7 @@ export default function ChangeRecordPage({
     />
   ) : undefined;
 
-  const pageNotice = refreshNotice && awaitingNotice ? (
-    <ContentStack>
-      {refreshNotice}
-      {awaitingNotice}
-    </ContentStack>
-  ) : (refreshNotice ?? awaitingNotice);
+  const pageNotice = refreshNotice ?? awaitingNotice;
 
   return (
     <Page

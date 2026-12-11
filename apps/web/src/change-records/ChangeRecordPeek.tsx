@@ -16,6 +16,7 @@ import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   canApproveChangeIndependently,
+  canApproveChanges,
   canCloseChange,
   canEditChange,
   canImplementChange,
@@ -130,6 +131,7 @@ export function ChangeRecordPeek({
     ? ` · ${historyHasMore ? `${historyCount}+` : historyCount} ${historyCount === 1 && !historyHasMore ? "event" : "events"}`
     : "";
   const awaitingOtherApprover = record ? isAwaitingOtherApprover(access, record) : false;
+  const canApprove = canApproveChanges(access);
 
   return (
     <PeekPanel
@@ -184,7 +186,7 @@ export function ChangeRecordPeek({
 
             {awaitingOtherApprover && (
               <Text color="secondary">
-                Waiting for another operator to approve.
+                {canApprove ? "Waiting for another operator to approve." : "Waiting for an operator to approve."}
               </Text>
             )}
 

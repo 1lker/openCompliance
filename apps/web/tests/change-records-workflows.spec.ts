@@ -1338,9 +1338,13 @@ test("keeps draft checklist to steps 1 to 3 and automatically updates steps 4 to
   await expect(checklistList.getByRole("listitem").nth(4).getByText("Not completed", { exact: true })).toBeVisible();
   await expect(checklistList.getByRole("listitem").nth(5).getByText("Not completed", { exact: true })).toBeVisible();
 
-  // Independent approval completes step 4 automatically.
+  // Independent approval completes step 4 automatically; non-author operator does not see the self-approval notice.
   api.setAccess(operatorAlex);
   await page.goto("/changes/200");
+  await expect(page.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ has: page.getByRole("button", { name: "Return to draft", exact: true }) }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Approve change", exact: true }).click();
   const approveDialog = page.getByRole("dialog", { name: "Approve change" });
   await approveDialog.getByRole("button", { name: "Approve change", exact: true }).click();
