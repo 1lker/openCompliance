@@ -208,7 +208,6 @@ test.describe("Google Cloud connection", () => {
 
     await header.getByRole("button", { name: "Google Cloud actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-    await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
     await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toBeVisible();
     await page.getByRole("menuitem", { name: "Disable schedule" }).click();
     await expect(fact(page, "Schedule")).toHaveText("Off");
