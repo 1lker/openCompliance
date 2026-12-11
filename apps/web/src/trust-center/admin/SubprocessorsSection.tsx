@@ -36,10 +36,6 @@ export default function SubprocessorsSection({
     rowKey: `${index}:${item.name}`,
   }));
 
-  const countLabel = subprocessors.length === 1
-    ? "1 active subprocessor"
-    : `${subprocessors.length} active subprocessors`;
-
   const columns: TableColumn<SubprocessorRow>[] = [
     {
       key: "name",
@@ -79,13 +75,9 @@ export default function SubprocessorsSection({
   return (
     <Region
       title="Subprocessor list"
-      meta={countLabel}
       description={(
         <>
-          Read directly from <Link href={workspaceHref("vendors")} hasUnderline>Vendors</Link> with no second data entry.{" "}
-          {enabled
-            ? "Anonymous visitors can read this list on the public Trust Center."
-            : "Hidden from public visitors until turned on."}
+          In-use subprocessors from <Link href={workspaceHref("vendors")} hasUnderline>Vendors</Link>.
         </>
       )}
       actions={!enabled ? (
