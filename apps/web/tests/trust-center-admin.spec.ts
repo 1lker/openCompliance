@@ -223,6 +223,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   await expect(drawer).toBeVisible();
 
   await drawer.getByRole("button", { name: "Publish document", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Publish publicly", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(notifications(page)).toContainText("Document published");
 
@@ -388,6 +389,7 @@ test("blocks publishing while the selected document's versions are loading or fa
     await expect(submitButton).toBeEnabled();
 
     await submitButton.click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Publish publicly", exact: true }).click();
     await expect(drawer).toBeHidden();
     await expect(notifications(page)).toContainText("Document published");
     expect(publishRequests).toHaveLength(1);

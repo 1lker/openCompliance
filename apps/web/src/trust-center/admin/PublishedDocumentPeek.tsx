@@ -7,7 +7,7 @@ import { formatBytes } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
-import { ContentStack, Facts, InlineRow, TightStack } from "../../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, TightStack } from "../../ui/layout";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../../ui/overlay/PeekBlock";
 import { PeekPanel } from "../../ui/overlay/PeekPanel";
@@ -102,7 +102,6 @@ function PublishedDocumentPeekBody({
   return (
     <PeekPanel
       title={activeDocument ? activeDocument.publicTitle : "Document not found"}
-      subtitle={activeDocument ? (published ? "Published document" : "Withdrawn document") : undefined}
       isOpen
       isBusy={isBusy}
       onClose={onClose}
@@ -144,31 +143,34 @@ function PublishedDocumentPeekBody({
               detail={statusDetail}
             />
             <Facts placement="peek">
-              <MetadataListItem label="Evidence document">
-                <TightStack>
-                  <WrittenText><bdi>{activeDocument.documentTitle}</bdi></WrittenText>
-                  <Text type="supporting" color="secondary">Version {activeDocument.documentVersion}</Text>
-                </TightStack>
-              </MetadataListItem>
+              {activeDocument.documentTitle !== activeDocument.publicTitle ? (
+                <MetadataListItem label="Document">
+                  <TightStack>
+                    <WrittenText><bdi>{activeDocument.documentTitle}</bdi></WrittenText>
+                    <Text type="supporting" color="secondary">Version {activeDocument.documentVersion}</Text>
+                  </TightStack>
+                </MetadataListItem>
+              ) : (
+                <MetadataListItem label="Version">
+                  <Text>Version {activeDocument.documentVersion}</Text>
+                </MetadataListItem>
+              )}
               <MetadataListItem label="File">
-                <Text>
-                  <bdi>{activeDocument.fileName}</bdi> · {formatBytes(activeDocument.sizeBytes)}
-                </Text>
+                <InlineFacts tone="body">
+                  <InlineFact><bdi>{activeDocument.fileName}</bdi></InlineFact>
+                  <InlineFact>{formatBytes(activeDocument.sizeBytes)}</InlineFact>
+                </InlineFacts>
               </MetadataListItem>
               <MetadataListItem label="Published by">
                 <Person
                   person={activeDocument.publishedBy}
-                  secondary={<DateText value={activeDocument.publishedAt} withTime />}
+                  secondary={!published ? <DateText value={activeDocument.publishedAt} withTime /> : undefined}
                   inline
                 />
               </MetadataListItem>
               {!published && activeDocument.withdrawnBy && (
                 <MetadataListItem label="Withdrawn by">
-                  <Person
-                    person={activeDocument.withdrawnBy}
-                    secondary={activeDocument.withdrawnAt ? <DateText value={activeDocument.withdrawnAt} withTime /> : undefined}
-                    inline
-                  />
+                  <Person person={activeDocument.withdrawnBy} inline />
                 </MetadataListItem>
               )}
               <MetadataListItem label="Fingerprint">

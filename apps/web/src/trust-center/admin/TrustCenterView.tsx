@@ -1,4 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
+import { useClipboard } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -118,6 +120,9 @@ export default function TrustCenterView({
 }) {
   const vm = useTrustCenter(access);
   const toast = useActionToast();
+  const { copy: copyPublicUrl, isCopied: isPublicUrlCopied } = useClipboard({
+    announce: "Copied public Trust Center link",
+  });
   const route = parseTrustCenterSearch(search);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
 
@@ -269,7 +274,16 @@ export default function TrustCenterView({
 
   const { overview } = vm;
   const publicUrl = publicTrustCenterHref(overview.settings.slug);
+  const fullPublicUrl = typeof window === "undefined"
+    ? publicUrl
+    : new URL(publicUrl, window.location.origin).href;
   const publicSummary = overview.settings.summary?.trim() || null;
+  const hasVisibleSubprocessors = overview.settings.subprocessorsEnabled && overview.subprocessors.length > 0;
+
+  async function handleCopyPublicUrl() {
+    const copied = await copyPublicUrl(fullPublicUrl);
+    if (!copied) toast.failed("Could not copy the public link.");
+  }
   const filteredDocuments = route.status === "all"
     ? overview.documents
     : overview.documents.filter((doc) => doc.status === route.status);
@@ -297,18 +311,31 @@ export default function TrustCenterView({
         />
       ) : undefined}
       secondaryActions={(
-        <PageHeaderMenu
-          data-trust-center-header-actions="true"
-          label="More Trust Center actions"
-          items={[
-            {
-              label: "Edit heading and summary",
-              isDisabled: vm.isUpdatingSettings,
-              onClick: openSettings,
-            },
-            { label: "Open public page", href: publicUrl },
-          ]}
-        />
+        <>
+          <Button
+            label={isPublicUrlCopied ? "Copied" : "Copy link"}
+            variant="secondary"
+            icon={<Icon icon={isPublicUrlCopied ? "check" : "copy"} size="sm" />}
+            onClick={() => void handleCopyPublicUrl()}
+          />
+          <PageHeaderMenu
+            data-trust-center-header-actions="true"
+            label="More Trust Center actions"
+            items={[
+              {
+                label: "Edit heading and summary",
+                isDisabled: vm.isUpdatingSettings,
+                onClick: openSettings,
+              },
+              {
+                label: "Open public page",
+                href: publicUrl,
+                target: "_blank",
+                rel: "noopener noreferrer",
+              },
+            ]}
+          />
+        </>
       )}
       notice={vm.status === "error" ? (
         <PageFailure
@@ -323,13 +350,17 @@ export default function TrustCenterView({
       facts={(
         <Facts placement="page">
           <MetadataListItem label="Public page">
-            <Link href={publicUrl} hasUnderline>{publicUrl}</Link>
+            <Link href={publicUrl} target="_blank" rel="noopener noreferrer" hasUnderline>{publicUrl}</Link>
           </MetadataListItem>
           <MetadataListItem label="Published documents">
             <Text hasTabularNumbers>{overview.publishedCount}</Text>
           </MetadataListItem>
           <MetadataListItem label="Subprocessor list">
-            <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
+            <LifecycleText
+              kind="trust_center_subprocessors"
+              state={hasVisibleSubprocessors ? "shown" : "hidden"}
+              detail={overview.settings.subprocessorsEnabled && overview.subprocessors.length === 0 ? "Turned on" : undefined}
+            />
           </MetadataListItem>
           <MetadataListItem label="Active subprocessors">
             <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
@@ -433,7 +464,6 @@ export default function TrustCenterView({
         access={access}
         documentStorageAvailable={overview.documentStorageAvailable}
         documents={overview.documents}
-        publishedCount={overview.publishedCount}
         withdrawnCount={overview.withdrawnCount}
         filter={route.status}
         openedId={route.documentId}
