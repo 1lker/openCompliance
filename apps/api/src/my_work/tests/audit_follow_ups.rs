@@ -211,6 +211,21 @@ async fn a_reviewer_engagement_is_due_on_the_last_day_of_access() {
         json!(ahead(today, 40))
     );
     assert!(rows(&body, "noDate").is_empty(), "{body}");
+
+    // Open-ended access has no deadline.
+    sqlx::query(
+        "UPDATE audit_engagements SET access_ends_on=DATE '9999-12-31' WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&workspace)
+    .bind(&engagement)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, body) = call(&app, MY_WORK, Some(&ines), None).await;
+    assert_eq!(
+        rows(&body, "noDate"),
+        [row("engagement", "review_audit", &engagement)]
+    );
 }
 
 #[tokio::test]
