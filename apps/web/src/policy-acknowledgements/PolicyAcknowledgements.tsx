@@ -256,8 +256,6 @@ export default function PolicyAcknowledgements({
   initialStatus,
   canManage = true,
   onStatusChange,
-  onOpenSettings,
-  onOpenDirectory,
   refreshKey = 0,
   preferredRoundId,
   onPreferredRoundApplied,
@@ -270,8 +268,6 @@ export default function PolicyAcknowledgements({
   initialStatus?: PolicyRecipientState;
   canManage?: boolean;
   onStatusChange?: (status: PolicyRecipientState | undefined) => void;
-  onOpenSettings?: (opener?: HTMLElement | null) => void;
-  onOpenDirectory?: (opener?: HTMLElement | null) => void;
   refreshKey?: number;
   preferredRoundId?: string;
   onPreferredRoundApplied?: () => void;
@@ -590,7 +586,7 @@ export default function PolicyAcknowledgements({
             return;
           }
           if (mode === "initial") setRoundStatus("error");
-          else if (mode === "history_page") toast.failed("Could not load snapshot history page.");
+          else if (mode === "history_page") toast.failed("Could not load round history page.");
           else toast.failed("Could not load recipients page.");
         },
       );
@@ -635,7 +631,7 @@ export default function PolicyAcknowledgements({
             return;
           }
           if (!isPageChange) setLegacyStatus("error");
-          else toast.failed("Could not load legacy assignments page.");
+          else toast.failed("Could not load direct assignments page.");
         },
       );
     },
@@ -867,7 +863,7 @@ export default function PolicyAcknowledgements({
     if (overview && overview.legacyAssignmentsCount > 0) {
       items.push({
         value: LEGACY_ROUND_VALUE,
-        label: `Legacy assignments (${overview.legacyAssignmentsCount})`,
+        label: `Direct assignments (${overview.legacyAssignmentsCount})`,
       });
     }
     return items;
@@ -1164,24 +1160,6 @@ export default function PolicyAcknowledgements({
       menuItems.push({ label: "Add recipients to round", onClick: openAddRecipientsDialog });
     }
   }
-  if (canManage && onOpenSettings) {
-    menuItems.push({
-      label: "Distribution settings",
-      onClick: () => {
-        sectionMenuRef.current?.focus();
-        onOpenSettings(sectionMenuRef.current);
-      },
-    });
-  }
-  if (canManage && onOpenDirectory) {
-    menuItems.push({
-      label: "Audience directory & exclusions",
-      onClick: () => {
-        sectionMenuRef.current?.focus();
-        onOpenDirectory(sectionMenuRef.current);
-      },
-    });
-  }
 
   const showSendReminders = Boolean(canManage && activeRound && !isLegacyView && !isRoundClosed && !retired);
   const regionActions =
@@ -1411,7 +1389,7 @@ export default function PolicyAcknowledgements({
       key: "source",
       header: "Source",
       width: proportional(1.2, { minWidth: 0 }),
-      renderCell: () => <Text color="secondary">Direct (legacy)</Text>,
+      renderCell: () => <Text color="secondary">Direct</Text>,
     },
     {
       key: "status",
@@ -1470,7 +1448,7 @@ export default function PolicyAcknowledgements({
             <InlineFacts
               tone="body"
               items={[
-                "Direct (legacy)",
+                "Direct",
                 !item.active && !item.acknowledgedAt ? (
                   <LifecycleText key="status" kind="policy_acknowledgement" state="not_required" />
                 ) : (
@@ -1541,7 +1519,6 @@ export default function PolicyAcknowledgements({
       <Region
         title="Acknowledgements"
         headingId="policy-acknowledgements-heading"
-        description="Audience snapshots, per-person acknowledgement states, due tracking, and deterministic round exports."
         actions={regionActions}
         menu={
           menuItems.length > 0 ? (
@@ -1674,7 +1651,7 @@ export default function PolicyAcknowledgements({
             {isLegacyView && (
               <Facts
                 placement="page"
-                aria-label="Legacy acknowledgement summary"
+                aria-label="Direct acknowledgement summary"
                 items={[
                   {
                     label: "Acknowledged",
@@ -1686,7 +1663,7 @@ export default function PolicyAcknowledgements({
                   },
                   {
                     label: "Scope",
-                    value: "Pre-distribution direct assignments",
+                    value: "Direct assignments",
                   },
                 ]}
               />
@@ -1696,7 +1673,7 @@ export default function PolicyAcknowledgements({
               label="Filter acknowledgements"
               count={
                 isLegacyView
-                  ? `${legacyAssignments.length} legacy ${legacyAssignments.length === 1 ? "assignment" : "assignments"}`
+                  ? `${legacyAssignments.length} direct ${legacyAssignments.length === 1 ? "assignment" : "assignments"}`
                   : matchingRoundDetail && roundStatus !== "error"
                     ? `${matchingRoundDetail.recipients.length} ${matchingRoundDetail.recipients.length === 1 ? "recipient" : "recipients"}`
                     : undefined
@@ -1812,19 +1789,19 @@ export default function PolicyAcknowledgements({
             )}
 
             {isLegacyView && legacyStatus === "loading" && legacyAssignments.length === 0 && (
-              <RegionSkeleton label="Loading legacy assignments" rows={3} />
+              <RegionSkeleton label="Loading direct assignments" rows={3} />
             )}
             {isLegacyView && legacyStatus === "error" && (
               <PageFailure
                 kind="load"
-                title="Could not load legacy assignments."
+                title="Could not load direct assignments."
                 onRetry={() => loadLegacy(null)}
               />
             )}
             {isLegacyView && legacyStatus === "ready" && (
               <RegisterTable
                 kind="records"
-                aria-label="Legacy policy acknowledgement assignments"
+                aria-label="Direct policy acknowledgement assignments"
                 data={legacyAssignments}
                 idKey="id"
                 emptyState={false}
@@ -1834,7 +1811,7 @@ export default function PolicyAcknowledgements({
                   legacyPage > 1 || legacyNextBefore !== null ? (
                     <Pagination
                       variant="none"
-                      label="Legacy assignment pages"
+                      label="Direct assignment pages"
                       page={legacyPage}
                       hasMore={legacyNextBefore !== null}
                       isDisabled={pagingMore}
@@ -1855,15 +1832,14 @@ export default function PolicyAcknowledgements({
         <Region
           title={
             matchingRoundDetail.snapshotHistoryTotal > 0
-              ? `Snapshot history (${matchingRoundDetail.snapshotHistoryTotal})`
-              : "Snapshot history"
+              ? `Round history (${matchingRoundDetail.snapshotHistoryTotal})`
+              : "Round history"
           }
           headingId="policy-snapshot-history-heading"
-          description="Immutable log of round issuance, joiners added, leavers closed, exclusions, reassignments, and reminders."
         >
           <RegisterTable
             kind="log"
-            aria-label="Audience snapshot history"
+            aria-label="Round history"
             data={matchingRoundDetail.snapshotHistory}
             idKey="id"
             emptyState={false}
@@ -1873,7 +1849,7 @@ export default function PolicyAcknowledgements({
               showHistoryPagination ? (
                 <Pagination
                   variant="none"
-                  label="Snapshot history pages"
+                  label="Round history pages"
                   page={historyPage}
                   hasMore={Boolean(matchingRoundDetail.nextHistoryBefore)}
                   isDisabled={!canPageHistory}

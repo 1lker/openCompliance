@@ -437,6 +437,7 @@ test("an exception owner who did not propose it approves only as a marked approv
 test("Decide on an exception waiting in My Work opens the live check, where the approver records the decision", async ({ page }) => {
   await page.route("**/api/**", (request) => request.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockWorkspace(page, () => approver);
+  await page.route(`**/api/checks/${check.id}`, (request) => request.fulfill({ json: { access: approver, check } }));
   await page.route("**/api/authentication", (request) => request.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (request) => request.fulfill({ json: {
     access: approver, total: 1, passed: 0, failed: 1, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
@@ -463,6 +464,9 @@ test("Decide on an exception waiting in My Work opens the live check, where the 
   });
   await page.goto("/?view=my-work");
   await page.getByRole("region", { name: "Waiting for you" }).getByRole("link", { name: "Decide", exact: true }).click();
+  const checkPeek = page.getByRole("dialog");
+  await expect(checkPeek).toBeVisible();
+  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   const form = await enterDecision(page);
   await form.getByRole("button", { name: "Save exception decision" }).click();
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
@@ -501,6 +505,7 @@ test("an engagement auditor reads the pinned check's exception with its mark, de
     } });
   });
   await page.goto("/?view=engagements");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
   const exception = page.getByRole("region", { name: "Exception", exact: true });
   await expect(exception).toContainText("Priya Shah");
   await expect(exception).toContainText(ownerName);

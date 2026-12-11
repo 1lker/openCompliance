@@ -17,7 +17,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact } from "../breakpoints";
 import type { NavIcon } from "../../workspace-nav";
 import "../shell.css";
@@ -33,6 +33,7 @@ export type ShellNavItem = {
 export type ShellNavGroup = {
   id: string;
   title: string;
+  isHeaderHidden?: boolean;
   items: readonly ShellNavItem[];
 };
 
@@ -240,6 +241,93 @@ export function PublicRailDockSlot({
   );
 }
 
+function RailSelectedItemAligner({
+  selectedKey,
+  isCompact,
+  mobileNavOpen,
+}: {
+  selectedKey: string | undefined;
+  isCompact: boolean;
+  mobileNavOpen: boolean;
+}) {
+  const { isCollapsed } = useSideNavCollapse();
+
+  // Keep the selected outer rail item scrolled inside the visible scroll region above the dock.
+  useEffect(() => {
+    if (!selectedKey) return;
+    if (isCompact && !mobileNavOpen) return;
+
+    let cancelled = false;
+    let retryFrameId: number | null = null;
+
+    const scheduleRetry = (allowRetry: boolean) => {
+      if (allowRetry) {
+        retryFrameId = window.requestAnimationFrame(() => alignSelectedRailItem(false));
+      }
+    };
+
+    const alignSelectedRailItem = (allowRetry: boolean) => {
+      if (cancelled) return;
+      const container = isCompact
+        ? document.querySelector<HTMLElement>(".astryx-mobile-nav-drawer")
+        : document.querySelector<HTMLElement>("nav.workspace-sidebar");
+      if (!container) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+      const selected = container.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!selected) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+
+      let scroller: HTMLElement | null = null;
+      for (
+        let node: HTMLElement | null = selected.parentElement;
+        node;
+        node = node === container ? null : node.parentElement
+      ) {
+        const overflowY = window.getComputedStyle(node).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") {
+          scroller = node;
+          break;
+        }
+      }
+      if (!scroller) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+
+      const scrollerRect = scroller.getBoundingClientRect();
+      const itemRect = selected.getBoundingClientRect();
+      if (scrollerRect.height <= 0 || itemRect.height <= 0) {
+        scheduleRetry(allowRetry);
+        return;
+      }
+
+      const dock = container.querySelector<HTMLElement>(".workspace-rail-dock");
+      const dockRect = dock?.getBoundingClientRect();
+      const visibleBottom =
+        dockRect && dockRect.top > scrollerRect.top
+          ? Math.min(scrollerRect.bottom, dockRect.top)
+          : scrollerRect.bottom;
+
+      if (itemRect.top < scrollerRect.top || itemRect.bottom > visibleBottom) {
+        selected.scrollIntoView({ block: "nearest" });
+      }
+    };
+
+    const frameId = window.requestAnimationFrame(() => alignSelectedRailItem(isCompact));
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frameId);
+      if (retryFrameId !== null) window.cancelAnimationFrame(retryFrameId);
+    };
+  }, [selectedKey, isCompact, mobileNavOpen, isCollapsed]);
+
+  return null;
+}
+
 /**
  * Shared workspace shell frame (LAYOUT-SPEC §2 "The shell" and Q4):
  * `AppShell` keeps `contentPadding={0}` ([T:shell-side-nav:190]), collapses the SideNav rail
@@ -249,6 +337,7 @@ export function WorkspaceShellFrame({
   headingHref,
   publicLinks,
   navGroups,
+  pinnedFooterNav,
   footer,
   onNavigate,
   overlays,
@@ -257,16 +346,25 @@ export function WorkspaceShellFrame({
   headingHref: string;
   publicLinks?: readonly ShellNavItem[];
   navGroups: readonly ShellNavGroup[];
+  pinnedFooterNav?: ShellNavItem;
   footer: ReactNode;
   onNavigate?: (event: MouseEvent) => void;
   overlays?: ReactNode;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const expandFocusPendingRef = useRef(false);
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
 
+  const selectedKey =
+    pinnedFooterNav?.isSelected
+      ? pinnedFooterNav.key
+      : publicLinks?.find((item) => item.isSelected)?.key
+        ?? navGroups.flatMap((group) => group.items).find((item) => item.isSelected)?.key;
+
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
+    setMobileNavOpen(open);
     if (open) return;
     window.setTimeout(() => {
       if (document.activeElement === null || document.activeElement === document.body) {
@@ -281,11 +379,13 @@ export function WorkspaceShellFrame({
       className="workspace-sidebar"
       collapsible={!isCompact ? { hasButton: false } : false}
       header={(
-        <WorkspaceRailHeader
-          isCompact={isCompact}
-          headingHref={headingHref}
-          expandFocusPendingRef={expandFocusPendingRef}
-        />
+        <div className="workspace-rail-nav-scope" data-oc-nav="rail">
+          <WorkspaceRailHeader
+            isCompact={isCompact}
+            headingHref={headingHref}
+            expandFocusPendingRef={expandFocusPendingRef}
+          />
+        </div>
       )}
       topContent={!isCompact ? (
         <RailTopToggle
@@ -294,42 +394,71 @@ export function WorkspaceShellFrame({
           }}
         />
       ) : undefined}
-      footer={footer}
+      footer={(
+        <>
+          <RailSelectedItemAligner
+            selectedKey={selectedKey}
+            isCompact={isCompact}
+            mobileNavOpen={mobileNavOpen}
+          />
+          {pinnedFooterNav && (
+            <div className="workspace-rail-nav-scope" data-oc-nav="rail">
+              <SideNavSection title="Workspace settings" isHeaderHidden>
+                <SideNavItem
+                  key={pinnedFooterNav.key}
+                  label={pinnedFooterNav.label}
+                  href={pinnedFooterNav.href}
+                  icon={pinnedFooterNav.icon}
+                  isSelected={pinnedFooterNav.isSelected}
+                  className="workspace-sidebar-link"
+                  onClick={onNavigate}
+                />
+              </SideNavSection>
+            </div>
+          )}
+          {footer}
+        </>
+      )}
     >
-      {publicLinks?.map((link) => (
-        <SideNavItem
-          key={link.href}
-          label={link.label}
-          href={link.href}
-          icon={link.icon}
-          isSelected={link.isSelected}
-          className="workspace-sidebar-link"
-          onClick={onNavigate}
-        />
-      ))}
-      {navGroups.map((group, index) => (
-        <SideNavSection
-          key={group.id}
-          title={group.title}
-          className={
-            index === 0
-              ? "workspace-sidebar-section"
-              : "workspace-sidebar-section workspace-sidebar-section-grouped"
-          }
-        >
-          {group.items.map((item) => (
-            <SideNavItem
-              key={item.href}
-              label={item.label}
-              href={item.href}
-              icon={item.icon}
-              isSelected={item.isSelected}
-              className="workspace-sidebar-link"
-              onClick={onNavigate}
-            />
-          ))}
-        </SideNavSection>
-      ))}
+      <div className="workspace-rail-nav-scope" data-oc-nav="rail">
+        {publicLinks?.map((link) => (
+          <SideNavItem
+            key={link.href}
+            label={link.label}
+            href={link.href}
+            icon={link.icon}
+            isSelected={link.isSelected}
+            className="workspace-sidebar-link"
+            onClick={onNavigate}
+          />
+        ))}
+        {navGroups.map((group, index) => (
+          <SideNavSection
+            key={group.id}
+            title={group.title}
+            isHeaderHidden={group.isHeaderHidden}
+            className={
+              group.isHeaderHidden
+                ? undefined
+                : index === 0
+                  ? "workspace-sidebar-section"
+                  : "workspace-sidebar-section workspace-sidebar-section-grouped"
+            }
+          >
+            {group.items.map((item) => (
+              <SideNavItem
+                key={item.key}
+                label={item.label}
+                href={item.href}
+                icon={item.icon}
+                isSelected={item.isSelected}
+                className="workspace-sidebar-link"
+                onClick={onNavigate}
+              />
+            ))}
+          </SideNavSection>
+        ))}
+      </div>
     </SideNav>
   );
 

@@ -429,7 +429,7 @@ test("operators assign the exact published revision and retain active and revoke
   await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
   const ackSection = page.getByRole("region", { name: "Acknowledgements", exact: true });
   await expect(ackSection.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
-  const legacyTable = ackSection.getByRole("table", { name: "Legacy policy acknowledgement assignments" });
+  const legacyTable = ackSection.getByRole("table", { name: "Direct policy acknowledgement assignments" });
   await expect(legacyTable).toContainText("Lena Fischer");
   await expect(legacyTable).toContainText("Acknowledged");
   expect(legacyReads).toBe(1);

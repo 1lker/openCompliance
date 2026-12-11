@@ -1,7 +1,7 @@
-import type { PackKey } from "../framework-packs/transport";
+import { packKey, type PackKey } from "../framework-packs/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isAnnexACode } from "../risk-register/transport";
-import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { workspaceHref } from "../routes/paths";
 import { isOneOf, isValidId } from "../shared/decoders";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import type { IsmsGapKind } from "./transport";
@@ -88,8 +88,10 @@ export function parseIso27001Route(search: string): Iso27001Route {
   return { section, version, entry, snapshot, domain, risk, gapKind, engagementId };
 }
 
-export function buildIso27001Search(route: Partial<Iso27001Route>): string {
-  const params = new URLSearchParams({ view: "iso27001-isms" });
+const ISO27001_PACK_ID = packKey(ISO27001_PACK_KEY);
+
+function buildIso27001Params(route: Partial<Iso27001Route>): URLSearchParams {
+  const params = new URLSearchParams({ pack: ISO27001_PACK_ID });
   if (route.section && route.section !== "overview") params.set("section", route.section);
   if (route.version) params.set("version", route.version);
   if (route.entry) params.set("entry", route.entry);
@@ -98,10 +100,17 @@ export function buildIso27001Search(route: Partial<Iso27001Route>): string {
   if (route.risk) params.set("risk", route.risk);
   if (route.gapKind) params.set("gapKind", route.gapKind);
   if (route.engagementId) params.set("engagementId", route.engagementId);
+  return params;
+}
+
+export function buildIso27001Search(route: Partial<Iso27001Route>): string {
+  const params = new URLSearchParams({ view: "frameworks" });
+  for (const [key, value] of buildIso27001Params(route)) {
+    params.set(key, value);
+  }
   return `?${params}`;
 }
 
 export function iso27001Href(route: Partial<Iso27001Route> = {}): string {
-  const search = buildIso27001Search(route);
-  return search === "?view=iso27001-isms" ? workspaceHref("iso27001-isms") : hrefForViewSearch(search);
+  return workspaceHref("frameworks", buildIso27001Params(route));
 }

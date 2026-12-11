@@ -41,7 +41,7 @@ export function DsrDetailRequesterSection({
     ? "Identifying details anonymised"
     : canReadRequesterDetails
       ? "Privacy-restricted details"
-      : "Pseudonymised view";
+      : "Pseudonymized view";
 
   const actions = canManage && !closed ? (
     <Button label="Update verification" variant="secondary" onClick={onVerifyIdentity} />
@@ -74,7 +74,7 @@ export function DsrDetailRequesterSection({
           <Heading level={3}>Restricted identifying details</Heading>
           {request.anonymisedAt ? (
             <Text color="secondary">
-              Identifying details were permanently anonymised on <DateText value={request.anonymisedAt} withTime />.
+              Identifying details were permanently anonymized on <DateText value={request.anonymisedAt} withTime />.
               Only the pseudonymous reference and statutory compliance log remain.
             </Text>
           ) : !canReadRequesterDetails ? (
