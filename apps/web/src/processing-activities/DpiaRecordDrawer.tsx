@@ -57,7 +57,7 @@ interface DpiaRecordDraft {
 const DECISION_DESCRIPTIONS: Record<DpiaDecision, string> = {
   approved: "Processing may proceed as described.",
   approved_with_measures: "Processing may proceed once the identified measures are in place.",
-  consult_authority: "Residual high risk remains; consult the supervisory authority under GDPR Art. 36.",
+  consult_authority: "High risk remains; consult the supervisory authority (GDPR Art. 36).",
   rejected: "Do not proceed with this processing activity in its current form.",
 };
 
@@ -400,7 +400,7 @@ export function DpiaRecordDrawer({
           )}
 
           <Text as="p" color="secondary">
-            Record the GDPR Article 35(7) assessment of processing operations, necessity and proportionality, risks, safeguards, DPO advice and approval.
+            Record the impact assessment, risks, safeguards, DPO advice, and approval (GDPR Art. 35(7)).
           </Text>
 
           <TextArea
@@ -408,7 +408,7 @@ export function DpiaRecordDrawer({
             value={draft.description}
             rows={4}
             isDisabled={busy}
-            description="Systematic description of the envisaged processing operations, data flows and purposes."
+            description="Describe the planned processing, data flows, and purposes."
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, description: value }));
               clearError("description");
@@ -422,7 +422,7 @@ export function DpiaRecordDrawer({
             value={draft.necessityAndProportionality}
             rows={4}
             isDisabled={busy}
-            description="Why this processing is necessary and proportionate to the stated purposes, including data minimisation."
+            description="Why this processing is necessary and proportionate, including data minimization."
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, necessityAndProportionality: value }));
               clearError("necessityAndProportionality");
@@ -451,7 +451,7 @@ export function DpiaRecordDrawer({
             value={draft.measures}
             rows={4}
             isDisabled={busy}
-            description="Safeguards, security measures and mechanisms to protect personal data and demonstrate compliance."
+            description="Safeguards and security measures that protect personal data."
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, measures: value }));
               clearError("measures");
@@ -466,7 +466,7 @@ export function DpiaRecordDrawer({
             value={draft.dpoAdvice}
             rows={3}
             isDisabled={busy}
-            description="Advice provided by the Data Protection Officer under GDPR Art. 35(2), where appointed."
+            description="Advice from the Data Protection Officer, if appointed (GDPR Art. 35(2))."
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, dpoAdvice: value }));
               clearError("dpoAdvice");
