@@ -553,7 +553,9 @@ function LoadedQuestionnairePage({
   }
 
   async function handleContinueToReview() {
-    if (isVendorEnded || actionsBlocked || continuing || vm.draftSaveFailed || vm.hasInvalidAnswer) return;
+    if (isVendorEnded || actionsBlocked || continuing || vm.draftSaveFailed || vm.clearFailed || vm.isClearingDraft || vm.hasInvalidAnswer) {
+      return;
+    }
     setContinuing(true);
     try {
       const saved = await vm.flushDraftSave();
@@ -620,9 +622,13 @@ function LoadedQuestionnairePage({
         label: "Draft",
         value: vm.hasInvalidAnswer
           ? <StatusMark form="attention" label="Not saved" />
-          : vm.draftSaveFailed
-            ? <StatusMark form="attention" label={draftStateLabels[vm.draftSaveState]} />
-            : <Text>{draftStateLabels[vm.draftSaveState]}</Text>,
+          : vm.isClearingDraft
+            ? <Text>Clearing</Text>
+            : vm.clearFailed
+              ? <StatusMark form="attention" label="Clear failed" />
+              : vm.draftSaveFailed
+                ? <StatusMark form="attention" label={draftStateLabels[vm.draftSaveState]} />
+                : <Text>{draftStateLabels[vm.draftSaveState]}</Text>,
       }] : []),
     ];
     return (
@@ -636,11 +642,10 @@ function LoadedQuestionnairePage({
   if (effectivePhase === "ready" && vm.refreshFailed) {
     readyFailureClauses.push("conditional questions could not be updated");
   }
-  if (effectivePhase === "ready" && vm.draftSaveFailed) {
-    readyFailureClauses.push("draft answers could not be saved");
-  }
   if (effectivePhase === "ready" && vm.clearFailed) {
     readyFailureClauses.push("the questionnaire draft could not be cleared");
+  } else if (effectivePhase === "ready" && vm.draftSaveFailed) {
+    readyFailureClauses.push("draft answers could not be saved");
   }
   const notices: ReactNode[] = [];
   if (readyFailureClauses.length > 0) {
@@ -653,12 +658,12 @@ function LoadedQuestionnairePage({
         kind="refresh"
         announcement="alert"
         title={formatFailureTitle(readyFailureClauses)}
-        description={vm.draftSaveFailed ? "Your entries remain on this page." : undefined}
+        description={!vm.clearFailed && vm.draftSaveFailed ? "Your entries remain on this page." : undefined}
         isRetrying={isRetryingReadyFailure}
         onRetry={() => {
           if (vm.refreshFailed) vm.retry();
-          if (vm.draftSaveFailed) vm.retryDraftSave();
           if (vm.clearFailed) void handleClearDraft();
+          else if (vm.draftSaveFailed) vm.retryDraftSave();
         }}
       />,
     );
@@ -677,7 +682,7 @@ function LoadedQuestionnairePage({
       ref={continueButtonRef}
       label="Continue to review"
       variant="primary"
-      isDisabled={actionsBlocked || vm.draftSaveFailed || vm.hasInvalidAnswer}
+      isDisabled={actionsBlocked || vm.draftSaveFailed || vm.clearFailed || vm.isClearingDraft || vm.hasInvalidAnswer}
       isLoading={continuing}
       onClick={() => void handleContinueToReview()}
     />
@@ -854,7 +859,7 @@ function LoadedQuestionnairePage({
                     <Button
                       label="Clear"
                       aria-label="Clear completed questionnaire"
-                      variant="ghost"
+                      variant="secondary"
                       onClick={() => vm.setAttachedDocument(null)}
                     />
                   )}

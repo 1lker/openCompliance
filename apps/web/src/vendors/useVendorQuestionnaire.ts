@@ -136,6 +136,13 @@ export function useVendorQuestionnaire({
     setSaveState(next);
   }, []);
 
+  const clearFailedRef = useRef(clearFailed);
+  clearFailedRef.current = clearFailed;
+  const updateClearFailed = useCallback((next: boolean) => {
+    clearFailedRef.current = next;
+    setClearFailed(next);
+  }, []);
+
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -166,6 +173,7 @@ export function useVendorQuestionnaire({
   const desiredSeqRef = useRef(0);
   const savedSeqRef = useRef(0);
   const inFlightPromiseRef = useRef<Promise<boolean> | null>(null);
+  const clearInFlightRef = useRef<Promise<boolean> | null>(null);
   const draftLoadBlockedRef = useRef(false);
 
   const prevDraftScopeRef = useRef(draftScope);
@@ -179,11 +187,12 @@ export function useVendorQuestionnaire({
     setHydratedScope(null);
     updateSaveState("empty");
     setIsClearingDraft(false);
-    setClearFailed(false);
+    updateClearFailed(false);
     desiredSeqRef.current = 0;
     savedSeqRef.current = 0;
     inFlightPromiseRef.current = null;
-  }, [draftScope, updateSaveState]);
+    clearInFlightRef.current = null;
+  }, [draftScope, updateClearFailed, updateSaveState]);
 
   const draftQuery = useQuery({
     ...vendorQuestionnaireDraftQuery(access, vendorId),
@@ -266,6 +275,10 @@ export function useVendorQuestionnaire({
     let run: Promise<boolean> | null = null;
     run = (async (): Promise<boolean> => {
       try {
+        const clearing = clearInFlightRef.current;
+        if (clearing) {
+          await clearing.catch(() => undefined);
+        }
         while (savedSeqRef.current < desiredSeqRef.current) {
           if (draftScopeRef.current !== scopeAtStart || isVendorEndedRef.current) {
             return true;
@@ -278,7 +291,7 @@ export function useVendorQuestionnaire({
           const hasContent = hasSnapshotContent(snapshotRef.current);
           if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
             updateSaveState("saving");
-            setClearFailed(false);
+            updateClearFailed(false);
           }
           const saved = await saveVendorQuestionnaireDraft(currentAccess, currentVendorId, payload);
           if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
@@ -311,7 +324,7 @@ export function useVendorQuestionnaire({
 
     inFlightPromiseRef.current = run;
     return run;
-  }, [queryClient, updateSaveState]);
+  }, [queryClient, updateClearFailed, updateSaveState]);
 
   const enqueueSnapshot = useCallback((next: DraftSnapshot) => {
     snapshotRef.current = next;
@@ -464,7 +477,7 @@ export function useVendorQuestionnaire({
   const flushDraftSave = useCallback(async (): Promise<boolean> => {
     if (isVendorEndedRef.current) return true;
     if (draftLoadBlockedRef.current || hasTooLongAnswer(snapshotRef.current.answers)) return false;
-    if (saveStateRef.current === "failed") return false;
+    if (saveStateRef.current === "failed" || clearFailedRef.current || clearInFlightRef.current) return false;
     while (inFlightPromiseRef.current || savedSeqRef.current < desiredSeqRef.current) {
       const ok = await pumpSaveQueue();
       if (!ok) return false;
@@ -473,7 +486,7 @@ export function useVendorQuestionnaire({
   }, [pumpSaveQueue]);
 
   const retryDraftSave = useCallback(() => {
-    if (saveStateRef.current === "saving") return;
+    if (saveStateRef.current === "saving" || clearFailedRef.current || clearInFlightRef.current) return;
     if (hasTooLongAnswer(snapshotRef.current.answers)) return;
     if (savedSeqRef.current >= desiredSeqRef.current) {
       desiredSeqRef.current += 1;
@@ -481,43 +494,81 @@ export function useVendorQuestionnaire({
     void pumpSaveQueue();
   }, [pumpSaveQueue]);
 
-  const clearDraft = useCallback(async (): Promise<boolean> => {
-    if (isVendorEndedRef.current) return false;
-    setIsClearingDraft(true);
-    setClearFailed(false);
-    // Stop any queued follow-up PUT and let a currently running PUT settle before DELETE runs.
-    savedSeqRef.current = desiredSeqRef.current;
-    const inFlight = inFlightPromiseRef.current;
-    if (inFlight) {
-      await inFlight.catch(() => undefined);
+  const clearDraft = useCallback((): Promise<boolean> => {
+    if (clearInFlightRef.current) {
+      return clearInFlightRef.current;
     }
-    try {
-      const cleared = await clearVendorQuestionnaireDraft(vendorIdRef.current);
-      queryClient.setQueryData(vendorKeys.reviewQuestionnaireDraft(accessRef.current, vendorIdRef.current), cleared);
-      const emptySnapshot: DraftSnapshot = {
-        answers: {},
-        excludedRuleIds: new Set(),
-        attachedDocument: null,
-      };
-      snapshotRef.current = emptySnapshot;
-      desiredSeqRef.current += 1;
-      savedSeqRef.current = desiredSeqRef.current;
-      setAnswers({});
-      setExcludedRuleIds(new Set());
-      setAttachedDocumentState(null);
-      updateSaveState("empty");
-      return true;
-    } catch (failure) {
-      if (failure instanceof ApiError && isAuthError(failure)) {
-        onAccessChangeRef.current(failure);
-        return false;
+    if (isVendorEndedRef.current) {
+      return Promise.resolve(false);
+    }
+
+    const scopeAtStart = draftScopeRef.current;
+    const currentAccess = accessRef.current;
+    const currentVendorId = vendorIdRef.current;
+
+    let run: Promise<boolean> | null = null;
+    run = (async (): Promise<boolean> => {
+      if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
+        setIsClearingDraft(true);
       }
-      setClearFailed(true);
-      return false;
-    } finally {
-      if (mountedRef.current) setIsClearingDraft(false);
-    }
-  }, [queryClient, updateSaveState]);
+      let seqAtClearStart = desiredSeqRef.current;
+      try {
+        // Stop any queued follow-up PUT and let a currently running PUT settle before DELETE runs.
+        savedSeqRef.current = desiredSeqRef.current;
+        const inFlight = inFlightPromiseRef.current;
+        if (inFlight) {
+          await inFlight.catch(() => undefined);
+        }
+        if (!mountedRef.current || draftScopeRef.current !== scopeAtStart || isVendorEndedRef.current) {
+          return false;
+        }
+        seqAtClearStart = desiredSeqRef.current;
+        savedSeqRef.current = seqAtClearStart;
+        const cleared = await clearVendorQuestionnaireDraft(currentVendorId);
+        if (!mountedRef.current || draftScopeRef.current !== scopeAtStart) {
+          return false;
+        }
+        if (desiredSeqRef.current !== seqAtClearStart) {
+          updateClearFailed(false);
+          return false;
+        }
+        queryClient.setQueryData(vendorKeys.reviewQuestionnaireDraft(currentAccess, currentVendorId), cleared);
+        const emptySnapshot: DraftSnapshot = {
+          answers: {},
+          excludedRuleIds: new Set(),
+          attachedDocument: null,
+        };
+        snapshotRef.current = emptySnapshot;
+        desiredSeqRef.current += 1;
+        savedSeqRef.current = desiredSeqRef.current;
+        setAnswers({});
+        setExcludedRuleIds(new Set());
+        setAttachedDocumentState(null);
+        updateClearFailed(false);
+        updateSaveState("empty");
+        return true;
+      } catch (failure) {
+        if (failure instanceof ApiError && isAuthError(failure)) {
+          onAccessChangeRef.current(failure);
+          return false;
+        }
+        if (mountedRef.current && draftScopeRef.current === scopeAtStart && desiredSeqRef.current === seqAtClearStart) {
+          updateClearFailed(true);
+        }
+        return false;
+      } finally {
+        if (clearInFlightRef.current === run) {
+          clearInFlightRef.current = null;
+        }
+        if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
+          setIsClearingDraft(false);
+        }
+      }
+    })();
+
+    clearInFlightRef.current = run;
+    return run;
+  }, [queryClient, updateClearFailed, updateSaveState]);
 
   const markReviewRecorded = useCallback(() => {
     const emptySnapshot: DraftSnapshot = {
@@ -531,12 +582,13 @@ export function useVendorQuestionnaire({
     setAnswers({});
     setExcludedRuleIds(new Set());
     setAttachedDocumentState(null);
+    updateClearFailed(false);
     updateSaveState("empty");
     queryClient.removeQueries({
       queryKey: vendorKeys.reviewQuestionnaireDraft(accessRef.current, vendorIdRef.current),
       exact: true,
     });
-  }, [queryClient, updateSaveState]);
+  }, [queryClient, updateClearFailed, updateSaveState]);
 
   const { isFetching, refetch } = query;
   const retry = useCallback(() => {
@@ -648,7 +700,7 @@ export function useVendorQuestionnaire({
     isDraftFetching,
     retryDraftLoad,
     draftSaveState: saveState,
-    draftSaveFailed: saveState === "failed",
+    draftSaveFailed: saveState === "failed" && !clearFailed && !isClearingDraft,
     isSavingDraft: saveState === "saving",
     hasInvalidAnswer,
     retryDraftSave,

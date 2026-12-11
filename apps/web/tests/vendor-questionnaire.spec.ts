@@ -373,6 +373,8 @@ async function routeDraft(
     failGet?: () => boolean;
     onPut?: () => Promise<void> | void;
     failPut?: () => boolean;
+    onDelete?: () => Promise<void> | void;
+    failDelete?: () => boolean;
   },
 ) {
   let stored: VendorQuestionnaireDraft | null = initial;
@@ -422,6 +424,10 @@ async function routeDraft(
     }
     if (method === "DELETE") {
       deletes += 1;
+      await options?.onDelete?.();
+      if (options?.failDelete?.()) {
+        return route.fulfill({ status: 500, json: { error: "vendor_review_questions_unavailable" } }).catch(() => undefined);
+      }
       stored = null;
       return route.fulfill({
         json: { access, vendorId: vendor.id, draft: null } satisfies VendorQuestionnaireDraftResponse,
@@ -1436,6 +1442,8 @@ test("blocks exports and review continuation while conditional questions are upd
   let aiNoAttempts = 0;
   let failDraftPut = false;
   let holdNextDraftPut = false;
+  let failDraftDelete = false;
+  let holdNextDraftDelete = false;
   const aiYesRequested = deferred();
   const firstUpdateStarted = deferred();
   const releaseFirstUpdate = deferred();
@@ -1443,9 +1451,11 @@ test("blocks exports and review continuation while conditional questions are upd
   const releaseRetry = deferred();
   const heldPutStarted = deferred();
   const releaseHeldPut = deferred();
+  const heldDeleteStarted = deferred();
+  const releaseHeldDelete = deferred();
 
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
-  await routeDraft(page, operator, mediumVendor, null, {
+  const draftStore = await routeDraft(page, operator, mediumVendor, null, {
     onPut: async () => {
       if (!holdNextDraftPut) return;
       holdNextDraftPut = false;
@@ -1453,6 +1463,13 @@ test("blocks exports and review continuation while conditional questions are upd
       await releaseHeldPut.promise;
     },
     failPut: () => failDraftPut,
+    onDelete: async () => {
+      if (!holdNextDraftDelete) return;
+      holdNextDraftDelete = false;
+      heldDeleteStarted.resolve();
+      await releaseHeldDelete.promise;
+    },
+    failDelete: () => failDraftDelete,
   });
   await page.route("**/api/program/risks*", (route) => route.fulfill({
     json: { access: operator, items: [], nextBefore: null },
@@ -1558,11 +1575,61 @@ test("blocks exports and review continuation while conditional questions are upd
     await expect(errorAlert(main)).toHaveCount(0);
     await expect(continueButton).toBeEnabled();
     await continueButton.click();
-    await expect(page.getByRole("dialog", { name: "Record review", exact: true })).toBeVisible();
+    const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+    await expect(reviewDrawer).toBeVisible();
+    await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(reviewDrawer).toBeHidden();
+
+    // When both a draft save and Clear draft fail, last intent wins: Retry retries DELETE only and never sends a PUT.
+    const gov01Input = main.getByRole("textbox", { name: questionTextById("VRQ-GOV-01"), exact: true });
+    failDraftPut = true;
+    failDraftDelete = true;
+    await gov01Input.fill("discard-me@atlas.example");
+    await expect(errorAlert(main)).toHaveCount(1);
+    await expect(continueButton).toBeDisabled();
+
+    await main.getByRole("button", { name: `More actions for ${mediumVendor.name} review questionnaire`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Clear draft", exact: true }).click();
+    const confirmClear = page.getByRole("alertdialog", { name: "Clear questionnaire draft?", exact: true });
+    await expect(confirmClear).toBeVisible();
+    await confirmClear.getByRole("button", { name: "Clear draft", exact: true }).click();
+    await expect(confirmClear).toBeHidden();
+    expect(draftStore.deletes).toBe(1);
+    await expect(errorAlert(main)).toHaveCount(1);
+    await expect(continueButton).toBeDisabled();
+
+    // Even when PUT would succeed again, clicking Retry while DELETE still fails must retry DELETE only and never persist the discarded answer.
+    failDraftPut = false;
+    holdNextDraftDelete = true;
+    const putsBeforeClearRetry = draftStore.saves.length;
+    const clearRetryButton = main.getByRole("button", { name: "Retry", exact: true });
+    await clearRetryButton.click();
+    await heldDeleteStarted.promise;
+    expect(draftStore.saves.length).toBe(putsBeforeClearRetry);
+    expect(draftStore.stored?.answers?.["VRQ-GOV-01"]).toBeUndefined();
+    await expect(clearRetryButton).toHaveAttribute("aria-busy", "true");
+    releaseHeldDelete.resolve();
+    await expect(clearRetryButton).not.toHaveAttribute("aria-busy", "true");
+    expect(draftStore.deletes).toBe(2);
+    expect(draftStore.saves.length).toBe(putsBeforeClearRetry);
+    expect(draftStore.stored?.answers?.["VRQ-GOV-01"]).toBeUndefined();
+    await expect(errorAlert(main)).toHaveCount(1);
+    await expect(continueButton).toBeDisabled();
+
+    // Retrying once DELETE succeeds clears the draft without sending any PUT and re-enables Continue to review.
+    failDraftDelete = false;
+    await clearRetryButton.click();
+    await expect(errorAlert(main)).toHaveCount(0);
+    expect(draftStore.deletes).toBe(3);
+    expect(draftStore.saves.length).toBe(putsBeforeClearRetry);
+    expect(draftStore.stored).toBeNull();
+    await expect(gov01Input).toHaveValue("");
+    await expect(continueButton).toBeEnabled();
   } finally {
     releaseFirstUpdate.resolve();
     releaseRetry.resolve();
     releaseHeldPut.resolve();
+    releaseHeldDelete.resolve();
   }
 });
 
