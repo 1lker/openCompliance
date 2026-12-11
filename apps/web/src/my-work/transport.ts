@@ -1,5 +1,5 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
-import { buildEngagementsSearch } from "../audit-engagements/helpers";
+import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
 import { changeRecordHref } from "../change-records/route";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
@@ -63,6 +63,8 @@ const workActions: readonly WorkAction[] = [
   "decide_exception",
   "acknowledge_policy",
   "record_report",
+  "record_retest",
+  "assign_remediation",
   "review_audit",
   "record_vendor_review",
   "review_policy",
@@ -85,6 +87,7 @@ const workActions: readonly WorkAction[] = [
   "open_change_record",
   "open_incident",
   "open_incident_follow_up",
+  "answer_follow_up",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -135,6 +138,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "change_record",
   "security_incident",
   "incident_follow_up",
+  "engagement_follow_up",
 ];
 const workKinds = allWorkKinds;
 
@@ -534,7 +538,10 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       }
       return workspaceHref("assigned-policies", { assignment: item.id });
     case "finding":
-      return hrefForViewSearch(buildFindingsSearch(item.id));
+      return hrefForViewSearch(buildFindingsSearch(
+        item.id,
+        item.primaryAction === "assign_remediation" ? "remediation" : undefined,
+      ));
     case "engagement":
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_review":
@@ -592,5 +599,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
         : views.incidents.href;
+    case "engagement_follow_up":
+      return item.parentId
+        ? engagementHref({ engagementId: item.parentId, followUpId: item.id })
+        : views.engagements.href;
   }
 }

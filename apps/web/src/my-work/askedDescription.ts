@@ -35,6 +35,7 @@ const askedPhrases: Record<WorkKind, string> = {
   change_record: "change records",
   security_incident: "security incidents",
   incident_follow_up: "incident follow-ups",
+  engagement_follow_up: "engagement follow-ups",
 };
 
 /** Who sends an external member their work, said after what arrives in an empty queue. */

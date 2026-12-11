@@ -72,6 +72,7 @@ export const kindLabels: Record<WorkKind, string> = {
   change_record: "Change record",
   security_incident: "Security incident",
   incident_follow_up: "Incident follow-up",
+  engagement_follow_up: "Engagement follow-up",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -81,6 +82,8 @@ const actionLabels: Record<WorkAction, string> = {
   decide_exception: "Decide",
   acknowledge_policy: "Acknowledge",
   record_report: "Record report",
+  record_retest: "Record retest",
+  assign_remediation: "Assign remediation",
   review_audit: "Review",
   record_vendor_review: "Record review",
   review_policy: "Review policy",
@@ -103,6 +106,7 @@ const actionLabels: Record<WorkAction, string> = {
   open_change_record: "Open change",
   open_incident: "Open incident",
   open_incident_follow_up: "Open follow-up",
+  answer_follow_up: "Answer follow-up",
 };
 
 /** A row that stands for every item of its kind in its group, by the kinds the server groups. */
@@ -248,7 +252,7 @@ function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
     }
     if (
       item.kind === "finding"
-      && item.primaryAction === "record_report"
+      && (item.primaryAction === "record_report" || item.primaryAction === "record_retest")
       && item.owner != null
       && item.owner.id !== access.memberId
     ) {
@@ -346,6 +350,7 @@ function OwnerCell({ item, inline = false, size = "body" }: {
 const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_request",
   "review_follow_up",
+  "engagement_follow_up",
   "exception_decision",
 ]);
 
