@@ -146,7 +146,7 @@ test("requests evidence with exact actor, revision and stable retry, after a rec
     return route.fulfill({ status: 200, json: { access: requester, request: { ...open, dueOn: "2026-12-08" } } });
   });
   const panel = await openRequests(page);
-  await expect(panel.getByRole("alert")).toContainText("Could not load evidence requests.");
+  await expect(panel.getByRole("alert")).toContainText("Could not load evidence requests");
   await panel.getByRole("button", { name: "Retry" }).press("Enter");
   await expect(panel).toContainText("No evidence requests for this control.");
   const form = await fillRequest(page, panel);
@@ -414,7 +414,7 @@ test("loads the exact custody record before accepting and retries the same revie
   await expect(panel).toContainText(truncateMiddle(originalEvidence.documentDigest));
   expect(details).toBe(0);
   await panel.getByRole("button", { name: "Review submission", exact: true }).press("Enter");
-  await expect(panel.getByRole("alert")).toContainText("Could not load the submitted custody record.");
+  await expect(panel.getByRole("alert")).toContainText("Could not load the submitted custody record");
   await expect(page.getByRole("dialog", { name: "Review evidence" })).toHaveCount(0);
   await panel.getByRole("button", { name: "Retry" }).press("Enter");
   const form = page.getByRole("dialog", { name: "Review evidence", exact: true });

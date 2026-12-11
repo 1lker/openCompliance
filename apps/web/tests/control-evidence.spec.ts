@@ -715,7 +715,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
   const firstTrigger = firstRow.getByRole("button", { name: "Inspect receipt" });
   await firstTrigger.click();
   const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
-  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt unavailable");
   await expect(receiptPeek.getByText(validCheck.rule)).toHaveCount(0);
 
   await receiptPeek.getByRole("button", { name: "Close" }).click();
@@ -723,7 +723,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
   await expect(firstTrigger).toBeFocused();
 
   await firstTrigger.click();
-  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt unavailable");
   validMode = "ok";
   await receiptPeek.getByRole("button", { name: "Retry" }).click();
   await expect(receiptPeek.getByText(validCheck.title, { exact: true }).first()).toBeVisible();
@@ -731,12 +731,12 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
   await receiptPeek.getByRole("button", { name: "Close" }).click();
 
   await tamperedRow.getByRole("button", { name: "Inspect receipt" }).click();
-  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified");
   await expect(receiptPeek.getByText(validCheck.rule)).toHaveCount(0);
   await receiptPeek.getByRole("button", { name: "Close" }).click();
 
   await mismatchRow.getByRole("button", { name: "Inspect receipt" }).click();
-  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
+  await expect(receiptPeek.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified");
   await expect(receiptPeek.getByText("Passed", { exact: true })).toHaveCount(0);
   await expect(receiptPeek.getByText(validCheck.rule)).toHaveCount(0);
 

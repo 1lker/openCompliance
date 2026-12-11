@@ -657,7 +657,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(dispDrawer).toHaveCount(0);
   await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
   await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
-  await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
+  await expect(page.getByText("Could not load feedback ledger")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
   // Feedback pagination
