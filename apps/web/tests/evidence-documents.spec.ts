@@ -135,7 +135,7 @@ test("a version a token uploaded names the token, and a member's upload does not
   await expect(member).not.toContainText(/API token/);
 });
 
-test("uploads a document, pins it to a control on upload and from the peek, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
+test("uploads a document, pins it to a control on upload and from the peek, retries refused pins without a second upload or pin, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
   await sessions(page, operator);
   const api = documentApi(page);
   await api.install();
@@ -157,13 +157,30 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
     revisedBy: person(operator.memberId, "Priya Shah"),
     revisedAt: "2026-12-01T12:00:00Z",
   } satisfies components["schemas"]["Control"];
+  const recertification = { ...control, id: "14", title: "Access recertification", revision: 5 };
+  const controls = [control, recertification];
   const pinWrites: components["schemas"]["PinDocumentVersion"][] = [];
+  const pinnedControls: string[] = [];
+  // Each control changes once before its first pin lands: that pin is refused, and the revision read
+  // again after the refusal is the one a retry pins to.
+  const refuseFirstPin = new Set([control.id, recertification.id]);
+  const changedTo = new Map([[control.id, 3], [recertification.id, 6]]);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
-  await page.route(/\/api\/controls\/12\/document-pins(?:\?|$)/, (route) => {
+    route.fulfill({ json: { access: operator, controls, nextBefore: null } }));
+  await page.route(/\/api\/controls\/(\d+)\/revisions(?:\?|$)/, (route) => {
+    const id = /\/api\/controls\/(\d+)\//.exec(route.request().url())![1]!;
+    const current = controls.find((item) => item.id === id)!;
+    return route.fulfill({
+      json: { access: operator, revisions: [{ ...current, revision: changedTo.get(id) ?? current.revision }], nextBefore: null },
+    });
+  });
+  await page.route(/\/api\/controls\/(\d+)\/document-pins(?:\?|$)/, (route) => {
     if (route.request().method() !== "POST") return route.fallback();
+    const controlId = /\/api\/controls\/(\d+)\//.exec(route.request().url())![1]!;
     const body = route.request().postDataJSON() as components["schemas"]["PinDocumentVersion"];
     pinWrites.push(body);
+    pinnedControls.push(controlId);
+    if (refuseFirstPin.delete(controlId)) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
     const history = api.versions.get(body.documentId) ?? [];
     const targetVersion = history.find((item) => item.version === body.version) ?? history[0]!;
     return route.fulfill({
@@ -172,7 +189,7 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
         access: operator,
         pin: {
           id: String(40 + pinWrites.length),
-          controlId: control.id,
+          controlId,
           controlRevision: body.expectedRevision,
           documentId: body.documentId,
           documentTitle: "Access review Q1",
@@ -218,7 +235,13 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
   await expect(uploadDate).toBeVisible();
   await uploadDate.fill("2026-12-10");
   await drawer.getByRole("button", { name: "Upload" }).click();
+  // The control changed before the pin landed: the document is kept, and the drawer offers to pin it.
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  expect(api.uploads).toHaveLength(1);
+  expect(pinnedControls).toEqual(["12"]);
+  await drawer.getByRole("button", { name: "Pin to control", exact: true }).click();
   await expect(drawer).toBeHidden();
+  expect(api.uploads).toHaveLength(1);
   const region = notifications(page);
   await expect(region.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
   let message = "";
@@ -229,15 +252,16 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
   expect(api.uploads[0]!.params.get("sha256")).toBe(sha256(first));
   expect(api.uploads[0]!.params.get("ownerMemberId")).toBe(operator.memberId);
   expect(api.uploads[0]!.contentType).toBe("application/pdf");
-  expect(pinWrites).toEqual([{
+  const uploadPin = {
     workspaceId: operator.workspaceId,
     memberId: operator.memberId,
     requestId: expect.stringMatching(/^pin-/),
-    expectedRevision: 2,
     documentId: "1",
     version: 1,
     evidenceOn: "2026-12-10",
-  }]);
+  };
+  expect(pinWrites).toEqual([{ ...uploadPin, expectedRevision: 2 }, { ...uploadPin, expectedRevision: 3 }]);
+  expect(pinnedControls).toEqual(["12", "12"]);
 
   const detail = page.getByRole("dialog", { name: "Access review Q1" });
   await expect(detail.getByRole("heading", { name: "Access review Q1" })).toBeVisible();
@@ -274,21 +298,30 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
   await controlsTrigger.click();
   await expect(page.getByRole("option", { name: "Quarterly access review" })).toBeVisible();
   await page.getByRole("option", { name: "Quarterly access review" }).click();
+  await page.getByRole("option", { name: "Access recertification" }).click();
   await page.keyboard.press("Escape");
   await pinDrawer.getByLabel("Evidence date").fill("2026-12-11");
-  await pinDrawer.getByRole("button", { name: "Pin to control" }).click();
+  await pinDrawer.getByRole("button", { name: "Pin to control", exact: true }).click();
+  // The second control changed: the first keeps its pin, and a retry pins only the second.
+  await expect(pinDrawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  expect(pinnedControls.slice(2)).toEqual(["12", "14"]);
+  await pinDrawer.getByRole("button", { name: "Pin to control", exact: true }).click();
   await expect(pinDrawer).toBeHidden();
   await expect(detail).toBeVisible();
-  expect(pinWrites).toHaveLength(2);
-  expect(pinWrites[1]).toEqual({
+  const peekPin = {
     workspaceId: operator.workspaceId,
     memberId: operator.memberId,
     requestId: expect.stringMatching(/^pin-/),
-    expectedRevision: 2,
     documentId: "1",
     version: 2,
     evidenceOn: "2026-12-11",
-  });
+  };
+  expect(pinnedControls.slice(2)).toEqual(["12", "14", "14"]);
+  expect(pinWrites.slice(2)).toEqual([
+    { ...peekPin, expectedRevision: 2 },
+    { ...peekPin, expectedRevision: 5 },
+    { ...peekPin, expectedRevision: 6 },
+  ]);
 });
 
 test("refuses a file type outside the allow-list before uploading", async ({ page }) => {

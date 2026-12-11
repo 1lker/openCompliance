@@ -2,23 +2,18 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { pinDocumentVersion } from "../controls/documentPinsTransport";
 import { isControlDate } from "../controls/transport";
-import { ApiError, apiErrorCode } from "../shared/apiError";
-import { createRequestId } from "../shared/requestId";
-import { withRequestTimeout } from "../shared/timeouts";
+import { useDocumentPinAction } from "../controls/useDocumentPinAction";
+import { ApiError } from "../shared/apiError";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   canPinDocumentToControl,
   ControlPinFields,
-  invalidateAfterDocumentPin,
-  pinControlHref,
-  pinFailureMessage,
+  pinAccessError,
   todayUtcIso,
   usePinControlChoices,
 } from "./controlPinning";
@@ -71,12 +66,12 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   limits: DocumentLimits | null;
   target: UploadTarget | null;
   onClose: (storedDocumentId?: string) => void;
-  onUploaded: (documentId: string, message: string, toastHref?: string) => void;
+  /** Without a message, the pin to controls already confirmed the upload. */
+  onUploaded: (documentId: string, message?: string) => void;
   /** The server has no private storage after all: the page reloads and says so, instead of this form failing. */
   onStorageUnavailable: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
@@ -89,12 +84,16 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
-  const pinRequestIds = useRef<Map<string, string>>(new Map());
-  const pinnedControlIds = useRef<Set<string>>(new Set());
   const isOpen = target !== null;
   const canPin = canPinDocumentToControl(access);
 
   const controlChoices = usePinControlChoices(access, isOpen && canPin && controlsRequested, onAccessChange);
+  const pinAction = useDocumentPinAction({
+    access,
+    onAccessError: pinAccessError(onAccessChange),
+    onPinned: (pin) => onUploaded(pin.documentId),
+  });
+  const { clear: clearPin } = pinAction;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -108,9 +107,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     setStoredUpload(null);
     setSubmitted(false);
     setError(null);
-    pinRequestIds.current.clear();
-    pinnedControlIds.current.clear();
-  }, [isOpen, access.memberId]);
+    clearPin();
+  }, [isOpen, access.memberId, clearPin]);
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -139,15 +137,6 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     ownerMemberId,
   ]));
 
-  function pinRequestIdFor(controlId: string, revision: number, documentId: string, version: number, date: string): string {
-    const key = `${controlId}:${revision}:${documentId}:${version}:${date}`;
-    const existing = pinRequestIds.current.get(key);
-    if (existing) return existing;
-    const next = createRequestId("pin");
-    pinRequestIds.current.set(key, next);
-    return next;
-  }
-
   function handleSelectControls(ids: string[]) {
     setSelectedControlIds(ids);
     if (ids.length > 0 && !evidenceOn) {
@@ -157,7 +146,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
 
   async function submit() {
     setSubmitted(true);
-    if (!target || missing) return;
+    if (!target || missing || busy || pinAction.busy) return;
     if (storedUpload === null && !file) return;
     const pinTargets = selectedControlIds
       .map((id) => controlChoices.controls.find((control) => control.id === id))
@@ -167,15 +156,14 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       return;
     }
 
-    setBusy(true);
     setError(null);
-    controller.current?.abort();
-    const currentController = new AbortController();
-    controller.current = currentController;
-
     let uploaded = storedUpload;
-    try {
-      if (uploaded === null && file) {
+    if (uploaded === null && file) {
+      setBusy(true);
+      controller.current?.abort();
+      const currentController = new AbortController();
+      controller.current = currentController;
+      try {
         const result = await uploadDocument(access, file, target.kind === "new"
           ? { kind: "new", input: { title: title.trim(), classification, ownerMemberId } }
           : { kind: "version", documentId: target.documentId }, getRequestId("document"), currentController.signal);
@@ -187,70 +175,35 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           version: result.version.version,
         };
         setStoredUpload(uploaded);
-      }
-
-      if (uploaded === null) return;
-
-      let pinnedAny = false;
-      if (pinTargets.length > 0 && evidenceOn) {
-        for (const control of pinTargets) {
-          if (pinnedControlIds.current.has(control.id)) continue;
-          try {
-            await pinDocumentVersion(
-              access,
-              control.id,
-              control.revision,
-              { documentId: uploaded.documentId, version: uploaded.version, evidenceOn },
-              pinRequestIdFor(control.id, control.revision, uploaded.documentId, uploaded.version, evidenceOn),
-              withRequestTimeout(currentController.signal),
-            );
-            if (currentController.signal.aborted) return;
-            pinnedControlIds.current.add(control.id);
-            pinnedAny = true;
-          } catch (pinFailure) {
-            if (currentController.signal.aborted) return;
-            if (pinFailure instanceof ApiError && pinFailure.status === 401) {
-              onAccessChange(pinFailure);
-              return;
-            }
-            if (apiErrorCode(pinFailure) === "revision_changed") {
-              void controlChoices.refetch();
-            }
-            if (pinnedAny) {
-              invalidateAfterDocumentPin(queryClient, access, uploaded.documentId, uploaded.version);
-            }
-            setError(pinFailureMessage(pinFailure, control.title, true));
-            return;
-          }
+      } catch (failure) {
+        if (currentController.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 401) {
+          onAccessChange(failure);
+          return;
         }
-        invalidateAfterDocumentPin(queryClient, access, uploaded.documentId, uploaded.version);
-      }
-
-      const base = target.kind === "new"
-        ? `${uploaded.title} uploaded`
-        : `Version ${uploaded.version} of ${uploaded.title} uploaded`;
-      const message = pinTargets.length === 0
-        ? `${base}.`
-        : pinTargets.length === 1
-          ? `${base} and pinned to ${pinTargets[0]!.title}.`
-          : `${base} and pinned to ${pinTargets.length} controls.`;
-      const toastHref = pinTargets.length === 1 ? pinControlHref(pinTargets[0]!.id) : undefined;
-      onUploaded(uploaded.documentId, message, toastHref);
-    } catch (failure) {
-      if (currentController.signal.aborted) return;
-      if (failure instanceof ApiError && failure.status === 401) {
-        onAccessChange(failure);
+        const reason = failure instanceof ApiError ? failure.reason : undefined;
+        if (reason === STORAGE_UNAVAILABLE) {
+          onStorageUnavailable();
+          return;
+        }
+        setError((reason && uploadFailureMessages[reason]) ?? "The document could not be uploaded. Try again.");
         return;
+      } finally {
+        if (!currentController.signal.aborted) setBusy(false);
       }
-      const reason = failure instanceof ApiError ? failure.reason : undefined;
-      if (reason === STORAGE_UNAVAILABLE) {
-        onStorageUnavailable();
-        return;
-      }
-      setError((reason && uploadFailureMessages[reason]) ?? "The document could not be uploaded. Try again.");
-    } finally {
-      if (!currentController.signal.aborted) setBusy(false);
     }
+    if (uploaded === null) return;
+
+    if (pinTargets.length > 0 && evidenceOn) {
+      await pinAction.pin(
+        { documentId: uploaded.documentId, version: uploaded.version, evidenceOn },
+        { afterUpload: true, controls: pinTargets },
+      );
+      return;
+    }
+    onUploaded(uploaded.documentId, target.kind === "new"
+      ? `${uploaded.title} uploaded.`
+      : `Version ${uploaded.version} of ${uploaded.title} uploaded.`);
   }
 
   const isVersion = target?.kind === "version";
@@ -260,7 +213,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     : isVersion
       ? "Upload version"
       : "Upload document";
-  const fileLocked = busy || storedUpload !== null;
+  const fileLocked = busy || pinAction.busy || storedUpload !== null;
 
   return (
     <FormDrawer
@@ -271,7 +224,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       onClose={() => onClose(storedUpload?.documentId)}
       onSubmit={() => void submit()}
       submitLabel={submitLabel}
-      isSubmitting={busy}
+      isSubmitting={busy || pinAction.busy}
       isDirty={
         file !== null
         || title !== ""
@@ -280,7 +233,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         || selectedControlIds.length > 0
       }
       disabledReason={submitted && missing ? missing : undefined}
-      error={error ?? undefined}
+      error={error ?? (pinAction.error || undefined)}
     >
       <FileInput
         label="File"
@@ -345,7 +298,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           evidenceOn={evidenceOn}
           onEvidenceOnChange={setEvidenceOn}
           evidenceOnProblem={submitted ? dateProblem : null}
-          isDisabled={busy}
+          isDisabled={busy || pinAction.busy}
         />
       )}
     </FormDrawer>

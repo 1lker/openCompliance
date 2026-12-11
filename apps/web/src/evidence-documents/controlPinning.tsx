@@ -1,15 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { useInfiniteQuery, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControls, type Control } from "../controls/transport";
-import { invalidateControlData } from "../controls/useControlRegister";
-import { retentionKeys } from "../evidence-retention/queries";
-import { viewPaths } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError, apiErrorCode } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { Actions, PageFailure } from "../ui/layout";
@@ -23,41 +20,13 @@ export function todayUtcIso(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
-export function pinControlHref(controlId: string): string {
-  return `${viewPaths.controls}/${encodeURIComponent(controlId)}`;
-}
-
-export function pinFailureMessage(failure: unknown, controlTitle: string, afterUpload: boolean): string {
-  const prefix = afterUpload ? "The document was uploaded, but " : "";
-  const code = apiErrorCode(failure);
-  if (code === "revision_changed") {
-    return `${prefix}${controlTitle} changed. Retry to pin to the current revision.`;
-  }
-  if (code === "evidence_tombstoned") {
-    return "This document version was deleted under retention and cannot be pinned.";
-  }
-  if (code === "not_found") {
-    return `${prefix}${controlTitle} is no longer available.`;
-  }
-  if (failure instanceof ApiError && failure.status === 403) {
-    return `${prefix}your role cannot pin evidence to ${controlTitle}.`;
-  }
-  return `${prefix}pinning to ${controlTitle} failed. Try again.`;
-}
-
-export function invalidateAfterDocumentPin(
-  queryClient: QueryClient,
-  access: WorkspaceAccess,
-  documentId: string,
-  version: number,
-) {
-  invalidateControlData(queryClient, access);
-  void queryClient.invalidateQueries({
-    queryKey: retentionKeys.recordStatus(access, "uploaded_documents", `${documentId}:v${version}`),
-  });
-  void queryClient.invalidateQueries({
-    queryKey: ["workspace-activity", ...sessionScopeKey(access)],
-  });
+/** Hands a pin's 401 to the page's session check; every other refusal stays in the drawer. */
+export function pinAccessError(onAccessChange?: (error?: ApiError) => void) {
+  return (failure: unknown): boolean => {
+    if (!(failure instanceof ApiError) || failure.status !== 401) return false;
+    onAccessChange?.(failure);
+    return true;
+  };
 }
 
 export function usePinControlChoices(

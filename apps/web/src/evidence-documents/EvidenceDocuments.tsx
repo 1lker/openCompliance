@@ -299,10 +299,10 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             vm.select(storedDocumentId);
           }
         }}
-        onUploaded={(documentId, message, toastHref) => {
+        onUploaded={(documentId, message) => {
           setTarget(null);
           markSaved(documentId);
-          toast.done(message, toastHref ? { href: toastHref } : undefined);
+          if (message) toast.done(message);
           vm.reload();
           vm.select(documentId);
         }}
