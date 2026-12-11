@@ -990,7 +990,10 @@ mod tests {
         )
         .await
         .expect("53300 during admin connect and 55006 during CREATE DATABASE must retry");
-        assert!(guard.active, "guard must be armed after CREATE DATABASE succeeds");
+        assert!(
+            guard.active,
+            "guard must be armed after CREATE DATABASE succeeds"
+        );
         guard.disarm();
         assert_eq!(connect_attempts.load(Ordering::SeqCst), 4);
         assert_eq!(execute_attempts.load(Ordering::SeqCst), 2);
