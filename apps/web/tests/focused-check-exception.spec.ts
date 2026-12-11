@@ -197,7 +197,7 @@ test("retries the same immutable receipt and proposal after a temporary failure"
     : route.fulfill({ json: rawReceipt }));
   await page.goto(path);
   const entry = focused(page);
-  await expect(entry.getByRole("alert").filter({ hasText: "Could not load exception evidence." })).toBeVisible();
+  await expect(entry.getByRole("alert").filter({ hasText: "Could not load exception evidence" })).toBeVisible();
   await expect(entry.getByText(proposal.reason, { exact: true })).toHaveCount(0);
   await entry.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(entry.getByRole("heading", { name: "Exception evidence", level: 1, exact: true })).toBeFocused();

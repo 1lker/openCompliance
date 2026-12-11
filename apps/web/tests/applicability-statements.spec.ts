@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { mockOperatorWorkspace, operator as northwind } from "./support/headerViews";
 import { person } from "./support/people";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -241,7 +242,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await open();
   await expect(page).toHaveTitle(/^2026 applicability statement · /);
   await next();
-  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls." })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
   olderPage = "truncated";
   await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -371,4 +372,49 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toContainText("Full 255-control statement");
   await expect(listTable).toContainText("255 controls");
+});
+
+test("searches a framework's statements, keeps the search through a reload, and clears a search that matches none", async ({ page }) => {
+  const titles = ["SOC 2 applicability statement", "ISO 27001 applicability statement", "Vendor review applicability statement"];
+  const statements = titles.map((title, index): Header => ({ ...header, id: String(48 - index), title }));
+  await mockOperatorWorkspace(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: northwind,
+      packs: [{
+        origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", sourceNote: "",
+        licenceNote: "", requirementCount: 1, mappedRequirementCount: 0, active: true,
+        activation: { active: true, recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+        recorded: { recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+      }],
+    },
+  }));
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: northwind, statements, nextBefore: null } }));
+
+  const table = page.getByRole("table", { name: "Applicability statements" });
+  const search = page.getByRole("searchbox", { name: "Search applicability statements" });
+  const onlyShown = async (...shown: string[]) => {
+    for (const title of titles) {
+      await expect(table.getByRole("link", { name: title, exact: true }), title).toHaveCount(shown.includes(title) ? 1 : 0);
+    }
+  };
+
+  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&tab=applicability");
+  await onlyShown(...titles);
+  await search.fill("ISO");
+  await onlyShown(titles[1]!);
+  await expect(page).toHaveURL(/[?&]q=ISO(?:&|$)/);
+
+  await page.reload();
+  await expect(search).toHaveValue("ISO");
+  await onlyShown(titles[1]!);
+
+  await search.fill("no such statement");
+  await expect(page.getByRole("heading", { level: 2, name: "No applicability statements match", exact: true })).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await onlyShown(...titles);
 });
