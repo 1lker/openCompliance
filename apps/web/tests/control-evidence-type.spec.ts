@@ -156,7 +156,7 @@ test("filters the register by evidence type in the URL and keeps the filter on r
 
   const filter = page.getByRole("combobox", { name: "Evidence type" });
   await filter.click();
-  for (const label of ["Automated test", "Recurring evidence", "Record", "Policy", "Design evidence", "Not set"]) {
+  for (const label of ["Automated test", "Recurring evidence", "Record kept as work happens", "Policy", "Design evidence", "Not set"]) {
     await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
   }
   await page.getByRole("option", { name: "Policy", exact: true }).click();
@@ -240,7 +240,7 @@ test("keeps a filtered register to the controls that match after a revision or a
   await revise(/^Record/);
   await expect(table.getByRole("link", { name: policy.title })).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: policy.title, exact: true }).getByText("Record", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("dialog", { name: policy.title, exact: true }).getByText("Record kept as work happens", { exact: true }).first()).toBeVisible();
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 

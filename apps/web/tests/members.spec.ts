@@ -91,7 +91,7 @@ async function openMenu(page: Page, name: string) {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
 }
 
-test("operators add a member without typing an ID and see the one-time code once", { tag: "@matrix" }, async ({ page }) => {
+test("operators add a member without typing an ID and see the one-time code once", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
@@ -177,7 +177,7 @@ test("operators change an operator's permissions from the row menu", async ({ pa
   await page.goto("/?view=members");
 
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "Change presets" }).click();
+  await page.getByRole("menuitem", { name: "Change permissions" }).click();
   const dialog = page.getByRole("dialog", { name: "Change permissions for Omar Haddad" });
   await expect(dialog.getByRole("checkbox", { name: /Control owner/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Change permissions" }).click();
@@ -198,7 +198,7 @@ test("operators change an operator's permissions from the row menu", async ({ pa
   // An external member holds no presets.
   await openMenu(page, "Tess Tester");
   await expect(page.getByRole("menuitem", { name: "Change role" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Change presets" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Change permissions" })).toHaveCount(0);
 });
 
 test("operators change a role in place and focus returns to the row menu", { tag: "@webkit" }, async ({ page }) => {

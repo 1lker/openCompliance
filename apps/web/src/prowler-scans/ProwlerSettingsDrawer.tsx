@@ -239,13 +239,13 @@ export function ProwlerSettingsDrawer({
   const accountDescription = accountLocked
     ? "Locked to the AWS account of imported scans."
     : accountManagedByConnector
-      ? "Managed by the workspace's configured AWS connector."
-      : "12-digit AWS account ID. Locks automatically after the first scan is imported.";
+      ? "Managed by the workspace's AWS connector."
+      : "12-digit AWS account ID. Locks after the first scan is imported.";
 
   return (
     <FormDrawer
       title="Import settings"
-      subtitle="Expected AWS account and scope evaluated on every imported Prowler scan."
+      subtitle="AWS account and expected scope checked on each imported scan."
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
@@ -310,7 +310,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label="Expected checks"
-            description="Prowler checks expected in every scan. Missing expected checks are recorded as not assessed."
+            description="Checks expected in every scan; missing checks are marked not assessed."
             placeholder="Select expected checks"
             searchPlaceholder="Search or enter a check ID"
             options={checkOptions}
@@ -332,7 +332,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label="Expected regions"
-            description="AWS regions expected for regional checks in every scan."
+            description="Regions expected for regional checks."
             placeholder="Select expected AWS regions"
             searchPlaceholder="Search AWS regions"
             options={regionOptions}
@@ -352,7 +352,7 @@ export function ProwlerSettingsDrawer({
 
           <MultiSelector
             label="Expected services"
-            description="AWS services expected to report findings in every scan."
+            description="Services expected to appear in every scan."
             placeholder="Select expected AWS services"
             searchPlaceholder="Search or enter a service name"
             options={serviceOptions}
