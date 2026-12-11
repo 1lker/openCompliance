@@ -25,7 +25,7 @@ import type {
   NarrowedGoogleSelectedListRun,
 } from "./types";
 import { useActionToast } from "../ui/feedback";
-import { isFormAuthFailureDeferred } from "../ui/overlay/formAuthGuard";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** How often a connector screen reads its state again while it is open. */
 export const REVALIDATE_INTERVAL_MS = 15_000;
@@ -112,12 +112,11 @@ export function useGoogleWorkspaceConnector(
     setAction(null);
   }, []);
 
-  /** Hands a refusal to the session; the screen stops only when no open drawer keeps the refusal for a retry. */
   const refuse = useCallback((lifetime: AbortController, failure: ApiError) => {
-    onAccessChangeRef.current(failure);
-    if (isFormAuthFailureDeferred()) return;
-    lifetime.abort();
-    cancelMutations();
+    refuseUnlessDeferred(onAccessChangeRef.current, failure, () => {
+      lifetime.abort();
+      cancelMutations();
+    });
   }, [cancelMutations]);
 
   // Another workspace starts with no connector shown; a refresh of this one keeps it.

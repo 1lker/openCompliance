@@ -1,3 +1,5 @@
+import type { ApiError } from "../../shared/apiError";
+
 export type FormAuthErrorKind = 401 | 403;
 
 export type FormAuthDeferred = {
@@ -88,8 +90,17 @@ export function deferFormSessionChange(apply: () => void): boolean {
 }
 
 /** Whether an open drawer holds a refused save, so the screen behind it stays mounted. */
-export function isFormAuthFailureDeferred(): boolean {
+function isFormAuthFailureDeferred(): boolean {
   return activeEntry(guardsSave) !== undefined;
+}
+
+/**
+ * For a screen that stops its own work on a refusal: hands the refusal to the session, then runs `stop` unless an open
+ * drawer holds the refusal, so the member can still retry the save that was refused.
+ */
+export function refuseUnlessDeferred(onAccessChange: (error: ApiError) => void, refused: ApiError, stop: () => void): void {
+  onAccessChange(refused);
+  if (!isFormAuthFailureDeferred()) stop();
 }
 
 /** Ends deferred sign-ins once a session check started after `sessionSeq` confirms the same member again. */

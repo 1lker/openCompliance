@@ -33,7 +33,7 @@ import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
-import { isFormAuthFailureDeferred } from "./ui/overlay/formAuthGuard";
+import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { viewDescription } from "./workspace-nav";
@@ -68,10 +68,8 @@ function accessFailure(error: unknown): ApiError | undefined {
   if (isAuthError(error)) return error;
 }
 
-/** Hands a refusal to the session; the page stops only when no open drawer keeps the refusal for a retry. */
 function refuse(controller: AbortController | null, refused: ApiError, onAccessChange: (error: ApiError) => void) {
-  onAccessChange(refused);
-  if (!isFormAuthFailureDeferred()) controller?.abort();
+  refuseUnlessDeferred(onAccessChange, refused, () => controller?.abort());
 }
 
 /** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
