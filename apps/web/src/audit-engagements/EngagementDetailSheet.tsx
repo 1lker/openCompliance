@@ -637,7 +637,7 @@ export function EngagementDetailSheet({
           <ContentStack>
             <WayfindingBreadcrumbs
               label="Audit engagement navigation"
-              areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}
+              areaBreadcrumbs={[{ label: "Audits" }]}
               screenBreadcrumbs={crumbs}
             />
             <EngagementRecordSkeleton />
@@ -654,7 +654,7 @@ export function EngagementDetailSheet({
           <ContentStack>
             <WayfindingBreadcrumbs
               label="Audit engagement navigation"
-              areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}
+              areaBreadcrumbs={[{ label: "Audits" }]}
               screenBreadcrumbs={crumbs}
             />
             <EmptyState
@@ -671,7 +671,7 @@ export function EngagementDetailSheet({
 
   if (detailError && !detail) {
     return (
-      <PageHostProvider areaTabs={null} title="Audit engagement" areaBreadcrumbs={[{ label: "Audits", href: "/audits" }]}>
+      <PageHostProvider areaTabs={null} title="Audit engagement" areaBreadcrumbs={[{ label: "Audits" }]}>
         <Page type="record" breadcrumbs={crumbs} title="Audit engagement">
           <PageFailure
             kind="load"
@@ -1449,7 +1449,7 @@ export function EngagementDetailSheet({
   ];
 
   const engagementAreaBreadcrumbs: readonly BreadcrumbSegment[] = [
-    { label: "Audits", href: "/audits" },
+    { label: "Audits" },
     { label: "Audit engagements", href: workspaceHref("engagements") },
     { label: engagement.title, href: engagementHref({ engagementId: engagement.id }) },
   ];

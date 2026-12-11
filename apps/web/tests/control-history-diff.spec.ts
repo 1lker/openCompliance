@@ -374,7 +374,7 @@ test("opens Request evidence, Record manual evidence, Attach Prowler report in F
   // No inline forms are mounted on the control page.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("Evidence requested")).toHaveCount(0);
-  await expect(page.getByLabel("Custodian document reference")).toHaveCount(0);
+  await expect(page.getByLabel("Document reference")).toHaveCount(0);
 
   // Request evidence opens a FormDrawer.
   const requestsRegion = page.getByRole("region", { name: "Evidence requests", exact: true });
@@ -484,8 +484,7 @@ test("changing a control's review interval records a revision whose history entr
   await page.goto("/controls/12?tab=details");
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await expect(reviews).toBeVisible();
-  await reviews.getByRole("button", { name: "More review actions" }).click();
-  await page.getByRole("menuitem", { name: "Set interval" }).click();
+  await reviews.getByRole("button", { name: "Set review interval", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Set review interval" });
   await dialog.getByRole("spinbutton", { name: /Review every/ }).fill("6");
   await dialog.getByRole("button", { name: "Save interval" }).click();

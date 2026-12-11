@@ -457,7 +457,7 @@ test("an unknown check keeps the Evidence sections and offers no upload", async 
 
   await page.goto("/evidence?check=not-a-check");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 });

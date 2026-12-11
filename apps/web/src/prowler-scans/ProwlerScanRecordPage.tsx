@@ -8,7 +8,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref } from "../routes/paths";
-import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, MachineText, Page, PageFailure, TightStack } from "../ui/layout";
@@ -123,7 +122,6 @@ export function ProwlerScanRecordPage({
   onNavigateSearch,
   onAccessChange,
 }: ProwlerScanRecordPageProps) {
-  const narrow = useIsNarrow();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const route = useMemo(() => parseScanRecordSearch(search), [search]);
   const record = useProwlerScanRecord(access, scanId);
@@ -160,13 +158,7 @@ export function ProwlerScanRecordPage({
   }, [loadedScanId]);
 
   const registerHref = prowlerScansRegisterHref(route.from);
-  const breadcrumbCurrent = loadedDetail
-    ? narrow
-      ? `Scan #${loadedDetail.import.id}`
-      : loadedDetail.import.fileName
-    : scanId
-      ? `Scan #${scanId}`
-      : "Scan record";
+  const breadcrumbCurrent = loadedDetail ? loadedDetail.import.fileName : "Scan record";
 
   const breadcrumbs = (
     <Breadcrumbs label="Prowler scan navigation">
@@ -309,7 +301,7 @@ export function ProwlerScanRecordPage({
             headingLevel={1}
             title="Prowler scan not found"
             description="This scan does not exist in the current workspace or is no longer available."
-            actions={<Button label="Back to Prowler scans" variant="secondary" href={registerHref} />}
+            actions={<Link href={registerHref} hasUnderline>Back to Prowler scans</Link>}
           />
         </ContentStack>
       </Page>

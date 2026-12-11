@@ -1,7 +1,7 @@
-import { Tab, TabList } from "@astryxdesign/core/TabList";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { AreaNav } from "../ui/layout";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
 export type ConnectorTabView = "connectors" | "connector-coverage" | "prowler-scans";
@@ -18,8 +18,8 @@ export function allowedConnectorTabs(access: WorkspaceAccess | undefined): reado
 }
 
 /**
- * Area tabs shared across Connectors, Connector coverage, and Prowler scans list views.
- * Filters out tabs restricted for the signed-in role and omits the tab bar when <= 1 tab is allowed.
+ * Area navigation shared across Connectors, Connector coverage, and Prowler scans list views.
+ * Filters out sections restricted for the signed-in role and omits the bar when <= 1 section is allowed.
  */
 export function ConnectorsTabs({
   current,
@@ -30,13 +30,17 @@ export function ConnectorsTabs({
 }) {
   const { access } = useWorkspaceRoute();
   const tabs = allowedConnectorTabs(access);
-  if (tabs.length <= 1) return null;
 
   return (
-    <TabList value={current} onChange={() => undefined} hasDivider={hasDivider} aria-label="Connectors sections">
-      {tabs.map((tab) => (
-        <Tab key={tab.view} value={tab.view} label={tab.label} href={workspaceHref(tab.view)} />
-      ))}
-    </TabList>
+    <AreaNav
+      label="Connectors sections"
+      currentId={current}
+      hasDivider={hasDivider}
+      items={tabs.map((tab) => ({
+        id: tab.view,
+        label: tab.label,
+        href: workspaceHref(tab.view),
+      }))}
+    />
   );
 }

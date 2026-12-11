@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type {
@@ -303,7 +304,7 @@ test("creating a penetration-test finding sets its due date from policy and late
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Sequential invoice IDs accessible across tenants.");
   await selectAstryxOption(page, drawer, /^Affected scope entry/, "Payments API");
   await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "High");
-  await drawer.getByRole("textbox", { name: /^CVSS score/ }).fill("8.2");
+  await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("8.2");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
   await pickPerson(page, drawer, /^Owner/, "Marco Alvarez");
   await drawer.getByRole("textbox", { name: /^References/ }).fill("CVE-2026-9001\nhttps://example.test/advisory/9001");
@@ -894,6 +895,46 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   const drawer = page.getByRole("dialog", { name: "Import vulnerabilities" });
   await expect(drawer).toBeVisible();
 
+  // 0. Downloadable CSV template matches the importer's exact 11 headers and the drawer's listed columns.
+  const downloadTrigger = drawer.getByRole("button", { name: /template/i });
+  await expect(downloadTrigger).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await downloadTrigger.click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.csv$/i);
+  const templatePath = await download.path();
+  expect(templatePath).toBeTruthy();
+  const templateLines = (await readFile(templatePath!, "utf8")).trim().split(/\r?\n/);
+  expect(templateLines.length).toBeGreaterThanOrEqual(2);
+  const rawHeaders = templateLines[0]!.split(",").map((cell) => cell.trim());
+  const normalizedHeaders = rawHeaders.map((cell) => cell.toLowerCase().replace(/[-\s]+/g, "_"));
+  expect(normalizedHeaders).toEqual([
+    "title",
+    "severity",
+    "found_date",
+    "external_key",
+    "description",
+    "severity_scale",
+    "cvss_score",
+    "cvss_vector",
+    "affected_scope",
+    "owner",
+    "references",
+  ]);
+  expect(templateLines[1]).toMatch(/\d{4}-\d{2}-\d{2}/);
+  const parseListedColumns = (line: string) =>
+    line
+      .replace(/^(Required|Optional) columns:\s*/i, "")
+      .replace(/\.$/, "")
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean);
+  const displayedColumns = [
+    ...parseListedColumns(await drawer.getByText(/^Required columns:/).innerText()),
+    ...parseListedColumns(await drawer.getByText(/^Optional columns:/).innerText()),
+  ];
+  expect(displayedColumns).toEqual(rawHeaders);
+
   // 1. Preview with invalid row disables Run import.
   await drawer.getByRole("textbox", { name: /^Scanner or report name/ }).fill("Trivy");
   await drawer.getByRole("textbox", { name: /^CSV content/ }).fill(
@@ -1059,8 +1100,8 @@ test("Add vulnerability form accepts a full 178-character CVSS v4.0 vector", asy
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("CVSS v4.0 full vector finding");
   await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "Critical");
   await selectAstryxOption(page, drawer, /^Severity scale/, "CVSS v4.0");
-  await drawer.getByRole("textbox", { name: /^CVSS score/ }).fill("9.3");
-  await drawer.getByRole("textbox", { name: /^CVSS vector/ }).fill(fullVector);
+  await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("9.3");
+  await drawer.getByRole("textbox", { name: /^Score breakdown/ }).fill(fullVector);
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
   await pickPerson(page, drawer, /^Owner/, "Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();

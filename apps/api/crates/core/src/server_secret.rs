@@ -10,6 +10,7 @@ use ring::{
     error::Unspecified,
     hkdf::{HKDF_SHA256, Prk, Salt},
     rand::{SecureRandom, SystemRandom},
+    signature::{Ed25519KeyPair, KeyPair},
 };
 
 use crate::config::{Lookup, invalid_setting, secret_file, setting};
@@ -85,6 +86,31 @@ impl EncryptionSecret {
             .map(UnboundKey::from)
             .expect("an AES-256 key length is a valid HKDF-SHA256 output length");
         LessSafeKey::new(key)
+    }
+
+    /// Returns true when `sealed` opens under this secret's derived key for `purpose` and `aad`,
+    /// wiping the plaintext buffer immediately without exposing any secret bytes.
+    pub fn can_open(&self, purpose: Purpose, aad: &[u8], sealed: &[u8]) -> bool {
+        let key = self.key(purpose);
+        open(&key, aad, sealed, |plain| match purpose {
+            Purpose::HandoffSigningKey => {
+                let pair = Ed25519KeyPair::from_pkcs8(plain).ok()?;
+                let split = aad.iter().position(|byte| *byte == 0)?;
+                let public_key = &aad[split + 1..];
+                (pair.public_key().as_ref() == public_key).then_some(())
+            }
+            Purpose::GoogleRefreshToken
+            | Purpose::SlackUserToken
+            | Purpose::JumpcloudApiKey
+            | Purpose::HerokuToken
+            | Purpose::RenderToken
+            | Purpose::DigitaloceanToken
+            | Purpose::MongodbAtlasSecret
+            | Purpose::AzureDevopsCredential
+            | Purpose::BitbucketToken
+            | Purpose::GitlabToken => (!plain.is_empty()).then_some(()),
+        })
+        .is_some()
     }
 }
 
@@ -169,5 +195,60 @@ mod tests {
     fn the_secret_never_prints() {
         let secret = EncryptionSecret::from_bytes(&[3; SHA256_OUTPUT_LEN]);
         assert!(!format!("{secret:?}").contains('3'));
+    }
+
+    #[test]
+    fn can_open_verifies_purpose_aad_and_signing_key_binding() {
+        let secret = EncryptionSecret::from_bytes(&[7; SHA256_OUTPUT_LEN]);
+        let wrong_secret = EncryptionSecret::from_bytes(&[8; SHA256_OUTPUT_LEN]);
+
+        // Connector credential round-trip.
+        let token_aad = b"ws-1\0team-1";
+        let sealed_token = seal(
+            &secret.key(Purpose::SlackUserToken),
+            token_aad,
+            b"synthetic-token",
+        )
+        .unwrap();
+        assert!(secret.can_open(Purpose::SlackUserToken, token_aad, &sealed_token));
+        assert!(!wrong_secret.can_open(Purpose::SlackUserToken, token_aad, &sealed_token));
+        assert!(!secret.can_open(Purpose::SlackUserToken, b"ws-2\0team-1", &sealed_token));
+        assert!(!secret.can_open(Purpose::GitlabToken, token_aad, &sealed_token));
+
+        // Handoff signing key round-trip verifies both AEAD tag and Ed25519 PKCS#8 public-key match.
+        let doc = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let pair = Ed25519KeyPair::from_pkcs8(doc.as_ref()).unwrap();
+        let mut signing_aad = b"ws-1\0".to_vec();
+        signing_aad.extend_from_slice(pair.public_key().as_ref());
+        let sealed_key = seal(
+            &secret.key(Purpose::HandoffSigningKey),
+            &signing_aad,
+            doc.as_ref(),
+        )
+        .unwrap();
+        assert!(secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_key));
+        assert!(!wrong_secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_key));
+        assert!(!secret.can_open(Purpose::HandoffSigningKey, b"ws-1\0wrong-pk", &sealed_key));
+
+        // AEAD opens cleanly, but inner Ed25519 PKCS#8 public-key binding or parsing rejects it.
+        let wrong_pk_aad = b"ws-1\0wrong-pk";
+        let sealed_mismatched_pk = seal(
+            &secret.key(Purpose::HandoffSigningKey),
+            wrong_pk_aad,
+            doc.as_ref(),
+        )
+        .unwrap();
+        assert!(!secret.can_open(
+            Purpose::HandoffSigningKey,
+            wrong_pk_aad,
+            &sealed_mismatched_pk,
+        ));
+        let sealed_bad_pkcs8 = seal(
+            &secret.key(Purpose::HandoffSigningKey),
+            &signing_aad,
+            b"not-a-valid-pkcs8-key",
+        )
+        .unwrap();
+        assert!(!secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_bad_pkcs8));
     }
 }
