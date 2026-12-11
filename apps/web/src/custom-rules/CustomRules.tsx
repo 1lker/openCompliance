@@ -4,15 +4,9 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ControlScopeError } from "../controls/transport";
-import { workspaceHref } from "../routes/paths";
-import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
-import { createRequestId } from "../shared/requestId";
-import { withRequestTimeout } from "../shared/timeouts";
+import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
 import {
   InlineFact,
   InlineFacts,
@@ -23,23 +17,19 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
-import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
-import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
-import { useCustomRulesChanged, type useCustomCatalog } from "./queries";
+import type { useCustomCatalog } from "./queries";
 import {
-  cadenceLabel, createCustomRule, type CustomCatalogEntry, type CustomCatalogPage, type CustomResultCounts, type NewCustomRule,
+  cadenceLabel, type CustomCatalogEntry, type CustomCatalogPage, type CustomResultCounts,
 } from "./transport";
+import { customRuleHref } from "./useDefineCustomRule";
+
+export { customRuleHref };
 
 type CustomRuleRow = CustomCatalogEntry & { id: string };
-
-export function customRuleHref(ruleId: string) {
-  return workspaceHref("tests", { custom: ruleId });
-}
 
 /** Whether a rule had a result within its cadence. A rule that is not reported is never shown as passed. */
 export function ReportStateText({ entry }: { entry: CustomCatalogEntry }) {
@@ -79,48 +69,29 @@ function LastReported({ entry }: { entry: CustomCatalogEntry }) {
     : <>Never</>;
 }
 
-const REFUSALS: Record<string, { message: string; field?: "id" }> = {
-  rule_id_taken: { field: "id", message: "Another rule has this identifier. Choose another." },
-  request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
-  invalid_custom_rule: { message: "Check the rule's details and try again." },
-};
-
 /**
  * DESIGN.md 4.1: the catalog's region of custom rules, one server page at a time. Their results come from the
  * workspace's own scripts, so each is labelled self-reported; a rule with no result within its cadence is not
  * reported.
  */
-export default function CustomRules({ access, catalog, onAccessChange }: {
+export default function CustomRules({
+  access,
+  catalog,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
+  onAccessChange,
+}: {
   access: WorkspaceAccess;
   catalog: ReturnType<typeof useCustomCatalog>;
+  recentlySavedRowId?: string | null;
+  onRecentlySavedEnd?: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const defines = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
-  const [drawer, setDrawer] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-  const [error, setError] = useState<{ message: string; field?: "id" }>();
-  const [requestId, setRequestId] = useState(() => createRequestId());
-  const lifetime = useRef<AbortController | null>(null);
-  const toast = useActionToast();
-  const changed = useCustomRulesChanged(access);
-  const savedRowScopeKey = JSON.stringify([
-    catalog.data?.search ?? "",
-    catalog.searching,
-    catalog.searchable,
-    catalog.page,
-  ]);
-  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
-
-  useLayoutEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    return () => controller.abort();
-  }, []);
-
   const page: Pick<CustomCatalogPage, "rules" | "total"> | undefined = catalog.searchable
     ? catalog.data
     : { rules: [], total: 0 };
+
   // Out of scope (an unreadable or mismatched reply, or access denied): withdraw any loaded rules
   // and settle as unavailable so the person can recheck access by hand.
   if (catalog.unavailable) {
@@ -136,38 +107,6 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
     );
   }
   if (access.role === "reviewer" && catalog.unfiltered && page?.total === 0 && !catalog.failure) return null;
-
-  async function define(input: NewCustomRule) {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const rule = await createCustomRule(access, input, requestId, withRequestTimeout(signal));
-      if (signal.aborted) return;
-      setRequestId(createRequestId());
-      setDrawer(false);
-      markSaved(rule.id);
-      toast.done(`Defined ${rule.title}`, { href: customRuleHref(rule.id) });
-      changed();
-    } catch (failure) {
-      if (signal.aborted) return;
-      if (failure instanceof ControlScopeError || isAuthError(failure)) {
-        setDrawer(false);
-        catalog.withdraw();
-        if (isAuthError(failure)) onAccessChange(failure);
-        return;
-      }
-      const code = apiErrorCode(failure);
-      if (code === "request_id_reused") setRequestId(createRequestId());
-      // A fresh object each time, so a second refusal like the first still shows and moves focus.
-      setError({ ...((code && REFUSALS[code]) || { message: "Could not define the rule. Try again." }) });
-    } finally {
-      busyRef.current = false;
-      if (!signal.aborted) setBusy(false);
-    }
-  }
 
   const narrowColumns: TableColumn<CustomRuleRow>[] = [{
     key: "rule",
@@ -224,9 +163,12 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
     : undefined;
 
   return (
-    <Region title="Custom rules" headingId="custom-rules-heading" meta={meta}
-      description="Checks no connector covers. Your own scripts report their results through an API token, so every result is self-reported."
-      actions={defines ? <Button label="Define custom rule" variant="secondary" onClick={() => { setError(undefined); setDrawer(true); }} /> : undefined}>
+    <Region
+      title="Custom rules"
+      headingId="custom-rules-heading"
+      meta={meta}
+      description="Self-reported checks pushed by your own scripts through an API token."
+    >
       {page && catalog.failure && (
         <PageFailure kind="refresh" title="Could not refresh custom rules." onRetry={catalog.retry} />
       )}
@@ -238,10 +180,14 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
         catalog.searched
           ? <EmptyState isCompact headingLevel={3} title="No custom rules match" description="Try another word from a rule's title or identifier." />
           : (
-            <EmptyState isCompact headingLevel={3} title="No custom rules yet"
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No custom rules yet"
               description={defines
                 ? "Define one, then create an API token that reports its results."
-                : "A member who manages the program defines them."} />
+                : "A member who manages the program defines them."}
+            />
           )
       ) : (
         <RegisterTable
@@ -250,17 +196,20 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
           idKey="id"
           columns={columns}
           narrowColumns={narrowColumns}
-          recentlySavedRowId={recentlySavedRowId}
-          onRecentlySavedEnd={clearSaved}
+          recentlySavedRowId={recentlySavedRowId ?? null}
+          onRecentlySavedEnd={onRecentlySavedEnd}
           pagination={(catalog.page > 1 || catalog.hasMore) ? (
-            <Pagination variant="none" page={catalog.page} hasMore={catalog.hasMore} onChange={catalog.goTo}
-              isDisabled={!catalog.settled} label="Custom rules pages" />
+            <Pagination
+              variant="none"
+              page={catalog.page}
+              hasMore={catalog.hasMore}
+              onChange={catalog.goTo}
+              isDisabled={!catalog.settled}
+              label="Custom rules pages"
+            />
           ) : undefined}
         />
       )}
-      <OverlayPresence value={drawer}>
-        <DefineCustomRuleDrawer busy={busy} error={error} onClose={() => setDrawer(false)} onSubmit={(input) => void define(input)} />
-      </OverlayPresence>
     </Region>
   );
 }

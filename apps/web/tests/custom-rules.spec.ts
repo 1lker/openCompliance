@@ -146,7 +146,7 @@ async function fillDefinition(page: Page, id: string) {
 }
 
 async function openDefine(page: Page) {
-  await page.getByRole("region", { name: "Custom rules" }).getByRole("button", { name: "Define custom rule" }).click();
+  await page.getByRole("button", { name: "Define custom rule" }).click();
   return page.getByRole("dialog", { name: "Define custom rule" });
 }
 
@@ -703,7 +703,7 @@ for (const { kind, reply } of outOfScopeCustomCatalogReplies) {
     await expect(alert).toBeVisible();
     await expect(recheck).toBeVisible();
     await expect(region.getByRole("table")).toHaveCount(0);
-    await expect(region.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
     await expect(region.getByRole("button", { name: "Retry" })).toHaveCount(0);
 
     await page.clock.fastForward(300);
@@ -1040,7 +1040,7 @@ test("a define that answers with an unreadable reply closes the drawer and waits
   await expect(alert).toBeVisible();
   await expect(recheck).toBeVisible();
   await expect(region.getByRole("table")).toHaveCount(0);
-  await expect(region.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
   await expect(region.getByRole("button", { name: "Retry" })).toHaveCount(0);
   expect(writes).toHaveLength(1);
 

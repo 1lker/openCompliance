@@ -221,12 +221,12 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(receipt).toHaveAttribute("href", "/evidence?check=github-approval-31c0");
   await page.getByRole("button", { name: /^Mappings\b/ }).click();
   await expect(page).toHaveURL(/tab=mappings/);
-  await expect(page.getByRole("region", { name: "Controls that pin this test" }).getByRole("link", { name: "Independent change approval" }))
-    .toHaveAttribute("href", "/controls?control=12");
-  const intended = page.getByRole("region", { name: "Controls that name this test" });
-  await expect(intended.getByRole("link", { name: "Independent approval of production changes" }))
+  const controls = page.getByRole("region", { name: "Controls", exact: true });
+  await expect(controls.getByRole("link", { name: "Independent change approval" }))
+    .toHaveAttribute("href", "/controls?control=12&revision=2");
+  await expect(controls.getByRole("link", { name: "Independent approval of production changes" }))
     .toHaveAttribute("href", "/controls?control=15&revision=1");
-  await expect(intended.getByRole("row")).toHaveCount(3);
+  await expect(controls.getByRole("row")).toHaveCount(3);
   expect((await scanPage(page)).violations).toEqual([]);
   await page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true }).click();
   await expect(page).toHaveURL(/\/tests$/);
@@ -246,11 +246,9 @@ test("a test no control names yet points the operator to the starter control mea
 
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await page.getByRole("button", { name: /^Mappings\b/ }).click();
-  const intended = page.getByRole("region", { name: "Controls that name this test" });
-  await expect(intended.getByText(/Two-step verification for administrators/)).toBeVisible();
-  await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
-  const pinned = page.getByRole("region", { name: "Controls that pin this test" });
-  await expect(pinned.getByText(/Two-step verification for administrators/)).toHaveCount(0);
+  const controls = page.getByRole("region", { name: "Controls", exact: true });
+  await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
+  await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
   const requirements = page.getByRole("region", { name: "Requirements it can support" });
   await expect(requirements.getByText("ART-32", { exact: true })).toBeVisible();
   expect((await scanPage(page)).violations).toEqual([]);
@@ -265,9 +263,9 @@ test("a control owner reads a test without links to the screens their presets do
   await expect(page.getByText("Connect Google Workspace to run this test", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveCount(0);
   await page.getByRole("button", { name: /^Mappings\b/ }).click();
-  const intended = page.getByRole("region", { name: "Controls that name this test" });
-  await expect(intended.getByText(/Two-step verification for administrators/)).toBeVisible();
-  await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
+  const controls = page.getByRole("region", { name: "Controls", exact: true });
+  await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
+  await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
 });
 
 test("the Okta test links to the Okta screen only for a member whose presets open it", async ({ page }) => {
@@ -318,7 +316,7 @@ test("an adopted starter control is not offered again, and one revised away from
     await mockCatalog(page, operator, [github, google], adoption);
     await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
     await page.getByRole("button", { name: /^Mappings\b/ }).click();
-    return page.getByRole("region", { name: "Controls that name this test" });
+    return page.getByRole("region", { name: "Controls", exact: true });
   };
 
   const adopted = await mappings("adopted");
@@ -365,8 +363,7 @@ test("a reviewer reads only the tests behind their selections and no controls", 
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: /^Mappings\b/ }).click();
-  await expect(page.getByRole("heading", { name: "Controls that pin this test" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Controls that name this test" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Controls", exact: true })).toHaveCount(0);
   await expect(page.getByText("A.8.32", { exact: true })).toBeVisible();
 });
 
@@ -515,7 +512,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(page).toHaveURL(/rule=github\.change-approval/);
   await expect(page).toHaveURL(/tab=mappings/);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Controls that name this test" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Controls", exact: true })).toBeVisible();
 });
 
 test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", { tag: "@webkit" }, async ({ page }) => {

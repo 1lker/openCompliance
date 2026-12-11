@@ -44,8 +44,8 @@ export function versionLabel(version: string) {
   return at > 0 && at < version.length - 1 ? `Version ${version.slice(at + 1)}` : version;
 }
 
-export function cadenceText(cadence: TestCadence) {
-  if (cadence.kind === "on_request") return "When an operator runs it";
+export function cadenceText(cadence: TestCadence, reviewer = false) {
+  if (cadence.kind === "on_request") return reviewer ? "On request" : "When an operator runs it";
   return cadence.intervalHours === 1 ? "Every hour" : `Every ${cadence.intervalHours} hours`;
 }
 
@@ -117,8 +117,19 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
 }
 
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
-export function EntryState({ entry, settingsHref }: { entry: TestCatalogEntry; settingsHref?: string }) {
+export function EntryState({
+  entry,
+  settingsHref,
+  reviewer = false,
+}: {
+  entry: TestCatalogEntry;
+  settingsHref?: string;
+  reviewer?: boolean;
+}) {
   if (entry.state === "disabled") {
+    if (reviewer) {
+      return <Text color="secondary">Shared evidence</Text>;
+    }
     const provider = providerDisplay[entry.provider];
     return (
       <TightStack>
@@ -165,6 +176,14 @@ export function firstSentence(text: string): string {
   return boundary ? trimmed.slice(0, boundary.index + 1) : trimmed;
 }
 
+/** Any sentences after `firstSentence(text)` so Details never repeats the record header's summary. */
+export function restOfChecks(text: string): string {
+  const trimmed = text.trim();
+  const lead = firstSentence(trimmed);
+  if (!lead || lead === trimmed) return "";
+  return trimmed.slice(lead.length).trim();
+}
+
 /** Worst-first outcome priority for classifying a test with multiple scopes. */
 const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidence", "passed", "not_applicable", "not_run"];
 
@@ -188,8 +207,12 @@ export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: str
 ];
 
 /** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
-export function NarrowEntryState({ entry }: { entry: TestCatalogEntry }) {
+export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
   const status = testEntryStatus(entry);
-  if (status === "disabled") return <LifecycleText kind="test" state="disabled" />;
+  if (status === "disabled") {
+    return reviewer
+      ? <Text color="secondary">Shared evidence</Text>
+      : <LifecycleText kind="test" state="disabled" />;
+  }
   return <CheckResultBadge result={status} />;
 }

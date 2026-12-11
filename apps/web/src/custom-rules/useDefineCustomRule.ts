@@ -1,0 +1,115 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { workspaceHref } from "../routes/paths";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { useCustomRulesChanged, type useCustomCatalog } from "./queries";
+import { createCustomRule, type NewCustomRule } from "./transport";
+
+const REFUSALS: Record<string, { message: string; field?: "id" }> = {
+  rule_id_taken: { field: "id", message: "Another rule has this identifier. Choose another." },
+  request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
+  invalid_custom_rule: { message: "Check the rule's details and try again." },
+};
+
+export function customRuleHref(ruleId: string) {
+  return workspaceHref("tests", { custom: ruleId });
+}
+
+/**
+ * Owns the Define custom rule drawer state, submission lifecycle, error mapping, and recently-saved row
+ * highlight so the Tests page header can open the drawer from any tab while CustomRules renders the table.
+ */
+export function useDefineCustomRule({
+  access,
+  catalog,
+  onAccessChange,
+  onDefined,
+}: {
+  access: WorkspaceAccess;
+  catalog: ReturnType<typeof useCustomCatalog>;
+  onAccessChange: (error?: ApiError) => void;
+  onDefined?: () => void;
+}) {
+  const canDefine = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
+  const [isOpen, setIsOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [error, setError] = useState<{ message: string; field?: "id" }>();
+  const [requestId, setRequestId] = useState(() => createRequestId());
+  const lifetime = useRef<AbortController | null>(null);
+  const toast = useActionToast();
+  const changed = useCustomRulesChanged(access);
+  const savedRowScopeKey = JSON.stringify([
+    catalog.data?.search ?? "",
+    catalog.searching,
+    catalog.searchable,
+    catalog.page,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  function open() {
+    setError(undefined);
+    setIsOpen(true);
+  }
+
+  function close() {
+    setIsOpen(false);
+  }
+
+  async function submit(input: NewCustomRule) {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const rule = await createCustomRule(access, input, requestId, withRequestTimeout(signal));
+      if (signal.aborted) return;
+      setRequestId(createRequestId());
+      setIsOpen(false);
+      markSaved(rule.id);
+      toast.done(`Defined ${rule.title}`, { href: customRuleHref(rule.id) });
+      changed();
+      onDefined?.();
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (failure instanceof ControlScopeError || isAuthError(failure)) {
+        setIsOpen(false);
+        catalog.withdraw();
+        if (isAuthError(failure)) onAccessChange(failure);
+        return;
+      }
+      const code = apiErrorCode(failure);
+      if (code === "request_id_reused") setRequestId(createRequestId());
+      // A fresh object each time, so a second refusal like the first still shows and moves focus.
+      setError({ ...((code && REFUSALS[code]) || { message: "Could not define the rule. Try again." }) });
+    } finally {
+      busyRef.current = false;
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  return {
+    canDefine,
+    isOpen,
+    busy,
+    error,
+    open,
+    close,
+    submit,
+    recentlySavedRowId,
+    clearSaved,
+  };
+}
