@@ -17,11 +17,13 @@ import {
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
 type OwnerAcceptanceEndpoint = paths["/api/program/risks/{id}/owner-acceptance"];
+type WithdrawAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances/{acceptance_id}/withdraw"];
 type TreatmentItemsEndpoint = paths["/api/program/risks/{id}/treatment-items"];
 type TreatmentItemUpdateEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type OwnerAcceptanceRequest = OwnerAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
+type WithdrawAcceptanceRequest = WithdrawAcceptanceEndpoint["post"]["requestBody"]["content"]["application/json"];
 type CreateTreatmentItemRequest = TreatmentItemsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type UpdateTreatmentItemRequest = TreatmentItemUpdateEndpoint["put"]["requestBody"]["content"]["application/json"];
 type ListedRisk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
@@ -507,7 +509,7 @@ export class NotAcceptanceProposerError extends Error {
 export async function withdrawRiskAcceptance(
   access: WorkspaceAccess, current: Risk, acceptanceId: string, requestId: string, signal: AbortSignal,
 ): Promise<Risk> {
-  const body = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
+  const body: WithdrawAcceptanceRequest = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
   const path = `${acceptancesPath(current.id)}/${encodeURIComponent(acceptanceId)}/withdraw`;
   const { risk, acceptance } = await writeAcceptance(path, access, current, body, signal).catch((failure: unknown) => {
     if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_acceptance_proposer") {

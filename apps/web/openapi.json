@@ -47855,7 +47855,7 @@
             }
           },
           "409": {
-            "description": "acceptance_already_decided, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused",
+            "description": "acceptance_already_decided, acceptance_withdrawn, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -47876,6 +47876,117 @@
           }
         },
         "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/program/risks/{id}/acceptances/{acceptance_id}/withdraw": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::acceptances"
+        ],
+        "operationId": "withdrawRiskAcceptance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "acceptance_id",
+            "in": "path",
+            "description": "Acceptance ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawRiskAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pending acceptance proposal withdrawn by its proposer, keeping who withdrew it and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk, acceptance or request identifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member who does not manage the program, or a member other than the proposer (not_acceptance_proposer); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or acceptance unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "acceptance_withdrawn, acceptance_already_decided, acceptance_lapsed, revision_changed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The withdrawal could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/risks/{id}/owner-acceptance": {
@@ -84098,6 +84209,7 @@
           "acceptance_in_force",
           "acceptance_lapsed",
           "acceptance_pending",
+          "acceptance_withdrawn",
           "access_ended",
           "access_unavailable",
           "access_window_too_long",
@@ -84505,6 +84617,7 @@
           "no_library_update",
           "nonconformity_already_closed",
           "nonconformity_already_exists",
+          "not_acceptance_proposer",
           "not_found",
           "not_risk_owner",
           "note_required",
@@ -127148,7 +127261,7 @@
       },
       "RiskAcceptance": {
         "type": "object",
-        "description": "The newest acceptance of a risk: the proposal and, once an approver decided it, the decision.",
+        "description": "The newest acceptance of a risk: the proposal and, once decided or withdrawn, that outcome.",
         "required": [
           "id",
           "riskRevision",
@@ -127204,6 +127317,16 @@
           },
           "state": {
             "$ref": "#/components/schemas/RiskAcceptanceState"
+          },
+          "withdrawal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceWithdrawal"
+              }
+            ]
           }
         }
       },
@@ -127266,9 +127389,31 @@
           "approved",
           "review_due",
           "rejected",
+          "withdrawn",
           "lapsed",
           "superseded"
         ]
+      },
+      "RiskAcceptanceWithdrawal": {
+        "type": "object",
+        "description": "Record of the proposer withdrawing a pending acceptance before any decision was made.",
+        "required": [
+          "withdrawnAt",
+          "withdrawnByMemberId",
+          "withdrawnBy"
+        ],
+        "properties": {
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawnBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "withdrawnByMemberId": {
+            "type": "string"
+          }
+        }
       },
       "RiskAssessmentMethod": {
         "type": "object",
@@ -138848,6 +138993,29 @@
           }
         ],
         "description": "Request body for `POST /api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw`.\n`reason` is optional for backward compatibility with earlier callers; when provided it must\ncontain 1..=2000 non-whitespace characters."
+      },
+      "WithdrawRiskAcceptance": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WithdrawSharedRecordRequest": {
         "type": "object",
