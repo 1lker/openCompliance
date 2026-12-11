@@ -178,7 +178,7 @@ function RestoreDrillPeekBody({
           <MetadataListItem label="Performed by">
             <Person
               person={drill.performedBy}
-              secondary={drill.performedBy.id === selfMemberId ? "You" : undefined}
+              markers={drill.performedBy.id === selfMemberId ? "You" : undefined}
               inline
             />
           </MetadataListItem>

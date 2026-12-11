@@ -205,7 +205,7 @@ function RestoreDrillsSectionInner({
       renderCell: (row) => (
         <Person
           person={row.performedBy}
-          secondary={row.performedBy.id === access.memberId ? "You" : undefined}
+          markers={row.performedBy.id === access.memberId ? "You" : undefined}
           size="supporting"
           inline
         />
@@ -257,7 +257,7 @@ function RestoreDrillsSectionInner({
                 <Person
                   key="by"
                   person={row.performedBy}
-                  secondary={row.performedBy.id === access.memberId ? "You" : undefined}
+                  markers={row.performedBy.id === access.memberId ? "You" : undefined}
                   size="supporting"
                   inline
                 />,
