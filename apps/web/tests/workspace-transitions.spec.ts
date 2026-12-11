@@ -199,7 +199,7 @@ test("retains the authenticated workspace shell across native navigation links",
   let active = "Home";
   for (const [name, linkHref, expectedPath, expectedHeading] of [
     ["Evidence", "/evidence", "/evidence", "Evidence"],
-    ["Audits", "/audits", "/audits/engagements", "Audits"],
+    ["Audits", "/audits", "/audits/engagements", compact ? "Audits" : "Audit engagements"],
     ["Home", "/", "/", "Home"],
   ] as const) {
     const navigation = await openNavigation();
