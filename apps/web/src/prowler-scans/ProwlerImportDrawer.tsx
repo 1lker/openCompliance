@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -8,7 +9,8 @@ import { useEffect, useRef, useState } from "react";
 import { prowlerScanRecordHref } from "../routes/paths";
 import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
-import { Facts, MachineText } from "../ui/layout";
+import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, MachineText, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   formatByteSize,
@@ -17,6 +19,7 @@ import {
   type ProwlerScanImportResponse,
   type ProwlerSettingsReply,
 } from "./prowlerRegisterTransport";
+import { formatProwlerExportCommand, PROWLER_COMPACT_COMMAND } from "./prowlerShared";
 
 const MAX_IMPORT_SIZE_LABEL = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
 
@@ -73,9 +76,11 @@ export function ProwlerImportDrawer({
 
   const serverError = useServerError(submitError, problem);
   const settings = settingsReply?.settings;
+  const accountMissing = Boolean(settings && !settings.expectedAccountId);
   const supportedVersionsText = settingsReply
     ? `${formatVersionRange(settingsReply.supportedVersionRange, settingsReply.supportedReleases)} (OCSF ${settingsReply.supportedReleases[0]?.ocsfVersion ?? "1.5.0"})`
     : "5.51.0 to 5.54.0 (OCSF 1.5.0)";
+  const exportCommand = formatProwlerExportCommand(settings);
 
   function handleFileChange(nextValue: File | File[] | null) {
     const chosen = Array.isArray(nextValue) ? nextValue[0] ?? null : nextValue;
@@ -112,7 +117,7 @@ export function ProwlerImportDrawer({
   return (
     <FormDrawer
       title="Import Prowler scan"
-      subtitle={`Upload a Prowler AWS JSON-OCSF report up to ${MAX_IMPORT_SIZE_LABEL}. Open Compliance holds no AWS credentials during import.`}
+      subtitle={`Upload a Prowler AWS report up to ${MAX_IMPORT_SIZE_LABEL}. No AWS credentials are stored or called.`}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
@@ -120,14 +125,19 @@ export function ProwlerImportDrawer({
       submitLabel="Import scan"
       isSubmitting={isSubmitting}
       isDirty={file !== null}
+      disabledReason={
+        accountMissing
+          ? "Set a 12-digit AWS account in Import settings before importing a scan."
+          : undefined
+      }
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
       formRef={formRef}
     >
-      {settings && !settings.expectedAccountId && (
+      {accountMissing && (
         <Banner
           status="warning"
-          title={<Heading level={3} accessibilityLevel={2}>Expected AWS account not configured</Heading>}
+          title={<Heading level={3} accessibilityLevel={2}>Expected AWS account not set</Heading>}
           description="Set a 12-digit expected AWS account in Import settings before importing a scan."
           endContent={onOpenSettings ? (
             <Button
@@ -144,13 +154,13 @@ export function ProwlerImportDrawer({
         <MetadataListItem label="AWS account">
           {settings?.expectedAccountId
             ? <MachineText>{settings.expectedAccountId}</MachineText>
-            : <Text color="secondary">Not configured</Text>}
+            : <Text color="secondary">Not set</Text>}
         </MetadataListItem>
         <MetadataListItem label="Supported">
           {supportedVersionsText}
         </MetadataListItem>
         <MetadataListItem label="Maximum size">
-          {MAX_IMPORT_SIZE_LABEL} (unscoped full AWS scans commonly exceed this cap)
+          {MAX_IMPORT_SIZE_LABEL}
         </MetadataListItem>
       </Facts>
 
@@ -159,18 +169,40 @@ export function ProwlerImportDrawer({
         value={file}
         accept=".json,application/json"
         placeholder="Choose JSON-OCSF report"
-        description={`Generate with prowler aws -M json-ocsf, scoped with --checks, --services, or --region (or compact whitespace with jq -c .) to stay within ${MAX_IMPORT_SIZE_LABEL}. Byte-identical re-imports create no duplicate records.`}
+        description="Re-uploading the same file creates no duplicate."
         isRequired
-        isDisabled={isSubmitting}
+        isDisabled={isSubmitting || accountMissing}
         status={fieldStatus(problem, "file")}
         onChange={handleFileChange}
       />
 
-      <Text as="p" color="secondary">
-        Run Prowler under your own AWS credentials using its recommended broad read-only baseline
-        policies: SecurityAudit, ViewOnlyAccess, and optional prowler-additions-policy.json (or a
-        narrower role for targeted checks). Open Compliance makes no AWS API calls during import.
-      </Text>
+      <Collapsible
+        defaultIsOpen={false}
+        trigger={<Text as="span" type="label">How to export a report from Prowler</Text>}
+      >
+        <ContentStack>
+          <TightStack>
+            <Text color="secondary">
+              Run Prowler with your own read-only AWS credentials (SecurityAudit, ViewOnlyAccess, and optional prowler-additions-policy.json). Scope with checks, services, or regions to stay within {MAX_IMPORT_SIZE_LABEL}.
+            </Text>
+            <Identifier
+              value={exportCommand}
+              label="Prowler export command"
+              isWhole
+            />
+          </TightStack>
+          <TightStack>
+            <Text color="secondary">
+              If an export exceeds {MAX_IMPORT_SIZE_LABEL}, compact whitespace before uploading:
+            </Text>
+            <Identifier
+              value={PROWLER_COMPACT_COMMAND}
+              label="jq compact command"
+              isWhole
+            />
+          </TightStack>
+        </ContentStack>
+      </Collapsible>
     </FormDrawer>
   );
 }

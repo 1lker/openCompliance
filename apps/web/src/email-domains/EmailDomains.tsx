@@ -41,6 +41,8 @@ import { isFailure, useEmailDomains } from "./useEmailDomains";
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
 const EMAIL_MARK = { kind: "connector", id: "email_domain" } as const;
+const PAGE_DESCRIPTION = "Checks senders, signing and spoofing rules (SPF, DKIM, DMARC).";
+const EMPTY_DOMAINS_DESCRIPTION = "Add a domain to check its public DNS records. No credentials needed.";
 const SCHEDULE_SUBTITLE = "Every listed domain is read again after this many hours.";
 
 type TestRow = {
@@ -73,8 +75,8 @@ function domainOutcomeSummary(results: readonly EmailDomainResult[]): string | u
 
 function domainSupporting(domain: EmailDomain): string {
   const parts = [
-    domain.sendsMail ? "Sends mail" : "Parked, never sends mail",
-    domain.sendsMail ? `DKIM selectors: ${domain.selectors.length > 0 ? domain.selectors.join(", ") : "None set"}` : null,
+    domain.sendsMail ? "Sends mail" : "Does not send mail (parked)",
+    domain.sendsMail ? `Signing keys (DKIM): ${domain.selectors.length > 0 ? domain.selectors.join(", ") : "None set"}` : null,
     domain.dnssec ? `DNSSEC: ${dnssecText(domain.dnssec)}` : null,
   ];
   return parts.filter(Boolean).join(" · ");
@@ -364,6 +366,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   }, [toast]);
 
   async function add(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
+    setDrawerError("");
     const outcome = await vm.add(domain);
     if (isFailure(outcome)) {
       if (outcome.message) setDrawerError(outcome.message);
@@ -396,7 +399,7 @@ export default function EmailDomains({ access, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="connection" mark={EMAIL_MARK} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} description={PAGE_DESCRIPTION} actions={null}>
         <EmptyState
           title="Email domains unavailable"
           headingLevel={2}
@@ -409,7 +412,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
   if (!state) {
     return (
-      <Page type="connection" mark={EMAIL_MARK} actions={null}>
+      <Page type="connection" mark={EMAIL_MARK} description={PAGE_DESCRIPTION} actions={null}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -464,16 +467,26 @@ export default function EmailDomains({ access, onAccessChange }: {
       <Page
         type="connection"
         mark={EMAIL_MARK}
+        description={PAGE_DESCRIPTION}
         status={<ConnectorHealthText state="not_configured" />}
-        actions={<PageHeaderMenu label="Email domains actions" items={linksOut} />}
+        primaryAction={(
+          <Button
+            id={ADD_DOMAIN_BUTTON_ID}
+            label="Add domain"
+            variant="primary"
+            isDisabled={vm.busy}
+            onClick={() => openDrawer("add")}
+          />
+        )}
+        secondaryActions={<PageHeaderMenu label="Email domains actions" items={linksOut} />}
         overlays={drawers}
       >
-        <Region title="Domains" actions={addDomainAction}>
+        <Region title="Domains">
           <EmptyState
             isCompact
             title="No email domains yet"
             headingLevel={3}
-            description="Add the domains your organization sends mail from. Open Compliance reads their public DNS records and shows whether each publishes a valid SPF record, DKIM keys and an enforcing DMARC policy. No credentials are needed."
+            description={EMPTY_DOMAINS_DESCRIPTION}
           />
         </Region>
       </Page>
@@ -553,6 +566,7 @@ export default function EmailDomains({ access, onAccessChange }: {
     <Page
       type="connection"
       mark={EMAIL_MARK}
+      description={PAGE_DESCRIPTION}
       status={<ConnectorHealthText state={emailDomainsHealth(state)} />}
       actions={headerActions}
       notice={(

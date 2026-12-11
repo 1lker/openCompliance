@@ -42,8 +42,8 @@ interface ScreeningDraft {
 }
 
 const OUTCOME_DESCRIPTIONS: Record<DpiaScreeningOutcome, string> = {
-  required: "Complete a full Data Protection Impact Assessment under GDPR Art. 35.",
-  not_required: "Record why this processing is not likely to result in a high risk.",
+  required: "Complete a full Data Protection Impact Assessment (GDPR Art. 35).",
+  not_required: "Record why this processing is unlikely to create high risk.",
 };
 
 function initialAnswers(activity: ProcessingActivity, latestScreening: DpiaScreening | null | undefined): DpiaScreeningAnswers {
@@ -111,10 +111,10 @@ function validateScreening(
   }
   if (requiresOverride && draft.outcome === "not_required") {
     if (!trimmedReason) {
-      errors.reason = "Record the reason no DPIA is needed for large-scale special-category processing.";
+      errors.reason = "Record the reason no DPIA is needed for large-scale sensitive data processing.";
     }
     if (!approverId) {
-      errors.approverMemberId = "Choose an approver for marking no DPIA needed on large-scale special-category processing.";
+      errors.approverMemberId = "Choose an approver for marking no DPIA needed on large-scale sensitive data processing.";
     }
   }
   return errors;
@@ -325,7 +325,7 @@ export function DpiaScreeningDrawer({
       isSubmitDisabled={!detailReady || singleOperatorOverrideBlocked}
       disabledReason={
         singleOperatorOverrideBlocked
-          ? "Another active operator is required to approve marking no DPIA needed on large-scale special-category processing. Add an operator in Members or choose DPIA required."
+          ? "Another active operator is required to approve marking no DPIA needed on large-scale sensitive data processing. Add an operator in Members or choose DPIA required."
           : undefined
       }
       isDirty={dirty}
@@ -368,9 +368,9 @@ export function DpiaScreeningDrawer({
           )}
 
           <Text as="p" color="secondary">
-            Assess whether this processing activity meets GDPR Article 35 criteria for likely high risk to individuals.
+            Check whether this activity is likely to create high risk to people (GDPR Art. 35).
             {requiresOverride
-              ? " This activity is flagged for both special categories of personal data and large-scale processing: marking No DPIA needed requires both a recorded reason and an approver."
+              ? " Flagged as sensitive and large-scale: marking No DPIA needed requires a reason and an approver."
               : ""}
           </Text>
 
@@ -428,7 +428,7 @@ export function DpiaScreeningDrawer({
             isDisabled={busy}
             description={
               overrideNeededNow
-                ? "Required because this activity processes special-category data on a large scale."
+                ? "Required because this activity processes sensitive data on a large scale."
                 : "Basis for the screening decision."
             }
             onChange={(value) => {
@@ -458,10 +458,10 @@ export function DpiaScreeningDrawer({
             label="Approver"
             description={
               overrideNeededNow
-                ? "Required approval from another active operator to record that no DPIA is needed."
+                ? "Another active operator who approves marking no DPIA needed."
                 : singleOperatorWorkspace
-                  ? "Optional. No other active operator is in this workspace yet; you cannot approve your own submission."
-                  : "Optional active operator who reviewed or approved this screening decision."
+                  ? "No other active operator is in this workspace yet; you cannot approve your own submission."
+                  : "Another active operator who reviewed or approved this screening decision."
             }
             value={draft.approverMemberId}
             onChange={(memberId) => {
