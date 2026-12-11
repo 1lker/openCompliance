@@ -189,7 +189,6 @@ export function DataSubjectRequestDetailPage({
         <Page type="record" title="Data subject request" breadcrumbs={crumbs("Load error")}>
           <PageFailure
             kind="load"
-            headingLevel={2}
             title="This data subject request could not be loaded."
             onRetry={() => void query.refetch()}
           />
