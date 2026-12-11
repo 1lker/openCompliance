@@ -24,6 +24,7 @@ import {
   approveChangeRecord,
   closeChangeRecord,
   rejectChangeRecord,
+  returnChangeToDraft,
   submitChangeForApproval,
   updateChangeSettings,
 } from "./transport";
@@ -194,6 +195,152 @@ function SubmitForApprovalDialogContent({
         />
       )}
       <Text>{detailText}</Text>
+    </FormDialog>
+  );
+}
+
+/**
+ * Confirmation dialog for returning a submitted change record back to draft while keeping
+ * the original submission in history.
+ */
+export function ReturnToDraftDialog({
+  isOpen,
+  access,
+  record,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: ChangeActionDialogProps) {
+  return (
+    <OverlayPresence value={isOpen && record ? record : null}>
+      {(activeRecord) => (
+        <ReturnToDraftDialogContent
+          access={access}
+          record={activeRecord}
+          onClose={onClose}
+          onSaved={onSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </OverlayPresence>
+  );
+}
+
+function ReturnToDraftDialogContent({
+  access,
+  record,
+  onClose,
+  onSaved,
+  onAccessChange,
+}: ActiveChangeActionDialogProps) {
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [focusTick, setFocusTick] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const requestIdRef = useRef(createRequestId());
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    controllerRef.current?.abort();
+    setNote("");
+    setNoteError(null);
+    setBusy(false);
+    setError("");
+    setFocusTick(0);
+    requestIdRef.current = createRequestId();
+  }, [record.id]);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (focusTick > 0) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
+
+  async function submit() {
+    if (busy) return;
+    const validation = noteValidationError(note);
+    if (validation) {
+      setNoteError(validation);
+      setFocusTick((count) => count + 1);
+      return;
+    }
+    setNoteError(null);
+    setError("");
+    setBusy(true);
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    try {
+      const updated = await returnChangeToDraft(
+        access,
+        record.id,
+        requestIdRef.current,
+        note.trim() || null,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      requestIdRef.current = createRequestId();
+      onSaved(updated, `${updated.title} returned to draft.`);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      const message = handleActionFailure(
+        failure,
+        onAccessChange,
+        "Could not return the change to draft. Try again.",
+        (domain) => {
+          if (domain.code === "request_id_reused") {
+            requestIdRef.current = createRequestId();
+            return "This request could not be reused. Try again.";
+          }
+          if (domain.code === "invalid_state_transition") {
+            return "This change can no longer be returned to draft in its current state.";
+          }
+          return domain.message || "Could not return the change to draft. Try again.";
+        },
+      );
+      if (message !== null) setError(message);
+    } finally {
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  return (
+    <FormDialog
+      title="Return change to draft?"
+      subtitle={record.title}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel="Return to draft"
+      isSubmitting={busy}
+      error={error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      <Text>
+        Returning this change to draft unlocks editing so you can update it and submit it again. The original submission stays in history.
+      </Text>
+      <FormLayout defaultOptionality="required">
+        <TextArea
+          label="Reason"
+          description="Recorded in the change history."
+          isOptional
+          value={note}
+          rows={3}
+          isDisabled={busy}
+          onChange={(next) => {
+            setNote(next);
+            setNoteError(null);
+            requestIdRef.current = createRequestId();
+          }}
+          onBlur={() => setNoteError(noteValidationError(note))}
+          status={noteError ? { type: "error", message: noteError } : undefined}
+        />
+      </FormLayout>
     </FormDialog>
   );
 }
@@ -376,7 +523,7 @@ function ApproveChangeDialogContent({
       <FormLayout defaultOptionality="required">
         <TextArea
           label="Approval note"
-          description="Optional context recorded in the change history for audit review."
+          description="Recorded in the change history."
           isOptional
           value={note}
           rows={3}
@@ -707,7 +854,7 @@ function CloseChangeDialogContent({
       <FormLayout defaultOptionality="required">
         <TextArea
           label="Closure note"
-          description="Optional note on post-change verification or follow-up reconciliation."
+          description="Note post-change verification or follow-up details."
           isOptional
           value={note}
           rows={3}
@@ -846,13 +993,12 @@ function EmergencyWindowSettingDialogContent({
       submitLabel="Save window"
       isSubmitting={busy}
       isSubmitDisabled={!valid}
-      disabledReason={!valid ? WINDOW_RULE : undefined}
       error={error || undefined}
       formRef={formRef}
       useFormLayout={false}
     >
       <Facts placement="peek">
-        <MetadataListItem label="Current window">
+        <MetadataListItem label="Current">
           {configuredHours !== null ? (
             <Text>{formatHours(configuredHours)}</Text>
           ) : (
@@ -860,7 +1006,7 @@ function EmergencyWindowSettingDialogContent({
           )}
         </MetadataListItem>
         {configuredHours !== null && (settings?.updatedBy || settings?.updatedAt) && (
-          <MetadataListItem label="Last updated">
+          <MetadataListItem label="Updated">
             <Person
               person={settings?.updatedBy ?? null}
               emptyLabel={UNKNOWN_MEMBER_LABEL}
@@ -870,34 +1016,38 @@ function EmergencyWindowSettingDialogContent({
           </MetadataListItem>
         )}
       </Facts>
-      <FormLayout defaultOptionality="required">
-        <TextInput
-          label="Approval window (hours)"
-          type="text"
-          inputMode="numeric"
-          placeholder="e.g. 24"
-          description={WINDOW_RULE}
-          value={hoursInput}
-          hasAutoFocus
-          isDisabled={busy}
-          onChange={(next) => {
-            setHoursInput(next);
-            setFieldError(null);
-            setError("");
-          }}
-          onBlur={() => {
-            if (hoursInput.trim() !== "" && parseHours(hoursInput) === null) {
-              setFieldError(WINDOW_RULE);
-            }
-          }}
-          status={fieldError ? { type: "error", message: fieldError } : undefined}
-        />
-      </FormLayout>
-      <Text color="secondary">
-        {configuredHours === null
-          ? "No emergency approval window is configured yet. Implemented emergency changes wait for post-hoc review with no due time until you set a positive whole number of hours."
-          : "New emergency implementations use this configured window to compute when post-hoc approval is due."}
-      </Text>
+      <TightStack>
+        <FormLayout defaultOptionality="required">
+          <TextInput
+            label="Approval window (hours)"
+            type="text"
+            inputMode="numeric"
+            placeholder="e.g. 24"
+            value={hoursInput}
+            hasAutoFocus
+            isDisabled={busy}
+            onChange={(next) => {
+              setHoursInput(next);
+              setFieldError(null);
+              setError("");
+            }}
+            onBlur={() => {
+              if (hoursInput.trim() !== "" && parseHours(hoursInput) === null) {
+                setFieldError(WINDOW_RULE);
+              }
+            }}
+            status={fieldError ? { type: "error", message: fieldError } : undefined}
+          />
+        </FormLayout>
+        {!fieldError && (
+          <Text type="supporting" color="secondary">{WINDOW_RULE}</Text>
+        )}
+      </TightStack>
+      {configuredHours === null && (
+        <Text color="secondary">
+          Emergency changes wait without a due time until a window is set.
+        </Text>
+      )}
     </FormDialog>
   );
 }
