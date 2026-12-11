@@ -1,12 +1,34 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
-import { usePageHostContext } from "./PageHostContext";
 import "../ui.css";
 
 const SELECTION_COLUMN_KEY = "__xds_selection";
+
+/**
+ * Wide-table cells never break a word to fit a column (PO-12). A word that does not fit
+ * overflows its cell instead, which `wideTableOverflows` reads as the signal to stack.
+ * The Astryx variable reaches `Text`, which sets its own `overflow-wrap`.
+ */
+const WHOLE_WORD_CELL_STYLE = {
+  overflowWrap: "normal",
+  wordBreak: "normal",
+  "--_astryx-text-overflow-wrap": "normal",
+} as CSSProperties;
+
+const HIDDEN_HEADER_ROW_STYLE: CSSProperties = { display: "none" };
 
 export type RegisterTableKind = "records" | "log";
 
@@ -19,7 +41,10 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   kind?: RegisterTableKind;
   data: readonly T[];
   columns: TableColumn<T>[];
-  /** Optional stacked single-column layout shown automatically below 640 px (or when an inner sidebar narrows the table below 640 px) (DESIGN 4.3, LAYOUT-SPEC §6). */
+  /**
+   * Optional stacked layout (DESIGN 4.3, LAYOUT-SPEC §6). Shown when the box the table sits in is
+   * narrower than 640 px, and when the wide columns would overflow that box or break a word (PO-12).
+   */
   narrowColumns?: TableColumn<T>[];
   idKey: (keyof T & string) | ((item: T) => string | number);
   plugins?: Record<string, TablePlugin<T>>;
@@ -82,6 +107,35 @@ function alignNarrowColumnKeys<T extends Record<string, unknown>>(
   return changed ? aligned : narrowColumns;
 }
 
+/** Content width of the box the register sits in: its parent, which the table container stretches to fill. */
+function boxWidth(container: HTMLElement): number {
+  const box = container.parentElement;
+  if (!box) return container.getBoundingClientRect().width;
+  const style = window.getComputedStyle(box);
+  return box.getBoundingClientRect().width
+    - (Number.parseFloat(style.paddingInlineStart) || 0)
+    - (Number.parseFloat(style.paddingInlineEnd) || 0)
+    - (Number.parseFloat(style.borderInlineStartWidth) || 0)
+    - (Number.parseFloat(style.borderInlineEndWidth) || 0);
+}
+
+/**
+ * True when the wide table on screen does not fit its box: the table scrolls sideways, or a
+ * header or cell holds a word wider than its column (cells render with `WHOLE_WORD_CELL_STYLE`).
+ */
+function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolean {
+  const table = container.querySelector("table");
+  if (!table) return false;
+  for (let element = table.parentElement; element && element !== container; element = element.parentElement) {
+    if (element.scrollWidth > element.clientWidth) return true;
+  }
+  if (!checkCells) return false;
+  for (const cell of table.querySelectorAll<HTMLTableCellElement>(":scope > thead > tr > th, :scope > tbody > tr > td")) {
+    if (cell.scrollWidth > cell.clientWidth) return true;
+  }
+  return false;
+}
+
 /**
  * Shared register and log table (LAYOUT-SPEC §1, §2, §3 and §5, DESIGN 5.1).
  * Owns `dividers="rows"`, `hasHover`, `density` (by `kind`), and in-row control size via `SizeProvider`.
@@ -109,47 +163,74 @@ export function RegisterTable<T extends Record<string, unknown>>({
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
-  const host = usePageHostContext();
-  const hasInnerNav = Boolean(host?.hasInnerNav);
-  const observeContainer = hasInnerNav && Boolean(narrowColumns);
+  const canStack = Boolean(narrowColumns);
   const viewportNarrow = useIsNarrow();
-  const [containerNarrow, setContainerNarrow] = useState(false);
+  const [boxNarrow, setBoxNarrow] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const overflowWidthRef = useRef(0);
+  const columnKeys = columns.map((column) => column.key).join("\n");
+  const columnKeysRef = useRef(columnKeys);
+  const relayoutRef = useRef<() => void>(() => {});
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
   const seenSavedIdRef = useRef<string | number | null>(null);
   const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
   onRecentlySavedEndRef.current = onRecentlySavedEnd;
 
-  useLayoutEffect(() => {
-    if (!observeContainer) {
-      setContainerNarrow(false);
-      return;
-    }
-    const container = containerRef.current;
-    if (!container) return;
+  const narrow = viewportNarrow || (canStack && (boxNarrow || overflowing));
+  const keepsWholeWords = canStack && !narrow && textOverflow !== "truncate";
 
-    const update = () => {
-      const width = container.getBoundingClientRect().width;
-      if (width > 0) {
-        setContainerNarrow(width < NARROW_BREAKPOINT_PX);
+  // Runs after every commit, so it reads the table the user sees. While the wide table is on
+  // screen it stacks the register once that table overflows its box (PO-12), and remembers the
+  // box width. While stacked for overflow it tries the wide table again only in a wider box,
+  // or after the columns change; that try commits and is measured before the browser paints.
+  useLayoutEffect(() => {
+    const columnsChanged = columnKeysRef.current !== columnKeys;
+    columnKeysRef.current = columnKeys;
+    relayoutRef.current = () => {
+      const container = containerRef.current;
+      if (!container || !canStack || viewportNarrow) return;
+      const width = boxWidth(container);
+      if (width <= 0) return;
+      const nextBoxNarrow = width < NARROW_BREAKPOINT_PX;
+      if (nextBoxNarrow !== boxNarrow) {
+        setBoxNarrow(nextBoxNarrow);
+        return;
+      }
+      if (nextBoxNarrow) return;
+      if (overflowing) {
+        if (width > overflowWidthRef.current) setOverflowing(false);
+        return;
+      }
+      if (wideTableOverflows(container, textOverflow !== "truncate")) {
+        overflowWidthRef.current = width;
+        setOverflowing(true);
       }
     };
+    if (columnsChanged && overflowing) {
+      setOverflowing(false);
+      return;
+    }
+    relayoutRef.current();
+  });
 
-    update();
-
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
+  useLayoutEffect(() => {
+    if (!canStack) return;
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => relayoutRef.current());
+    if (container.parentElement) observer.observe(container.parentElement);
     observer.observe(container);
     return () => {
       observer.disconnect();
     };
-  }, [observeContainer]);
+  }, [canStack]);
 
-  const narrow = viewportNarrow || (observeContainer && containerNarrow);
   const activeColumns = useMemo(
     () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
     [narrow, narrowColumns, columns],
   );
+  const dropsHeaderRow = narrow && !plugins && activeColumns.length === 1;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
@@ -267,8 +348,29 @@ export function RegisterTable<T extends Record<string, unknown>>({
       };
       nextPlugins.ocRecentlySaved = highlightSaved;
     }
+    if (keepsWholeWords) {
+      const wholeWordCell = <P extends { htmlProps: HTMLAttributes<HTMLTableCellElement> }>(props: P): P => ({
+        ...props,
+        htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...WHOLE_WORD_CELL_STYLE } },
+      });
+      nextPlugins.ocWholeWords = {
+        rowModel: "flat",
+        transformHeaderCell: wholeWordCell,
+        transformBodyCell: wholeWordCell,
+      };
+    }
+    if (dropsHeaderRow) {
+      // A stacked list with one column and no select-all has nothing for its header row to label.
+      nextPlugins.ocDropHeaderRow = {
+        rowModel: "flat",
+        transformHeaderRow: (props) => ({
+          ...props,
+          htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...HIDDEN_HEADER_ROW_STYLE } },
+        }),
+      };
+    }
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd]);
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, dropsHeaderRow]);
 
   const table = (
     <SizeProvider value={controlSize}>
