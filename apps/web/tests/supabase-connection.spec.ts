@@ -435,7 +435,7 @@ test("schedule enables, edits, disables with expected payloads and surfaces 409 
   ]);
 });
 
-test("header menu links to Setup check and Connectors, and Disconnect/Reconnect call inventory endpoints", async ({ page }) => {
+test("header menu links to Setup check, and Disconnect/Reconnect call inventory endpoints", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnects = 0;

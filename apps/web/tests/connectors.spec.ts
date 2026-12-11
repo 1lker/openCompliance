@@ -1702,3 +1702,32 @@ test("People joins reports local HR roster and import sources without a self-lin
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "plain");
   await expect(connectorRow(page, "People joins")).toContainText(providerDisplay.people_joins.resources);
 });
+
+test("searches connectors via URL ?q=, restores the filter across reload, and recovers from empty matches", async ({ page }) => {
+  await openInventory(page, [github, google]);
+  const table = page.getByRole("table", { name: "Connectors" });
+  const search = page.getByRole("textbox", { name: "Search connectors" });
+  await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+
+  await search.fill("google");
+  await expect(page).toHaveURL(/\/connectors\?q=google$/);
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(connectorRow(page, "Google Workspace")).toBeVisible();
+  await expect(connectorRow(page, "Google Cloud")).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/connectors\?q=google$/);
+  await expect(search).toHaveValue("google");
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(connectorRow(page, "Google Workspace")).toBeVisible();
+  await expect(connectorRow(page, "Google Cloud")).toBeVisible();
+
+  await search.fill("zzzz-no-match");
+  await expect(page).toHaveURL(/\/connectors\?q=zzzz-no-match$/);
+  await expect(page.getByRole("heading", { name: "No connectors match" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+
+  await expect(page).toHaveURL(/\/connectors$/);
+  await expect(search).toHaveValue("");
+  await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+});

@@ -361,7 +361,7 @@ test("schedule enable, edit and disable send the operator payload and update the
   ]);
 });
 
-test("header menu links to Setup check and Connectors, and Disconnect and Reconnect call inventory endpoints", async ({ page }) => {
+test("header menu links to Setup check, and Disconnect and Reconnect call inventory endpoints", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnects = 0;

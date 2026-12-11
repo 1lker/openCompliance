@@ -724,7 +724,7 @@ test("surfaces a parameters error rather than schedule copy when saving rule par
   await expect.poll(() => reads).toBeGreaterThan(before);
 });
 
-test("disconnect confirms from the header menu, deletes the connection while keeping earlier results, and links to Setup check and Connectors", async ({ page }) => {
+test("disconnect confirms from the header menu, deletes the connection while keeping earlier results, and links to Setup check", async ({ page }) => {
   await mockSession(page, operator);
   let current = makeConnection();
   let disconnectCalls = 0;

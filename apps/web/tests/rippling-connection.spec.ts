@@ -670,7 +670,7 @@ test("no schedule runs until an operator enables it, and the saved interval is t
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
 });
 
-test("the header menu links to Setup check and Connectors, and Disconnect confirms before stopping runs", async ({ page }) => {
+test("the header menu links to Setup check, and Disconnect confirms before stopping runs", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnected = 0;

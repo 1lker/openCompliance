@@ -333,7 +333,7 @@ test("schedule can be enabled, edited and disabled with exact payloads", async (
   ]);
 });
 
-test("header menu links to Setup check and Connectors, and disconnects then reconnects via inventory endpoints", async ({ page }) => {
+test("header menu links to Setup check, and disconnects then reconnects via inventory endpoints", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnects = 0;

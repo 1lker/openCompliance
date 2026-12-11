@@ -414,7 +414,7 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   await expectAccessible(page);
 });
 
-test("the header menu links to Setup check and Connectors, and Disconnect confirms before stopping runs", async ({ page }) => {
+test("the header menu links to Setup check, and Disconnect confirms before stopping runs", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnected = 0;
