@@ -56276,6 +56276,278 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/review-questions/draft": {
+      "get": {
+        "tags": [
+          "vendors::questionnaire_draft"
+        ],
+        "operationId": "getVendorReviewQuestionnaireDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved in-progress review questionnaire draft for this vendor, or null when none is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorQuestionnaireDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read vendor review questionnaire drafts; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::questionnaire_draft"
+        ],
+        "operationId": "saveVendorReviewQuestionnaireDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVendorQuestionnaireDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "In-progress questionnaire draft saved (or cleared when empty)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorQuestionnaireDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID, question ID, answer value, or document version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor or document version unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has no tier yet, has ended, or the document version is tombstoned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "delete": {
+        "tags": [
+          "vendors::questionnaire_draft"
+        ],
+        "operationId": "deleteVendorReviewQuestionnaireDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In-progress questionnaire draft cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorQuestionnaireDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft could not be cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/reviews": {
       "post": {
         "tags": [
@@ -119491,6 +119763,20 @@
         },
         "additionalProperties": false
       },
+      "QuestionnaireDraftAnswer": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
+      },
       "Reach": {
         "type": "string",
         "description": "How far a capability reaches. A wider reach admits every route a narrower one does.",
@@ -127878,6 +128164,48 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveVendorQuestionnaireDraft": {
+        "type": "object",
+        "description": "Request body for saving or replacing a vendor's in-progress review questionnaire draft.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuestionnaireDraftAnswer"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "excludedRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "questionnaire": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentVersionRef"
+              }
+            ]
           },
           "workspaceId": {
             "type": "string"
@@ -136935,6 +137263,78 @@
             "items": {
               "$ref": "#/components/schemas/Vendor"
             }
+          }
+        }
+      },
+      "VendorQuestionnaireDraft": {
+        "type": "object",
+        "description": "The saved in-progress questionnaire draft for one vendor.",
+        "required": [
+          "answers",
+          "excludedRuleIds",
+          "questionnaire",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuestionnaireDraftAnswer"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "excludedRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "questionnaire": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExaminedDocument"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "VendorQuestionnaireDraftResponse": {
+        "type": "object",
+        "description": "Response wrapping a vendor's saved questionnaire draft, or null when none is saved.",
+        "required": [
+          "access",
+          "vendorId",
+          "draft"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VendorQuestionnaireDraft"
+              }
+            ]
+          },
+          "vendorId": {
+            "type": "string"
           }
         }
       },

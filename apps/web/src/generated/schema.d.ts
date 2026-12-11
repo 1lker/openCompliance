@@ -8379,6 +8379,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/{id}/review-questions/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVendorReviewQuestionnaireDraft"];
+        put: operations["saveVendorReviewQuestionnaireDraft"];
+        post?: never;
+        delete: operations["deleteVendorReviewQuestionnaireDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}/reviews": {
         parameters: {
             query?: never;
@@ -25219,6 +25235,11 @@ export interface components {
             url: string;
         };
         /**
+         * @description One saved answer in a vendor review questionnaire draft: a string for scalar questions or a
+         *     list of option IDs for multi-choice questions.
+         */
+        QuestionnaireDraftAnswer: string | string[];
+        /**
          * @description How far a capability reaches. A wider reach admits every route a narrower one does.
          * @enum {string}
          */
@@ -27541,6 +27562,16 @@ export interface components {
             memberId: string;
             reason?: string | null;
             requestId: string;
+            workspaceId: string;
+        };
+        /** @description Request body for saving or replacing a vendor's in-progress review questionnaire draft. */
+        SaveVendorQuestionnaireDraft: {
+            answers?: {
+                [key: string]: components["schemas"]["QuestionnaireDraftAnswer"];
+            };
+            excludedRuleIds?: string[];
+            memberId: string;
+            questionnaire?: null | components["schemas"]["DocumentVersionRef"];
             workspaceId: string;
         };
         ScheduleCadence: {
@@ -30137,6 +30168,23 @@ export interface components {
              */
             total: number;
             vendors: components["schemas"]["Vendor"][];
+        };
+        /** @description The saved in-progress questionnaire draft for one vendor. */
+        VendorQuestionnaireDraft: {
+            answers: {
+                [key: string]: components["schemas"]["QuestionnaireDraftAnswer"];
+            };
+            excludedRuleIds: string[];
+            questionnaire: null | components["schemas"]["ExaminedDocument"];
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+        };
+        /** @description Response wrapping a vendor's saved questionnaire draft, or null when none is saved. */
+        VendorQuestionnaireDraftResponse: {
+            access: components["schemas"]["Member"];
+            draft: null | components["schemas"]["VendorQuestionnaireDraft"];
+            vendorId: string;
         };
         VendorResponse: {
             access: components["schemas"]["Member"];
@@ -75919,6 +75967,232 @@ export interface operations {
                 };
             };
             /** @description Review questions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getVendorReviewQuestionnaireDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved in-progress review questionnaire draft for this vendor, or null when none is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorQuestionnaireDraftResponse"];
+                };
+            };
+            /** @description Invalid vendor ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read vendor review questionnaire drafts; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveVendorReviewQuestionnaireDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVendorQuestionnaireDraft"];
+            };
+        };
+        responses: {
+            /** @description In-progress questionnaire draft saved (or cleared when empty) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorQuestionnaireDraftResponse"];
+                };
+            };
+            /** @description Invalid vendor ID, question ID, answer value, or document version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor or document version unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The vendor has no tier yet, has ended, or the document version is tombstoned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteVendorReviewQuestionnaireDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In-progress questionnaire draft cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorQuestionnaireDraftResponse"];
+                };
+            };
+            /** @description Invalid vendor ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The vendor has ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be cleared */
             500: {
                 headers: {
                     [name: string]: unknown;

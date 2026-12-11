@@ -342,7 +342,8 @@ pub async fn save(
 
     let locked_docs =
         reviews::lock_versions_ordered(&mut tx, &member, &[input.questionnaire.as_ref()]).await?;
-    let (doc_id, doc_version) = locked_docs[0].map_or((None, None), |(doc, ver)| (Some(doc), Some(ver)));
+    let (doc_id, doc_version) =
+        locked_docs[0].map_or((None, None), |(doc, ver)| (Some(doc), Some(ver)));
 
     if answers.is_empty() && excluded_rule_ids.is_empty() && doc_id.is_none() {
         sqlx::query(

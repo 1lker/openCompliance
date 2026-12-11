@@ -38,27 +38,13 @@ export type AnswerType = components["schemas"]["AnswerType"];
 export type ConditionOperator = components["schemas"]["ConditionOperator"];
 export type ExaminedDocument = components["schemas"]["ExaminedDocument"];
 
-export type QuestionnaireDraftAnswer = string | string[];
-
-export interface VendorQuestionnaireDraft {
-  answers: Record<string, QuestionnaireDraftAnswer>;
-  excludedRuleIds: string[];
-  questionnaire: ExaminedDocument | null;
-  updatedAt: string;
-  updatedBy: VendorOwnerRef;
-}
-
-export interface VendorQuestionnaireDraftResponse {
-  access: WorkspaceAccess;
-  vendorId: string;
-  draft: VendorQuestionnaireDraft | null;
-}
-
-export interface SaveVendorQuestionnaireDraftInput {
-  answers: Record<string, QuestionnaireDraftAnswer>;
-  excludedRuleIds: string[];
-  questionnaire: { documentId: string; version: number } | null;
-}
+export type QuestionnaireDraftAnswer = components["schemas"]["QuestionnaireDraftAnswer"];
+export type VendorQuestionnaireDraft = components["schemas"]["VendorQuestionnaireDraft"];
+export type VendorQuestionnaireDraftResponse = components["schemas"]["VendorQuestionnaireDraftResponse"];
+export type SaveVendorQuestionnaireDraftInput = Pick<
+  components["schemas"]["SaveVendorQuestionnaireDraft"],
+  "answers" | "excludedRuleIds" | "questionnaire"
+>;
 
 export const dataSharedLabels: Record<DataShared, string> = {
   none: "No company data",
@@ -409,7 +395,7 @@ export function decodeVendorQuestionnaireDraftResponse(value: unknown): VendorQu
     throw new ApiError(500);
   }
   return {
-    access: value.access as unknown as WorkspaceAccess,
+    access: value.access as VendorQuestionnaireDraftResponse["access"],
     vendorId: value.vendorId,
     draft,
   };

@@ -521,9 +521,7 @@ async fn call_method(
     cookie: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let mut request = Request::builder()
-        .method(method.clone())
-        .uri(path);
+    let mut request = Request::builder().method(method.clone()).uri(path);
     if method != axum::http::Method::GET {
         request = request.header(header::ORIGIN, ORIGIN);
     }
@@ -552,7 +550,8 @@ async fn call_method(
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn review_questionnaire_draft_survives_reads_updates_clears_on_review_and_validates_answers() {
+async fn review_questionnaire_draft_survives_reads_updates_clears_on_review_and_validates_answers()
+{
     let fx = fixture(None).await;
     let vendor = fx
         .create("northwind", "Analytics warehouse", "personal", "processor")
@@ -621,10 +620,7 @@ async fn review_questionnaire_draft_survives_reads_updates_clears_on_review_and_
     );
     assert_eq!(saved["draft"]["answers"]["VRQ-GOV-04"], json!("2027-06-30"));
     assert_eq!(saved["draft"]["answers"]["VRQ-GOV-05"], json!("no"));
-    assert_eq!(
-        saved["draft"]["excludedRuleIds"],
-        json!(["VRQ-IAM-01"])
-    );
+    assert_eq!(saved["draft"]["excludedRuleIds"], json!(["VRQ-IAM-01"]));
     assert_eq!(
         saved["draft"]["questionnaire"]["documentId"],
         questionnaire_doc["documentId"]
@@ -850,8 +846,7 @@ async fn review_questionnaire_draft_enforces_workspace_isolation_and_operator_ro
 
     let (missing_get_status, missing_get_body) =
         call(&fx.app, &missing_path, Some(&fx.operator), None).await;
-    let (foreign_get_status, foreign_get_body) =
-        call(&fx.app, &path, Some(&foreign), None).await;
+    let (foreign_get_status, foreign_get_body) = call(&fx.app, &path, Some(&foreign), None).await;
     assert_eq!(missing_get_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_get_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_get_body, missing_get_body);
@@ -979,9 +974,9 @@ async fn review_questionnaire_draft_enforces_workspace_isolation_and_operator_ro
             axum::http::Method::PUT,
             axum::http::Method::DELETE,
         ] {
-            let body = (method == axum::http::Method::PUT).then(|| {
-                json!({ "workspaceId": fx.workspace, "memberId": member_id, "answers": {} })
-            });
+            let body = (method == axum::http::Method::PUT).then(
+                || json!({ "workspaceId": fx.workspace, "memberId": member_id, "answers": {} }),
+            );
             let (status, resp) =
                 call_method(&fx.app, method.clone(), &path, Some(&cookie), body).await;
             assert_eq!(
