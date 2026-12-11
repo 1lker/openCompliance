@@ -84,16 +84,6 @@ function parseCatalogTab(raw: string | null): CatalogTab | null {
   return null;
 }
 
-export function hasActiveFilters(filters: CatalogFilters): boolean {
-  return Boolean(
-    filters.q.trim()
-    || filters.provider.length > 0
-    || filters.status.length > 0
-    || filters.framework.length > 0
-    || filters.allFrameworks,
-  );
-}
-
 export function parseTestsRoute(search: string): TestsRoute {
   const params = new URLSearchParams(search);
   const rawFrameworks = listParam(params, "framework");

@@ -128,17 +128,20 @@ export function EntryState({
 }) {
   if (entry.state === "disabled") {
     if (reviewer) {
-      return <Text color="secondary">Shared evidence</Text>;
+      if (entry.scopes.length === 0) {
+        return <Text color="secondary">Shared evidence</Text>;
+      }
+    } else {
+      const provider = providerDisplay[entry.provider];
+      return (
+        <TightStack>
+          <LifecycleText kind="test" state="disabled" />
+          <Text color="secondary">
+            {provider.setup.href !== null ? `${provider.label} is not connected` : "Needs HR roster and imports"}
+          </Text>
+        </TightStack>
+      );
     }
-    const provider = providerDisplay[entry.provider];
-    return (
-      <TightStack>
-        <LifecycleText kind="test" state="disabled" />
-        <Text color="secondary">
-          {provider.setup.href !== null ? `${provider.label} is not connected` : "Needs HR roster and imports"}
-        </Text>
-      </TightStack>
-    );
   }
   if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
   const settingsLink = settingsHref && entry.scopes.some((scope) =>
@@ -188,8 +191,8 @@ export function restOfChecks(text: string): string {
 const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidence", "passed", "not_applicable", "not_run"];
 
 /** The single status facet value a catalog entry belongs to. */
-export function testEntryStatus(entry: TestCatalogEntry): TestStatusFilter {
-  if (entry.state === "disabled") return "disabled";
+export function testEntryStatus(entry: TestCatalogEntry, reviewer = false): TestStatusFilter {
+  if (entry.state === "disabled" && (!reviewer || entry.scopes.length === 0)) return "disabled";
   if (entry.state === "never_run" || entry.scopes.length === 0) return "not_run";
   for (const candidate of RESULT_PRIORITY) {
     if (entry.scopes.some((scope) => scope.result === candidate)) return candidate;
@@ -208,7 +211,7 @@ export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: str
 
 /** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
 export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
-  const status = testEntryStatus(entry);
+  const status = testEntryStatus(entry, reviewer);
   if (status === "disabled") {
     return reviewer
       ? <Text color="secondary">Shared evidence</Text>

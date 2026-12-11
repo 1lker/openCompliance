@@ -358,7 +358,48 @@ test("a disabled test's record sends the operator to connect its source", async 
 });
 
 test("a reviewer reads only the tests behind their selections and no controls", async ({ page }) => {
-  await mockCatalog(page, reviewer, [github]);
+  const disconnectedSharedGoogle: Entry = {
+    ...google,
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [{
+      targetId: "tenant-1",
+      targetName: "northwind.example",
+      result: "failed",
+      ruleVersion: google.version,
+      versionKnown: true,
+      checkId: "google-2sv-1",
+      checkedAt: "2026-12-02T10:00:00Z",
+      coverage: "complete",
+      coverageReasons: [],
+      runReason: null,
+      lastCompleteRunAt: "2026-12-02T10:00:00Z",
+    }],
+  };
+  await mockCatalog(page, reviewer, [disconnectedSharedGoogle, awsRootMfa, github]);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [], nextAfter: null } }));
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("Shared evidence", { exact: true })).toHaveCount(0);
+  await expect(googleRow.getByText("Disabled", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await testsTable.getByRole("link", { name: "Super admin 2-Step Verification" }).click();
+  const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
+  await expect(googlePeek).toBeVisible();
+  await expect(googlePeek.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(googlePeek.getByText("Shared evidence", { exact: true })).toHaveCount(0);
+
   await page.goto("/?view=tests&rule=github.change-approval");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
@@ -485,6 +526,15 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
     .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
   await expect(githubPeek.getByRole("link", { name: "Mappings · 5" }))
     .toHaveAttribute("href", "/tests?rule=github.change-approval&tab=mappings");
+
+  // Opening Define custom rule hides the open peek so two drawers are never visible at once; cancelling brings it back.
+  await page.getByRole("button", { name: "Define custom rule" }).click();
+  const defineDrawer = page.getByRole("dialog", { name: "Define custom rule" });
+  await expect(defineDrawer).toBeVisible();
+  await expect(githubPeek).toHaveCount(0);
+  await defineDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(defineDrawer).toHaveCount(0);
+  await expect(githubPeek).toBeVisible();
 
   // No scrim blocks the list behind the peek: clicking another row switches the peek directly.
   await testsTable.getByRole("link", { name: "Super admin 2-Step Verification" }).click();

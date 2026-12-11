@@ -21,6 +21,8 @@ export function customRuleHref(ruleId: string) {
   return workspaceHref("tests", { custom: ruleId });
 }
 
+const UNFILTERED_SAVED_ROW_SCOPE_KEY = JSON.stringify(["", false, true, 1]);
+
 /**
  * Owns the Define custom rule drawer state, submission lifecycle, error mapping, and recently-saved row
  * highlight so the Tests page header can open the drawer from any tab while CustomRules renders the table.
@@ -30,11 +32,13 @@ export function useDefineCustomRule({
   catalog,
   onAccessChange,
   onDefined,
+  onWithdrawn,
 }: {
   access: WorkspaceAccess;
   catalog: ReturnType<typeof useCustomCatalog>;
   onAccessChange: (error?: ApiError) => void;
   onDefined?: () => void;
+  onWithdrawn?: () => void;
 }) {
   const canDefine = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
   const [isOpen, setIsOpen] = useState(false);
@@ -79,7 +83,10 @@ export function useDefineCustomRule({
       if (signal.aborted) return;
       setRequestId(createRequestId());
       setIsOpen(false);
-      markSaved(rule.id);
+      markSaved(
+        rule.id,
+        catalog.searching || !catalog.searchable ? UNFILTERED_SAVED_ROW_SCOPE_KEY : undefined,
+      );
       toast.done(`Defined ${rule.title}`, { href: customRuleHref(rule.id) });
       changed();
       onDefined?.();
@@ -88,7 +95,11 @@ export function useDefineCustomRule({
       if (failure instanceof ControlScopeError || isAuthError(failure)) {
         setIsOpen(false);
         catalog.withdraw();
-        if (isAuthError(failure)) onAccessChange(failure);
+        if (isAuthError(failure)) {
+          onAccessChange(failure);
+        } else {
+          onWithdrawn?.();
+        }
         return;
       }
       const code = apiErrorCode(failure);

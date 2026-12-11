@@ -48,8 +48,30 @@ const reported: Entry = {
 const stale: Entry = { rule: rotation, state: "not_reported", latestReportedAt: null, results: noResults };
 const reviewed: Entry = { rule: firewall, state: "not_reported", latestReportedAt: null, results: noResults };
 
-function catalog(access: WorkspaceAccess): Catalog {
-  return { access, entries: [], unknown: [] };
+const builtInEntry: Catalog["entries"][number] = {
+  ruleId: "github.change-approval",
+  title: "Change approval",
+  provider: "github",
+  version: "github.change-approval@1",
+  permissions: ["pull_requests:read"],
+  resourceScope: "Merged pull requests in the connected repository.",
+  cadence: { kind: "on_request" },
+  requirements: [],
+  howToFix: "Require an approving review before merging.",
+  versions: [{
+    version: "github.change-approval@1",
+    checks: "Every merged pull request was approved by someone other than its author.",
+    passesWhen: "An independent reviewer approves before merge.",
+    failsWhen: "Merged without independent approval.",
+    insufficientWhen: "Reviews could not be read.",
+  }],
+  connectorHealth: "not_configured",
+  state: "disabled",
+  scopes: [],
+};
+
+function catalog(access: WorkspaceAccess, entries: Catalog["entries"] = []): Catalog {
+  return { access, entries, unknown: [] };
 }
 
 type Answer = { status?: number; json?: unknown; contentType?: string; body?: string };
@@ -60,6 +82,7 @@ type Answer = { status?: number; json?: unknown; contentType?: string; body?: st
  * `define` answers a definition first, when it returns an answer; `record` answers a record read first.
  */
 async function mockCatalog(page: Page, access: WorkspaceAccess, custom: Entry[], options: {
+  builtIn?: Catalog["entries"];
   pageSize?: number;
   results?: Result[];
   resultPageSize?: number;
@@ -72,7 +95,7 @@ async function mockCatalog(page: Page, access: WorkspaceAccess, custom: Entry[],
   const recordReads: URLSearchParams[] = [];
   const pageSize = options.pageSize ?? 30;
   const resultPageSize = options.resultPageSize ?? 30;
-  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access) }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access, options.builtIn) }));
   await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     catalogReads.push(params);
@@ -194,6 +217,24 @@ test("an operator defines a custom rule, which is not reported until a result ar
   await expect(row.getByText("Not reported", { exact: true })).toBeVisible();
   await expect(row.getByText("Passed", { exact: true })).toHaveCount(0);
   expect(catalogReads.length).toBeGreaterThan(reads);
+
+  // Defining a custom rule from filtered Built-in tests clears built-in query parameters so the new rule is visible.
+  await page.unrouteAll({ behavior: "wait" });
+  await signIn(page, operator);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [], nextBefore: null } }));
+  await mockCatalog(page, operator, [reported], { builtIn: [builtInEntry] });
+  await page.goto("/tests?q=github&provider=github");
+  await expect(page.getByRole("tab", { name: "Built-in tests" })).toHaveAttribute("aria-selected", "true");
+  const filteredDrawer = await openDefine(page);
+  await fillDefinition(page, firewall.id);
+  await filteredDrawer.getByRole("button", { name: "Define rule" }).click();
+  await expect(filteredDrawer).toBeHidden();
+  await expect(page).toHaveURL(/\/tests\?tab=custom$/);
+  await expect(page.getByRole("tab", { name: "Custom rules" })).toHaveAttribute("aria-selected", "true");
+  const customRegion = page.getByRole("region", { name: "Custom rules" });
+  await expect(customRegion.getByRole("link", { name: "Firewall rules reviewed" })).toBeVisible();
+  await expect(customRegion.getByRole("heading", { name: "No custom rules match" })).toHaveCount(0);
 });
 
 test("a rule's record shows each result self-reported, and an incomplete one never as passed", { tag: "@narrow" }, async ({ page }) => {
@@ -264,6 +305,15 @@ test("a reviewer with nothing selected sees that no tests are shown", async ({ p
   await expect(page.getByRole("heading", { name: "No tests to show" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
   expect(catalogReads).toHaveLength(1);
+
+  // Deep-linking to ?tab=custom with built-in tests and zero shared custom rules shows a reviewer empty state instead of a blank tabpanel.
+  await page.unrouteAll({ behavior: "wait" });
+  await signIn(page, reviewer);
+  await mockCatalog(page, reviewer, [], { builtIn: [builtInEntry] });
+  await page.goto("/tests?tab=custom");
+  await expect(page.getByRole("tab", { name: "Custom rules" })).toHaveAttribute("aria-selected", "true");
+  const tabpanel = page.getByRole("tabpanel", { name: "Custom rules" });
+  await expect(tabpanel.getByRole("heading", { name: "No shared custom rules" })).toBeVisible();
 });
 
 test("a rule the workspace does not have, or the reviewer may not read, opens as unavailable", async ({ page }) => {
@@ -1054,6 +1104,39 @@ test("a define that answers with an unreadable reply closes the drawer and waits
   await expect(alert).toHaveCount(0);
   expect(sessionReads).toBe(beforeSession + 1);
   expect(catalogReads).toHaveLength(beforeCatalog + 1);
+
+  // When Built-in tests are present (tabbed catalog) and define returns an unreadable reply from Built-in tests,
+  // the screen switches to Custom rules so the unavailable alert and Recheck access stay visible.
+  await page.unrouteAll({ behavior: "wait" });
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [], nextBefore: null } }));
+  const tabbed = await mockCatalog(page, operator, [reported], {
+    builtIn: [builtInEntry],
+    define: () => ({ status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" }),
+  });
+  await page.goto("/tests");
+  await expect(page.getByRole("tab", { name: "Built-in tests" })).toHaveAttribute("aria-selected", "true");
+  const beforeTabSession = sessionReads;
+  const beforeTabCatalog = tabbed.catalogReads.length;
+
+  const tabbedDrawer = await openDefine(page);
+  await fillDefinition(page, firewall.id);
+  await tabbedDrawer.getByRole("button", { name: "Define rule" }).click();
+
+  await expect(tabbedDrawer).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Custom rules" })).toHaveAttribute("aria-selected", "true");
+  await expect(alert).toBeVisible();
+  await expect(recheck).toBeVisible();
+  await expect(page.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(sessionReads).toBe(beforeTabSession);
+  expect(tabbed.catalogReads).toHaveLength(beforeTabCatalog);
 });
 
 test("an operator who does not manage the program reads custom rules but defines none", async ({ page }) => {

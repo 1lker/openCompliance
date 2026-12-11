@@ -77,16 +77,19 @@ function LastReported({ entry }: { entry: CustomCatalogEntry }) {
 export default function CustomRules({
   access,
   catalog,
+  showEmptyForReviewer = false,
   recentlySavedRowId,
   onRecentlySavedEnd,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   catalog: ReturnType<typeof useCustomCatalog>;
+  showEmptyForReviewer?: boolean;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const reviewer = access.role === "reviewer";
   const defines = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
   const page: Pick<CustomCatalogPage, "rules" | "total"> | undefined = catalog.searchable
     ? catalog.data
@@ -106,7 +109,7 @@ export default function CustomRules({
       </Region>
     );
   }
-  if (access.role === "reviewer" && catalog.unfiltered && page?.total === 0 && !catalog.failure) return null;
+  if (reviewer && !showEmptyForReviewer && catalog.unfiltered && page?.total === 0 && !catalog.failure) return null;
 
   const narrowColumns: TableColumn<CustomRuleRow>[] = [{
     key: "rule",
@@ -167,7 +170,9 @@ export default function CustomRules({
       title="Custom rules"
       headingId="custom-rules-heading"
       meta={meta}
-      description="Self-reported checks pushed by your own scripts through an API token."
+      description={reviewer
+        ? "Self-reported checks shared with your audit engagement."
+        : "Self-reported checks pushed by your own scripts through an API token."}
     >
       {page && catalog.failure && (
         <PageFailure kind="refresh" title="Could not refresh custom rules." onRetry={catalog.retry} />
@@ -183,10 +188,12 @@ export default function CustomRules({
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No custom rules yet"
-              description={defines
-                ? "Define one, then create an API token that reports its results."
-                : "A member who manages the program defines them."}
+              title={reviewer ? "No shared custom rules" : "No custom rules yet"}
+              description={reviewer
+                ? "Custom rules appear here once self-reported results are shared with your audit engagement."
+                : defines
+                  ? "Define one, then create an API token that reports its results."
+                  : "A member who manages the program defines them."}
             />
           )
       ) : (

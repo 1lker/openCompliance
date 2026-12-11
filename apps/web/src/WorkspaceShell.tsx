@@ -163,7 +163,8 @@ export default function WorkspaceShell({
     && !isRoleRestricted(access, "privacy"),
   );
 
-  const viewLoadsPacks = view === "overview" || view === "frameworks" || view === "applicability-statements";
+  const viewLoadsPacks =
+    view === "overview" || view === "frameworks" || view === "applicability-statements" || view === "tests";
 
   // Passively observe the main framework-packs query cache so activating/deactivating GDPR,
   // UK GDPR, or KVKK in Frameworks toggles Privacy in the rail immediately with zero reload.

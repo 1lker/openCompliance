@@ -115,9 +115,29 @@ test("disabled test with runs links to connector setup only for members with con
       route.fulfill({ json: { access, rules: [], nextAfter: null, total: 0 } }));
     await page.route(/\/api\/test-catalog\/github\.change-approval(?:\?|$)/, (route) =>
       route.fulfill({ json: ruleDetail(access) }));
+    await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access, engagements: [], nextAfter: null } }));
 
     await page.goto("/tests");
-    await expect(page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" })).toBeVisible();
+    const changeApprovalLink = page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" });
+    await expect(changeApprovalLink).toBeVisible();
+
+    await changeApprovalLink.click();
+    const peek = page.getByRole("dialog", { name: "Change approval" });
+    await expect(peek).toBeVisible();
+    await expect(peek.getByRole("link", { name: "Open full record" })).toBeVisible();
+    const peekSetupLink = peek.getByRole("link", { name: "Open GitHub connection" });
+    if (expectsSetupLink) {
+      await expect(peekSetupLink).toHaveAttribute("href", "/github");
+    } else {
+      await expect(peekSetupLink).toHaveCount(0);
+    }
+
+    if (expectsPackRead) {
+      await expect.poll(() => packReads).toBe(1);
+    } else {
+      expect(packReads).toBe(0);
+    }
 
     await page.goto("/tests?rule=github.change-approval");
     await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();

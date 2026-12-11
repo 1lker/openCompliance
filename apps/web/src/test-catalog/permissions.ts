@@ -405,8 +405,10 @@ export function formatPermission(permission: string, provider?: ConnectorProvide
   if (exact) return { label: exact, raw: trimmed };
 
   // Pattern like "View Organization (org.read)" where the scope sits in parentheses at the end.
+  // Require a machine separator (`.`, `_`, or `:`) so hyphenated English qualifiers such as
+  // `"KnowBe4 Reporting API (read-only)"` remain plain-English labels.
   const parenScope = /^(.+?)\s+\(([a-z0-9_.:-]+)\)$/.exec(trimmed);
-  if (parenScope && /[._:-]/.test(parenScope[2]!)) {
+  if (parenScope && /[._:]/.test(parenScope[2]!)) {
     return { label: parenScope[1]!, raw: parenScope[2]! };
   }
 

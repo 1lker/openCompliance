@@ -249,6 +249,13 @@ function CatalogList({
     onAccessChange,
     onDefined: () => {
       if (hasTabs) {
+        onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null, "custom"), { replace: true, settled: true });
+      } else if (filters.q) {
+        onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null, null), { replace: true, settled: true });
+      }
+    },
+    onWithdrawn: () => {
+      if (hasTabs && activeTab !== "custom") {
         onNavigateSearch(buildCatalogSearch(filters, null, "custom"), { replace: true, settled: true });
       }
     },
@@ -285,13 +292,13 @@ function CatalogList({
     const needle = filters.q.trim().toLowerCase();
     return entries.filter((entry) => {
       if (filters.provider.length > 0 && !filters.provider.includes(entry.provider)) return false;
-      if (filters.status.length > 0 && !filters.status.includes(testEntryStatus(entry))) return false;
+      if (filters.status.length > 0 && !filters.status.includes(testEntryStatus(entry, reviewer))) return false;
       if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.includes(req.framework))) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");
       return `${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`.toLowerCase().includes(needle);
     });
-  }, [entries, filters.framework, filters.provider, filters.q, filters.status]);
+  }, [entries, filters.framework, filters.provider, filters.q, filters.status, reviewer]);
 
   const pageStart = (filters.page - 1) * CATALOG_PAGE_SIZE;
   const pageRows = useMemo(
@@ -562,7 +569,7 @@ function CatalogList({
     </FilterBar>
   ) : undefined;
 
-  const showCustomSearch = (custom.data?.total ?? 0) > 0 || custom.searching || custom.searchedBefore;
+  const showCustomSearch = !custom.unavailable && ((custom.data?.total ?? 0) > 0 || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
     <FilterBar label="Filter tests">
       <TextInput
@@ -603,9 +610,13 @@ function CatalogList({
     />
   ) : undefined;
 
+  const activePeek = peekEntry && !defineRule.isOpen
+    ? { entry: peekEntry, hasNavigation: peekIndex >= 0 && pageRows.length > 1 }
+    : null;
+
   const overlays = (
     <>
-      <OverlayPresence value={peekEntry ? { entry: peekEntry, hasNavigation: peekIndex >= 0 && pageRows.length > 1 } : null}>
+      <OverlayPresence value={activePeek}>
         {(active) => (
           <TestPeek
             access={access}
@@ -659,6 +670,7 @@ function CatalogList({
     <CustomRules
       access={access}
       catalog={custom}
+      showEmptyForReviewer={hasTabs && activeTab === "custom"}
       recentlySavedRowId={defineRule.recentlySavedRowId}
       onRecentlySavedEnd={defineRule.clearSaved}
       onAccessChange={onAccessChange}
