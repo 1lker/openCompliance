@@ -2595,8 +2595,7 @@ mod tests {
         )
         .unwrap();
         assert_ne!(
-            signed_with_slash["authorization"],
-            signed_without_slash["authorization"],
+            signed_with_slash["authorization"], signed_without_slash["authorization"],
             "SigV4 canonical URI must distinguish trailing-slash routes"
         );
 
@@ -2669,7 +2668,10 @@ mod tests {
             assert_eq!(not_found, expected_missing, "{probe:?} not_found");
         }
         assert_eq!(
-            agent_runtime_request("us-east-1", "id/1").unwrap().url.path(),
+            agent_runtime_request("us-east-1", "id/1")
+                .unwrap()
+                .url
+                .path(),
             "/runtimes/id%2F1/"
         );
         assert_eq!(
