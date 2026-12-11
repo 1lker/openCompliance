@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { Page, PageFailure } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import ConnectorList from "./ConnectorList";
@@ -43,7 +44,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load connector coverage."
+          title="Could not load connector coverage"
           onRetry={reload}
         />
       </Page>
@@ -51,12 +52,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   }
 
   const opened = openedConnectorFromSearch(search);
-  const selectedIndex = opened ? coverage.connectors.findIndex((connector) => connector.provider === opened) : -1;
-  const selected = selectedIndex >= 0 ? coverage.connectors[selectedIndex] : undefined;
-  const previous = selectedIndex > 0 ? coverage.connectors[selectedIndex - 1] : undefined;
-  const next = selectedIndex >= 0 && selectedIndex < coverage.connectors.length - 1
-    ? coverage.connectors[selectedIndex + 1]
-    : undefined;
+  const selected = opened ? coverage.connectors.find((connector) => connector.provider === opened) : undefined;
   return (
     <Page
       type="overview"
@@ -64,22 +60,33 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
       notice={status === "error" ? (
         <PageFailure
           kind="refresh"
-          title="Could not refresh connector coverage."
+          title="Could not refresh connector coverage"
           loadedAt={loadedAt}
           onRetry={reload}
         />
       ) : undefined}
-      overlays={selected ? (
-        <ConnectorPeek
-          access={access}
-          connector={selected}
-          hasFrameworks={coverage.frameworks.length > 0}
-          onClose={() => onNavigateSearch(LIST_SEARCH, { unwindPeek: true, settled: true })}
-          onPrevious={previous ? () => onNavigateSearch(connectorPeekSearch(previous.provider), { replace: true, settled: true }) : undefined}
-          onNext={next ? () => onNavigateSearch(connectorPeekSearch(next.provider), { replace: true, settled: true }) : undefined}
-          hasNavigation={coverage.connectors.length > 1}
-        />
-      ) : undefined}
+      overlays={(
+        <OverlayPresence value={selected ?? null}>
+          {(active) => {
+            const activeIndex = coverage.connectors.findIndex((connector) => connector.provider === active.provider);
+            const activePrevious = activeIndex > 0 ? coverage.connectors[activeIndex - 1] : undefined;
+            const activeNext = activeIndex >= 0 && activeIndex < coverage.connectors.length - 1
+              ? coverage.connectors[activeIndex + 1]
+              : undefined;
+            return (
+              <ConnectorPeek
+                access={access}
+                connector={active}
+                hasFrameworks={coverage.frameworks.length > 0}
+                onClose={() => onNavigateSearch(LIST_SEARCH, { unwindPeek: true, settled: true })}
+                onPrevious={activePrevious ? () => onNavigateSearch(connectorPeekSearch(activePrevious.provider), { replace: true, settled: true }) : undefined}
+                onNext={activeNext ? () => onNavigateSearch(connectorPeekSearch(activeNext.provider), { replace: true, settled: true }) : undefined}
+                hasNavigation={coverage.connectors.length > 1}
+              />
+            );
+          }}
+        </OverlayPresence>
+      )}
     >
       <FrameworkCounts frameworks={coverage.frameworks} />
       <ConnectorList

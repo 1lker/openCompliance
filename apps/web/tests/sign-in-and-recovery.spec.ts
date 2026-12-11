@@ -175,7 +175,7 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
       refusing = false;
       await page.getByLabel("Access code").fill("one-time-code-for-priya");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
-      await expect(page.getByRole("group", { name: "GitHub connection" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "GitHub" })).toBeVisible();
       await expect(refusal(page)).toHaveCount(0);
       await expect(page).toHaveURL(/\/github$/);
     });
@@ -279,8 +279,8 @@ test.describe("screens recover from a dropped connection or a server error", () 
     }));
 
     await page.goto("/github");
-    await expect(page.getByRole("group", { name: "GitHub connection" })).toBeVisible();
-    await expect(page).toHaveTitle("GitHub connection · Open Compliance");
+    await expect(page.getByRole("group", { name: "GitHub" })).toBeVisible();
+    await expect(page).toHaveTitle("GitHub · Open Compliance");
     expect(session.reads).toBe(1);
   });
 });
