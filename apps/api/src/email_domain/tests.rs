@@ -2713,3 +2713,125 @@ async fn sending_domain_without_dkim_selectors_keeps_run_complete_and_exposes_un
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn updating_a_domain_changes_selectors_and_parked_status_in_place() {
+    let test = fixture(
+        recorded_with(&[
+            ("example.com", Some("v=spf1 -all")),
+            ("_dmarc.example.com", Some("v=DMARC1; p=reject")),
+            (
+                "selector2._domainkey.example.com",
+                Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="),
+            ),
+        ])
+        .signed(Dnssec::Validated),
+    )
+    .await;
+    assert_eq!(add(&test, "example.com", &["google"]).await.0, StatusCode::OK);
+
+    // Update selectors with whitespace, mixed case and duplicates: normalized in place.
+    let (status, updated) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": true, "selectors": [" Selector2 ", "selector2", ""]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["domains"][0]["name"], "example.com");
+    assert_eq!(updated["domains"][0]["sendsMail"], true);
+    assert_eq!(updated["domains"][0]["selectors"], json!(["selector2"]));
+
+    // Next run evaluates with the updated DKIM selector.
+    assert_eq!(
+        call(&test.router, &test.operator, Method::POST, "/api/email-domains/run", None)
+            .await
+            .0,
+        StatusCode::ACCEPTED
+    );
+    let after_first_run = finished(&test).await;
+    assert_eq!(
+        result(&after_first_run["domains"][0], Rule::DkimKeyPublished)["outcome"],
+        "passed"
+    );
+
+    // Mark the domain as parked with no selectors; recorded results stay readable until the next run.
+    let (status, parked) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": false, "selectors": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{parked}");
+    assert_eq!(parked["domains"][0]["sendsMail"], false);
+    assert_eq!(parked["domains"][0]["selectors"], json!([]));
+    assert_eq!(parked["domains"][0]["results"].as_array().unwrap().len(), 11);
+
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events WHERE workspace_id = $1 AND kind = 'connector_scope_changed' ORDER BY id",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, ["connector_scope_changed", "connector_scope_changed"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn updating_a_domain_validates_input_and_isolates_workspaces() {
+    let test = fixture(Recorded::new(&[])).await;
+    assert_eq!(add(&test, "example.com", &["google"]).await.0, StatusCode::OK);
+
+    let long_selector = "a".repeat(250);
+    for body in [
+        json!({"sendsMail": false, "selectors": ["google"]}),
+        json!({"sendsMail": true, "selectors": ["bad selector!"]}),
+        json!({"sendsMail": true, "selectors": [long_selector]}),
+    ] {
+        let (status, reply) = call(
+            &test.router,
+            &test.operator,
+            Method::PUT,
+            "/api/email-domains/example.com",
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{reply}");
+        assert_eq!(reply["error"], "invalid_domain");
+    }
+
+    // Stored domain remains unchanged after rejected updates.
+    let (_, current) = call(&test.router, &test.operator, Method::GET, "/api/email-domains", None).await;
+    assert_eq!(current["domains"][0]["sendsMail"], true);
+    assert_eq!(current["domains"][0]["selectors"], json!(["google"]));
+
+    // Non-operator role is refused with 403.
+    let reviewer = session(&test.pool, &test.router, &test.workspace, "sam", Role::Reviewer).await;
+    let (status, _) = call(
+        &test.router,
+        &reviewer,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": false, "selectors": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Another workspace's domain answers byte-identically to a missing domain (404).
+    let other_workspace = access::random_token().unwrap();
+    let other_operator = session(&test.pool, &test.router, &other_workspace, "alex", Role::Operator).await;
+    let body = Some(json!({"sendsMail": false, "selectors": []}));
+    let missing_resp = send(&test.router, &other_operator, Method::PUT, "/api/email-domains/missing.example", body.clone()).await;
+    let other_resp = send(&test.router, &other_operator, Method::PUT, "/api/email-domains/example.com", body).await;
+    assert_eq!(missing_resp.status(), StatusCode::NOT_FOUND);
+    assert_eq!(other_resp.status(), StatusCode::NOT_FOUND);
+    let missing_bytes = to_bytes(missing_resp.into_body(), 1024 * 1024).await.unwrap();
+    let other_bytes = to_bytes(other_resp.into_body(), 1024 * 1024).await.unwrap();
+    assert_eq!(missing_bytes, other_bytes);
+}

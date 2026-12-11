@@ -85,6 +85,30 @@ pub(crate) async fn add(
     Ok(added)
 }
 
+/// Updates whether a listed domain sends mail and the DKIM selectors it signs with. Recorded
+/// results stay in the checks; the next run reads the updated configuration. Returns false when
+/// the domain is not listed.
+pub(crate) async fn update(
+    connection: &mut PgConnection,
+    workspace: &str,
+    name: &str,
+    sends_mail: bool,
+    selectors: &[String],
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "UPDATE email_domains SET sends_mail = $3, selectors = $4
+         WHERE workspace_id = $1 AND name = $2",
+    )
+    .bind(workspace)
+    .bind(name)
+    .bind(sends_mail)
+    .bind(selectors)
+    .execute(connection)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
 /// Removes a domain. Its recorded results stay in the checks. Returns false when it was not listed.
 pub(crate) async fn remove(
     connection: &mut PgConnection,

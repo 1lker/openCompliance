@@ -31,6 +31,7 @@ use crate::{
 };
 
 const DOMAIN_ADDED: &str = "email_domain_added";
+const DOMAIN_UPDATED: &str = "connector_scope_changed";
 const DOMAIN_REMOVED: &str = "email_domain_removed";
 const SCHEDULE_CHANGED: &str = "email_domain_schedule_changed";
 
@@ -107,6 +108,15 @@ pub struct EmailDomains {
 pub struct AddEmailDomain {
     /// The domain, such as example.com.
     name: String,
+    /// False for a parked domain that never sends mail.
+    sends_mail: bool,
+    /// DKIM selectors the domain signs with; none for a parked domain.
+    selectors: Vec<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateEmailDomain {
     /// False for a parked domain that never sends mail.
     sends_mail: bool,
     /// DKIM selectors the domain signs with; none for a parked domain.
@@ -282,6 +292,32 @@ pub async fn add_domain(
     Ok(Json(view))
 }
 
+/// Selectors lowercased, trimmed, deduplicated and checked against `name`; None when any
+/// selector is not valid DNS or a parked domain carries selectors.
+fn validated_selectors(
+    name: &str,
+    sends_mail: bool,
+    raw_selectors: &[String],
+) -> Option<Vec<String>> {
+    let mut selectors: Vec<String> = Vec::new();
+    for selector in raw_selectors {
+        let selector = selector.trim().to_ascii_lowercase();
+        if selector.is_empty() {
+            continue;
+        }
+        if !selector_valid(&selector, name) {
+            return None;
+        }
+        if !selectors.contains(&selector) {
+            selectors.push(selector);
+        }
+    }
+    if !sends_mail && !selectors.is_empty() {
+        return None;
+    }
+    Some(selectors)
+}
+
 /// The domain a request names, lowercased and checked; None when any name is not valid DNS.
 fn validated(payload: AddEmailDomain) -> Option<Domain> {
     let name = payload
@@ -292,27 +328,58 @@ fn validated(payload: AddEmailDomain) -> Option<Domain> {
     if !domain_valid(&name) {
         return None;
     }
-    let mut selectors: Vec<String> = Vec::new();
-    for selector in &payload.selectors {
-        let selector = selector.trim().to_ascii_lowercase();
-        if selector.is_empty() {
-            continue;
-        }
-        if !selector_valid(&selector, &name) {
-            return None;
-        }
-        if !selectors.contains(&selector) {
-            selectors.push(selector);
-        }
-    }
-    if !payload.sends_mail && !selectors.is_empty() {
-        return None;
-    }
+    let selectors = validated_selectors(&name, payload.sends_mail, &payload.selectors)?;
     Some(Domain {
         name,
         sends_mail: payload.sends_mail,
         selectors,
     })
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/email-domains/{name}",
+    operation_id = "updateEmailDomain",
+    params(("name" = String, Path, description = "The listed domain")),
+    request_body = UpdateEmailDomain,
+    responses(
+        (status = 200, description = "The domain settings are updated; the next run reads them", body = EmailDomains),
+        (status = 400, description = "A selector is not a valid DNS name, or a parked domain lists selectors", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access is required, or the request origin was refused", body = ApiError),
+        (status = 404, description = "The domain is not listed, or unavailable in the public demo", body = ApiError),
+        (status = 500, description = "The domain could not be updated", body = ApiError)
+    )
+)]
+pub async fn update_domain(
+    State(state): State<AppState>,
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<UpdateEmailDomain>, JsonRejection>,
+) -> Result<Json<EmailDomains>, AppError> {
+    let Path(name) = path.map_err(|_| errors::not_found())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    let selectors = validated_selectors(&name, payload.sends_mail, &payload.selectors)
+        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidDomain))?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let resolver = installed(resolver)?;
+    if !store::update(
+        &mut tx,
+        &member.workspace_id,
+        &name,
+        payload.sends_mail,
+        &selectors,
+    )
+    .await
+    .map_err(errors::database_input)?
+    {
+        return Err(errors::not_found());
+    }
+    record_event(&mut tx, &member, DOMAIN_UPDATED).await?;
+    let view = read(&mut tx, member, resolver.as_ref()).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(view))
 }
 
 #[utoipa::path(
