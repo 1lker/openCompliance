@@ -1,9 +1,12 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DOMAIN_MAX } from "../shared/limits";
+import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+
+type Field = "domain" | "selectors";
 
 const DMARC_PREFIX = "_dmarc.";
 const DKIM_INFIX = "._domainkey.";
@@ -11,8 +14,8 @@ const DOMAIN = new RegExp(`^(?=.{3,${DOMAIN_MAX}}$)([a-z0-9]([a-z0-9-]{0,61}[a-z
 const SELECTOR = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 const ASCII = /^[\x20-\x7e]*$/;
 const HOST_ONLY = /^[^\s/:?#@[\]]+$/;
-const DOMAIN_RULE = `Enter a domain such as example.com, without a scheme or a path, of at most ${DOMAIN_MAX - DMARC_PREFIX.length} characters.`;
-const SELECTOR_RULE = "One per line or separated by commas, such as google or selector1. DNS cannot list them, so enter the ones the domain signs with.";
+const DOMAIN_RULE = "Enter the domain name only, such as example.com.";
+const SELECTOR_RULE = "DKIM selectors your domain signs mail with, such as google or selector1 (one per line or comma-separated).";
 
 function normalized(text: string) {
   return text.trim().replace(/\.$/, "").toLowerCase();
@@ -48,6 +51,20 @@ export function parseSelectors(text: string, domain: string | null): string[] | 
   return [...new Set(items)];
 }
 
+function domainProblem(text: string): FieldProblem<Field> | null {
+  if (text.trim() === "") return { field: "domain", message: "Enter a domain." };
+  const international = internationalHint(text);
+  if (international) return { field: "domain", message: international };
+  if (parseDomain(text) === null) return { field: "domain", message: "Enter a valid domain." };
+  return null;
+}
+
+function selectorsProblem(text: string, domain: string | null): FieldProblem<Field> | null {
+  return parseSelectors(text, domain) === null
+    ? { field: "selectors", message: "Enter valid signing key names (DKIM selectors)." }
+    : null;
+}
+
 /** The form that lists a domain: its name, whether it sends mail, and the DKIM selectors it signs with. */
 export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }: {
   isOpen: boolean;
@@ -59,43 +76,93 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
   const [name, setName] = useState("");
   const [parked, setParked] = useState(false);
   const [selectors, setSelectors] = useState("");
+  const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
+  const [focusInvalid, setFocusInvalid] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  const serverError = useServerError(error, problem);
+  const serverErrorRef = useRef(serverError);
+  serverErrorRef.current = serverError;
 
   useEffect(() => {
     if (!isOpen) return;
     setName("");
     setParked(false);
     setSelectors("");
+    setProblem(null);
+    setFocusInvalid(0);
+    serverErrorRef.current.submitted();
   }, [isOpen]);
+
+  useEffect(() => {
+    if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusInvalid]);
 
   const domain = parseDomain(name);
   // A parked domain signs nothing, so the selectors field is not shown and whatever it holds is not read.
   const listed = parked ? [] : parseSelectors(selectors, domain);
-  const international = internationalHint(name);
-  const reason = name.trim() === ""
-    ? "Enter a domain."
-    : domain === null
-      ? "Enter a valid domain."
-      : listed === null
-        ? "Enter valid DKIM selectors."
-        : undefined;
+
+  function clearField(field: Field) {
+    setProblem((current) => (current?.field === field ? null : current));
+  }
 
   function submit() {
-    if (domain !== null && listed !== null && !busy) onSave({ name: domain, sendsMail: !parked, selectors: listed });
+    if (busy) return;
+    const next = domainProblem(name) ?? (parked ? null : selectorsProblem(selectors, domain));
+    setProblem(next);
+    if (next || domain === null || listed === null) {
+      setFocusInvalid((count) => count + 1);
+      return;
+    }
+    serverError.submitted();
+    onSave({ name: domain, sendsMail: !parked, selectors: listed });
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Add domain" subtitle="Open Compliance reads the domain's public DNS records. No credentials are needed."
-      onClose={onClose} onSubmit={submit} submitLabel="Add domain" isSubmitting={busy}
-      isDirty={name !== "" || selectors !== "" || parked} disabledReason={reason} error={error || undefined}>
-      <TextInput label="Domain" description={DOMAIN_RULE} value={name} onChange={setName} isDisabled={busy}
-        autoComplete="off" hasSpellCheck={false}
-        status={international ? { type: "error", message: international } : undefined} />
-      <CheckboxInput label="This domain never sends mail"
-        description="A parked domain is checked for an SPF record that allows no sender and a DMARC policy of reject."
-        value={parked} onChange={setParked} isDisabled={busy} />
+    <FormDrawer
+      isOpen={isOpen}
+      title="Add domain"
+      subtitle="Reads public DNS records only. No credentials needed."
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Add domain"
+      isSubmitting={busy}
+      isDirty={name !== "" || selectors !== "" || parked}
+      error={serverError.shown || undefined}
+      onFormChange={serverError.edited}
+      formRef={form}
+    >
+      <TextInput
+        label="Domain"
+        description={DOMAIN_RULE}
+        value={name}
+        onChange={(value) => { setName(value); setProblem(null); }}
+        onBlur={() => { if (name.trim()) setProblem((current) => current ?? domainProblem(name)); }}
+        isDisabled={busy}
+        autoComplete="off"
+        hasSpellCheck={false}
+        status={fieldStatus(problem, "domain")}
+      />
+      <CheckboxInput
+        label="This domain never sends mail"
+        description="Checks that an unused (parked) domain allows no senders (SPF) and rejects spoofed mail (DMARC)."
+        value={parked}
+        onChange={(checked) => {
+          setParked(checked);
+          if (checked) clearField("selectors");
+        }}
+        isDisabled={busy}
+      />
       {!parked && (
-        <TextArea label="DKIM selectors" isOptional description={SELECTOR_RULE} value={selectors}
-          onChange={setSelectors} isDisabled={busy} />
+        <TextArea
+          label="Signing key names"
+          isOptional
+          description={SELECTOR_RULE}
+          value={selectors}
+          onChange={(value) => { setSelectors(value); clearField("selectors"); }}
+          onBlur={() => { if (selectors.trim()) setProblem((current) => current ?? selectorsProblem(selectors, domain)); }}
+          isDisabled={busy}
+          status={fieldStatus(problem, "selectors")}
+        />
       )}
     </FormDrawer>
   );

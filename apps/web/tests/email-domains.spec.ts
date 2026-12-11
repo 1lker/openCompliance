@@ -141,21 +141,24 @@ test("opens a result to show where its records were read and how to fix it", asy
   await expectAccessible(page);
 });
 
-test("an empty list places Add domain in the Domains section and lists the domain as entered", async ({ page }) => {
+test("an empty list places Add domain in the page header and lists the domain as entered", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
-  await expect(pageHeader(page).getByRole("button", { name: "Add domain" })).toHaveCount(0);
+  const header = pageHeader(page);
+  await expect(header.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   const domainsRegion = page.getByRole("region", { name: "Domains", exact: true });
   await expect(domainsRegion.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expectAccessible(page);
-  await domainsRegion.getByRole("button", { name: "Add domain" }).click();
+  await header.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
-  await drawer.getByRole("textbox", { name: "Domain" }).fill("not a domain");
-  await expect(drawer.getByRole("button", { name: "Add domain" })).toBeDisabled();
+  const domainField = drawer.getByRole("textbox", { name: "Domain" });
+  await domainField.fill("not a domain");
+  await drawer.getByRole("button", { name: "Add domain" }).click();
+  await expect(domainField).toHaveAttribute("aria-invalid", "true");
   expect(writes).toEqual([]);
-  await drawer.getByRole("textbox", { name: "Domain" }).fill("Northwind.example.");
-  await drawer.getByLabel("DKIM selectors").fill("google, selector1\nselector2");
+  await domainField.fill("Northwind.example.");
+  await drawer.getByLabel("Signing key names").fill("google, selector1\nselector2");
   await drawer.getByRole("button", { name: "Add domain" }).click();
   await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
   expect(writes).toEqual([{
@@ -360,12 +363,14 @@ test("lists a parked domain whatever the hidden DKIM selectors field holds", asy
   await page.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
   const add = drawer.getByRole("button", { name: "Add domain" });
+  const selectorsField = drawer.getByLabel("Signing key names");
   await drawer.getByRole("textbox", { name: "Domain" }).fill("parked.example");
-  await drawer.getByLabel("DKIM selectors").fill("bad selector!");
-  await expect(add).toBeDisabled();
+  await selectorsField.fill("bad selector!");
+  await add.click();
+  await expect(selectorsField).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toEqual([]);
   await drawer.getByRole("checkbox", { name: "This domain never sends mail" }).check();
-  await expect(drawer.getByLabel("DKIM selectors")).toHaveCount(0);
-  await expect(add).toBeEnabled();
+  await expect(selectorsField).toHaveCount(0);
   await add.click();
   await expect(page.getByRole("table", { name: "Email domains" })).toContainText("parked.example");
   expect(writes).toEqual([{
@@ -382,17 +387,23 @@ test("asks for an international name in its xn-- form and refuses a name too lon
   const field = drawer.getByRole("textbox", { name: "Domain" });
   const add = drawer.getByRole("button", { name: "Add domain" });
   await field.fill("bücher.de");
-  await expect(add).toBeDisabled();
+  await field.blur();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
   // Astryx FieldStatus may also announce the field error in a live alert node on WebKit.
   await expect(drawer.getByText("xn--bcher-kva.de", { exact: false }).first()).toBeVisible();
+  await add.click();
+  expect(writes).toEqual([]);
   await field.fill("xn--bcher-kva.de");
-  await expect(add).toBeEnabled();
+  await field.blur();
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
   // DNS names are at most 253 characters, and the domain's DMARC name adds "_dmarc.".
   const longest = ["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(50), "com"].join(".");
   await field.fill(longest);
-  await expect(add).toBeEnabled();
+  await field.blur();
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
   await field.fill(`e.${longest}`);
-  await expect(add).toBeDisabled();
+  await add.click();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
   expect(writes).toEqual([]);
 });
 
@@ -440,38 +451,33 @@ test("reads in the dark appearance", { tag: "@narrow" }, async ({ page }) => {
   await expectAccessible(page);
 });
 
-test("Add domain shows each field rule once and names what is missing in the disabled reason", async ({ page }) => {
+test("Add domain validates on blur and submit under each field without showing an error on open", async ({ page }) => {
   await open(page, empty);
   await page.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
   const domainField = drawer.getByRole("textbox", { name: "Domain" });
-  const selectorsField = drawer.getByLabel("DKIM selectors");
+  const selectorsField = drawer.getByLabel("Signing key names");
   const submit = drawer.getByRole("button", { name: "Add domain" });
   const reason = drawer.getByRole("status").filter({ hasText: /\S/ });
 
-  await expect(submit).toBeDisabled();
-  await expect(domainField).toHaveAccessibleDescription(/without a scheme or a path/i);
-  await expect(drawer.getByText(/without a scheme or a path/i)).toHaveCount(1);
-  await expect(reason).toBeVisible();
-  await expect(reason).toContainText(/domain/i);
-  await expect(reason).not.toContainText(/without a scheme or a path/i);
-
-  await domainField.fill("not a domain");
-  await expect(submit).toBeDisabled();
-  await expect(drawer.getByText(/without a scheme or a path/i)).toHaveCount(1);
-  await expect(reason).toContainText(/domain/i);
-  await expect(reason).not.toContainText(/without a scheme or a path/i);
-
-  await domainField.fill("northwind.example");
   await expect(submit).toBeEnabled();
   await expect(reason).toHaveCount(0);
+  await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
+
+  await submit.click();
+  await expect(domainField).toHaveAttribute("aria-invalid", "true");
+  await expect(domainField).toBeFocused();
+
+  await domainField.fill("not a domain");
+  await domainField.blur();
+  await expect(domainField).toHaveAttribute("aria-invalid", "true");
+
+  await domainField.fill("northwind.example");
+  await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
 
   await selectorsField.fill("bad selector!");
-  await expect(submit).toBeDisabled();
-  await expect(selectorsField).toHaveAccessibleDescription(/DNS cannot list them/i);
-  await expect(drawer.getByText(/DNS cannot list them/i)).toHaveCount(1);
-  await expect(reason).toContainText(/selector/i);
-  await expect(reason).not.toContainText(/DNS cannot list them/i);
+  await selectorsField.blur();
+  await expect(selectorsField).toHaveAttribute("aria-invalid", "true");
 });
 
 test("initial load and refresh failure banners carry level-2 headings and recover on Retry", async ({ page }) => {
