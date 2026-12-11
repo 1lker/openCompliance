@@ -3,10 +3,11 @@ use std::{fs, io};
 use axum::{
     Form, Json,
     extract::{
-        Query, State,
+        Query, Request, State,
         rejection::{FormRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, header},
+    middleware::Next,
     response::{IntoResponse, Redirect, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -336,6 +337,18 @@ pub async fn start(
     Ok(response)
 }
 
+/// Pins `Referrer-Policy: no-referrer` on every `/api/oidc/callback` response (redirects and error
+/// refusals alike) so the callback URL's `code` and `state` query parameters are never echoed in a
+/// same-origin `Referer` header.
+pub(crate) async fn no_referrer(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    response
+}
+
 #[utoipa::path(
     get,
     path = "/api/oidc/callback",
@@ -457,10 +470,6 @@ pub async fn callback(
     response
         .headers_mut()
         .append(header::SET_COOKIE, flow_cookie(&state.access, "", 0)?);
-    response.headers_mut().insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
     Ok(response)
 }
 
