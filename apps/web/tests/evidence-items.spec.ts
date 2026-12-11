@@ -193,7 +193,7 @@ test("a not found answer on a link while the control itself is gone still withdr
   const link = await openLinkDrawer(page, section, requiredItem.name);
   await link.getByRole("button", { name: "Link version" }).click();
   await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
 });
 
 test("the items chosen in the starter library drawer survive a refetch while it is open", async ({ page }) => {
@@ -484,7 +484,7 @@ test("an item list with malformed interval, unnamed person, unversioned document
     await mockEvidenceItems(page, [], { items: [damage({ ...evidenceItems[0] }), evidenceItems[1]] });
     await page.goto(`/controls/${control.id}`);
     const section = page.getByRole("region", { name: "Evidence items", exact: true });
-    await expect(section.getByText("Could not load evidence items."), problem).toBeVisible({ timeout: 20_000 });
+    await expect(section.getByText("Could not load evidence items"), problem).toBeVisible({ timeout: 20_000 });
     await expect(section.getByRole("listitem"), problem).toHaveCount(0);
   }
 });
@@ -531,7 +531,7 @@ test("a history with a person without a name is refused instead of shown", async
   const name = evidenceItems[4].name;
   await section.getByRole("button", { name: `More actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "View history" }).click();
-  await expect(page.getByRole("dialog", { name: "Item history" }).getByText("Could not load the history.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("dialog", { name: "Item history" }).getByText("Could not load the history")).toBeVisible({ timeout: 20_000 });
 });
 
 test("marking an item not applicable asks its one required question with one primary action, and a failure shows above the field", async ({ page }) => {

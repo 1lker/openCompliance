@@ -657,7 +657,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(dispDrawer).toHaveCount(0);
   await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
   await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
-  await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
+  await expect(page.getByText("Could not load feedback ledger")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
   // Feedback pagination
@@ -852,7 +852,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   }));
 
   await page.goto("/?view=engagements&engagement=eng-404-evidence&section=evidence");
-  await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
+  await expect(page.getByText("This pinned check revision is no longer available")).toBeVisible();
   // Allow one settle cycle to verify no repeated detail/evidence polling loop occurs
   // (vite dev StrictMode may double-invoke initial mount effect once, hence <= 3).
   await page.clock.fastForward(300);
@@ -864,7 +864,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.poll(() => evidenceCalls).toBe(2);
   await expect.poll(() => detailCalls).toBe(settledDetailCalls + 1);
-  await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
+  await expect(page.getByText("This pinned check revision is no longer available")).toBeVisible();
   await page.clock.fastForward(300);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(evidenceCalls).toBe(2);
