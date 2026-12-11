@@ -14,6 +14,7 @@ export function useControlManualEvidence(
   onAccessError: (failure: unknown) => boolean,
   onStaleControl: () => void,
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
+  onEvidenceChange?: () => void,
 ) {
   const [page, setPage] = useState<Awaited<ReturnType<typeof listManualEvidence>>>();
   const [listBusy, setListBusy] = useState(true);
@@ -97,6 +98,7 @@ export function useControlManualEvidence(
       setFormOpen(false);
       toast.done("Manual evidence recorded.");
       void load();
+      onEvidenceChange?.();
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 409) {
         if (failure.code === "revision_changed") {

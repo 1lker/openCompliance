@@ -1,3 +1,5 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -21,13 +23,13 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import { partitionRequirementGroups, type RequirementGroup } from "./activeFrameworks";
 import {
   cadenceText,
   EntryState,
   firstSentence,
   lastCompleteRun,
   reasonText,
-  requirementsByFramework,
   versionLabel,
 } from "./display";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
@@ -83,6 +85,20 @@ function PeekRunItem({ run, href }: { run: TestRun; href?: string }) {
   );
 }
 
+function PeekRequirementGroup({ group }: { group: RequirementGroup }) {
+  return (
+    <Text type="supporting">
+      <Text type="supporting" color="secondary">{group.name}</Text>{" "}
+      {group.codes.map((requirement, index) => (
+        <Fragment key={requirement.identifier}>
+          {index > 0 && ", "}
+          <MachineText as="span" type="supporting" title={requirement.title}>{requirement.identifier}</MachineText>
+        </Fragment>
+      ))}
+    </Text>
+  );
+}
+
 /**
  * Heavy-record side peek for a shipped test (DESIGN.md 1.2, 1.3 and 1.9): lifecycle state, key
  * facts, one-sentence summary, latest runs, one link per record tab with its count, and an
@@ -92,6 +108,7 @@ export default function TestPeek({
   access,
   entry,
   filters,
+  activeFrameworks = null,
   onClose,
   onPrevious,
   onNext,
@@ -101,6 +118,7 @@ export default function TestPeek({
   access: WorkspaceAccess;
   entry: TestCatalogEntry;
   filters: CatalogFilters;
+  activeFrameworks?: ReadonlySet<string> | null;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -127,14 +145,21 @@ export default function TestPeek({
   const lastComplete = lastCompleteRun(entry.scopes);
   const reviewer = access.role === "reviewer";
   const provider = providerDisplay[entry.provider];
-  const requirementGroups = requirementsByFramework(entry.requirements);
+  const { shown: shownRequirements, inactive: inactiveRequirements } = partitionRequirementGroups(
+    entry.requirements,
+    activeFrameworks,
+    filters.framework,
+  );
+  const hasRequirements = shownRequirements.length > 0 || inactiveRequirements.length > 0;
   const fullRecordHref = testRecordHref(entry.ruleId, "runs", filters);
+  const connects = opensSetup(access, entry);
 
   if (detail.status === "unavailable") {
     return (
       <PeekPanel
         title={entry.title}
         mark={{ kind: "connector", id: entry.provider }}
+        size="wide"
         isOpen
         onClose={onClose}
         onPrevious={onPrevious}
@@ -178,45 +203,63 @@ export default function TestPeek({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       subtitle={`${provider.label} · ${versionLabel(entry.version)}`}
+      size="wide"
       isOpen
       onClose={onClose}
       onPrevious={onPrevious}
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={entry.ruleId}
-      footer={<Link href={fullRecordHref} hasUnderline>Open full record</Link>}
+      footer={<Button label="Open full record" variant="secondary" href={fullRecordHref} />}
     >
       <ContentStack>
-        <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />
+        {!reviewer && <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
         <Facts placement="peek">
-          {entry.state === "disabled" ? (
+          {!reviewer && entry.state === "disabled" ? (
             <MetadataListItem label="Connection">
-              <ConnectorHealthText state={entry.connectorHealth} />
+              <TightStack>
+                <ConnectorHealthText state={entry.connectorHealth} />
+                {connects && provider.setup.href !== null && (
+                  <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+                )}
+              </TightStack>
             </MetadataListItem>
           ) : (
             <MetadataListItem label="Latest result">
-              <EntryState entry={entry} settingsHref={settingsHref} />
+              <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
             </MetadataListItem>
           )}
           <MetadataListItem label="Last complete run">
             {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
           </MetadataListItem>
-          <MetadataListItem label="Runs">{cadenceText(entry.cadence)}</MetadataListItem>
-          <MetadataListItem label="Source">{provider.label}</MetadataListItem>
-          {requirementGroups.length > 0 && (
+          <MetadataListItem label="Runs">{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
+          {hasRequirements && (
             <MetadataListItem label="Supports">
               <TightStack>
-                {requirementGroups.map((group) => (
-                  <Text type="supporting" key={group.key}>
-                    <Text type="supporting" color="secondary">{group.name}</Text>{" "}
-                    {group.codes.map((requirement, index) => (
-                      <Fragment key={requirement.identifier}>
-                        {index > 0 && ", "}
-                        <MachineText as="span" type="supporting" title={requirement.title}>{requirement.identifier}</MachineText>
-                      </Fragment>
-                    ))}
-                  </Text>
+                {shownRequirements.map((group) => (
+                  <PeekRequirementGroup key={group.key} group={group} />
                 ))}
+                {shownRequirements.length === 0 && (
+                  <Text type="supporting" color="secondary">No active framework</Text>
+                )}
+                {inactiveRequirements.length > 0 && (
+                  <Collapsible
+                    defaultIsOpen={false}
+                    trigger={(
+                      <Text as="span" type="supporting" color="secondary">
+                        {shownRequirements.length > 0
+                          ? `Show ${inactiveRequirements.length} other ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`
+                          : `Show ${inactiveRequirements.length} inactive ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`}
+                      </Text>
+                    )}
+                  >
+                    <TightStack>
+                      {inactiveRequirements.map((group) => (
+                        <PeekRequirementGroup key={group.key} group={group} />
+                      ))}
+                    </TightStack>
+                  </Collapsible>
+                )}
               </TightStack>
             </MetadataListItem>
           )}
@@ -243,16 +286,13 @@ export default function TestPeek({
               <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>
             </TightStack>
           ) : (
-            <TightStack>
-              <Text color="secondary">
-                {entry.state === "disabled"
+            <Text color="secondary">
+              {reviewer
+                ? "No runs of this test are included in your audit engagement."
+                : entry.state === "disabled"
                   ? `Runs appear here once ${provider.label} is connected and collects its first result.`
                   : "No runs yet."}
-              </Text>
-              {entry.state === "disabled" && opensSetup(access, entry) && provider.setup.href !== null && (
-                <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
-              )}
-            </TightStack>
+            </Text>
           )
         )}
         {loaded && recentRuns.length > 0 && (

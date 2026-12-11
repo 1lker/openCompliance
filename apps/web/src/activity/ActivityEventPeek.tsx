@@ -9,7 +9,6 @@ import { Actions, Facts, MachineText } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { CheckTimestamp } from "../WorkspaceOverview";
 import { ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
 import {
   actionLabel,
@@ -91,10 +90,10 @@ function ActivityEventPeekBody({
     return (
       <PeekPanel
         isOpen
+        size="wide"
         title="Activity event"
         onClose={onClose}
         focusKey={`missing-${peekId}`}
-        footer={<Button label="Close" variant="secondary" onClick={onClose} />}
       >
         <EmptyState
           isCompact
@@ -114,8 +113,15 @@ function ActivityEventPeekBody({
   return (
     <PeekPanel
       isOpen
+      size="wide"
       title={actionLabel(event)}
-      subtitle={<CheckTimestamp value={event.recordedAt} />}
+      subtitle={(
+        <Tooltip content={event.recordedAt}>
+          <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+            <DateText value={event.recordedAt} withTime />
+          </Text>
+        </Tooltip>
+      )}
       onClose={onClose}
       onPrevious={onPrevious}
       onNext={onNext}
@@ -126,18 +132,8 @@ function ActivityEventPeekBody({
     >
       <PeekBlock title="Event">
         <Facts placement="peek">
-          <MetadataListItem label="Recorded">
-            <Tooltip content={event.recordedAt}>
-              <Text hasTabularNumbers>
-                <DateText value={event.recordedAt} withTime />
-              </Text>
-            </Tooltip>
-          </MetadataListItem>
           <MetadataListItem label="Actor">
             {isSystemActor(actor) ? <Text>System</Text> : renderPerson(actor)}
-          </MetadataListItem>
-          <MetadataListItem label="Event ID">
-            <Identifier value={event.id} label="event ID" />
           </MetadataListItem>
         </Facts>
       </PeekBlock>
@@ -148,6 +144,7 @@ function ActivityEventPeekBody({
           renderPerson={renderPerson}
           empty={<Text color="secondary">Workspace</Text>}
           showExpandableDetails={false}
+          omitLinkHref={primaryLink?.href ?? null}
         />
       </PeekBlock>
 

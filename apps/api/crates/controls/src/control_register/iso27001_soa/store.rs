@@ -20,7 +20,8 @@ use crate::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC,
         applicability_statements::ImplementationStatus,
         evidence_items::{
-            EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus, item_state,
+            EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
+            current_control_revision_join_sql, item_state, latest_covering_evidence_on_sql,
         },
         evidence_schedule,
         starter_controls::library,
@@ -468,14 +469,14 @@ pub(crate) async fn enrich_draft_entries(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let required_items: Vec<RequiredItemRow> = sqlx::query_as(
+    let current_rev = current_control_revision_join_sql("i", None);
+    let latest_on =
+        latest_covering_evidence_on_sql("i", "latest.definition", "current_rev.revision", None);
+    let required_items: Vec<RequiredItemRow> = sqlx::query_as(&format!(
         "SELECT i.control_id, latest.definition,
-                (SELECT max(p.evidence_on)
-                 FROM control_evidence_item_documents l
-                 JOIN control_document_pins p
-                   ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
-                 WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)) AS latest_on
+                {latest_on} AS latest_on
          FROM control_evidence_items i
+         {current_rev}
          CROSS JOIN LATERAL (
              SELECT r.definition, r.status FROM control_evidence_item_revisions r
              WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
@@ -483,7 +484,7 @@ pub(crate) async fn enrich_draft_entries(
          ) latest
          WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
            AND latest.status = 'active' AND latest.definition->>'need' = 'required'",
-    )
+    ))
     .bind(workspace_id)
     .bind(&ids)
     .fetch_all(&mut *connection)

@@ -187,6 +187,7 @@ define_error_codes! {
     EntraRunInProgress => "entra_run_in_progress",
     EntropyUnavailable => "entropy_unavailable",
     EntryUnavailable => "entry_unavailable",
+    EvidenceCheckNotApplicable => "evidence_check_not_applicable",
     EvidenceDateAfterUpload => "evidence_date_after_upload",
     EvidenceDateOutsidePeriod => "evidence_date_outside_period",
     EvidenceGraceTooLong => "evidence_grace_too_long",

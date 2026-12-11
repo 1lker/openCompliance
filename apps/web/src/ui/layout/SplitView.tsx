@@ -3,7 +3,7 @@ import { LayoutContent, LayoutPanel } from "@astryxdesign/core/Layout";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { COMPACT_MEDIA_QUERY, NARROW_MEDIA_QUERY, useIsCompact, useIsNarrow } from "../breakpoints";
+import { COMPACT_MEDIA_QUERY, isAutoHeightViewportNow, useIsAutoHeightViewport, useIsCompact } from "../breakpoints";
 import {
   SCROLL_EPSILON_PX,
   SCROLL_RESTORE_SETTLE_MS,
@@ -21,7 +21,7 @@ type SplitScrollMode = "desktop" | "compact" | "narrow";
 
 function readLiveScrollMode(): SplitScrollMode {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "desktop";
-  if (window.matchMedia(NARROW_MEDIA_QUERY).matches) return "narrow";
+  if (isAutoHeightViewportNow()) return "narrow";
   if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) return "compact";
   return "desktop";
 }
@@ -83,7 +83,7 @@ export function SplitView({
   detailKey,
 }: SplitViewProps) {
   const isCompact = useIsCompact();
-  const isNarrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const shell = useShellPageContext();
   const containerRef = useRef<HTMLDivElement>(null);
   const panesRef = useRef<HTMLDivElement>(null);
@@ -94,11 +94,11 @@ export function SplitView({
 
   const scrollMode: SplitScrollMode | null = embedded
     ? null
-    : !isCompact
-      ? "desktop"
-      : isNarrow
-        ? "narrow"
-        : "compact";
+    : isAutoHeight
+      ? "narrow"
+      : isCompact
+        ? "compact"
+        : "desktop";
   const activeScrollModeRef = useRef<SplitScrollMode | null>(scrollMode);
   const isRestoringScrollRef = useRef(false);
   const stopRestoreRef = useRef<(() => void) | null>(null);
@@ -412,13 +412,13 @@ export function SplitView({
   const rootClassName = [
     "oc-split-surface",
     embedded ? "oc-split-embedded" : undefined,
-    !embedded && isNarrow ? "oc-split-narrow" : undefined,
+    !embedded && isAutoHeight ? "oc-split-narrow" : undefined,
   ].filter(Boolean).join(" ");
 
   const panesClassName = [
     "oc-split-panes",
     isCompact ? "oc-split-panes-compact" : undefined,
-    !embedded && isNarrow ? "oc-page-body-narrow" : undefined,
+    !embedded && isAutoHeight ? "oc-page-body-narrow" : undefined,
   ].filter(Boolean).join(" ");
 
   return (
@@ -429,7 +429,7 @@ export function SplitView({
         data-oc-page-scroller={scrollMode === "compact" ? "true" : undefined}
       >
         <div className="oc-split-list-pane">
-          <LayoutContent ref={listScrollRef} padding={embedded ? 0 : 6} isScrollable={!embedded && !isCompact}>
+          <LayoutContent ref={listScrollRef} padding={embedded ? 0 : 6} isScrollable={!embedded && !isCompact && !isAutoHeight}>
             <VStack gap={6} className={embedded && !isCompact && detail ? "oc-split-embedded-list" : undefined}>
               {!embedded && shell?.banners}
               {notice}
@@ -457,7 +457,7 @@ export function SplitView({
               resizable={isCompact ? undefined : pane.props}
               width={isCompact ? "100%" : undefined}
               padding={embedded ? 0 : 6}
-              isScrollable={!embedded && !isCompact}
+              isScrollable={!embedded && !isCompact && !isAutoHeight}
               role="complementary"
               label={detailLabel}
             >

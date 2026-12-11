@@ -25,7 +25,7 @@ import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -194,6 +194,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const route = parseRegisterRoute(search);
   const query = registerQuery(route).toString();
   const queryClient = useQueryClient();
@@ -378,7 +379,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         <ContentStack>
           <SelectionToolbarSlot
             filterBar={<Filters page={page} filters={filters} onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }))} />}
-            selectionToolbar={!narrow ? (toolbar || undefined) : undefined}
+            selectionToolbar={!isAutoHeight ? (toolbar || undefined) : undefined}
           />
           {rows.length === 0 ? (
             !onFirstPage && page.matching > 0 ? (
@@ -406,7 +407,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               pagination={pagination}
             />
           )}
-          {narrow && toolbar}
+          {isAutoHeight && toolbar}
           {rows.length === 0 && pagination}
         </ContentStack>
       ) : !register.isError && <PageSkeleton kind="register" label="Loading evidence requests" rows={3} />}

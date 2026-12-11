@@ -387,7 +387,8 @@ pub async fn update_settings(
     read_settings(connection, &member.workspace_id, aws_config).await
 }
 
-/// Resolves a versioned or unversioned catalog rule reference to its shipped catalog rule ID.
+/// Resolves a versioned or unversioned catalog rule reference to its shipped catalog rule ID,
+/// keeping only rules mapped to Prowler AWS scanner checks.
 fn resolve_catalog_rule_id(raw: &str) -> Option<&'static str> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -402,6 +403,7 @@ fn resolve_catalog_rule_id(raw: &str) -> Option<&'static str> {
                 .and_then(|id| test_catalog::find(test_catalog::SHIPPED, id))
                 .map(|rule| rule.rule.id)
         })
+        .filter(|rule_id| !catalog::checks_for_catalog_rule(rule_id).is_empty())
 }
 
 /// Live-resolves all shipped catalog rule IDs linked to one control across:
