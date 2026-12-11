@@ -8963,6 +8963,11 @@ export interface components {
             auditEngagementId: string | null;
             /** @description Title of the audit engagement the event is about. */
             auditEngagementTitle?: string | null;
+            /**
+             * @description Label of the reviewed item an audit feedback event is about, formatted the same way the
+             *     engagement screens name it.
+             */
+            auditFeedbackItemTitle?: string | null;
             auditItemId: string | null;
             checkId: string | null;
             /** @description Title of the check the event is about. */
@@ -77806,7 +77811,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested. */
+            /** @description Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested; example-workspace role switches (`example_role_switched`) are excluded from default changes unless `recordType=member`, `reads=include`, or an explicit `kind` is requested. */
             200: {
                 headers: {
                     [name: string]: unknown;
