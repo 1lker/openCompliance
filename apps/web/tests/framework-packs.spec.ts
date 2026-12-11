@@ -837,6 +837,7 @@ test("lists frameworks as a register with search, a status filter and a result c
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connectors/coverage");
   await page.getByRole("radio", { name: "Active", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Northwind vendor security standard" })).toBeVisible();
@@ -1626,6 +1627,13 @@ test("a requirement detail's breadcrumb keeps its filters, and reload keeps the 
   await expect(page).toHaveURL(/section=requirements/);
   await expect(page).toHaveURL(/state=mapped/);
   await expect(page).toHaveURL(/q=Access/);
+
+  // The framework breadcrumb leads back to the register.
+  const back = page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Frameworks", exact: true });
+  await expect(back).toHaveAttribute("href", "/frameworks");
+  await back.click();
+  await expect(page).toHaveURL(/\/frameworks$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 });
 
 test("Map control loads paged controls into the single-select record picker without Load more and asks before discarding unsaved choices", async ({ page }) => {
