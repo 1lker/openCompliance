@@ -227,7 +227,7 @@ export default function PinnedDocumentVersions({
                           if (el) menuRefs.current.set(key, el);
                           else menuRefs.current.delete(key);
                         }}
-                        label="More document actions"
+                        label={canWithdraw ? "More document actions" : `Review actions for ${item.documentTitle}`}
                         alignment="end"
                         items={menuItems}
                       />

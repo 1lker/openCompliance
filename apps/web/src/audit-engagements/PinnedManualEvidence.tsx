@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,7 +8,7 @@ import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { Actions, ContentStack, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, InlineRow, PageFailure, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -139,66 +140,57 @@ export default function PinnedManualEvidence({
                   />
                 ) : undefined}
                 endContent={
-                  <Button
-                    label={`Inspect ${label}`}
-                    variant="ghost"
-                    aria-current={selected ? "true" : undefined}
-                    onClick={() => void inspect(selection)}
-                  >
-                    Inspect
-                  </Button>
+                  <InlineRow>
+                    <Button
+                      label={`Inspect ${label}`}
+                      variant="ghost"
+                      aria-current={selected ? "true" : undefined}
+                      onClick={() => void inspect(selection)}
+                    >
+                      Inspect
+                    </Button>
+                    {selected && ready && onOpenFeedback && (
+                      <MoreMenu
+                        label={`Review actions for ${label}`}
+                        alignment="end"
+                        items={[
+                          {
+                            label: "Record disposition",
+                            onClick: () => {
+                              const target: DispositionSelection = {
+                                kind: "manual_evidence",
+                                controlId: ready.selection.controlId,
+                                manualEvidenceId: ready.selection.manualEvidenceId,
+                                controlRevision: ready.evidence.controlRevision,
+                                documentDigest: ready.evidence.documentDigest,
+                              };
+                              onOpenFeedback(target, label, "disposition");
+                            },
+                          },
+                          {
+                            label: "Open follow-up",
+                            onClick: () => {
+                              const target: DispositionSelection = {
+                                kind: "manual_evidence",
+                                controlId: ready.selection.controlId,
+                                manualEvidenceId: ready.selection.manualEvidenceId,
+                                controlRevision: ready.evidence.controlRevision,
+                                documentDigest: ready.evidence.documentDigest,
+                              };
+                              onOpenFeedback(target, label, "follow_up");
+                            },
+                          },
+                        ]}
+                      />
+                    )}
+                  </InlineRow>
                 }
               />
             );
           })}
         </Rows>
         {active?.result.kind === "loading" && <RegionSkeleton label="Loading pinned manual evidence" rows={2} />}
-        {ready && (
-          <ContentStack>
-            <ManualEvidenceMetadata evidence={ready.evidence} canDownload={access.role === "operator"} />
-            {onOpenFeedback && (
-              <Region
-                title="Reviewer feedback"
-                headingId="pinned-manual-feedback-heading"
-                level={headingLevel}
-                actions={(
-                  <Actions stretchBelow="narrow">
-                    <Button
-                      label="Record disposition"
-                      variant="secondary"
-                      onClick={() => {
-                        const matched = selections.find((item) => selectionKey(item) === selectionKey(ready.selection));
-                        const target: DispositionSelection = {
-                          kind: "manual_evidence",
-                          controlId: ready.selection.controlId,
-                          manualEvidenceId: ready.selection.manualEvidenceId,
-                          controlRevision: ready.evidence.controlRevision,
-                          documentDigest: ready.evidence.documentDigest,
-                        };
-                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : ready.evidence.title, "disposition");
-                      }}
-                    />
-                    <Button
-                      label="Open follow-up"
-                      variant="secondary"
-                      onClick={() => {
-                        const matched = selections.find((item) => selectionKey(item) === selectionKey(ready.selection));
-                        const target: DispositionSelection = {
-                          kind: "manual_evidence",
-                          controlId: ready.selection.controlId,
-                          manualEvidenceId: ready.selection.manualEvidenceId,
-                          controlRevision: ready.evidence.controlRevision,
-                          documentDigest: ready.evidence.documentDigest,
-                        };
-                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : ready.evidence.title, "follow_up");
-                      }}
-                    />
-                  </Actions>
-                )}
-              />
-            )}
-          </ContentStack>
-        )}
+        {ready && <ManualEvidenceMetadata evidence={ready.evidence} canDownload={access.role === "operator"} />}
         {active?.result.kind === "error" && (
           <PageFailure
             kind="load"

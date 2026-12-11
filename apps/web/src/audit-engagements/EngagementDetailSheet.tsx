@@ -494,17 +494,17 @@ export function EngagementDetailSheet({
     }
   }
   const hasFeedbackTargets = Boolean(
-    detail?.selections.length
+    requestedSection === "feedback"
+    || requestedFollowUpId
+    || activeFeedback
+    || inspectedControl
+    || detail?.selections.length
     || detail?.manualEvidenceSelections?.length
-    || detail?.prowlerEvidence?.length
-    || detail?.documentVersions?.length
-    || detail?.controls?.length
     || detail?.policies?.length
     || detail?.policyRosters?.length
-    || detail?.risks?.length
-    || detail?.applicabilityStatement
     || detail?.iso27001Soa
-    || detail?.riskSnapshots?.length,
+    || detail?.riskSnapshots?.length
+    || (detail?.reviewSummary && (detail.reviewSummary.accepted > 0 || detail.reviewSummary.flagged > 0)),
   );
   const {
     entries: feedbackEntries,

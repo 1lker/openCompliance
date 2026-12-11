@@ -486,7 +486,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
 
   // Reviewer flags the pinned document version via the shared disposition drawer.
   const docRow = detail.getByRole("region", { name: "Documents" }).getByRole("listitem").filter({ hasText: "Q1 Access Review" });
-  await docRow.getByRole("button", { name: "More document actions" }).click();
+  await docRow.getByRole("button", { name: "Review actions for Q1 Access Review" }).click();
   await page.getByRole("menuitem", { name: "Record disposition" }).click();
   const docDispDrawer = page.getByRole("dialog", { name: "Record disposition" });
   await docDispDrawer.getByRole("radio", { name: "Exception noted" }).check();
