@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { engagementRecord } from "./support/auditTeamMocks";
-import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
+import { MOCK_PAGE_SIZE, routeChecks, unrouteChecks } from "./support/checkRoutes";
 import {
   checkCandidate, openCheckPicker, operator, routeEvidenceCandidates, showTrayItems,
 } from "./support/engagementPicker";
@@ -49,10 +49,57 @@ async function openWorkspace(page: Page) {
 
 const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
 
-test("pages Evidence a page at a time and keeps the page and the open check in the URL", async ({ page }) => {
-  const requests = await openWorkspace(page);
-  await page.goto("/?view=evidence");
+/**
+ * Holds the answer to the next request that matches until the test releases it. `reached` resolves
+ * once the request is waiting; `done` resolves once the held answer has been given or refused
+ * because the page gave up on the request.
+ */
+function holdNext(page: Page, matches: (url: URL) => boolean, answer: (route: Route) => unknown) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let held!: () => void;
+  const reached = new Promise<void>((resolve) => { held = resolve; });
+  let finished!: () => void;
+  const done = new Promise<void>((resolve) => { finished = resolve; });
+  let spent = false;
+  const handler = async (route: Route) => {
+    if (spent || !matches(new URL(route.request().url()))) return route.fallback();
+    spent = true;
+    held();
+    await gate;
+    try {
+      await answer(route);
+    } catch {
+      // The page abandoned this request, so there is nobody left to answer.
+    } finally {
+      await page.unroute("**/api/**", handler).catch(() => undefined);
+      finished();
+    }
+  };
+  return page.route("**/api/**", handler).then(() => ({ reached, done, release: () => release() }));
+}
 
+const evidenceDemo = async (page: Page, count: number) => {
+  await page.addInitScript(() => {
+    const seen = window as unknown as { checkUnavailableSeen: boolean };
+    seen.checkUnavailableSeen = false;
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes("Check unavailable")) seen.checkUnavailableSeen = true;
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: seeded.slice(0, count) } }));
+};
+
+const checkUnavailableSeen = (page: Page) => page.evaluate(
+  () => (window as unknown as { checkUnavailableSeen: boolean }).checkUnavailableSeen,
+);
+
+test("pages Evidence, opens off-page checks by URL, and falls back to the newest page on malformed or refused cursors", async ({ page }) => {
+  const requests = await openWorkspace(page);
+
+  // 1. Pages Evidence a page at a time and keeps the page and the open check in the URL across reload.
+  await page.goto("/?view=evidence");
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   await expect(checkRows(page).first()).toContainText("Change approval 0001");
   await expect(page.getByRole("heading", { name: "Change approval 0001", exact: true })).toBeVisible();
@@ -84,13 +131,10 @@ test("pages Evidence a page at a time and keeps the page and the open check in t
   expect(summaryReads.length).toBeGreaterThan(0);
   expect(summaryReads.every((url) => !url.searchParams.has("limit"))).toBe(true);
   expect(requests.some((url) => url.pathname === "/api/checks")).toBe(false);
-});
 
-test("opens a check by URL when it is not on the first page", async ({ page }) => {
-  const requests = await openWorkspace(page);
+  // 2. Opens a check by URL when it is not on the first page, and marks missing check IDs unavailable.
   const farId = checkId(900);
   await page.goto(`/?view=evidence&check=${farId}`);
-
   await expect(page.getByRole("heading", { name: "Change approval 0900", exact: true })).toBeVisible();
   await expect(page.getByText("Pull request 900 was approved before it merged.")).toBeVisible();
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
@@ -101,18 +145,14 @@ test("opens a check by URL when it is not on the first page", async ({ page }) =
 
   await page.goto("/?view=evidence&check=check-9999");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
-});
 
-test("shows a malformed page cursor as the newest page", async ({ page }) => {
-  await openWorkspace(page);
+  // 3. Malformed page cursor falls back to the newest page.
   await page.goto("/?view=evidence&afterId=check-0010&afterCheckedAt=not-a-date");
-
   await expect(checkRows(page).first()).toContainText("Change approval 0001");
-});
 
-test("shows a page cursor the server refuses as the newest page", async ({ page }) => {
+  // 4. Server-refused page cursor falls back to the newest page and keeps the opened check in the URL.
   const reads: Array<string | null> = [];
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await unrouteChecks(page);
   await routeChecks(page, (route) => {
     const cursor = new URL(route.request().url()).searchParams.get("afterCheckedAt");
     reads.push(cursor);
@@ -121,7 +161,6 @@ test("shows a page cursor the server refuses as the newest page", async ({ page 
       : route.fulfill({ json: { access: operator, checks: seeded } });
   });
   await page.goto("/?view=evidence&afterCheckedAt=2026-12-03&afterId=check-0010&check=check-0003");
-
   await expect(checkRows(page).first()).toContainText("Change approval 0001");
   await expect(page.getByRole("heading", { name: "Change approval 0003", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Could not load evidence" })).toHaveCount(0);
@@ -130,52 +169,7 @@ test("shows a page cursor the server refuses as the newest page", async ({ page 
   expect(reads).toEqual(["2026-12-03", null]);
 });
 
-/**
- * Holds the answer to the next request that matches until the test releases it. `reached` resolves
- * once the request is waiting; `done` resolves once the held answer has been given or refused
- * because the page gave up on the request.
- */
-function holdNext(page: Page, matches: (url: URL) => boolean, answer: (route: Route) => unknown) {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  let held!: () => void;
-  const reached = new Promise<void>((resolve) => { held = resolve; });
-  let finished!: () => void;
-  const done = new Promise<void>((resolve) => { finished = resolve; });
-  let spent = false;
-  const handler = async (route: Route) => {
-    if (spent || !matches(new URL(route.request().url()))) return route.fallback();
-    spent = true;
-    held();
-    await gate;
-    try {
-      await answer(route);
-    } catch {
-      // The page abandoned this request, so there is nobody left to answer.
-    } finally {
-      finished();
-    }
-  };
-  return page.route("**/api/**", handler).then(() => ({ reached, done, release: () => release() }));
-}
-
-const evidenceDemo = async (page: Page, count: number) => {
-  await page.addInitScript(() => {
-    const seen = window as unknown as { checkUnavailableSeen: boolean };
-    seen.checkUnavailableSeen = false;
-    new MutationObserver(() => {
-      if (document.body?.textContent?.includes("Check unavailable")) seen.checkUnavailableSeen = true;
-    }).observe(document, { subtree: true, childList: true, characterData: true });
-  });
-  await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await routeChecks(page, (route) => route.fulfill({ json: { checks: seeded.slice(0, count) } }));
-};
-
-const checkUnavailableSeen = (page: Page) => page.evaluate(
-  () => (window as unknown as { checkUnavailableSeen: boolean }).checkUnavailableSeen,
-);
-
-test("opening another check reads only its detail and never says it is unavailable first", async ({ page }) => {
+test("reads only detail when switching checks, shows unavailable only on 404, and retries failed detail reads while keeping the list", async ({ page }) => {
   const requests: URL[] = [];
   page.on("request", (request) => {
     if (request.method() === "GET") requests.push(new URL(request.url()));
@@ -186,6 +180,7 @@ test("opening another check reads only its detail and never says it is unavailab
   const pageReads = () => requests.filter((url) => url.pathname === "/api/check-summaries").length;
   const readsBefore = pageReads();
 
+  // 1. Opening another check reads only its detail and never says it is unavailable while loading.
   const second = checkId(2);
   const detail = await holdNext(page, (url) => url.pathname === `/api/checks/${second}`, (route) => route.fallback());
   await checkRows(page).nth(1).click();
@@ -201,31 +196,24 @@ test("opening another check reads only its detail and never says it is unavailab
   expect(await checkUnavailableSeen(page)).toBe(false);
   expect(pageReads()).toBe(readsBefore);
   expect(requests.filter((url) => url.pathname === `/api/checks/${second}`)).toHaveLength(1);
-});
 
-test("says a check is unavailable only after the read of that check answers 404", async ({ page }) => {
-  await evidenceDemo(page, 3);
-  await page.goto("/?view=evidence");
-  await expect(page.getByRole("heading", { name: "Change approval 0001", exact: true })).toBeVisible();
-
-  const missing = checkId(2);
-  const detail = await holdNext(
+  // 2. Says a check is unavailable only after the read of that check answers 404.
+  const third = checkId(3);
+  const missing = await holdNext(
     page,
-    (url) => url.pathname === `/api/checks/${missing}`,
+    (url) => url.pathname === `/api/checks/${third}`,
     (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
   );
-  await checkRows(page).nth(1).click();
-  await detail.reached;
+  await checkRows(page).nth(2).click();
+  await missing.reached;
   await expect(checkRows(page)).toHaveCount(3);
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toHaveCount(0);
   expect(await checkUnavailableSeen(page)).toBe(false);
-  detail.release();
+  missing.release();
 
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
-});
 
-test("keeps the list and the last opened check when the read of another check fails, and Retry reads it again", async ({ page }) => {
-  await evidenceDemo(page, 3);
+  // 3. Keeps the list and the last opened check when reading another check fails, and Retry reads it again.
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Change approval 0001", level: 2, exact: true })).toBeVisible();
 
@@ -256,7 +244,7 @@ const pickerRows = (page: Page) => pickerTable(page).getByRole("checkbox", { nam
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search evidence" });
 const loadMore = (page: Page) => page.getByRole("button", { name: "Load more evidence records" });
 
-test("finds one of 1,000 checks by search in the engagement picker and pins it", { tag: "@narrow" }, async ({ page }) => {
+test("finds one of 1,000 checks by search in the engagement picker and pins it", async ({ page }) => {
   const searches: Array<string | null> = [];
   const created: Array<Record<string, unknown>> = [];
   page.on("request", (request) => {
@@ -333,11 +321,12 @@ const payments = (url: URL) => (
   url.pathname === "/api/audit-engagements/evidence-candidates" && url.searchParams.get("search") === "payments"
 );
 
-test("offers no Load more while a new search loads and never mixes its cursor into the new search", async ({ page }) => {
+test("guards engagement picker Load more and search against in-flight and late responses", async ({ page }) => {
   await openPicker(page);
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   await expect(loadMore(page)).toBeVisible();
 
+  // 1. Offers no Load more while a new search loads and never mixes the previous cursor into the new search.
   const reads: URL[] = [];
   page.on("request", (request) => reads.push(new URL(request.url())));
   const first = await holdNext(page, payments, (route) => route.fallback());
@@ -354,12 +343,13 @@ test("offers no Load more while a new search loads and never mixes its cursor in
   const paged = reads.filter((url) => url.pathname === "/api/audit-engagements/evidence-candidates" && url.searchParams.has("afterKey"));
   expect(paged.map((url) => [url.searchParams.get("search"), url.searchParams.get("afterKey")]))
     .toEqual([["payments", checkId(MOCK_PAGE_SIZE * 2)]]);
-});
 
-test("keeps the rows of the newest search when the answer of an older one arrives late", async ({ page }) => {
-  await openPicker(page);
+  // Reset back to unfiltered page 1 before testing overlapping search responses.
+  await page.getByRole("button", { name: "Clear Search evidence" }).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE);
+  await expect(loadMore(page)).toBeVisible();
 
+  // 2. Keeps the rows of the newest search when the answer of an older search arrives late.
   const older = await holdNext(page, payments, (route) => route.fallback());
   await searchBox(page).fill("payments");
   await searchBox(page).press("Enter");
@@ -377,12 +367,13 @@ test("keeps the rows of the newest search when the answer of an older one arrive
   await loadMore(page).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE * 2);
   await expect(pickerTable(page).getByRole("row").filter({ hasText: "northwind/payments-api" })).toHaveCount(0);
-});
 
-test("drops a Load more answer that arrives after another search started", async ({ page }) => {
-  await openPicker(page);
+  // Reset back to unfiltered page 1 before testing a late Load more response.
+  await page.getByRole("button", { name: "Clear Search evidence" }).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE);
+  await expect(loadMore(page)).toBeVisible();
 
+  // 3. Drops a Load more answer that arrives after another search started.
   const more = await holdNext(
     page,
     (url) => url.pathname === "/api/audit-engagements/evidence-candidates" && url.searchParams.has("afterKey"),

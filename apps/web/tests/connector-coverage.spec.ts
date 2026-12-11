@@ -194,7 +194,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/connectors\/coverage$/);
   await expect.poll(readTableMountToken).toBe("connector-list-initial");
-  await expect(githubLink).toBeFocused();
+  await expect(googleLink).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();

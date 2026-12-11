@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listProwlerScanImports } from "../controls/prowlerEvidenceTransport";
@@ -7,22 +8,31 @@ import { sameMemberScope } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { ContentStack, InlineRow, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { DispositionText } from "../ui/status/DispositionText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { parsePinnedCheckEvidence, selectionKey, selectionMatches } from "./helpers";
+import {
+  parsePinnedCheckEvidence,
+  prowlerFeedbackSelectionKey,
+  selectionKey,
+  selectionMatches,
+  type TargetDispositionSummary,
+} from "./helpers";
 import ProwlerEvidenceMetadata, {
   parsePinnedProwlerCheck,
   PinnedProwlerCheckMetadata,
 } from "./ProwlerEvidenceMetadata";
+import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import { readAuditCheckRevision } from "./transport";
 import type {
   AuditCheckEvidence,
   AuditSelection,
+  DispositionSelection,
   PinnedSelection,
   SelectedProwlerEvidence,
 } from "./types";
@@ -46,7 +56,9 @@ export default function PinnedProwlerEvidence({
   access,
   engagementId,
   activeSelection,
+  dispositions,
   onInspectCheck,
+  onOpenFeedback,
   onAuthFailure,
   headingLevel = 3,
 }: {
@@ -55,7 +67,13 @@ export default function PinnedProwlerEvidence({
   access?: WorkspaceAccess;
   engagementId?: string;
   activeSelection?: AuditSelection;
+  dispositions?: ReadonlyMap<string, TargetDispositionSummary>;
   onInspectCheck?: (selection: AuditSelection) => void;
+  onOpenFeedback?: (
+    target: DispositionSelection,
+    label: string,
+    mode: Exclude<FeedbackDrawerKind, null>,
+  ) => void;
   onAuthFailure?: (error?: ApiError) => void;
   headingLevel?: 2 | 3;
 }) {
@@ -250,18 +268,48 @@ export default function PinnedProwlerEvidence({
 
         {items.length > 0 && (
           <Rows aria-label="Pinned Prowler scanner results">
-            {items.map(({ controlId, evidence }) => (
-              <ListItem
-                key={`${controlId}:${evidence.id}`}
-                align="start"
-                label={
-                  <WrittenText>
-                    Prowler {evidence.scannerVersion} · <BreakAtSeparators value={evidence.checkId} />
-                  </WrittenText>
-                }
-                description={<ProwlerEvidenceMetadata controlId={controlId} evidence={evidence} />}
-              />
-            ))}
+            {items.map(({ controlId, evidence }) => {
+              const target: DispositionSelection = {
+                kind: "prowler_evidence",
+                controlId,
+                prowlerEvidenceId: evidence.id,
+                controlRevision: evidence.controlRevision,
+              };
+              const disposition = dispositions?.get(prowlerFeedbackSelectionKey(target));
+              const label = `Prowler · ${evidence.checkId}`;
+              return (
+                <ListItem
+                  key={`${controlId}:${evidence.id}`}
+                  align="start"
+                  label={
+                    <WrittenText>
+                      Prowler {evidence.scannerVersion} · <BreakAtSeparators value={evidence.checkId} />
+                    </WrittenText>
+                  }
+                  description={(
+                    <TightStack>
+                      <ProwlerEvidenceMetadata controlId={controlId} evidence={evidence} />
+                      {disposition && (
+                        <DispositionText
+                          disposition={disposition.disposition}
+                          reviewer={disposition.reviewerName}
+                        />
+                      )}
+                    </TightStack>
+                  )}
+                  endContent={onOpenFeedback ? (
+                    <MoreMenu
+                      label={`Review actions for ${label}`}
+                      alignment="end"
+                      items={[
+                        { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
+                        { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+                      ]}
+                    />
+                  ) : undefined}
+                />
+              );
+            })}
           </Rows>
         )}
       </ContentStack>

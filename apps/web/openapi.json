@@ -629,7 +629,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nprowler, policy, risk, internal_audit, management_review, nonconformity,\napplicability_statement. Absent keeps every kind.",
+            "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nevidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,\nnonconformity, applicability_statement. Absent keeps every kind.",
             "required": false,
             "schema": {
               "type": "string"
@@ -30424,6 +30424,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across finding title and scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated statuses: awaiting_report, finding_confirmed, still_open, inconclusive, resolved",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -30438,7 +30456,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor",
+            "description": "Invalid cursor or filter",
             "content": {
               "application/json": {
                 "schema": {
@@ -61071,12 +61089,26 @@
                 ],
                 "description": "Optional saved applicability statement, counted as one selection."
               },
+              "controlIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Control register records, each pinned at its current revision."
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
                 "description": "Document versions pinned to controls, dated inside the engagement's period."
+              },
+              "evidenceRequestUploadSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EvidenceRequestUploadSelection"
+                },
+                "description": "Document versions uploaded on evidence requests, dated inside the engagement's period."
               },
               "internalAuditIds": {
                 "type": "array",
@@ -63364,6 +63396,13 @@
               }
             ]
           },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedControl"
+            },
+            "description": "Control register records pinned at their exact revision when added."
+          },
           "documentVersions": {
             "type": "array",
             "items": {
@@ -63372,6 +63411,17 @@
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "frameworkReadiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EngagementFrameworkReadiness",
+                "description": "Framework readiness figure for the engagement's linked active pack (operators only,\njudged as of the period's last day once ended or today while open)."
+              }
+            ]
           },
           "githubWindowSample": {
             "oneOf": [
@@ -63382,6 +63432,10 @@
                 "$ref": "#/components/schemas/GitHubWindowSample"
               }
             ]
+          },
+          "hasFeedback": {
+            "type": "boolean",
+            "description": "True when at least one reviewer disposition, follow-up, response, or resolution is recorded\nin this engagement's feedback ledger."
           },
           "internalAudits": {
             "type": "array",
@@ -72795,12 +72849,26 @@
                   "null"
                 ]
               },
+              "controlIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Control register records pinned at their current revision, included in the shared 50-item limit."
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
                 "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
+              },
+              "evidenceRequestUploadSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EvidenceRequestUploadSelection"
+                },
+                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit."
               },
               "frameworkPack": {
                 "oneOf": [
@@ -72918,6 +72986,13 @@
                   "null"
                 ],
                 "description": "Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement."
+              },
+              "riskIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Risk register records pinned at their current revision, included in the shared 50-item limit."
               },
               "riskSnapshotIds": {
                 "type": "array",
@@ -80805,10 +80880,16 @@
             "$ref": "#/components/schemas/AuditSelection"
           },
           {
+            "$ref": "#/components/schemas/ManualFeedbackTarget"
+          },
+          {
             "$ref": "#/components/schemas/Iso27001FeedbackTarget"
           },
           {
             "$ref": "#/components/schemas/PolicyFeedbackTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EvidenceKindFeedbackTarget"
           }
         ]
       },
@@ -83171,6 +83252,24 @@
           }
         }
       },
+      "EngagementFrameworkReadiness": {
+        "type": "object",
+        "description": "Framework readiness figure attached to an engagement detail for operators.",
+        "required": [
+          "judgedOn",
+          "figure"
+        ],
+        "properties": {
+          "figure": {
+            "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "judgedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC day the readiness figure was judged on: the last day of a closed period or today."
+          }
+        }
+      },
       "EngagementIso27001SoaResponse": {
         "type": "object",
         "required": [
@@ -85150,6 +85249,104 @@
           {
             "type": "object",
             "required": [
+              "controlId",
+              "controlTitle",
+              "controlRevision",
+              "evidenceRequestId",
+              "attempt",
+              "documentId",
+              "version",
+              "fileName",
+              "evidenceOn",
+              "reviewDecision",
+              "kind"
+            ],
+            "properties": {
+              "attempt": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlTitle": {
+                "type": "string"
+              },
+              "documentId": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "evidenceRequestId": {
+                "type": "string"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "evidence_request_upload"
+                ]
+              },
+              "reviewDecision": {
+                "type": "string"
+              },
+              "uploadedThrough": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "revision",
+              "applicability",
+              "nextReviewOn",
+              "revisedAt",
+              "kind"
+            ],
+            "properties": {
+              "applicability": {
+                "$ref": "#/components/schemas/PinnedControlApplicability"
+              },
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "control"
+                ]
+              },
+              "nextReviewOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "checkId",
               "scanId",
               "findingId",
@@ -85549,6 +85746,8 @@
           "report",
           "manual_evidence",
           "document_version",
+          "evidence_request_upload",
+          "control",
           "prowler_finding",
           "prowler_evidence",
           "policy",
@@ -86018,6 +86217,124 @@
           "record",
           "recurring",
           "automated"
+        ]
+      },
+      "EvidenceKindFeedbackTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "documentId",
+              "version",
+              "kind"
+            ],
+            "properties": {
+              "documentId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "document_version"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "control"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "riskId",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "risk"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "riskId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "statementId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "applicability_statement"
+                ]
+              },
+              "statementId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "prowlerEvidenceId",
+              "controlRevision",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prowler_evidence"
+                ]
+              },
+              "prowlerEvidenceId": {
+                "type": "string"
+              }
+            }
+          }
         ]
       },
       "EvidenceLink": {
@@ -86688,6 +87005,28 @@
             "type": "string"
           }
         }
+      },
+      "EvidenceRequestUploadSelection": {
+        "type": "object",
+        "description": "A document version uploaded on an evidence request submission, frozen into the engagement.",
+        "required": [
+          "controlId",
+          "evidenceRequestId",
+          "attempt"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "evidenceRequestId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "EvidenceRetentionClass": {
         "type": "string",
@@ -87495,6 +87834,9 @@
           },
           {
             "$ref": "#/components/schemas/PolicyFeedbackTarget"
+          },
+          {
+            "$ref": "#/components/schemas/EvidenceKindFeedbackTarget"
           }
         ]
       },
@@ -87663,7 +88005,8 @@
       "FindingPage": {
         "type": "object",
         "required": [
-          "findings"
+          "findings",
+          "total"
         ],
         "properties": {
           "findings": {
@@ -87677,6 +88020,10 @@
               "string",
               "null"
             ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -91411,6 +91758,13 @@
               "$ref": "#/components/schemas/HandoffCheck"
             }
           },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffControl"
+            },
+            "description": "Selected control register records at their pinned revisions, each with its canonical JSON\nfile path inside the package."
+          },
           "documentVersions": {
             "type": "array",
             "items": {
@@ -91562,6 +91916,25 @@
           },
           {
             "$ref": "#/components/schemas/OmittedSelectedCheck"
+          }
+        ]
+      },
+      "HandoffControl": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SelectedControl"
+          },
+          {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "Path of the canonical control revision JSON record inside the package."
+              }
+            }
           }
         ]
       },
@@ -91845,6 +92218,7 @@
           "checks",
           "reports",
           "documentVersions",
+          "controls",
           "manualEvidence",
           "prowlerEvidence",
           "policies",
@@ -91874,6 +92248,11 @@
             "minimum": 0
           },
           "checks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "controls": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -113762,6 +114141,34 @@
           },
           {
             "type": "object",
+            "description": "A document version uploaded on an evidence request submission, judged by its evidence date.",
+            "required": [
+              "controlId",
+              "evidenceRequestId",
+              "attempt",
+              "kind"
+            ],
+            "properties": {
+              "attempt": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlId": {
+                "type": "string"
+              },
+              "evidenceRequestId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "evidence_request_upload"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "A policy, judged by the published revisions in force in the window.",
             "required": [
               "policyId",
@@ -114029,6 +114436,13 @@
           }
         },
         "additionalProperties": false
+      },
+      "PinnedControlApplicability": {
+        "type": "string",
+        "enum": [
+          "applicable",
+          "excluded"
+        ]
       },
       "PinnedExceptionCheckResult": {
         "type": "string",
@@ -125824,6 +126238,25 @@
           }
         }
       },
+      "ReviewEvidenceKind": {
+        "type": "string",
+        "description": "Evidence kind bucket reported inside [`ReviewSummary::by_kind`].",
+        "enum": [
+          "check",
+          "report",
+          "policy",
+          "policy_roster",
+          "document_version",
+          "evidence_request_upload",
+          "control",
+          "manual_evidence",
+          "prowler_evidence",
+          "applicability_statement",
+          "iso27001_soa",
+          "risk",
+          "risk_snapshot"
+        ]
+      },
       "ReviewEvidenceRequest": {
         "type": "object",
         "required": [
@@ -126064,6 +126497,43 @@
           "yearly"
         ]
       },
+      "ReviewKindSummary": {
+        "type": "object",
+        "description": "Review-state breakdown for one evidence kind present in the engagement.",
+        "required": [
+          "kind",
+          "total",
+          "accepted",
+          "waitingForReview",
+          "flagged",
+          "notProvided"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "flagged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReviewEvidenceKind"
+          },
+          "notProvided": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingForReview": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ReviewMutationResponse": {
         "oneOf": [
           {
@@ -126235,18 +126705,30 @@
       },
       "ReviewSummary": {
         "type": "object",
-        "description": "The selected checks, external reports, pinned policies, frozen policy rosters, ISO 27001\nStatements of Applicability, and frozen risk assessment snapshots by the latest disposition the\naudit team recorded on each: `accepted`, `flagged` (follow-up requested or exception noted) or\n`waitingForReview` (none yet). Other kinds carry no disposition, so they are not counted.",
+        "description": "Every pinned reviewable evidence item by the latest disposition the audit team recorded in the\nfeedback ledger (`accepted`, `flagged`, `waitingForReview`), plus items currently unavailable\nto the reviewer (`notProvided`: withdrawn, tombstoned without redaction, or awaiting a required\nredacted copy), and the same counts broken down by evidence kind.",
         "required": [
           "accepted",
           "flagged",
-          "waitingForReview"
+          "waitingForReview",
+          "notProvided",
+          "byKind"
         ],
         "properties": {
           "accepted": {
             "type": "integer",
             "format": "int64"
           },
+          "byKind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewKindSummary"
+            }
+          },
           "flagged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notProvided": {
             "type": "integer",
             "format": "int64"
           },
@@ -129314,12 +129796,80 @@
           }
         ]
       },
+      "SelectedControl": {
+        "type": "object",
+        "description": "A control register record pinned into an audit engagement at an exact revision.",
+        "required": [
+          "controlId",
+          "revision",
+          "title",
+          "objective",
+          "scope",
+          "ownerMemberId",
+          "owner",
+          "applicability",
+          "applicabilityRationale",
+          "nextReviewOn",
+          "revisedAt",
+          "selectedAt",
+          "revisionDigest"
+        ],
+        "properties": {
+          "applicability": {
+            "$ref": "#/components/schemas/PinnedControlApplicability"
+          },
+          "applicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "nextReviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Exact control revision frozen when the control was pinned to this engagement."
+          },
+          "revisionDigest": {
+            "type": "string",
+            "description": "Deterministic `sha256:<hex>` digest of the canonical control revision record exported in\n`controls/{controlId}/r{revision}/control.json`."
+          },
+          "scope": {
+            "type": "string"
+          },
+          "selectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "SelectedDocumentVersion": {
         "type": "object",
         "description": "The exact version and digest frozen when the engagement was created (or its immutable redacted\nderivative when restricted export applies).",
         "required": [
           "controlId",
-          "pinId",
           "documentId",
           "documentTitle",
           "version",
@@ -129359,6 +129909,10 @@
             "format": "date",
             "description": "The date the evidence is about; the period check uses it."
           },
+          "evidenceRequestId": {
+            "type": "string",
+            "description": "Evidence request ID when pinned from an evidence-request upload; absent for control pins."
+          },
           "fileName": {
             "type": "string"
           },
@@ -129370,7 +129924,8 @@
             "description": "Original immutable SHA-256 digest when `redacted` is true."
           },
           "pinId": {
-            "type": "string"
+            "type": "string",
+            "description": "Control document pin ID when pinned from control documents; absent for evidence-request uploads."
           },
           "redacted": {
             "type": "boolean",
@@ -129394,6 +129949,11 @@
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "submissionAttempt": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Submission attempt number when pinned from an evidence-request upload."
           },
           "tombstonedAt": {
             "type": [

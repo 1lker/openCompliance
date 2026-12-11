@@ -74,6 +74,8 @@ function countBundleSlots(target: EvidenceSelectionBundle): number {
     + target.manualEvidence.length
     + target.prowlerEvidence.length
     + target.documents.length
+    + target.requestUploads.length
+    + target.controls.length
     + target.policies.length
     + target.risks.length
     + target.internalAudits.length
@@ -294,6 +296,7 @@ export default function AddEvidenceDrawer({
   heldPolicyIds,
   heldPolicyVersions = [],
   heldPolicyRosters = [],
+  heldControlIds = [],
   heldRiskIds,
   heldDocuments,
   heldInternalAuditIds = [],
@@ -313,6 +316,7 @@ export default function AddEvidenceDrawer({
   heldPolicyIds: readonly string[];
   heldPolicyVersions?: readonly HeldPolicyVersion[];
   heldPolicyRosters?: readonly HeldPolicyRoster[];
+  heldControlIds?: readonly string[];
   heldRiskIds: readonly string[];
   heldDocuments: readonly HeldDocumentVersion[];
   heldInternalAuditIds?: readonly string[];
@@ -452,6 +456,7 @@ export default function AddEvidenceDrawer({
 
   const held = useMemo(() => ({
     policyIds: heldPolicyIds,
+    controlIds: heldControlIds,
     riskIds: heldRiskIds,
     documents: heldDocuments,
     internalAuditIds: heldInternalAuditIds,
@@ -470,6 +475,7 @@ export default function AddEvidenceDrawer({
     applicabilityStatementId: cachedDetail?.applicabilityStatement?.id ?? null,
   }), [
     cachedDetail,
+    heldControlIds,
     heldDocuments,
     heldInternalAuditIds,
     heldManagementReviewIds,
@@ -500,12 +506,19 @@ export default function AddEvidenceDrawer({
         controlId: doc.controlId,
         pinId: doc.pinId,
       })),
+      ...bundle.requestUploads.map((upload): PeriodRecord => ({
+        kind: "evidence_request_upload",
+        controlId: upload.controlId,
+        evidenceRequestId: upload.evidenceRequestId,
+        attempt: upload.attempt,
+      })),
     ].map(periodKey)),
     [
       bundle.documents,
       bundle.manualEvidence,
       bundle.policies,
       bundle.prowlerEvidence,
+      bundle.requestUploads,
       canonicalSelections,
       policyRosters,
       policyVersions,
@@ -572,11 +585,17 @@ export default function AddEvidenceDrawer({
           })),
         );
         const policyIds = bundle.policies.map(({ id }) => id);
+        const controlIds = bundle.controls.map(({ id }) => id);
         const riskIds = bundle.risks.map(({ id }) => id);
         const internalAuditIds = bundle.internalAudits.map(({ id }) => id);
         const managementReviewIds = bundle.managementReviews.map(({ id }) => id);
         const nonconformityIds = bundle.nonconformities.map(({ id }) => id);
         const documentVersionSelections = bundle.documents.map(({ controlId, pinId }) => ({ controlId, pinId }));
+        const evidenceRequestUploadSelections = bundle.requestUploads.map(({ controlId, evidenceRequestId, attempt }) => ({
+          controlId,
+          evidenceRequestId,
+          attempt,
+        }));
         const canonicalManualSelections = bundle.manualEvidence
           .map(({ controlId, manualEvidenceId }) => ({ controlId, manualEvidenceId }))
           .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.manualEvidenceId.localeCompare(b.manualEvidenceId));
@@ -591,11 +610,13 @@ export default function AddEvidenceDrawer({
           policyIds,
           ...(canonicalPolicyVersions.length > 0 ? { policyVersionSelections: canonicalPolicyVersions } : {}),
           ...(canonicalPolicyRosters.length > 0 ? { policyRosterSelections: canonicalPolicyRosters } : {}),
+          ...(controlIds.length > 0 ? { controlIds } : {}),
           ...(riskIds.length > 0 ? { riskIds } : {}),
           ...(internalAuditIds.length > 0 ? { internalAuditIds } : {}),
           ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
           ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),
           documentVersionSelections,
+          ...(evidenceRequestUploadSelections.length > 0 ? { evidenceRequestUploadSelections } : {}),
           ...(canonicalSelections.length > 0 ? { selections: canonicalSelections } : {}),
           ...(canonicalManualSelections.length > 0 ? { manualEvidenceSelections: canonicalManualSelections } : {}),
           ...(canonicalProwlerSelections.length > 0 ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),

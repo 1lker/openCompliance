@@ -230,20 +230,15 @@ export function ReviewerFeedbackDrawers({
     }
   }
 
-  const isPolicyTarget = selection.kind === "policy_version" || selection.kind === "policy_roster";
-  const isIsoTarget = selection.kind === "iso27001_soa" || selection.kind === "risk_snapshot";
-  const dispositionSubtitle = isPolicyTarget
-    ? (selectionLabel ? `Bound to ${selectionLabel}.` : "Bound to this pinned policy record.")
-    : isIsoTarget
-      ? (selectionLabel
-          ? `Tracked separately from organisational status for ${selectionLabel}.`
-          : "Tracked separately from organisational status and bound to this selected record.")
-      : "Tracked separately from automated check outcomes and bound to this pinned revision.";
-  const followUpSubtitle = isPolicyTarget
-    ? (selectionLabel ? `Ask the operator for clarification on ${selectionLabel}.` : "Ask the operator for clarification on this pinned policy record.")
-    : isIsoTarget
-      ? (selectionLabel ? `Ask the operator for clarification on ${selectionLabel}.` : "Ask the operator for clarification on this selected item.")
-      : "Ask the operator for clarification on this selected item.";
+  const isCheckOrReport = selection.kind === "check" || selection.kind === "report";
+  const dispositionSubtitle = selectionLabel
+    ? `Bound to ${selectionLabel}.`
+    : isCheckOrReport
+      ? "Tracked separately from automated check outcomes and bound to this pinned revision."
+      : "Bound to this pinned evidence record.";
+  const followUpSubtitle = selectionLabel
+    ? `Ask the operator for clarification on ${selectionLabel}.`
+    : "Ask the operator for clarification on this selected item.";
 
   return (
     <>
