@@ -8,7 +8,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
-import { TITLE_MAX } from "../shared/limits";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { ContentStack, FilterBar, InlineFacts, RegisterTable, TightStack } from "../ui/layout";
@@ -18,6 +17,7 @@ import {
   buildFindingsRouteSearch,
   FINDING_STATUS_OPTIONS,
   findingStatus,
+  normalizeFindingsSearch,
   type FindingsRoute,
   type FindingStatus,
 } from "./helpers";
@@ -88,7 +88,7 @@ export function FindingsFilterBar({
         placeholder="Search findings"
         type="search"
         value={route.q}
-        onChange={(value) => onSearchChange(Array.from(value).slice(0, TITLE_MAX).join(""))}
+        onChange={(value) => onSearchChange(normalizeFindingsSearch(value))}
       />
       <MultiSelector
         label="Status"

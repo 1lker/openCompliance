@@ -6,7 +6,7 @@ import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
 import { FindingPeek } from "./external-findings/FindingPeek";
 import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
 import { FindingsFilterBar, FindingsList } from "./external-findings/FindingsList";
-import { buildFindingsRouteSearch } from "./external-findings/helpers";
+import { buildFindingsRouteSearch, UNFILTERED_FINDINGS_KEY } from "./external-findings/helpers";
 import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { hrefForViewSearch } from "./routes/paths";
@@ -164,7 +164,12 @@ export default function ExternalFindings({
       : vm.listHref;
 
   const hasFilters = vm.route.q.trim().length > 0 || vm.route.status.length > 0;
-  const isEmptyRegister = !hasFilters && findings.length === 0 && vm.route.after === null;
+  const isEmptyRegister = !hasFilters
+    && vm.route.after === null
+    && findings.length === 0
+    && vm.listState.loadedFilterKey === UNFILTERED_FINDINGS_KEY
+    && vm.listState.loadedAfter === null
+    && (vm.listState.total === null || vm.listState.total === 0);
 
   const toolbar = !isEmptyRegister ? (
     <FindingsFilterBar

@@ -55,6 +55,20 @@ function parseTab(value: string | null): FindingsTab {
   return "reports";
 }
 
+export const UNFILTERED_FINDINGS_KEY = "\0";
+
+/** Strip NUL characters and cap search text at the API's `TITLE_MAX` code-point bound. */
+export function normalizeFindingsSearch(value: string): string {
+  const withoutNul = value.replaceAll("\0", "");
+  const chars = [...withoutNul];
+  return chars.length <= TITLE_MAX ? withoutNul : chars.slice(0, TITLE_MAX).join("");
+}
+
+/** Canonical key for the active server-side search and status filters. */
+export function findingsFilterKey(q: string, statuses: readonly FindingStatus[]): string {
+  return `${q.trim()}\0${statuses.join(",")}`;
+}
+
 /** Parse External Findings URL search params into a typed route state. */
 export function parseFindingsRoute(search: string): FindingsRoute {
   const params = new URLSearchParams(search);
@@ -63,7 +77,7 @@ export function parseFindingsRoute(search: string): FindingsRoute {
   const peekRaw = params.get("peek");
   const peekId = !findingId && peekRaw && peekRaw.length > 0 ? peekRaw : null;
   const tab = parseTab(params.get("tab"));
-  const q = params.get("q") ?? "";
+  const q = normalizeFindingsSearch(params.get("q") ?? "");
   const status = [...new Set(params.getAll("status").filter(isFindingStatus))];
   const afterRaw = params.get("after");
   const after = afterRaw && afterRaw.length > 0 ? afterRaw : null;
@@ -81,8 +95,9 @@ export function buildFindingsRouteSearch(route: Partial<FindingsRoute>): string 
   } else if (route.peekId) {
     params.set("peek", route.peekId);
   }
-  if (route.q && route.q.length > 0) {
-    params.set("q", route.q);
+  const normalizedQ = route.q ? normalizeFindingsSearch(route.q) : "";
+  if (normalizedQ.length > 0) {
+    params.set("q", normalizedQ);
   }
   for (const state of route.status ?? []) {
     if (isFindingStatus(state)) {
@@ -124,6 +139,8 @@ export type ListState =
       total: number | null;
       nextAfter: string | null;
       loadedAfter: string | null;
+      /** Filter key that produced this settled list response. */
+      loadedFilterKey: string;
       loadedAt: string;
       stale?: boolean;
     };

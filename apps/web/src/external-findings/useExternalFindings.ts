@@ -7,6 +7,7 @@ import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   buildFindingsRouteSearch,
+  findingsFilterKey,
   mergeUniqueReports,
   parseFindingsRoute,
   type DetailState,
@@ -55,7 +56,7 @@ export function useExternalFindings({
   const showList = route.findingId === null;
   const searchQuery = route.q.trim();
   const statusKey = route.status.join(",");
-  const filterKey = `${searchQuery}\0${statusKey}`;
+  const filterKey = findingsFilterKey(route.q, route.status);
 
   const [listState, setListState] = useState<ListState>({ kind: "loading" });
   const [listFetching, setListFetching] = useState(false);
@@ -255,6 +256,7 @@ export function useExternalFindings({
           total: page.total ?? null,
           nextAfter: page.nextAfter ?? null,
           loadedAfter: requestedAfter,
+          loadedFilterKey: filterKey,
           loadedAt: new Date().toISOString(),
         });
       },

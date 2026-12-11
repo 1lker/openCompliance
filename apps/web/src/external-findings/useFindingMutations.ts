@@ -13,6 +13,7 @@ import {
   mergeUniqueReports,
   reportErrorMessage,
   resolveRequestId,
+  UNFILTERED_FINDINGS_KEY,
   validateCreateFinding,
   validateRecordReport,
   type DetailState,
@@ -195,6 +196,7 @@ export function useFindingMutations({
             total: 1,
             nextAfter: null,
             loadedAfter: null,
+            loadedFilterKey: UNFILTERED_FINDINGS_KEY,
             loadedAt: new Date().toISOString(),
           };
         }
