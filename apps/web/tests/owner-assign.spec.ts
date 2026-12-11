@@ -241,7 +241,7 @@ function vulnerabilityDetail(access: WorkspaceAccess, item: Vulnerability) {
 
 async function chooseOwner(page: Page, owner: Locator, name: string) {
   await owner.click();
-  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill(name.split(" ")[0]);
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill(name.split(" ")[0]!);
   await page.getByRole("option", { name: new RegExp(name) }).click();
 }
 
@@ -269,10 +269,12 @@ test("a vulnerability's owner is assigned by clicking it, and Retry after a fail
   await expect(owner).toBeVisible();
 
   await chooseOwner(page, owner, "Omar Haddad");
-  await expect(notifications(page).getByText("The owner could not be changed.")).toBeVisible();
+  const retry = notifications(page).getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(notifications(page).getByRole("button", { name: "Reload" })).toHaveCount(0);
   await expect(owner).toBeVisible();
 
-  await notifications(page).getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);

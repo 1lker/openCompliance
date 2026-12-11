@@ -11,7 +11,8 @@ import "./owner-field.css";
 
 /**
  * Saves the chosen member as the record's owner. It resolves once the record on screen names the new owner and
- * rejects when nothing was saved. A retry of the same choice passes the same request ID, so the server replays it.
+ * rejects when nothing was saved. A retry of the same choice passes the same request ID, for the endpoints that
+ * replay one.
  */
 export type OwnerSave = (memberId: string, requestId: string) => Promise<void>;
 
@@ -63,6 +64,8 @@ export function OwnerField({
   const toast = useActionToast();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  // The request ID of the latest choice: a Retry left from an earlier choice never overwrites a newer one.
+  const latest = useRef("");
 
   if (!canChange) return <Person person={owner} operator={operator} size={size} inline />;
 
@@ -78,7 +81,11 @@ export function OwnerField({
       if (isConflict(failure)) {
         toast.failed("The record changed since you opened it.", { reload: onReload });
       } else {
-        toast.failed("The owner could not be changed.", { retry: () => void save(memberId, requestId) });
+        toast.failed("The owner could not be changed.", {
+          retry: () => {
+            if (latest.current === requestId) void save(memberId, requestId);
+          },
+        });
       }
     } finally {
       pending.current = false;
@@ -123,7 +130,8 @@ export function OwnerField({
             onChange={(memberId) => {
               if (memberId === "" || memberId === owner?.id) return;
               close();
-              void save(memberId, createRequestId());
+              latest.current = createRequestId();
+              void save(memberId, latest.current);
             }}
           />
         </div>

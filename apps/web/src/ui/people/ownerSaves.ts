@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { requestControlResponse } from "../../controls/transport";
 import { changeDataSubjectRequestOwner, dsrKeys } from "../../data-subject-requests/api";
+import type { DataSubjectRequestPage } from "../../data-subject-requests/types";
 import { personOf } from "../../people/personRecord";
 import { invalidatePolicyData } from "../../policies/queries";
 import type { Policy } from "../../policies/transport";
@@ -17,8 +18,10 @@ import type { PersonRecord } from "../Person";
 
 /**
  * One owner save per record type, each through the endpoint that record already has. A save resolves once the
- * cached views that show the record name the new owner, and rejects when nothing was saved. `reload` reads the
- * record again after a save found that it changed since it was loaded.
+ * cached views that show the record name the new owner, from the write's reply, and rejects when nothing was
+ * saved. Vulnerability and processing activity saves send the request ID, so a retry of the same choice is
+ * replayed; the privacy request and policy endpoints take none. `reload` reads the record again after a save
+ * found that it changed since it was loaded.
  */
 
 /** A privacy request: `POST /api/data-subject-requests/{id}/owner`. */
@@ -26,8 +29,17 @@ export function useDsrOwnerSave(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   const save = useCallback(async (dsrId: string, ownerMemberId: string): Promise<void> => {
     const response = await changeDataSubjectRequestOwner(access, dsrId, { ownerMemberId }, withRequestTimeout());
+    const { owner, updatedAt } = response.request;
     queryClient.setQueryData(dsrKeys.detail(access, dsrId), response);
-    await queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
+    queryClient.setQueriesData<DataSubjectRequestPage>({ queryKey: dsrKeys.lists(access) }, (page) => (page
+      ? {
+        ...page,
+        requests: page.requests.map((row) => (row.id === dsrId
+          ? { ...row, owner, ownerMemberId: response.request.ownerMemberId, updatedAt }
+          : row)),
+      }
+      : page));
+    void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
   }, [access, queryClient]);
   const reload = useCallback((dsrId: string) => {
     void queryClient.invalidateQueries({ queryKey: dsrKeys.detail(access, dsrId) });
