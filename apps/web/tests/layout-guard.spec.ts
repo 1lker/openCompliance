@@ -3,9 +3,10 @@ import { ESLint } from "eslint";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Check } from "../src/api";
 import { activityEvent, activityPath, operator, priya } from "./support/activityMocks";
-import { checkSummaryPage } from "./support/checkRoutes";
-import { mockOperatorWorkspace } from "./support/headerViews";
+import { routeChecks } from "./support/checkRoutes";
+import { mockOperatorWorkspace, routeOpenedCheck } from "./support/headerViews";
 
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const srcRoot = join(webRoot, "src");
@@ -142,16 +143,20 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
   await page.route(activityPath, (route) =>
     route.fulfill({ json: { access: operator, events, nextBefore: null } }),
   );
-  const checks = Array.from({ length: 25 }, (_, index) => ({
+  const makeCheck = (index: number): Check => ({
     id: `check-${index + 1}`,
     title: `Automated check ${index + 1}`,
+    description: `Recorded verification summary ${index + 1}.`,
     repository: "northwind/platform",
     checkedAt: `2026-12-07T09:${String(59 - index).padStart(2, "0")}:00Z`,
-    status: index % 3 === 0 ? "failed" : "passed",
-  }));
-  await page.route("**/api/check-summaries*", (route) =>
-    route.fulfill({ json: checkSummaryPage({ access: operator, checks }, route.request().url()) }),
-  );
+    status: "passed",
+    rule: "Production repositories must retain verified change records.",
+    observations: [],
+  });
+  const firstCheck = makeCheck(0);
+  const checks = Array.from({ length: 25 }, (_, index) => (index === 0 ? firstCheck : makeCheck(index)));
+  await routeOpenedCheck(page, firstCheck);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks } }));
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/settings/activity");
