@@ -16,6 +16,7 @@ import { ApiError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
+import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -54,10 +55,13 @@ import { VendorCatalogPicker } from "./VendorCatalogPicker";
 import {
   reviewDocumentPickerSubtitle,
   reviewDocumentPickerTitles,
+  reviewDocumentUploadSubtitle,
+  reviewDocumentUploadTitles,
   useVendorDocumentPicker,
   VendorDocumentPickerFields,
   type DocumentVersionChoice,
   type ReviewDocumentKind,
+  type VendorDocumentPickerMode,
 } from "./VendorDocumentPicker";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -95,15 +99,15 @@ function options<T extends string>(labels: Record<T, string>) {
   return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }
 
-function Shell({ task, subtitle, size, busy, waiting = false, error, missing, isDirty, returnFocusFallbackRef, onClose, onSubmit, children }: {
+function Shell({ task, subtitle, size, busy, waiting = false, error, missing, isDirty, formRef, returnFocusFallbackRef, onClose, onSubmit, children }: {
   task: VendorTask; subtitle?: string; size?: "default" | "wide"; busy: boolean; waiting?: boolean; error: string | null;
-  missing: string | null; isDirty: boolean; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  missing: string | null; isDirty: boolean; formRef?: RefObject<HTMLFormElement | null>; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
     <FormDrawer title={titles[task]} subtitle={subtitle} size={size} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
       submitLabel={submitLabels[task]} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
-      disabledReason={missing ?? undefined} error={error ?? undefined} returnFocusFallbackRef={returnFocusFallbackRef}>
+      disabledReason={missing ?? undefined} error={error ?? undefined} formRef={formRef} returnFocusFallbackRef={returnFocusFallbackRef}>
       {children}
     </FormDrawer>
   );
@@ -204,8 +208,24 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   }));
   const [fields, setFields] = useState<FormFields>(opened);
   const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
+  const [shownBadLinks, setShownBadLinks] = useState<Partial<Record<LinkField, boolean>>>({});
+  const formRef = useRef<HTMLFormElement | null>(null);
   const write = useWrite(onAccessChange);
   const set = <K extends keyof FormFields>(key: K) => (value: FormFields[K]) => setFields((previous) => ({ ...previous, [key]: value }));
+  const setLink = (key: LinkField) => (value: string) => {
+    setFields((previous) => ({ ...previous, [key]: value }));
+    // Clear an existing URL error as soon as the field becomes valid or empty.
+    const trimmed = value.trim();
+    if (shownBadLinks[key] && (trimmed === "" || isHttpsLink(trimmed))) {
+      setShownBadLinks((previous) => ({ ...previous, [key]: false }));
+    }
+  };
+  const blurLink = (key: LinkField) => () => {
+    const trimmed = fields[key].trim();
+    if (trimmed !== "" && !isHttpsLink(trimmed)) {
+      setShownBadLinks((previous) => ({ ...previous, [key]: true }));
+    }
+  };
   // A vendor already in the register opens at once, unless the operator would lose what they entered: then they choose.
   const [registered, setRegistered] = useState<Vendor | null>(null);
   const dirty = useRef(false);
@@ -216,16 +236,21 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       if (dirty.current) setRegistered(existing);
       else onOpenExisting?.(existing);
     },
-    onFill: (fill) => setFields((previous) => ({ ...previous, ...fill, dataShared: "", processingRole: "" })),
+    onFill: (fill) => {
+      setFields((previous) => ({ ...previous, ...fill, dataShared: "", processingRole: "" }));
+      setShownBadLinks({});
+    },
   });
   // While the register is checked for the picked vendor, nothing is typed or saved that the answer would overwrite.
   const locked = write.busy || pick.checking;
-  // The links and the legal entity are checked as the server checks them, so a value it would refuse never enables saving.
+  // Validate URLs on blur or submit rather than while typing, and clear errors immediately once valid.
   const badLink = (key: LinkField) => fields[key].trim() !== "" && !isHttpsLink(fields[key].trim());
+  const showBadLink = (key: LinkField) => Boolean(shownBadLinks[key]) && badLink(key);
   const linkTooLong = (key: LinkField) => characterCount(fields[key].trim()) > TEXT_MAX;
   const linkMessage = (key: LinkField) => linkTooLong(key)
     ? `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter an https address, such as https://example.com.";
   const firstBadLink = linkFields.find(([key]) => badLink(key))?.[0];
+  const firstShownBadLink = linkFields.find(([key]) => showBadLink(key))?.[0];
   const legalEntityTooLong = characterCount(fields.legalEntity.trim()) > TITLE_MAX;
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
@@ -239,11 +264,22 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
             : needsReason && !reason.trim() ? "Record why there is no data processing agreement."
               : legalEntityTooLong ? `Keep the legal entity to ${TITLE_MAX} characters or fewer.`
-                : firstBadLink ? (linkTooLong(firstBadLink) ? `Keep each link to ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter each link as an https address.")
+                : firstShownBadLink ? (linkTooLong(firstShownBadLink) ? `Keep each link to ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter each link as an https address.")
                   : null;
   function submit() {
     const { dataShared, processingRole } = fields;
     if (missing || pick.checking || !dataShared || !processingRole) return;
+    if (firstBadLink) {
+      setShownBadLinks((previous) => {
+        const next = { ...previous };
+        for (const [key] of linkFields) {
+          if (badLink(key)) next[key] = true;
+        }
+        return next;
+      });
+      formRef.current?.querySelector<HTMLInputElement>(`input[name="vendor-link-${firstBadLink}"]`)?.focus();
+      return;
+    }
     const base = {
       ...fields,
       dataShared,
@@ -269,7 +305,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   return (
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Changes revision ${vendor.revision}` : undefined}
       size="wide" busy={write.busy} waiting={pick.checking} error={write.error} missing={missing}
-      isDirty={isDirty} onClose={onClose} onSubmit={submit}>
+      isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
       {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={locked} />
       <TextInput label="Legal entity" isOptional description="The company you contract with." value={fields.legalEntity}
@@ -301,8 +337,9 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       )}
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
       {linkFields.map(([key, label]) => (
-        <TextInput key={key} label={label} isOptional type="url" value={fields[key]} onChange={set(key)} isDisabled={locked}
-          status={badLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
+        <TextInput key={key} htmlName={`vendor-link-${key}`} label={label} isOptional type="url" value={fields[key]}
+          onChange={setLink(key)} onBlur={blurLink(key)} isDisabled={locked}
+          status={showBadLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
       ))}
       {pick.chosen && <CatalogFacts access={access} vendor={pick.chosen} />}
       <OverlayPresence value={registered}>
@@ -456,12 +493,14 @@ export function ReviewDrawer({
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const toast = useActionToast();
   const risks = useRiskChoices(access);
+  const canUploadDocuments = access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
   const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(initialQuestionnaire);
   const [certificateDocument, setCertificateDocument] = useState<DocumentVersionChoice | null>(null);
-  const [picker, setPicker] = useState<ReviewDocumentKind | null>(null);
+  const [picker, setPicker] = useState<{ kind: ReviewDocumentKind; mode: VendorDocumentPickerMode } | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>(OPENING_REVIEW_DECISION);
@@ -480,11 +519,11 @@ export function ReviewDrawer({
   const formRef = useRef<HTMLFormElement | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const write = useWrite(onAccessChange, reviewFieldReasons);
-  const documentPicker = useVendorDocumentPicker(picker !== null, onAccessChange);
+  const documentPicker = useVendorDocumentPicker(picker !== null, access, onAccessChange, picker?.mode ?? "existing");
 
   useLayoutEffect(() => {
     if (picker !== null) {
-      lastPicker.current = picker;
+      lastPicker.current = picker.kind;
       pickerRef.current?.focus();
     }
   }, [picker]);
@@ -538,34 +577,59 @@ export function ReviewDrawer({
       findings: findingsPayload,
     }, signal), () => onSaved(`Review of ${vendor.name} recorded.`));
   }
-  const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaire !== null || certificateName !== ""
+  const questionnaireChanged = (questionnaire?.documentId ?? null) !== (initialQuestionnaire?.documentId ?? null)
+    || (questionnaire?.version ?? null) !== (initialQuestionnaire?.version ?? null);
+  const prefilledFindingsChanged = prefilledFindings.length !== initialFindings.length
+    || prefilledFindings.some((item, index) => {
+      const initial = initialFindings[index];
+      return !initial || item.title !== initial.title || item.riskId !== (initial.riskId ?? "");
+    });
+  const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaireChanged || certificateName !== ""
     || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== ""
-    || prefilledFindings.length > 0;
-  function confirmDocument() {
+    || prefilledFindingsChanged;
+  async function confirmDocument() {
+    if (!picker) return;
+    if (documentPicker.mode === "upload") {
+      const uploaded = await documentPicker.uploadAndSelect();
+      if (!uploaded) return;
+      if (picker.kind === "questionnaire") setQuestionnaire(uploaded);
+      else if (picker.kind === "certificate") setCertificateDocument(uploaded);
+      else setReport(uploaded);
+      write.clearFieldReason();
+      toast.done(`${uploaded.title} uploaded.`);
+      setPicker(null);
+      return;
+    }
     const choice = documentPicker.selectedChoice;
-    if (!choice || !picker) return;
-    if (picker === "questionnaire") setQuestionnaire(choice);
-    else if (picker === "certificate") setCertificateDocument(choice);
+    if (!choice) return;
+    if (picker.kind === "questionnaire") setQuestionnaire(choice);
+    else if (picker.kind === "certificate") setCertificateDocument(choice);
     else setReport(choice);
     write.clearFieldReason();
     setPicker(null);
   }
+  const pickerTitle = picker
+    ? (documentPicker.mode === "upload" ? reviewDocumentUploadTitles[picker.kind] : reviewDocumentPickerTitles[picker.kind])
+    : titles.review;
+  const pickerSubtitle = picker
+    ? (documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle)
+    : vendor.name;
   return (
     <FormDrawer
-      title={picker ? reviewDocumentPickerTitles[picker] : titles.review}
-      subtitle={picker ? reviewDocumentPickerSubtitle : vendor.name}
+      title={pickerTitle}
+      subtitle={pickerSubtitle}
       size="wide"
       controlSize="lg"
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={picker ? () => setPicker(null) : onClose}
-      onSubmit={picker ? confirmDocument : submit}
-      submitLabel={picker ? "Use this version" : submitLabels.review}
-      isSubmitting={picker ? false : write.busy}
-      isSubmitDisabled={picker ? !documentPicker.selectedChoice : false}
+      onSubmit={picker ? () => void confirmDocument() : submit}
+      submitLabel={picker ? (documentPicker.mode === "upload" ? "Upload and use" : "Use this version") : submitLabels.review}
+      isSubmitting={picker ? documentPicker.uploading : write.busy}
+      isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}
       isDirty={picker ? documentPicker.isDirty : isDirty}
       disabledReason={picker ? documentPicker.disabledReason : (missing ?? undefined)}
-      error={picker ? undefined : (banner ?? undefined)}
+      error={picker ? (documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined) : (banner ?? undefined)}
     >
       {picker ? (
         <VendorDocumentPickerFields picker={documentPicker} containerRef={pickerRef} />
@@ -580,10 +644,12 @@ export function ReviewDrawer({
             status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
             onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
           <DocumentField id={reviewFieldIds.report} label="Report received" value={report} isDisabled={write.busy}
-            status={evidenceStatus("report")} onChoose={() => setPicker("report")}
+            status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
+            onUpload={canUploadDocuments ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
             onClear={() => { setReport(null); write.clearFieldReason(); }} />
           <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" value={questionnaire} isDisabled={write.busy}
-            status={evidenceStatus("questionnaire")} onChoose={() => setPicker("questionnaire")}
+            status={evidenceStatus("questionnaire")} onChoose={() => setPicker({ kind: "questionnaire", mode: "existing" })}
+            onUpload={canUploadDocuments ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
             onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
           <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
             value={certificateName} isDisabled={write.busy}
@@ -594,7 +660,8 @@ export function ReviewDrawer({
                 onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
               <DocumentField id={reviewFieldIds.certificate} label="Certificate document" value={certificateDocument} isDisabled={write.busy}
                 description="Without its document, the certificate is kept as a note and does not count towards the tier."
-                status={evidenceStatus("certificate")} onChoose={() => setPicker("certificate")}
+                status={evidenceStatus("certificate")} onChoose={() => setPicker({ kind: "certificate", mode: "existing" })}
+                onUpload={canUploadDocuments ? () => setPicker({ kind: "certificate", mode: "upload" }) : undefined}
                 onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
             </>
           )}

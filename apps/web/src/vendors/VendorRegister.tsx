@@ -7,6 +7,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
 import { useVendors } from "./useVendors";
 import {
@@ -20,6 +21,7 @@ import {
 } from "./VendorDrawers";
 import { VendorList } from "./VendorList";
 import { VendorPeek } from "./VendorPeek";
+import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
 import { VendorRecord } from "./VendorRecord";
 
 const VENDORS_DESCRIPTION = "The vendors you depend on, how critical each one is, and when each review is due.";
@@ -84,7 +86,7 @@ export default function VendorRegister({
     setTask(null);
     toast.done(message);
     if (vendorId && vendorId !== route.vendorId && vendorId !== route.peekId) {
-      navigate({ vendorId, peekId: null, tab: "reviews" });
+      navigate({ vendorId, peekId: null, tab: "reviews", questionnaire: false });
     } else {
       if (route.vendorId === null) {
         markSaved(vendorId ?? route.peekId);
@@ -137,18 +139,37 @@ export default function VendorRegister({
 
   // Any vendor link opens the record, so one that names no vendor says so instead of showing the list.
   if (route.vendorId !== null) {
+    if (route.questionnaire && canReadReviewQuestions(access)) {
+      return (
+        <VendorQuestionnairePage
+          route={route}
+          state={vm.detail}
+          access={access}
+          onRetryVendor={vm.reload}
+          onBackToList={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}
+          onBackToVendor={() => navigate({ questionnaire: false, tab: "reviews" }, false)}
+          onTierSaved={(message) => saved(message)}
+          onReviewSaved={(message) => {
+            toast.done(message);
+            navigate({ questionnaire: false, tab: "reviews" }, true);
+            vm.reload();
+          }}
+          onAccessChange={onAccessChange}
+        />
+      );
+    }
     return (
       <VendorRecord
-        route={route}
+        route={route.questionnaire ? { ...route, questionnaire: false } : route}
         state={vm.detail}
         access={access}
         overlays={drawer}
-        hasExternalOverlay={activeTask !== null}
         onTask={setTask}
+        onOpenQuestionnaire={() => navigate({ questionnaire: true }, false)}
         onRetry={vm.reload}
         onSaved={(message) => saved(message)}
-        onBack={() => navigate({ vendorId: null, peekId: null })}
-        onTab={(tab) => navigate({ tab }, true)}
+        onBack={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}
+        onTab={(tab) => navigate({ tab, questionnaire: false }, true)}
         onAccessChange={onAccessChange}
       />
     );

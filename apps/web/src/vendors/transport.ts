@@ -36,6 +36,29 @@ export type QuestionOption = components["schemas"]["QuestionOption"];
 export type QuestionSource = components["schemas"]["QuestionSource"];
 export type AnswerType = components["schemas"]["AnswerType"];
 export type ConditionOperator = components["schemas"]["ConditionOperator"];
+export type ExaminedDocument = components["schemas"]["ExaminedDocument"];
+
+export type QuestionnaireDraftAnswer = string | string[];
+
+export interface VendorQuestionnaireDraft {
+  answers: Record<string, QuestionnaireDraftAnswer>;
+  excludedRuleIds: string[];
+  questionnaire: ExaminedDocument | null;
+  updatedAt: string;
+  updatedBy: VendorOwnerRef;
+}
+
+export interface VendorQuestionnaireDraftResponse {
+  access: WorkspaceAccess;
+  vendorId: string;
+  draft: VendorQuestionnaireDraft | null;
+}
+
+export interface SaveVendorQuestionnaireDraftInput {
+  answers: Record<string, QuestionnaireDraftAnswer>;
+  excludedRuleIds: string[];
+  questionnaire: { documentId: string; version: number } | null;
+}
 
 export const dataSharedLabels: Record<DataShared, string> = {
   none: "No company data",
@@ -301,6 +324,149 @@ export async function loadVendorReviewQuestions(
     }),
   );
   return decodeVendorReviewQuestions(payload);
+}
+
+function decodeExaminedDocument(value: unknown): ExaminedDocument {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.documentId)
+    || typeof value.version !== "number"
+    || !Number.isInteger(value.version)
+    || value.version < 1
+    || !isNonEmptyString(value.title)
+    || !isNonEmptyString(value.fileName)
+  ) {
+    throw new ApiError(500);
+  }
+  const uploadedThrough = value.uploadedThrough;
+  if (uploadedThrough !== undefined && typeof uploadedThrough !== "string") {
+    throw new ApiError(500);
+  }
+  return {
+    documentId: value.documentId,
+    version: value.version,
+    title: value.title,
+    fileName: value.fileName,
+    ...(uploadedThrough !== undefined ? { uploadedThrough } : {}),
+  };
+}
+
+function decodeQuestionnaireDraftAnswers(value: unknown): Record<string, QuestionnaireDraftAnswer> {
+  if (!isRecord(value)) throw new ApiError(500);
+  const answers: Record<string, QuestionnaireDraftAnswer> = {};
+  for (const [id, raw] of Object.entries(value)) {
+    if (typeof raw === "string") {
+      answers[id] = raw;
+    } else if (isStringArray(raw)) {
+      answers[id] = raw;
+    } else {
+      throw new ApiError(500);
+    }
+  }
+  return answers;
+}
+
+function decodePersonRef(value: unknown): VendorOwnerRef {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.displayName !== "string"
+    || (value.active !== undefined && typeof value.active !== "boolean")
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(value.active !== undefined ? { active: value.active } : {}),
+  };
+}
+
+/** Decodes an untrusted `/api/vendors/{id}/review-questions/draft` payload at the transport boundary. */
+export function decodeVendorQuestionnaireDraftResponse(value: unknown): VendorQuestionnaireDraftResponse {
+  if (!isRecord(value) || !isRecord(value.access) || !isNonEmptyString(value.vendorId)) {
+    throw new ApiError(500);
+  }
+  let draft: VendorQuestionnaireDraft | null;
+  if (value.draft === null) {
+    draft = null;
+  } else if (
+    isRecord(value.draft)
+    && isStringArray(value.draft.excludedRuleIds)
+    && isNonEmptyString(value.draft.updatedAt)
+  ) {
+    const questionnaire = value.draft.questionnaire === null || value.draft.questionnaire === undefined
+      ? null
+      : decodeExaminedDocument(value.draft.questionnaire);
+    draft = {
+      answers: decodeQuestionnaireDraftAnswers(value.draft.answers),
+      excludedRuleIds: value.draft.excludedRuleIds,
+      questionnaire,
+      updatedAt: value.draft.updatedAt,
+      updatedBy: decodePersonRef(value.draft.updatedBy),
+    };
+  } else {
+    throw new ApiError(500);
+  }
+  return {
+    access: value.access as unknown as WorkspaceAccess,
+    vendorId: value.vendorId,
+    draft,
+  };
+}
+
+/** Reads the server-saved in-progress questionnaire draft for one vendor. */
+export async function loadVendorQuestionnaireDraft(
+  vendorId: string,
+  signal: AbortSignal,
+): Promise<VendorQuestionnaireDraftResponse> {
+  const payload = await readJson<unknown>(
+    await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions/draft`, {
+      cache: "no-store",
+      signal: withRequestTimeout(signal),
+    }),
+  );
+  return decodeVendorQuestionnaireDraftResponse(payload);
+}
+
+/** Saves or replaces the server-side in-progress questionnaire draft for one vendor. */
+export async function saveVendorQuestionnaireDraft(
+  access: WorkspaceAccess,
+  vendorId: string,
+  input: SaveVendorQuestionnaireDraftInput,
+  signal?: AbortSignal,
+): Promise<VendorQuestionnaireDraftResponse> {
+  const payload = await readJson<unknown>(
+    await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions/draft`, {
+      method: "PUT",
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: access.workspaceId,
+        memberId: access.memberId,
+        answers: input.answers,
+        excludedRuleIds: input.excludedRuleIds,
+        questionnaire: input.questionnaire,
+      }),
+      signal: signal ? withRequestTimeout(signal) : undefined,
+    }),
+  );
+  return decodeVendorQuestionnaireDraftResponse(payload);
+}
+
+/** Clears the server-side in-progress questionnaire draft for one vendor. */
+export async function clearVendorQuestionnaireDraft(
+  vendorId: string,
+  signal?: AbortSignal,
+): Promise<VendorQuestionnaireDraftResponse> {
+  const payload = await readJson<unknown>(
+    await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions/draft`, {
+      method: "DELETE",
+      cache: "no-store",
+      signal: signal ? withRequestTimeout(signal) : undefined,
+    }),
+  );
+  return decodeVendorQuestionnaireDraftResponse(payload);
 }
 
 /** The write actions on one vendor, each a new revision. */

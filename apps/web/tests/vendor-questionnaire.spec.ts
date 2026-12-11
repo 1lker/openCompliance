@@ -4,9 +4,15 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { buildQuestionnaireCsv, csvSafeCell } from "../src/vendors/questionnaireExport";
 import { canReadReviewQuestions } from "../src/vendors/questionnaireRules";
+import type {
+  ExaminedDocument,
+  QuestionnaireDraftAnswer,
+  VendorQuestionnaireDraft,
+  VendorQuestionnaireDraftResponse,
+} from "../src/vendors/transport";
 import { scanAccessibility } from "./support/accessibility";
-import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 type Vendor = components["schemas"]["Vendor"];
@@ -337,23 +343,111 @@ async function routeBase(page: Page, access: WorkspaceAccess, vendor: Vendor, ge
   await page.route(new RegExp(`/api/vendors/${vendor.id}$`), (route) => route.fulfill({ json: getDetail() }));
 }
 
+function resolveExaminedDoc(ref: { documentId: string; version: number } | null | undefined): ExaminedDocument | null {
+  if (!ref) return null;
+  if (ref.documentId === questionnaireDocument.id) {
+    const version = questionnaireVersions.find((item) => item.version === ref.version) ?? questionnaireDocument.currentVersion;
+    return {
+      documentId: questionnaireDocument.id,
+      version: version.version,
+      title: questionnaireDocument.title,
+      fileName: version.fileName,
+    };
+  }
+  return {
+    documentId: ref.documentId,
+    version: ref.version,
+    title: `Document ${ref.documentId}`,
+    fileName: `doc-${ref.documentId}.pdf`,
+  };
+}
+
+async function routeDraft(
+  page: Page,
+  access: WorkspaceAccess,
+  vendor: Vendor,
+  initial: VendorQuestionnaireDraft | null = null,
+) {
+  let stored: VendorQuestionnaireDraft | null = initial;
+  const reads: number[] = [];
+  const saves: Array<Record<string, unknown>> = [];
+  let deletes = 0;
+
+  await page.route(new RegExp(`/api/vendors/${vendor.id}/review-questions/draft$`), (route) => {
+    const method = route.request().method();
+    if (method === "GET") {
+      reads.push(reads.length + 1);
+      return route.fulfill({
+        json: { access, vendorId: vendor.id, draft: stored } satisfies VendorQuestionnaireDraftResponse,
+      });
+    }
+    if (method === "PUT") {
+      const body = route.request().postDataJSON() as {
+        answers?: Record<string, QuestionnaireDraftAnswer>;
+        excludedRuleIds?: string[];
+        questionnaire?: { documentId: string; version: number } | null;
+      };
+      saves.push(body);
+      const answers = body.answers ?? {};
+      const excludedRuleIds = body.excludedRuleIds ?? [];
+      const questionnaire = resolveExaminedDoc(body.questionnaire);
+      const hasContent = Object.keys(answers).length > 0 || excludedRuleIds.length > 0 || questionnaire !== null;
+      stored = hasContent
+        ? {
+          answers,
+          excludedRuleIds,
+          questionnaire,
+          updatedAt: "2026-12-10T10:00:00Z",
+          updatedBy: priya,
+        }
+        : null;
+      return route.fulfill({
+        json: { access, vendorId: vendor.id, draft: stored } satisfies VendorQuestionnaireDraftResponse,
+      });
+    }
+    if (method === "DELETE") {
+      deletes += 1;
+      stored = null;
+      return route.fulfill({
+        json: { access, vendorId: vendor.id, draft: null } satisfies VendorQuestionnaireDraftResponse,
+      });
+    }
+    return route.fallback();
+  });
+
+  return {
+    get stored() { return stored; },
+    clear() { stored = null; },
+    reads,
+    saves,
+    get deletes() { return deletes; },
+  };
+}
+
 async function routeDocuments(page: Page, access: WorkspaceAccess) {
   const limits = { maxBytes: 8388608, contentTypes: ["application/pdf", "text/csv"] };
-  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({
-    json: { access, documents: [questionnaireDocument], total: 1, nextBefore: null, limits },
-  }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({
+      json: { access, documents: [questionnaireDocument], total: 1, nextBefore: null, limits },
+    });
+  });
   await page.route(/\/api\/documents\/14(?:\?|$)/, (route) => route.fulfill({
     json: { access, document: questionnaireDocument, versions: questionnaireVersions, nextBefore: null, limits },
   }));
 }
 
-function questionGroup(drawer: Locator, questionId: string) {
-  return drawer.getByRole("radiogroup", { name: new RegExp(`^${questionId}:`) });
+function questionnaireMain(page: Page) {
+  return page.locator("#astryx-app-shell-main");
 }
 
-function errorAlert(drawer: Locator) {
+function questionGroup(container: Locator, questionId: string) {
+  return container.getByRole("radiogroup", { name: new RegExp(`^${questionId}:`) });
+}
+
+function errorAlert(container: Locator) {
   // DateField mounts an empty VisuallyHidden role="alert" for date-entry validation; filter to non-empty alert banners.
-  return drawer.getByRole("alert").filter({ hasText: /\S/ });
+  return container.getByRole("alert").filter({ hasText: /\S/ });
 }
 
 function deferred<T = void>() {
@@ -364,9 +458,10 @@ function deferred<T = void>() {
   return { promise, resolve };
 }
 
-test("opens the vendor review questionnaire and re-evaluates conditional follow-ups via ?answers=", { tag: "@narrow" }, async ({ page }) => {
+test("opens the vendor review questionnaire page and re-evaluates conditional follow-ups via ?answers=", { tag: "@narrow" }, async ({ page }) => {
   const queries: Array<string | null> = [];
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) => {
     const answersQuery = new URL(route.request().url()).searchParams.get("answers");
     queries.push(answersQuery);
@@ -374,72 +469,154 @@ test("opens the vendor review questionnaire and re-evaluates conditional follow-
   });
 
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  const openButton = page.getByRole("button", { name: "Review questionnaire", exact: true });
-  await openButton.click();
+  await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
+  await expect(page).toHaveURL(/tab=questionnaire/);
 
-  const drawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await expect(drawer).toBeVisible();
-  await expect(questionGroup(drawer, "VRQ-AI-01")).toBeVisible();
-  await expect(questionGroup(drawer, "VRQ-AI-02")).toBeVisible();
+  const main = questionnaireMain(page);
+  await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+  await expect(questionGroup(main, "VRQ-AI-01")).toBeVisible();
+  await expect(questionGroup(main, "VRQ-AI-02")).toBeVisible();
   expect(queries).toEqual([null]);
 
-  // No horizontal overflow at both desktop and narrow 360px viewports — document, dialog, and scrollable content body.
+  // No horizontal overflow at both desktop and narrow 360px viewports.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  expect(await drawer.evaluate((el) => {
-    const body = el.querySelector<HTMLElement>(".astryx-layout-content");
-    return body !== null && body.scrollWidth <= body.clientWidth;
-  })).toBe(true);
+  expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
   // Unique disclosure names and collapsed "Applies when" condition metadata (not expanded helper prose).
-  const ai01Disclosure = drawer.getByRole("button", { name: "Evidence and rule for VRQ-AI-01", exact: true });
-  const ai02Disclosure = drawer.getByRole("button", { name: "Evidence and rule for VRQ-AI-02", exact: true });
+  const ai01Disclosure = main.getByRole("button", { name: "Evidence and rule for VRQ-AI-01", exact: true });
+  const ai02Disclosure = main.getByRole("button", { name: "Evidence and rule for VRQ-AI-02", exact: true });
   await expect(ai01Disclosure).toBeVisible();
   await expect(ai02Disclosure).toBeVisible();
   await expect(ai02Disclosure).toHaveAttribute("aria-expanded", "false");
   const ai02Note = baseQuestions.find((question) => question.id === "VRQ-AI-02")!.conditionalOn!.note;
-  await expect(drawer.getByText(ai02Note, { exact: true })).toBeHidden();
+  await expect(main.getByText(ai02Note, { exact: true })).toBeHidden();
   await ai02Disclosure.click();
   await expect(ai02Disclosure).toHaveAttribute("aria-expanded", "true");
-  await expect(drawer.getByRole("term").filter({ hasText: "Applies when" })).toBeVisible();
-  await expect(drawer.getByText(ai02Note, { exact: true })).toBeVisible();
+  await expect(main.getByRole("term").filter({ hasText: "Applies when" })).toBeVisible();
+  await expect(main.getByText(ai02Note, { exact: true })).toBeVisible();
   await ai02Disclosure.click();
   await expect(ai02Disclosure).toHaveAttribute("aria-expanded", "false");
-  await expect(drawer.getByText(ai02Note, { exact: true })).toBeHidden();
+  await expect(main.getByText(ai02Note, { exact: true })).toBeHidden();
 
   // Polite live status region starts silent on initial load.
-  const liveStatus = drawer.getByRole("status", { name: "Questionnaire updates", exact: true });
+  const liveStatus = main.getByRole("status", { name: "Questionnaire updates", exact: true });
   await expect(liveStatus).toHaveCount(1);
   await expect(liveStatus).toHaveAttribute("aria-live", "polite");
   await expect(liveStatus).toHaveText("");
 
-  const a11y = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
+  const a11y = await scanAccessibility(page, (axe) => axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
   expect(a11y.violations.map(({ id }) => id)).toEqual([]);
 
   // Answering No to VRQ-AI-01 sends ?answers=VRQ-AI-01:no, removes VRQ-AI-02, and updates the live status region.
-  await questionGroup(drawer, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true }).check();
-  await expect(questionGroup(drawer, "VRQ-AI-02")).toHaveCount(0);
+  await questionGroup(main, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true }).check();
+  await expect(questionGroup(main, "VRQ-AI-02")).toHaveCount(0);
   expect(queries.at(-1)).toBe("VRQ-AI-01:no");
   await expect(liveStatus).toHaveText(/\S/);
   const hiddenAnnouncement = (await liveStatus.textContent())?.trim() ?? "";
   expect(hiddenAnnouncement.length).toBeGreaterThan(0);
 
   // Switching to Yes sends ?answers=VRQ-AI-01:yes, brings VRQ-AI-02 back, and updates the live status region.
-  await questionGroup(drawer, "VRQ-AI-01").getByRole("radio", { name: "Yes", exact: true }).check();
-  await expect(questionGroup(drawer, "VRQ-AI-02")).toBeVisible();
+  await questionGroup(main, "VRQ-AI-01").getByRole("radio", { name: "Yes", exact: true }).check();
+  await expect(questionGroup(main, "VRQ-AI-02")).toBeVisible();
   expect(queries.at(-1)).toBe("VRQ-AI-01:yes");
   await expect(liveStatus).toHaveText(/\S/);
   await expect(liveStatus).not.toHaveText(hiddenAnnouncement);
 
   // Clearing the gate answer queries without ?answers= again.
-  await drawer.getByRole("button", { name: "Clear VRQ-AI-01", exact: true }).click();
-  await expect(questionGroup(drawer, "VRQ-AI-02")).toBeVisible();
+  await main.getByRole("button", { name: "Clear VRQ-AI-01", exact: true }).click();
+  await expect(questionGroup(main, "VRQ-AI-02")).toBeVisible();
   await expect.poll(() => queries.at(-1)).toBeNull();
 
-  // Closing the drawer directly restores focus to the Review questionnaire button.
-  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(drawer).toBeHidden();
-  await expect(openButton).toBeFocused();
+  // Breadcrumb navigates back to the vendor record.
+  await main.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: mediumVendor.name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: mediumVendor.name, exact: true })).toBeVisible();
+});
+
+test("persists questionnaire draft answers across review Cancel, leaving, browser Back, and reload, and clears on Clear draft", async ({ page }) => {
+  await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDocuments(page, operator);
+  const draftStore = await routeDraft(page, operator, mediumVendor);
+  await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) => {
+    const answersQuery = new URL(route.request().url()).searchParams.get("answers");
+    return route.fulfill({ json: makeQuestionsResponse(operator, mediumVendor, answersQuery) });
+  });
+  await page.route("**/api/program/risks*", (route) => route.fulfill({
+    json: { access: operator, items: [], nextBefore: null },
+  }));
+
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
+  await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
+  const main = questionnaireMain(page);
+  await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
+
+  // Fill several answers, attach a completed questionnaire document, and opt out of one triggered rule.
+  await main.getByRole("textbox", { name: /^VRQ-GOV-01:/ }).fill("security@atlas.example");
+  await questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check();
+  await main.getByRole("combobox", { name: /^VRQ-IAM-01:/ }).click();
+  await page.getByRole("option", { name: "Password only", exact: true }).click();
+  await questionGroup(main, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true }).check();
+  await expect(questionGroup(main, "VRQ-AI-02")).toHaveCount(0);
+
+  await main.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Choose questionnaire", exact: true });
+  await picker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: questionnaireDocument.title }).click();
+  await picker.getByRole("button", { name: "Use this version", exact: true }).click();
+  await expect(main.getByText(`${questionnaireDocument.title}, version 2`)).toBeVisible();
+
+  const rulesSection = main.getByRole("region", { name: "Triggered finding rules", exact: true });
+  await rulesSection.getByRole("checkbox", { name: "Include VRQ-IAM-01 as review finding", exact: true }).uncheck();
+
+  const summary = main.getByRole("region", { name: "Questionnaire summary", exact: true });
+  await expect(summary.getByText("Saved", { exact: true })).toBeVisible();
+  expect(draftStore.saves.length).toBeGreaterThan(0);
+
+  // Continue to review, then Cancel without editing: closes cleanly and preserves every draft entry.
+  await main.getByRole("button", { name: "Continue to review", exact: true }).click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await expect(reviewDrawer).toBeVisible();
+  await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(reviewDrawer).toBeHidden();
+  await expect(main.getByRole("textbox", { name: /^VRQ-GOV-01:/ })).toHaveValue("security@atlas.example");
+  await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).toBeChecked();
+  await expect(questionGroup(main, "VRQ-AI-02")).toHaveCount(0);
+  await expect(rulesSection.getByRole("checkbox", { name: "Include VRQ-IAM-01 as review finding", exact: true })).not.toBeChecked();
+  await expect(main.getByText(`${questionnaireDocument.title}, version 2`)).toBeVisible();
+
+  // Leave to the vendor record via browser Back, then return via Review questionnaire.
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: mediumVendor.name, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
+  await expect(main.getByRole("textbox", { name: /^VRQ-GOV-01:/ })).toHaveValue("security@atlas.example");
+  await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).toBeChecked();
+  await expect(questionGroup(main, "VRQ-AI-02")).toHaveCount(0);
+  await expect(rulesSection.getByRole("checkbox", { name: "Include VRQ-IAM-01 as review finding", exact: true })).not.toBeChecked();
+  await expect(main.getByText(`${questionnaireDocument.title}, version 2`)).toBeVisible();
+
+  // Reload the page completely: answers, conditional follow-up state, excluded rules, and document hydrate from server draft.
+  await page.reload();
+  await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
+  await expect(main.getByRole("textbox", { name: /^VRQ-GOV-01:/ })).toHaveValue("security@atlas.example");
+  await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).toBeChecked();
+  await expect(questionGroup(main, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true })).toBeChecked();
+  await expect(questionGroup(main, "VRQ-AI-02")).toHaveCount(0);
+  await expect(rulesSection.getByRole("checkbox", { name: "Include VRQ-IAM-01 as review finding", exact: true })).not.toBeChecked();
+  await expect(main.getByText(`${questionnaireDocument.title}, version 2`)).toBeVisible();
+
+  // Clear draft removes persisted server state and resets the page cleanly.
+  await main.getByRole("button", { name: `More actions for ${mediumVendor.name} review questionnaire`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Clear draft", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Clear questionnaire draft?", exact: true });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Clear draft", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(draftStore.deletes).toBe(1);
+  expect(draftStore.stored).toBeNull();
+  await expect(main.getByRole("textbox", { name: /^VRQ-GOV-01:/ })).toHaveValue("");
+  await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).not.toBeChecked();
+  await expect(questionGroup(main, "VRQ-AI-02")).toBeVisible();
+  await expect(main.getByText("No document chosen", { exact: true })).toBeVisible();
 });
 
 test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights), and printable HTML", { tag: "@webkit" }, async ({ page }) => {
@@ -454,6 +631,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
     "VRQ-AI-01",
   ];
   await routeBase(page, operator, exportVendor, () => makeDetail(operator, exportVendor));
+  await routeDraft(page, operator, exportVendor);
   await page.route(new RegExp(`/api/vendors/${exportVendor.id}/review-questions(?:\\?|$)`), (route) => {
     const answersQuery = new URL(route.request().url()).searchParams.get("answers");
     return route.fulfill({ json: makeQuestionsResponse(operator, exportVendor, answersQuery) });
@@ -461,25 +639,25 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
 
   await page.goto(`/?view=vendors&vendor=${exportVendor.id}`);
   await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await expect(drawer.getByRole("textbox", { name: /^VRQ-GOV-01:/ })).toBeVisible();
-  await expect(questionGroup(drawer, "VRQ-AI-02")).toBeVisible();
+  const main = questionnaireMain(page);
+  await expect(main.getByRole("textbox", { name: /^VRQ-GOV-01:/ })).toBeVisible();
+  await expect(questionGroup(main, "VRQ-AI-02")).toBeVisible();
 
   // Exclude conditional follow-up VRQ-AI-02 before exporting so all 3 formats prove conditional-filter parity.
-  await questionGroup(drawer, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true }).check();
-  await expect(questionGroup(drawer, "VRQ-AI-02")).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Export CSV", exact: true })).toBeEnabled();
-  await expect(drawer.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
-  await expect(drawer.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+  await questionGroup(main, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true }).check();
+  await expect(questionGroup(main, "VRQ-AI-02")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Export CSV", exact: true })).toBeEnabled();
+  await expect(main.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
+  await expect(main.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
 
   // Fill a formula-prefixed answer containing quotes, commas, and HTML tags to verify safe escaping across all 3 formats.
   const trickyAnswer = "=SUM(A1:A2), \"<script>alert(1)</script>\"";
-  await drawer.getByRole("textbox", { name: /^VRQ-GOV-01:/ }).fill(trickyAnswer);
+  await main.getByRole("textbox", { name: /^VRQ-GOV-01:/ }).fill(trickyAnswer);
 
   // CSV export
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
-    drawer.getByRole("button", { name: "Export CSV", exact: true }).click(),
+    main.getByRole("button", { name: "Export CSV", exact: true }).click(),
   ]);
   expect(csvDownload.suggestedFilename()).toMatch(/atlas-support-desk-medium-review-questionnaire\.csv$/);
   const csvPath = await csvDownload.path();
@@ -533,7 +711,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
   // JSON export
   const [jsonDownload] = await Promise.all([
     page.waitForEvent("download"),
-    drawer.getByRole("button", { name: "Export JSON", exact: true }).click(),
+    main.getByRole("button", { name: "Export JSON", exact: true }).click(),
   ]);
   expect(jsonDownload.suggestedFilename()).toMatch(/atlas-support-desk-medium-review-questionnaire\.json$/);
   const jsonPath = await jsonDownload.path();
@@ -555,7 +733,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
   // Printable export via popup renders escaped HTML with vendor name, domain headings, and entered answers.
   const [popup] = await Promise.all([
     page.waitForEvent("popup"),
-    drawer.getByRole("button", { name: "Print", exact: true }).click(),
+    main.getByRole("button", { name: "Print", exact: true }).click(),
   ]);
   await popup.waitForLoadState("domcontentloaded");
   await expect(popup.getByRole("heading", { level: 1 })).toContainText(exportVendor.name);
@@ -571,7 +749,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
   });
   const [htmlDownload] = await Promise.all([
     page.waitForEvent("download"),
-    drawer.getByRole("button", { name: "Print", exact: true }).click(),
+    main.getByRole("button", { name: "Print", exact: true }).click(),
   ]);
   expect(htmlDownload.suggestedFilename()).toMatch(/atlas-support-desk-medium-review-questionnaire\.html$/);
   const htmlPath = await htmlDownload.path();
@@ -589,13 +767,14 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
   expect(htmlText).not.toContain("VRQ-AI-02");
 });
 
-test("attaches completed questionnaire, surfaces triggered finding rules, records review, and lets reviewer open a remediation task", async ({ page }) => {
+test("attaches completed questionnaire, surfaces triggered finding rules, records review, clears draft, and lets reviewer open a remediation task", async ({ page }) => {
   let reviews: VendorReview[] = [];
   const recordedReviews: Array<Record<string, unknown>> = [];
   const remediationWrites: Array<Record<string, unknown>> = [];
 
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor, reviews));
   await routeDocuments(page, operator);
+  const draftStore = await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) => {
     const answersQuery = new URL(route.request().url()).searchParams.get("answers");
     return route.fulfill({ json: makeQuestionsResponse(operator, mediumVendor, answersQuery) });
@@ -606,6 +785,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
   await page.route(`**/api/vendors/${mediumVendor.id}/reviews`, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     recordedReviews.push(body);
+    draftStore.clear();
     const bodyFindings = (body.findings as Array<{ title: string; description?: string | null; riskId?: string | null }>) ?? [];
     reviews = [{
       id: "88",
@@ -718,42 +898,41 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
   });
 
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  const openButton = page.getByRole("button", { name: "Review questionnaire", exact: true });
-  await openButton.click();
-  const drawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await expect(questionGroup(drawer, "VRQ-GOV-05")).toBeVisible();
+  await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
+  const main = questionnaireMain(page);
+  await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
 
-  // Nested document picker cancel-close restores focus to the document trigger button.
-  await drawer.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
+  // Document picker cancel-close restores focus to the document trigger button.
+  await main.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose questionnaire", exact: true });
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(drawer.locator("#vendor-questionnaire-document")).toBeFocused();
+  await expect(main.locator("#vendor-questionnaire-document")).toBeFocused();
 
   // Attach completed questionnaire version via reused VendorDocumentPicker and verify confirm-close focus restore.
-  await drawer.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
+  await main.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: questionnaireDocument.title }).click();
   await picker.getByRole("combobox", { name: "Version" }).click();
   await page.getByRole("option", { name: /^Version 1/ }).click();
   await picker.getByRole("button", { name: "Use this version", exact: true }).click();
-  await expect(drawer.getByText(`${questionnaireDocument.title}, version 1`)).toBeVisible();
-  await expect(drawer.locator("#vendor-questionnaire-document")).toBeFocused();
+  await expect(main.getByText(`${questionnaireDocument.title}, version 1`)).toBeVisible();
+  await expect(main.locator("#vendor-questionnaire-document")).toBeFocused();
 
   // Trigger 4 finding rules: VRQ-GOV-05 = No, VRQ-IAM-01 = Password only, VRQ-LOG-07 = Yes, VRQ-AI-02 = No.
-  const liveStatus = drawer.getByRole("status", { name: "Questionnaire updates", exact: true });
+  const liveStatus = main.getByRole("status", { name: "Questionnaire updates", exact: true });
   await expect(liveStatus).toHaveText("");
-  await questionGroup(drawer, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check();
+  await questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check();
   await expect(liveStatus).toContainText("VRQ-GOV-05");
-  await drawer.getByRole("combobox", { name: /^VRQ-IAM-01:/ }).click();
+  await main.getByRole("combobox", { name: /^VRQ-IAM-01:/ }).click();
   await page.getByRole("option", { name: "Password only", exact: true }).click();
-  await questionGroup(drawer, "VRQ-LOG-07").getByRole("radio", { name: "Yes", exact: true }).check();
-  await questionGroup(drawer, "VRQ-AI-02").getByRole("radio", { name: "No", exact: true }).check();
+  await questionGroup(main, "VRQ-LOG-07").getByRole("radio", { name: "Yes", exact: true }).check();
+  await questionGroup(main, "VRQ-AI-02").getByRole("radio", { name: "No", exact: true }).check();
   await expect(liveStatus).toContainText("VRQ-AI-02");
 
   const gov05 = baseQuestions.find((question) => question.id === "VRQ-GOV-05")!;
   const iam01 = baseQuestions.find((question) => question.id === "VRQ-IAM-01")!;
-  const rulesSection = drawer.getByRole("region", { name: "Triggered finding rules", exact: true });
+  const rulesSection = main.getByRole("region", { name: "Triggered finding rules", exact: true });
   await expect(rulesSection).toBeVisible();
   await expect(rulesSection.getByRole("listitem")).toHaveCount(4);
   await expect(rulesSection).toContainText(gov05.text);
@@ -762,7 +941,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
   await rulesSection.getByRole("checkbox", { name: "Include VRQ-LOG-07 as review finding", exact: true }).uncheck();
 
   // Handoff to Record review drawer carries attached questionnaire + 3 chosen findings (multiline textareas).
-  await drawer.getByRole("button", { name: "Continue to review", exact: true }).click();
+  await main.getByRole("button", { name: "Continue to review", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
   await expect(reviewDrawer).toBeVisible();
   await expect(reviewDrawer.getByText(`${questionnaireDocument.title}, version 1`)).toBeVisible();
@@ -777,13 +956,14 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
   await findingSection.getByRole("button", { name: "Remove finding 3", exact: true }).click();
   await expect(findingSection.getByRole("textbox", { name: "Finding 3", exact: true })).toHaveCount(0);
 
-  // Medium-tier review can be saved with just the attached questionnaire, and restores focus to Review questionnaire.
+  // Medium-tier review saves with the attached questionnaire and returns to the vendor record's Reviews tab.
   const submitReview = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
   await expect(submitReview).toBeEnabled();
   await submitReview.click();
   await expect(reviewDrawer).toBeHidden();
-  await expect(openButton).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: mediumVendor.name, exact: true })).toBeVisible();
   await expect(notifications(page)).toContainText(mediumVendor.name);
+  expect(draftStore.stored).toBeNull();
 
   expect(recordedReviews).toHaveLength(1);
   expect(recordedReviews[0]).toMatchObject({
@@ -832,9 +1012,36 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
   await expect(secondFindingGroup.getByRole("button", { name: "Open item", exact: true })).toBeVisible();
 });
 
-test("High-tier review still requires a report or certificate even with a completed questionnaire, and flags expired dates and missing certifications", async ({ page }) => {
+test("High-tier review requires a report or certificate, supports inline file upload without leaving the drawer, and flags expired dates", async ({ page }) => {
+  const uploadedQueries: Array<Record<string, string>> = [];
+  const recordedReviews: Array<Record<string, unknown>> = [];
+  const uploadedReport: components["schemas"]["Document"] = {
+    ...questionnaireDocument,
+    id: "99",
+    title: "Ledger SOC 2 Type II 2026",
+    versionCount: 1,
+    currentVersion: {
+      ...questionnaireDocument.currentVersion,
+      version: 1,
+      contentType: "application/pdf",
+      fileName: "ledger-soc2-2026.pdf",
+    },
+  };
+
   await routeBase(page, operator, highVendor, () => makeDetail(operator, highVendor));
   await routeDocuments(page, operator);
+  await routeDraft(page, operator, highVendor);
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(/\/api\/documents\?/, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const params = Object.fromEntries(new URL(route.request().url()).searchParams.entries());
+    uploadedQueries.push(params);
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, document: uploadedReport, version: uploadedReport.currentVersion },
+    });
+  });
   await page.route(new RegExp(`/api/vendors/${highVendor.id}/review-questions(?:\\?|$)`), (route) => {
     const answersQuery = new URL(route.request().url()).searchParams.get("answers");
     return route.fulfill({ json: makeQuestionsResponse(operator, highVendor, answersQuery) });
@@ -842,38 +1049,83 @@ test("High-tier review still requires a report or certificate even with a comple
   await page.route("**/api/program/risks*", (route) => route.fulfill({
     json: { access: operator, items: [], nextBefore: null },
   }));
+  await page.route(`**/api/vendors/${highVendor.id}/reviews`, (route) => {
+    recordedReviews.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, vendor: { ...highVendor, revision: 6, change: "reviewed" } },
+    });
+  });
 
   await page.goto(`/?view=vendors&vendor=${highVendor.id}`);
   await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await expect(drawer).toBeVisible();
+  const main = questionnaireMain(page);
+  await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
 
   // Attach completed questionnaire.
-  await drawer.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
+  await main.getByRole("button", { name: "Choose completed questionnaire", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose questionnaire", exact: true });
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: questionnaireDocument.title }).click();
   await picker.getByRole("button", { name: "Use this version", exact: true }).click();
 
   // Trigger High-tier multi_choice ("none") and expired date rules.
-  await drawer.getByRole("checkbox", { name: "None currently held", exact: true }).check();
-  await drawer.getByLabel(/^VRQ-GOV-04:/).fill("2020-01-15");
+  await main.getByRole("checkbox", { name: "None currently held", exact: true }).check();
+  await main.getByLabel(/^VRQ-GOV-04:/).fill("2020-01-15");
 
-  const rulesSection = drawer.getByRole("region", { name: "Triggered finding rules", exact: true });
+  const rulesSection = main.getByRole("region", { name: "Triggered finding rules", exact: true });
   await expect(rulesSection.getByRole("listitem")).toHaveCount(2);
   await expect(rulesSection).toContainText("VRQ-GOV-02");
   await expect(rulesSection).toContainText(baseQuestions.find((question) => question.id === "VRQ-GOV-02")!.text);
   await expect(rulesSection).toContainText("VRQ-GOV-04");
 
   // Continuing to ReviewDrawer keeps submit disabled for High tier without a report or certificate.
-  await drawer.getByRole("button", { name: "Continue to review", exact: true }).click();
+  await main.getByRole("button", { name: "Continue to review", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
   await expect(reviewDrawer.getByText(`${questionnaireDocument.title}, version 2`)).toBeVisible();
   await expect(reviewDrawer.getByRole("button", { name: "Record review", exact: true })).toBeDisabled();
+
+  // Inline file upload inside Record review uploads a PDF report without navigating away from /vendors.
+  await reviewDrawer.getByRole("button", { name: "Upload report received", exact: true }).click();
+  const uploadDrawer = page.getByRole("dialog", { name: "Upload report", exact: true });
+  await expect(uploadDrawer).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await uploadDrawer.locator('input[type="file"]').setInputFiles({
+    name: "ledger-soc2-2026.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%test\n"),
+  });
+  await expect(uploadDrawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("ledger-soc2-2026");
+  await uploadDrawer.getByRole("textbox", { name: /^Title/ }).fill("Ledger SOC 2 Type II 2026");
+  await uploadDrawer.getByRole("button", { name: "Upload and use", exact: true }).click();
+
+  await expect(uploadDrawer).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(reviewDrawer.getByRole("group", { name: "Report received" })).toContainText("Ledger SOC 2 Type II 2026, version 1");
+  expect(uploadedQueries).toHaveLength(1);
+  expect(uploadedQueries[0]).toMatchObject({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    fileName: "ledger-soc2-2026.pdf",
+    title: "Ledger SOC 2 Type II 2026",
+    classification: "internal",
+    ownerMemberId: operator.memberId,
+  });
+
+  // High-tier review can now be recorded directly with both the uploaded report and attached questionnaire.
+  const submitReview = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await expect(submitReview).toBeEnabled();
+  await submitReview.click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(recordedReviews).toHaveLength(1);
+  expect(recordedReviews[0]).toMatchObject({
+    report: { documentId: "99", version: 1 },
+    questionnaire: { documentId: questionnaireDocument.id, version: 2 },
+  });
 });
 
-test("enforces role permissions, hides entry for untiered vendors, handles errors and retries, and guards unsaved answers", async ({ page }) => {
-  // 1. Reviewer role cannot open /review-questions and never sends a request to it, while still seeing recorded questionnaire docs.
+test("enforces role permissions, hides entry for untiered vendors, and handles errors and retries", async ({ page }) => {
+  // 1. Reviewer role cannot open /review-questions (even via direct URL) and never requests it, while seeing recorded docs.
   let questionRequests = 0;
   const reviewWithQuestionnaire: VendorReview = {
     id: "31",
@@ -896,7 +1148,7 @@ test("enforces role permissions, hides entry for untiered vendors, handles error
     questionRequests += 1;
     return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
-  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
   await expect(page.getByRole("heading", { level: 1, name: mediumVendor.name })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review questionnaire" })).toHaveCount(0);
   await expect(page.getByText(`${questionnaireDocument.title}, version 2`)).toBeVisible();
@@ -942,7 +1194,7 @@ test("enforces role permissions, hides entry for untiered vendors, handles error
     contributorQuestionRequests += 1;
     return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
-  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review questionnaire" })).toHaveCount(0);
   expect(contributorQuestionRequests).toBe(0);
@@ -970,12 +1222,13 @@ test("enforces role permissions, hides entry for untiered vendors, handles error
   await expect(page.getByRole("heading", { level: 1, name: endedUntiered.name })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review questionnaire" })).toHaveCount(0);
 
-  // 4. 500 error shows alert Banner with a busy Retry that recovers cleanly; discard guard protects unsaved answers.
+  // 4. 500 error shows alert Banner with a busy Retry that recovers cleanly.
   await page.unrouteAll();
   let attempts = 0;
   const retryStarted = deferred();
   const releaseRetry = deferred();
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), async (route) => {
     attempts += 1;
     if (attempts === 1) {
@@ -989,68 +1242,52 @@ test("enforces role permissions, hides entry for untiered vendors, handles error
     await route.fulfill({ json: makeQuestionsResponse(operator, mediumVendor, null) }).catch(() => undefined);
   });
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  const openDrawer = async () => {
-    await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-    await expect(dialog).toBeVisible();
-    return dialog;
-  };
   try {
-    const firstDrawer = await openDrawer();
-    await expect(errorAlert(firstDrawer)).toBeVisible();
-    const retryButton = firstDrawer.getByRole("button", { name: "Retry", exact: true });
+    await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
+    const main = questionnaireMain(page);
+    await expect(errorAlert(main)).toBeVisible();
+    const retryButton = main.getByRole("button", { name: "Retry", exact: true });
     await retryButton.click();
     await retryStarted.promise;
     await expect(retryButton).toHaveAttribute("aria-busy", "true");
     releaseRetry.resolve();
-    await expect(questionGroup(firstDrawer, "VRQ-GOV-05")).toBeVisible();
-    await expect(firstDrawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-    await firstDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(firstDrawer).toBeHidden();
+    await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
+    await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   } finally {
     releaseRetry.resolve();
   }
 
-  await expectUntouchedClosesAtOnce(page, openDrawer);
-  await expectChangedAsksFirst(
-    page,
-    openDrawer,
-    (dialog) => questionGroup(dialog, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check(),
-    (dialog) => expect(questionGroup(dialog, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).toBeChecked(),
-    "Review questionnaire",
-  );
-
   // 5. 409 tier_required opens Tier drawer from its action, and 404 shows not-found without Retry.
   await page.unrouteAll();
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) =>
     route.fulfill({ status: 409, json: { error: "tier_required" } }),
   );
-  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
-  const conflictDrawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await conflictDrawer.getByRole("button", { name: "Answer tier questions", exact: true }).click();
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
+  const conflictMain = questionnaireMain(page);
+  await conflictMain.getByRole("button", { name: "Answer tier questions", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Answer tier questions", exact: true })).toBeVisible();
 
   await page.unrouteAll();
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }),
   );
-  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
-  const missingDrawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await expect(missingDrawer.getByRole("heading", { level: 2, name: "Vendor not found" })).toBeVisible();
-  await expect(missingDrawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
+  const missingMain = questionnaireMain(page);
+  await expect(missingMain.getByRole("heading", { level: 2, name: "Vendor not found" })).toBeVisible();
+  await expect(missingMain.getByRole("button", { name: "Retry" })).toHaveCount(0);
 
   // 6. 403 refusal hands off to session refusal with no retry.
   await page.unrouteAll();
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) =>
     route.fulfill({ status: 403, json: { error: "role_not_allowed" } }),
   );
-  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
   await expect(page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) })).toBeVisible();
 });
 
@@ -1063,6 +1300,7 @@ test("blocks exports and review continuation while conditional questions are upd
   const releaseRetry = deferred();
 
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), async (route) => {
     const answersQuery = new URL(route.request().url()).searchParams.get("answers");
     if (answersQuery === "VRQ-AI-01:yes") {
@@ -1087,47 +1325,45 @@ test("blocks exports and review continuation while conditional questions are upd
   try {
     await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
     await page.getByRole("button", { name: "Review questionnaire", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-    await expect(questionGroup(drawer, "VRQ-AI-01")).toBeVisible();
-    await expect(questionGroup(drawer, "VRQ-AI-02")).toBeVisible();
+    const main = questionnaireMain(page);
+    await expect(questionGroup(main, "VRQ-AI-01")).toBeVisible();
+    await expect(questionGroup(main, "VRQ-AI-02")).toBeVisible();
 
-    const printButton = drawer.getByRole("button", { name: "Print", exact: true });
-    const csvButton = drawer.getByRole("button", { name: "Export CSV", exact: true });
-    const jsonButton = drawer.getByRole("button", { name: "Export JSON", exact: true });
-    const continueButton = drawer.getByRole("button", { name: "Continue to review", exact: true });
-    const footerStatus = drawer.locator('.oc-drawer-footer-slot ~ [role="status"]');
+    const printButton = main.getByRole("button", { name: "Print", exact: true });
+    const csvButton = main.getByRole("button", { name: "Export CSV", exact: true });
+    const jsonButton = main.getByRole("button", { name: "Export JSON", exact: true });
+    const continueButton = main.getByRole("button", { name: "Continue to review", exact: true });
+    const staleStatus = main.getByRole("status").filter({ hasText: /conditional questions/i });
 
     // Trigger VRQ-AI-02 while VRQ-AI-01 = Yes.
-    await questionGroup(drawer, "VRQ-AI-01").getByRole("radio", { name: "Yes", exact: true }).check();
+    await questionGroup(main, "VRQ-AI-01").getByRole("radio", { name: "Yes", exact: true }).check();
     await aiYesRequested.promise;
     await expect(printButton).toBeEnabled();
-    await questionGroup(drawer, "VRQ-AI-02").getByRole("radio", { name: "No", exact: true }).check();
-    const rulesSection = drawer.getByRole("region", { name: "Triggered finding rules", exact: true });
+    await questionGroup(main, "VRQ-AI-02").getByRole("radio", { name: "No", exact: true }).check();
+    const rulesSection = main.getByRole("region", { name: "Triggered finding rules", exact: true });
     await expect(rulesSection).toBeVisible();
     await expect(rulesSection).toContainText("VRQ-AI-02");
 
     // Switching VRQ-AI-01 to No starts a pending conditional refresh and blocks exports + Continue to review.
-    await questionGroup(drawer, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true }).check();
+    await questionGroup(main, "VRQ-AI-01").getByRole("radio", { name: "No", exact: true }).check();
     await firstUpdateStarted.promise;
     await expect(printButton).toBeDisabled();
     await expect(csvButton).toBeDisabled();
     await expect(jsonButton).toBeDisabled();
     await expect(continueButton).toBeDisabled();
-    await expect(footerStatus).toBeVisible();
-    await expect(footerStatus).toHaveText(/\S/);
+    await expect(staleStatus).toBeVisible();
 
-    // HTTP 500 keeps exports + Continue to review disabled with an alert Banner and footer status reason.
+    // HTTP 500 keeps exports + Continue to review disabled with an alert Banner and status reason.
     releaseFirstUpdate.resolve();
-    await expect(errorAlert(drawer)).toBeVisible();
+    await expect(errorAlert(main)).toBeVisible();
     await expect(printButton).toBeDisabled();
     await expect(csvButton).toBeDisabled();
     await expect(jsonButton).toBeDisabled();
     await expect(continueButton).toBeDisabled();
-    await expect(footerStatus).toBeVisible();
-    await expect(footerStatus).toHaveText(/\S/);
+    await expect(staleStatus).toBeVisible();
 
     // Retry exposes aria-busy="true" while refetching and clears stale VRQ-AI-02 once resolved.
-    const retryButton = drawer.getByRole("button", { name: "Retry", exact: true });
+    const retryButton = main.getByRole("button", { name: "Retry", exact: true });
     await retryButton.click();
     await retryStarted.promise;
     await expect(retryButton).toHaveAttribute("aria-busy", "true");
@@ -1135,14 +1371,14 @@ test("blocks exports and review continuation while conditional questions are upd
     await expect(continueButton).toBeDisabled();
 
     releaseRetry.resolve();
-    await expect(errorAlert(drawer)).toHaveCount(0);
-    await expect(questionGroup(drawer, "VRQ-AI-02")).toHaveCount(0);
+    await expect(errorAlert(main)).toHaveCount(0);
+    await expect(questionGroup(main, "VRQ-AI-02")).toHaveCount(0);
     await expect(rulesSection).toHaveCount(0);
     await expect(printButton).toBeEnabled();
     await expect(csvButton).toBeEnabled();
     await expect(jsonButton).toBeEnabled();
     await expect(continueButton).toBeEnabled();
-    await expect(footerStatus).toHaveCount(0);
+    await expect(staleStatus).toHaveCount(0);
     expect(aiNoAttempts).toBe(2);
   } finally {
     releaseFirstUpdate.resolve();
@@ -1150,7 +1386,7 @@ test("blocks exports and review continuation while conditional questions are upd
   }
 });
 
-test("opens a read-only exportable questionnaire for an ended tiered vendor with no review continuation", async ({ page }) => {
+test("opens a read-only exportable questionnaire page for an ended tiered vendor with no review continuation", async ({ page }) => {
   const endedTieredVendor: Vendor = {
     ...mediumVendor,
     id: "45",
@@ -1161,6 +1397,7 @@ test("opens a read-only exportable questionnaire for an ended tiered vendor with
     change: "ended",
   };
   await routeBase(page, operator, endedTieredVendor, () => makeDetail(operator, endedTieredVendor));
+  const draftStore = await routeDraft(page, operator, endedTieredVendor);
   await page.route(new RegExp(`/api/vendors/${endedTieredVendor.id}/review-questions(?:\\?|$)`), (route) => {
     const answersQuery = new URL(route.request().url()).searchParams.get("answers");
     return route.fulfill({ json: makeQuestionsResponse(operator, endedTieredVendor, answersQuery) });
@@ -1171,18 +1408,19 @@ test("opens a read-only exportable questionnaire for an ended tiered vendor with
   await expect(openButton).toBeVisible();
   await openButton.click();
 
-  const drawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await expect(drawer).toBeVisible();
-  await expect(questionGroup(drawer, "VRQ-GOV-05")).toBeVisible();
+  const main = questionnaireMain(page);
+  await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
+  await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
+  expect(draftStore.reads).toHaveLength(0);
 
   // Ended vendor offers no review continuation, no questionnaire document attachment, and no finding opt-in checkboxes.
-  await expect(drawer.getByRole("button", { name: "Continue to review", exact: true })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-  await expect(drawer.locator("#vendor-questionnaire-document")).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Choose completed questionnaire", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Continue to review", exact: true })).toHaveCount(0);
+  await expect(main.locator("#vendor-questionnaire-document")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Choose completed questionnaire", exact: true })).toHaveCount(0);
 
-  await questionGroup(drawer, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check();
-  const rulesSection = drawer.getByRole("region", { name: "Triggered finding rules", exact: true });
+  await questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check();
+  expect(draftStore.saves).toHaveLength(0);
+  const rulesSection = main.getByRole("region", { name: "Triggered finding rules", exact: true });
   await expect(rulesSection).toBeVisible();
   await expect(rulesSection).toContainText("VRQ-GOV-05");
   await expect(rulesSection.getByRole("checkbox")).toHaveCount(0);
@@ -1190,7 +1428,7 @@ test("opens a read-only exportable questionnaire for an ended tiered vendor with
   // Print, Export CSV, and Export JSON remain usable for ended tiered vendors.
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
-    drawer.getByRole("button", { name: "Export CSV", exact: true }).click(),
+    main.getByRole("button", { name: "Export CSV", exact: true }).click(),
   ]);
   const csvPath = await csvDownload.path();
   expect(csvPath).toBeTruthy();
@@ -1198,7 +1436,7 @@ test("opens a read-only exportable questionnaire for an ended tiered vendor with
 
   const [jsonDownload] = await Promise.all([
     page.waitForEvent("download"),
-    drawer.getByRole("button", { name: "Export JSON", exact: true }).click(),
+    main.getByRole("button", { name: "Export JSON", exact: true }).click(),
   ]);
   const jsonPath = await jsonDownload.path();
   expect(jsonPath).toBeTruthy();
@@ -1207,17 +1445,11 @@ test("opens a read-only exportable questionnaire for an ended tiered vendor with
 
   const [popup] = await Promise.all([
     page.waitForEvent("popup"),
-    drawer.getByRole("button", { name: "Print", exact: true }).click(),
+    main.getByRole("button", { name: "Print", exact: true }).click(),
   ]);
   await popup.waitForLoadState("domcontentloaded");
   await expect(popup.getByRole("heading", { level: 1 })).toContainText(endedTieredVendor.name);
   await popup.close();
-
-  // Clear the answer so Close exits cleanly without a discard prompt and restores focus.
-  await drawer.getByRole("button", { name: "Clear VRQ-GOV-05", exact: true }).click();
-  await drawer.getByRole("button", { name: "Close", exact: true }).last().click();
-  await expect(drawer).toBeHidden();
-  await expect(openButton).toBeFocused();
 
   // If 409 tier_required occurs on an ended vendor, Answer tier questions is omitted.
   await page.unrouteAll();
@@ -1225,10 +1457,9 @@ test("opens a read-only exportable questionnaire for an ended tiered vendor with
   await page.route(new RegExp(`/api/vendors/${endedTieredVendor.id}/review-questions(?:\\?|$)`), (route) =>
     route.fulfill({ status: 409, json: { error: "tier_required" } }),
   );
-  await page.goto(`/?view=vendors&vendor=${endedTieredVendor.id}`);
-  await openButton.click();
-  await expect(drawer.getByRole("heading", { level: 2, name: "Tier required" })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Answer tier questions" })).toHaveCount(0);
+  await page.goto(`/?view=vendors&vendor=${endedTieredVendor.id}&tab=questionnaire`);
+  await expect(main.getByRole("heading", { level: 2, name: "Tier required" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Answer tier questions" })).toHaveCount(0);
 });
 
 test("scopes questionnaire caching to vendor revision so editing to a new revision never shows or exports stale questions", async ({ page }) => {
@@ -1255,6 +1486,7 @@ test("scopes questionnaire caching to vendor revision so editing to a new revisi
   let rev4Attempts = 0;
 
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, currentVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: { access: operator, memberIds: ["priya"], members: [{ memberId: "priya", displayName: "Priya Shah" }], nextAfter: null },
   }));
@@ -1289,12 +1521,12 @@ test("scopes questionnaire caching to vendor revision so editing to a new revisi
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
   const openButton = page.getByRole("button", { name: "Review questionnaire", exact: true });
   await openButton.click();
-  const drawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
-  await expect(questionGroup(drawer, "VRQ-GOV-05")).toBeVisible();
-  await expect(questionGroup(drawer, "VRQ-PRI-01")).toHaveCount(0);
+  const main = questionnaireMain(page);
+  await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
+  await expect(questionGroup(main, "VRQ-PRI-01")).toHaveCount(0);
 
-  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(drawer).toBeHidden();
+  await main.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: mediumVendor.name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: mediumVendor.name, exact: true })).toBeVisible();
 
   // Edit vendor from internal (Medium, rev 3) to personal (High, rev 4).
   await page.getByRole("button", { name: `More actions for ${mediumVendor.name}` }).click();
@@ -1312,25 +1544,25 @@ test("scopes questionnaire caching to vendor revision so editing to a new revisi
 
   // Reopen Review questionnaire at rev 4 while first rev-4 read returns 500: cached rev-3 questions must never appear.
   await openButton.click();
-  await expect(drawer).toBeVisible();
-  await expect(errorAlert(drawer)).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await expect(questionGroup(drawer, "VRQ-GOV-05")).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Print", exact: true })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Export CSV", exact: true })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Export JSON", exact: true })).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Continue to review", exact: true })).toHaveCount(0);
+  await expect(errorAlert(main)).toBeVisible();
+  await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(questionGroup(main, "VRQ-GOV-05")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Print", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Export CSV", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Export JSON", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Continue to review", exact: true })).toHaveCount(0);
 
   // Retrying loads rev-4 High-tier questions cleanly.
-  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(errorAlert(drawer)).toHaveCount(0);
-  await expect(questionGroup(drawer, "VRQ-PRI-01")).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+  await main.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(errorAlert(main)).toHaveCount(0);
+  await expect(questionGroup(main, "VRQ-PRI-01")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
   expect(rev4Attempts).toBe(2);
 });
 
-test("restores focus to Review questionnaire after closing chained Record review and Answer tier questions drawers", async ({ page }) => {
+test("restores focus after closing Record review and Answer tier questions drawers from the questionnaire page", async ({ page }) => {
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
   await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) => {
     const answersQuery = new URL(route.request().url()).searchParams.get("answers");
     return route.fulfill({ json: makeQuestionsResponse(operator, mediumVendor, answersQuery) });
@@ -1339,38 +1571,40 @@ test("restores focus to Review questionnaire after closing chained Record review
     json: { access: operator, items: [], nextBefore: null },
   }));
 
-  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  const openButton = page.getByRole("button", { name: "Review questionnaire", exact: true });
-  const questionnaireDrawer = page.getByRole("dialog", { name: "Review questionnaire", exact: true });
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
+  const main = questionnaireMain(page);
+  const continueButton = main.getByRole("button", { name: "Continue to review", exact: true });
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
 
-  // Chained ReviewDrawer closed via Cancel restores focus to Review questionnaire.
-  await openButton.click();
-  await expect(questionGroup(questionnaireDrawer, "VRQ-GOV-05")).toBeVisible();
-  await questionnaireDrawer.getByRole("button", { name: "Continue to review", exact: true }).click();
+  // ReviewDrawer closed via Cancel restores focus to Continue to review.
+  await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
+  await continueButton.click();
   await expect(reviewDrawer).toBeVisible();
   await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(reviewDrawer).toBeHidden();
-  await expect(openButton).toBeFocused();
+  await expect(continueButton).toBeFocused();
 
-  // Chained ReviewDrawer closed via Escape restores focus to Review questionnaire.
-  await openButton.click();
-  await expect(questionGroup(questionnaireDrawer, "VRQ-GOV-05")).toBeVisible();
-  await questionnaireDrawer.getByRole("button", { name: "Continue to review", exact: true }).click();
+  // ReviewDrawer closed via Escape restores focus to Continue to review.
+  await continueButton.click();
   await expect(reviewDrawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(reviewDrawer).toBeHidden();
-  await expect(openButton).toBeFocused();
+  await expect(continueButton).toBeFocused();
 
-  // Chained TierDrawer from 409 tier_required restores focus on both Cancel and Save.
+  // TierDrawer from 409 tier_required restores focus on Cancel and recovers on Set tier.
   await page.unrouteAll();
   let currentVendor: Vendor = { ...mediumVendor };
+  let tiered = false;
   await routeBase(page, operator, mediumVendor, () => makeDetail(operator, currentVendor));
-  await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) =>
-    route.fulfill({ status: 409, json: { error: "tier_required" } }),
-  );
+  await routeDraft(page, operator, mediumVendor);
+  await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) => {
+    if (!tiered) return route.fulfill({ status: 409, json: { error: "tier_required" } });
+    const answersQuery = new URL(route.request().url()).searchParams.get("answers");
+    return route.fulfill({ json: makeQuestionsResponse(operator, currentVendor, answersQuery) });
+  });
   await page.route(`**/api/vendors/${mediumVendor.id}/tier`, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
+    tiered = true;
     currentVendor = {
       ...currentVendor,
       tier: "low",
@@ -1382,21 +1616,20 @@ test("restores focus to Review questionnaire after closing chained Record review
     return route.fulfill({ status: 201, json: { access: operator, vendor: currentVendor } });
   });
 
-  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  await openButton.click();
-  await questionnaireDrawer.getByRole("button", { name: "Answer tier questions", exact: true }).click();
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
+  const answerTierButton = main.getByRole("button", { name: "Answer tier questions", exact: true });
+  await answerTierButton.click();
   const tierDrawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
   await expect(tierDrawer).toBeVisible();
   await tierDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(tierDrawer).toBeHidden();
-  await expect(openButton).toBeFocused();
+  await expect(answerTierButton).toBeFocused();
 
-  await openButton.click();
-  await questionnaireDrawer.getByRole("button", { name: "Answer tier questions", exact: true }).click();
+  await answerTierButton.click();
   await expect(tierDrawer).toBeVisible();
   await tierDrawer.getByRole("radio", { name: "No", exact: true }).check();
   await tierDrawer.getByRole("button", { name: "Set tier", exact: true }).click();
   await expect(tierDrawer).toBeHidden();
-  await expect(openButton).toBeFocused();
   await expect(notifications(page)).toContainText(mediumVendor.name);
+  await expect(questionGroup(main, "VRQ-AI-01")).toBeVisible();
 });

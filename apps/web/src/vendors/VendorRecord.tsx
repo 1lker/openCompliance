@@ -6,7 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
@@ -28,7 +28,6 @@ import {
   TightStack,
   type FactItem,
 } from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -48,10 +47,9 @@ import {
   type VendorReview,
 } from "./transport";
 import type { Loaded } from "./useVendors";
-import { ReviewDrawer, TierDrawer, type VendorTask } from "./VendorDrawers";
+import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
-import { VendorQuestionnaireDrawer, type QuestionnaireReviewHandoff } from "./VendorQuestionnaireDrawer";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -85,8 +83,8 @@ export interface VendorRecordProps {
   state: Loaded<VendorDetail>;
   access: WorkspaceAccess;
   overlays?: ReactNode;
-  hasExternalOverlay?: boolean;
   onTask: (task: VendorTask) => void;
+  onOpenQuestionnaire: () => void;
   onRetry: () => void;
   onSaved: (message: string) => void;
   onBack: () => void;
@@ -94,39 +92,22 @@ export interface VendorRecordProps {
   onAccessChange: (error?: ApiError) => void;
 }
 
-type QuestionnaireOverlay =
-  | { kind: "questionnaire" }
-  | { kind: "review"; handoff: QuestionnaireReviewHandoff }
-  | { kind: "tier" };
-
-function todayUtc() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export function VendorRecord({
-  route, state, access, overlays, hasExternalOverlay, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
+  route, state, access, overlays, onTask, onOpenQuestionnaire, onRetry, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const questionnaireTriggerRef = useRef<HTMLButtonElement>(null);
   const tabBase = useId();
   const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");
-  const [localOverlay, setLocalOverlay] = useState<QuestionnaireOverlay | null>(null);
-  const externalOverlayOpen = hasExternalOverlay ?? Boolean(overlays);
   const detail = state.data;
   const vendorId = detail?.vendor.id;
   useRecordTitle(detail?.vendor.name);
-  useEffect(() => { setLocalOverlay(null); }, [vendorId]);
-  useEffect(() => { if (externalOverlayOpen) setLocalOverlay(null); }, [externalOverlayOpen]);
   // A link to a remediation item brings that item into view; the heading takes focus otherwise.
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
     review.findings.some((finding) => finding.remediation?.id === route.item));
   useEffect(() => { if (vendorId && !itemShown) heading.current?.focus(); }, [vendorId, itemShown]);
-  const runTask = (task: VendorTask) => {
-    setLocalOverlay(null);
-    onTask(task);
-  };
-  const backHref = hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null }));
+  const runTask = (task: VendorTask) => onTask(task);
+  const backHref = hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null, questionnaire: false }));
   const crumbs = (
     <Breadcrumbs label="Vendor navigation">
       <BreadcrumbItem href={backHref}
@@ -176,17 +157,11 @@ export function VendorRecord({
   ] : [];
   const questionnaireButton = canOpenQuestionnaire ? (
     <Button
-      ref={questionnaireTriggerRef}
       label="Review questionnaire"
       variant="secondary"
-      onClick={(event) => {
-        // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
-        event.currentTarget.focus();
-        setLocalOverlay({ kind: "questionnaire" });
-      }}
+      onClick={onOpenQuestionnaire}
     />
   ) : null;
-  const questionnaireFallbackRef = canOpenQuestionnaire ? questionnaireTriggerRef : heading;
   const headerMenu = menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : null;
   const secondaryActions = questionnaireButton && headerMenu ? (
     <Actions>
@@ -194,55 +169,6 @@ export function VendorRecord({
       {headerMenu}
     </Actions>
   ) : (questionnaireButton ?? headerMenu ?? undefined);
-  const questionnaireOverlay = (
-    <>
-      <OverlayPresence value={!externalOverlayOpen && localOverlay?.kind === "questionnaire"}>
-        <VendorQuestionnaireDrawer
-          access={access}
-          vendor={vendor}
-          todayUtc={todayUtc()}
-          onClose={() => setLocalOverlay(null)}
-          onContinueToReview={(handoff) => setLocalOverlay({ kind: "review", handoff })}
-          onAnswerTier={() => setLocalOverlay({ kind: "tier" })}
-          onAccessChange={onAccessChange}
-        />
-      </OverlayPresence>
-      <OverlayPresence value={!externalOverlayOpen && localOverlay?.kind === "tier"}>
-        <TierDrawer
-          access={access}
-          vendor={vendor}
-          tiering={detail.tiering}
-          returnFocusFallbackRef={questionnaireFallbackRef}
-          onClose={() => setLocalOverlay(null)}
-          onSaved={(message) => {
-            setLocalOverlay(null);
-            onSaved(message);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      </OverlayPresence>
-      <OverlayPresence value={!externalOverlayOpen && localOverlay?.kind === "review" ? localOverlay.handoff : null}>
-        {(handoff) => (
-          <ReviewDrawer
-            access={access}
-            vendor={vendor}
-            rule={detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
-            today={todayUtc()}
-            initialQuestionnaire={handoff.questionnaire}
-            initialFindings={handoff.findings}
-            returnFocusFallbackRef={questionnaireFallbackRef}
-            onClose={() => setLocalOverlay(null)}
-            onSaved={(message) => {
-              setLocalOverlay(null);
-              if (route.tab !== "reviews") onTab("reviews");
-              onSaved(message);
-            }}
-            onAccessChange={onAccessChange}
-          />
-        )}
-      </OverlayPresence>
-    </>
-  );
   const tabId = (tab: VendorTab) => `${tabBase}-tab-${tab}`;
   const panelId = (tab: VendorTab) => `${tabBase}-panel-${tab}`;
 
@@ -293,7 +219,7 @@ export function VendorRecord({
       tabs={tabs}
       facts={summaryFacts}
       notice={notice}
-      overlays={overlays ? <>{overlays}{questionnaireOverlay}</> : questionnaireOverlay}
+      overlays={overlays}
     >
       <TabPanel id={panelId(route.tab)} aria-labelledby={tabId(route.tab)}>
         {route.tab === "reviews" && (

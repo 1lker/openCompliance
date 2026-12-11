@@ -5,8 +5,8 @@ import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { InlineRow } from "../ui/layout";
 import type { DocumentVersionChoice } from "./VendorDocumentPicker";
 
-/** A form field that holds one exact document version and opens the document picker to change it. */
-export function DocumentField({ id, label, description, value, status, isDisabled, onChoose, onClear }: {
+/** A form field that holds one exact document version and opens the document picker or inline upload to change it. */
+export function DocumentField({ id, label, description, value, status, isDisabled, onChoose, onUpload, onClear }: {
   id: string;
   label: string;
   description?: string;
@@ -14,6 +14,7 @@ export function DocumentField({ id, label, description, value, status, isDisable
   status?: FieldStatusInput;
   isDisabled: boolean;
   onChoose: () => void;
+  onUpload?: () => void;
   onClear: () => void;
 }) {
   const labelId = `${id}-label`;
@@ -32,6 +33,10 @@ export function DocumentField({ id, label, description, value, status, isDisable
         </Text>
         <Button id={id} label={value ? "Change" : "Choose document"} aria-label={`${value ? "Change" : "Choose"} ${label.toLowerCase()}`}
           variant="secondary" onClick={onChoose} isDisabled={isDisabled} />
+        {onUpload && (
+          <Button label="Upload file" aria-label={`Upload ${label.toLowerCase()}`}
+            variant="secondary" onClick={onUpload} isDisabled={isDisabled} />
+        )}
         {value && <Button label="Clear" aria-label={`Clear ${label.toLowerCase()}`} variant="ghost" onClick={onClear} isDisabled={isDisabled} />}
       </InlineRow>
     </Field>

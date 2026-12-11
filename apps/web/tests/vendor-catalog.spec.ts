@@ -422,7 +422,7 @@ test("a catalog link that is not https is neither filled in nor offered", async 
   await expect(reference.getByRole("link")).toHaveCount(1);
 });
 
-test("a link the operator types must be an https address before the vendor saves", async ({ page }) => {
+test("a link the operator types is validated on blur or submit and clears immediately once valid", async ({ page }) => {
   const { writes } = await openRegister(page);
   const drawer = await openAddDrawer(page);
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
@@ -430,11 +430,36 @@ test("a link the operator types must be an https address before the vendor saves
   await field(drawer, "Service provided").fill("Typed by hand");
   await answerOwnUse(page, drawer);
   await field(drawer, "Country").fill("Germany");
-  await field(drawer, "Website").fill("http://handtyped.example");
-  await expect(field(drawer, "Website")).toHaveAttribute("aria-invalid", "true");
+
+  const website = field(drawer, "Website");
+  // Typing an incomplete or non-https address does not show an error while the field is focused.
+  await website.focus();
+  await website.fill("https://");
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+
+  // Submitting before blur validates the URL, marks it invalid, and does not post.
+  await website.fill("http://handtyped.example");
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await website.press("Enter");
+  await expect(website).toHaveAttribute("aria-invalid", "true");
   await expect(add).toBeDisabled();
-  await field(drawer, "Website").fill("https://handtyped.example");
-  await expect(field(drawer, "Website")).not.toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+
+  // Fixing the link clears the error immediately without waiting for another blur.
+  await website.fill("https://handtyped.example");
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+
+  // Blurring an invalid link also surfaces the error and disables saving until corrected.
+  await website.fill("http://handtyped.example");
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await website.blur();
+  await expect(website).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+
+  await website.fill("https://handtyped.example");
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
   await add.click();
   await expect(page).toHaveURL(/vendor=31/);
   expect(writes[0]).toMatchObject({ website: "https://handtyped.example", trustPageUrl: null, securityPageUrl: null, legalEntity: null });
@@ -456,15 +481,20 @@ test("a link written without https:// and a host is refused in each link field b
   const website = field(drawer, "Website");
   for (const link of refused) {
     await website.fill(link);
+    await website.blur();
     await expect(website, link).toHaveAttribute("aria-invalid", "true");
     await expect(add, link).toBeDisabled();
   }
   await website.fill("");
   for (const name of ["Trust page", "Security page", "Data processing agreement link", "Subprocessor list"]) {
-    await field(drawer, name).fill("https:handtyped.example");
-    await expect(field(drawer, name), name).toHaveAttribute("aria-invalid", "true");
+    const linkInput = field(drawer, name);
+    await linkInput.fill("https:handtyped.example");
+    await expect(linkInput, `${name} while typing`).not.toHaveAttribute("aria-invalid", "true");
+    await linkInput.blur();
+    await expect(linkInput, name).toHaveAttribute("aria-invalid", "true");
     await expect(add, name).toBeDisabled();
-    await field(drawer, name).fill("");
+    await linkInput.fill("");
+    await expect(linkInput, `${name} cleared`).not.toHaveAttribute("aria-invalid", "true");
   }
   // A path, a query or a fragment may hold an "@"; only the part before them is the host.
   await website.fill("HTTPS://handtyped.example/team@work?mail=a@b#c@d");
@@ -488,9 +518,11 @@ test("a link or a legal entity longer than the register keeps, or a link with a 
   const legalEntity = field(drawer, "Legal entity");
 
   await website.fill(`${prefix}${"a".repeat(2000 - prefix.length + 1)}`);
+  await website.blur();
   await expect(website).toHaveAttribute("aria-invalid", "true");
   await expect(add).toBeDisabled();
   await website.fill(`${prefix}a\u0007b`);
+  await website.blur();
   await expect(website).toHaveAttribute("aria-invalid", "true");
   await expect(add).toBeDisabled();
   const longest = `${prefix}${"a".repeat(2000 - prefix.length)}`;
@@ -523,10 +555,12 @@ test("a link that is only too long is named as too long where the drawer says wh
 
   // An https address that is only too long: the reason names the limit, not the kind of address.
   await website.fill(`${prefix}${"a".repeat(2000 - prefix.length + 1)}`);
+  await website.blur();
   await expect(tooLong).toBeVisible();
   await expect(notHttps).toHaveCount(0);
   // An address that is not https keeps its own reason.
   await website.fill("http://handtyped.example");
+  await website.blur();
   await expect(notHttps).toBeVisible();
   await expect(tooLong).toHaveCount(0);
   await website.fill("");
