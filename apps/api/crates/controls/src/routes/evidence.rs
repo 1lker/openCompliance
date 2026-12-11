@@ -7,7 +7,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS, APPROVE, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_CHECKS_OR_APPROVE, READ_RESTORE_DRILLS,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_CHECKS_OR_APPROVE,
 };
 
 use crate::{
@@ -19,13 +19,13 @@ pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/recovery/drills",
-            route_guard::get(Members(READ_RESTORE_DRILLS), restore_drills::list)
+            route_guard::get(Members(ADMINISTER), restore_drills::list)
                 .post(Members(ADMINISTER), restore_drills::record)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/recovery/drills/{id}",
-            route_guard::get(Members(READ_RESTORE_DRILLS), restore_drills::read),
+            route_guard::get(Members(ADMINISTER), restore_drills::read),
         )
         .route(
             "/checks/{id}/review",
@@ -147,7 +147,10 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/controls/{id}/restore-drills",
             route_guard::get(Members(OWN_CONTROLS), restore_drills::list_for_control)
-                .post(Members(OWN_CONTROLS), restore_drills::attach_to_control)
+                .post(
+                    Members(ADMINISTER_AND_OWN_CONTROLS),
+                    restore_drills::attach_to_control,
+                )
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(

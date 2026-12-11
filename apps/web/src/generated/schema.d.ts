@@ -11788,6 +11788,15 @@ export interface components {
             checkpoint: string | null;
             lastWindow: null | components["schemas"]["CoverageWindow"];
         };
+        /**
+         * @description Paused-collection state exposed to internal workspace members on Home so non-administrators can
+         *     see why collection is paused without calling the administrator-only installation identity route.
+         */
+        CollectionPauseNotice: {
+            mode: components["schemas"]["InstallationMode"];
+            /** Format: date-time */
+            restoredFromBackupAt?: string | null;
+        };
         CommitCsvImportRequest: {
             csvText: string;
             requestId: string;
@@ -23091,6 +23100,7 @@ export interface components {
         OverdueScope: "mine" | "all";
         Overview: {
             access?: null | components["schemas"]["Member"];
+            collectionPause?: null | components["schemas"]["CollectionPauseNotice"];
             /** Format: int64 */
             failed: number;
             /** Format: int64 */
@@ -52119,7 +52129,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding, or control ownership refused; or the route does not admit the member's role */
+            /** @description Workspace administrator, control ownership, origin, or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -72315,7 +72325,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            /** @description Workspace administrator required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -72461,7 +72471,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            /** @description Workspace administrator required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

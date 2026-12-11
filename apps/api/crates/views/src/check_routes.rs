@@ -15,10 +15,11 @@ use sqlx::{Postgres, Transaction};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Role},
+    access::{self, DEMO_WORKSPACE, Role},
     audit_engagement,
     checks::{
-        self, Check, CheckCursor, CheckDetail, CheckSummaries, CheckSummaryFilters, Overview,
+        self, Check, CheckCursor, CheckDetail, CheckSummaries, CheckSummaryFilters,
+        CollectionPauseNotice, Overview,
         export::{ExportRequest, finish_export, scoped_export},
     },
     connector_contract::Provider,
@@ -93,6 +94,18 @@ pub async fn workspace_overview(
             .await
             .map_err(errors::database_unavailable)?,
         None => None,
+    };
+    overview.collection_pause = match member.as_ref() {
+        Some(member) if member.is_operator() && member.workspace_id != DEMO_WORKSPACE => {
+            let identity = open_compliance_core::installation_identity::read(&mut tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+            identity.collection_paused.then_some(CollectionPauseNotice {
+                mode: identity.mode,
+                restored_from_backup_at: identity.restored_from_backup_at,
+            })
+        }
+        _ => None,
     };
     finish_checks_read(tx, member.as_ref(), None).await?;
     overview.access = member;

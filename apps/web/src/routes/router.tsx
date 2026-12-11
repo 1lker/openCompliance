@@ -563,7 +563,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("peek"),
     ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
   });
   const migrationsRoute = createRoute({

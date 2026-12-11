@@ -25380,7 +25380,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding, or control ownership refused; or the route does not admit the member's role",
+            "description": "Workspace administrator, control ownership, origin, or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -25410,7 +25410,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace & contribution:own_controls"
       }
     },
     "/api/controls/{id}/review-interval": {
@@ -51347,7 +51347,7 @@
             }
           },
           "403": {
-            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "description": "Workspace administrator required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -51367,7 +51367,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace"
       },
       "post": {
         "tags": [
@@ -51518,7 +51518,7 @@
             }
           },
           "403": {
-            "description": "Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role",
+            "description": "Workspace administrator required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -51548,7 +51548,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace | contribution:own_controls"
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/remediations": {
@@ -70350,6 +70350,25 @@
                 "description": "Latest recorded collection attempt, including an incomplete attempt."
               }
             ]
+          }
+        }
+      },
+      "CollectionPauseNotice": {
+        "type": "object",
+        "description": "Paused-collection state exposed to internal workspace members on Home so non-administrators can\nsee why collection is paused without calling the administrator-only installation identity route.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/InstallationMode"
+          },
+          "restoredFromBackupAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -111972,6 +111991,17 @@
               },
               {
                 "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "collectionPause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionPauseNotice",
+                "description": "Present for internal workspace members (excluding the public demo) when evidence collection\nis paused after a backup restore."
               }
             ]
           },
