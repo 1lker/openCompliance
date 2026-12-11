@@ -135,7 +135,7 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   else await expect(sidebar.getByRole("link", { name: "Connectors", exact: true })).toBeVisible();
 }
 
-test("binds CheckDetail to same-response review evidence and records/revises dispositions in light and dark modes", async ({ page }) => {
+test("binds CheckDetail to same-response review evidence and records/revises dispositions", async ({ page }) => {
   // Simulate /api/check-summaries returning an out-of-date observation while /review returns the authoritative snapshot.
   const staleListCheck: Check = {
     ...evidenceV1,
@@ -784,9 +784,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     ],
   };
 
-  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const navToggle = page.getByRole("button", { name: "Open navigation", exact: true });
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   const downloadEvidence = page.getByRole("button", { name: "Download evidence", exact: true });
   const downloadBundle = page.getByRole("button", { name: "More evidence actions", exact: true });
@@ -796,7 +794,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
       (window as unknown as { __ocShellInstance?: string }).__ocShellInstance = "mounted";
     });
     const workspaceRoot = await page.locator(".signed-workspace").elementHandle();
-    const navControl = compact ? await navToggle.elementHandle() : await sidebar.elementHandle();
+    const navControl = await sidebar.elementHandle();
     return { workspaceRoot, navControl };
   }
 
@@ -817,15 +815,9 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     ).toBe("mounted");
     const currentWorkspaceRoot = await page.locator(".signed-workspace").elementHandle();
     expect(await page.evaluate(([a, b]) => a === b, [original.workspaceRoot, currentWorkspaceRoot])).toBe(true);
-    if (compact) {
-      await expect(navToggle).toBeVisible();
-      const currentToggle = await navToggle.elementHandle();
-      expect(await page.evaluate(([a, b]) => a === b, [original.navControl, currentToggle])).toBe(true);
-    } else {
-      await expect(sidebar).toBeVisible();
-      const currentSidebar = await sidebar.elementHandle();
-      expect(await page.evaluate(([a, b]) => a === b, [original.navControl, currentSidebar])).toBe(true);
-    }
+    await expect(sidebar).toBeVisible();
+    const currentSidebar = await sidebar.elementHandle();
+    expect(await page.evaluate(([a, b]) => a === b, [original.navControl, currentSidebar])).toBe(true);
   }
 
   // 1. Same-scope 404 (initial GET /review, held POST /disposition 404, and snapshot 404) when GET /api/check-summaries confirms check-42 IS STILL LISTED — with ZERO loops.
@@ -917,7 +909,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   expect(checksGetCalls).toBe(checksBeforeSnapshot404 + 1);
   expect(snapshotGetCalls).toBe(snapshotsBefore404 + 1);
 
-  // 1c. Held GET /api/check-summaries on POST 404 -> hides CheckTable, CheckDetail, review details, and exports behind WorkspacePending while WorkspaceShell stays mounted, then settles to same-scope 404 without looping!
+  // 1c. Held GET /api/check-summaries on POST 404 -> hides CheckTable, CheckDetail, review details, and exports behind WorkspacePending while WorkspaceShell stays mounted, then settles to same-scope 404 without looping.
   try {
     const shellIdentity = await captureShellIdentity();
     await expect(downloadEvidence).toBeVisible();
@@ -952,7 +944,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseSameScopeHeld?.();
   }
 
-  // 2. Held GET /api/check-summaries on revoked-grant review GET 404 -> hides everything behind WorkspacePending while WorkspaceShell stays mounted, then keeps check-42 discarded when excluded!
+  // 2. Held GET /api/check-summaries on revoked-grant review GET 404 -> hides everything behind WorkspacePending while WorkspaceShell stays mounted, then keeps check-42 discarded when excluded.
   let grantRevoked = false;
   let revokedGetPhase: "ready" | "refresh_error" | "revoked" = "ready";
   let releaseHeldChecks: (() => void) | undefined;
@@ -997,7 +989,6 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
     const shellIdentity = await captureShellIdentity();
 
-    // Trigger a refresh error (attempt 2 -> 500) so Retry is exposed while prior review details & CheckDetail are mounted, then revoke grant for attempt 3 -> 404.
     await reviewRegion.getByRole("button", { name: "Revise disposition", exact: true }).click();
     await reviewRegion.getByLabel("Disposition rationale").fill("Trigger conflict reload.");
     await page.unroute(dispositionPath);
@@ -1014,13 +1005,11 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     const checksBeforeRevokedGet = checksGetCalls;
     await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
 
-    // Immediately while GET /api/check-summaries is pending, cached CheckTable, cached CheckDetail, prior review details, Download evidence, and Download verification bundle are ALL hidden behind WorkspacePending while WorkspaceShell stays mounted!
     await checksHeldReady;
     await expectPendingGateWhileShellMounted(shellIdentity);
 
     releaseHeldChecks?.();
 
-    // Once GET /api/check-summaries resolves without check-42, check-42 stays discarded!
     await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
@@ -1053,7 +1042,6 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  // Load /?view=evidence (check-42 initially selected alongside check-99), then revoke check-42 on POST 404.
   await page.goto("/?view=evidence");
   await expect(page.getByRole("article", { name: bundledCheck42.title, exact: true })).toBeVisible();
   await expect(
@@ -1065,7 +1053,6 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await reviewRegion.getByLabel("Disposition rationale").fill("Saving right as check-42 grant is revoked.");
   await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
 
-  // Both check-42's review details AND check-42's CheckDetail (and its bundle export) are immediately discarded, switching to authorized check-99!
   await expect(page.getByRole("article", { name: otherAuthorizedCheck.title, exact: true })).toBeVisible();
   await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
   await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
@@ -1074,9 +1061,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await expect(downloadBundle).toHaveCount(0);
   expect(checksGetCalls).toBe(checksBeforeRevokedPost + 1);
 
-  // 4. Snapshot 404 -> first GET /api/check-summaries still authorizes check-42 -> fresh GET /review returns 404 (grant narrowed after first /api/check-summaries confirmation):
-  //    (a) Hold the second GET /api/check-summaries -> verify CheckTable, CheckDetail, review details, and download buttons are hidden behind WorkspacePending while held, and revoked check stays discarded once excluded.
-  //    (b) Also verify zero loop if that second GET /api/check-summaries still authorizes check-42.
+  // 4. Snapshot 404 -> first GET /api/check-summaries still authorizes check-42 -> fresh GET /review returns 404.
   let snapshotRaceChecksCall = 0;
   let snapshotRaceReviewCall = 0;
   let snapshotRacePhase: "initial" | "snapshot_missing" | "snapshot_rechecked" | "review_missing" = "initial";
@@ -1127,7 +1112,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  // 4a. Narrowed grant after first /api/check-summaries confirmation: hides behind WorkspacePending while held, then discards check-42!
+  // 4a. Narrowed grant after first /api/check-summaries confirmation: hides behind WorkspacePending while held, then discards check-42.
   try {
     await page.goto("/?view=evidence&check=check-42");
     await expect(
@@ -1161,7 +1146,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseSecondRecheckHeld?.();
   }
 
-  // 4b. When the second /api/check-summaries recheck STILL authorizes check-42, renders same-scope 404 fallback cleanly with ZERO loops!
+  // 4b. When the second /api/check-summaries recheck STILL authorizes check-42, renders same-scope 404 fallback cleanly with ZERO loops.
   snapshotRaceChecksCall = 0;
   snapshotRaceReviewCall = 0;
   snapshotRacePhase = "initial";
@@ -1204,5 +1189,600 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     expect(snapshotRaceReviewCall).toBe(reviewsBeforeSecondRecheck);
   } finally {
     releaseSecondRecheckHeld?.();
+  }
+});
+
+test("handles replay_acknowledged refresh and failure recovery, and closes disposition form after unavailable reload", async ({ page }) => {
+  await mockSession(page, reviewerAccess, [evidenceV1]);
+  const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
+
+  // 1. Committed retry returning replay_acknowledged after revision change refreshes live review context before next decision.
+  let reviewGetCalls = 0;
+  let evidenceAdvanced = false;
+  const dispositionAttempts: Array<Record<string, unknown>> = [];
+  const committedV1Disposition = {
+    id: "1",
+    revisionNumber: 1,
+    disposition: "accepted" as const,
+    rationale: "Approved initial revision before network drop.",
+    reviewerMemberId: reviewerAccess.memberId,
+    reviewer: reviewerPerson,
+    evidenceRevisionDigest: digestV1,
+    recordedAt: "2026-10-16T11:00:00.000000Z",
+  };
+
+  await page.route(reviewPath, (route) => {
+    reviewGetCalls += 1;
+    if (!evidenceAdvanced) {
+      return route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) });
+    }
+    return route.fulfill({
+      json: {
+        ...emptyReview(reviewerAccess, digestV2, evidenceV2),
+        disposition: "pending_review",
+        currentDisposition: committedV1Disposition,
+        dispositionHistory: [committedV1Disposition],
+      },
+    });
+  });
+
+  await page.route(dispositionPath, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    dispositionAttempts.push(body);
+    if (dispositionAttempts.length === 1) {
+      evidenceAdvanced = true;
+      await route.fulfill({ status: 500, json: { error: "review_unavailable" } });
+      return;
+    }
+    if (dispositionAttempts.length === 2) {
+      await route.fulfill({
+        status: 200,
+        json: {
+          kind: "replay_acknowledged",
+          workspaceId: reviewerAccess.workspaceId,
+          memberId: reviewerAccess.memberId,
+          checkId: "check-42",
+          evidenceRevisionDigest: digestV1,
+          requestId: body.requestId,
+        },
+      });
+      return;
+    }
+    const secondDisposition = {
+      id: "2",
+      revisionNumber: 2,
+      disposition: body.disposition as "accepted" | "follow_up_requested" | "exception_noted",
+      rationale: body.rationale as string,
+      reviewerMemberId: reviewerAccess.memberId,
+      reviewer: reviewerPerson,
+      evidenceRevisionDigest: digestV2,
+      recordedAt: "2026-10-16T11:15:00.000000Z",
+    };
+    await route.fulfill({
+      status: 200,
+      json: {
+        ...emptyReview(reviewerAccess, digestV2, evidenceV2),
+        disposition: secondDisposition.disposition,
+        currentDisposition: secondDisposition,
+        dispositionHistory: [secondDisposition, committedV1Disposition],
+      },
+    });
+  });
+
+  await page.goto("/?view=evidence&check=check-42");
+  await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
+
+  await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByLabel("Disposition rationale").fill("Approved initial revision before network drop.");
+  await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+  await expect(reviewRegion.getByRole("alert")).toContainText("Review update could not be saved");
+
+  const getsBeforeRetry = reviewGetCalls;
+  await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+  await expect(reviewRegion.getByText("Current evidence revision reloaded", { exact: true })).toBeVisible();
+  expect(reviewGetCalls).toBe(getsBeforeRetry + 1);
+  expect(dispositionAttempts[0]?.requestId).toEqual(expect.stringMatching(validIdPattern));
+  expect(dispositionAttempts[1]?.requestId).toBe(dispositionAttempts[0]?.requestId);
+
+  await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Details", exact: true }).getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
+
+  await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByRole("radio", { name: "Exception noted" }).click();
+  await reviewRegion.getByLabel("Disposition rationale").fill("Exception recorded on revised commit.");
+  await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+
+  await expect(reviewHeader(page, reviewRegion).getByText("Exception noted", { exact: true })).toBeVisible();
+  expect(dispositionAttempts).toHaveLength(3);
+  expect(dispositionAttempts[2]?.evidenceRevisionDigest).toBe(digestV2);
+  expect(dispositionAttempts[2]?.requestId).toEqual(expect.stringMatching(validIdPattern));
+  expect(dispositionAttempts[2]?.requestId).not.toBe(dispositionAttempts[0]?.requestId);
+  expect(reviewGetCalls).toBe(getsBeforeRetry + 1);
+
+  // 2. Retires replay_acknowledged submission immediately when follow-up GET fails and retries only GET /review.
+  let reviewGetCount = 0;
+  let recovered = false;
+  let startRefresh!: () => void;
+  let releaseRefresh!: () => void;
+  const refreshStarted = new Promise<void>((resolve) => { startRefresh = resolve; });
+  const heldRefresh = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  const postRequests: Array<Record<string, unknown>> = [];
+  const committedDisposition = {
+    id: "1",
+    revisionNumber: 1,
+    disposition: "accepted" as const,
+    rationale: "Committed before follow-up GET 503 outage.",
+    reviewerMemberId: reviewerAccess.memberId,
+    reviewer: reviewerPerson,
+    evidenceRevisionDigest: digestV1,
+    recordedAt: "2026-10-16T12:00:00.000000Z",
+  };
+
+  await page.unroute(reviewPath);
+  await page.unroute(dispositionPath);
+  await page.route(reviewPath, async (route) => {
+    reviewGetCount += 1;
+    if (!postRequests.length) {
+      return route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) });
+    }
+    if (!recovered) {
+      startRefresh();
+      await heldRefresh;
+      return route.fulfill({ status: 503, json: { error: "review_unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        ...emptyReview(reviewerAccess, digestV1, evidenceV1),
+        disposition: "accepted",
+        currentDisposition: committedDisposition,
+        dispositionHistory: [committedDisposition],
+      },
+    });
+  });
+
+  await page.route(dispositionPath, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    postRequests.push(body);
+    if (postRequests.length === 1) {
+      await route.fulfill({
+        status: 200,
+        json: {
+          kind: "replay_acknowledged",
+          workspaceId: reviewerAccess.workspaceId,
+          memberId: reviewerAccess.memberId,
+          checkId: "check-42",
+          evidenceRevisionDigest: digestV1,
+          requestId: body.requestId,
+        },
+      });
+      return;
+    }
+    const secondRevision = {
+      id: "2",
+      revisionNumber: 2,
+      disposition: body.disposition as "accepted" | "follow_up_requested" | "exception_noted",
+      rationale: body.rationale as string,
+      reviewerMemberId: reviewerAccess.memberId,
+      reviewer: reviewerPerson,
+      evidenceRevisionDigest: digestV1,
+      recordedAt: "2026-10-16T12:10:00.000000Z",
+    };
+    await route.fulfill({
+      status: 200,
+      json: {
+        ...emptyReview(reviewerAccess, digestV1, evidenceV1),
+        disposition: secondRevision.disposition,
+        currentDisposition: secondRevision,
+        dispositionHistory: [secondRevision, committedDisposition],
+      },
+    });
+  });
+
+  await page.reload();
+  await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
+  const initialGets = reviewGetCount;
+
+  try {
+    await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+    await reviewRegion.getByLabel("Disposition rationale").fill("Committed before follow-up GET 503 outage.");
+    await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+    await refreshStarted;
+    await expect(reviewRegion.getByRole("button", { name: "Record disposition", exact: true })).toBeDisabled();
+    await expect(reviewRegion.getByRole("button", { name: "Request follow-up", exact: true })).toBeDisabled();
+  } finally {
+    releaseRefresh();
+  }
+
+  await expect(reviewRegion.getByText("Could not load independent review", { exact: true })).toBeVisible();
+  await expect(reviewRegion.getByText(/already acknowledged and retired/)).toBeVisible();
+  expect(postRequests).toHaveLength(1);
+  expect(reviewGetCount).toBe(initialGets + 1);
+
+  await expect(reviewRegion.getByLabel("Disposition rationale")).toHaveCount(0);
+  await expect(reviewRegion.getByRole("button", { name: "Save disposition" })).toHaveCount(0);
+  await expect(reviewRegion.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
+  await expect(reviewRegion.getByRole("button", { name: "Revise disposition" })).toHaveCount(0);
+  await expect(reviewRegion.getByRole("button", { name: "Request follow-up" })).toHaveCount(0);
+  await expect(reviewRegion.getByRole("button", { name: "Mark resolved" })).toHaveCount(0);
+  await expect(reviewRegion.getByRole("button", { name: "Respond to follow-up" })).toHaveCount(0);
+
+  recovered = true;
+  await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(reviewHeader(page, reviewRegion).getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(
+    rationaleBlock(reviewRegion).getByText("Committed before follow-up GET 503 outage.", { exact: true }),
+  ).toBeVisible();
+  expect(postRequests).toHaveLength(1);
+  expect(reviewGetCount).toBe(initialGets + 2);
+
+  await expect(reviewRegion.getByLabel("Disposition rationale")).toHaveCount(0);
+  const reviseButton = reviewRegion.getByRole("button", { name: "Revise disposition", exact: true });
+  await expect(reviseButton).toBeEnabled();
+  await expect(reviewRegion.getByRole("button", { name: "Request follow-up", exact: true })).toBeEnabled();
+
+  await reviseButton.click();
+  await reviewRegion.getByRole("radio", { name: "Exception noted" }).click();
+  await reviewRegion.getByLabel("Disposition rationale").fill("Subsequent distinct revision after recovery.");
+  await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
+  await expect(reviewHeader(page, reviewRegion).getByText("Exception noted", { exact: true })).toBeVisible();
+  expect(postRequests).toHaveLength(2);
+  expect(postRequests[1]?.requestId).not.toBe(postRequests[0]?.requestId);
+
+  // 3. A review that comes back after it was unavailable returns with the disposition form closed.
+  let unmounted = false;
+  await page.unroute(reviewPath);
+  await page.unroute(dispositionPath);
+  await page.route(reviewPath, (route) => unmounted
+    ? route.fulfill({ status: 404, json: { error: "route_unmounted" } })
+    : route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) }));
+  await page.route(dispositionPath, (route) => route.fulfill({ status: 409, json: { error: "idempotency_conflict" } }));
+
+  await page.reload();
+  await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByLabel("Disposition rationale").fill("Checking the conflicting request.");
+  await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+  unmounted = true;
+  await reviewRegion.getByRole("button", { name: "Reload review", exact: true }).click();
+  await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
+
+  unmounted = false;
+  await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(reviewRegion.getByRole("button", { name: "Record disposition", exact: true })).toBeVisible();
+  await expect(reviewRegion.getByLabel("Disposition rationale")).toHaveCount(0);
+});
+
+test("keeps an open follow-up resolution draft and retry requestId attached to its thread when a newer follow-up is prepended", async ({ page }) => {
+  const initialFollowUp = {
+    id: "1",
+    status: "open" as const,
+    observationId: "observation-1",
+    prompt: "Verify approval ticket for PR #42.",
+    requestedByMemberId: reviewerAccess.memberId,
+    requestedBy: reviewerPerson,
+    requestedAt: "2026-10-16T09:00:00.000000Z",
+    evidenceRevisionDigest: digestV1,
+    responses: [],
+    resolvedByMemberId: null,
+    resolvedBy: null,
+    resolvedAt: null,
+    resolutionNote: null,
+  };
+  let reviewState: ReviewResponse = {
+    ...emptyReview(reviewerAccess, digestV1, evidenceV1),
+    followUps: [initialFollowUp],
+  };
+  const resolveAttempts: Array<Record<string, unknown>> = [];
+
+  await mockSession(page, reviewerAccess, [evidenceV1]);
+  await page.route(reviewPath, (route) => route.fulfill({ json: reviewState }));
+  await page.route(followUpsPath, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    reviewState = {
+      ...reviewState,
+      followUps: [
+        {
+          id: "2",
+          status: "open",
+          observationId: (body.observationId as string | null) ?? null,
+          prompt: body.prompt as string,
+          requestedByMemberId: reviewerAccess.memberId,
+          requestedBy: reviewerPerson,
+          requestedAt: "2026-10-16T10:00:00.000000Z",
+          evidenceRevisionDigest: digestV1,
+          responses: [],
+          resolvedByMemberId: null,
+          resolvedBy: null,
+          resolvedAt: null,
+          resolutionNote: null,
+        },
+        ...reviewState.followUps,
+      ],
+    };
+    await route.fulfill({ status: 201, json: reviewState });
+  });
+  await page.route(`${followUpsPath}/1/resolve`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    resolveAttempts.push(body);
+    if (resolveAttempts.length === 1) {
+      await route.fulfill({ status: 500, json: { error: "review_unavailable" } });
+      return;
+    }
+    reviewState = {
+      ...reviewState,
+      followUps: reviewState.followUps.map((item) =>
+        item.id === "1"
+          ? {
+              ...item,
+              status: "resolved",
+              resolvedByMemberId: reviewerAccess.memberId,
+              resolvedBy: reviewerPerson,
+              resolvedAt: "2026-10-16T10:30:00.250000Z",
+              resolutionNote: (body.resolutionNote as string | null) ?? null,
+            }
+          : item,
+      ),
+    };
+    await route.fulfill({ json: reviewState });
+  });
+
+  await page.goto("/?view=evidence&check=check-42");
+  const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
+  const firstThread = () => followUpThreads(reviewRegion).filter({ hasText: "Verify approval ticket for PR #42." });
+  const prependedThread = () => followUpThreads(reviewRegion).filter({ hasText: "Confirm rollback procedure." });
+
+  await firstThread().getByRole("button", { name: "Mark resolved", exact: true }).click();
+  await firstThread().getByLabel("Resolution note").fill("Verified CHG-8841 before prepending follow-up #2.");
+  await firstThread().getByRole("button", { name: "Confirm resolution", exact: true }).click();
+  await expect(reviewRegion.getByRole("alert")).toBeVisible();
+  expect(resolveAttempts).toHaveLength(1);
+
+  await reviewRegion.getByRole("button", { name: "Request follow-up", exact: true }).click();
+  await reviewRegion.getByLabel("Requested clarification or artifact").fill("Confirm rollback procedure.");
+  await reviewRegion.getByRole("button", { name: "Send follow-up request", exact: true }).click();
+
+  await expect(prependedThread()).toBeVisible();
+  await expect(prependedThread().getByLabel("Resolution note")).toHaveCount(0);
+  await expect(firstThread().getByLabel("Resolution note")).toHaveValue(
+    "Verified CHG-8841 before prepending follow-up #2.",
+  );
+
+  await firstThread().getByRole("button", { name: "Confirm resolution", exact: true }).click();
+  await expect(firstThread().getByText("Resolved", { exact: true })).toBeVisible();
+  expect(resolveAttempts).toHaveLength(2);
+  expect(resolveAttempts[0]?.requestId).toEqual(expect.stringMatching(validIdPattern));
+  expect(resolveAttempts[1]?.requestId).toBe(resolveAttempts[0]?.requestId);
+});
+
+test("deep-links open follow-ups into reply composer once, clears followUp on check switch, and focuses non-open or unauthorized threads", async ({ page }) => {
+  // 1. Deep-linking an open follow-up auto-opens the reply composer once, respects Cancel, submits response, and clears followUp when switching checks.
+  const otherCheck: Check = {
+    ...evidenceV1,
+    id: "check-43",
+    title: "Branch protection enforcement",
+    checkedAt: checkedAtV2,
+  };
+  let reviewState: ReviewResponse = {
+    ...emptyReview(operatorAccess, digestV1, evidenceV1),
+    followUps: [
+      {
+        id: "2",
+        status: "open",
+        observationId: "observation-1",
+        prompt: "Attach the deployment approval ticket for release 42.",
+        requestedByMemberId: reviewerAccess.memberId,
+        requestedBy: reviewerPerson,
+        requestedAt: "2026-10-16T09:10:00.000000Z",
+        evidenceRevisionDigest: digestV1,
+        responses: [],
+        resolvedByMemberId: null,
+        resolvedBy: null,
+        resolvedAt: null,
+        resolutionNote: null,
+      },
+      {
+        id: "1",
+        status: "responded",
+        observationId: null,
+        prompt: "Earlier answered clarification.",
+        requestedByMemberId: reviewerAccess.memberId,
+        requestedBy: reviewerPerson,
+        requestedAt: "2026-10-16T08:00:00.000000Z",
+        evidenceRevisionDigest: digestV1,
+        responses: [
+          {
+            id: "1",
+            authorMemberId: operatorAccess.memberId,
+            author: operatorPerson,
+            note: "Already answered.",
+            sourceReference: null,
+            recordedAt: "2026-10-16T08:30:00.000000Z",
+          },
+        ],
+        resolvedByMemberId: null,
+        resolvedBy: null,
+        resolvedAt: null,
+        resolutionNote: null,
+      },
+    ],
+  };
+  const responseAttempts: Array<Record<string, unknown>> = [];
+
+  await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
+  await mockSession(page, operatorAccess, [evidenceV1, otherCheck]);
+  await page.route(reviewPath, (route) => route.fulfill({ json: reviewState }));
+  await page.route("**/api/checks/check-43/review", (route) => route.fulfill({
+    json: emptyReview(operatorAccess, digestV2, otherCheck),
+  }));
+  await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+    json: { access: operatorAccess, checkId: "check-42", evidenceRevisionDigest: digestV1, eligible: false, exception: null, earlier: [] },
+  }));
+  await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(`${followUpsPath}/2/responses`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    responseAttempts.push(body);
+    reviewState = {
+      ...reviewState,
+      followUps: reviewState.followUps.map((item) => (
+        item.id === "2"
+          ? {
+              ...item,
+              status: "responded",
+              responses: [
+                {
+                  id: "1",
+                  authorMemberId: operatorAccess.memberId,
+                  author: operatorPerson,
+                  note: body.note as string,
+                  sourceReference: (body.sourceReference as string | null) ?? null,
+                  recordedAt: "2026-10-16T10:00:00.000000Z",
+                },
+              ],
+            }
+          : item
+      )),
+    };
+    await route.fulfill({ json: reviewState });
+  });
+
+  await page.goto("/evidence?check=check-42&followUp=2");
+  const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
+  const targetCard = reviewRegion.locator("#review-follow-up-2");
+  const composer = targetCard.getByLabel("Operator response");
+  await expect(composer).toBeVisible();
+  await expect(composer).toBeFocused();
+  await expect(reviewRegion.locator("#review-follow-up-1").getByLabel("Operator response")).toHaveCount(0);
+
+  // Manual Cancel closes the reply form and the deep-link effect must not re-open it.
+  await targetCard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(composer).toHaveCount(0);
+  await expect(targetCard.getByRole("button", { name: "Respond to follow-up", exact: true })).toBeVisible();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(composer).toHaveCount(0);
+
+  // Operator re-opens manually and posts the response.
+  await targetCard.getByRole("button", { name: "Respond to follow-up", exact: true }).click();
+  await targetCard.getByLabel("Operator response").fill("Approved in CHG-8842.");
+  await targetCard.getByRole("button", { name: "Post response", exact: true }).click();
+  await expect(targetCard.getByText("Approved in CHG-8842.", { exact: true })).toBeVisible();
+  expect(responseAttempts).toHaveLength(1);
+  expect(responseAttempts[0]).toMatchObject({
+    workspaceId: operatorAccess.workspaceId,
+    memberId: operatorAccess.memberId,
+    note: "Approved in CHG-8842.",
+  });
+
+  // Switching to another check clears `followUp` from the URL.
+  await page.getByRole("link", { name: new RegExp(otherCheck.title) }).click();
+  await expect(page).toHaveURL(/\/evidence\?check=check-43$/);
+  expect(new URL(page.url()).searchParams.get("followUp")).toBeNull();
+
+  // 2. Deep-linking a non-open follow-up or viewing without response capability focuses the thread card without opening a reply composer.
+  const controlOwnerAccess: WorkspaceAccess = {
+    ...operatorAccess,
+    memberId: "owner-only",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const followUps: ReviewResponse["followUps"] = [
+    {
+      id: "1",
+      status: "responded",
+      observationId: null,
+      prompt: "Responded thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-16T08:00:00.000000Z",
+      evidenceRevisionDigest: digestV1,
+      responses: [
+        {
+          id: "1",
+          authorMemberId: operatorAccess.memberId,
+          author: operatorPerson,
+          note: "Provided earlier.",
+          sourceReference: null,
+          recordedAt: "2026-10-16T08:15:00.000000Z",
+        },
+      ],
+      resolvedByMemberId: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      resolutionNote: null,
+    },
+    {
+      id: "2",
+      status: "open",
+      observationId: null,
+      prompt: "Open thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-16T09:00:00.000000Z",
+      evidenceRevisionDigest: digestV1,
+      responses: [],
+      resolvedByMemberId: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      resolutionNote: null,
+    },
+    {
+      id: "3",
+      status: "resolved",
+      observationId: null,
+      prompt: "Resolved thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-16T07:00:00.000000Z",
+      evidenceRevisionDigest: digestV1,
+      responses: [],
+      resolvedByMemberId: reviewerAccess.memberId,
+      resolvedBy: reviewerPerson,
+      resolvedAt: "2026-10-16T07:30:00.000000Z",
+      resolutionNote: "Confirmed.",
+    },
+    {
+      id: "4",
+      status: "superseded",
+      observationId: null,
+      prompt: "Superseded thread prompt.",
+      requestedByMemberId: reviewerAccess.memberId,
+      requestedBy: reviewerPerson,
+      requestedAt: "2026-10-15T15:00:00.000000Z",
+      evidenceRevisionDigest: digestV2,
+      responses: [],
+      resolvedByMemberId: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      resolutionNote: null,
+    },
+  ];
+
+  const cases: Array<[access: WorkspaceAccess, followUpId: string]> = [
+    [operatorAccess, "1"],
+    [operatorAccess, "3"],
+    [operatorAccess, "4"],
+    [reviewerAccess, "2"],
+    [controlOwnerAccess, "2"],
+  ];
+
+  for (const [access, followUpId] of cases) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
+    await mockSession(page, access, [evidenceV1]);
+    await page.route(reviewPath, (route) => route.fulfill({
+      json: { ...emptyReview(access, digestV1, evidenceV1), followUps },
+    }));
+    await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+      json: { access, checkId: "check-42", evidenceRevisionDigest: digestV1, eligible: false, exception: null, earlier: [] },
+    }));
+    await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+    await page.goto(`/evidence?check=check-42&followUp=${followUpId}`);
+    const card = page.locator(`#review-follow-up-${followUpId}`);
+    await expect(card, `${access.memberId}: followUp=${followUpId}`).toBeFocused();
+    await expect(page.getByLabel("Operator response"), `${access.memberId}: followUp=${followUpId}`).toHaveCount(0);
   }
 });
