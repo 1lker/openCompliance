@@ -7,12 +7,13 @@ use aws_sdk_securityhub::types::{
     RecordState, Resource as SecurityHubResource, ResourceDetails, Severity, SeverityLabel,
     Workflow, WorkflowStatus,
 };
-use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
+use chrono::{Duration as ChronoDuration, TimeZone, Utc};
 use sha2::{Digest as _, Sha256};
 
 use super::{
     ACCOUNT, CallError, CoverageReason, CoverageState, EU, GuardDutyDetector, GuardDutyFinding,
-    Outcome, Page, RuleIdentity, SecurityHubThreatFinding, US, collect, details, eval_rule,
+    Outcome, Page, RuleIdentity, US, collect, details, eval_rule,
+    fixtures::{gd_finding, recorded_check, sh_finding, verify_portable_bundle},
     healthy, page, regions, replay_eval, replayed, rules, settled_with,
 };
 use crate::{
@@ -37,50 +38,6 @@ fn triage_settings() -> EssentialEightSettings {
         .with_high_triage_sla_hours(24)
         .with_medium_triage_sla_hours(72)
         .with_low_triage_sla_hours(168)
-}
-
-fn gd_finding(
-    id: &str,
-    severity: Option<f64>,
-    archived: Option<bool>,
-    created_at: Option<DateTime<Utc>>,
-) -> GuardDutyFinding {
-    GuardDutyFinding {
-        id: id.to_owned(),
-        finding_type: Some("UnauthorizedAccess:EC2/SSHBruteForce".to_owned()),
-        title: Some("SSH brute force".to_owned()),
-        severity,
-        archived,
-        resource_id: Some("i-0lnx123456789abcd".to_owned()),
-        created_at,
-        updated_at: created_at,
-        created_at_unparseable: false,
-    }
-}
-
-fn sh_finding(
-    id: &str,
-    product: Option<&str>,
-    severity: Option<&str>,
-    record_state: Option<&str>,
-    workflow_status: Option<&str>,
-    has_compliance_control: bool,
-    created_at: Option<DateTime<Utc>>,
-) -> SecurityHubThreatFinding {
-    SecurityHubThreatFinding {
-        id: id.to_owned(),
-        product_name: product.map(str::to_owned),
-        title: Some("Suspicious command and control traffic".to_owned()),
-        finding_type: Some("TTPs/Command and Control".to_owned()),
-        severity_label: severity.map(str::to_owned),
-        record_state: record_state.map(str::to_owned),
-        workflow_status: workflow_status.map(str::to_owned),
-        has_compliance_control,
-        resource_id: Some("i-0lnx123456789abcd".to_owned()),
-        created_at,
-        updated_at: created_at,
-        created_at_unparseable: false,
-    }
 }
 
 #[tokio::test]
@@ -795,15 +752,7 @@ async fn security_hub_iam_access_key_overdue_finding_redacts_key_id_and_shortens
     let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;
     assert_eq!(eval.outcome, Outcome::Failed);
 
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
-        RULE,
-        eval,
-        fake.now_utc,
-        finished_at,
-    );
+    let check = recorded_check(&fake, RULE, eval, finished_at);
     assert_eq!(check.outcome(), Outcome::Failed);
     assert!(portable::fits("northwind", &check));
 
@@ -882,20 +831,8 @@ async fn subsecond_future_timestamp_agrees_between_live_and_offline_replay() {
         "subsecond-future finding must not be recorded in judged bands"
     );
 
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
-        RULE,
-        eval,
-        gd_fake.now_utc,
-        finished_at,
-    );
-    let bundle = portable::export("northwind", &check).unwrap();
-    let bytes = serde_json::to_vec(&bundle).unwrap();
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
-    let verified =
-        portable::verify_judged(&bytes[..], &digest, rules::ALL, &rules::JUDGES).unwrap();
+    let check = recorded_check(&gd_fake, RULE, eval, finished_at);
+    let verified = verify_portable_bundle(&check);
     assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
 
     // 2. Security Hub active finding with created_at = finished_at + 400ms (same whole second).

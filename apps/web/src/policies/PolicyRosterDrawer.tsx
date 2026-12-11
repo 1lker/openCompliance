@@ -377,7 +377,7 @@ export default function PolicyRosterDrawer({
               isCompact
               headingLevel={3}
               title="No recipients on this date"
-              description="No distribution round or legacy assignment was recorded for this version on or before the selected date."
+              description="No distribution round or direct assignment was recorded for this version on or before the selected date."
             />
           ) : (
             <RegisterTable

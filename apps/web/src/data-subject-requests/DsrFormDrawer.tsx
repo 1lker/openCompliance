@@ -13,7 +13,7 @@ import { type ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
-import { PageFailure } from "../ui/layout";
+import { InlineFacts, PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -37,7 +37,9 @@ import {
   INTAKE_CHANNEL_LABELS,
   PROCESSING_ROLE_LABELS,
   REQUESTER_TYPE_LABELS,
-  rightTypeWithArticle,
+  RIGHT_TYPE_ARTICLES,
+  RIGHT_TYPE_HINTS,
+  RIGHT_TYPE_LABELS,
   todayUtcDate,
   VERIFICATION_STATUS_LABELS,
 } from "./format";
@@ -410,7 +412,7 @@ function DsrFormDrawerBody({
       title={isEdit ? "Edit data subject request" : "Log data subject request"}
       subtitle={isEdit
         ? request.requesterRef
-        : "Statutory one-month deadline runs from the UTC receipt date (GDPR Art. 12(3))."}
+        : "One-month statutory deadline starts on the receipt date."}
       size="wide"
       controlSize="lg"
       isOpen={isOpen}
@@ -427,7 +429,7 @@ function DsrFormDrawerBody({
           <DateField
             label="Received on (UTC)"
             presentation="native"
-            description="Calendar date the request arrived. Sets the one-month statutory due date."
+            description="Calendar date the request arrived."
             value={asIsoDate(fields.receivedOn)}
             onChange={(value) => set("receivedOn")(value ?? "")}
             status={submitted && receivedDateError ? { type: "error", message: receivedDateError } : undefined}
@@ -447,14 +449,20 @@ function DsrFormDrawerBody({
 
       <CheckboxList
         label="Rights requested"
-        description="Select every GDPR right included in this request."
+        description="Select every right included in this request."
         value={fields.requestTypes}
         onChange={(values) => set("requestTypes")(values as DsrRightType[])}
         status={submitted && rightsError ? { type: "error", message: rightsError } : undefined}
         isDisabled={busy}
       >
         {DSR_RIGHT_TYPES.map((right) => (
-          <CheckboxListItem key={right} value={right} label={rightTypeWithArticle(right)} />
+          <CheckboxListItem
+            key={right}
+            value={right}
+            label={RIGHT_TYPE_LABELS[right]}
+            align="first-line"
+            description={<InlineFacts items={[RIGHT_TYPE_HINTS[right], RIGHT_TYPE_ARTICLES[right]]} />}
+          />
         ))}
       </CheckboxList>
 
@@ -567,7 +575,7 @@ function DsrFormDrawerBody({
           <PeekBlock title="Restricted requester details">
             <Text color="secondary">
               {request?.anonymisedAt
-                ? "Identifying details for this closed request have been anonymised and cannot be restored."
+                ? "Identifying details for this closed request have been anonymized and cannot be restored."
                 : "Visible only to members with privacy access. Excluded from list views, auditor views, and exports."}
             </Text>
           </PeekBlock>

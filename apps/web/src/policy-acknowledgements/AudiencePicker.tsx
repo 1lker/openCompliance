@@ -89,7 +89,7 @@ export default function AudiencePicker({
   groupsLabel = "Audience groups",
   groupsDescription = "Everyone currently active in a selected group is included, and later joiners are added automatically.",
   peopleLabel = "People",
-  peopleDescription = "Choose one or more individuals directly. Search by name, email, or department.",
+  peopleDescription = "Add individuals directly.",
   isLoading = false,
   isDisabled = false,
 }: AudiencePickerProps) {
@@ -226,7 +226,6 @@ export default function AudiencePicker({
             hasClear
             emptyText="No audience groups yet"
             emptySearchText="No matching groups"
-            isOptional
             isLoading={isLoading}
             isDisabled={isDisabled}
             renderOption={(option: MultiSelectorOptionData) => {
@@ -297,7 +296,6 @@ export default function AudiencePicker({
               : "No active people in the directory yet"
           }
           emptySearchText="No matching people"
-          isOptional
           isLoading={peopleBusy}
           isDisabled={isDisabled}
           renderOption={(option: MultiSelectorOptionData) => {

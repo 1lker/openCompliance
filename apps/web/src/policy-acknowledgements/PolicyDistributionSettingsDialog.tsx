@@ -166,15 +166,15 @@ export default function PolicyDistributionSettingsDialog({
       error={error || undefined}
     >
       <Text color="secondary">
-        Defaults apply when a material revision takes effect automatically, when joiners enter targeted groups, or when a
-        renewal round opens.
+        Defaults apply when a material revision takes effect, when joiners enter targeted groups, or when a renewal
+        round opens.
       </Text>
       <TextInput
         label="Due window (days)"
         isOptional
-        description="Calendar days after issue until acknowledgement is due (at least 1 day)."
+        description="Calendar days after issue until acknowledgement is due."
         inputMode="numeric"
-        placeholder="Leave empty to require a date on each round"
+        placeholder="Leave empty to set per round"
         value={dueDaysText}
         isDisabled={loading || submitting}
         onChange={setDueDaysText}
@@ -183,9 +183,9 @@ export default function PolicyDistributionSettingsDialog({
       <TextInput
         label="Periodic renewal interval (months)"
         isOptional
-        description="Optional cadence in months to open a renewal round on the same version."
+        description="Opens a new round on the same version."
         inputMode="numeric"
-        placeholder="Leave empty for no periodic renewal"
+        placeholder="Leave empty for no renewal"
         value={renewalText}
         isDisabled={loading || submitting}
         onChange={setRenewalText}
