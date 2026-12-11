@@ -29,21 +29,15 @@ const WHOLE_WORD_CELL_STYLE = {
 } as CSSProperties;
 
 /**
- * The one header cell of a stacked list stays for screen readers and takes no row on screen.
- * Astryx `VisuallyHidden`'s clip, left at the cell's own place in the table so it stays inside
- * the table's scroll box.
+ * The one header cell of a stacked list keeps naming its column for screen readers but takes no
+ * height: its text renders at zero size and the cell drops its block padding and borders.
  */
-const SCREEN_READER_ONLY_CELL_STYLE: CSSProperties = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  padding: 0,
+const ZERO_HEIGHT_HEADER_CELL_STYLE: CSSProperties = {
+  fontSize: 0,
+  lineHeight: 0,
+  paddingBlock: 0,
+  borderBlockWidth: 0,
   overflow: "hidden",
-  clip: "rect(0, 0, 0, 0)",
-  whiteSpace: "nowrap",
-  borderStyle: "none",
-  pointerEvents: "none",
-  userSelect: "none",
 };
 
 export type RegisterTableKind = "records" | "log";
@@ -418,7 +412,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         rowModel: "flat",
         transformHeaderCell: (props) => ({
           ...props,
-          htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...SCREEN_READER_ONLY_CELL_STYLE } },
+          htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...ZERO_HEIGHT_HEADER_CELL_STYLE } },
         }),
       };
     }
