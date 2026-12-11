@@ -15,9 +15,9 @@ import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
-import { usePolicyOwnerSave } from "../ui/people/ownerSaves";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PolicyDate } from "./dates";
+import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
 import PolicyControls from "./PolicyControls";
@@ -124,9 +124,10 @@ export default function PolicyRecord({
     setStatusFilter(initialStatus);
   }, [initialStatus]);
 
+  // The heading takes focus when a different policy opens, not when the open one changes (an owner saved in place).
   useLayoutEffect(() => {
     return focusAfterClosingModals(() => heading.current);
-  }, [detail]);
+  }, [detail.policy.id]);
 
   useLayoutEffect(() => {
     // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
