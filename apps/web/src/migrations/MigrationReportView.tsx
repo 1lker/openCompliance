@@ -55,7 +55,7 @@ export default function MigrationReportView({
   useEffect(() => {
     setDetailsOpen(false);
   }, [importId]);
-  const title = vm.report ? importDisplayTitle(vm.report.import) : "Migration report";
+  const title = vm.report ? importDisplayTitle(vm.report.import) : "Import report";
   useRecordTitle(title);
 
   const breadcrumbs = (
@@ -67,11 +67,11 @@ export default function MigrationReportView({
 
   if (!importId || vm.status === "not_found") {
     return (
-      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
+      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
         <EmptyState
           headingLevel={2}
-          title="Migration report unavailable"
-          description="This migration report was not found in this workspace."
+          title="Import report unavailable"
+          description="This import report was not found in this workspace."
           actions={<Link href={migrationHref({ kind: "list" })} hasUnderline>Back to Import</Link>}
         />
       </Page>
@@ -80,11 +80,11 @@ export default function MigrationReportView({
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
+      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
         <PageFailure
           kind="denied"
           headingLevel={2}
-          title="Migration report unavailable"
+          title="Import report unavailable"
           description="Could not confirm program management access for this workspace."
           action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
@@ -94,7 +94,7 @@ export default function MigrationReportView({
 
   if (vm.status === "loading" && !vm.report) {
     return (
-      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
+      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
         <WorkspacePending view="migrations" />
       </Page>
     );
@@ -102,10 +102,10 @@ export default function MigrationReportView({
 
   if (!vm.report) {
     return (
-      <Page type="record" title="Migration report" breadcrumbs={breadcrumbs}>
+      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
         <PageFailure
           kind="load"
-          title="Could not load the migration report"
+          title="Could not load the import report"
           description="Try reading the report again."
           onRetry={vm.retry}
         />
@@ -143,7 +143,7 @@ export default function MigrationReportView({
     } finally {
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     }
-    toast.done("Migration report exported.");
+    toast.done("Import report exported.");
   }
 
   const notice = report.alreadyImported ? (
@@ -207,7 +207,7 @@ export default function MigrationReportView({
             status="error"
             role="alert"
             collapsible={false}
-            title="Could not export the migration report."
+            title="Could not export the import report."
             description="Some remaining pages could not be loaded."
             endContent={<Button label="Retry" variant="secondary" onClick={() => void exportReportJson()} />}
           />

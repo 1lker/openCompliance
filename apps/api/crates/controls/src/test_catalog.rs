@@ -603,6 +603,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     ado::CATALOG[8],
     ado::CATALOG[9],
     ado::CATALOG[10],
+    ado::CATALOG[11],
     bitbucket::CATALOG[0],
     bitbucket::CATALOG[1],
     bitbucket::CATALOG[2],
@@ -818,6 +819,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(microsoft_defender_endpoint::edr_telemetry::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::vuln_freshness::PARAMETER_INPUTS)
         .chain(crate::crowdstrike_falcon::PARAMETER_INPUTS)
+        .chain(ado::PARAMETER_INPUTS)
         .chain(people_joins::PARAMETER_INPUTS)
         .copied()
 }

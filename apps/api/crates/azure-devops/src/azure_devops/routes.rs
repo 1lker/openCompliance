@@ -29,7 +29,7 @@ use super::{
     auth::{self, AuthError, AuthKind, Credentials, SecretMaterial},
     client::{AdoClient, Hosts, RetryBudget, SourceError, valid_organization},
     constants::{MAX_ENTRA_DOMAIN_LEN, MAX_REF_NAME_LEN, MAX_RETRY_AFTER_SECONDS, SCOPE_PURPOSES},
-    rules::{normalize_ref_name, pr_approval::RetrospectiveApproval},
+    rules::{RULES, normalize_ref_name, pr_approval::RetrospectiveApproval},
     store::{
         self, NotCoveredRepository, RepositoryDecision, RepositoryDecisionUpdate, StoredRepository,
         StoredRun,
@@ -126,6 +126,15 @@ pub struct ScopePurpose {
     pub purpose: &'static str,
 }
 
+/// One check the connector runs, listed from the rules the collector itself runs.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AzureDevopsTest)]
+pub struct TestSummary {
+    pub rule_id: &'static str,
+    pub title: &'static str,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AzureDevopsSchedule)]
@@ -170,6 +179,7 @@ pub struct ConnectionView {
     pub connection: Option<ConnectionDetails>,
     pub health: HealthState,
     pub scopes: Vec<ScopePurpose>,
+    pub tests: Vec<TestSummary>,
     pub repositories: Vec<StoredRepository>,
     pub not_covered: Vec<NotCoveredRepository>,
     #[schema(required = true)]
@@ -284,6 +294,7 @@ async fn build_view(
         .iter()
         .map(|(scope, purpose)| ScopePurpose { scope, purpose })
         .collect();
+    let tests = test_summaries();
 
     Ok(ConnectionView {
         access: member,
@@ -292,10 +303,22 @@ async fn build_view(
         connection,
         health,
         scopes,
+        tests,
         repositories,
         not_covered,
         latest_run,
     })
+}
+
+/// Every check the connector runs, in the order the collector runs them.
+pub(crate) fn test_summaries() -> Vec<TestSummary> {
+    RULES
+        .iter()
+        .map(|rule| TestSummary {
+            rule_id: rule.id,
+            title: rule.title,
+        })
+        .collect()
 }
 
 // =============================================================================

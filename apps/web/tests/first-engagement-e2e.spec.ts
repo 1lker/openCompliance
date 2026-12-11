@@ -395,7 +395,7 @@ test(
         page,
         "Frameworks and scope",
         /\/applicability-statements$/,
-        /\/frameworks\?pack=custom%2Finternal-ops%2F2026&tab=applicability$/,
+        /\/frameworks\?tab=applicability$/,
       );
       await page.getByRole("button", { name: "New statement", exact: true }).click();
       const soaDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
@@ -426,7 +426,6 @@ test(
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
       await selectOption(page, linkControlsDrawer, /^Controls/, controlTitle);
-      await page.keyboard.press("Escape");
       await linkControlsDrawer.getByRole("button", { name: "Link policy", exact: true }).click();
       await expect(linkControlsDrawer).toBeHidden();
 

@@ -136,7 +136,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
 
   return (
     <FormDrawer title={TITLE} size="wide" onClose={onClose} onSubmit={() => void submit()}
-      subtitle={`Saves your decision for ${repository.fullName}. It is recorded in Activity.`}
+      subtitle={`Saves your decision for ${repository.fullName}. It is recorded in Activity log.`}
       submitLabel={submitLabels[decision || "none"]} isSubmitting={busy} isDirty={dirty}
       disabledReason={missing || undefined} error={bannerFailure}>
       {guide && <Text as="p" color="secondary">{guide}</Text>}

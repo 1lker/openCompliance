@@ -11,6 +11,12 @@
 .oc-inner-nav-body {
   padding-block: var(--spacing-4);
   padding-inline: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-inner-nav-item {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .oc-inner-nav-heading {
