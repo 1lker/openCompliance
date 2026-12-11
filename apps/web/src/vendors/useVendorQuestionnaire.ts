@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
+import { characterCount } from "./catalog";
 import { vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
 import {
   evaluateTriggeredFindingRules,
@@ -51,6 +53,12 @@ function hasSnapshotContent(snapshot: DraftSnapshot): boolean {
   return hasAnyAnswer(snapshot.answers)
     || snapshot.excludedRuleIds.size > 0
     || snapshot.attachedDocument !== null;
+}
+
+function hasTooLongAnswer(answers: Readonly<QuestionnaireAnswers>): boolean {
+  return Object.values(answers).some(
+    (value) => typeof value === "string" && characterCount(value.trim()) > TEXT_MAX,
+  );
 }
 
 function toSaveInput(snapshot: DraftSnapshot): SaveVendorQuestionnaireDraftInput {
@@ -121,6 +129,13 @@ export function useVendorQuestionnaire({
   const [isClearingDraft, setIsClearingDraft] = useState(false);
   const [clearFailed, setClearFailed] = useState(false);
 
+  const saveStateRef = useRef<DraftSaveState>(saveState);
+  saveStateRef.current = saveState;
+  const updateSaveState = useCallback((next: DraftSaveState) => {
+    saveStateRef.current = next;
+    setSaveState(next);
+  }, []);
+
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -162,13 +177,13 @@ export function useVendorQuestionnaire({
     setExcludedRuleIds(new Set());
     setAttachedDocumentState(null);
     setHydratedScope(null);
-    setSaveState("empty");
+    updateSaveState("empty");
     setIsClearingDraft(false);
     setClearFailed(false);
     desiredSeqRef.current = 0;
     savedSeqRef.current = 0;
     inFlightPromiseRef.current = null;
-  }, [draftScope]);
+  }, [draftScope, updateSaveState]);
 
   const draftQuery = useQuery({
     ...vendorQuestionnaireDraftQuery(access, vendorId),
@@ -178,8 +193,30 @@ export function useVendorQuestionnaire({
   const draftTerminalAuthOrMissing = Boolean(
     draftQuery.error && (isAuthError(draftQuery.error) || isNotFoundError(draftQuery.error)),
   );
-  const draftLoadFailed = Boolean(!isVendorEnded && draftQuery.isError && !draftTerminalAuthOrMissing);
-  draftLoadBlockedRef.current = !enabled || isVendorEnded || draftLoadFailed || (!draftQuery.isSuccess && hydratedScope !== draftScope);
+  const draftFreshlySettled = Boolean(
+    draftQuery.isSuccess
+    && draftQuery.data
+    && !draftQuery.isFetching
+    && draftQuery.isFetchedAfterMount,
+  );
+
+  const draftRetriableErrorScopeRef = useRef<string | null>(null);
+  if (isVendorEnded || draftTerminalAuthOrMissing || draftFreshlySettled) {
+    draftRetriableErrorScopeRef.current = null;
+  } else if (draftQuery.isError) {
+    draftRetriableErrorScopeRef.current = draftScope;
+  }
+  const isRetryingDraftFailure = !isVendorEnded
+    && !draftTerminalAuthOrMissing
+    && hydratedScope !== draftScope
+    && draftQuery.isFetching
+    && draftRetriableErrorScopeRef.current === draftScope;
+  const draftLoadFailed = Boolean(
+    !isVendorEnded
+    && hydratedScope !== draftScope
+    && ((draftQuery.isError && !draftTerminalAuthOrMissing) || isRetryingDraftFailure),
+  );
+  draftLoadBlockedRef.current = !enabled || isVendorEnded || hydratedScope !== draftScope;
 
   useEffect(() => {
     if (draftQuery.error && isAuthError(draftQuery.error)) {
@@ -187,10 +224,10 @@ export function useVendorQuestionnaire({
     }
   }, [draftQuery.error]);
 
-  // Hydrate local form state once per vendor/session scope when the server draft loads.
+  // Hydrate local form state once per vendor/session scope only from a settled, fresh server read.
   useEffect(() => {
     if (!enabled || isVendorEnded || hydratedScope === draftScope) return;
-    if (!draftQuery.isSuccess || !draftQuery.data) return;
+    if (!draftFreshlySettled || !draftQuery.data) return;
     const saved = draftQuery.data.draft;
     const nextAnswers: QuestionnaireAnswers = saved ? { ...saved.answers } : {};
     const nextExcluded = new Set(saved?.excludedRuleIds ?? []);
@@ -204,16 +241,19 @@ export function useVendorQuestionnaire({
     setAnswers(nextAnswers);
     setExcludedRuleIds(nextExcluded);
     setAttachedDocumentState(nextDoc);
-    setSaveState(hasSnapshotContent(nextSnapshot) ? "saved" : "empty");
+    updateSaveState(hasSnapshotContent(nextSnapshot) ? "saved" : "empty");
     setHydratedScope(draftScope);
-  }, [enabled, isVendorEnded, draftScope, hydratedScope, draftQuery.isSuccess, draftQuery.data]);
+  }, [enabled, isVendorEnded, draftScope, hydratedScope, draftFreshlySettled, draftQuery.data, updateSaveState]);
 
   const pumpSaveQueue = useCallback((): Promise<boolean> => {
     if (inFlightPromiseRef.current) {
       return inFlightPromiseRef.current;
     }
-    if (isVendorEndedRef.current || draftLoadBlockedRef.current) {
+    if (isVendorEndedRef.current) {
       return Promise.resolve(true);
+    }
+    if (draftLoadBlockedRef.current || hasTooLongAnswer(snapshotRef.current.answers)) {
+      return Promise.resolve(false);
     }
     if (savedSeqRef.current >= desiredSeqRef.current) {
       return Promise.resolve(true);
@@ -230,21 +270,26 @@ export function useVendorQuestionnaire({
           if (draftScopeRef.current !== scopeAtStart || isVendorEndedRef.current) {
             return true;
           }
+          if (hasTooLongAnswer(snapshotRef.current.answers)) {
+            return false;
+          }
           const targetSeq = desiredSeqRef.current;
           const payload = toSaveInput(snapshotRef.current);
           const hasContent = hasSnapshotContent(snapshotRef.current);
           if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
-            setSaveState("saving");
+            updateSaveState("saving");
             setClearFailed(false);
           }
           const saved = await saveVendorQuestionnaireDraft(currentAccess, currentVendorId, payload);
-          queryClient.setQueryData(vendorKeys.reviewQuestionnaireDraft(currentAccess, currentVendorId), saved);
+          if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
+            queryClient.setQueryData(vendorKeys.reviewQuestionnaireDraft(currentAccess, currentVendorId), saved);
+          }
           if (draftScopeRef.current !== scopeAtStart) {
             return true;
           }
           savedSeqRef.current = targetSeq;
           if (mountedRef.current && savedSeqRef.current >= desiredSeqRef.current) {
-            setSaveState(hasContent ? "saved" : "empty");
+            updateSaveState(hasContent ? "saved" : "empty");
           }
         }
         return true;
@@ -254,7 +299,7 @@ export function useVendorQuestionnaire({
           return false;
         }
         if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
-          setSaveState("failed");
+          updateSaveState("failed");
         }
         return false;
       } finally {
@@ -266,11 +311,12 @@ export function useVendorQuestionnaire({
 
     inFlightPromiseRef.current = run;
     return run;
-  }, [queryClient]);
+  }, [queryClient, updateSaveState]);
 
   const enqueueSnapshot = useCallback((next: DraftSnapshot) => {
     snapshotRef.current = next;
     if (isVendorEndedRef.current || draftLoadBlockedRef.current) return;
+    if (hasTooLongAnswer(next.answers)) return;
     desiredSeqRef.current += 1;
     void pumpSaveQueue();
   }, [pumpSaveQueue]);
@@ -416,21 +462,24 @@ export function useVendorQuestionnaire({
   );
 
   const flushDraftSave = useCallback(async (): Promise<boolean> => {
-    if (isVendorEndedRef.current || draftLoadBlockedRef.current) return true;
+    if (isVendorEndedRef.current) return true;
+    if (draftLoadBlockedRef.current || hasTooLongAnswer(snapshotRef.current.answers)) return false;
+    if (saveStateRef.current === "failed") return false;
     while (inFlightPromiseRef.current || savedSeqRef.current < desiredSeqRef.current) {
       const ok = await pumpSaveQueue();
       if (!ok) return false;
     }
-    return true;
+    return saveStateRef.current !== "failed";
   }, [pumpSaveQueue]);
 
   const retryDraftSave = useCallback(() => {
-    if (saveState === "saving") return;
+    if (saveStateRef.current === "saving") return;
+    if (hasTooLongAnswer(snapshotRef.current.answers)) return;
     if (savedSeqRef.current >= desiredSeqRef.current) {
       desiredSeqRef.current += 1;
     }
     void pumpSaveQueue();
-  }, [pumpSaveQueue, saveState]);
+  }, [pumpSaveQueue]);
 
   const clearDraft = useCallback(async (): Promise<boolean> => {
     if (isVendorEndedRef.current) return false;
@@ -456,7 +505,7 @@ export function useVendorQuestionnaire({
       setAnswers({});
       setExcludedRuleIds(new Set());
       setAttachedDocumentState(null);
-      setSaveState("empty");
+      updateSaveState("empty");
       return true;
     } catch (failure) {
       if (failure instanceof ApiError && isAuthError(failure)) {
@@ -468,7 +517,7 @@ export function useVendorQuestionnaire({
     } finally {
       if (mountedRef.current) setIsClearingDraft(false);
     }
-  }, [queryClient]);
+  }, [queryClient, updateSaveState]);
 
   const markReviewRecorded = useCallback(() => {
     const emptySnapshot: DraftSnapshot = {
@@ -482,11 +531,12 @@ export function useVendorQuestionnaire({
     setAnswers({});
     setExcludedRuleIds(new Set());
     setAttachedDocumentState(null);
-    setSaveState("empty");
-    void queryClient.invalidateQueries({
+    updateSaveState("empty");
+    queryClient.removeQueries({
       queryKey: vendorKeys.reviewQuestionnaireDraft(accessRef.current, vendorIdRef.current),
+      exact: true,
     });
-  }, [queryClient]);
+  }, [queryClient, updateSaveState]);
 
   const { isFetching, refetch } = query;
   const retry = useCallback(() => {
@@ -498,7 +548,7 @@ export function useVendorQuestionnaire({
     if (!isDraftFetching) void refetchDraft();
   }, [isDraftFetching, refetchDraft]);
 
-  const waitingInitialDraft = enabled && !isVendorEnded && hydratedScope !== draftScope && !draftLoadFailed && !draftTerminalAuthOrMissing;
+  const needsInitialDraft = enabled && !isVendorEnded && hydratedScope !== draftScope;
 
   const phase: QuestionnairePhase = useMemo(() => {
     if ((query.error && isAuthError(query.error)) || (draftQuery.error && isAuthError(draftQuery.error))) {
@@ -510,11 +560,16 @@ export function useVendorQuestionnaire({
     if ((query.error && isNotFoundError(query.error)) || (draftQuery.error && isNotFoundError(draftQuery.error))) {
       return "missing";
     }
-    if (data && !waitingInitialDraft) return "ready";
+    if (needsInitialDraft) {
+      if (draftLoadFailed || hasRetriableFailure) return "failed";
+      return "loading";
+    }
+    if (data) return "ready";
     if (hasRetriableFailure) return "failed";
     return "loading";
-  }, [data, draftQuery.error, hasRetriableFailure, query.error, waitingInitialDraft]);
+  }, [data, draftLoadFailed, draftQuery.error, hasRetriableFailure, needsInitialDraft, query.error]);
 
+  const questionsLoadFailed = !data && hasRetriableFailure;
   const refreshFailed = phase === "ready" && hasRetriableFailure;
 
   const triggeredRules: TriggeredFindingRule[] = useMemo(
@@ -576,12 +631,18 @@ export function useVendorQuestionnaire({
     [answers, excludedRuleIds, attachedDocument],
   );
 
+  const hasInvalidAnswer = useMemo(
+    () => hasTooLongAnswer(answers),
+    [answers],
+  );
+
   return {
     phase,
     data,
     isFetching,
     isPlaceholderData,
     isUpdating: isFetching && Boolean(data),
+    questionsLoadFailed,
     refreshFailed,
     draftLoadFailed,
     isDraftFetching,
@@ -589,6 +650,7 @@ export function useVendorQuestionnaire({
     draftSaveState: saveState,
     draftSaveFailed: saveState === "failed",
     isSavingDraft: saveState === "saving",
+    hasInvalidAnswer,
     retryDraftSave,
     flushDraftSave,
     clearDraft,

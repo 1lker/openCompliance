@@ -165,7 +165,6 @@ export default function VendorRegister({
         access={access}
         overlays={drawer}
         onTask={setTask}
-        onOpenQuestionnaire={() => navigate({ questionnaire: true }, false)}
         onRetry={vm.reload}
         onSaved={(message) => saved(message)}
         onBack={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}

@@ -34,7 +34,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isHttpsLink, vendorMark } from "./catalog";
 import { FindingRemediation } from "./FindingRemediation";
 import { canReadReviewQuestions } from "./questionnaireRules";
-import { buildVendorSearch, type VendorRoute, type VendorTab } from "./route";
+import { buildVendorSearch, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
   dataSharedLabels,
   decisionLabels,
@@ -84,7 +84,6 @@ export interface VendorRecordProps {
   access: WorkspaceAccess;
   overlays?: ReactNode;
   onTask: (task: VendorTask) => void;
-  onOpenQuestionnaire: () => void;
   onRetry: () => void;
   onSaved: (message: string) => void;
   onBack: () => void;
@@ -93,7 +92,7 @@ export interface VendorRecordProps {
 }
 
 export function VendorRecord({
-  route, state, access, overlays, onTask, onOpenQuestionnaire, onRetry, onSaved, onBack, onTab, onAccessChange,
+  route, state, access, overlays, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const tabBase = useId();
@@ -155,20 +154,20 @@ export function VendorRecord({
     { type: "divider" as const },
     { label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") },
   ] : [];
-  const questionnaireButton = canOpenQuestionnaire ? (
+  const questionnaireLink = canOpenQuestionnaire ? (
     <Button
       label="Review questionnaire"
       variant="secondary"
-      onClick={onOpenQuestionnaire}
+      href={vendorQuestionnaireHref(route, vendor.id)}
     />
   ) : null;
   const headerMenu = menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : null;
-  const secondaryActions = questionnaireButton && headerMenu ? (
+  const secondaryActions = questionnaireLink && headerMenu ? (
     <Actions>
-      {questionnaireButton}
+      {questionnaireLink}
       {headerMenu}
     </Actions>
-  ) : (questionnaireButton ?? headerMenu ?? undefined);
+  ) : (questionnaireLink ?? headerMenu ?? undefined);
   const tabId = (tab: VendorTab) => `${tabBase}-tab-${tab}`;
   const panelId = (tab: VendorTab) => `${tabBase}-panel-${tab}`;
 

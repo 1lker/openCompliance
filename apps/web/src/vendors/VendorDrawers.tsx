@@ -7,7 +7,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
@@ -25,6 +25,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { characterCount, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
+import { vendorKeys } from "./queries";
 import type { ReviewFindingDraft } from "./questionnaireRules";
 import { activeTierQuestionReferences } from "./tierQuestionReferences";
 import {
@@ -492,6 +493,7 @@ export function ReviewDrawer({
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const queryClient = useQueryClient();
   const risks = useRiskChoices(access);
   const canUploadDocuments = access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
@@ -573,7 +575,13 @@ export function ReviewDrawer({
       decision,
       notes: notes.trim() || null,
       findings: findingsPayload,
-    }, signal), () => onSaved(`Review of ${vendor.name} recorded.`));
+    }, signal), () => {
+      queryClient.removeQueries({
+        queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendor.id),
+        exact: true,
+      });
+      onSaved(`Review of ${vendor.name} recorded.`);
+    });
   }
   const questionnaireChanged = (questionnaire?.documentId ?? null) !== (initialQuestionnaire?.documentId ?? null)
     || (questionnaire?.version ?? null) !== (initialQuestionnaire?.version ?? null);
@@ -611,6 +619,7 @@ export function ReviewDrawer({
   const pickerSubtitle = picker
     ? (documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle)
     : vendor.name;
+  const pickerUploadUnavailable = picker !== null && documentPicker.uploadUnavailable;
   return (
     <FormDrawer
       title={pickerTitle}
@@ -620,8 +629,9 @@ export function ReviewDrawer({
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={picker ? () => setPicker(null) : onClose}
-      onSubmit={picker ? () => void confirmDocument() : submit}
-      submitLabel={picker ? (documentPicker.mode === "upload" ? "Upload and use" : "Use this version") : submitLabels.review}
+      onSubmit={pickerUploadUnavailable ? undefined : (picker ? () => void confirmDocument() : submit)}
+      submitLabel={pickerUploadUnavailable ? undefined : (picker ? (documentPicker.mode === "upload" ? "Upload and use" : "Use this version") : submitLabels.review)}
+      cancelLabel={pickerUploadUnavailable ? "Close" : "Cancel"}
       isSubmitting={picker ? documentPicker.uploading : write.busy}
       isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}
       isDirty={picker ? documentPicker.isDirty : isDirty}

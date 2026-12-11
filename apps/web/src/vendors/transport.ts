@@ -434,7 +434,7 @@ export async function saveVendorQuestionnaireDraft(
         excludedRuleIds: input.excludedRuleIds,
         questionnaire: input.questionnaire,
       }),
-      signal: signal ? withRequestTimeout(signal) : undefined,
+      signal: withRequestTimeout(signal),
     }),
   );
   return decodeVendorQuestionnaireDraftResponse(payload);
@@ -449,7 +449,7 @@ export async function clearVendorQuestionnaireDraft(
     await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions/draft`, {
       method: "DELETE",
       cache: "no-store",
-      signal: signal ? withRequestTimeout(signal) : undefined,
+      signal: withRequestTimeout(signal),
     }),
   );
   return decodeVendorQuestionnaireDraftResponse(payload);

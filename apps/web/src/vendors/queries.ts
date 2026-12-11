@@ -70,6 +70,8 @@ export function vendorQuestionnaireDraftQuery(access: WorkspaceAccess, vendorId:
   return queryOptions<VendorQuestionnaireDraftResponse, Error, VendorQuestionnaireDraftResponse, QuestionnaireDraftKey>({
     queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendorId),
     queryFn: ({ signal }) => loadVendorQuestionnaireDraft(vendorId, signal),
+    staleTime: 0,
+    refetchOnMount: "always",
     refetchOnWindowFocus: false,
   });
 }

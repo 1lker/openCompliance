@@ -24,9 +24,13 @@ import { TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, PageFailure } from "../ui/layout";
+import { NotSetUp } from "../ui/NotSetUp";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import { characterCount } from "./catalog";
+
+const STORAGE_UNAVAILABLE = "document_storage_unavailable";
 
 /** One exact document version chosen for a vendor review. */
 export interface DocumentVersionChoice {
@@ -83,6 +87,7 @@ export function useVendorDocumentPicker(
   const [search, setSearch] = useState("");
   const [documents, setDocuments] = useState<EvidenceDocument[]>();
   const [limits, setLimits] = useState<DocumentLimits | null>(null);
+  const [storageSetUp, setStorageSetUp] = useState<boolean | null>(null);
   const [olderDocuments, setOlderDocuments] = useState<string | null>(null);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
   const [chosen, setChosen] = useState<EvidenceDocument>();
@@ -124,6 +129,7 @@ export function useVendorDocumentPicker(
       (page) => {
         if (controller.signal.aborted) return;
         setLimits(page.limits ?? null);
+        setStorageSetUp(page.limits !== null);
         setDocuments((current) => before && current
           ? [...current, ...page.documents.filter((item) => !current.some(({ id }) => id === item.id))]
           : page.documents);
@@ -153,6 +159,7 @@ export function useVendorDocumentPicker(
       (detail) => {
         if (controller.signal.aborted) return;
         setLimits(detail.limits ?? null);
+        setStorageSetUp(detail.limits !== null);
         setVersions((current) => before && current
           ? [...current, ...detail.versions.filter((item) => !current.some((existing) => existing.version === item.version))]
           : detail.versions);
@@ -184,6 +191,7 @@ export function useVendorDocumentPicker(
     setSearch("");
     setDocuments(undefined);
     setLimits(null);
+    setStorageSetUp(null);
     setOlderDocuments(null);
     setLoadingDocuments(false);
     setChosen(undefined);
@@ -292,6 +300,7 @@ export function useVendorDocumentPicker(
   const uploadMissing = fileProblem ?? titleProblem ?? ownerProblem;
 
   async function uploadAndSelect(): Promise<DocumentVersionChoice | null> {
+    if (storageSetUp !== true) return null;
     setUploadSubmitted(true);
     if (uploadMissing || !file) return null;
     setUploading(true);
@@ -322,6 +331,12 @@ export function useVendorDocumentPicker(
         return null;
       }
       const reason = failure instanceof ApiError ? failure.reason : undefined;
+      if (reason === STORAGE_UNAVAILABLE) {
+        setStorageSetUp(false);
+        setLimits(null);
+        setUploadError(null);
+        return null;
+      }
       setUploadError((reason && uploadFailureMessages[reason]) ?? "The document could not be uploaded. Try again.");
       return null;
     } finally {
@@ -330,7 +345,9 @@ export function useVendorDocumentPicker(
   }
 
   const isExistingDirty = search !== "" || chosen !== undefined;
-  const isUploadDirty = file !== null || title !== "" || classification !== "internal" || ownerMemberId !== access.memberId;
+  const isUploadDirty = storageSetUp === true
+    && (file !== null || title !== "" || classification !== "internal" || ownerMemberId !== access.memberId);
+  const uploadUnavailable = mode === "upload" && storageSetUp === false;
 
   return {
     access,
@@ -342,6 +359,8 @@ export function useVendorDocumentPicker(
       setUploadError(null);
     },
     limits,
+    storageSetUp,
+    uploadUnavailable,
     search,
     setSearch,
     documents,
@@ -376,8 +395,10 @@ export function useVendorDocumentPicker(
     uploadAndSelect,
     onAccessChange,
     isDirty: isExistingDirty || isUploadDirty,
-    isSubmitDisabled: mode === "upload" ? false : !selectedChoice,
-    disabledReason: mode === "upload" ? (uploadSubmitted && uploadMissing ? uploadMissing : undefined) : existingDisabledReason,
+    isSubmitDisabled: mode === "upload" ? storageSetUp !== true : !selectedChoice,
+    disabledReason: mode === "upload"
+      ? (storageSetUp === true && uploadSubmitted && uploadMissing ? uploadMissing : undefined)
+      : existingDisabledReason,
     selectedChoice,
   };
 }
@@ -423,45 +444,65 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
         </RadioList>
       )}
       {picker.mode === "upload" ? (
-        <>
-          <FileInput
-            label="File"
-            value={picker.file}
-            onChange={picker.selectFile}
-            accept={picker.limits ? acceptedFiles(picker.limits) : undefined}
-            description={picker.limits ? `${allowedTypesText(picker.limits)}, up to ${formatBytes(picker.limits.maxBytes)}.` : undefined}
-            status={picker.fileProblem ? { type: "error", message: picker.fileProblem } : undefined}
-            isDisabled={picker.uploading}
-          />
-          <TextInput
-            label="Title"
-            value={picker.title}
-            onChange={picker.setTitle}
-            status={picker.titleProblem ? { type: "error", message: picker.titleProblem } : undefined}
-            isDisabled={picker.uploading}
-          />
-          <Selector
-            label="Classification"
-            value={picker.classification}
-            onChange={(value) => { if (value) picker.setClassification(value as Classification); }}
-            options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
-              value,
-              label: classificationLabels[value],
-            }))}
-            isDisabled={picker.uploading}
-          />
-          <PersonPicker
+        picker.storageSetUp === false ? (
+          <NotSetUp
+            capability="Document storage"
+            consequence="Files cannot be uploaded or downloaded until private storage is set up."
             access={picker.access}
-            role="operator"
-            label="Owner"
-            value={picker.ownerMemberId}
-            onChange={picker.setOwnerMemberId}
-            onAuthFailure={picker.onAccessChange}
-            isRequired
-            status={picker.ownerProblem ? { type: "error", message: picker.ownerProblem } : undefined}
-            isDisabled={picker.uploading}
           />
-        </>
+        ) : picker.storageSetUp === null && picker.loadError ? (
+          <PageFailure
+            kind="load"
+            title={picker.loadError.message}
+            isRetrying={picker.loadingDocuments}
+            onRetry={() => {
+              containerRef.current?.focus();
+              picker.retry();
+            }}
+          />
+        ) : picker.storageSetUp === null ? (
+          <RegionSkeleton label="Checking document storage" rows={3} />
+        ) : (
+          <>
+            <FileInput
+              label="File"
+              value={picker.file}
+              onChange={picker.selectFile}
+              accept={picker.limits ? acceptedFiles(picker.limits) : undefined}
+              description={picker.limits ? `${allowedTypesText(picker.limits)}, up to ${formatBytes(picker.limits.maxBytes)}.` : undefined}
+              status={picker.fileProblem ? { type: "error", message: picker.fileProblem } : undefined}
+              isDisabled={picker.uploading}
+            />
+            <TextInput
+              label="Title"
+              value={picker.title}
+              onChange={picker.setTitle}
+              status={picker.titleProblem ? { type: "error", message: picker.titleProblem } : undefined}
+              isDisabled={picker.uploading}
+            />
+            <Selector
+              label="Classification"
+              value={picker.classification}
+              onChange={(value) => { if (value) picker.setClassification(value as Classification); }}
+              options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
+                value,
+                label: classificationLabels[value],
+              }))}
+              isDisabled={picker.uploading}
+            />
+            <PersonPicker
+              access={picker.access}
+              role="operator"
+              label="Owner"
+              value={picker.ownerMemberId}
+              onChange={picker.setOwnerMemberId}
+              onAuthFailure={picker.onAccessChange}
+              isRequired
+              status={picker.ownerProblem ? { type: "error", message: picker.ownerProblem } : undefined}
+              isDisabled={picker.uploading}
+            />
+          </>
+        )
       ) : (
         <>
           {picker.loadError && (

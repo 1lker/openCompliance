@@ -1550,7 +1550,7 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
   await page.goto(`/?view=vendors&vendor=${currentVendor.id}`);
   const vendorHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: currentVendor.name }) });
   await expect(vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true })).toBeVisible();
-  await expect(vendorHeader.getByRole("button", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+  await expect(vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true })).toHaveCount(0);
 
   await vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true }).click();
   const tierDrawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
@@ -1589,7 +1589,7 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
   }
   releaseReload();
 
-  const reviewQuestionnaireBtn = vendorHeader.getByRole("button", { name: "Review questionnaire", exact: true });
+  const reviewQuestionnaireBtn = vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true });
   const vendorMoreBtn = vendorHeader.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true });
   await expect(reviewQuestionnaireBtn).toBeVisible();
   await expect(vendorMoreBtn).toBeVisible();

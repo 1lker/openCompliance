@@ -14,6 +14,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { TEXT_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -38,7 +39,8 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { reachesSection } from "../workspace-session/capabilities";
-import { DocumentField } from "./DocumentField";
+import { characterCount } from "./catalog";
+import { DocumentVersionText } from "./DocumentField";
 import {
   buildPrintableQuestionnaireHtml,
   buildQuestionnaireCsv,
@@ -97,6 +99,16 @@ function todayUtc() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function formatFailureTitle(clauses: readonly string[]): string {
+  if (clauses.length === 0) return "";
+  const joined = clauses.length === 1
+    ? clauses[0]!
+    : clauses.length === 2
+      ? `${clauses[0]} and ${clauses[1]}`
+      : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
+}
+
 function QuestionField({
   question,
   value,
@@ -112,10 +124,15 @@ function QuestionField({
   onChange: (value: QuestionnaireAnswerValue) => void;
   onClear: () => void;
 }) {
-  const label = `${question.id}: ${question.text}`;
+  const label = question.text;
   const conditionNote = question.conditionalOn?.note.trim() || undefined;
   const scalarValue = typeof value === "string" ? value : "";
   const listValue = Array.isArray(value) ? value : [];
+  const tooLong = (question.answerType === "short_text" || question.answerType === "document_or_url")
+    && characterCount(scalarValue.trim()) > TEXT_MAX;
+  const lengthStatus = tooLong
+    ? { type: "error" as const, message: `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.` }
+    : undefined;
 
   const field = (() => {
     switch (question.answerType) {
@@ -133,7 +150,7 @@ function QuestionField({
             </RadioList>
             {scalarValue && (
               <Actions align="end">
-                <Button label="Clear" aria-label={`Clear ${question.id}`} variant="ghost" onClick={onClear} />
+                <Button label="Clear" aria-label={`Clear answer for ${question.text}`} variant="ghost" onClick={onClear} />
               </Actions>
             )}
           </TightStack>
@@ -153,7 +170,7 @@ function QuestionField({
             </RadioList>
             {scalarValue && (
               <Actions align="end">
-                <Button label="Clear" aria-label={`Clear ${question.id}`} variant="ghost" onClick={onClear} />
+                <Button label="Clear" aria-label={`Clear answer for ${question.text}`} variant="ghost" onClick={onClear} />
               </Actions>
             )}
           </TightStack>
@@ -201,6 +218,7 @@ function QuestionField({
             label={label}
             placeholder="Document title or https://..."
             value={scalarValue}
+            status={lengthStatus}
             onChange={(next) => onChange(next)}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           />
@@ -210,6 +228,7 @@ function QuestionField({
           <TextInput
             label={label}
             value={scalarValue}
+            status={lengthStatus}
             onChange={(next) => onChange(next)}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           />
@@ -231,7 +250,7 @@ function QuestionField({
         defaultIsOpen={false}
         trigger={(
           <Text as="span" type="supporting" color="secondary">
-            Evidence and rule<VisuallyHidden> for {question.id}</VisuallyHidden>
+            Evidence and rule<VisuallyHidden> for {question.text}</VisuallyHidden>
           </Text>
         )}
       >
@@ -335,6 +354,7 @@ export function VendorQuestionnairePage({
 
   return (
     <LoadedQuestionnairePage
+      key={detail.vendor.id}
       detail={detail}
       vendor={detail.vendor}
       access={access}
@@ -475,8 +495,11 @@ function LoadedQuestionnairePage({
     const addedRules = [...currentTriggered].filter((id) => !prevTriggered.has(id));
     const removedRules = [...prevTriggered].filter((id) => !currentTriggered.has(id));
     if (addedRules.length === 1 && removedRules.length === 0) {
+      const addedRule = vm.triggeredById.get(addedRules[0]!);
       messages.push(
-        `Finding rule triggered for ${addedRules[0]}. ${currentTriggered.size} triggered finding ${currentTriggered.size === 1 ? "rule" : "rules"} in total.`,
+        addedRule
+          ? `Finding rule triggered: ${addedRule.questionText} ${currentTriggered.size} triggered finding ${currentTriggered.size === 1 ? "rule" : "rules"} in total.`
+          : `1 finding rule triggered. ${currentTriggered.size} in total.`,
       );
     } else if (addedRules.length > 0) {
       messages.push(
@@ -491,7 +514,7 @@ function LoadedQuestionnairePage({
     }
     prevQuestionIdsRef.current = currentQuestions;
     prevTriggeredIdsRef.current = currentTriggered;
-  }, [scopeKey, vm.phase, vm.data, vm.triggeredRules, vm.isUpdating, vm.isPlaceholderData, vm.refreshFailed]);
+  }, [scopeKey, vm.phase, vm.data, vm.triggeredRules, vm.triggeredById, vm.isUpdating, vm.isPlaceholderData, vm.refreshFailed]);
 
   async function confirmDocument() {
     if (documentPicker.mode === "upload") {
@@ -530,10 +553,11 @@ function LoadedQuestionnairePage({
   }
 
   async function handleContinueToReview() {
-    if (isVendorEnded || actionsBlocked || continuing) return;
+    if (isVendorEnded || actionsBlocked || continuing || vm.draftSaveFailed || vm.hasInvalidAnswer) return;
     setContinuing(true);
     try {
-      await vm.flushDraftSave();
+      const saved = await vm.flushDraftSave();
+      if (!saved) return;
       setOverlay({
         kind: "review",
         handoff: {
@@ -594,9 +618,11 @@ function LoadedQuestionnairePage({
       },
       ...(!isVendorEnded ? [{
         label: "Draft",
-        value: vm.draftSaveFailed
-          ? <StatusMark form="attention" label={draftStateLabels[vm.draftSaveState]} />
-          : <Text>{draftStateLabels[vm.draftSaveState]}</Text>,
+        value: vm.hasInvalidAnswer
+          ? <StatusMark form="attention" label="Not saved" />
+          : vm.draftSaveFailed
+            ? <StatusMark form="attention" label={draftStateLabels[vm.draftSaveState]} />
+            : <Text>{draftStateLabels[vm.draftSaveState]}</Text>,
       }] : []),
     ];
     return (
@@ -606,53 +632,34 @@ function LoadedQuestionnairePage({
     );
   })() : undefined;
 
-  const notices: ReactNode[] = [];
+  const readyFailureClauses: string[] = [];
   if (effectivePhase === "ready" && vm.refreshFailed) {
-    notices.push(
-      <PageFailure
-        key="refresh"
-        kind="refresh"
-        announcement="alert"
-        title="Conditional questions could not be updated."
-        isRetrying={vm.isFetching}
-        onRetry={vm.retry}
-      />,
-    );
-  }
-  if (effectivePhase === "ready" && vm.draftLoadFailed) {
-    notices.push(
-      <PageFailure
-        key="draft-load"
-        kind="refresh"
-        announcement="alert"
-        title="Saved draft answers could not be loaded."
-        isRetrying={vm.isDraftFetching}
-        onRetry={vm.retryDraftLoad}
-      />,
-    );
+    readyFailureClauses.push("conditional questions could not be updated");
   }
   if (effectivePhase === "ready" && vm.draftSaveFailed) {
-    notices.push(
-      <PageFailure
-        key="draft-save"
-        kind="refresh"
-        announcement="alert"
-        title="Draft answers could not be saved."
-        description="Your entries remain on this page."
-        isRetrying={vm.isSavingDraft}
-        onRetry={vm.retryDraftSave}
-      />,
-    );
+    readyFailureClauses.push("draft answers could not be saved");
   }
   if (effectivePhase === "ready" && vm.clearFailed) {
+    readyFailureClauses.push("the questionnaire draft could not be cleared");
+  }
+  const notices: ReactNode[] = [];
+  if (readyFailureClauses.length > 0) {
+    const isRetryingReadyFailure = (vm.refreshFailed && vm.isFetching)
+      || (vm.draftSaveFailed && vm.isSavingDraft)
+      || (vm.clearFailed && vm.isClearingDraft);
     notices.push(
       <PageFailure
-        key="draft-clear"
+        key="failure"
         kind="refresh"
         announcement="alert"
-        title="The questionnaire draft could not be cleared."
-        isRetrying={vm.isClearingDraft}
-        onRetry={() => void handleClearDraft()}
+        title={formatFailureTitle(readyFailureClauses)}
+        description={vm.draftSaveFailed ? "Your entries remain on this page." : undefined}
+        isRetrying={isRetryingReadyFailure}
+        onRetry={() => {
+          if (vm.refreshFailed) vm.retry();
+          if (vm.draftSaveFailed) vm.retryDraftSave();
+          if (vm.clearFailed) void handleClearDraft();
+        }}
       />,
     );
   }
@@ -670,7 +677,7 @@ function LoadedQuestionnairePage({
       ref={continueButtonRef}
       label="Continue to review"
       variant="primary"
-      isDisabled={actionsBlocked}
+      isDisabled={actionsBlocked || vm.draftSaveFailed || vm.hasInvalidAnswer}
       isLoading={continuing}
       onClick={() => void handleContinueToReview()}
     />
@@ -705,8 +712,9 @@ function LoadedQuestionnairePage({
             controlSize="lg"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
-            onSubmit={() => void confirmDocument()}
-            submitLabel={documentPicker.mode === "upload" ? "Upload and use" : "Use this version"}
+            onSubmit={documentPicker.uploadUnavailable ? undefined : () => void confirmDocument()}
+            submitLabel={documentPicker.uploadUnavailable ? undefined : (documentPicker.mode === "upload" ? "Upload and use" : "Use this version")}
+            cancelLabel={documentPicker.uploadUnavailable ? "Close" : "Cancel"}
             isSubmitting={documentPicker.uploading}
             isSubmitDisabled={documentPicker.isSubmitDisabled}
             isDirty={documentPicker.isDirty}
@@ -801,30 +809,59 @@ function LoadedQuestionnairePage({
       ) : effectivePhase === "failed" || !vm.data ? (
         <PageFailure
           kind="load"
-          title="The review questionnaire could not be loaded."
-          isRetrying={vm.isFetching}
-          onRetry={vm.retry}
+          title={vm.questionsLoadFailed && vm.draftLoadFailed
+            ? "The review questionnaire and saved draft could not be loaded."
+            : vm.draftLoadFailed
+              ? "Saved draft answers could not be loaded."
+              : "The review questionnaire could not be loaded."}
+          isRetrying={(vm.questionsLoadFailed && vm.isFetching) || (vm.draftLoadFailed && vm.isDraftFetching)}
+          onRetry={() => {
+            if (vm.questionsLoadFailed) vm.retry();
+            if (vm.draftLoadFailed) vm.retryDraftLoad();
+          }}
         />
       ) : (
         <>
           {!isVendorEnded && (
-            <Region title="Completed questionnaire" headingId={documentHeadingId} meta="Optional">
-              <DocumentField
-                id={QUESTIONNAIRE_DOCUMENT_FIELD_ID}
-                label="Completed questionnaire"
-                isLabelHidden
-                value={vm.attachedDocument}
-                isDisabled={false}
-                onChoose={() => {
-                  documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
-                  setOverlay({ kind: "document", mode: "existing" });
-                }}
-                onUpload={canUploadDocuments ? () => {
-                  documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
-                  setOverlay({ kind: "document", mode: "upload" });
-                } : undefined}
-                onClear={() => vm.setAttachedDocument(null)}
-              />
+            <Region
+              title="Completed questionnaire"
+              headingId={documentHeadingId}
+              meta="Optional"
+              actions={(
+                <>
+                  <Button
+                    id={QUESTIONNAIRE_DOCUMENT_FIELD_ID}
+                    label={vm.attachedDocument ? "Change" : "Choose document"}
+                    aria-label={`${vm.attachedDocument ? "Change" : "Choose"} completed questionnaire`}
+                    variant="secondary"
+                    onClick={() => {
+                      documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
+                      setOverlay({ kind: "document", mode: "existing" });
+                    }}
+                  />
+                  {canUploadDocuments && (
+                    <Button
+                      label="Upload file"
+                      aria-label="Upload completed questionnaire"
+                      variant="secondary"
+                      onClick={() => {
+                        documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
+                        setOverlay({ kind: "document", mode: "upload" });
+                      }}
+                    />
+                  )}
+                  {vm.attachedDocument && (
+                    <Button
+                      label="Clear"
+                      aria-label="Clear completed questionnaire"
+                      variant="ghost"
+                      onClick={() => vm.setAttachedDocument(null)}
+                    />
+                  )}
+                </>
+              )}
+            >
+              <DocumentVersionText value={vm.attachedDocument} />
             </Region>
           )}
           {vm.triggeredRules.length > 0 && (
@@ -837,11 +874,11 @@ function LoadedQuestionnairePage({
                 {vm.triggeredRules.map((rule) => (
                   <DividerRow key={rule.questionId}>
                     <TightStack>
-                      <StatusMark form="attention" label={`${rule.questionId}: ${rule.questionText}`} detail={rule.answerDisplay} />
+                      <StatusMark form="attention" label={rule.questionText} detail={rule.answerDisplay} />
                       <Text color="secondary">{rule.findingTrigger}</Text>
                       {!isVendorEnded && (
                         <CheckboxInput
-                          label={`Include ${rule.questionId} as review finding`}
+                          label="Include as review finding"
                           value={vm.isRuleIncluded(rule.questionId)}
                           onChange={() => vm.toggleRuleIncluded(rule.questionId)}
                         />
