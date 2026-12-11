@@ -436,9 +436,13 @@ test("retires an entry from its detail with a required reason and lists open req
   await page.route("**/api/program/scope/22/open-work", (route) => route.fulfill({ json: { access: operator,
     evidenceRequests: [{ id: "5", controlId: "12", controlTitle: control.title, assigneeMemberId: operator.memberId,
       prompt: "Send the deployment approvals.", dueOn: "2026-12-20" }], openEvidenceRequests: 1 } }));
-  await page.route("**/api/program/scope/22/retirement", (route) => {
+  // A retirement sent too early stays pending, so the dialog stays busy and the test sees it.
+  let releaseRetirement = () => {};
+  const retirementReleased = new Promise<void>((resolve) => { releaseRetirement = () => resolve(); });
+  await page.route("**/api/program/scope/22/retirement", async (route) => {
     const body = route.request().postDataJSON();
     retirements.push(body);
+    await retirementReleased;
     current = { ...current, status: "retiring", retiredOn };
     return route.fulfill({ status: 201, json: { access: operator, entry: current } });
   });
@@ -463,9 +467,30 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(dialog.getByRole("list", { name: "Open evidence requests" })).toContainText(control.title);
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   expect(retirements).toHaveLength(0);
-  await dialog.getByLabel(/First day out of scope/).fill(retiredOn);
+  // While the field holds a date it rejects, it says why, in place of the form's own message for an empty day.
+  const retiredOnField = dialog.getByLabel(/First day out of scope/);
+  const emptyDayMessage = dialog.getByText("Choose the first day out of scope.");
+  await expect(emptyDayMessage.first()).toBeVisible();
+  await retiredOnField.fill("31 Feb 2026");
+  await retiredOnField.press("Tab");
+  await expect(retiredOnField).toHaveAttribute("aria-invalid", "true");
+  await expect(emptyDayMessage).toHaveCount(0);
+  await retiredOnField.fill("");
+  await retiredOnField.press("Tab");
+  await expect(emptyDayMessage.first()).toBeVisible();
+  // Enter on text that is not a date sends nothing, even with an earlier day and the reason set.
+  await retiredOnField.fill("2026-12-30");
+  await retiredOnField.press("Tab");
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
-  await expect(dialog.getByText("31 Dec 2026", { exact: true })).toBeVisible();
+  await retiredOnField.fill("abc");
+  await retiredOnField.press("Enter");
+  await retiredOnField.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Retire entry" })).toBeEnabled();
+  expect(retirements).toHaveLength(0);
+  await retiredOnField.fill(retiredOn);
+  await retiredOnField.press("Tab");
+  await expect(retiredOnField).toHaveValue("31 Dec 2026");
+  releaseRetirement();
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   await expect(dialog).toBeHidden();
   expect(retirements).toEqual([{
@@ -734,6 +759,37 @@ test("opens a full-width register without a placeholder, links rows to their pee
   await expect(peek).toBeHidden();
   await expect(page).toHaveURL(/\/settings\/program-scope$/);
   await expect(prodLink).toBeFocused();
+});
+
+test("a failed scope search shows none of the earlier rows and Retry reads the search from its first page", async ({ page }) => {
+  await mockSession(page);
+  const searches: URL[] = [];
+  await page.route(scopePath, (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("search")) {
+      return route.fulfill({ json: { access: operator, entries: [environment, system], nextBefore: system.id } });
+    }
+    searches.push(url);
+    return searches.length === 1
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: { access: operator, entries: [system], nextBefore: null } });
+  });
+
+  await page.goto("/program-scope");
+  const table = page.getByRole("table", { name: "Scope entries" });
+  await expect(table.getByRole("link", { name: environment.name, exact: true })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search scope entries", exact: true });
+  await search.fill("payments");
+  await search.press("Enter");
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(table).toHaveCount(0);
+
+  await retry.click();
+  await expect(table.getByRole("link", { name: system.name, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: environment.name, exact: true })).toHaveCount(0);
+  expect(searches.map((url) => [url.searchParams.get("search"), url.searchParams.get("before")]))
+    .toEqual([["payments", null], ["payments", null]]);
 });
 
 test("editing from the peek hides the peek, asks before discarding unsaved input, and refreshes the entry on save", async ({ page }) => {
@@ -1074,7 +1130,8 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("2026-12-01");
+  await expect(peek).toBeHidden();
+  await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("1 Dec 2026");
   const dialogScan = await scanAccessibility(page, (axe) =>
     axe.include("form.oc-dialog-form").withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(dialogScan.violations.map(({ id }) => id)).toEqual([]);
@@ -1143,7 +1200,9 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await multiPeek.getByRole("button", { name: `More actions for ${multiEntry.name}` }).click();
   await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
   const multiDialog = page.getByRole("dialog", { name: "Correct first day in scope" });
-  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveValue("2026-06-01");
+  await expect(multiDialog).toBeVisible();
+  await expect(multiPeek).toBeHidden();
+  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveValue("1 Jun 2026");
   await multiDialog.getByLabel(/First day in scope/).fill("2026-06-02");
   await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Moved past retirement.");
   await multiDialog.getByRole("button", { name: "Save correction", exact: true }).click();
