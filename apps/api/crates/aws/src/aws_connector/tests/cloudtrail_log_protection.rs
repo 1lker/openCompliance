@@ -3,27 +3,26 @@
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use super::{
     ACCOUNT, Authorization, CLOUDTRAIL_BUCKET, CallError, CoverageReason, CoverageState, EU,
-    EssentialEightSettings, Fake, Outcome, Page, PublicAccessBlock, RuleIdentity, S3Bucket,
-    S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
-    S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead, Trail, TrailStatus,
-    US, collect, details, eval_rule, healthy, inline, logging, managed, multi_region_trail,
-    principal, regions, replayed, rules, settled_with,
+    EssentialEightSettings, Fake, Outcome, Page, PublicAccessBlock, S3Bucket, S3BucketPolicyRead,
+    S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioning,
+    S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead, Trail, TrailStatus, US, collect,
+    details, eval_rule,
+    fixtures::{
+        admin_arn, push_iam_role_inline, replay_eval_ok as replay_eval, verify_portable_bundle,
+    },
+    healthy, inline, logging, managed, multi_region_trail, principal, regions, replayed, rules,
+    settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
         CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS, CLOUDTRAIL_MIN_RETENTION_DAYS,
         CloudTrailLogProtectionInputs, JudgedPayload,
     },
-    connector_contract::{CheckResult, portable},
+    connector_contract::portable,
 };
-
-fn admin_arn() -> String {
-    format!("arn:aws:iam::{ACCOUNT}:user/priya")
-}
 
 fn cloudtrail_settings() -> EssentialEightSettings {
     let admin = admin_arn();
@@ -84,35 +83,6 @@ async fn evaluated(
     settings: &EssentialEightSettings,
 ) -> (collect::Evaluation, DateTime<Utc>) {
     eval_rule(fake, settings, rules::CLOUDTRAIL_LOG_PROTECTION).await
-}
-
-fn replay_eval(
-    fake: &Fake,
-    rule: RuleIdentity,
-    eval: collect::Evaluation,
-    finished_at: DateTime<Utc>,
-) -> Outcome {
-    super::replay_eval(fake, rule, eval, finished_at).expect("portable receipt must verify offline")
-}
-
-fn verify_portable_bundle(check: &CheckResult) -> portable::Verification {
-    assert!(
-        portable::fits("northwind", check),
-        "exported aws-cloudtrail-log-protection receipt must fit portable::MAX_BYTES"
-    );
-    let bundle = portable::export("northwind", check).expect("bundle exports");
-    let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
-    assert!(
-        bytes.len() <= portable::MAX_BYTES,
-        "serialized bundle {} bytes exceeded portable::MAX_BYTES ({})",
-        bytes.len(),
-        portable::MAX_BYTES
-    );
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
-    let verified = portable::verify_judged(&bytes[..], &digest, rules::ALL, &rules::JUDGES)
-        .expect("exported bundle must verify offline");
-    assert_eq!(verified.outcome, check.outcome());
-    verified
 }
 
 #[tokio::test]
@@ -422,18 +392,14 @@ async fn cloudtrail_log_protection_enforces_bucket_policy_and_iam_principal_guar
         "cloudtrail:UpdateTrail",
     ] {
         let mut fake = cloudtrail_healthy();
-        if let Some(Ok(auth_page)) = fake.authorization.get_mut(&None) {
-            auth_page.items.push(Authorization::Role(principal(
-                "ops-tamper",
-                &[],
-                vec![inline(
-                    "trail-admin",
-                    &format!(
-                        r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":"{action}","Resource":"*"}}]}}"#
-                    ),
-                )],
-            )));
-        }
+        push_iam_role_inline(
+            &mut fake,
+            "ops-tamper",
+            "trail-admin",
+            &format!(
+                r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":"{action}","Resource":"*"}}]}}"#
+            ),
+        );
         let (eval, finished_at) = evaluated(&fake, &settings).await;
         assert_eq!(eval.outcome, Outcome::Failed, "action {action} must fail");
         assert!(details(&eval).contains("role ops-tamper"));
@@ -445,16 +411,12 @@ async fn cloudtrail_log_protection_enforces_bucket_policy_and_iam_principal_guar
 
     // Unapproved IAM role holding s3:DeleteObject ONLY on an unrelated scratch bucket -> Pass.
     let mut unrelated_bucket_role = cloudtrail_healthy();
-    if let Some(Ok(auth_page)) = unrelated_bucket_role.authorization.get_mut(&None) {
-        auth_page.items.push(Authorization::Role(principal(
-            "scratch-cleaner",
-            &[],
-            vec![inline(
-                "scratch-only",
-                r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:DeleteObject","Resource":"arn:aws:s3:::unrelated-scratch/*"}]}"#,
-            )],
-        )));
-    }
+    push_iam_role_inline(
+        &mut unrelated_bucket_role,
+        "scratch-cleaner",
+        "scratch-only",
+        r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:DeleteObject","Resource":"arn:aws:s3:::unrelated-scratch/*"}]}"#,
+    );
     assert_eq!(
         settled_with(
             &unrelated_bucket_role,
@@ -722,18 +684,14 @@ async fn cloudtrail_log_protection_fails_on_unapproved_put_bucket_object_lock_co
 
     // 1. Unapproved IAM principal holding s3:PutBucketObjectLockConfiguration on the log bucket -> Fail.
     let mut iam_fake = cloudtrail_healthy();
-    if let Some(Ok(auth_page)) = iam_fake.authorization.get_mut(&None) {
-        auth_page.items.push(Authorization::Role(principal(
-            "lock-weakener",
-            &[],
-            vec![inline(
-                "weaken-object-lock",
-                &format!(
-                    r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":"s3:PutBucketObjectLockConfiguration","Resource":"arn:aws:s3:::{CLOUDTRAIL_BUCKET}"}}]}}"#
-                ),
-            )],
-        )));
-    }
+    push_iam_role_inline(
+        &mut iam_fake,
+        "lock-weakener",
+        "weaken-object-lock",
+        &format!(
+            r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":"s3:PutBucketObjectLockConfiguration","Resource":"arn:aws:s3:::{CLOUDTRAIL_BUCKET}"}}]}}"#
+        ),
+    );
     let (iam_eval, iam_finished) = evaluated(&iam_fake, &settings).await;
     assert_eq!(iam_eval.outcome, Outcome::Failed);
     assert!(
@@ -854,16 +812,12 @@ async fn cloudtrail_log_protection_honors_unconditional_iam_and_bucket_policy_de
         .with_cloudtrail_log_admin_principals(&[&admin_arn(), &sec_admin_arn]);
 
     let mut scoped_deny_fake = cloudtrail_healthy();
-    if let Some(Ok(auth_page)) = scoped_deny_fake.authorization.get_mut(&None) {
-        auth_page.items.push(Authorization::Role(principal(
-            "developer-s3-full",
-            &[],
-            vec![inline(
-                "AmazonS3FullAccess",
-                r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}"#,
-            )],
-        )));
-    }
+    push_iam_role_inline(
+        &mut scoped_deny_fake,
+        "developer-s3-full",
+        "AmazonS3FullAccess",
+        r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}"#,
+    );
     scoped_deny_fake.s3_bucket_policy.insert(
         CLOUDTRAIL_BUCKET.to_owned(),
         Ok(S3BucketPolicyRead::Policy(format!(

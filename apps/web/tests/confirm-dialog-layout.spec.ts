@@ -371,7 +371,8 @@ test(
 
     // 1. Short title: revoking an API token.
     await page.goto("/tokens");
-    await expect(page.getByRole("heading", { level: 1, name: "API tokens", exact: true })).toBeVisible();
+    const expectedTokensHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "API tokens";
+    await expect(page.getByRole("heading", { level: 1, name: expectedTokensHeading, exact: true })).toBeVisible();
     await page.getByRole("button", { name: `Actions for ${SHORT_TOKEN_NAME}`, exact: true }).click();
     await page.getByRole("menuitem", { name: "Revoke", exact: true }).click();
     const shortConfirm = page.getByRole("alertdialog", { name: `Revoke ${SHORT_TOKEN_NAME}?` });

@@ -7,9 +7,13 @@ use sha2::{Digest, Sha256};
 
 use super::{
     ACCOUNT, Authorization, CLOUDTRAIL_LOG_GROUP, CallError, CoverageReason, CoverageState, EU,
-    EssentialEightSettings, Fake, LogGroup, Outcome, Page, RuleIdentity, US, collect, details,
-    eval_rule, healthy, inline, managed, multi_region_trail, page, principal, regions, replayed,
-    rules, settled_with,
+    EssentialEightSettings, Fake, LogGroup, Outcome, Page, US, collect, details, eval_rule,
+    fixtures::{
+        admin_arn, protected_log_group, push_iam_role_inline, replay_eval_ok as replay_eval,
+        verify_portable_bundle,
+    },
+    healthy, inline, managed, multi_region_trail, page, principal, regions, replayed, rules,
+    settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
@@ -17,17 +21,13 @@ use crate::{
         CW_LOG_GROUP_MIN_RETENTION_DAYS, CW_SECURITY_LOG_GROUP_PREFIXES,
         CloudWatchLogGroupProtectionInputs, JudgedPayload,
     },
-    connector_contract::{CheckResult, portable},
+    connector_contract::portable,
 };
 
 const VPC_FLOW_LOG_GROUP: &str = "/aws/vpc/flow-logs";
 const UNRELATED_LOG_GROUP: &str = "/app/dev/scratch";
 const LOG_KMS_KEY: &str =
     "arn:aws:kms:us-east-1:111122223333:key/12345678-1234-1234-1234-1234567890ab";
-
-fn admin_arn() -> String {
-    format!("arn:aws:iam::{ACCOUNT}:user/priya")
-}
 
 fn cw_log_group_settings() -> EssentialEightSettings {
     let admin = admin_arn();
@@ -39,15 +39,7 @@ fn cw_log_group_settings() -> EssentialEightSettings {
 }
 
 fn protected_group(region: &str, name: &str, retention_days: Option<i32>) -> LogGroup {
-    LogGroup {
-        name: name.to_owned(),
-        retention_days,
-        arn: Some(format!(
-            "arn:aws:logs:{region}:{ACCOUNT}:log-group:{name}:*"
-        )),
-        deletion_protection_enabled: Some(true),
-        kms_key_id: Some(LOG_KMS_KEY.to_owned()),
-    }
+    protected_log_group(region, name, retention_days, Some(LOG_KMS_KEY.to_owned()))
 }
 
 fn cw_log_group_healthy() -> Fake {
@@ -81,35 +73,6 @@ async fn evaluated(
     settings: &EssentialEightSettings,
 ) -> (collect::Evaluation, DateTime<Utc>) {
     eval_rule(fake, settings, rules::CLOUDWATCH_LOG_GROUP_PROTECTION).await
-}
-
-fn replay_eval(
-    fake: &Fake,
-    rule: RuleIdentity,
-    eval: collect::Evaluation,
-    finished_at: DateTime<Utc>,
-) -> Outcome {
-    super::replay_eval(fake, rule, eval, finished_at).expect("portable receipt must verify offline")
-}
-
-fn verify_portable_bundle(check: &CheckResult) -> portable::Verification {
-    assert!(
-        portable::fits("northwind", check),
-        "exported aws-cloudwatch-log-group-protection receipt must fit portable::MAX_BYTES"
-    );
-    let bundle = portable::export("northwind", check).expect("bundle exports");
-    let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
-    assert!(
-        bytes.len() <= portable::MAX_BYTES,
-        "serialized bundle {} bytes exceeded portable::MAX_BYTES ({})",
-        bytes.len(),
-        portable::MAX_BYTES
-    );
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
-    let verified = portable::verify_judged(&bytes[..], &digest, rules::ALL, &rules::JUDGES)
-        .expect("exported bundle must verify offline");
-    assert_eq!(verified.outcome, check.outcome());
-    verified
 }
 
 #[tokio::test]
@@ -333,18 +296,14 @@ async fn cloudwatch_log_group_protection_enforces_iam_principal_guard() {
         "logs:DeleteLogStream",
     ] {
         let mut fake = cw_log_group_healthy();
-        if let Some(Ok(auth_page)) = fake.authorization.get_mut(&None) {
-            auth_page.items.push(Authorization::Role(principal(
-                "cw-tamper",
-                &[],
-                vec![inline(
-                    "cw-admin",
-                    &format!(
-                        r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":"{action}","Resource":"*"}}]}}"#
-                    ),
-                )],
-            )));
-        }
+        push_iam_role_inline(
+            &mut fake,
+            "cw-tamper",
+            "cw-admin",
+            &format!(
+                r#"{{"Version":"2012-10-17","Statement":[{{"Effect":"Allow","Action":"{action}","Resource":"*"}}]}}"#
+            ),
+        );
         let (eval, finished_at) = evaluated(&fake, &settings).await;
         assert_eq!(eval.outcome, Outcome::Failed, "action {action} must fail");
         assert!(details(&eval).contains("role cw-tamper"));

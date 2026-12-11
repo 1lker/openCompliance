@@ -261,8 +261,7 @@ export default function PolicyAssignDrawer({
       error={submitError || loadError || undefined}
     >
       <Text color="secondary">
-        Issuing a round snapshots the active audience and records each person&apos;s source and due date. Earlier recorded
-        acknowledgements stay untouched.
+        Select at least one audience group or person.
       </Text>
 
       <AudiencePicker
@@ -310,14 +309,14 @@ export default function PolicyAssignDrawer({
       >
         <RadioListItem
           value="days"
-          label="Due window (days)"
-          description="Sets the due date from issue day and applies the same window to future joiners."
+          label="Days after issue"
+          description="Applies the same window to future joiners."
           align="first-line"
         />
         <RadioListItem
           value="date"
-          label="Specific due date (UTC)"
-          description="Sets one explicit due date for this round."
+          label="Specific date (UTC)"
+          description="One fixed due date for this round."
           align="first-line"
         />
       </RadioList>
@@ -325,9 +324,8 @@ export default function PolicyAssignDrawer({
       {dueMode === "days" ? (
         <TextInput
           label="Due window (days)"
-          description="Calendar days after issue until acknowledgement is due (at least 1 day)."
+          description="Calendar days after issue until acknowledgement is due."
           inputMode="numeric"
-          placeholder="For example 14"
           value={dueDaysText}
           isDisabled={submitting || overviewLoading}
           onChange={(value) => {
@@ -358,9 +356,9 @@ export default function PolicyAssignDrawer({
       <TextInput
         label="Periodic renewal interval (months)"
         isOptional
-        description="Optional cadence in months to open a renewal round on the same version."
+        description="Opens a new round on the same version."
         inputMode="numeric"
-        placeholder="Leave empty for no periodic renewal"
+        placeholder="Leave empty for no renewal"
         value={renewalText}
         isDisabled={submitting || overviewLoading}
         onChange={(value) => {

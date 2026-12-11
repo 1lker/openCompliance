@@ -194,6 +194,25 @@ pub(super) async fn ec2_instances(
             let public_ip = instance
                 .public_ip_address()
                 .is_some_and(|ip| !ip.trim().is_empty());
+            let mut private_ips = Vec::new();
+            let mut push_ip = |raw: Option<&str>| {
+                if let Some(ip) = raw.map(str::trim).filter(|ip| !ip.is_empty()) {
+                    private_ips.push(ip.to_owned());
+                }
+            };
+            push_ip(instance.private_ip_address());
+            push_ip(instance.ipv6_address());
+            for eni in instance.network_interfaces() {
+                push_ip(eni.private_ip_address());
+                for addr in eni.private_ip_addresses() {
+                    push_ip(addr.private_ip_address());
+                }
+                for addr in eni.ipv6_addresses() {
+                    push_ip(addr.ipv6_address());
+                }
+            }
+            private_ips.sort();
+            private_ips.dedup();
             let is_windows = instance.platform() == Some(&PlatformValues::Windows)
                 || instance
                     .platform_details()
@@ -202,6 +221,7 @@ pub(super) async fn ec2_instances(
                 id,
                 running,
                 public_ip,
+                private_ips,
                 is_windows,
             });
         }

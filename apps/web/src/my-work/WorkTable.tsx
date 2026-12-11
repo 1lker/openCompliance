@@ -20,6 +20,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -116,8 +117,11 @@ const groupedActionLabels: Partial<Record<WorkKind, string>> = {
 /** One row of a queue, with the group the server placed it in. */
 export type QueueRow = WorkItem & { rowKey: string; group: WorkGroupKey };
 
-/** An evidence request or remediation task opened in a drawer over the queue. */
-export type OpenItem = (item: WorkItem) => void;
+/** How a queue row opens: read-only record peek over the list, or direct transient form drawer. */
+export type OpenMode = "peek" | "action";
+
+/** Opens a queue row in place — either in a read-only peek (`"peek"`) or its direct form drawer (`"action"`). */
+export type OpenItem = (item: WorkItem, mode?: OpenMode) => void;
 
 export function queueRows(items: readonly WorkItem[], group: WorkGroupKey): QueueRow[] {
   return items.map((item) => ({ ...item, rowKey: workItemKey(item), group }));
@@ -182,14 +186,23 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
  * opens its record view, where it is reassigned. Any other task opens its record, unless the
  * member cannot open it.
  */
-function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
+export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
   const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
   if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
   return lacksViewCapability(access, taskRecordView(item));
 }
 
-function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
+/**
+ * True when a work-list row represents one record that opens in a read-only side peek (`?peek=`)
+ * over the list. Grouped rows, setup steps, and remediation tasks handled directly in the
+ * transient `RemediationTaskDrawer` form are excluded from URL-backed peeks.
+ */
+export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boolean {
+  return !isGroupedRow(item) && item.kind !== "setup_step" && !opensTaskInPlace(item, access);
+}
+
+export function opensInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
   const ownEvidenceRequest =
     item.kind === "evidence_request"
     && item.primaryAction === "upload_evidence"
@@ -318,20 +331,28 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "exception_decision",
 ]);
 
-function ItemTitle({ item, access, onOpen, asLink, notSelectableReason }: {
+function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReason }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
   /** Below 640 px the row's one action is its button, so the title is text. */
   asLink: boolean;
+  isCurrent: boolean;
   notSelectableReason?: string;
 }) {
   const title = rowTitle(item);
+  const opensDirectTask = opensTaskInPlace(item, access);
+  const peekable = isPeekableWorkItem(item, access);
   const label = asLink ? (
     <Link
       href={workRowHref(item, item.group, access)}
       id={workTitleId(item.rowKey)}
-      onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}
+      aria-current={isCurrent ? "true" : undefined}
+      onClick={opensDirectTask || peekable ? (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onOpen(item, opensDirectTask ? "action" : "peek");
+      } : undefined}
     >
       {title}
     </Link>
@@ -361,22 +382,33 @@ function ItemTitle({ item, access, onOpen, asLink, notSelectableReason }: {
   );
 }
 
-function ActionButton({ item, access, onOpen, id, describedBy }: {
+function ActionButton({ item, access, onOpen, id, describedBy, isCurrent }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
   id?: string;
   /** The row's title, when the button is the row's only control and its label alone does not name the record. */
   describedBy?: string;
+  isCurrent?: boolean;
 }) {
   const inPlace = opensInPlace(item, access);
+  const peekable = !inPlace && isPeekableWorkItem(item, access);
   return (
     <Button
       id={id}
       aria-describedby={describedBy}
+      aria-current={isCurrent ? "true" : undefined}
       label={actionLabel(item, access)}
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
-      onClick={inPlace ? () => onOpen(item) : undefined}
+      onClick={inPlace
+        ? () => onOpen(item, "action")
+        : peekable
+          ? (event) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            onOpen(item, "peek");
+          }
+          : undefined}
       variant="secondary"
     />
   );
@@ -395,6 +427,7 @@ export function WorkTable({
   asOf,
   access,
   onOpen,
+  activePeekKey = null,
   showWhy = true,
   showOwner = false,
   selectedKeys,
@@ -408,6 +441,7 @@ export function WorkTable({
   asOf: string;
   access: WorkspaceAccess;
   onOpen: OpenItem;
+  activePeekKey?: string | null;
   showWhy?: boolean;
   showOwner?: boolean;
   selectedKeys?: Set<string>;
@@ -477,6 +511,7 @@ export function WorkTable({
           access={access}
           onOpen={onOpen}
           asLink
+          isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
           notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
         />
       ),
@@ -513,6 +548,7 @@ export function WorkTable({
             access={access}
             onOpen={onOpen}
             asLink={false}
+            isCurrent={false}
             notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
           />
           {showOwner && <OwnerCell item={item} inline size="supporting" />}
@@ -522,6 +558,7 @@ export function WorkTable({
               item={item}
               access={access}
               onOpen={onOpen}
+              isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
               id={workTitleId(item.rowKey)}
               describedBy={workTitleTextId(item.rowKey)}
             />

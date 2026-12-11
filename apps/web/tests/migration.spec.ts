@@ -1047,13 +1047,13 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
   await api.install();
 
   await page.goto("/migrations");
-  await expect(page.getByRole("heading", { name: "Migrations", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No migrations yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No imports yet" })).toBeVisible();
 
   // Step 1: Upload synthetic CISO Assistant backup-full archive with observation period.
-  await page.getByRole("button", { name: "New migration", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?new=1$/);
-  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "New import", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/import\?new=1$/);
+  await expect(page.getByRole("heading", { name: "New import", level: 1 })).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({
     name: syntheticArchive.fileName,
@@ -1063,10 +1063,10 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
   await page.getByRole("radio", { name: "Date range (UTC)", exact: true }).check();
   await page.getByLabel("Period start (UTC)").fill(CISO_FIXTURE_PERIOD.periodFrom);
   await page.getByLabel("Period end (UTC)").fill(CISO_FIXTURE_PERIOD.periodUntil);
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
 
   // Step 2: Dry-run preview renders all 4 mandatory finding buckets + provenance-only without writing.
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   expect(api.previewCalls).toHaveLength(1);
   expect(api.confirmCalls).toHaveLength(0);
   expect(api.previewCalls[0]!.digest).toBe(syntheticArchive.archiveDigest);
@@ -1107,7 +1107,7 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
 
   // Step 3: Confirm import -> persisted report links source IDs and explains unresolved items.
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   expect(api.confirmCalls).toHaveLength(1);
   expect(api.confirmCalls[0]!.params.get("expectedArchiveDigest")).toBe(syntheticArchive.archiveDigest);
@@ -1146,20 +1146,20 @@ test("rehearses a CISO Assistant archive, shows all finding buckets, confirms im
   await expect(detailsDrawer).toHaveCount(0);
 
   // Re-importing the exact same archive reuses existing records and does not duplicate evidence or imports.
-  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await page.getByRole("button", { name: "New import", exact: true }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: syntheticArchive.fileName,
     mimeType: "application/gzip",
     buffer: syntheticArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/settings/import?import=1");
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.imports).toHaveLength(1);
 
   await page.goto("/migrations");
-  const historyRows = page.getByRole("table", { name: "Past migrations" }).getByRole("row");
+  const historyRows = page.getByRole("table", { name: "Past imports" }).getByRole("row");
   await expect(historyRows).toHaveCount(2); // header + 1 unique import
 });
 
@@ -1174,15 +1174,15 @@ test("keeps a stable requestId when retrying a failed confirm", async ({ page })
     mimeType: "application/gzip",
     buffer: syntheticArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(api.confirmCalls).toHaveLength(1);
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.confirmCalls).toHaveLength(2);
   expect(api.confirmCalls[1]!.params.get("requestId")).toBe(api.confirmCalls[0]!.params.get("requestId"));
 });
@@ -1194,7 +1194,7 @@ test("shows the unavailable state when a migration report returns 404", async ({
 
   await page.goto("/migrations?import=999");
   await expect(page.getByRole("heading", { name: "Migration report unavailable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to Migrations" })).toHaveAttribute("href", "/migrations");
+  await expect(page.getByRole("link", { name: "Back to Import" })).toHaveAttribute("href", "/settings/import");
 });
 
 test("does not automatically retry a migration report on 500 and recovers on manual Retry", async ({ page }) => {
@@ -1346,10 +1346,10 @@ test("shows a single error banner with Retry when loading older migrations fails
   });
 
   await page.goto("/migrations");
-  const historyTable = page.getByRole("table", { name: "Past migrations" });
+  const historyTable = page.getByRole("table", { name: "Past imports" });
   await expect(historyTable).toContainText("recent-backup.tar.gz");
 
-  await page.getByRole("button", { name: "Load older migrations", exact: true }).click();
+  await page.getByRole("button", { name: "Load older imports", exact: true }).click();
   const main = page.getByRole("main");
   const retryButtons = main.getByRole("button", { name: "Retry", exact: true });
   await expect(main.getByRole("alert")).toHaveCount(1);
@@ -1507,8 +1507,8 @@ test("blocks confirming an archive with evidence files when document storage is 
     mimeType: "application/gzip",
     buffer: syntheticArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm import", exact: true })).toBeDisabled();
   expect(api.confirmCalls).toHaveLength(0);
 });
@@ -1544,11 +1544,12 @@ test("migrations upload, preview, and report screens meet WCAG AA accessibility 
   };
 
   await page.goto("/migrations");
-  await expect(page.getByRole("heading", { name: "Migrations", level: 1 })).toBeVisible();
+  const expectedImportHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Import";
+  await expect(page.getByRole("heading", { name: expectedImportHeading, level: 1 })).toBeVisible();
   await checkA11y();
 
-  await page.getByRole("button", { name: "New migration", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "New import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "New import", level: 1 })).toBeVisible();
   await checkA11y();
 
   await page.locator('input[type="file"]').setInputFiles({
@@ -1556,12 +1557,12 @@ test("migrations upload, preview, and report screens meet WCAG AA accessibility 
     mimeType: "application/gzip",
     buffer: syntheticArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   await checkA11y();
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
   await checkA11y();
 
@@ -1910,7 +1911,7 @@ test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload 
   await api.install();
 
   await page.goto("/migrations?new=1");
-  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New import", level: 1 })).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({
     name: largeArchive.fileName,
@@ -1919,7 +1920,7 @@ test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload 
   });
 
   try {
-    await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+    await page.getByRole("button", { name: "Preview import", exact: true }).click();
     await chunk2Held;
     const progressStatus = page.getByRole("status").filter({ hasText: /1 of 2/i });
     await expect(progressStatus).toBeVisible();
@@ -1928,7 +1929,7 @@ test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload 
     releaseChunk2();
   }
 
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   expect(api.uploadCreates).toHaveLength(1);
   expect(api.uploadCreates[0]!.sourcePlatform).toBe("ciso_assistant");
   expect(api.chunkAppends).toHaveLength(2);
@@ -1944,7 +1945,7 @@ test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload 
 
   // Confirm reuses the staged uploadId without re-uploading chunks, then deletes the staged upload.
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   expect(api.uploadCreates).toHaveLength(1);
   expect(api.chunkAppends).toHaveLength(2);
@@ -1955,16 +1956,16 @@ test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload 
   await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
 
   // Re-importing the exact same > 8 MiB archive reuses existing records with zero duplicates.
-  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await page.getByRole("button", { name: "New import", exact: true }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: largeArchive.fileName,
     mimeType: "application/gzip",
     buffer: largeArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/settings/import?import=1");
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.imports).toHaveLength(1);
 });
 
@@ -1993,7 +1994,7 @@ test("cancels an in-flight chunked upload, cleans up the staged session, and all
   });
 
   try {
-    await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+    await page.getByRole("button", { name: "Preview import", exact: true }).click();
     await chunk2Held;
     const cancelUpload = page.getByRole("button", { name: "Cancel upload", exact: true });
     await expect(cancelUpload).toBeVisible();
@@ -2007,11 +2008,11 @@ test("cancels an in-flight chunked upload, cleans up the staged session, and all
   const main = page.getByRole("main");
   await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Preview migration", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Preview import", exact: true })).toBeEnabled();
 
   // Retrying with the already selected file starts a new staged upload and succeeds.
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   expect(api.uploadCreates).toHaveLength(2);
   expect(api.previewCalls).toHaveLength(1);
   expect(api.previewCalls[0]!.uploadId).toBe(api.uploadCreates[1]!.uploadId);
@@ -2032,7 +2033,7 @@ test("retries a failed chunked upload after cleaning up the partial session", as
     mimeType: "application/gzip",
     buffer: largeArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
 
   const main = page.getByRole("main");
   await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
@@ -2042,7 +2043,7 @@ test("retries a failed chunked upload after cleaning up the partial session", as
   await expect(retryButton).toBeVisible();
   await retryButton.click();
 
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   expect(api.uploadCreates).toHaveLength(2);
   expect(api.previewCalls).toHaveLength(1);
 });
@@ -2063,10 +2064,10 @@ test("refuses an archive exceeding server-configured maxStagedArchiveBytes witho
     mimeType: "application/gzip",
     buffer: largeArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
 
   await expect(page.getByRole("main")).toContainText("6.0 MiB");
-  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New import", level: 1 })).toBeVisible();
   expect(api.uploadCreates).toHaveLength(0);
   expect(api.chunkAppends).toHaveLength(0);
   expect(api.previewCalls).toHaveLength(0);
@@ -2087,7 +2088,7 @@ test("handles 403 refusal during chunked upload without issuing DELETE cleanup o
     mimeType: "application/gzip",
     buffer: largeArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   expect(api.chunkAppends).toHaveLength(1);
@@ -2112,9 +2113,9 @@ test("rehearses and imports a recorded Drata API v2 snapshot, renders platform l
   await page.getByRole("radio", { name: "Date range (UTC)", exact: true }).check();
   await page.getByLabel("Period start (UTC)").fill(DRATA_FIXTURE_PERIOD.periodFrom);
   await page.getByLabel("Period end (UTC)").fill(DRATA_FIXTURE_PERIOD.periodUntil);
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
 
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   expect(api.previewCalls).toHaveLength(1);
   expect(api.previewCalls[0]!.params.get("sourcePlatform")).toBe("drata");
   expect(api.previewCalls[0]!.contentType).toBe("application/gzip");
@@ -2166,7 +2167,7 @@ test("rehearses and imports a recorded Drata API v2 snapshot, renders platform l
 
   // Confirm Drata import -> persisted report displays Drata labels and links source IDs.
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   expect(api.confirmCalls).toHaveLength(1);
   expect(api.confirmCalls[0]!.params.get("sourcePlatform")).toBe("drata");
@@ -2199,21 +2200,21 @@ test("rehearses and imports a recorded Drata API v2 snapshot, renders platform l
   await expect(detailsDrawer).toHaveCount(0);
 
   // Idempotent re-run of the same Drata snapshot reuses existing records and leaves one history entry.
-  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await page.getByRole("button", { name: "New import", exact: true }).click();
   await page.getByRole("radio", { name: /Drata/i }).check();
   await page.locator('input[type="file"]').setInputFiles({
     name: syntheticDrataArchive.fileName,
     mimeType: "application/gzip",
     buffer: syntheticDrataArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/settings/import?import=1");
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.imports).toHaveLength(1);
 
   await page.goto("/migrations");
-  const historyTable = page.getByRole("table", { name: "Past migrations" });
+  const historyTable = page.getByRole("table", { name: "Past imports" });
   await expect(historyTable.getByRole("row")).toHaveCount(2);
   await expect(historyTable).toContainText("Drata");
   await expect(historyTable).not.toContainText("CISO Assistant");
@@ -2231,16 +2232,16 @@ test("uploads a standalone Drata API v2 JSON snapshot with application/json cont
     mimeType: "application/json",
     buffer: syntheticDrataJson.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
 
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   expect(api.previewCalls).toHaveLength(1);
   expect(api.previewCalls[0]!.params.get("sourcePlatform")).toBe("drata");
   expect(api.previewCalls[0]!.contentType).toBe("application/json");
   expect(api.previewCalls[0]!.digest).toBe(syntheticDrataJson.archiveDigest);
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   expect(api.confirmCalls).toHaveLength(1);
   expect(api.confirmCalls[0]!.contentType).toBe("application/json");
 });
@@ -2266,12 +2267,12 @@ test("Drata migration upload, preview, and report screens meet WCAG AA accessibi
     mimeType: "application/gzip",
     buffer: syntheticDrataArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   await checkA11y();
 
   await page.getByRole("button", { name: "Confirm import", exact: true }).click();
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
   await checkA11y();
 
@@ -2312,8 +2313,8 @@ test("hides Cancel upload while confirming a staged import and clears prior erro
     mimeType: "application/gzip",
     buffer: largeArchive.bytes,
   });
-  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview import", level: 1 })).toBeVisible();
   expect(api.uploadCreates).toHaveLength(1);
   expect(api.chunkAppends).toHaveLength(2);
 
@@ -2353,7 +2354,7 @@ test("hides Cancel upload while confirming a staged import and clears prior erro
     releaseConfirm();
   }
 
-  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page).toHaveURL(/\/settings\/import\?import=1$/);
   await expectOneToastOnly(page);
   await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[2]!.uploadId);
 });

@@ -41,7 +41,7 @@ import {
   CloseSystemTaskDialog,
   ReassignSystemTaskOwnerDialog,
 } from "./DsrTaskDialogs";
-import { canAcceptDsr, dsrDisplayTitle, formatRightTypes, isDsrClosed, openSystemTaskCount } from "./format";
+import { canAcceptDsr, dsrFullTitle, formatRightTypes, isDsrClosed, openSystemTaskCount } from "./format";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestDetailResponse,
@@ -377,7 +377,7 @@ export function DataSubjectRequestDetailPage({
     <Page
       type="record"
       breadcrumbs={crumbs}
-      title={dsrDisplayTitle(request)}
+      title={dsrFullTitle(request)}
       description={description}
       headingRef={headingRef}
       primaryAction={primary ? (
