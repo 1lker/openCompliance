@@ -152,7 +152,7 @@ function PublishedDocumentPeekBody({
                 </MetadataListItem>
               ) : (
                 <MetadataListItem label="Version">
-                  <Text>Version {activeDocument.documentVersion}</Text>
+                  <Text hasTabularNumbers>{activeDocument.documentVersion}</Text>
                 </MetadataListItem>
               )}
               <MetadataListItem label="File">
