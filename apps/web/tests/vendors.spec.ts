@@ -519,31 +519,41 @@ test("vendor reviews and the review form's document field name the API token for
   }
 
   // Picking a token-uploaded version in the Record review drawer shows the token label in DocumentField immediately.
+  const uploader = person(operator.memberId, "Priya Shah");
+  const memberVersion = {
+    version: 2, digest: `sha256:${"b".repeat(64)}`, sizeBytes: 1024, contentType: "application/pdf", fileName: "soc2-v2.pdf",
+    uploadedByMemberId: operator.memberId, uploadedBy: uploader, uploadedAt: "2026-11-25T10:00:00Z", retentionDueAt: null, tombstonedAt: null,
+  } satisfies components["schemas"]["DocumentVersion"];
+  const tokenVersions = [
+    memberVersion,
+    { ...memberVersion, version: 1, digest: `sha256:${"a".repeat(64)}`, fileName: "soc2-v1.pdf", uploadedAt: "2026-11-20T10:00:00Z", uploadedThrough: tokenName },
+  ] satisfies components["schemas"]["DocumentVersion"][];
+  const tokenDocument = {
+    id: "4", title: "SOC 2 Type II report", classification: "internal", ownerMemberId: operator.memberId, owner: uploader,
+    createdByMemberId: operator.memberId, createdBy: uploader, createdAt: "2026-11-20T10:00:00Z", versionCount: 2,
+    currentVersion: memberVersion,
+  } satisfies components["schemas"]["Document"];
+  const documentLimits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
   await routeSession(page, operator);
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
   await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
   await page.route("**/api/documents", (route) => route.fulfill({
     json: {
       access: operator,
-      documents: [{ id: "4", title: "SOC 2 Type II report" }],
+      documents: [tokenDocument],
       total: 1,
       nextBefore: null,
-      limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-    },
+      limits: documentLimits,
+    } satisfies components["schemas"]["DocumentPage"],
   }));
   await page.route("**/api/documents/4", (route) => route.fulfill({
     json: {
       access: operator,
-      document: { id: "4", title: "SOC 2 Type II report" },
+      document: tokenDocument,
       nextBefore: null,
-      limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-      versions: [
-        { version: 2, digest: `sha256:${"b".repeat(64)}`, sizeBytes: 1024, contentType: "application/pdf", fileName: "soc2-v2.pdf",
-          uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-25T10:00:00Z" },
-        { version: 1, digest: `sha256:${"a".repeat(64)}`, sizeBytes: 1024, contentType: "application/pdf", fileName: "soc2-v1.pdf",
-          uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-20T10:00:00Z", uploadedThrough: tokenName },
-      ],
-    },
+      limits: documentLimits,
+      versions: tokenVersions,
+    } satisfies components["schemas"]["DocumentDetail"],
   }));
   await page.goto("/?view=vendors&vendor=9");
   await page.getByRole("button", { name: "Record review", exact: true }).first().click();
