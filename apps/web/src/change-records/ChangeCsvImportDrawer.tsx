@@ -28,6 +28,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
+  CHANGE_ACTION_NOT_FOUND_MESSAGES,
   CHANGE_CATEGORY_SHORT_LABELS,
   CHANGE_SOURCE_NAME_MAX,
   CHANGE_TYPE_LABELS,
@@ -66,9 +67,15 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
   }
 }
 
-const CSV_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+const CSV_PREVIEW_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+  import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvPreview,
+};
+
+const CSV_IMPORT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
   import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
   request_id_reused: "This import request could not be reused. Try importing again.",
+  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvImport,
 };
 
 function PreviewRowStatus({ status }: { status: CsvImportPreviewRow["status"] }) {
@@ -339,7 +346,7 @@ function ChangeCsvImportDrawerContent({
         changeErrorMessage(
           failure,
           "Could not preview the CSV import. Check the columns and try again.",
-          CSV_ERROR_OVERRIDES,
+          CSV_PREVIEW_ERROR_OVERRIDES,
         ),
       );
     } finally {
@@ -391,7 +398,7 @@ function ChangeCsvImportDrawerContent({
         requestIdRef.current = createRequestId();
       }
       setErrorText(
-        changeErrorMessage(failure, "Could not import the changes. Try again.", CSV_ERROR_OVERRIDES),
+        changeErrorMessage(failure, "Could not import the changes. Try again.", CSV_IMPORT_ERROR_OVERRIDES),
       );
     } finally {
       if (controllerRef.current === controller) {

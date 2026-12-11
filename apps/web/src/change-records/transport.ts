@@ -142,10 +142,12 @@ export function changeErrorMessage(
       }
     }
     if (failure.status === 413) {
-      return overrides?.import_too_large ?? "The request exceeds the server size limit. Shorten your input and try again.";
+      return (overrides && Object.hasOwn(overrides, "import_too_large") ? overrides.import_too_large : undefined)
+        ?? "The request exceeds the server size limit. Shorten your input and try again.";
     }
     if (failure.status === 404) {
-      return CHANGE_ERROR_MESSAGES.not_found!;
+      return (overrides && Object.hasOwn(overrides, "not_found") ? overrides.not_found : undefined)
+        ?? CHANGE_ERROR_MESSAGES.not_found!;
     }
   }
   return fallback;

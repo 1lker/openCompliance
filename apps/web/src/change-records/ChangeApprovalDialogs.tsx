@@ -14,6 +14,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
+  CHANGE_ACTION_NOT_FOUND_MESSAGES,
   CHANGE_TEXT_MAX,
   CHANGE_TYPE_LABELS,
   EMERGENCY_WINDOW_MIN_HOURS,
@@ -949,6 +950,9 @@ function EmergencyWindowSettingDialogContent({
         failure,
         onAccessChange,
         "Could not save the emergency approval window. Try again.",
+        {
+          not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.emergencyWindow,
+        },
       );
       if (message) setError(message);
     } finally {

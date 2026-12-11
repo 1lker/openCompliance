@@ -14,6 +14,7 @@ import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  CHANGE_ACTION_NOT_FOUND_MESSAGES,
   CHANGE_CATEGORIES,
   CHANGE_CATEGORY_LABELS,
   CHANGE_CHECKLIST_STEPS,
@@ -232,6 +233,11 @@ const SAVE_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
   request_id_reused: "This request was already used for a different change. Try saving again.",
 };
 
+const CREATE_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+  ...SAVE_ERROR_OVERRIDES,
+  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.create,
+};
+
 /**
  * Form drawer for requesting a new non-code change or editing an existing one (DESIGN.md 1.6).
  * Reads Program scope systems through the change-records systems endpoint, enforces immutable
@@ -400,7 +406,11 @@ export function ChangeRecordFormDrawer({
         requestIdRef.current = createRequestId();
       }
       setErrorText(
-        changeErrorMessage(failure, "The change record could not be saved. Try again.", SAVE_ERROR_OVERRIDES),
+        changeErrorMessage(
+          failure,
+          "The change record could not be saved. Try again.",
+          record ? SAVE_ERROR_OVERRIDES : CREATE_ERROR_OVERRIDES,
+        ),
       );
     } finally {
       if (controllerRef.current === controller) {
