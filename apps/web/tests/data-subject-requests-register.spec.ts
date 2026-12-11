@@ -640,7 +640,11 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
 
     await page.goto("/data-subject-requests");
     const table = page.getByRole("table", { name: "Data subject requests" });
-    await expect(table).toContainText("DSR-2026-003");
+    const columns = async () => (await table.count()) === 0 ? 0 : table.evaluate((element) =>
+      [...(element.querySelector(":scope > tbody > tr")?.children ?? [])].filter((cell) => cell.getClientRects().length > 0).length);
+    // The register settles stacked: the wide table does not fit, scrollbar or not.
+    const settled = async () => ({ errors: [...errors], columns: await columns() });
+    await expect.poll(settled).toEqual({ errors: [], columns: 1 });
     const scrollbarWidth = await page.evaluate(() => {
       const box = document.createElement("div");
       box.style.cssText = "overflow:scroll;width:100px;height:100px;position:absolute";
@@ -650,9 +654,6 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
       return width;
     });
     expect(scrollbarWidth).toBeGreaterThan(0);
-    const columns = () => table.evaluate((element) =>
-      [...(element.querySelector(":scope > tbody > tr")?.children ?? [])].filter((cell) => cell.getClientRects().length > 0).length);
-    await expect.poll(columns).toBe(1);
 
     // The window height at which the stacked list just fits the page's scroll box. The wide table is
     // taller, so showing it brings up the scrollbar, which takes width from the register.
@@ -665,8 +666,7 @@ test("at 1024 px with scrollbars that take up width, the register settles on one
     await page.setViewportSize({ width: 1024, height: fitHeight });
     await page.reload();
     await expect(table).toContainText("DSR-2026-003");
-    await expect.poll(columns).toBe(1);
-    expect(errors).toEqual([]);
+    await expect.poll(settled).toEqual({ errors: [], columns: 1 });
   } finally {
     await browser.close();
   }
