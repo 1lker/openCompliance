@@ -335,7 +335,7 @@ export default function TrustCenterView({
           <MetadataListItem label="Public page">
             <CopyInline
               value={fullPublicUrl}
-              label="Copy link"
+              label="link"
               announce="Copied public Trust Center link"
               onCopyFailed={() => toast.failed("Could not copy the public link.")}
             >

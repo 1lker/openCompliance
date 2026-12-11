@@ -9,35 +9,69 @@ import { truncateMiddle } from "./truncate";
 import "./ui.css";
 
 /**
- * A machine identifier users copy: monospace, middle-truncated, with a copy
- * control that copies the full value. `label` names what is copied
- * ("revision fingerprint"), never the value itself. `isWhole` shows a value
- * someone must read in full, such as a setup URL, wrapping at its separators.
+ * Shared inline copy control: renders `children` beside a compact ghost copy `IconButton`
+ * using Astryx `useClipboard`. `label` is a noun naming what is copied (such as "link" or
+ * "revision fingerprint"), so button label ("Copy <label>"), tooltip, and default screen-reader
+ * announcement ("Copied <label>") stay consistent.
  */
-export function Identifier({ value, label, isWhole = false }: { value: string; label: string; isWhole?: boolean }) {
-  const { copy, isCopied } = useClipboard({ announce: `Copied ${label}` });
+function InlineCopy({
+  value,
+  label,
+  announce,
+  className,
+  onCopyFailed,
+  children,
+}: {
+  value: string;
+  label: string;
+  announce?: string;
+  className?: string;
+  onCopyFailed?: () => void;
+  children: ReactNode;
+}) {
+  const copyLabel = `Copy ${label}`;
+  const { copy, isCopied } = useClipboard({ announce: announce ?? `Copied ${label}` });
   return (
-    <HStack
-      as="span"
-      gap={1}
-      vAlign="center"
-      className={isWhole ? "oc-identifier oc-break-at-separators" : "oc-identifier"}
-    >
-      <Code size="inherit">{isWhole ? <BreakAtSeparators value={value} /> : truncateMiddle(value)}</Code>
+    <HStack as="span" gap={1} vAlign="center" className={className}>
+      {children}
       <IconButton
-        label={`Copy ${label}`}
+        label={copyLabel}
+        tooltip={isCopied ? "Copied" : copyLabel}
         icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
         variant="ghost"
         size="sm"
-        onClick={() => void copy(value)}
+        onClick={() => {
+          void copy(value).then((ok) => {
+            if (!ok) onCopyFailed?.();
+          });
+        }}
       />
     </HStack>
   );
 }
 
 /**
+ * A machine identifier users copy: monospace, middle-truncated, with a copy
+ * control that copies the full value. `label` names what is copied
+ * ("revision fingerprint"), never the value itself. `isWhole` shows a value
+ * someone must read in full, such as a setup URL, wrapping at its separators.
+ */
+export function Identifier({ value, label, isWhole = false }: { value: string; label: string; isWhole?: boolean }) {
+  return (
+    <InlineCopy
+      value={value}
+      label={label}
+      className={isWhole ? "oc-identifier oc-break-at-separators" : "oc-identifier"}
+    >
+      <Code size="inherit">{isWhole ? <BreakAtSeparators value={value} /> : truncateMiddle(value)}</Code>
+    </InlineCopy>
+  );
+}
+
+/**
  * Pairs an inline value (such as a link inside `Facts`) with the same compact copy control and
- * Astryx clipboard hook as `Identifier`, copying the full `value`.
+ * Astryx clipboard hook as `Identifier`, copying the full `value`. `label` names what is copied
+ * (for example `"link"` -> `"Copy link"` / `"Copied link"`).
  */
 export function CopyInline({
   value,
@@ -52,22 +86,9 @@ export function CopyInline({
   onCopyFailed?: () => void;
   children: ReactNode;
 }) {
-  const { copy, isCopied } = useClipboard({ announce: announce ?? `Copied ${label}` });
   return (
-    <HStack as="span" gap={1} vAlign="center">
+    <InlineCopy value={value} label={label} announce={announce} onCopyFailed={onCopyFailed}>
       {children}
-      <IconButton
-        label={label}
-        tooltip={isCopied ? "Copied" : label}
-        icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          void copy(value).then((ok) => {
-            if (!ok) onCopyFailed?.();
-          });
-        }}
-      />
-    </HStack>
+    </InlineCopy>
   );
 }

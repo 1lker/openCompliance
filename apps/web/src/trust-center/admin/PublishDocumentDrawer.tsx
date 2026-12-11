@@ -403,7 +403,7 @@ export default function PublishDocumentDrawer({
               isBusy={busy}
               onConfirm={() => {
                 serverError.submitted();
-                onSubmit(pending.input);
+                onSubmit({ ...pending.input, confirmNonPublicDisclosure: true });
               }}
             />
           );
