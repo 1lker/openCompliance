@@ -1342,6 +1342,9 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             SourceError::InvalidResponse => {
                 "Microsoft Graph returned an unreadable security alerts_v2 response."
             }
+            SourceError::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+            }
         };
         return message.to_owned();
     }

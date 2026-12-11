@@ -132,8 +132,10 @@ pub enum SourceError {
     PaginationGap,
     /// Network, timeout, TLS, or 5xx error.
     Unavailable,
-    /// Malformed response JSON, oversized body, cross-origin `next` link, or pagination loop.
+    /// Malformed response JSON, cross-origin `next` link, or pagination loop.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 impl SourceError {
@@ -144,9 +146,10 @@ impl SourceError {
             }
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::NotFound | Self::Unavailable | Self::InvalidResponse => {
-                CoverageReason::SourceUnavailable
-            }
+            Self::NotFound
+            | Self::Unavailable
+            | Self::InvalidResponse
+            | Self::ResponseTooLarge => CoverageReason::SourceUnavailable,
         }
     }
 }
@@ -808,24 +811,27 @@ pub(crate) fn classify_forbidden(
     CallFailure::missing_scope(expected_scope)
 }
 
-/// Streams a response body under `deadline`, refusing payloads larger than `max_bytes`.
+/// Streams a response body under `deadline`, refusing payloads larger than the effective limit.
 async fn read_bounded_body(
-    mut response: Response,
+    response: Response,
     deadline: Instant,
     max_bytes: usize,
 ) -> Result<Vec<u8>, CallFailure> {
-    let mut bytes = Vec::new();
-    loop {
-        match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => {
-                if chunk.len() > max_bytes.saturating_sub(bytes.len()) {
-                    return Err(CallFailure::of(SourceError::InvalidResponse));
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(Ok(None)) => return Ok(bytes),
-            Ok(Err(_)) | Err(_) => return Err(CallFailure::of(SourceError::Unavailable)),
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        Some(max_bytes),
+    )
+    .await
+    {
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(CallFailure::of(SourceError::ResponseTooLarge))
         }
+        Err(
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+        ) => Err(CallFailure::of(SourceError::Unavailable)),
     }
 }
 
@@ -876,9 +882,14 @@ impl BitbucketClient {
             StatusCode::FORBIDDEN => {
                 // Bound and deadline-cap the 403 error body so a stalled response never overruns
                 // the run deadline.
-                let body = read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES)
-                    .await
-                    .unwrap_or_default();
+                let body = match read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES).await
+                {
+                    Ok(bytes) => bytes,
+                    Err(failure) if failure.error == SourceError::ResponseTooLarge => {
+                        return Err(failure);
+                    }
+                    Err(_) => Vec::new(),
+                };
                 Err(classify_forbidden(
                     &headers,
                     &body,
@@ -984,6 +995,7 @@ impl BitbucketClient {
                                 | SourceError::ScopeDenied
                                 | SourceError::WorkspaceAdminRequired
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         failure
                     } else {

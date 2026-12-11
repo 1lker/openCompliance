@@ -328,6 +328,7 @@ enum FetchError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    ResponseTooLarge,
 }
 
 #[derive(Deserialize)]
@@ -589,34 +590,32 @@ fn parse_decision(raw: Option<&str>) -> Option<ApprovalDecision> {
 }
 
 async fn read_bounded_body(
-    mut response: Response,
+    response: Response,
     deadline: Instant,
     max_bytes: usize,
     rate_limited: bool,
 ) -> Result<Vec<u8>, FetchError> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > max_bytes as u64)
+    match open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        Some(max_bytes),
+    )
+    .await
     {
-        return Err(FetchError::InvalidResponse);
-    }
-    let mut bytes = Vec::new();
-    loop {
-        match tokio::time::timeout_at(deadline, response.chunk()).await {
-            Ok(Ok(Some(chunk))) => {
-                if bytes
-                    .len()
-                    .checked_add(chunk.len())
-                    .is_none_or(|total| total > max_bytes)
-                {
-                    return Err(FetchError::InvalidResponse);
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(Ok(None)) => return Ok(bytes),
-            Ok(Err(_)) => return Err(FetchError::Unavailable),
-            Err(_) if rate_limited => return Err(FetchError::RateLimited),
-            Err(_) => return Err(FetchError::Unavailable),
+        Ok(bytes) => Ok(bytes),
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+            Err(FetchError::ResponseTooLarge)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+            Err(FetchError::Unavailable)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+            if rate_limited =>
+        {
+            Err(FetchError::RateLimited)
+        }
+        Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+            Err(FetchError::Unavailable)
         }
     }
 }
@@ -727,14 +726,20 @@ impl JiraClient {
                 }
                 StatusCode::UNAUTHORIZED => return Err(FetchError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let body = read_bounded_body(
+                    let body = match read_bounded_body(
                         response,
                         deadline,
                         MAX_RESPONSE_BODY_BYTES,
                         rate_limited,
                     )
                     .await
-                    .ok();
+                    {
+                        Ok(bytes) => Some(bytes),
+                        Err(FetchError::ResponseTooLarge) => {
+                            return Err(FetchError::ResponseTooLarge);
+                        }
+                        Err(_) => None,
+                    };
                     return Err(FetchError::ScopeDenied { body });
                 }
                 StatusCode::NOT_FOUND => return Err(FetchError::NotFound),
@@ -823,6 +828,12 @@ impl JiraClient {
                     return Listing {
                         items: finish_items(by_id),
                         error: Some(SourceError::RateLimited),
+                    };
+                }
+                Err(FetchError::ResponseTooLarge) => {
+                    return Listing {
+                        items: finish_items(by_id),
+                        error: Some(SourceError::ResponseTooLarge),
                     };
                 }
                 Err(FetchError::InvalidResponse) => {
@@ -1051,6 +1062,7 @@ impl JiraClient {
                 Err(FetchError::Authentication) => return Err(SourceError::Authentication),
                 Err(FetchError::ScopeDenied { .. }) => return Err(SourceError::ScopeDenied),
                 Err(FetchError::RateLimited) => return Err(SourceError::RateLimited),
+                Err(FetchError::ResponseTooLarge) => return Err(SourceError::ResponseTooLarge),
                 Err(FetchError::InvalidResponse) => {
                     return Err(if first {
                         SourceError::InvalidResponse
@@ -1207,6 +1219,9 @@ impl JiraClient {
                 Err(FetchError::RateLimited) => {
                     return Err(ApprovalFetchError::Source(SourceError::RateLimited));
                 }
+                Err(FetchError::ResponseTooLarge) => {
+                    return Err(ApprovalFetchError::Source(SourceError::ResponseTooLarge));
+                }
                 Err(FetchError::InvalidResponse) => {
                     return Err(ApprovalFetchError::Source(if first {
                         SourceError::InvalidResponse
@@ -1328,6 +1343,9 @@ impl JiraClient {
             }
             Err(FetchError::RateLimited) => {
                 return Err(RemoteLinksFetchError::Source(SourceError::RateLimited));
+            }
+            Err(FetchError::ResponseTooLarge) => {
+                return Err(RemoteLinksFetchError::Source(SourceError::ResponseTooLarge));
             }
             Err(FetchError::InvalidResponse) => {
                 return Err(RemoteLinksFetchError::Source(SourceError::InvalidResponse));

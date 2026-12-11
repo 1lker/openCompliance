@@ -348,7 +348,8 @@ fn map_paginated_error(error: SourceError, first: bool) -> SourceError {
         | SourceError::ConsentMissing
         | SourceError::WrongAudience
         | SourceError::OutOfLicence
-        | SourceError::RateLimited => error,
+        | SourceError::RateLimited
+        | SourceError::ResponseTooLarge => error,
         SourceError::NoMachinesInRetention
         | SourceError::EndpointNotFound
         | SourceError::PaginationGap
@@ -558,50 +559,38 @@ impl DefenderClient {
                 retries += 1;
                 continue;
             }
-            let truncate = status != StatusCode::OK;
-            let body_cap = if truncate {
-                ERROR_MAX_BODY_BYTES
+            let body_result = if status == StatusCode::OK {
+                open_compliance_core::connector_response_limit::read_response_body(
+                    response,
+                    Some(deadline),
+                    Some(max_body_bytes),
+                )
+                .await
             } else {
-                max_body_bytes
+                open_compliance_core::connector_response_limit::read_response_prefix(
+                    response,
+                    Some(deadline),
+                    ERROR_MAX_BODY_BYTES,
+                )
+                .await
             };
-            if !truncate
-                && response
-                    .content_length()
-                    .is_some_and(|len| u64::try_from(body_cap).is_ok_and(|cap| len > cap))
-            {
-                return Err(SourceError::Unavailable);
-            }
-            let mut bytes = Vec::new();
-            loop {
-                if deadline <= Instant::now() {
-                    return Err(if rate_limited {
-                        SourceError::RateLimited
-                    } else {
-                        SourceError::Unavailable
-                    });
+            let bytes = match body_result {
+                Ok(bytes) => bytes,
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                    return Err(SourceError::ResponseTooLarge);
                 }
-                let chunk = match tokio::time::timeout_at(deadline, response.chunk()).await {
-                    Ok(Ok(chunk)) => chunk,
-                    Ok(Err(_)) => return Err(SourceError::Unavailable),
-                    Err(_) if rate_limited => return Err(SourceError::RateLimited),
-                    Err(_) => return Err(SourceError::Unavailable),
-                };
-                let Some(chunk) = chunk else {
-                    break;
-                };
-                let remaining = body_cap.saturating_sub(bytes.len());
-                if chunk.len() > remaining {
-                    if truncate {
-                        bytes.extend_from_slice(&chunk[..remaining]);
-                        break;
-                    }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
                     return Err(SourceError::Unavailable);
                 }
-                bytes.extend_from_slice(&chunk);
-                if truncate && bytes.len() >= body_cap {
-                    break;
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+                    if rate_limited =>
+                {
+                    return Err(SourceError::RateLimited);
                 }
-            }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+                    return Err(SourceError::Unavailable);
+                }
+            };
             match status {
                 StatusCode::OK => return Ok(bytes),
                 StatusCode::NOT_FOUND if first => return Err(first_not_found),

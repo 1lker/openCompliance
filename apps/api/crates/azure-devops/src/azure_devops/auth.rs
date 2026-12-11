@@ -468,27 +468,16 @@ pub(crate) fn classify_token_error(
     }
 }
 
-/// Reads an HTTP token response body up to [`MAX_TOKEN_RESPONSE_BYTES`] under `deadline`.
-async fn read_token_body(mut response: Response, deadline: Instant) -> Result<Vec<u8>, AuthError> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > MAX_TOKEN_RESPONSE_BYTES as u64)
-    {
-        return Err(AuthError::Unavailable);
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = tokio::time::timeout_at(deadline, response.chunk())
-        .await
-        .map_err(|_| AuthError::Unavailable)?
-        .map_err(|_| AuthError::Unavailable)?
-    {
-        if chunk.len() > MAX_TOKEN_RESPONSE_BYTES.saturating_sub(body.len()) {
-            wipe_bytes(&mut body);
-            return Err(AuthError::Unavailable);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+/// Reads an HTTP token response body up to the effective connector response limit (defaulting to
+/// [`MAX_TOKEN_RESPONSE_BYTES`] when unset) under `deadline`.
+async fn read_token_body(response: Response, deadline: Instant) -> Result<Vec<u8>, AuthError> {
+    open_compliance_core::connector_response_limit::read_response_body(
+        response,
+        Some(deadline),
+        Some(MAX_TOKEN_RESPONSE_BYTES),
+    )
+    .await
+    .map_err(|_| AuthError::Unavailable)
 }
 
 async fn exchange_client_credentials(

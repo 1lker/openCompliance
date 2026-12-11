@@ -198,9 +198,11 @@ pub enum TokenFailure {
     ScopeDenied,
     /// Linear rate-limited `POST /oauth/token` beyond the retry budget or run deadline.
     RateLimited,
-    /// Transient OAuth error, 5xx, network failure, timeout, oversized/malformed response, or
+    /// Transient OAuth error, 5xx, network failure, timeout, malformed response, or
     /// unusable `access_token`.
     Unavailable,
+    /// Token response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// An in-memory Linear OAuth 2.0 `client_credentials` bearer token for one run, with optional
@@ -458,6 +460,7 @@ pub async fn request_oauth_token(
                     .await
                     .map_err(|error| match error {
                         FetchError::RateLimited => TokenFailure::RateLimited,
+                        FetchError::ResponseTooLarge => TokenFailure::ResponseTooLarge,
                         _ => TokenFailure::Unavailable,
                     })?;
             let parsed = serde_json::from_slice::<TokenResponse>(&bytes);
@@ -491,17 +494,37 @@ pub async fn request_oauth_token(
         match status {
             StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
             StatusCode::BAD_REQUEST => {
-                let bytes =
-                    read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES, rate_limited)
-                        .await
-                        .unwrap_or_default();
+                let bytes = match read_bounded_body(
+                    response,
+                    deadline,
+                    MAX_RESPONSE_BODY_BYTES,
+                    rate_limited,
+                )
+                .await
+                {
+                    Ok(bytes) => bytes,
+                    Err(FetchError::ResponseTooLarge) => {
+                        return Err(TokenFailure::ResponseTooLarge);
+                    }
+                    Err(_) => Vec::new(),
+                };
                 return Err(classify_token_bad_request(&bytes));
             }
             StatusCode::FORBIDDEN => {
-                let bytes =
-                    read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES, rate_limited)
-                        .await
-                        .unwrap_or_default();
+                let bytes = match read_bounded_body(
+                    response,
+                    deadline,
+                    MAX_RESPONSE_BODY_BYTES,
+                    rate_limited,
+                )
+                .await
+                {
+                    Ok(bytes) => bytes,
+                    Err(FetchError::ResponseTooLarge) => {
+                        return Err(TokenFailure::ResponseTooLarge);
+                    }
+                    Err(_) => Vec::new(),
+                };
                 return Err(classify_token_forbidden(&bytes));
             }
             StatusCode::TOO_MANY_REQUESTS => {

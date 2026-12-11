@@ -186,6 +186,9 @@ fn listing_error_detail(domain: ApprovalDomain, error: SourceError) -> &'static 
         (_, SourceError::InvalidResponse) => {
             "Jira Cloud returned an unreadable issue search response."
         }
+        (_, SourceError::ResponseTooLarge) => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        }
     }
 }
 
