@@ -10,8 +10,6 @@ export const EXTENDED_REQUEST_TIMEOUT_MS = 15_000;
 export const EXPORT_TIMEOUT_MS = 20_000;
 /** Longest a connector verification or settings test run may take before the client gives up on it. */
 export const VERIFICATION_TIMEOUT_MS = 35_000;
-/** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval for server-backed search inputs. */
-export const SEARCH_DEBOUNCE_MS = 150;
 
 /**
  * Returns an `AbortSignal` that aborts when `timeoutMs` elapses (default `REQUEST_TIMEOUT_MS`)
