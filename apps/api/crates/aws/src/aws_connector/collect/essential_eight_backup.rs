@@ -21,6 +21,14 @@ use super::{
     fact,
     iam::Authorizations,
     policy::{global_exposure, statements as resource_statements},
+    policy_match::{
+        NegatedPrincipalArnDeny, StatementEffect, action_mask_u8, allow_principal_is_approved,
+        aws_partition, classify_negated_principal_arn_deny, deny_principal_is_wildcard,
+        extract_allow_principals, json_string_list, parse_allow_principal_arn_condition,
+        parse_policy_statements, parse_statement_effect, statement_label,
+        statement_matching_action_indices, wildcard_match_action, wildcard_match_exact,
+        wildcard_matches_all_with_prefix,
+    },
     rds::counted,
     regional,
 };
@@ -35,11 +43,11 @@ use crate::{
             BACKUP_ADMIN_PRINCIPALS, BACKUP_MAX_JOB_AGE_DAYS, BACKUP_REQUIRE_CMK,
             BACKUP_RESILIENCE_MODE, BackupPlanCoverageInputs, BackupRestoreTestingInputs,
             BackupVaultAccessInputs, BackupVaultLockInputs, BackupVaultResilienceInputs,
-            PLAN_BACKUP_MIN_RETENTION_DAYS, RESTORE_TEST_INTERVAL_DAYS, RecordedAllowPrincipal,
-            RecordedBackupVaultAccess, RecordedBucketLock, RecordedIamBackupHolder,
-            RecordedPlanRuleResilience, RecordedRestoreJob, RecordedRestoreKind,
-            RecordedRestoreRegion, RecordedS3Bucket, RecordedVaultAllow, RecordedVaultDeny,
-            S3_BACKUP_BUCKETS, S3_OBJECT_LOCK_MIN_RETENTION_DAYS, S3ObjectLockInputs,
+            PLAN_BACKUP_MIN_RETENTION_DAYS, RESTORE_TEST_INTERVAL_DAYS, RecordedBackupVaultAccess,
+            RecordedBucketLock, RecordedIamBackupHolder, RecordedPlanRuleResilience,
+            RecordedRestoreJob, RecordedRestoreKind, RecordedRestoreRegion, RecordedS3Bucket,
+            RecordedVaultAllow, RecordedVaultDeny, S3_BACKUP_BUCKETS,
+            S3_OBJECT_LOCK_MIN_RETENTION_DAYS, S3ObjectLockInputs,
             VAULT_LOCK_BACKUP_MIN_RETENTION_DAYS, iam_principal_is_approved, to_judged_value,
             unreadable_judged, vault_principal_is_approved,
         },
@@ -256,82 +264,6 @@ pub(crate) async fn read_restore_jobs<S: Source>(
     out
 }
 
-/// Simple wildcard matcher (`*` and `?`) with exact character comparison.
-fn wildcard_match_exact(pattern: &str, text: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let t: Vec<char> = text.chars().collect();
-    let mut dp = vec![false; t.len() + 1];
-    dp[0] = true;
-    for pc in p {
-        let mut next = vec![false; t.len() + 1];
-        if pc == '*' {
-            let mut any = false;
-            for j in 0..=t.len() {
-                any |= dp[j];
-                next[j] = any;
-            }
-        } else {
-            for j in 0..t.len() {
-                if dp[j] && (pc == '?' || pc == t[j]) {
-                    next[j + 1] = true;
-                }
-            }
-        }
-        dp = next;
-    }
-    dp[t.len()]
-}
-
-/// Simple wildcard matcher for AWS IAM actions (`*` and `?`), compared case-insensitively.
-fn wildcard_match(pattern: &str, text: &str) -> bool {
-    wildcard_match_exact(&pattern.to_ascii_lowercase(), &text.to_ascii_lowercase())
-}
-
-/// Returns `true` when `pattern` matches `prefix + suffix` for every arbitrary `suffix`.
-fn wildcard_matches_all_with_prefix(pattern: &str, prefix: &str) -> bool {
-    if !pattern.ends_with('*') {
-        return false;
-    }
-    let trimmed = pattern.trim_end_matches('*');
-    prefix
-        .char_indices()
-        .map(|(i, _)| &prefix[..i])
-        .chain(std::iter::once(prefix))
-        .any(|head| wildcard_match_exact(trimmed, head))
-}
-
-fn aws_partition(region: &str) -> &'static str {
-    if region.starts_with("cn-") {
-        "aws-cn"
-    } else if region.starts_with("us-gov-") {
-        "aws-us-gov"
-    } else if region.starts_with("us-iso-") {
-        "aws-iso"
-    } else if region.starts_with("us-isob-") {
-        "aws-iso-b"
-    } else if region.starts_with("eu-isoe-") {
-        "aws-iso-e"
-    } else if region.starts_with("us-isof-") {
-        "aws-iso-f"
-    } else if region.starts_with("eusc-") {
-        "aws-eusc"
-    } else {
-        "aws"
-    }
-}
-
-fn json_string_list(value: Option<&Value>) -> Option<Vec<String>> {
-    match value {
-        None => Some(Vec::new()),
-        Some(Value::String(s)) => Some(vec![s.clone()]),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|v| v.as_str().map(str::to_owned))
-            .collect(),
-        Some(_) => None,
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct BackupGrants {
     read_restore: bool,
@@ -351,32 +283,21 @@ struct VaultScope<'a> {
 /// is not valid IAM policy JSON.
 fn iam_policy_backup_grants(document: &str) -> Option<BackupGrants> {
     let doc: Value = serde_json::from_str(document).ok()?;
-    let statements = match doc.get("Statement")? {
-        Value::Array(arr) => arr.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
+    let statements = parse_policy_statements(&doc, true)?;
     let mut grants = BackupGrants::default();
-    for stmt in statements {
-        let obj = stmt.as_object()?;
-        let effect = obj.get("Effect").and_then(Value::as_str)?;
-        if effect != "Allow" && effect != "Deny" {
-            return None;
-        }
+    for obj in statements {
+        let effect = parse_statement_effect(obj)?;
         let actions = json_string_list(obj.get("Action"))?;
         let not_actions = json_string_list(obj.get("NotAction"))?;
-        if effect != "Allow" {
+        if effect != StatementEffect::Allow {
             continue;
         }
         let matches_set = |targets: &[&str]| -> bool {
             if !actions.is_empty() {
-                targets
-                    .iter()
-                    .any(|target| actions.iter().any(|pat| wildcard_match(pat, target)))
+                !statement_matching_action_indices(&actions, &not_actions, true, targets).is_empty()
             } else if !not_actions.is_empty() {
-                targets
-                    .iter()
-                    .any(|target| !not_actions.iter().any(|pat| wildcard_match(pat, target)))
+                !statement_matching_action_indices(&actions, &not_actions, false, targets)
+                    .is_empty()
             } else {
                 false
             }
@@ -400,12 +321,6 @@ struct VaultAllowExposure {
     unjudged: Vec<String>,
 }
 
-enum AllowConditionNarrowing {
-    ApprovedOnly,
-    Unjudged(String),
-    None,
-}
-
 fn statement_grants_backup_actions(obj: &Map<String, Value>) -> Option<bool> {
     let actions = json_string_list(obj.get("Action"))?;
     let not_actions = json_string_list(obj.get("NotAction"))?;
@@ -415,67 +330,9 @@ fn statement_grants_backup_actions(obj: &Map<String, Value>) -> Option<bool> {
         return None;
     }
     let matches_set = |targets: &[&str]| -> bool {
-        if has_action {
-            targets
-                .iter()
-                .any(|target| actions.iter().any(|pat| wildcard_match(pat, target)))
-        } else {
-            targets
-                .iter()
-                .any(|target| !not_actions.iter().any(|pat| wildcard_match(pat, target)))
-        }
+        !statement_matching_action_indices(&actions, &not_actions, has_action, targets).is_empty()
     };
     Some(matches_set(BACKUP_READ_RESTORE_ACTIONS) || matches_set(BACKUP_MODIFY_DELETE_ACTIONS))
-}
-
-fn allow_condition_principal_narrowing(
-    condition: Option<&Value>,
-    account_id: &str,
-    approved_admins: &BTreeSet<String>,
-) -> Option<AllowConditionNarrowing> {
-    let Some(value) = condition else {
-        return Some(AllowConditionNarrowing::None);
-    };
-    let cond_map = value.as_object()?;
-    let mut unjudged_reason: Option<String> = None;
-    for (op, keys) in cond_map {
-        let key_map = keys.as_object()?;
-        for (key, raw_vals) in key_map {
-            if !key.eq_ignore_ascii_case("aws:principalarn") {
-                continue;
-            }
-            let vals = json_string_list(Some(raw_vals))?;
-            if vals.is_empty() {
-                unjudged_reason.get_or_insert_with(|| format!("{op} on {key}"));
-                continue;
-            }
-            let exact_op = matches!(
-                op.as_str(),
-                "ArnEquals" | "StringEquals" | "StringEqualsIgnoreCase"
-            );
-            let like_op = matches!(op.as_str(), "ArnLike" | "StringLike");
-            let negated_or_if_exists = op.contains("Not") || op.ends_with("IfExists");
-            if exact_op || like_op {
-                let has_dynamic = vals
-                    .iter()
-                    .any(|v| v.contains(['*', '?']) || v.contains("${"));
-                if has_dynamic {
-                    unjudged_reason.get_or_insert_with(|| format!("{op} on {key}"));
-                } else if vals
-                    .iter()
-                    .all(|v| vault_principal_is_approved(v, account_id, approved_admins))
-                {
-                    return Some(AllowConditionNarrowing::ApprovedOnly);
-                }
-            } else if !negated_or_if_exists {
-                unjudged_reason.get_or_insert_with(|| format!("{op} on {key}"));
-            }
-        }
-    }
-    Some(match unjudged_reason {
-        Some(reason) => AllowConditionNarrowing::Unjudged(reason),
-        None => AllowConditionNarrowing::None,
-    })
 }
 
 /// Inspects every `Allow` statement in a backup vault resource policy for principals outside
@@ -487,88 +344,58 @@ fn vault_policy_unauthorized_allows(
     approved_admins: &BTreeSet<String>,
 ) -> Option<VaultAllowExposure> {
     let doc: Value = serde_json::from_str(document).ok()?;
-    let statements = match doc.get("Statement")? {
-        Value::Array(arr) if !arr.is_empty() => arr.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
+    let statements = parse_policy_statements(&doc, false)?;
     let mut out = VaultAllowExposure::default();
-    for (idx, stmt) in statements.into_iter().enumerate() {
-        let obj = stmt.as_object()?;
-        let effect = obj.get("Effect").and_then(Value::as_str)?;
-        if effect != "Allow" && effect != "Deny" {
-            return None;
-        }
-        if effect != "Allow" {
+    for (idx, obj) in statements.into_iter().enumerate() {
+        let effect = parse_statement_effect(obj)?;
+        if effect != StatementEffect::Allow {
             continue;
         }
         if !statement_grants_backup_actions(obj)? {
             continue;
         }
-        let label = match obj.get("Sid").and_then(Value::as_str) {
-            Some(sid) if !sid.is_empty() => format!("statement {} ({sid})", idx + 1),
-            _ => format!("statement {}", idx + 1),
-        };
-        let narrowing =
-            allow_condition_principal_narrowing(obj.get("Condition"), account_id, approved_admins)?;
+        let label = statement_label(obj, idx);
+        let narrowing = parse_allow_principal_arn_condition(obj.get("Condition"))?;
+        let extracted = extract_allow_principals(obj)?;
 
-        match (obj.get("Principal"), obj.get("NotPrincipal")) {
-            (None, Some(_)) => match narrowing {
-                AllowConditionNarrowing::ApprovedOnly => {}
-                AllowConditionNarrowing::Unjudged(reason) => out.unjudged.push(format!(
-                    "{label} uses NotPrincipal with unjudged condition ({reason})"
-                )),
-                AllowConditionNarrowing::None => out.unauthorized.push(format!(
-                    "{label} allows backup access via NotPrincipal outside approved backup administrators"
-                )),
-            },
-            (Some(principal_val), None) => {
-                let mut unapproved_principals: Vec<String> = Vec::new();
-                match principal_val {
-                    Value::String(s) if s == "*" => {
-                        unapproved_principals.push("*".to_owned());
-                    }
-                    Value::Object(kinds) if !kinds.is_empty() => {
-                        for (kind, raw) in kinds {
-                            let names = json_string_list(Some(raw))?;
-                            if names.is_empty() {
-                                return None;
-                            }
-                            for name in names {
-                                let approved = if kind == "AWS" {
-                                    vault_principal_is_approved(&name, account_id, approved_admins)
-                                } else {
-                                    let norm = normalize_token(&name);
-                                    !norm.is_empty()
-                                        && norm != "*"
-                                        && !norm.contains(['*', '?'])
-                                        && !norm.contains("${")
-                                        && approved_admins.contains(&norm)
-                                };
-                                if !approved {
-                                    unapproved_principals.push(format!("{kind}:{name}"));
-                                }
-                            }
-                        }
-                    }
-                    _ => return None,
-                }
-                if unapproved_principals.is_empty() {
-                    continue;
-                }
-                match narrowing {
-                    AllowConditionNarrowing::ApprovedOnly => {}
-                    AllowConditionNarrowing::Unjudged(reason) => out.unjudged.push(format!(
-                        "{label} allows principal(s) ({}) under an unjudged aws:PrincipalArn condition ({reason})",
-                        unapproved_principals.join(", ")
-                    )),
-                    AllowConditionNarrowing::None => out.unauthorized.push(format!(
-                        "{label} grants backup access to unapproved principal(s) ({})",
-                        unapproved_principals.join(", ")
-                    )),
+        if extracted.is_not_principal {
+            if !narrowing.is_narrowed_to_approved(account_id, approved_admins) {
+                if narrowing.has_unjudged_condition {
+                    out.unjudged.push(format!(
+                        "{label} uses NotPrincipal with unjudged condition ({})",
+                        narrowing.unjudged_reason.as_deref().unwrap_or("unknown")
+                    ));
+                } else {
+                    out.unauthorized.push(format!(
+                        "{label} allows backup access via NotPrincipal outside approved backup administrators"
+                    ));
                 }
             }
-            _ => return None,
+            continue;
+        }
+
+        let mut unapproved_principals: Vec<String> = Vec::new();
+        for (principal, display) in extracted.recorded.iter().zip(extracted.display.iter()) {
+            if !allow_principal_is_approved(principal, account_id, approved_admins) {
+                unapproved_principals.push(display.clone());
+            }
+        }
+        if unapproved_principals.is_empty()
+            || narrowing.is_narrowed_to_approved(account_id, approved_admins)
+        {
+            continue;
+        }
+        if narrowing.has_unjudged_condition {
+            out.unjudged.push(format!(
+                "{label} allows principal(s) ({}) under an unjudged aws:PrincipalArn condition ({})",
+                unapproved_principals.join(", "),
+                narrowing.unjudged_reason.as_deref().unwrap_or("unknown")
+            ));
+        } else {
+            out.unauthorized.push(format!(
+                "{label} grants backup access to unapproved principal(s) ({})",
+                unapproved_principals.join(", ")
+            ));
         }
     }
     Some(out)
@@ -587,11 +414,7 @@ fn vault_policy_denies_all(
     require_recovery_points: bool,
 ) -> Option<bool> {
     let doc: Value = serde_json::from_str(document).ok()?;
-    let statements = match doc.get("Statement")? {
-        Value::Array(arr) if !arr.is_empty() => arr.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
+    let statements = parse_policy_statements(&doc, false)?;
     let partition = aws_partition(scope.region);
     let vault_arn = format!(
         "arn:{partition}:backup:{}:{}:backup-vault:{}",
@@ -603,25 +426,12 @@ fn vault_policy_denies_all(
     );
     let mut denied_vault: BTreeSet<String> = BTreeSet::new();
     let mut denied_rp: BTreeSet<String> = BTreeSet::new();
-    for stmt in statements {
-        let obj = stmt.as_object()?;
-        let effect = obj.get("Effect").and_then(Value::as_str)?;
-        if effect != "Allow" && effect != "Deny" {
-            return None;
-        }
-        if effect != "Deny" {
+    for obj in statements {
+        let effect = parse_statement_effect(obj)?;
+        if effect != StatementEffect::Deny {
             continue;
         }
-        let principal_all = match obj.get("Principal") {
-            Some(Value::String(s)) => s == "*",
-            Some(Value::Object(map)) => map.get("AWS").is_some_and(|v| match v {
-                Value::String(s) => s == "*",
-                Value::Array(arr) => arr.iter().any(|x| x.as_str() == Some("*")),
-                _ => false,
-            }),
-            _ => false,
-        };
-        if !principal_all {
+        if !deny_principal_is_wildcard(obj, true) {
             continue;
         }
         let _ = json_string_list(obj.get("NotResource"))?;
@@ -642,39 +452,19 @@ fn vault_policy_denies_all(
             continue;
         }
         // Condition must either be absent (denies everyone) or only exempt approved backup admins.
-        let condition_safe = match obj.get("Condition") {
-            None => true,
-            Some(Value::Object(cond_map)) => cond_map.iter().all(|(op, keys)| {
-                let op_ok = matches!(
-                    op.as_str(),
-                    "ArnNotEquals" | "ArnNotLike" | "StringNotEquals" | "StringNotLike"
-                );
-                if !op_ok {
-                    return false;
-                }
-                let Some(key_map) = keys.as_object() else {
-                    return false;
-                };
-                key_map.iter().all(|(key, val)| {
-                    if !key.eq_ignore_ascii_case("aws:principalarn") {
-                        return false;
-                    }
-                    json_string_list(Some(val)).is_some_and(|vals| {
-                        !vals.is_empty()
-                            && vals.iter().all(|v| {
-                                vault_principal_is_approved(v, scope.account_id, approved_admins)
-                            })
-                    })
-                })
-            }),
-            Some(_) => false,
+        let condition_safe = match classify_negated_principal_arn_deny(obj, false) {
+            Some(NegatedPrincipalArnDeny::Unconditional) => true,
+            Some(NegatedPrincipalArnDeny::ExemptArns(arns)) => arns
+                .iter()
+                .all(|v| vault_principal_is_approved(v, scope.account_id, approved_admins)),
+            Some(NegatedPrincipalArnDeny::NotQualified) | None => false,
         };
         if !condition_safe {
             continue;
         }
         let actions = json_string_list(obj.get("Action"))?;
         for target in required_actions {
-            if actions.iter().any(|pat| wildcard_match(pat, target)) {
+            if actions.iter().any(|pat| wildcard_match_action(pat, target)) {
                 if covers_vault {
                     denied_vault.insert((*target).to_owned());
                 }
@@ -689,103 +479,26 @@ fn vault_policy_denies_all(
     }))
 }
 
-fn action_mask(actions: &[String], targets: &[&str]) -> u8 {
-    let mut mask = 0u8;
-    for (idx, target) in targets.iter().enumerate() {
-        if actions.iter().any(|pat| wildcard_match(pat, target)) {
-            mask |= 1u8 << idx;
-        }
-    }
-    mask
-}
-
 /// Extracts compact Allow-statement inputs from a vault access policy JSON for offline replay,
 /// mirroring [`vault_policy_unauthorized_allows`].
 fn extract_recorded_vault_allows(document: &str) -> Option<Vec<RecordedVaultAllow>> {
     let doc: Value = serde_json::from_str(document).ok()?;
-    let statements = match doc.get("Statement")? {
-        Value::Array(arr) if !arr.is_empty() => arr.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
+    let statements = parse_policy_statements(&doc, false)?;
     let mut out = Vec::new();
-    for stmt in statements {
-        let obj = stmt.as_object()?;
-        let effect = obj.get("Effect").and_then(Value::as_str)?;
-        if effect != "Allow" && effect != "Deny" {
-            return None;
-        }
-        if effect != "Allow" {
+    for obj in statements {
+        let effect = parse_statement_effect(obj)?;
+        if effect != StatementEffect::Allow {
             continue;
         }
         if !statement_grants_backup_actions(obj)? {
             continue;
         }
-        let mut narrowing_arn_sets = Vec::new();
-        let mut has_unjudged_condition = false;
-        if let Some(cond_val) = obj.get("Condition") {
-            let cond_map = cond_val.as_object()?;
-            for (op, keys) in cond_map {
-                let key_map = keys.as_object()?;
-                for (key, raw_vals) in key_map {
-                    if !key.eq_ignore_ascii_case("aws:principalarn") {
-                        continue;
-                    }
-                    let vals = json_string_list(Some(raw_vals))?;
-                    if vals.is_empty() {
-                        has_unjudged_condition = true;
-                        continue;
-                    }
-                    let exact_op = matches!(
-                        op.as_str(),
-                        "ArnEquals" | "StringEquals" | "StringEqualsIgnoreCase"
-                    );
-                    let like_op = matches!(op.as_str(), "ArnLike" | "StringLike");
-                    let negated_or_if_exists = op.contains("Not") || op.ends_with("IfExists");
-                    if exact_op || like_op {
-                        let has_dynamic = vals
-                            .iter()
-                            .any(|v| v.contains(['*', '?']) || v.contains("${"));
-                        if has_dynamic {
-                            has_unjudged_condition = true;
-                        } else {
-                            narrowing_arn_sets.push(vals);
-                        }
-                    } else if !negated_or_if_exists {
-                        has_unjudged_condition = true;
-                    }
-                }
-            }
-        }
-        let principals = match (obj.get("Principal"), obj.get("NotPrincipal")) {
-            (None, Some(_)) => vec![RecordedAllowPrincipal::Any],
-            (Some(principal_val), None) => match principal_val {
-                Value::String(s) if s == "*" => vec![RecordedAllowPrincipal::Any],
-                Value::Object(kinds) if !kinds.is_empty() => {
-                    let mut list = Vec::new();
-                    for (kind, raw) in kinds {
-                        let names = json_string_list(Some(raw))?;
-                        if names.is_empty() {
-                            return None;
-                        }
-                        for name in names {
-                            if kind == "AWS" {
-                                list.push(RecordedAllowPrincipal::Aws { value: name });
-                            } else {
-                                list.push(RecordedAllowPrincipal::Other { value: name });
-                            }
-                        }
-                    }
-                    list
-                }
-                _ => return None,
-            },
-            _ => return None,
-        };
+        let narrowing = parse_allow_principal_arn_condition(obj.get("Condition"))?;
+        let extracted = extract_allow_principals(obj)?;
         out.push(RecordedVaultAllow {
-            principals,
-            narrowing_arn_sets,
-            has_unjudged_condition,
+            principals: extracted.recorded,
+            narrowing_arn_sets: narrowing.narrowing_arn_sets,
+            has_unjudged_condition: narrowing.has_unjudged_condition,
         });
     }
     Some(out)
@@ -798,11 +511,7 @@ fn extract_recorded_vault_denies(
     scope: VaultScope<'_>,
 ) -> Option<Vec<RecordedVaultDeny>> {
     let doc: Value = serde_json::from_str(document).ok()?;
-    let statements = match doc.get("Statement")? {
-        Value::Array(arr) if !arr.is_empty() => arr.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
+    let statements = parse_policy_statements(&doc, false)?;
     let partition = aws_partition(scope.region);
     let vault_arn = format!(
         "arn:{partition}:backup:{}:{}:backup-vault:{}",
@@ -813,25 +522,12 @@ fn extract_recorded_vault_denies(
         scope.region, scope.account_id
     );
     let mut out = Vec::new();
-    for stmt in statements {
-        let obj = stmt.as_object()?;
-        let effect = obj.get("Effect").and_then(Value::as_str)?;
-        if effect != "Allow" && effect != "Deny" {
-            return None;
-        }
-        if effect != "Deny" {
+    for obj in statements {
+        let effect = parse_statement_effect(obj)?;
+        if effect != StatementEffect::Deny {
             continue;
         }
-        let principal_all = match obj.get("Principal") {
-            Some(Value::String(s)) => s == "*",
-            Some(Value::Object(map)) => map.get("AWS").is_some_and(|v| match v {
-                Value::String(s) => s == "*",
-                Value::Array(arr) => arr.iter().any(|x| x.as_str() == Some("*")),
-                _ => false,
-            }),
-            _ => false,
-        };
-        if !principal_all {
+        if !deny_principal_is_wildcard(obj, true) {
             continue;
         }
         let _ = json_string_list(obj.get("NotResource"))?;
@@ -851,48 +547,15 @@ fn extract_recorded_vault_denies(
         if !covers_vault && !covers_rp {
             continue;
         }
-        let mut exempt_arns = Vec::new();
-        let condition_safe = match obj.get("Condition") {
-            None => true,
-            Some(Value::Object(cond_map)) => {
-                let mut ok = true;
-                for (op, keys) in cond_map {
-                    let op_ok = matches!(
-                        op.as_str(),
-                        "ArnNotEquals" | "ArnNotLike" | "StringNotEquals" | "StringNotLike"
-                    );
-                    let Some(key_map) = op_ok.then(|| keys.as_object()).flatten() else {
-                        ok = false;
-                        break;
-                    };
-                    for (key, val) in key_map {
-                        if !key.eq_ignore_ascii_case("aws:principalarn") {
-                            ok = false;
-                            break;
-                        }
-                        match json_string_list(Some(val)) {
-                            Some(vals) if !vals.is_empty() => exempt_arns.extend(vals),
-                            _ => {
-                                ok = false;
-                                break;
-                            }
-                        }
-                    }
-                    if !ok {
-                        break;
-                    }
-                }
-                ok
-            }
-            Some(_) => false,
+        let exempt_arns = match classify_negated_principal_arn_deny(obj, false) {
+            Some(NegatedPrincipalArnDeny::Unconditional) => Vec::new(),
+            Some(NegatedPrincipalArnDeny::ExemptArns(arns)) => arns,
+            Some(NegatedPrincipalArnDeny::NotQualified) | None => continue,
         };
-        if !condition_safe {
-            continue;
-        }
         let actions = json_string_list(obj.get("Action"))?;
-        let read_mask = action_mask(&actions, BACKUP_READ_RESTORE_ACTIONS);
-        let modify_mask = action_mask(&actions, BACKUP_MODIFY_DELETE_ACTIONS);
-        let policy_admin_mask = action_mask(&actions, BACKUP_VAULT_POLICY_ADMIN_ACTIONS);
+        let read_mask = action_mask_u8(&actions, BACKUP_READ_RESTORE_ACTIONS);
+        let modify_mask = action_mask_u8(&actions, BACKUP_MODIFY_DELETE_ACTIONS);
+        let policy_admin_mask = action_mask_u8(&actions, BACKUP_VAULT_POLICY_ADMIN_ACTIONS);
         if read_mask == 0 && modify_mask == 0 && policy_admin_mask == 0 {
             continue;
         }

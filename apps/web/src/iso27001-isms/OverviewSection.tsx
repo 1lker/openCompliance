@@ -3,7 +3,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { packHref } from "../framework-packs/pack-display";
 import { readinessWords } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
@@ -20,7 +19,7 @@ import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DispositionText } from "../ui/status/DispositionText";
 import { assuranceTypeLabel, REVIEWER_TARGET_KIND_LABELS } from "./labels";
-import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route } from "./route";
+import { iso27001Href, type Iso27001Route } from "./route";
 import type { Iso27001IsmsReadinessResponse, IsmsReviewerDisposition } from "./transport";
 
 export default function OverviewSection({
@@ -31,7 +30,6 @@ export default function OverviewSection({
   onNavigate: (next: Partial<Iso27001Route>) => void;
 }) {
   const { packActivated, readiness, soaSummary, riskSummary, gaps, reviewerDispositions } = data;
-  const isoPackLink = packHref(ISO27001_PACK_KEY);
 
   const readinessValue = !packActivated || !readiness
     ? "Pack not active"
@@ -181,11 +179,6 @@ export default function OverviewSection({
         <Region
           title="ISMS workspace status"
           description="Readiness counts reflect the same server calculation shown on Frameworks and Home; independent auditors make formal audit conclusions."
-          actions={(
-            <Link href={isoPackLink} hasUnderline>
-              Open ISO 27001 pack
-            </Link>
-          )}
         >
           {readiness && (
             <Facts placement="page" aria-label="ISO 27001 breakdown">

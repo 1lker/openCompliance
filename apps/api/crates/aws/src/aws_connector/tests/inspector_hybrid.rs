@@ -1,15 +1,21 @@
 //! Contract, fixture, and offline replay tests for `aws-inspector-scanning-coverage@2`
 //! (EC2 hybrid discovery mode and `@1` backward replay preservation).
 
-use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::{
-    ACCOUNT, CallError, CoverageReason, CoverageState, EU, Ec2Instance, Fake,
-    InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, Outcome, Page,
-    RuleIdentity, US, collect, details, essential_eight::healthy_settings, eval_rule, healthy,
-    page, regions, replayed, rules, settled_with,
+    ACCOUNT, CallError, CoverageReason, CoverageState, EU, Fake, InspectorAccountStatus,
+    InspectorConfiguration, InspectorCoveredResource, Outcome, Page, US, collect, details,
+    essential_eight::healthy_settings,
+    eval_rule,
+    fixtures::{
+        LINUX_INSTANCE_ID, WIN_INSTANCE_ID, all_replayable_aws_rules, ec2_instance,
+        export_and_verify_judged_all_versions as export_and_verify_judged, fixed_now,
+        inspector_ec2_coverage, recorded_check,
+    },
+    healthy, page, regions, replayed, rules, settled_with,
 };
 use crate::{
     aws_connector::essential_eight_settings::{
@@ -21,13 +27,7 @@ use crate::{
     test_settings::Value as SettingValue,
 };
 
-const LINUX_INSTANCE_ID: &str = "i-0lnx123456789abcd";
-const WIN_INSTANCE_ID: &str = "i-0win123456789abcd";
 const NON_SSM_INSTANCE_ID: &str = "i-0nonssm123456789a";
-
-fn fixed_now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap()
-}
 
 fn hybrid_config(ecr_rescan: Option<&str>) -> InspectorConfiguration {
     InspectorConfiguration {
@@ -61,25 +61,6 @@ async fn evaluate_inspector(
     eval_rule(fake, settings, rules::INSPECTOR_SCANNING_COVERAGE).await
 }
 
-fn all_replayable_aws_rules() -> Vec<RuleIdentity> {
-    rules::ALL
-        .into_iter()
-        .chain(rules::ESSENTIAL_EIGHT_V1)
-        .collect()
-}
-
-fn export_and_verify_judged(check: &CheckResult) -> std::io::Result<portable::Verification> {
-    let bundle = portable::export("northwind", check).expect("bundle exports");
-    let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
-    portable::verify_judged(
-        &bytes[..],
-        &digest,
-        all_replayable_aws_rules(),
-        &rules::JUDGES,
-    )
-}
-
 #[tokio::test]
 async fn inspector_hybrid_passes_with_ec2_hybrid_success_including_ec2_only_region() {
     let fake = healthy_hybrid();
@@ -94,15 +75,7 @@ async fn inspector_hybrid_passes_with_ec2_hybrid_success_including_ec2_only_regi
             text.contains("EC2_HYBRID") && text.contains("SUCCESS"),
             "observation must record EC2 scanMode and scanModeStatus: {text}"
         );
-        let check = collect::recorded(
-            "northwind",
-            ACCOUNT,
-            &regions(),
-            rules::INSPECTOR_SCANNING_COVERAGE,
-            eval,
-            fake.now_utc,
-            finished_at,
-        );
+        let check = recorded_check(&fake, rules::INSPECTOR_SCANNING_COVERAGE, eval, finished_at);
         assert!(portable::fits("northwind", &check));
         let verified = export_and_verify_judged(&check).expect("@2 pass receipt must replay");
         assert_eq!(verified.outcome, Outcome::Passed);
@@ -197,13 +170,10 @@ async fn inspector_ssm_agent_based_fails_on_uncovered_non_ssm_ec2_or_when_hybrid
             text.contains("EC2_SSM_AGENT_BASED") && text.contains("SUCCESS"),
             "observation must record EC2_SSM_AGENT_BASED (SUCCESS): {text}"
         );
-        let check = collect::recorded(
-            "northwind",
-            ACCOUNT,
-            &regions(),
+        let check = recorded_check(
+            &ssm_covered,
             rules::INSPECTOR_SCANNING_COVERAGE,
             eval,
-            ssm_covered.now_utc,
             finished_at,
         );
         let verified = export_and_verify_judged(&check).expect("permissive SSM receipt replays");
@@ -219,13 +189,10 @@ async fn inspector_ssm_agent_based_fails_on_uncovered_non_ssm_ec2_or_when_hybrid
             && strict_text.contains(REQUIRE_EC2_HYBRID_DISCOVERY.key),
         "strict hybrid failure must name scanMode and setting key: {strict_text}"
     );
-    let strict_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let strict_check = recorded_check(
+        &ssm_covered,
         rules::INSPECTOR_SCANNING_COVERAGE,
         strict_eval,
-        ssm_covered.now_utc,
         strict_finished,
     );
     let strict_verified = export_and_verify_judged(&strict_check).expect("strict failure replays");
@@ -236,24 +203,9 @@ async fn inspector_ssm_agent_based_fails_on_uncovered_non_ssm_ec2_or_when_hybrid
     uncovered_non_ssm.ec2_instances.insert(
         (US.to_owned(), None),
         page(vec![
-            Ec2Instance {
-                id: LINUX_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: true,
-                is_windows: false,
-            },
-            Ec2Instance {
-                id: WIN_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: false,
-                is_windows: true,
-            },
-            Ec2Instance {
-                id: NON_SSM_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: false,
-                is_windows: false,
-            },
+            ec2_instance(LINUX_INSTANCE_ID, true, true, false),
+            ec2_instance(WIN_INSTANCE_ID, true, false, true),
+            ec2_instance(NON_SSM_INSTANCE_ID, true, false, false),
         ]),
     );
     let (uncovered_eval, uncovered_finished) =
@@ -265,13 +217,10 @@ async fn inspector_ssm_agent_based_fails_on_uncovered_non_ssm_ec2_or_when_hybrid
             && uncovered_text.contains("EC2_SSM_AGENT_BASED"),
         "uncovered non-SSM failure must name instance and EC2_SSM_AGENT_BASED: {uncovered_text}"
     );
-    let uncovered_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let uncovered_check = recorded_check(
+        &uncovered_non_ssm,
         rules::INSPECTOR_SCANNING_COVERAGE,
         uncovered_eval,
-        uncovered_non_ssm.now_utc,
         uncovered_finished,
     );
     assert_eq!(
@@ -284,30 +233,24 @@ async fn inspector_ssm_agent_based_fails_on_uncovered_non_ssm_ec2_or_when_hybrid
     unmanaged_row.inspector_coverage.insert(
         (US.to_owned(), None),
         page(vec![
-            InspectorCoveredResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
-                scan_type: Some("PACKAGE".to_owned()),
-                status_code: Some("ACTIVE".to_owned()),
-                status_reason: Some("SUCCESSFUL".to_owned()),
-                last_scanned_at: Some(now - ChronoDuration::hours(6)),
-            },
-            InspectorCoveredResource {
-                resource_id: WIN_INSTANCE_ID.to_owned(),
-                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
-                scan_type: Some("PACKAGE".to_owned()),
-                status_code: Some("ACTIVE".to_owned()),
-                status_reason: Some("SUCCESSFUL".to_owned()),
-                last_scanned_at: Some(now - ChronoDuration::days(3)),
-            },
-            InspectorCoveredResource {
-                resource_id: NON_SSM_INSTANCE_ID.to_owned(),
-                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
-                scan_type: Some("PACKAGE".to_owned()),
-                status_code: Some("INACTIVE".to_owned()),
-                status_reason: Some("UNMANAGED_EC2_INSTANCE".to_owned()),
-                last_scanned_at: None,
-            },
+            inspector_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "ACTIVE",
+                Some("SUCCESSFUL"),
+                Some(now - ChronoDuration::hours(6)),
+            ),
+            inspector_ec2_coverage(
+                WIN_INSTANCE_ID,
+                "ACTIVE",
+                Some("SUCCESSFUL"),
+                Some(now - ChronoDuration::days(3)),
+            ),
+            inspector_ec2_coverage(
+                NON_SSM_INSTANCE_ID,
+                "INACTIVE",
+                Some("UNMANAGED_EC2_INSTANCE"),
+                None,
+            ),
         ]),
     );
     let (unmanaged_eval, _) =
@@ -359,15 +302,8 @@ async fn inspector_pending_undocumented_omitted_scan_mode_or_disabled_yields_ins
                 Outcome::InsufficientEvidence,
                 "{label} must yield InsufficientEvidence"
             );
-            let check = collect::recorded(
-                "northwind",
-                ACCOUNT,
-                &regions(),
-                rules::INSPECTOR_SCANNING_COVERAGE,
-                eval,
-                fake.now_utc,
-                finished_at,
-            );
+            let check =
+                recorded_check(&fake, rules::INSPECTOR_SCANNING_COVERAGE, eval, finished_at);
             let verified = export_and_verify_judged(&check)
                 .unwrap_or_else(|err| panic!("{label} must replay offline: {err}"));
             assert_eq!(verified.outcome, Outcome::InsufficientEvidence, "{label}");
@@ -402,13 +338,10 @@ async fn inspector_pending_undocumented_omitted_scan_mode_or_disabled_yields_ins
             Vec::new()
         )
     );
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let check = recorded_check(
+        &disabled,
         rules::INSPECTOR_SCANNING_COVERAGE,
         eval,
-        disabled.now_utc,
         finished_at,
     );
     assert_eq!(
@@ -601,13 +534,10 @@ async fn inspector_v2_replay_rejects_tampering_and_honors_recorded_settings() {
     let strict = healthy_settings().with_require_ec2_hybrid_discovery(true);
     let (eval, finished_at) = evaluate_inspector(&ssm_fake, &strict).await;
     assert_eq!(eval.outcome, Outcome::Failed);
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let check = recorded_check(
+        &ssm_fake,
         rules::INSPECTOR_SCANNING_COVERAGE,
         eval,
-        ssm_fake.now_utc,
         finished_at,
     );
     let record = serde_json::to_value(&check).unwrap();
@@ -778,13 +708,10 @@ async fn inspector_api_errors_throttling_and_truncated_list_coverage_yield_insuf
         assert_eq!(reasons, vec![expected_reason]);
 
         let (eval, finished_at) = evaluate_inspector(&cfg_err, &defaults).await;
-        let check = collect::recorded(
-            "northwind",
-            ACCOUNT,
-            &regions(),
+        let check = recorded_check(
+            &cfg_err,
             rules::INSPECTOR_SCANNING_COVERAGE,
             eval,
-            cfg_err.now_utc,
             finished_at,
         );
         assert_eq!(
@@ -811,22 +738,18 @@ async fn inspector_api_errors_throttling_and_truncated_list_coverage_yield_insuf
 
     // 3. Multi-page ListCoverage: complete 2-page listing passes, while truncated page 2
     //    (429 throttle or repeated nextToken loop) yields InsufficientEvidence, never Passed.
-    let page_1_row = InspectorCoveredResource {
-        resource_id: LINUX_INSTANCE_ID.to_owned(),
-        resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
-        scan_type: Some("PACKAGE".to_owned()),
-        status_code: Some("ACTIVE".to_owned()),
-        status_reason: Some("SUCCESSFUL".to_owned()),
-        last_scanned_at: Some(now - ChronoDuration::hours(6)),
-    };
-    let page_2_row = InspectorCoveredResource {
-        resource_id: WIN_INSTANCE_ID.to_owned(),
-        resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
-        scan_type: Some("PACKAGE".to_owned()),
-        status_code: Some("ACTIVE".to_owned()),
-        status_reason: Some("SUCCESSFUL".to_owned()),
-        last_scanned_at: Some(now - ChronoDuration::days(3)),
-    };
+    let page_1_row = inspector_ec2_coverage(
+        LINUX_INSTANCE_ID,
+        "ACTIVE",
+        Some("SUCCESSFUL"),
+        Some(now - ChronoDuration::hours(6)),
+    );
+    let page_2_row = inspector_ec2_coverage(
+        WIN_INSTANCE_ID,
+        "ACTIVE",
+        Some("SUCCESSFUL"),
+        Some(now - ChronoDuration::days(3)),
+    );
 
     let mut paged_ok = healthy_hybrid();
     paged_ok.inspector_coverage.insert(
@@ -886,13 +809,10 @@ async fn inspector_api_errors_throttling_and_truncated_list_coverage_yield_insuf
     assert_eq!(loop_reasons, vec![CoverageReason::SourceUnavailable]);
 
     let (loop_eval, loop_finished) = evaluate_inspector(&truncated_loop, &defaults).await;
-    let loop_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let loop_check = recorded_check(
+        &truncated_loop,
         rules::INSPECTOR_SCANNING_COVERAGE,
         loop_eval,
-        truncated_loop.now_utc,
         loop_finished,
     );
     assert_eq!(
@@ -938,13 +858,10 @@ async fn inspector_whitespace_only_scan_mode_and_status_are_treated_as_omitted()
         !blank_mode_detail.contains("  "),
         "whitespace-only scanMode must not introduce double spaces: {blank_mode_detail}"
     );
-    let blank_mode_check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let blank_mode_check = recorded_check(
+        &blank_mode,
         rules::INSPECTOR_SCANNING_COVERAGE,
         blank_mode_eval,
-        blank_mode.now_utc,
         blank_mode_finished,
     );
     assert_eq!(
@@ -1019,48 +936,28 @@ async fn inspector_v2_failing_receipt_never_leaks_injected_secrets() {
     failing.ec2_instances.insert(
         (US.to_owned(), None),
         page(vec![
-            Ec2Instance {
-                id: LINUX_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: true,
-                is_windows: false,
-            },
-            Ec2Instance {
-                id: WIN_INSTANCE_ID.to_owned(),
-                running: true,
-                public_ip: false,
-                is_windows: true,
-            },
-            Ec2Instance {
-                id: "i-stopped-AKIAIOSFODNN7EXAMPLE".to_owned(),
-                running: false,
-                public_ip: false,
-                is_windows: false,
-            },
+            ec2_instance(LINUX_INSTANCE_ID, true, true, false),
+            ec2_instance(WIN_INSTANCE_ID, true, false, true),
+            ec2_instance("i-stopped-AKIAIOSFODNN7EXAMPLE", false, false, false),
         ]),
     );
     failing.inspector_coverage.insert(
         (US.to_owned(), None),
         page(vec![
-            InspectorCoveredResource {
-                resource_id: LINUX_INSTANCE_ID.to_owned(),
-                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
-                scan_type: Some("PACKAGE".to_owned()),
-                status_code: Some("ACTIVE".to_owned()),
-                status_reason: Some(
-                    "AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=super-secret-value x-amz-security-token=FwoGZXIvYXdzE"
-                        .to_owned(),
+            inspector_ec2_coverage(
+                LINUX_INSTANCE_ID,
+                "ACTIVE",
+                Some(
+                    "AKIAIOSFODNN7EXAMPLE AWS_SECRET_ACCESS_KEY=super-secret-value x-amz-security-token=FwoGZXIvYXdzE",
                 ),
-                last_scanned_at: Some(now - ChronoDuration::hours(6)),
-            },
-            InspectorCoveredResource {
-                resource_id: WIN_INSTANCE_ID.to_owned(),
-                resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
-                scan_type: Some("PACKAGE".to_owned()),
-                status_code: Some("ACTIVE".to_owned()),
-                status_reason: Some("SUCCESSFUL".to_owned()),
-                last_scanned_at: Some(now - ChronoDuration::days(3)),
-            },
+                Some(now - ChronoDuration::hours(6)),
+            ),
+            inspector_ec2_coverage(
+                WIN_INSTANCE_ID,
+                "ACTIVE",
+                Some("SUCCESSFUL"),
+                Some(now - ChronoDuration::days(3)),
+            ),
             InspectorCoveredResource {
                 resource_id: "ASIAIOSFODNN7EXAMPLE".to_owned(),
                 resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
@@ -1082,13 +979,10 @@ async fn inspector_v2_failing_receipt_never_leaks_injected_secrets() {
 
     let (eval, finished_at) = evaluate_inspector(&failing, &strict).await;
     assert_eq!(eval.outcome, Outcome::Failed);
-    let check = collect::recorded(
-        "northwind",
-        ACCOUNT,
-        &regions(),
+    let check = recorded_check(
+        &failing,
         rules::INSPECTOR_SCANNING_COVERAGE,
         eval,
-        failing.now_utc,
         finished_at,
     );
     assert!(portable::fits("northwind", &check));

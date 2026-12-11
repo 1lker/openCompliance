@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
+import { notifyInventoryChanged } from "../connectors/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
@@ -135,6 +136,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: (input: BitbucketConnectRequest) => connectBitbucketWorkspace(access, input),
     onSuccess: (next) => {
       setView(next);
+      notifyInventoryChanged(access);
       toast.done(`Connected to ${next.connection?.bbWorkspace ?? "Bitbucket Cloud"}`);
     },
   });
@@ -143,6 +145,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: () => disconnectBitbucketWorkspace(access),
     onSuccess: (next) => {
       setView(next);
+      notifyInventoryChanged(access);
       toast.done("Bitbucket Cloud is disconnected.");
     },
   });

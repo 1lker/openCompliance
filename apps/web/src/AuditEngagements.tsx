@@ -10,7 +10,7 @@ import { EngagementList } from "./audit-engagements/EngagementList";
 import { EngagementPeek } from "./audit-engagements/EngagementPeek";
 import { EngagementRecordPending, EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
-import { buildEngagementsSearch, parseEngagementParams } from "./audit-engagements/helpers";
+import { buildEngagementsSearch, parseEngagementParams, selectionKey } from "./audit-engagements/helpers";
 import type { AuditEngagement, AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
 
@@ -40,7 +40,7 @@ export default function AuditEngagements({
   const [creating, setCreating] = useState(false);
   const [detailRefreshNonce, setDetailRefreshNonce] = useState(0);
   const [focusDetailOnLoad, setFocusDetailOnLoad] = useState(false);
-  const [sampleFocusSearch, setSampleFocusSearch] = useState<string>();
+  const [sampleFocusTarget, setSampleFocusTarget] = useState<{ engagementId: string; itemKey: string }>();
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusedRecordIdRef = useRef<string | undefined>(undefined);
@@ -79,6 +79,7 @@ export default function AuditEngagements({
 
   useEffect(() => {
     setCreating(false);
+    setSampleFocusTarget(undefined);
     focusedRecordIdRef.current = undefined;
   }, [access.memberId, access.role, access.workspaceId]);
 
@@ -105,13 +106,15 @@ export default function AuditEngagements({
     ) {
       focusedRecordIdRef.current = recordEngagementId;
       setFocusDetailOnLoad(true);
+      setSampleFocusTarget(undefined);
     } else if (!recordEngagementId) {
       focusedRecordIdRef.current = undefined;
+      setSampleFocusTarget(undefined);
     }
   }, [recordEngagementId, verifyingNavigation]);
 
   const handleHeadingFocused = useCallback(() => setFocusDetailOnLoad(false), []);
-  const handleSelectedEvidenceFocused = useCallback(() => setSampleFocusSearch(undefined), []);
+  const handleSelectedEvidenceFocused = useCallback(() => setSampleFocusTarget(undefined), []);
 
   function selectItem(selection?: AuditSelection, focusEvidence = false) {
     const target = buildEngagementsSearch({
@@ -119,8 +122,14 @@ export default function AuditEngagements({
       item: selection,
       followUpId: requestedFollowUpId,
     });
-    setSampleFocusSearch(focusEvidence ? target : undefined);
-    onNavigateSearch(target, { settled: true });
+    const params = new URLSearchParams(target);
+    if (selection) params.set("section", "evidence");
+    setSampleFocusTarget(
+      focusEvidence && recordEngagementId && selection
+        ? { engagementId: recordEngagementId, itemKey: selectionKey(selection) }
+        : undefined,
+    );
+    onNavigateSearch(`?${params.toString()}`, { settled: true });
   }
 
   if (verifyingNavigation) {
@@ -162,19 +171,26 @@ export default function AuditEngagements({
         detailRefreshNonce={detailRefreshNonce}
         focusHeadingOnLoad={focusDetailOnLoad}
         onHeadingFocused={handleHeadingFocused}
-        focusSelectedEvidence={sampleFocusSearch === search}
+        focusSelectedEvidence={Boolean(
+          sampleFocusTarget
+          && sampleFocusTarget.engagementId === recordEngagementId
+          && requestedItem
+          && requestedItem !== "invalid"
+          && selectionKey(requestedItem) === sampleFocusTarget.itemKey,
+        )}
         onSelectedEvidenceFocused={handleSelectedEvidenceFocused}
         onSelectItem={selectItem}
         onSelectSample={(selection) => selectItem(selection, true)}
         onOpenFollowUp={(followUpId) => {
-          onNavigateSearch(
+          const params = new URLSearchParams(
             buildEngagementsSearch({
               engagementId: recordEngagementId,
               item: requestedItem === "invalid" ? undefined : requestedItem,
               followUpId,
             }),
-            { settled: true },
           );
+          params.set("section", "feedback");
+          onNavigateSearch(`?${params.toString()}`, { settled: true });
         }}
         onCloseFollowUp={() => {
           onNavigateSearch(

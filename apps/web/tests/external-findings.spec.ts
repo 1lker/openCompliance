@@ -141,9 +141,9 @@ async function openFindingRecord(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title, level: 1, exact: true })).toBeVisible();
 }
 
-async function returnToFindingsList(page: Page) {
+async function returnToFindingsList(page: Page, expectedHeading: "Audits" | "External findings" = "Audits") {
   await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "External findings", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: expectedHeading, level: 1, exact: true })).toBeVisible();
 }
 
 test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", { tag: "@narrow" }, async ({ page }) => {
@@ -263,7 +263,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.goto("/?view=findings");
 
-  await expect(page.getByRole("heading", { name: "External findings", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
   const list = page.getByRole("table", { name: "Findings", exact: true });
   await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
   // No inline detail panel or peek opens automatically on load.
@@ -556,7 +556,7 @@ test("tester records original report then retest with validation, requestId stab
   await retestDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
 
-  await returnToFindingsList(page);
+  await returnToFindingsList(page, "External findings");
   await openFindingRecord(page, sampleFinding3.title);
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect(originalDrawer.getByLabel(/Report summary/i)).toHaveValue("");
@@ -744,7 +744,7 @@ test("settles operator Browser Back from a finding peek and restores tester focu
   await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/external-findings$/);
+  await expect(page).toHaveURL(/\/audits\/findings$/);
   await expect.poll(() =>
     table.evaluate((el) => (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken),
   ).toBe("op-findings-table");

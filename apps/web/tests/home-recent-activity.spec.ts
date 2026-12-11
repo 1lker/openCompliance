@@ -255,7 +255,7 @@ test("replaces Recent checks with five Recent activity sentences starting with a
   await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
   const activity = page.getByRole("region", { name: "Recent activity", exact: true });
   await expect(activity).toBeVisible();
-  await expect(activity.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/activity");
+  await expect(activity.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/settings/activity");
 
   // Only the five newest events appear on Home; the sixth stays on Activity.
   const rows = activity.getByRole("listitem");
@@ -477,7 +477,7 @@ test("shows an empty state in Recent activity when no workspace events exist yet
   await page.goto("/");
   const activity = page.getByRole("region", { name: "Recent activity", exact: true });
   await expect(activity.getByRole("heading", { level: 3, name: "No recent activity yet", exact: true })).toBeVisible();
-  await expect(activity.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/activity");
+  await expect(activity.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/settings/activity");
   await expect(activity.getByRole("alert")).toHaveCount(0);
 });
 
@@ -547,9 +547,9 @@ test("names internal audits and management reviews as plain text for an operator
   rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0).getByRole("link", { name: "Q4 internal audit", exact: true }))
-    .toHaveAttribute("href", "/internal-audits?section=audits&audit=11");
+    .toHaveAttribute("href", "/audits/internal?section=audits&audit=11");
   await expect(rows.nth(1).getByRole("link", { name: "Annual management review", exact: true }))
-    .toHaveAttribute("href", "/internal-audits?section=reviews&review=12");
+    .toHaveAttribute("href", "/audits/internal?section=reviews&review=12");
 });
 
 test("never prints a raw member ID in Recent activity when the server names no member", async ({ page }) => {

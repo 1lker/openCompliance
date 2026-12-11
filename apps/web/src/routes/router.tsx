@@ -1,5 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Heading } from "@astryxdesign/core/Heading";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -12,11 +10,15 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
+import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
+import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
+import { firstAllowedSettingsHref } from "../settings/sections";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
+import { PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
@@ -87,43 +89,95 @@ function PublicTrustCenterRouteError() {
   const appearanceMenu = usePublicAppearanceMenu();
   return (
     <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load Trust Center</Heading>}
+      <PageFailure
+        kind="load"
+        headingLevel={2}
+        title="Could not load Trust Center"
         description="The Trust Center page could not be loaded. Try again."
-        endContent={<GuardedReloadButton />}
+        action={<GuardedReloadButton />}
       />
     </PublicTrustCenterShell>
   );
 }
 
 const loadOverview = () => import("./screens/OverviewScreen");
+const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
+
+function hashSuffix(hash: string): string {
+  return hash ? `#${hash}` : "";
+}
 
 /** Builds the workspace router: one route per workspace view, rendered inside `layout`. */
 export function createWorkspaceRouter(layout: RouteComponent) {
   const rootRoute = createRootRouteWithContext<WorkspaceRouterContext>()({ component: layout });
 
+  const legacyRedirectRoute = <const TPath extends string>(fromPath: TPath, toPath: string) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: fromPath,
+      beforeLoad: ({ location }) => {
+        throw redirect({
+          href: `${toPath}${location.searchStr}${hashSuffix(location.hash)}`,
+          replace: true,
+        });
+      },
+    });
+
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: homePath,
-    validateSearch: searchParams("signIn", "view"),
+    validateSearch: searchParams("signIn", "view", "peek"),
     ...screenOptions("overview", loadOverview),
     beforeLoad: (options) => {
       if (isKnownLegacyViewSearch(options.location.searchStr)) {
-        throw redirect({ href: hrefForViewSearch(options.location.searchStr), replace: true });
+        throw redirect({
+          href: `${hrefForViewSearch(options.location.searchStr)}${hashSuffix(options.location.hash)}`,
+          replace: true,
+        });
       }
       if (isUnknownLegacyViewSearch(options.location.searchStr)) return;
       guardView("overview")(options);
     },
   });
   /** Home is the overview's place; its old path keeps working by moving to Home with its search and the section it named. */
-  const overviewRoute = createRoute({
+  const overviewRoute = legacyRedirectRoute(viewPaths.overview, homePath);
+  const settingsRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: viewPaths.overview,
-    beforeLoad: ({ location }) => {
-      const hash = location.hash ? `#${location.hash}` : "";
-      throw redirect({ href: `${homePath}${location.searchStr}${hash}`, replace: true });
+    path: viewPaths.settings,
+    validateSearch: searchParams(),
+    ...screenOptions("settings", () => import("./screens/SettingsIndexScreen")),
+    beforeLoad: ({ context }) => {
+      const { access } = context.session;
+      if (!access) return;
+      const target = firstAllowedSettingsHref(access);
+      if (!target) throw new ViewRestrictedError("settings");
+      throw redirect({ href: target, replace: true });
+    },
+  });
+  const privacyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.privacy,
+    validateSearch: searchParams(),
+    ...screenOptions("privacy", () => import("./screens/PrivacyIndexScreen")),
+    beforeLoad: ({ context }) => {
+      const { access } = context.session;
+      if (!access) return;
+      const target = firstAllowedPrivacyHref(access);
+      if (!target) throw new ViewRestrictedError("privacy");
+      throw redirect({ href: target, replace: true });
+    },
+  });
+  const auditsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.audits,
+    validateSearch: searchParams(),
+    ...screenOptions("audits", () => import("./screens/AuditsIndexScreen")),
+    beforeLoad: ({ context }) => {
+      const { access } = context.session;
+      if (!access) return;
+      const target = firstAllowedAuditsHref(access);
+      if (!target) throw new ViewRestrictedError("audits");
+      throw redirect({ href: target, replace: true });
     },
   });
   const evidenceRoute = createRoute({
@@ -142,7 +196,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const engagementsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.engagements,
-    validateSearch: searchParams("engagement", "peek", "item", "check", "revision", "finding", "report", "followUp", "after"),
+    validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after"),
     ...screenOptions("engagements", () => import("./screens/EngagementsScreen")),
   });
   const findingsRoute = createRoute({
@@ -247,7 +301,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
-    validateSearch: searchParams("scope", "kind", "urgency"),
+    validateSearch: searchParams("scope", "kind", "urgency", "peek"),
     ...screenOptions("my-work", () => import("./screens/MyWorkScreen")),
   });
   const vendorsRoute = createRoute({
@@ -272,16 +326,29 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
     validateSearch: searchParams(
-      "pack", "requirement", "starter", "missing", "period", "state", "q",
+      "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q",
       "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
+      "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek",
     ),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
+  /** Legacy ISO/IEC 27001 ISMS path redirects directly into the ISO framework page (even when signed out). */
   const iso27001IsmsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["iso27001-isms"],
-    validateSearch: searchParams("section", "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId"),
-    ...screenOptions("iso27001-isms", () => import("./screens/Iso27001IsmsScreen")),
+    beforeLoad: ({ location }) => {
+      const source = new URLSearchParams(location.searchStr);
+      const target = new URLSearchParams();
+      target.set("pack", source.get("pack") || ISO27001_PACK_ID);
+      for (const [key, value] of source) {
+        if (key === "pack" || key === "view") continue;
+        target.append(key, value);
+      }
+      throw redirect({
+        href: `${viewPaths.frameworks}?${target.toString()}${hashSuffix(location.hash)}`,
+        replace: true,
+      });
+    },
   });
   const googleWorkspaceRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -626,6 +693,43 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("document", "status"),
     ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
   });
+  // Legacy moved paths: every bookmark and email link redirects with `replace: true`, preserving query params and hash.
+  const legacySetupCheckRoute = legacyRedirectRoute("/setup-check", viewPaths["setup-check"]);
+  const legacyMembersRoute = legacyRedirectRoute("/members", viewPaths.members);
+  const legacyApiTokensRoute = legacyRedirectRoute("/tokens", viewPaths["api-tokens"]);
+  const legacyNotificationsRoute = legacyRedirectRoute("/notifications", viewPaths.notifications);
+  const legacyProgramScopeRoute = legacyRedirectRoute("/program-scope", viewPaths["program-scope"]);
+  const legacyEvidenceRetentionRoute = legacyRedirectRoute("/evidence-retention", viewPaths["evidence-retention"]);
+  const legacyActivityRoute = legacyRedirectRoute("/activity", viewPaths.activity);
+  const legacyMigrationsRoute = legacyRedirectRoute("/migrations", viewPaths.migrations);
+  const legacyConnectorCoverageRoute = legacyRedirectRoute("/connector-coverage", viewPaths["connector-coverage"]);
+  const legacyProwlerScansRoute = legacyRedirectRoute("/prowler-scans", viewPaths["prowler-scans"]);
+  const legacyProwlerScanRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/prowler-scans/$scanId",
+    beforeLoad: ({ params, location }) => {
+      throw redirect({
+        href: `${viewPaths["prowler-scans"]}/${encodeURIComponent(params.scanId)}${location.searchStr}${hashSuffix(location.hash)}`,
+        replace: true,
+      });
+    },
+  });
+  const legacyDataSubjectRequestsRoute = legacyRedirectRoute("/data-subject-requests", viewPaths["data-subject-requests"]);
+  const legacyProcessingActivitiesRoute = legacyRedirectRoute("/processing-activities", viewPaths["processing-activities"]);
+  const legacyProcessingActivityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/processing-activities/$activityId",
+    beforeLoad: ({ params, location }) => {
+      throw redirect({
+        href: `${viewPaths["processing-activities"]}/${encodeURIComponent(params.activityId)}${location.searchStr}${hashSuffix(location.hash)}`,
+        replace: true,
+      });
+    },
+  });
+  const legacyAuditEngagementsRoute = legacyRedirectRoute("/audit-engagements", viewPaths.engagements);
+  const legacyInternalAuditsRoute = legacyRedirectRoute("/internal-audits", viewPaths["internal-audits"]);
+  const legacyExternalFindingsRoute = legacyRedirectRoute("/external-findings", viewPaths.findings);
+
   const publicTrustCenterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: publicTrustCenterPath,
@@ -640,7 +744,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: "$",
     beforeLoad: ({ location }) => {
       if (isKnownLegacyViewSearch(location.searchStr)) {
-        throw redirect({ href: hrefForViewSearch(location.searchStr), replace: true });
+        throw redirect({
+          href: `${hrefForViewSearch(location.searchStr)}${hashSuffix(location.hash)}`,
+          replace: true,
+        });
       }
     },
     component: () => null,
@@ -650,6 +757,9 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     routeTree: rootRoute.addChildren([
       homeRoute,
       overviewRoute,
+      settingsRoute,
+      privacyRoute,
+      auditsRoute,
       evidenceRoute,
       evidenceRetentionRoute,
       engagementsRoute,
@@ -724,6 +834,23 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       vulnerabilitiesRoute,
       vulnerabilityRecordRoute,
       trustCenterRoute,
+      legacySetupCheckRoute,
+      legacyMembersRoute,
+      legacyApiTokensRoute,
+      legacyNotificationsRoute,
+      legacyProgramScopeRoute,
+      legacyEvidenceRetentionRoute,
+      legacyActivityRoute,
+      legacyMigrationsRoute,
+      legacyConnectorCoverageRoute,
+      legacyProwlerScansRoute,
+      legacyProwlerScanRecordRoute,
+      legacyDataSubjectRequestsRoute,
+      legacyProcessingActivitiesRoute,
+      legacyProcessingActivityRecordRoute,
+      legacyAuditEngagementsRoute,
+      legacyInternalAuditsRoute,
+      legacyExternalFindingsRoute,
       publicTrustCenterRoute,
       unknownPathRoute,
     ]),

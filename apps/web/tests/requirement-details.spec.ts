@@ -69,6 +69,9 @@ async function mockPackPage(page: Page, view: Gaps) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await mockReadiness(page, operator);
   await mockConnectorCoverage(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [{ ...view.pack, active: true }], nextBefore: null } }),
+  );
   await page.route(`**/api/framework-packs/shipped/${framework}/${edition}/requirements`, (route) =>
     route.fulfill({ json: view }),
   );
