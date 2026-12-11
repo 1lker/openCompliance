@@ -438,14 +438,27 @@ pub(super) async fn launch_configurations(
 // Amazon Bedrock AgentCore Control Plane (REST-JSON)
 // ---------------------------------------------------------------------------
 
+fn append_aws_query(url: &mut Url, query: &[(&str, &str)]) {
+    if query.is_empty() {
+        return;
+    }
+    let encoded = query
+        .iter()
+        .map(|&(k, v)| {
+            format!(
+                "{}={}",
+                sigv4::aws_uri_encode(k, true),
+                sigv4::aws_uri_encode(v, true)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    url.set_query(Some(&encoded));
+}
+
 fn agentcore_url(region: &str, path: &str, query: &[(&str, &str)]) -> Result<Url, CallError> {
     let mut url = service_url("bedrock-agentcore-control", region, path)?;
-    if !query.is_empty() {
-        let mut pairs = url.query_pairs_mut();
-        for &(k, v) in query {
-            pairs.append_pair(k, v);
-        }
-    }
+    append_aws_query(&mut url, query);
     Ok(url)
 }
 
@@ -529,10 +542,15 @@ async fn region_baseline_dns_resolves(region: &str) -> bool {
         return false;
     }
     let host = format!("ec2.{region}.{}", sigv4::dns_suffix(region));
-    matches!(
-        tokio::time::timeout(REQUEST_TIMEOUT, tokio::net::lookup_host((host.as_str(), 443))).await,
-        Ok(Ok(mut addrs)) if addrs.next().is_some()
+    match tokio::time::timeout(
+        REQUEST_TIMEOUT,
+        tokio::net::lookup_host((host.as_str(), 443)),
     )
+    .await
+    {
+        Ok(Ok(mut addrs)) => addrs.next().is_some(),
+        _ => false,
+    }
 }
 
 /// Classifies a failed Bedrock AgentCore request into either `NotAvailableInRegion` (when the
@@ -1259,9 +1277,10 @@ fn parse_emr_instances_page(body: &Value) -> Result<Page<EmrInstance>, CallError
     let mut items = Vec::with_capacity(list.len());
     for entry in list {
         let inst = require_object(entry)?;
-        let id = optional_trimmed_string(inst, "Ec2InstanceId")?
-            .or(optional_trimmed_string(inst, "Id")?)
-            .ok_or(CallError::Unavailable)?;
+        let id = match optional_trimmed_string(inst, "Ec2InstanceId")? {
+            Some(id) => id,
+            None => require_non_empty_string(inst, "Id")?,
+        };
         let public_ip_address = optional_trimmed_string(inst, "PublicIpAddress")?;
         let state = match optional_object(inst, "Status")? {
             Some(status) => optional_trimmed_string(status, "State")?,
@@ -1355,16 +1374,16 @@ fn msk_clusters_url(
     token: Option<&str>,
 ) -> Result<Url, CallError> {
     let mut url = service_url("kafka", region, "/api/v2/clusters")?;
-    {
-        let mut pairs = url.query_pairs_mut();
-        if let Some(filter) = cluster_name_filter {
-            pairs.append_pair("clusterNameFilter", filter);
-        }
-        pairs.append_pair("maxResults", &max_results.to_string());
-        if let Some(next) = token {
-            pairs.append_pair("nextToken", next);
-        }
+    let limit = max_results.to_string();
+    let mut query = Vec::with_capacity(3);
+    if let Some(filter) = cluster_name_filter {
+        query.push(("clusterNameFilter", filter));
     }
+    query.push(("maxResults", limit.as_str()));
+    if let Some(next) = token {
+        query.push(("nextToken", next));
+    }
+    append_aws_query(&mut url, &query);
     Ok(url)
 }
 
@@ -1561,9 +1580,12 @@ pub(super) async fn probe(
         | CriticalProbe::AgentBrowsers
         | CriticalProbe::AgentBrowser
         | CriticalProbe::AgentCodeInterpreters
-        | CriticalProbe::AgentCodeInterpreter => probe_bedrock_agentcore(session, probe, region)
-            .await
-            .map(drop),
+        | CriticalProbe::AgentCodeInterpreter => {
+            match probe_bedrock_agentcore(session, probe, region).await? {
+                RegionalService::Available(()) => Ok(()),
+                RegionalService::NotAvailableInRegion => Err(CallError::Unavailable),
+            }
+        }
         CriticalProbe::CodeBuildProjects => post_amz_json(
             session,
             "codebuild",
@@ -2330,5 +2352,128 @@ mod tests {
             sagemaker_notebook_probe_result(&denied),
             Err(CallError::Denied)
         );
+    }
+
+    #[test]
+    fn sigv4_signs_all_seven_critical_services_across_partitions() {
+        use super::sigv4::{SignInput, SigningCredentials, sign_headers, test_signing_time};
+
+        let creds = SigningCredentials {
+            access_key_id: "TESTACCESSKEY".to_owned(),
+            secret_access_key: "test-secret-key-for-unit-test".to_owned(),
+            session_token: Some("test-session-token".to_owned()),
+        };
+        let now = test_signing_time();
+
+        let browsers_url =
+            agent_browsers_url("us-east-1", AGENT_BROWSERS_PAGE, Some("a b+c")).unwrap();
+        assert_eq!(
+            browsers_url.as_str(),
+            "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=50&type=CUSTOM&nextToken=a%20b%2Bc"
+        );
+        let agent_headers = sign_headers(
+            &SignInput {
+                method: "POST",
+                url: &browsers_url,
+                region: "us-east-1",
+                service: AGENTCORE_SERVICE,
+                body: b"",
+                extra_headers: &[],
+            },
+            &creds,
+            now,
+        )
+        .unwrap();
+        assert!(agent_headers["authorization"]
+            .to_str()
+            .unwrap()
+            .starts_with(
+                "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY/20261211/us-east-1/bedrock-agentcore/aws4_request,"
+            ));
+
+        let sm_url = service_url("api.sagemaker", "eusc-de-east-1", "/").unwrap();
+        assert_eq!(
+            sm_url.as_str(),
+            "https://api.sagemaker.eusc-de-east-1.amazonaws.eu/"
+        );
+        let sm_target = format!("{SAGEMAKER_TARGET_PREFIX}.ListNotebookInstances");
+        let sm_headers = sign_headers(
+            &SignInput {
+                method: "POST",
+                url: &sm_url,
+                region: "eusc-de-east-1",
+                service: SAGEMAKER_SERVICE,
+                body: br#"{"MaxResults":100}"#,
+                extra_headers: &[("content-type", AMZ_JSON_1_1), ("x-amz-target", &sm_target)],
+            },
+            &creds,
+            now,
+        )
+        .unwrap();
+        assert_eq!(
+            sm_headers["x-amz-target"].to_str().unwrap(),
+            "SageMaker.ListNotebookInstances"
+        );
+        assert!(sm_headers["authorization"]
+            .to_str()
+            .unwrap()
+            .starts_with(
+                "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY/20261211/eusc-de-east-1/sagemaker/aws4_request,"
+            ));
+
+        let cases = [
+            (
+                "POST",
+                autoscaling_url("us-gov-west-1").unwrap(),
+                "us-gov-west-1",
+                AUTOSCALING_SERVICE,
+            ),
+            (
+                "POST",
+                service_url("codebuild", "us-east-1", "/").unwrap(),
+                "us-east-1",
+                CODEBUILD_SERVICE,
+            ),
+            (
+                "POST",
+                service_url("dms", "cn-north-1", "/").unwrap(),
+                "cn-north-1",
+                DMS_SERVICE,
+            ),
+            (
+                "POST",
+                service_url("elasticmapreduce", "us-west-2", "/").unwrap(),
+                "us-west-2",
+                EMR_SERVICE,
+            ),
+            (
+                "GET",
+                msk_clusters_url("eu-west-1", MSK_CLUSTERS_PAGE, None, None).unwrap(),
+                "eu-west-1",
+                MSK_SERVICE,
+            ),
+        ];
+        for (method, url, region, service) in cases {
+            let headers = sign_headers(
+                &SignInput {
+                    method,
+                    url: &url,
+                    region,
+                    service,
+                    body: b"",
+                    extra_headers: &[],
+                },
+                &creds,
+                now,
+            )
+            .unwrap();
+            let auth = headers["authorization"].to_str().unwrap();
+            assert!(
+                auth.starts_with(&format!(
+                    "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY/20261211/{region}/{service}/aws4_request,"
+                )),
+                "{service}: {auth}"
+            );
+        }
     }
 }

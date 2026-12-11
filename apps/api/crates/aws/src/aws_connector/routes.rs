@@ -725,6 +725,11 @@ async fn verify_bedrock_agentcore(
     let mut candidate_regions = probe.regions();
     if candidate_regions.is_empty() {
         candidate_regions.push(probe.home_region().to_owned());
+    } else if let Some(pos) = candidate_regions
+        .iter()
+        .position(|region| region == probe.home_region())
+    {
+        candidate_regions.swap(0, pos);
     }
     let mut supported_region: Option<(String, bool)> = None;
     for region in &candidate_regions {

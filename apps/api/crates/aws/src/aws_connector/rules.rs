@@ -2342,7 +2342,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_RUNTIME_VPC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-bedrockagentcore-runtime-vpc@1",
         checks: "networkConfiguration.networkMode of every in-scope Amazon Bedrock AgentCore runtime in every selected Region; runtimes backed by a capacity provider (capacityProviderConfiguration present) are out of scope (Security Hub CSPM BedrockAgentCore.1).",
-        passes_when: "Every in-scope runtime has networkMode VPC, or no in-scope runtimes exist.",
+        passes_when: "Every in-scope runtime has networkMode VPC, or no in-scope runtimes exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any in-scope runtime has networkMode PUBLIC.",
         insufficient_when: "Any in-scope runtime omits networkConfiguration.networkMode or reports an undocumented network mode, or ListAgentRuntimes or GetAgentRuntime could not be read in full.",
     }],
@@ -2355,7 +2355,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-bedrockagentcore-gateway-authorizer@1",
         checks: "authorizerType of every Amazon Bedrock AgentCore gateway in every selected Region (Security Hub CSPM BedrockAgentCore.2).",
-        passes_when: "Every gateway has authorizerType CUSTOM_JWT or AWS_IAM, or no gateways exist.",
+        passes_when: "Every gateway has authorizerType CUSTOM_JWT or AWS_IAM, or no gateways exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any gateway has authorizerType NONE.",
         insufficient_when: "Any gateway has authorizerType AUTHENTICATE_ONLY (reported for review) or an undocumented value, or ListGateways or GetGateway could not be read in full.",
     }],
@@ -2368,7 +2368,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_BROWSER_VPC: CatalogRule = catalog(
     &[RuleVersion {
         version: "aws-bedrockagentcore-browser-vpc@1",
         checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore browser (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.5).",
-        passes_when: "Every custom browser has networkMode VPC, or no custom browsers exist.",
+        passes_when: "Every custom browser has networkMode VPC, or no custom browsers exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any custom browser has networkMode PUBLIC.",
         insufficient_when: "Any custom browser omits networkConfiguration.networkMode or reports an undocumented network mode, or ListBrowsers or GetBrowser could not be read in full.",
     }],
@@ -2381,7 +2381,7 @@ pub const CATALOG_BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE: CatalogRule = cata
     &[RuleVersion {
         version: "aws-bedrockagentcore-code-interpreter-private@1",
         checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore code interpreter (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.7).",
-        passes_when: "Every custom code interpreter has networkMode VPC, or no custom code interpreters exist.",
+        passes_when: "Every custom code interpreter has networkMode VPC, or no custom code interpreters exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
         fails_when: "Any custom code interpreter has networkMode PUBLIC or SANDBOX.",
         insufficient_when: "Any custom code interpreter omits networkConfiguration.networkMode or reports an undocumented network mode, or ListCodeInterpreters or GetCodeInterpreter could not be read in full.",
     }],
