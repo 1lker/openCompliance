@@ -1,5 +1,6 @@
 import type {
   RecoveryDatabaseState,
+  RecoveryEncryptionSecret,
   RecoveryPrivateEvidence,
   RecoveryTransientSignIn,
 } from "./transport";
@@ -50,6 +51,15 @@ export const PRIVATE_EVIDENCE_LABELS: Record<RecoveryPrivateEvidence, string> = 
   not_referenced: "None referenced",
   store_required: "Evidence store required",
   invalid_store: "Invalid evidence store",
+  unverified: "Unverified",
+  not_checked: "Not checked",
+};
+
+export const ENCRYPTION_SECRET_LABELS: Record<RecoveryEncryptionSecret, string> = {
+  verified: "Verified",
+  not_referenced: "None referenced",
+  secret_required: "Encryption secret required",
+  invalid_secret: "Invalid encryption secret",
   unverified: "Unverified",
   not_checked: "Not checked",
 };

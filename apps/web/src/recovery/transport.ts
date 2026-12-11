@@ -11,6 +11,7 @@ export type InstallationIdentity = components["schemas"]["InstallationIdentity"]
 export type RecoveryDatabaseState = components["schemas"]["RecoveryDatabaseState"];
 export type RecoveryTransientSignIn = components["schemas"]["RecoveryTransientSignIn"];
 export type RecoveryPrivateEvidence = components["schemas"]["RecoveryPrivateEvidence"];
+export type RecoveryEncryptionSecret = components["schemas"]["RecoveryEncryptionSecret"];
 export type RecoveryVerificationReport = components["schemas"]["RecoveryVerificationReport"];
 export type RestoreDrill = components["schemas"]["RestoreDrill"];
 export type RestoreDrillPage = Pick<components["schemas"]["RestoreDrillPage"], "drills" | "nextBefore">;
@@ -28,6 +29,9 @@ const TRANSIENT_SIGN_IN_STATES: ReadonlySet<string> = new Set<RecoveryTransientS
 ]);
 const PRIVATE_EVIDENCE_STATES: ReadonlySet<string> = new Set<RecoveryPrivateEvidence>([
   "verified", "not_referenced", "store_required", "invalid_store", "unverified", "not_checked",
+]);
+const ENCRYPTION_SECRET_STATES: ReadonlySet<string> = new Set<RecoveryEncryptionSecret>([
+  "verified", "not_referenced", "secret_required", "invalid_secret", "unverified", "not_checked",
 ]);
 
 export class RecoveryScopeError extends Error {
@@ -109,6 +113,9 @@ function decodeVerificationReport(value: unknown): RecoveryVerificationReport {
     || !TRANSIENT_SIGN_IN_STATES.has(value.transientSignIn)
     || typeof value.privateEvidence !== "string"
     || !PRIVATE_EVIDENCE_STATES.has(value.privateEvidence)
+    || (value.encryptionSecret !== undefined
+      && value.encryptionSecret !== null
+      && (typeof value.encryptionSecret !== "string" || !ENCRYPTION_SECRET_STATES.has(value.encryptionSecret)))
   ) {
     throw new Error("Invalid restore drill verification report");
   }
@@ -116,6 +123,9 @@ function decodeVerificationReport(value: unknown): RecoveryVerificationReport {
     database: value.database as RecoveryDatabaseState,
     transientSignIn: value.transientSignIn as RecoveryTransientSignIn,
     privateEvidence: value.privateEvidence as RecoveryPrivateEvidence,
+    ...(value.encryptionSecret !== undefined && value.encryptionSecret !== null
+      ? { encryptionSecret: value.encryptionSecret as RecoveryEncryptionSecret }
+      : {}),
   };
 }
 

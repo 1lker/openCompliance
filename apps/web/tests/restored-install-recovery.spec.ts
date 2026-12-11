@@ -37,6 +37,19 @@ const pureAdmin: WorkspaceAccess = {
   ],
 };
 
+const adminControlOwner: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "devon-brooks",
+  role: "operator",
+  presets: ["administrator", "control_owner"],
+  capabilities: [
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "contribution", reach: "own_controls" },
+    { capability: "test_settings", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ],
+};
+
 const controlOwner: WorkspaceAccess = {
   workspaceId: "northwind",
   memberId: "devon-brooks",
@@ -493,4 +506,147 @@ test("non-administrator sees paused state with no action and non-administrators 
   await expect(page.getByRole("region", { name: "Restore drills" })).toHaveCount(0);
   expect(identityRequests).toBe(0);
   expect(drillRequests).toBe(0);
+});
+
+test("attach picker limits controls to those the administrator can change and stale-ownership 403 stays inline without refusing Settings › Workspace", async ({ page }) => {
+  let currentSession: WorkspaceAccess = adminControlOwner;
+  let sessionReads = 0;
+
+  const ownedControl = {
+    ...sampleControl,
+    id: "7",
+    title: "Backup and recovery verification",
+    ownerMemberId: adminControlOwner.memberId,
+    owner: { id: adminControlOwner.memberId, displayName: "Devon Brooks", active: true },
+  };
+  const otherOwnerControl = {
+    ...sampleControl,
+    id: "8",
+    title: "Production access review",
+    ownerMemberId: admin.memberId,
+    owner: { id: admin.memberId, displayName: "Priya Shah", active: true },
+  };
+
+  await routeBaseWorkspace(page, adminControlOwner, () => undefined);
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: currentSession });
+  });
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: {
+      access: currentSession,
+      identity: { mode: "production", collectionPaused: false },
+    },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: currentSession, drills: [sampleDrill], nextBefore: null },
+  }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: currentSession,
+      controls: [ownedControl, otherOwnerControl],
+      nextBefore: null,
+      hasMore: false,
+      owners: [ownedControl.owner, otherOwnerControl.owner],
+    },
+  }));
+  await page.route(/\/api\/controls\/([^/]+)\/restore-drills$/, (route) => route.fulfill({
+    status: 403,
+    json: { error: "role_not_allowed" },
+  }));
+
+  await page.goto("/settings/workspace");
+  const drillsRegion = page.getByRole("region", { name: "Restore drills" });
+  await expect(drillsRegion).toBeVisible();
+  await drillsRegion.getByRole("link").first().click();
+
+  const peek = page.getByRole("dialog", { name: "Restore drill" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Attach as evidence" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Attach as evidence" });
+  await expect(drawer).toBeVisible();
+  // Picker only offers controls the administrator owns (matches server route guard + require_own_control).
+  await expect(drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: new RegExp(otherOwnerControl.title) })).toHaveCount(0);
+
+  // Race: control ownership was reassigned while the drawer was open, so POST returns 403 role_not_allowed
+  // while the session still holds workspace administration.
+  const readsBeforeSubmit = sessionReads;
+  await drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) }).click();
+  await drawer.getByRole("button", { name: "Attach as evidence" }).click();
+
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  expect(sessionReads).toBeGreaterThan(readsBeforeSubmit);
+
+  // Dismissing the drawer leaves Settings › Workspace open and restores the peek (never kicked to ViewUnavailable).
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  const discardDialog = page.getByRole("alertdialog");
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(drillsRegion).toBeVisible();
+  await expect(peek).toBeVisible();
+
+  // If the session itself has lost workspace administration, 403 role_not_allowed closes the drawer and updates access.
+  await peek.getByRole("button", { name: "Attach as evidence" }).click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) }).click();
+  currentSession = controlOwner;
+  await drawer.getByRole("button", { name: "Attach as evidence" }).click();
+
+  await expect(drawer).toBeHidden();
+  await expect(drillsRegion).toHaveCount(0);
+});
+
+test("restore drill detail deep link retries transient failure once and shows optional encryption secret state", async ({ page }) => {
+  let detailReads = 0;
+  const deepLinkedDrill: RestoreDrill = {
+    ...sampleDrill,
+    id: "99",
+    performedAt: "2026-12-07T08:15:00Z",
+    recordedAt: "2026-12-07T08:22:00Z",
+    verifyRecoveryPassed: true,
+    verifyRecoveryReport: {
+      database: "current",
+      transientSignIn: "absent",
+      privateEvidence: "verified",
+      encryptionSecret: "secret_required",
+    },
+  };
+
+  await routeBaseWorkspace(page, admin, () => undefined);
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access: admin, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: admin, drills: [sampleDrill], nextBefore: null },
+  }));
+  await page.route("**/api/recovery/drills/99", (route) => {
+    detailReads += 1;
+    if (detailReads === 1) {
+      return route.fulfill({ status: 502, json: { error: "bad_gateway" } });
+    }
+    return route.fulfill({ json: { access: admin, drill: deepLinkedDrill } });
+  });
+
+  await page.goto("/settings/workspace?peek=drill:99");
+
+  const peek = page.getByRole("dialog", { name: "Restore drill" });
+  await expect(peek).toBeVisible();
+  await expect(peek.locator(`time[datetime="${deepLinkedDrill.performedAt}"]`)).toHaveCount(1);
+  expect(detailReads).toBe(2);
+
+  const encryptionTerm = peek.getByRole("term").filter({ hasText: /^Encryption$/ });
+  await expect(encryptionTerm).toHaveCount(1);
+  await expect(encryptionTerm.locator("+ dd")).not.toBeEmpty();
+
+  // Opening a drill whose report omits encryptionSecret does not render an Encryption check row.
+  await peek.getByRole("button", { name: "Close" }).click();
+  await expect(peek).toBeHidden();
+  await page.getByRole("region", { name: "Restore drills" }).getByRole("link").first().click();
+  await expect(peek).toBeVisible();
+  await expect(peek.locator(`time[datetime="${sampleDrill.performedAt}"]`)).toHaveCount(1);
+  await expect(peek.getByRole("term").filter({ hasText: /^Encryption$/ })).toHaveCount(0);
 });

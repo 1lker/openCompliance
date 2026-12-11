@@ -1,16 +1,17 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { loadSession, type WorkspaceAccess } from "../api";
 import { listControls, type Control } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { apiErrorCode } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { personName, personStatus } from "../ui/Person";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
-import { changesControl } from "../workspace-session/capabilities";
+import { changesControl, reachesSection } from "../workspace-session/capabilities";
 import {
   attachRestoreDrillToControl,
   isRecoveryScopeFailure,
@@ -121,8 +122,11 @@ export function AttachDrillDrawer({
     };
   }, [isOpen, drill?.id]);
 
+  const attachableControls = (controls ?? []).filter(
+    (control) => reachesSection(access, "attachRestoreDrill") && changesControl(access, control),
+  );
   const needle = search.trim().toLowerCase();
-  const visibleControls = (controls ?? []).filter((control) => {
+  const visibleControls = attachableControls.filter((control) => {
     if (!needle) return true;
     const owner = control.owner ? personName(control.owner) : "";
     return `${control.title} ${control.objective} ${control.scope} ${owner}`.toLowerCase().includes(needle);
@@ -130,7 +134,6 @@ export function AttachDrillDrawer({
 
   const controlRecords: PickerRecord[] = visibleControls.map((control) => {
     const reviewDate = control.reviewDueOn === undefined ? control.nextReviewOn : control.reviewDueOn;
-    const editable = changesControl(access, control);
     return {
       key: control.id,
       title: control.title,
@@ -140,21 +143,26 @@ export function AttachDrillDrawer({
       date: reviewDate
         ? <DateText value={reviewDate} />
         : <Text color="secondary">No review date</Text>,
-      disabledReason: editable ? undefined : "Only the control owner can attach evidence.",
     };
   });
 
-  const selectedControl = controlId ? controls?.find((control) => control.id === controlId) : undefined;
+  const selectedControl = controlId ? attachableControls.find((control) => control.id === controlId) : undefined;
   const selectedKeys = new Set(selectedControl ? [selectedControl.id] : []);
   const trayItems: TrayItem[] = selectedControl
     ? [{
       key: selectedControl.id,
       label: selectedControl.title,
-      onRemove: () => setControlId(undefined),
+      onRemove: () => {
+        setControlId(undefined);
+        setError("");
+      },
     }]
     : [];
 
   const missing = !selectedControl ? "Choose a control." : "";
+  const emptyText = (controls?.length ?? 0) > 0 && attachableControls.length === 0
+    ? "No controls you own are available."
+    : "No controls yet. Create a control in Controls first.";
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -166,14 +174,30 @@ export function AttachDrillDrawer({
       onAttached(selectedControl);
     } catch (failure) {
       if (signal.aborted) return;
-      const code = apiErrorCode(failure);
-      if (code === "control_not_owned") {
-        setError("Only the control owner can attach evidence to this control.");
-      } else if (isRecoveryScopeFailure(failure) && onScopeFailure(failure)) {
-        return;
-      } else {
-        setError("Could not attach the restore drill. Try again.");
+      if (failure instanceof ApiError && failure.status === 403 && apiErrorCode(failure) === "role_not_allowed") {
+        try {
+          const session = await loadSession(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
+          if (signal.aborted) return;
+          if (!sameMemberScope(access, session) || !reachesSection(session, "restoreDrills")) {
+            onScopeFailure(failure);
+            return;
+          }
+          setError("Only the control owner can attach evidence to this control.");
+          return;
+        } catch (sessionFailure) {
+          if (signal.aborted) return;
+          if (isAuthError(sessionFailure)) {
+            onScopeFailure(sessionFailure);
+            return;
+          }
+          setError("Could not attach the restore drill. Try again.");
+          return;
+        }
       }
+      if (isRecoveryScopeFailure(failure) && onScopeFailure(failure)) {
+        return;
+      }
+      setError("Could not attach the restore drill. Try again.");
     } finally {
       setBusy(false);
     }
@@ -201,8 +225,14 @@ export function AttachDrillDrawer({
         selectedKeys={selectedKeys}
         count={selectedKeys.size}
         limit={ATTACH_CONTROL_LIMIT}
-        onToggle={(record, checked) => setControlId(checked ? record.key : undefined)}
-        onToggleAll={(rows, checked) => setControlId(checked ? rows[0]?.key : undefined)}
+        onToggle={(record, checked) => {
+          setControlId(checked ? record.key : undefined);
+          setError("");
+        }}
+        onToggleAll={(rows, checked) => {
+          setControlId(checked ? rows[0]?.key : undefined);
+          setError("");
+        }}
         search={search}
         onSearch={setSearch}
         searchLabel="Search controls"
@@ -214,7 +244,7 @@ export function AttachDrillDrawer({
         loadingMore={false}
         onLoadMore={() => undefined}
         isDisabled={busy}
-        emptyText="No controls yet. Create a control in Controls first."
+        emptyText={emptyText}
         noMatchText="No controls match this search."
       />
       <FormDrawerFooterContent>

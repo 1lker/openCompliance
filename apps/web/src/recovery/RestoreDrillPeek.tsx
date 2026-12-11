@@ -14,6 +14,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   DATABASE_STATE_LABELS,
+  ENCRYPTION_SECRET_LABELS,
   formatDrillDuration,
   PRIVATE_EVIDENCE_LABELS,
   TRANSIENT_SIGN_IN_LABELS,
@@ -195,6 +196,11 @@ function RestoreDrillPeekBody({
           <MetadataListItem label="Evidence">
             <Text>{PRIVATE_EVIDENCE_LABELS[drill.verifyRecoveryReport.privateEvidence]}</Text>
           </MetadataListItem>
+          {drill.verifyRecoveryReport.encryptionSecret && (
+            <MetadataListItem label="Encryption">
+              <Text>{ENCRYPTION_SECRET_LABELS[drill.verifyRecoveryReport.encryptionSecret]}</Text>
+            </MetadataListItem>
+          )}
         </Facts>
       </PeekBlock>
       {notes && (

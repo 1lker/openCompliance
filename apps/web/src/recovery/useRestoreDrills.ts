@@ -49,7 +49,6 @@ export function useRestoreDrillDetail(
     queryKey: restoreDrillKeys.detail(access, drillId ?? ""),
     queryFn: ({ signal }) => readRestoreDrill(access, drillId!, withRequestTimeout(signal)),
     enabled: enabled && drillId !== null,
-    retry: false,
   });
   return {
     drill: query.isError ? null : (query.data ?? null),
