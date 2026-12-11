@@ -70,29 +70,30 @@ const rail = (page: Page) => page.getByRole("navigation", { name: "Workspace nav
 const railItem = (page: Page, name: string) => rail(page).getByRole("link", { name, exact: true });
 
 /**
- * Records the rail as drawn in each frame of a page load: its width, every item's name and box, and the account row's
- * top edge. A frame is kept only when it differs from the one before, so a rail that holds still leaves one entry.
+ * Records the rail as drawn in each frame of a page load: every copy of it in the page with its width, every item's
+ * name and box, and the account row's top edge. A frame is kept only when it differs from the one before, so a rail
+ * that holds still leaves one entry.
  */
 async function recordRailFrames(page: Page) {
   await page.addInitScript(() => {
     const frames: string[] = [];
     Object.assign(window, { railFrames: frames });
     const sample = () => {
-      const nav = document.querySelector('nav[aria-label="Workspace navigation"]');
-      if (nav) {
+      const navs = [...document.querySelectorAll('nav[aria-label="Workspace navigation"]')].map((nav) => {
         const items = [...nav.querySelectorAll<HTMLElement>(".workspace-sidebar-link")].map((item) => {
           const box = item.getBoundingClientRect();
           const name = item.getAttribute("aria-label") || item.textContent?.trim() || "";
           return `${name} at ${Math.round(box.left)},${Math.round(box.top)}, ${Math.round(box.width)} wide`;
         });
         const account = nav.querySelector(".oc-account-trigger, .oc-account-trigger-collapsed");
-        const frame = [
+        return [
           `rail ${Math.round(nav.getBoundingClientRect().width)} wide`,
           ...items,
           `account row at ${account ? Math.round(account.getBoundingClientRect().top) : "none"}`,
         ].join("\n");
-        if (frames.at(-1) !== frame) frames.push(frame);
-      }
+      });
+      const frame = navs.join("\n\n");
+      if (navs.length > 0 && frames.at(-1) !== frame) frames.push(frame);
       requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
