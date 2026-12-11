@@ -408,7 +408,6 @@ export function Page({
   );
   const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
   const hasAnyTabs = Boolean(resolvedAreaTabs || tabs);
-  const showLeadingContent = !insidePage && Boolean(activeHost?.leadingContent);
 
   const headerSlot = showHeader ? (
     <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasAnyTabs && !toolbar ? 0 : undefined}>
@@ -451,7 +450,6 @@ export function Page({
         {shell?.banners}
         {notice}
         <VStack gap={6} className="oc-page-regions">
-          {showLeadingContent && activeHost?.leadingContent}
           {facts}
           {children}
         </VStack>

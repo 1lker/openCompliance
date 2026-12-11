@@ -292,7 +292,7 @@ export function runFailureDetails(failure: string | null): { title: string; desc
   if (!failure) return null;
   return RUN_FAILURES[failure] ?? {
     title: "The latest Azure DevOps run failed",
-    description: "Nothing was read. Check Setup check and run again.",
+    description: "Nothing was read. Check Workspace settings and run again.",
   };
 }
 

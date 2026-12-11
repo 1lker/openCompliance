@@ -162,16 +162,16 @@ test("keeps already-shown signing keys when a later page fails and retries that 
   await expect(signing.getByRole("button", { name: /^(Rotate|Create) key$/ })).toHaveCount(0);
 
   await pager.getByRole("button", { name: "Go to next page" }).click();
-  const statusBanner = signing.getByRole("status").filter({ has: page.getByRole("heading", { level: 3 }) });
+  const statusBanner = page.getByRole("main").getByRole("status").filter({ hasText: "Signing keys could not be loaded" });
   await expect(statusBanner).toBeVisible();
-  await expect(signing.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(statusBanner.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(keySecond.fingerprint, { exact: true })).toBeVisible();
   await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
   await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
   failPageTwo = false;
-  await signing.getByRole("button", { name: "Retry", exact: true }).click();
+  await statusBanner.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(statusBanner).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(keyThird.fingerprint, { exact: true })).toBeVisible();
@@ -192,11 +192,11 @@ test("retries an initial signing keys load failure from a titled error banner", 
 
   await page.goto("/setup-check");
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
-  const alertBanner = signing.getByRole("alert").filter({ has: page.getByRole("heading", { level: 3 }) });
+  const alertBanner = page.getByRole("main").getByRole("alert").filter({ hasText: "Signing keys could not be loaded" });
   await expect(alertBanner).toBeVisible();
   await expect(signing.getByRole("list", { name: "Signing keys" })).toHaveCount(0);
 
-  await signing.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(alertBanner).toHaveCount(0);
   await expect(signing.getByRole("list", { name: "Signing keys" }).getByText(keyNewest.fingerprint, { exact: true })).toBeVisible();
   await expect(signing.getByRole("navigation", { name: "Signing key pages" })).toHaveCount(0);
@@ -300,6 +300,7 @@ for (const { kind, reply } of outOfScopeSigningKeyReplies) {
     });
 
     await page.goto("/setup-check");
+    await page.getByRole("region", { name: "Full check", exact: true }).getByRole("button", { name: "Show all", exact: true }).click();
     const signInProbes = page.getByRole("list", { name: "Sign-in items" });
     await expect(signInProbes.getByText("Identity provider")).toBeVisible();
     await expect.poll(() => signingKeyReads).toBeGreaterThanOrEqual(1);

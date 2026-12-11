@@ -109,7 +109,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   } }));
   await page.goto("/?view=program-scope");
   const compact = page.viewportSize()!.width < 1024;
-  await expect(page.getByRole("heading", { name: compact ? "Settings" : "Program scope", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Program scope", exact: true, level: 1 })).toBeVisible();
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
   await expect(nav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
@@ -409,7 +409,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
 });
 

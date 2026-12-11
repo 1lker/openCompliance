@@ -1019,7 +1019,7 @@ test("hides Publish document and shows NotSetUp when private document storage is
   await page.goto("/trust-center");
   await expect(page.getByRole("button", { name: "Publish document", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Document storage", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Setup check", exact: true })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("link", { name: "Open Workspace settings", exact: true })).toHaveAttribute("href", "/settings/workspace");
 });
 
 test("navigates to Trust Center from the workspace navigation and opens a document peek", async ({ page }) => {

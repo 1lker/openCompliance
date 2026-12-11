@@ -38,8 +38,6 @@ export type PageHostOverrides = {
   hasInnerNav?: boolean;
   /** True while the hosted content sits in a side-by-side `SplitView` pane narrower than 640 px (`NARROW_BREAKPOINT_PX`). */
   isNarrowPane?: boolean;
-  /** Optional leading content rendered in `Page`'s region stack BEFORE top `facts` and `children`. */
-  leadingContent?: ReactNode;
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
   arrivalBack?: ArrivalBackLinkData;
 };
@@ -52,7 +50,7 @@ const PageHostContext = createContext<PageHostOverrides | undefined>(undefined);
 
 /**
  * Provides area-level host chrome to a hosted `<Page>` (breadcrumbs, area tabs, section picker,
- * arrival back link, page type/header overrides, and leading content). Nested providers merge
+ * arrival back link, and page type/header overrides). Nested providers merge
  * cleanly: explicitly supplied fields override parent values while omitted fields inherit.
  */
 export function PageHostProvider({
@@ -68,7 +66,6 @@ export function PageHostProvider({
   sectionPicker,
   hasInnerNav,
   isNarrowPane,
-  leadingContent,
   arrivalBack,
   children,
 }: PageHostProviderProps) {
@@ -88,7 +85,6 @@ export function PageHostProvider({
       sectionPicker: sectionPicker !== undefined ? sectionPicker : parent?.sectionPicker,
       hasInnerNav: hasInnerNav !== undefined ? hasInnerNav : parent?.hasInnerNav,
       isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
-      leadingContent: leadingContent !== undefined ? leadingContent : parent?.leadingContent,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
     }),
     [
@@ -105,7 +101,6 @@ export function PageHostProvider({
       sectionPicker,
       hasInnerNav,
       isNarrowPane,
-      leadingContent,
       arrivalBack,
     ],
   );

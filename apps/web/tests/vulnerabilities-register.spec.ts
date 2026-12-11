@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Vulnerability, VulnerabilityDetail, VulnerabilitySummary } from "../src/vulnerabilities/types";
 import { person } from "./support/people";
+import { settleReads } from "./support/settledReads";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
@@ -417,10 +418,13 @@ test(
 test("pages forward and backward with URL cursors and keeps loaded rows visible on Retry failure", async ({ page }) => {
   await mockSession(page, () => operator);
   let failPageTwo = true;
+  let pageTwoMissing = false;
   let pageTwoAttempts = 0;
+  let reads: Array<string | null> = [];
 
   await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
     if (!before) {
       return route.fulfill({
         json: {
@@ -442,6 +446,7 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
       });
     }
     pageTwoAttempts += 1;
+    if (pageTwoMissing) return route.fulfill({ status: 404, json: { error: "not_found" } });
     if (failPageTwo) {
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
     }
@@ -500,6 +505,15 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await firstPageButton.click();
   await expect(page).toHaveURL(/\/vulnerabilities$/);
   await expect(table).toContainText(openPastDueFinding.title);
+
+  // A later page out of the member's scope withdraws the register, and no page is read again.
+  pageTwoMissing = true;
+  reads = [];
+  await page.goto("/vulnerabilities");
+  await nextLink.click();
+  await expect(page.getByRole("heading", { name: "Vulnerabilities unavailable" })).toBeVisible();
+  await settleReads(page);
+  expect(reads).toEqual([null, fixedLateFinding.id]);
 });
 
 test("opens the peek on desktop with Escape close and Open full record href, and opens the record page directly below 640 px", async ({ page }) => {
