@@ -773,6 +773,21 @@ async function mock17ItemDesktopRail(page: Page) {
   await mockReadiness(page, fullOperator);
 
   await page.route("**/api/session", (route) => route.fulfill({ json: fullOperator }));
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        total: 0,
+        passed: 0,
+        failed: 0,
+        insufficientEvidence: 0,
+        tenantCount: 0,
+        repositoryCount: 0,
+        latestCheckedAt: null,
+        recentChecks: [],
+      },
+    }),
+  );
   await page.route("**/api/framework-packs", (route) =>
     route.fulfill({
       json: {
