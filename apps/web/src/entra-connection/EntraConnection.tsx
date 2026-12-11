@@ -1,10 +1,10 @@
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -16,7 +16,6 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
-import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import EntraNotice from "./EntraNotice";
@@ -28,12 +27,6 @@ import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 
 const ENTRA_MARK = { kind: "connector", id: "entra" } as const;
-const ENTRA_BREADCRUMBS = (
-  <Breadcrumbs label="Connector navigation">
-    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
-    <BreadcrumbItem isCurrent>Microsoft Entra ID</BreadcrumbItem>
-  </Breadcrumbs>
-);
 
 function LatestRun({ connection }: { connection: Connection }) {
   const run = connection.lastRun;
@@ -96,7 +89,7 @@ function NotConfigured({ connection, access, headingId }: {
   headingId: string;
 }) {
   return (
-    <Page type="connection" mark={ENTRA_MARK} breadcrumbs={ENTRA_BREADCRUMBS} headingId={headingId} actions={null}>
+    <Page type="connection" mark={ENTRA_MARK} headingId={headingId} actions={null}>
       <NotSetUp
         capability="Microsoft Entra ID"
         labelledBy={headingId}
@@ -145,7 +138,7 @@ export default function EntraConnection({ access }: {
 
   if (viewState.kind === "unavailable") {
     return (
-      <Page type="connection" mark={ENTRA_MARK} breadcrumbs={ENTRA_BREADCRUMBS} actions={null}>
+      <Page type="connection" mark={ENTRA_MARK} actions={null}>
         <PageFailure
           kind="denied"
           announcement="status"
@@ -158,7 +151,7 @@ export default function EntraConnection({ access }: {
 
   if (viewState.kind === "error") {
     return (
-      <Page type="connection" mark={ENTRA_MARK} breadcrumbs={ENTRA_BREADCRUMBS} actions={null}>
+      <Page type="connection" mark={ENTRA_MARK} actions={null}>
         <PageFailure
           kind="load"
           title="Could not load the Microsoft Entra ID connection"
@@ -217,8 +210,7 @@ export default function EntraConnection({ access }: {
           { label: "Disable schedule", isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
           { type: "divider" as const },
         ] : []),
-        { label: "Open Setup check", href: views["setup-check"].href },
-        { label: "Manage connectors", href: views.connectors.href },
+        ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(connection.disconnected
           ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: () => void reconnect() }]
@@ -265,7 +257,6 @@ export default function EntraConnection({ access }: {
     <Page
       type="connection"
       mark={ENTRA_MARK}
-      breadcrumbs={ENTRA_BREADCRUMBS}
       status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
       actions={headerActions}
       notice={<EntraNotice connection={connection} dataFailure={dataFailure} />}

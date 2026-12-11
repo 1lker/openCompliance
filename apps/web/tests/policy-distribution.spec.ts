@@ -941,7 +941,7 @@ test("policy library handles 404 and page-2 deep links and closes cleanly via br
 
   // 404 deep-linked policy shows not-found state with a link back to the Policies register.
   await page.goto("/policies?policy=999999&tab=acknowledgements");
-  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
   const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
   await expect(backLink).toHaveAttribute("href", "/policies");
@@ -1136,7 +1136,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
   roundRequests.length = 0;
   await ackRegion.getByRole("combobox", { name: "Distribution round", exact: true }).click();
   await page.getByRole("option", { name: /Round 1/ }).click();
-  await expect(ackRegion.getByRole("alert")).toContainText("Could not load recipients for this round.");
+  await expect(ackRegion.getByRole("alert")).toContainText("Could not load recipients for this round");
   await expect(
     ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
   ).toHaveCount(0);

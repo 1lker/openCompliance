@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   Facts,
@@ -206,17 +207,26 @@ export default function IncidentsRegister({
     onNavigateSearch(buildIncidentsRegisterSearch(next), options);
   }
 
-  function updateFilters(patch: Partial<IncidentsRegisterRoute>) {
+  const searchBox = useDebouncedSearch(route.search, (committed) => {
     setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ ...patch, before: null }, { replace: true });
+    updateRoute({ search: committed, before: null }, { replace: true, settled: true });
+  });
+
+  function updateFilters(patch: Partial<IncidentsRegisterRoute>) {
+    const nextSearch = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
+    if ("search" in patch) searchBox.reset(nextSearch);
+    setCursorTrail({ key: filterKey, cursors: [] });
+    updateRoute({ ...patch, search: nextSearch, before: null }, { replace: true, settled: true });
   }
 
   function clearFilters() {
+    searchBox.reset("");
     setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ search: "", kinds: [], severities: [], states: [], before: null }, { replace: true });
+    updateRoute({ search: "", kinds: [], severities: [], states: [], before: null }, { replace: true, settled: true });
   }
 
   function openPeek(id: string, replace = route.peekId !== null) {
+    searchBox.discardPending();
     setDrawer(null);
     updateRoute({ peekId: id }, { replace, settled: true });
   }
@@ -226,16 +236,17 @@ export default function IncidentsRegister({
   }
 
   function goToPage(targetPage: number) {
+    searchBox.discardPending();
     const currentDepth = route.before ? Math.max(cursorTrail.cursors.length, 1) : 0;
     const currentPage = currentDepth + 1;
     if (targetPage > currentPage && page?.nextBefore) {
       const nextCursors = [...cursorTrail.cursors, page.nextBefore];
       setCursorTrail({ key: filterKey, cursors: nextCursors });
-      updateRoute({ before: page.nextBefore }, { replace: true });
+      updateRoute({ before: page.nextBefore }, { replace: true, settled: true });
     } else if (targetPage < currentPage) {
       const nextCursors = cursorTrail.cursors.slice(0, Math.max(targetPage - 1, 0));
       setCursorTrail({ key: filterKey, cursors: nextCursors });
-      updateRoute({ before: nextCursors.at(-1) ?? null }, { replace: true });
+      updateRoute({ before: nextCursors.at(-1) ?? null }, { replace: true, settled: true });
     }
   }
 
@@ -688,10 +699,12 @@ export default function IncidentsRegister({
                       isLabelHidden
                       placeholder={searchLabel}
                       type="search"
+                      enterKeyHint="search"
                       startIcon="search"
                       hasClear
-                      value={route.search}
-                      onChange={(value) => updateFilters({ search: value })}
+                      value={searchBox.draft}
+                      onChange={searchBox.onChange}
+                      onKeyDown={searchBox.onKeyDown}
                     />
                     <MultiSelector
                       label="Kind"
@@ -778,7 +791,10 @@ export default function IncidentsRegister({
                   <Button
                     label="Go to the first page"
                     variant="secondary"
-                    onClick={() => updateRoute({ before: null }, { replace: true })}
+                    onClick={() => {
+                      searchBox.discardPending();
+                      updateRoute({ before: null }, { replace: true, settled: true });
+                    }}
                   />
                 }
               />

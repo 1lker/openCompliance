@@ -122,7 +122,6 @@ const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name
 
 async function openConnectionMenu(page: Page) {
   await pageHeader(page).getByRole("button", { name: "Azure connection actions", exact: true }).click();
-  await expect(menuItem(page, "Manage connectors")).toBeVisible();
 }
 
 async function mockSession(page: Page, access: WorkspaceAccess) {
@@ -376,7 +375,6 @@ test("the header menu links out and confirms Disconnect", async ({ page }) => {
   });
   await openConnectionMenu(page);
   await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/settings/workspace");
-  await expect(menuItem(page, "Manage connectors")).toHaveAttribute("href", "/connectors");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Azure?" });
   await expect(confirm).toBeVisible();

@@ -28,6 +28,8 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/email-domains/{name}",
-            route_guard::delete(Members(ADMINISTER), email_domain::routes::remove_domain),
+            route_guard::put(Members(ADMINISTER), email_domain::routes::update_domain)
+                .delete(Members(ADMINISTER), email_domain::routes::remove_domain)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
 }

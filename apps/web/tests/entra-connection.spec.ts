@@ -288,7 +288,6 @@ const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name
 /** Opens the page header's connection actions menu. */
 async function openConnectionMenu(page: Page) {
   await pageHeader(page).getByRole("button", { name: "Microsoft Entra ID connection actions", exact: true }).click();
-  await expect(menuItem(page, "Manage connectors")).toBeVisible();
 }
 
 test("an unconfigured connection says it is not set up and lists the permissions it would need", async ({ page }) => {
@@ -300,7 +299,7 @@ test("an unconfigured connection says it is not set up and lists the permissions
   const group = page.getByRole("group", { name: "Microsoft Entra ID" });
   await expectNotSetUp(group, { isOperator: true });
   const header = pageHeader(page);
-  const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+  const breadcrumbs = header.getByRole("navigation", { name: "Page location", exact: true });
   await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await expect(header).not.toContainText(firstTestTitle);
   await expect(header).not.toContainText("Administrator MFA");
@@ -995,7 +994,7 @@ test("permission codes, descriptions and long licence sentences stay readable wi
   await expectAccessible(page);
 });
 
-test("the header menu links to Setup check and Connectors and confirms Disconnect", async ({ page }) => {
+test("the header menu links to Setup check and confirms Disconnect", async ({ page }) => {
   const { serve } = await openConnection(page, configured);
   let disconnected = 0;
   await page.route("**/api/connectors/inventory/entra/disconnect", (route) => {
@@ -1028,7 +1027,6 @@ test("the header menu links to Setup check and Connectors and confirms Disconnec
   });
   await openConnectionMenu(page);
   await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/settings/workspace");
-  await expect(menuItem(page, "Manage connectors")).toHaveAttribute("href", "/connectors");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Microsoft Entra ID?" });
   await expect(confirm).toBeVisible();

@@ -419,8 +419,8 @@ test("a failed read keeps the page with a retry, and the retry reads again", asy
   });
   await page.goto("/connector-coverage");
   const main = page.getByRole("main");
-  const failureAlert = main.getByRole("alert").filter({ hasText: "Could not load connector coverage." });
-  await expect(failureAlert.getByText("Could not load connector coverage.")).toBeVisible();
+  const failureAlert = main.getByRole("alert").filter({ hasText: "Could not load connector coverage" });
+  await expect(failureAlert.getByText("Could not load connector coverage", { exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
   await main.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub")).toBeVisible();

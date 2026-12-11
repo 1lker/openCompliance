@@ -176,7 +176,7 @@ test("GitHub that is not configured reads as not connected and offers to create 
     json: { workspaceId: githubAccess.workspaceId, memberId: githubAccess.memberId, configured: false },
   }));
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
   await expect(page.locator("dt", { hasText: /^Connection$/ })).toHaveCount(0);
 });
@@ -381,20 +381,4 @@ test("Google Workspace that the server has no settings for reads as not connecte
   await page.goto("/google-workspace");
   await expectNotSetUp(page.getByRole("group", { name: "Google Workspace", exact: true }), { isOperator: true });
   await expect(headerStatus(page)).toHaveCount(0);
-});
-
-test("each connection page leaves for Connectors from its page menu", async ({ page }) => {
-  const opened: string[] = [];
-  for (const open of [
-    () => openGitHub(page, () => connector("github")),
-    () => openGoogle(page, () => connector("google_workspace")),
-  ]) {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await open();
-    await page.getByRole("button", { name: /^More .* actions$/ }).click();
-    await page.getByRole("menuitem", { name: "Manage connectors" }).click();
-    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
-    opened.push(new URL(page.url()).pathname);
-  }
-  expect(opened).toEqual(["/connectors", "/connectors"]);
 });
