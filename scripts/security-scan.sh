@@ -836,7 +836,11 @@ PY
     safe_name="${img%%@*}"
     safe_name="${safe_name//\//_}"
     safe_name="${safe_name//:/_}"
-    log "Area 4: trivy image --image-src remote $img"
+    if [[ "$img" == debian:bookworm-slim@* ]]; then
+      log "Area 4: trivy image --image-src remote $img (un-upgraded base image only; upgraded runtime OS packages are scanned in trivy-bookworm-runtime-rootfs.json)"
+    else
+      log "Area 4: trivy image --image-src remote $img"
+    fi
     "$TOOLS_DIR/bin/trivy" image \
       --image-src remote \
       --scanners vuln \
@@ -849,10 +853,10 @@ PY
       "$img" || true
   done
 
-  log "Area 4: Debian Bookworm runtime apt overlay check (ca-certificates, openssl, libssl3)"
+  log "Area 4: Debian Bookworm upgraded runtime rootfs check (base + apt-get upgrade + ca-certificates)"
   local overlay_dir="$dir/bookworm-overlay"
   mkdir -p "$overlay_dir/etc" "$overlay_dir/var/lib/dpkg"
-  local bookworm_args=("$overlay_dir" "$TOOLS_DIR/cache/debian-bookworm")
+  local bookworm_args=("$overlay_dir" "$TOOLS_DIR/cache/debian-bookworm" "--base-report" "$dir/trivy-image-debian_bookworm-slim.json")
   if [[ "$REFRESH_DEBIAN_CACHE" -eq 1 ]]; then
     bookworm_args+=(--refresh)
   fi
@@ -867,7 +871,7 @@ PY
       --skip-version-check \
       "${trivy_ignore_args[@]}" \
       --format json \
-      --output "$dir/trivy-bookworm-added-pkgs.json" \
+      --output "$dir/trivy-bookworm-runtime-rootfs.json" \
       "$overlay_dir" || true
   fi
 
