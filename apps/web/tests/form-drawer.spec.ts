@@ -234,3 +234,171 @@ test("submitting an empty New control drawer flags every missing required field,
   await expect(holdLinks.first()).toContainText(updatedTitleError);
   await expect(holdTitle).toBeFocused();
 });
+
+test("a 403 or 401 on save keeps the form drawer open with typed input until retried or dismissed", async ({ page }) => {
+  const changeOperator: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "marcus-lee",
+    role: "operator",
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+      { capability: "approval", reach: "workspace" },
+    ],
+  };
+
+  let sessionStatus: 200 | 401 = 200;
+  let sessionReads = 0;
+  let postMode: "403" | "401" | "201" = "403";
+  let savedChanges: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    if (sessionStatus === 401) {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: changeOperator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/changes/systems*", (route) =>
+    route.fulfill({ json: { access: changeOperator, systems: [], nextAfter: null } }));
+  await page.route(/\/api\/changes(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      if (postMode === "403") {
+        return route.fulfill({ status: 403, json: { error: "forbidden" } });
+      }
+      if (postMode === "401") {
+        return route.fulfill({ status: 401, json: { error: "unauthenticated" } });
+      }
+      const body = route.request().postDataJSON() as { title: string; description: string; category: string; changeType: string };
+      const created = {
+        id: "301",
+        title: body.title,
+        description: body.description,
+        systemScopeEntryId: null,
+        systemName: null,
+        systemKind: null,
+        category: body.category,
+        changeType: body.changeType,
+        state: "draft",
+        implementedWithoutApproval: false,
+        requesterMemberId: changeOperator.memberId,
+        requester: { id: changeOperator.memberId, displayName: "Marcus Lee" },
+        plannedAt: null,
+        actualAt: null,
+        riskImpactNote: null,
+        testingNote: null,
+        rollbackPlan: null,
+        linkedTicketRef: null,
+        checklist: [false, false, false, false, false, false],
+        source: "manual",
+        sourceName: null,
+        importedAt: null,
+        externalRef: null,
+        submittedAt: null,
+        submittedBy: null,
+        approvedAt: null,
+        approvedBy: null,
+        approvalNote: null,
+        rejectedAt: null,
+        rejectedBy: null,
+        rejectionReason: null,
+        implementedAt: null,
+        implementedBy: null,
+        outcome: null,
+        implementationNotes: null,
+        closedAt: null,
+        closedBy: null,
+        closureNote: null,
+        emergencyApprovalWindowHours: null,
+        emergencyApprovalDueAt: null,
+        emergencyApprovalStatus: "not_applicable",
+        evidenceDocumentCount: 0,
+        createdAt: "2026-12-03T10:00:00Z",
+        updatedAt: "2026-12-03T10:00:00Z",
+      };
+      savedChanges = [created];
+      return route.fulfill({ status: 201, json: { access: changeOperator, change: created } });
+    }
+    return route.fulfill({
+      json: {
+        access: changeOperator,
+        changes: savedChanges,
+        total: savedChanges.length,
+        nextAfter: null,
+        settings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },
+      },
+    });
+  });
+
+  async function openAndFillChange(titleText: string, descriptionText: string) {
+    await page.getByRole("button", { name: "New change", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "New change record", exact: true });
+    await expect(drawer).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await drawer.getByRole("textbox", { name: "Title", exact: true }).fill(titleText);
+    await drawer.getByRole("textbox", { name: "Description", exact: true }).fill(descriptionText);
+    await drawer.getByRole("combobox", { name: /Category/i }).click();
+    await page.getByRole("option").first().click();
+    return drawer;
+  }
+
+  const formAlert = (drawer: ReturnType<Page["getByRole"]>) =>
+    drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
+
+  // 1. 403 on save keeps the drawer open with typed input and an inline alert, then refuses once dismissed.
+  await page.goto("/changes");
+  const drawer403 = await openAndFillChange("Emergency firewall rule update", "Allow outbound telemetry from staging cluster.");
+  const readsBefore403 = sessionReads;
+  await drawer403.getByRole("button", { name: "Save change", exact: true }).click();
+
+  await expect(drawer403).toBeVisible();
+  await expect(drawer403.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Emergency firewall rule update");
+  await expect(drawer403.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Allow outbound telemetry from staging cluster.");
+  await expect(formAlert(drawer403)).toBeVisible();
+  await expect(formAlert(drawer403)).not.toContainText(/401|403|forbidden|role_not_allowed|sign_in_required|unauthenticated/i);
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBefore403);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+
+  await drawer403.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawer403).toBeHidden();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+
+  // 2. 401 on save keeps the drawer open with typed input, and retrying after re-signing-in saves cleanly.
+  await page.goto("/changes");
+  const drawer401 = await openAndFillChange("Production egress update", "Allow collector webhook traffic.");
+  postMode = "401";
+  sessionStatus = 401;
+  await drawer401.getByRole("button", { name: "Save change", exact: true }).click();
+
+  await expect(drawer401).toBeVisible();
+  await expect(drawer401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Production egress update");
+  await expect(drawer401.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Allow collector webhook traffic.");
+  await expect(formAlert(drawer401)).toBeVisible();
+  await expect(formAlert(drawer401)).not.toContainText(/401|403|forbidden|role_not_allowed|sign_in_required|unauthenticated/i);
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
+
+  sessionStatus = 200;
+  postMode = "201";
+  await drawer401.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(drawer401).toBeHidden();
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Production egress update" })).toBeVisible();
+
+  // 3. Dismissing a drawer after a 401 save error proceeds to sign-in.
+  const drawerDismiss401 = await openAndFillChange("Staging DNS adjustment", "Point staging webhook to new collector.");
+  postMode = "401";
+  sessionStatus = 401;
+  await drawerDismiss401.getByRole("button", { name: "Save change", exact: true }).click();
+
+  await expect(drawerDismiss401).toBeVisible();
+  await expect(drawerDismiss401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Staging DNS adjustment");
+  await expect(formAlert(drawerDismiss401)).toBeVisible();
+
+  await drawerDismiss401.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawerDismiss401).toBeHidden();
+  await expect(page.getByLabel("Access code")).toBeVisible();
+});
