@@ -32,6 +32,7 @@ const riskDetailPath = /\/api\/program\/risks\/29(?:\?|$)/;
 const revisionsPath = /\/api\/program\/risks\/29\/revisions(?:\?|$)/;
 const proposalPath = "**/api/program/risks/29/acceptances";
 const decisionPath = "**/api/program/risks/29/acceptances/5/decision";
+const withdrawPath = "**/api/program/risks/29/acceptances/5/withdraw";
 const ownerAcceptancePath = "**/api/program/risks/29/owner-acceptance";
 const timestamp = "2026-12-01T10:11:12.123456Z";
 
@@ -80,20 +81,43 @@ async function openDecision(page: Page, section: ReturnType<Page["getByRole"]>) 
   return drawer;
 }
 
-test("the risk owner accepts a residual risk as a separate step, and both the register and history show who accepted and when", async ({ page }) => {
-  const writes: Record<string, unknown>[] = [];
+test("the risk owner records owner sign-off and proposes acceptance in one drawer, and both the register and history show who and when", async ({ page }) => {
+  const ownerWrites: Record<string, unknown>[] = [];
+  const proposalWrites: Record<string, unknown>[] = [];
   const acceptedAt = "2026-12-04T14:20:00Z";
+  const proposedAt = "2026-12-04T14:20:02Z";
+  const earlyReview = utcDay(1);
+  const review = utcDay(120);
   let currentRisk: Risk = risk;
   await page.route(ownerAcceptancePath, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
-    writes.push(body);
+    ownerWrites.push(body);
+    return route.fulfill({ status: 500, json: { error: "unexpected_separate_owner_call" } });
+  });
+  await page.route(proposalPath, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    proposalWrites.push(body);
+    if (body.reviewOn === earlyReview) {
+      return route.fulfill({ status: 400, json: { error: "invalid_review_date" } });
+    }
     currentRisk = {
-      ...risk,
-      ownerAcceptance: {
-        riskRevision: risk.revision,
-        acceptedAt,
-        acceptedByMemberId: ownerApprover.memberId,
-        acceptedBy: person(ownerApprover.memberId, "Lena Fischer"),
+      ...currentRisk,
+      ownerAcceptance: body.includeOwnerSignOff === true
+        ? {
+          riskRevision: risk.revision,
+          acceptedAt,
+          acceptedByMemberId: ownerApprover.memberId,
+          acceptedBy: person(ownerApprover.memberId, "Lena Fischer"),
+        }
+        : currentRisk.ownerAcceptance,
+      acceptance: {
+        ...pending,
+        reasonCode: body.reasonCode as RiskAcceptance["reasonCode"],
+        reason: String(body.reason),
+        reviewOn: String(body.reviewOn),
+        proposedAt,
+        proposedByMemberId: ownerApprover.memberId,
+        proposedBy: person(ownerApprover.memberId, "Lena Fischer"),
       },
     };
     return route.fulfill({ status: 201, json: { access: ownerApprover, risk: currentRisk } });
@@ -102,37 +126,63 @@ test("the risk owner accepts a residual risk as a separate step, and both the re
     json: { access: ownerApprover, revisions: [currentRisk], nextBefore: null },
   }));
 
-  await openRegister(page, ownerApprover, () => currentRisk);
+  const governance = await openRegister(page, ownerApprover, () => currentRisk);
   const residual = page.getByRole("region", { name: "Residual risk acceptance", exact: true });
   await expect(residual).toBeVisible();
-  await residual.getByRole("button", { name: "Accept residual risk", exact: true }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Accept residual risk?" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(writes).toHaveLength(0);
-
-  await residual.getByRole("button", { name: "Accept residual risk", exact: true }).click();
-  await dialog.getByRole("button", { name: "Accept residual risk", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(notifications(page).getByText(/Residual risk accepted/)).toBeVisible();
-  expect(writes).toEqual([{
-    workspaceId,
-    memberId: ownerApprover.memberId,
-    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
-    expectedRevision: risk.revision,
-  }]);
-
-  // Acceptance tab shows who accepted and when without repeating a duplicate Accepted status mark,
-  // and hides the action once recorded.
-  await expect(residual).toContainText("Lena Fischer");
-  await expect(residual.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
-  await expect(residual.getByText("Accepted", { exact: true })).toHaveCount(0);
+  // Owner who can also propose uses one drawer instead of a separate Accept residual risk confirm.
   await expect(residual.getByRole("button", { name: "Accept residual risk" })).toHaveCount(0);
 
-  // Governance approval section distinguishes independent approval from owner sign-off.
-  const governance = page.getByRole("region", { name: "Acceptance", exact: true });
-  await expect(governance).toContainText(/independent/i);
+  await governance.getByRole("button", { name: "Propose acceptance", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Propose acceptance" });
+  await expect(drawer).toBeVisible();
+  const ownerCheck = drawer.getByRole("checkbox", { name: /^Record my owner sign-off/ });
+  await expect(ownerCheck).toBeChecked();
+  await drawer.getByRole("radio", { name: riskAcceptanceReasons.RESIDUAL_RISK_WITHIN_APPETITE.shortLabel }).check();
+  await drawer.getByRole("textbox", { name: /^Proposal rationale/ }).fill("Within approved risk appetite.");
+
+  // If the single atomic request fails validation, owner sign-off stays uncommitted and checked for retry.
+  const reviewOnInput = drawer.getByLabel("Review on (UTC)");
+  await reviewOnInput.fill(earlyReview);
+  await drawer.getByRole("button", { name: "Sign off and propose", exact: true }).click();
+  await expect(reviewOnInput).toHaveAttribute("aria-invalid", "true");
+  await expect(ownerCheck).toBeVisible();
+  await expect(ownerCheck).toBeChecked();
+  expect(currentRisk.ownerAcceptance).toBeNull();
+
+  await reviewOnInput.fill(review);
+  await drawer.getByRole("button", { name: "Sign off and propose", exact: true }).click();
+
+  await expect(drawer).toHaveCount(0);
+  await expect(notifications(page).getByText(/Owner sign-off recorded and acceptance proposed/)).toBeVisible();
+  expect(ownerWrites).toEqual([]);
+  expect(proposalWrites).toEqual([
+    {
+      workspaceId,
+      memberId: ownerApprover.memberId,
+      requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+      expectedRevision: risk.revision,
+      reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+      reason: "Within approved risk appetite.",
+      reviewOn: earlyReview,
+      includeOwnerSignOff: true,
+    },
+    {
+      workspaceId,
+      memberId: ownerApprover.memberId,
+      requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+      expectedRevision: risk.revision,
+      reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE",
+      reason: "Within approved risk appetite.",
+      reviewOn: review,
+      includeOwnerSignOff: true,
+    },
+  ]);
+
+  // Both separate audit facts (owner sign-off and proposal) show who and when.
+  await expect(residual).toContainText("Lena Fischer");
+  await expect(residual.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
+  await expect(governance).toContainText("Lena Fischer");
+  await expect(governance.locator(`time[datetime="${proposedAt}"]`)).toBeVisible();
 
   // Risk history shows the owner acceptance (who and when).
   await page.getByRole("button", { name: /^History/ }).click();
@@ -140,11 +190,11 @@ test("the risk owner accepts a residual risk as a separate step, and both the re
   await expect(history).toContainText("Lena Fischer");
   await expect(history.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
 
-  // Risk register table shows the owner acceptance (who and when) distinguished as owner sign-off.
+  // Risk register table distinguishes owner sign-off alongside governance awaiting approval.
   await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }).click();
   const table = page.getByRole("table", { name: "Recorded risks" });
   const row = table.getByRole("row").filter({ hasText: risk.title });
-  await expect(row).toContainText("Accepted");
+  await expect(row).toContainText("Awaiting approval");
   await expect(row).toContainText(/owner sign-off/i);
   await expect(row).toContainText("Lena Fischer");
   await expect(row.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
@@ -299,11 +349,11 @@ test("a member who does not own the risk is not offered Accept residual risk, an
 
   // If ownership changes concurrently before submit, 403 not_risk_owner keeps the session and offers Reload risk.
   await page.unrouteAll();
-  let currentRisk: Risk = risk;
+  let currentRisk: Risk = proposed;
   await page.route(ownerAcceptancePath, (route) => route.fulfill({ status: 403, json: { error: "not_risk_owner" } }));
   await page.route(riskDetailPath, (route) => {
     currentRisk = {
-      ...risk,
+      ...proposed,
       ownerMemberId: "fixture-operator",
       owner: person("fixture-operator", "Priya Shah"),
     };
@@ -343,7 +393,7 @@ test("a program manager proposes accepting the risk's current revision with a re
   await expect(reasonGroup).toHaveAttribute("aria-invalid", "true");
   await expect(reasonGroup.getByRole("radio").first()).toBeFocused();
   expect(writes).toHaveLength(0);
-  await drawer.getByRole("radio", { name: riskAcceptanceReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label }).check();
+  await drawer.getByRole("radio", { name: riskAcceptanceReasons.SHARED_CLOUD_PLATFORM_LIMITATION.shortLabel }).check();
   await expect(reasonGroup).not.toHaveAttribute("aria-invalid", "true");
   await rationale.fill("   ");
   await rationale.blur();
@@ -365,7 +415,7 @@ test("a program manager proposes accepting the risk's current revision with a re
     workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/), expectedRevision: risk.revision,
     reasonCode: "SHARED_CLOUD_PLATFORM_LIMITATION", reason: "The provider's shared responsibility boundary covers it.", reviewOn: review,
   }]);
-  await expect(section.getByText("Awaiting approval", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Awaiting approval", { exact: true })).toHaveCount(1);
   await expect(section.locator(`time[datetime="${review}"]`)).toBeVisible();
   await expect(section.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
 });
@@ -391,7 +441,7 @@ test("unparseable review date text blocks submitting a stale valid date and mark
   await section.getByRole("button", { name: "Propose acceptance", exact: true }).click();
   drawer = page.getByRole("dialog", { name: "Propose acceptance" });
   reviewOn = drawer.getByLabel("Review on (UTC)");
-  await drawer.getByRole("radio", { name: riskAcceptanceReasons.RESIDUAL_RISK_WITHIN_APPETITE.label }).check();
+  await drawer.getByRole("radio", { name: riskAcceptanceReasons.RESIDUAL_RISK_WITHIN_APPETITE.shortLabel }).check();
   await drawer.getByRole("textbox", { name: /^Proposal rationale/ }).fill("Within appetite.");
   await reviewOn.fill(utcDay(90));
   await reviewOn.fill("2027-02-30");
@@ -411,7 +461,7 @@ test("a proposal the server finds dated too early shows at the review date, focu
   await section.getByRole("button", { name: "Propose acceptance", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Propose acceptance" });
   const reviewOn = drawer.getByLabel("Review on (UTC)");
-  await drawer.getByRole("radio", { name: riskAcceptanceReasons.RESIDUAL_RISK_WITHIN_APPETITE.label }).check();
+  await drawer.getByRole("radio", { name: riskAcceptanceReasons.RESIDUAL_RISK_WITHIN_APPETITE.shortLabel }).check();
   await drawer.getByRole("textbox", { name: /^Proposal rationale/ }).fill("Within the approved appetite.");
   await reviewOn.fill(utcDay(2));
   await drawer.getByRole("button", { name: "Propose acceptance", exact: true }).click();
@@ -429,7 +479,7 @@ test("an independent approver approves a pending acceptance and the record names
     return route.fulfill({ json: { access: approver, risk: decided(approver, body, "Daniel Okafor") } });
   });
   const section = await openRegister(page, approver, () => proposed);
-  await expect(section.getByText("Awaiting approval", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Awaiting approval", { exact: true })).toHaveCount(1);
   await expect(section.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
   const drawer = await openDecision(page, section);
   const decisionGroup = drawer.getByRole("radiogroup", { name: /^Decision/ });
@@ -454,7 +504,7 @@ test("an independent approver approves a pending acceptance and the record names
     workspaceId, memberId: approver.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/), decision: "approved",
     reason: "Proportionate for a batch that retires next quarter.",
   }]);
-  await expect(section.getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Accepted", { exact: true })).toHaveCount(1);
   await expect(section).toContainText("Approved by");
   await expect(section).toContainText("Daniel Okafor");
   await expect(section).toContainText("Independent approver");
@@ -478,7 +528,7 @@ test("an approver rejects a pending acceptance, after which a new one may be pro
   await expect(notifications(page).getByText(/Acceptance rejected/)).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "rejected", reason: "Signing can be added within a sprint." })]);
   expect(writes[0]).not.toHaveProperty("singleOperator");
-  await expect(section.getByText("Not accepted", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Not accepted", { exact: true })).toHaveCount(1);
   await expect(section).toContainText("Rejected by");
   await expect(section.locator(`time[datetime="${pending.reviewOn}"]`)).toHaveCount(0);
   await expect(section).toContainText("Signing can be added within a sprint.");
@@ -503,37 +553,85 @@ test("a server invalid_reason refusal on decision shows under rationale, focuses
   expect(writes).toBe(1);
 });
 
-test("the proposer is told before submitting and approves only with the single-operator mark", async ({ page }) => {
-  const writes: Record<string, unknown>[] = [];
+test("the proposer cannot choose Reject on their own proposal, can approve only with the single-operator mark, and can withdraw it", async ({ page }) => {
+  const decisionWrites: Record<string, unknown>[] = [];
+  const withdrawWrites: Record<string, unknown>[] = [];
+  const withdrawnAt = "2026-12-03T11:30:00Z";
+  let currentRisk: Risk = proposed;
   await page.route(decisionPath, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
-    writes.push(body);
-    return route.fulfill({ json: { access: proposer, risk: decided(proposer, body, "Priya Shah") } });
+    decisionWrites.push(body);
+    currentRisk = decided(proposer, body, "Priya Shah");
+    return route.fulfill({ json: { access: proposer, risk: currentRisk } });
   });
-  const section = await openRegister(page, proposer, () => proposed);
+  await page.route(withdrawPath, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    withdrawWrites.push(body);
+    currentRisk = {
+      ...proposed,
+      acceptance: {
+        ...pending,
+        state: "withdrawn",
+        decision: null,
+        withdrawal: {
+          withdrawnAt,
+          withdrawnByMemberId: proposer.memberId,
+          withdrawnBy: person(proposer.memberId, "Priya Shah"),
+        },
+      },
+    };
+    return route.fulfill({ json: { access: proposer, risk: currentRisk } });
+  });
+
+  // 1. In Decide acceptance, Reject is disabled for the proposer before typing anything.
+  const section = await openRegister(page, proposer, () => currentRisk);
   const drawer = await openDecision(page, section);
   const decision = drawer.getByRole("radiogroup", { name: /^Decision/ });
-  const alone = drawer.getByRole("checkbox", { name: /^Approve without an independent approver/ });
-  const submit = drawer.getByRole("button", { name: "Save acceptance decision", exact: true });
+  const reject = drawer.getByRole("radio", { name: "Reject" });
   await expect(decision).toHaveAccessibleDescription(/You proposed this acceptance/);
-  await drawer.getByRole("textbox", { name: /^Decision rationale/ }).fill("A team of one decides alone.");
-  await drawer.getByRole("radio", { name: "Reject", exact: true }).check();
-  await expect(alone).toHaveCount(0);
-  await submit.click();
-  await expect(decision).toHaveAttribute("aria-invalid", "true");
-  await drawer.getByRole("radio", { name: "Approve", exact: true }).check();
-  await submit.click();
-  await expect(alone).toHaveAttribute("aria-invalid", "true");
-  await expect(alone).toBeFocused();
-  expect(writes).toHaveLength(0);
-  await alone.check();
-  await submit.click();
+  await expect(reject).toBeDisabled();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  // 2. The proposer withdraws their pending proposal; it records who/when and re-enables Propose acceptance.
+  await section.getByRole("button", { name: "Withdraw proposal", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Withdraw acceptance proposal?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Withdraw proposal", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(notifications(page).getByText(/Acceptance proposal withdrawn/)).toBeVisible();
+  expect(withdrawWrites).toEqual([{
+    workspaceId,
+    memberId: proposer.memberId,
+    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+  }]);
+  await expect(page.getByRole("main").getByText("Withdrawn", { exact: true })).toHaveCount(1);
+  await expect(section).toContainText("Withdrawn by");
+  await expect(section.locator(`time[datetime="${withdrawnAt}"]`)).toBeVisible();
+  await expect(section.getByRole("button", { name: "Withdraw proposal" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Propose acceptance", exact: true })).toBeVisible();
+
+  // 3. On a pending proposal, the proposer can still self-approve on a team of one with the mark shown once.
+  currentRisk = proposed;
+  await page.goto("/risk-register?risk=29&tab=acceptance");
+  const retryDrawer = await openDecision(page, section);
+  const retryAlone = retryDrawer.getByRole("checkbox", { name: /^Approve without an independent approver/ });
+  const retrySubmit = retryDrawer.getByRole("button", { name: "Save acceptance decision", exact: true });
+  await retryDrawer.getByRole("textbox", { name: /^Decision rationale/ }).fill("A team of one decides alone.");
+  await retryDrawer.getByRole("radio", { name: "Approve", exact: true }).check();
+  await retrySubmit.click();
+  await expect(retryAlone).toHaveAttribute("aria-invalid", "true");
+  await expect(retryAlone).toBeFocused();
+  expect(decisionWrites).toHaveLength(0);
+  await retryAlone.check();
+  await retrySubmit.click();
   await expect(notifications(page).getByText(/Acceptance approved/)).toBeVisible();
-  expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: "A team of one decides alone.", singleOperator: true })]);
-  await expect(section.getByText(/^No independent approver: the proposer /)).toBeVisible();
+  expect(decisionWrites).toEqual([expect.objectContaining({ decision: "approved", reason: "A team of one decides alone.", singleOperator: true })]);
+  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(1);
 });
 
-test("the risk owner is told before submitting and approves only with the single-operator mark", async ({ page }) => {
+test("the risk owner cannot choose Reject and approves only with the single-operator mark", async ({ page }) => {
   const writes: Record<string, unknown>[] = [];
   await page.route(decisionPath, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -541,16 +639,14 @@ test("the risk owner is told before submitting and approves only with the single
     return route.fulfill({ json: { access: ownerApprover, risk: decided(ownerApprover, body, "Lena Fischer") } });
   });
   const section = await openRegister(page, ownerApprover, () => proposed);
+  await expect(section.getByRole("button", { name: "Withdraw proposal" })).toHaveCount(0);
   const drawer = await openDecision(page, section);
   const decision = drawer.getByRole("radiogroup", { name: /^Decision/ });
   const alone = drawer.getByRole("checkbox", { name: /^Approve without an independent approver/ });
   const submit = drawer.getByRole("button", { name: "Save acceptance decision", exact: true });
   await expect(decision).toHaveAccessibleDescription(/You own this risk/);
+  await expect(drawer.getByRole("radio", { name: "Reject" })).toBeDisabled();
   await drawer.getByRole("textbox", { name: /^Decision rationale/ }).fill("Owner on a team of one.");
-  await drawer.getByRole("radio", { name: "Reject", exact: true }).check();
-  await expect(alone).toHaveCount(0);
-  await submit.click();
-  await expect(decision).toHaveAttribute("aria-invalid", "true");
   await drawer.getByRole("radio", { name: "Approve", exact: true }).check();
   await submit.click();
   await expect(alone).toHaveAttribute("aria-invalid", "true");
@@ -559,7 +655,7 @@ test("the risk owner is told before submitting and approves only with the single
   await submit.click();
   await expect(notifications(page).getByText(/Acceptance approved/)).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: "Owner on a team of one.", singleOperator: true })]);
-  await expect(section.getByText(/^No independent approver: the risk owner /)).toBeVisible();
+  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(1);
 });
 
 test("a server approver refusal shows at the choice without repeating the refusal sentence and keeps the input", async ({ page }) => {
@@ -593,7 +689,7 @@ test("a server approver refusal shows at the choice without repeating the refusa
   await expect(notifications(page).getByText(/Acceptance approved/)).toBeVisible();
   expect(writes.map((write) => write.singleOperator)).toEqual([undefined, true]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
-  await expect(section.getByText(/^No independent approver: the risk owner /)).toBeVisible();
+  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(1);
 });
 
 test("a 409 conflict keeps input, surfaces a reload failure error and recovers on retry", async ({ page }) => {
@@ -629,7 +725,7 @@ test("a 409 conflict keeps input, surfaces a reload failure error and recovers o
   await reload.click();
   await expect(drawer).toHaveCount(0);
   expect(detailReads).toBe(2);
-  await expect(section.getByText("Earlier revision", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Earlier revision", { exact: true })).toHaveCount(1);
   await expect(section.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^History/ })).toContainText("3");
 });
@@ -646,7 +742,7 @@ test("superseded, review_due and lapsed acceptances show their verdict, review-d
     },
   };
   let section = await openRegister(page, approver, () => supersededRejected);
-  await expect(section.getByText("Earlier revision", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Earlier revision", { exact: true })).toHaveCount(1);
   await expect(section).toContainText("Rejected by");
   await expect(section.locator(`time[datetime="${pending.reviewOn}"]`)).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Propose acceptance", exact: true })).toBeVisible();
@@ -663,7 +759,7 @@ test("superseded, review_due and lapsed acceptances show their verdict, review-d
   };
   await page.unrouteAll();
   section = await openRegister(page, approver, () => reviewDue);
-  await expect(section.getByText("Review due", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Review due", { exact: true })).toHaveCount(1);
   await expect(section).toContainText("Review was due");
   await expect(section).toContainText("Approved by");
   await expect(section.locator('time[datetime="2026-11-30"]')).toHaveCount(1);
@@ -673,7 +769,7 @@ test("superseded, review_due and lapsed acceptances show their verdict, review-d
   const lapsed: Risk = { ...risk, acceptance: { ...pending, reviewOn: "2026-11-30", state: "lapsed", decision: null } };
   await page.unrouteAll();
   section = await openRegister(page, approver, () => lapsed);
-  await expect(section.getByText("Not decided in time", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Not decided in time", { exact: true })).toHaveCount(1);
   await expect(section).toContainText("Requested review on");
   await expect(section.getByRole("button", { name: "Propose acceptance", exact: true })).toBeVisible();
   await expect(section.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
@@ -690,7 +786,7 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
   for (const [access, offered] of [[programManager, 0], [approver, 1]] as const) {
     await page.unrouteAll();
     const section = await openRegister(page, access, () => proposed);
-    await expect(section.getByText("Awaiting approval", { exact: true }), access.memberId).toBeVisible();
+    await expect(page.getByRole("main").getByText("Awaiting approval", { exact: true }), access.memberId).toHaveCount(1);
     await expect(section.getByRole("button", { name: "Decide acceptance", exact: true }), access.memberId).toHaveCount(offered);
     await expect(section.getByRole("button", { name: "Propose acceptance", exact: true }), access.memberId).toHaveCount(0);
   }

@@ -138,6 +138,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/program/risks/{id}/acceptances/{acceptance_id}/withdraw",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::acceptances::withdraw,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/program/risks/{id}/owner-acceptance",
             route_guard::post(
                 Members(ANY_INTERNAL_MEMBER),

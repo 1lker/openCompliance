@@ -119,6 +119,7 @@ export const LIFECYCLES = {
     approved: done("Accepted"),
     review_due: attention("Review due"),
     rejected: plain("Not accepted"),
+    withdrawn: plain("Withdrawn"),
     lapsed: plain("Not decided in time"),
     superseded: plain("Earlier revision"),
   },

@@ -55,6 +55,7 @@ export type RiskTreatmentStrategy = components["schemas"]["RiskTreatmentStrategy
 export type RiskTreatmentItemStatus = components["schemas"]["RiskTreatmentItemStatus"];
 export type RiskAcceptance = components["schemas"]["RiskAcceptance"];
 export type RiskAcceptanceDecision = components["schemas"]["RiskAcceptanceDecision"];
+export type RiskAcceptanceWithdrawal = components["schemas"]["RiskAcceptanceWithdrawal"];
 export type RiskAcceptanceReason = components["schemas"]["RiskAcceptanceReason"];
 export type RiskAcceptanceState = components["schemas"]["RiskAcceptanceState"];
 export type IsmsClauseStatus = components["schemas"]["IsmsClauseStatus"];
@@ -175,7 +176,7 @@ const SCOPE_KINDS: ReadonlySet<FrozenScopeEntry["kind"]> = new Set([
   "system", "entity", "environment",
 ]);
 const ACCEPTANCE_STATES: ReadonlySet<RiskAcceptanceState> = new Set([
-  "pending", "approved", "review_due", "rejected", "lapsed", "superseded",
+  "pending", "approved", "review_due", "rejected", "withdrawn", "lapsed", "superseded",
 ]);
 const ACCEPTANCE_REASONS: ReadonlySet<RiskAcceptanceReason> = new Set([
   "RESIDUAL_RISK_WITHIN_APPETITE",
@@ -542,6 +543,10 @@ function decodeRiskAcceptanceDecision(value: unknown): RiskAcceptanceDecision | 
   ) {
     throw new Iso27001ScopeError("Invalid risk acceptance decision");
   }
+  const singleOperator = asBool(value.singleOperator, "singleOperator");
+  if (singleOperator && value.decision !== "approved") {
+    throw new Iso27001ScopeError("Invalid risk acceptance decision");
+  }
   const decidedByMemberId = asNonEmptyString(value.decidedByMemberId, "decidedByMemberId");
   return {
     decision: value.decision,
@@ -549,16 +554,30 @@ function decodeRiskAcceptanceDecision(value: unknown): RiskAcceptanceDecision | 
     decidedAt: value.decidedAt,
     decidedByMemberId,
     decidedBy: decodePersonRequired(value.decidedBy, decidedByMemberId),
-    singleOperator: asBool(value.singleOperator, "singleOperator"),
+    singleOperator,
   };
 }
 
-function decodeRiskAcceptance(value: unknown): RiskAcceptance | null {
+function decodeRiskAcceptanceWithdrawal(value: unknown): RiskAcceptanceWithdrawal | null {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value) || !isTimestamp(value.withdrawnAt)) {
+    throw new Iso27001ScopeError("Invalid risk acceptance withdrawal");
+  }
+  const withdrawnByMemberId = asNonEmptyString(value.withdrawnByMemberId, "withdrawnByMemberId");
+  return {
+    withdrawnAt: value.withdrawnAt,
+    withdrawnByMemberId,
+    withdrawnBy: decodePersonRequired(value.withdrawnBy, withdrawnByMemberId),
+  };
+}
+
+function decodeRiskAcceptance(value: unknown, currentRevision: number): RiskAcceptance | null {
   if (value === null || value === undefined) return null;
   if (
     !isRecord(value)
     || !isProgramRecordId(value.id)
     || !isPositiveSafeInteger(value.riskRevision)
+    || value.riskRevision > currentRevision
     || !isOneOf(ACCEPTANCE_REASONS, value.reasonCode)
     || !isControlDate(value.reviewOn)
     || !isTimestamp(value.proposedAt)
@@ -567,6 +586,27 @@ function decodeRiskAcceptance(value: unknown): RiskAcceptance | null {
     throw new Iso27001ScopeError("Invalid risk acceptance");
   }
   const proposedByMemberId = asNonEmptyString(value.proposedByMemberId, "proposedByMemberId");
+  const decision = decodeRiskAcceptanceDecision(value.decision);
+  const withdrawal = decodeRiskAcceptanceWithdrawal(value.withdrawal);
+  if (withdrawal !== null && (decision !== null || withdrawal.withdrawnByMemberId !== proposedByMemberId)) {
+    throw new Iso27001ScopeError("Invalid risk acceptance");
+  }
+  const consistent = value.state === "superseded"
+    ? value.riskRevision < currentRevision
+    : value.riskRevision === currentRevision && (
+      value.state === "withdrawn"
+        ? decision === null && withdrawal !== null
+        : withdrawal === null && (
+          value.state === "pending" || value.state === "lapsed"
+            ? decision === null
+            : value.state === "rejected"
+              ? decision?.decision === "rejected"
+              : decision?.decision === "approved"
+        )
+    );
+  if (!consistent) {
+    throw new Iso27001ScopeError("Invalid risk acceptance");
+  }
   return {
     id: value.id,
     riskRevision: value.riskRevision,
@@ -577,7 +617,8 @@ function decodeRiskAcceptance(value: unknown): RiskAcceptance | null {
     proposedByMemberId,
     proposedBy: decodePersonRequired(value.proposedBy, proposedByMemberId),
     state: value.state,
-    decision: decodeRiskAcceptanceDecision(value.decision),
+    decision,
+    ...(withdrawal ? { withdrawal } : {}),
   };
 }
 
@@ -685,7 +726,7 @@ export function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
     annexACodes: value.annexACodes.map((code) => asNonEmptyString(code, "annexACode")),
     treatmentItems: value.treatmentItems.map(decodeFrozenTreatmentItem),
     linkedControls: value.linkedControls.map(decodeFrozenLinkedControl),
-    acceptance: decodeRiskAcceptance(value.acceptance),
+    acceptance: decodeRiskAcceptance(value.acceptance, value.riskRevision),
     ownerAcceptance: decodeFrozenOwnerAcceptance(value.ownerAcceptance),
   };
 }

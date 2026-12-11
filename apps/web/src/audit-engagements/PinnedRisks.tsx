@@ -54,7 +54,7 @@ function OwnerAcceptance({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAccept
 }
 
 function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
-  const { decision } = acceptance;
+  const { decision, withdrawal } = acceptance;
   return (
     <ContentStack>
       <TightStack>
@@ -78,6 +78,17 @@ function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
             ]}
           />
           <WrittenText as="p"><bdi>{decision.reason}</bdi></WrittenText>
+        </TightStack>
+      )}
+      {withdrawal && (
+        <TightStack>
+          <Text type="label">Withdrawn</Text>
+          <InlineFacts
+            items={[
+              named(withdrawal.withdrawnBy),
+              <DateText value={withdrawal.withdrawnAt} withTime />,
+            ]}
+          />
         </TightStack>
       )}
     </ContentStack>

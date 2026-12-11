@@ -1930,6 +1930,7 @@ async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
             ($1, 'owner', 'audit_access_extended', NULL, 'eng-search-1', $3, NULL, NULL, NULL, NULL, '2026-12-04T09:25:00Z'),
             ($1, 'reviewer', 'audit_vendor_read', NULL, 'eng-search-1', $4, NULL, NULL, NULL, NULL, '2026-12-04T09:30:00Z'),
             ($1, 'owner', 'risk_acceptance_proposed', NULL, NULL, NULL, NULL, NULL, $5, $6, '2026-12-04T09:35:00Z'),
+            ($1, 'owner', 'risk_acceptance_withdrawn', NULL, NULL, NULL, NULL, NULL, $5, $6, '2026-12-04T09:37:00Z'),
             ($1, 'owner', 'internal_audit_created', NULL, NULL, $7, NULL, NULL, NULL, NULL, '2026-12-04T09:40:00Z')",
     )
     .bind(&workspace)
@@ -2021,7 +2022,15 @@ async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
     // Risk title, latest governance title (excluding superseded rev 1), and access change reason.
     assert_eq!(
         search_kinds("q=Unpatched%20edge".to_owned()).await,
-        vec!["risk_acceptance_proposed"]
+        vec!["risk_acceptance_withdrawn", "risk_acceptance_proposed"]
+    );
+    assert_eq!(
+        search_kinds("q=Risk%20acceptance%20withdrawn".to_owned()).await,
+        vec!["risk_acceptance_withdrawn"]
+    );
+    assert_eq!(
+        search_kinds("kind=risk_acceptance_withdrawn".to_owned()).await,
+        vec!["risk_acceptance_withdrawn"]
     );
     assert_eq!(
         search_kinds("q=Clause%20Nine".to_owned()).await,

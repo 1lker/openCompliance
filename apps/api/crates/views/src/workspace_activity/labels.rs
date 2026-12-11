@@ -211,6 +211,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_acceptance_proposed", "Risk acceptance proposed"),
     ("risk_acceptance_approved", "Risk acceptance approved"),
     ("risk_acceptance_rejected", "Risk acceptance rejected"),
+    ("risk_acceptance_withdrawn", "Risk acceptance withdrawn"),
     (
         "remediation_closed_without_proof",
         "Remediation closed without proof",
@@ -755,8 +756,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration =
-            include_str!("../../../../migrations/0198_framework_requirement_mapping_unmap.sql");
+        let migration = include_str!("../../../../migrations/0199_risk_acceptance_withdrawal.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

@@ -238,7 +238,7 @@ pub(crate) struct ActivityEvent {
     /// The title of the risk revision the acceptance is for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) risk_title: Option<String>,
-    /// The acceptance a risk acceptance event proposed or decided.
+    /// The acceptance a risk acceptance event proposed, decided, or withdrawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) risk_acceptance: Option<ActivityRiskAcceptance>,
@@ -381,7 +381,7 @@ pub(crate) struct ActivityRiskAcceptance {
         crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
     pub(crate) review_on: NaiveDate,
     /// An approval by the proposer or the risk owner without an independent approver; false on a
-    /// proposal and a rejection.
+    /// proposal, withdrawal, and rejection.
     pub(crate) single_operator: bool,
 }
 
