@@ -192,7 +192,7 @@ export function PeopleRecordField({
                 role="operator"
                 onAuthFailure={(failure) => onAccessChange?.(failure)}
                 label="Workspace member"
-                description="Encoded as member:<memberId>. Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
+                description="Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
                 value={selectedMemberId}
                 onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
                 status={status}
@@ -202,7 +202,7 @@ export function PeopleRecordField({
               <PageFailure
                 kind="load"
                 title="Workspace members could not be loaded"
-                description="Try loading members again, or switch to Directory, HR, or code-host identity ID to enter member:<memberId> manually."
+                description="Try loading members again, or switch to Directory, HR, or code-host identity ID to enter the record ID manually."
                 action={(
                   <Button
                     label="Retry"
@@ -216,7 +216,6 @@ export function PeopleRecordField({
           ) : (
             <PersonPicker
               label="Workspace member"
-              description="Encoded as member:<memberId>."
               people={memberOptions}
               value={selectedMemberId}
               onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
@@ -230,7 +229,7 @@ export function PeopleRecordField({
             role="operator"
             onAuthFailure={(failure) => onAccessChange?.(failure)}
             label="Workspace member"
-            description="Encoded as member:<memberId>. Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
+            description="Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
             value={selectedMemberId}
             onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
             status={status}

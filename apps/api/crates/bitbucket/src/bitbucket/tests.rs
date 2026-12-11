@@ -48,7 +48,7 @@ use super::{
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CheckResult, CoverageReason, Outcome, Provider,
+        CheckResult, CoverageReason, Observation, Outcome, Provider,
         health::{HealthChange, HealthState},
         portable,
     },
@@ -1592,14 +1592,14 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
     let now = ts("2026-12-07T12:00:00Z");
     let today = now.date_naive();
 
-    // 250 PRs on one repository, each with long title + 120 updates.
-    let mut prs = Vec::with_capacity(250);
-    for id in 1..=250u64 {
+    // 120 PRs on one repository, each with long title + 16 updates (exceeds 64 KiB before trim).
+    let mut prs = Vec::with_capacity(120);
+    for id in 1..=120u64 {
         let mut pr = base_pr(
             id,
-            &format!("PR #{id} {}", "very-long-pull-request-subject-".repeat(8)),
+            &format!("PR #{id} {}", "very-long-pull-request-subject-".repeat(12)),
         );
-        for extra in 0..120u32 {
+        for extra in 0..16u32 {
             pr.updates.push(UpdateEvent {
                 date: Some(ts("2026-12-01T09:10:00Z")),
                 state: Some("OPEN".to_owned()),
@@ -1619,22 +1619,36 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         prs.push(pr);
     }
 
-    // 400 workspace members, 400 unapproved owners, 400 repository permissions, 300 undecided repos.
-    let mut members = Vec::with_capacity(400);
-    let mut ws_perms = Vec::with_capacity(400);
-    let mut repo_perms = Vec::with_capacity(400);
-    for idx in 0..400u32 {
+    // Size the workspace member population from `portable::MAX_BYTES` so even the 50% 2SV-disabled
+    // subset in `bitbucket-members-2fa` starts above `portable::MAX_BYTES` before trimming.
+    let sample_disabled_obs = Observation {
+        key: "member-2fa-off-00000000-0000-0000-0000-000000000001".to_owned(),
+        label: format!("2SV disabled: Member Number 1 {}", "x".repeat(80)),
+        detail: format!(
+            "Workspace member Member Number 1 {} ({{00000000-0000-0000-0000-000000000001}}) has has_2fa_enabled = false.",
+            "x".repeat(80)
+        ),
+        source: "Bitbucket repository permissions".to_owned(),
+        observed_at: now,
+    };
+    let disabled_obs_bytes = serde_json::to_vec(&sample_disabled_obs).unwrap().len() + 1;
+    let member_count = ((portable::MAX_BYTES / disabled_obs_bytes + 8) * 2) as u32;
+
+    let mut members = Vec::with_capacity(member_count as usize);
+    let mut ws_perms = Vec::with_capacity(member_count as usize);
+    let mut repo_perms = Vec::with_capacity(member_count as usize);
+    for idx in 0..member_count {
         let uuid = format!("{{00000000-0000-0000-0000-{idx:012}}}");
         members.push(WorkspaceMember {
             uuid: uuid.clone(),
             account_id: Some(format!("acct-{idx}")),
-            display_name: Some(format!("Member Number {idx} {}", "x".repeat(40))),
+            display_name: Some(format!("Member Number {idx} {}", "x".repeat(80))),
             email: Some(format!("unknown-{idx}@external.example")),
         });
         ws_perms.push(WorkspacePermission {
             user_uuid: uuid.clone(),
             account_id: Some(format!("acct-{idx}")),
-            display_name: Some(format!("Owner Number {idx} {}", "y".repeat(40))),
+            display_name: Some(format!("Owner Number {idx} {}", "y".repeat(80))),
             email: Some(format!("unknown-{idx}@external.example")),
             permission: Some("owner".to_owned()),
         });
@@ -1655,11 +1669,11 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         is_private: Some(true),
         updated_on: Some(now),
     }];
-    for idx in 0..300u32 {
+    for idx in 0..180u32 {
         repos.push(RepositoryInfo {
             uuid: format!("{{55555555-0000-0000-0000-{idx:012}}}"),
             slug: format!("extra-repo-{idx}"),
-            full_name: format!("northwind/extra-repo-{idx}-{}", "z".repeat(40)),
+            full_name: format!("northwind/extra-repo-{idx}-{}", "z".repeat(80)),
             main_branch: Some("main".to_owned()),
             is_private: Some(true),
             updated_on: Some(now),
@@ -1696,6 +1710,24 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
     let evaluated = rules::evaluate_run(TEST_WORKSPACE_ID, inputs, &northwind_settings(), now, now);
     assert_eq!(evaluated.results.len(), 9);
     assert_portable_replays(&evaluated.results);
+    for rule in [
+        MERGED_PR_APPROVED,
+        MEMBERS_2FA,
+        WORKSPACE_ADMINS_APPROVED,
+        ACCOUNTS_LINKED_TO_PEOPLE,
+        IN_SCOPE_REPOSITORIES_COVERED,
+    ] {
+        let check = find_checks(&evaluated.results, rule.id)[0];
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|obs| obs.key == "items-truncated"),
+            "expected trimming (`items-truncated`) for {} above portable::MAX_BYTES ({} B)",
+            rule.id,
+            portable::MAX_BYTES
+        );
+    }
     evaluated.receipt.replay().unwrap();
 
     // Legacy RunInputs JSON without `hrRosterConflicts` still deserializes and replays cleanly.
@@ -1705,10 +1737,17 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
     restored.replay().unwrap();
 
     // Multiple active HR sources fail closed on accounts-linked and replay offline via both
-    // RunReceipt::replay() and portable::verify().
+    // RunReceipt::replay() and portable::verify(). Keep full member list while trimming unrelated
+    // large PR/repo/permission payloads already verified above.
     let mut conflict_inputs = evaluated.receipt.inputs.clone();
     conflict_inputs.hr_roster = None;
     conflict_inputs.hr_roster_conflicts = vec![Provider::Bamboohr, Provider::Deel];
+    conflict_inputs.merged_pr_repositories[0]
+        .pull_requests
+        .truncate(4);
+    conflict_inputs.repositories.truncate(4);
+    conflict_inputs.workspace_permissions.truncate(4);
+    conflict_inputs.repository_permissions.truncate(4);
     let conflict_eval = rules::evaluate_run(
         TEST_WORKSPACE_ID,
         conflict_inputs,
