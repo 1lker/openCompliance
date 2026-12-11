@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import type { ScopePage } from "../program-scope/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
@@ -37,15 +38,12 @@ export function useStatementRegister(
 ) {
   const queryClient = useQueryClient();
   const [cursors, setCursors] = useState<string[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
   const kept = useRef<{ data: ScopePage<Statement>; at: number } | undefined>(undefined);
   const before = cursors.at(-1) ?? null;
 
   const family = useMemo(() => statementKeys.all(access), [access]);
   const familyHash = JSON.stringify(family);
-  const familyRef = useRef(family);
-  familyRef.current = family;
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -53,39 +51,33 @@ export function useStatementRegister(
     return () => controller.abort();
   }, [familyHash]);
 
+  const queryKey = statementKeys.listPage(access, before);
+  const { withdrawn: outOfScope, withdraw, readByHand } = useScopeWithdrawal({
+    queryKey,
+    family,
+    onWithdraw: () => lifetime.current?.abort(),
+  });
   const query = useQuery({
-    queryKey: statementKeys.listPage(access, before),
+    queryKey,
     queryFn: ({ signal }) => listStatements(access, before, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
-    enabled: enabled && !unavailable,
+    enabled: enabled && !outOfScope,
   });
 
-  if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
+  if (outOfScope) {
+    kept.current = undefined;
+  } else if (query.data !== undefined && !query.isPlaceholderData) {
     kept.current = { data: query.data, at: query.dataUpdatedAt };
   }
 
-  const withdraw = useCallback((failure: unknown) => {
-    if (!isScopeFailure(failure)) return false;
-    lifetime.current?.abort();
-    setUnavailable(true);
-    kept.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    return true;
-  }, [queryClient]);
-
   const rejectScope = useCallback((failure: unknown) => {
-    if (!withdraw(failure)) return false;
+    if (!isScopeFailure(failure)) return false;
+    withdraw(failure);
     if (isAuthError(failure)) onAccessChange(failure);
     return true;
   }, [onAccessChange, withdraw]);
 
   const failure = query.error;
-  useLayoutEffect(() => {
-    if (failure) withdraw(failure);
-  }, [failure, withdraw]);
-
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
   const shown = outOfScope
     ? undefined
     : query.data !== undefined
@@ -133,7 +125,7 @@ export function useStatementRegister(
       else if (target < cursors.length + 1) setCursors(cursors.slice(0, target - 1));
     },
     retry: () => {
-      if (enabled && !outOfScope) void query.refetch();
+      if (enabled) readByHand(query.refetch);
     },
     rejectScope,
     mutationSignal: () => lifetime.current?.signal,
@@ -158,7 +150,6 @@ export function useStatementDetail(
 ) {
   const queryClient = useQueryClient();
   const [cursors, setCursors] = useState<string[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
   const [notFound, setNotFound] = useState(statementId === null);
   const countsByCursor = useRef(new Map<string, number>());
   const observedEntries = useRef(new Map<string, StatementEntry>());
@@ -178,7 +169,6 @@ export function useStatementDetail(
     expectedStatement.current = initialStatement;
     kept.current = undefined;
     setCursors([]);
-    setUnavailable(false);
     setNotFound(statementId === null);
   }
 
@@ -208,12 +198,23 @@ export function useStatementDetail(
   }, [initialStatement]);
 
   const before = cursors.at(-1) ?? null;
-  const family = useMemo(() => statementKeys.all(access), [access]);
-  const familyRef = useRef(family);
-  familyRef.current = family;
+  const queryKey = statementKeys.detailPage(access, statementId ?? "invalid", before);
+  const { withdrawn: outOfScope, withdraw, readByHand } = useScopeWithdrawal({
+    queryKey,
+    family: statementKeys.all(access),
+    scope: detailScope ?? "",
+    // A statement that was shown and then goes missing left this member's scope; one never shown was not found.
+    isOutOfScope: (failure) => (isMissingStatementError(failure) ? kept.current !== undefined : isScopeFailure(failure)),
+    onWithdraw: () => {
+      kept.current = undefined;
+      countsByCursor.current = new Map();
+      observedEntries.current = new Map();
+      expectedStatement.current = undefined;
+    },
+  });
 
   const query = useQuery<CachedStatementDetailPage>({
-    queryKey: statementKeys.detailPage(access, statementId ?? "invalid", before),
+    queryKey,
     queryFn: async ({ signal }) => {
       if (!statementId) throw new ControlScopeError();
       if (!expectedStatement.current || (before !== null && !countsByCursor.current.has(before))) {
@@ -230,46 +231,27 @@ export function useStatementDetail(
       return cachedPage;
     },
     placeholderData: keepPreviousData,
-    enabled: statementId !== null && !unavailable && !notFound,
+    enabled: statementId !== null && !outOfScope && !notFound,
   });
 
-  if (!unavailable && !notFound && query.data !== undefined && !query.isPlaceholderData) {
+  if (!outOfScope && !notFound && query.data !== undefined && !query.isPlaceholderData) {
     kept.current = { data: query.data, at: query.dataUpdatedAt };
   }
 
-  const withdraw = useCallback((failure: unknown) => {
-    if (!isScopeFailure(failure)) return false;
-    setUnavailable(true);
-    kept.current = undefined;
-    countsByCursor.current = new Map();
-    observedEntries.current = new Map();
-    expectedStatement.current = undefined;
-    void queryClient.cancelQueries({ queryKey: familyRef.current });
-    queryClient.removeQueries({ queryKey: familyRef.current });
-    return true;
-  }, [queryClient]);
-
   const rejectScope = useCallback((failure: unknown) => {
-    if (!withdraw(failure)) return false;
+    if (!isScopeFailure(failure)) return false;
+    withdraw(failure);
     if (isAuthError(failure)) onAccessChange(failure);
     return true;
   }, [onAccessChange, withdraw]);
 
   const failure = query.error;
+  const neverFound = !outOfScope && isMissingStatementError(failure);
   useLayoutEffect(() => {
-    if (!failure) return;
-    if (isAuthError(failure)) {
-      withdraw(failure);
-    } else if (isMissingStatementError(failure) && !kept.current) {
-      setNotFound(true);
-    } else if (isScopeFailure(failure)) {
-      withdraw(failure);
-    }
-  }, [failure, withdraw]);
+    if (neverFound) setNotFound(true);
+  }, [neverFound]);
 
-  const outOfScope = unavailable || (failure !== null && !isMissingStatementError(failure) && isScopeFailure(failure))
-    || (failure !== null && isMissingStatementError(failure) && Boolean(kept.current));
-  const missing = notFound || (failure !== null && isMissingStatementError(failure) && !kept.current);
+  const missing = notFound || neverFound;
   if (!outOfScope && !missing) hydrateFromCache();
   const shown = outOfScope || missing
     ? undefined
@@ -302,7 +284,7 @@ export function useStatementDetail(
       else if (target < cursors.length + 1) setCursors(cursors.slice(0, target - 1));
     },
     retry: () => {
-      if (!outOfScope && !missing) void query.refetch();
+      if (!missing) readByHand(query.refetch);
     },
     rejectScope,
   };
