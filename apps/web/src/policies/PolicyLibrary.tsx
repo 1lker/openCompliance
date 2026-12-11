@@ -129,12 +129,8 @@ export default function PolicyLibrary({
   const cursor = records.page?.nextBefore ?? null;
   const policies = records.page?.items ?? EMPTY_POLICIES;
 
-  /** Whether the workspace has a policy at all; a search that matches nothing does not say it has none. */
-  const knownPoliciesRef = useRef<{ scope: string; has: boolean } | null>(null);
-  if (records.page && (activeQuery === "" || policies.length > 0)) {
-    knownPoliciesRef.current = { scope: scopeKey, has: policies.length > 0 };
-  }
-  const hasPolicies = knownPoliciesRef.current?.scope === scopeKey ? knownPoliciesRef.current.has : policies.length > 0;
+  /** Whether the workspace has a policy at all; no search says it has none. Unknown until the unsearched list is read. */
+  const hasPolicies = vm.hasPolicies === true;
   const requiredState: RequiredPoliciesState = required.data ? { status: "ready", ...required.data }
     : required.status === "error" || required.status === "unavailable" ? { status: "error" } : { status: "loading" };
 
@@ -291,7 +287,7 @@ export default function PolicyLibrary({
       minimum: policy.currentRevision,
       publication,
     });
-    rememberOpenedPolicy(sessionKey, policy.id);
+    rememberOpenedPolicy(sessionKey, policy.id, activeQuery);
     onNavigateSearch(policyRecordSearch(policy.id), { replace: false, settled: true });
   };
 
@@ -430,7 +426,7 @@ export default function PolicyLibrary({
                 receipt: { revision: draft.revision, message: `${draft.template.title} draft saved.` },
                 templateDraft: draft,
               });
-              rememberOpenedPolicy(sessionKey, draft.revision.policyId);
+              rememberOpenedPolicy(sessionKey, draft.revision.policyId, activeQuery);
               onNavigateSearch(policyRecordSearch(draft.revision.policyId), { replace: false, settled: true });
             }} />
         )}
@@ -448,7 +444,7 @@ export default function PolicyLibrary({
                 minimum: revision.revision,
                 receipt: { revision, message: `Draft revision ${revision.revision} saved.` },
               });
-              rememberOpenedPolicy(sessionKey, revision.policyId);
+              rememberOpenedPolicy(sessionKey, revision.policyId, activeQuery);
               onNavigateSearch(policyRecordSearch(revision.policyId), { replace: false, settled: true });
             });
           }}
@@ -488,7 +484,7 @@ export default function PolicyLibrary({
     >
       {canManagePolicies && (
         <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
-          canAct={vm.canChoose && records.page !== undefined}
+          canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
           disabledDescribedBy={policiesLoadFailed ? actionsUnavailableId : undefined}
           onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
           createdFromRow={createdFromRow}

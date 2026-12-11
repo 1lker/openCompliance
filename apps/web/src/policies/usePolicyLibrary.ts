@@ -42,6 +42,13 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     [access, trimmedQuery],
   );
   const records = usePagedRecordsQuery(queryKey, read, onScopeError);
+  // Whether the workspace has any policy is a fact about the workspace, not about the search: a search that matches
+  // nothing, typed or already in the URL, is answered by the unsearched list (the same read while no search is set).
+  const readEvery = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
+  const every = usePagedRecordsQuery(policyKeys.list(access), readEvery);
+  const hasPolicies = every.page
+    ? every.page.items.length > 0
+    : (records.page?.items.length ?? 0) > 0 ? true : undefined;
   const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
@@ -90,6 +97,8 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
 
   return {
     records,
+    /** Whether the workspace has any policy, whatever the search; undefined until that read is back. */
+    hasPolicies,
     creating,
     writing,
     canChoose,
