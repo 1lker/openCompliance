@@ -214,9 +214,11 @@ async function selectOption(page: Page, scope: Page | Locator, fieldName: RegExp
 }
 
 async function selectPerson(page: Page, scope: Page | Locator, fieldLabel: string) {
+  const token = chosenPerson(scope, fieldLabel);
+  if (await token.isVisible()) return;
   const escaped = fieldLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await selectOption(page, scope, new RegExp(`^${escaped}`));
-  await expect(chosenPerson(scope, fieldLabel)).toBeFocused();
+  await expect(token).toBeFocused();
 }
 
 async function fillDate(scope: Page | Locator, label: string | RegExp, isoDate: string) {
@@ -479,8 +481,12 @@ test(
       // Link the uploaded document to the control's required evidence item.
       await navigateTo(page, "Controls", /\/controls$/);
       await openRecord(page, controlTitle);
-      await page.getByRole("button", { name: `More actions for ${evidenceItemName}`, exact: true }).click();
-      await page.getByRole("menuitem", { name: "Link document", exact: true }).click();
+      await page
+        .getByRole("region", { name: "Evidence items", exact: true })
+        .getByRole("listitem")
+        .filter({ hasText: evidenceItemName })
+        .getByRole("button", { name: "Link document", exact: true })
+        .click();
       const linkDocDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
       await expect(linkDocDrawer).toBeVisible();
       await selectOption(page, linkDocDrawer, /^Document/, documentTitle);

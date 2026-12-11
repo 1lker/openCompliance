@@ -8,7 +8,7 @@ import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords } from "
 import { ApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import type { FieldProblem } from "../ui/feedback";
+import { hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import {
   decodeRiskAcceptance, decodeRiskOwnerAcceptance, riskApproverRefusals, RiskAcceptanceShapeError,
   type RiskAcceptance, type RiskAcceptanceReason, type RiskOwnerAcceptance,
@@ -151,42 +151,37 @@ export type RiskField =
   | "rationale"
   | "annexACodes";
 
-export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { error: FieldProblem<RiskField> } {
+export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { errors: FieldProblems<RiskField> } {
   const { ownerMemberId, likelihood, impact, strategy } = draft;
   const residualLikelihood = draft.residualLikelihood ?? null;
   const residualImpact = draft.residualImpact ?? null;
   const title = trimProgramText(draft.title);
   const riskStatement = trimProgramText(draft.riskStatement);
   const rationale = trimProgramText(draft.rationale);
+  const errors: FieldProblems<RiskField> = {};
   if (!isTrimmedText(title, TITLE_MAX)) {
-    return { error: { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` } };
+    errors.title = `Enter a title of up to ${TITLE_MAX} characters.`;
   }
   if (!isTrimmedText(riskStatement, TEXT_MAX)) {
-    return { error: { field: "riskStatement", message: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.` } };
+    errors.riskStatement = `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
   }
-  if (!isValidMemberId(ownerMemberId)) return { error: { field: "owner", message: "Choose an active operator as the risk owner." } };
-  if (!riskLevel(likelihood)) return { error: { field: "likelihood", message: "Choose a qualitative likelihood or impact." } };
-  if (!riskLevel(impact)) return { error: { field: "impact", message: "Choose a qualitative likelihood or impact." } };
-  if (!riskLevel(residualLikelihood)) {
-    return { error: { field: "residualLikelihood", message: "Choose a qualitative residual likelihood." } };
-  }
-  if (!riskLevel(residualImpact)) {
-    return { error: { field: "residualImpact", message: "Choose a qualitative residual impact." } };
-  }
-  let treatment: Risk["treatment"] = null;
-  if (strategy !== null) {
-    if (!treatmentStrategy(strategy) || !isTrimmedText(rationale, TEXT_MAX)) {
-      return {
-        error: {
-          field: "rationale",
-          message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
-        },
-      };
-    }
-    treatment = { strategy, rationale };
+  if (!isValidMemberId(ownerMemberId)) {
+    errors.owner = "Choose an active operator as the risk owner.";
   }
   if (draft.scopeEntryIds.length > LINKED_ITEMS_MAX || !draft.scopeEntryIds.every(isProgramRecordId)) {
-    return { error: { field: "scope", message: `Choose up to ${LINKED_ITEMS_MAX} scope entries.` } };
+    errors.scope = `Choose up to ${LINKED_ITEMS_MAX} scope entries.`;
+  }
+  if (!riskLevel(likelihood)) {
+    errors.likelihood = "Choose a qualitative likelihood or impact.";
+  }
+  if (!riskLevel(impact)) {
+    errors.impact = "Choose a qualitative likelihood or impact.";
+  }
+  if (!riskLevel(residualLikelihood)) {
+    errors.residualLikelihood = "Choose a qualitative residual likelihood.";
+  }
+  if (!riskLevel(residualImpact)) {
+    errors.residualImpact = "Choose a qualitative residual impact.";
   }
   const rawAnnexA = draft.annexACodes ?? [];
   const trimmedAnnexA: string[] = [];
@@ -194,13 +189,26 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
     const code = raw.trim();
     if (!code) continue;
     if (!isAnnexACode(code)) {
-      return { error: { field: "annexACodes", message: `Unknown ISO 27001 Annex A code "${code}". Choose codes from A.5.1 to A.8.34.` } };
+      errors.annexACodes = `Unknown ISO 27001 Annex A code "${code}". Choose codes from A.5.1 to A.8.34.`;
+      break;
     }
     trimmedAnnexA.push(code);
   }
   const annexACodes = [...new Set(trimmedAnnexA)].sort(compareAscii);
-  if (annexACodes.length > ANNEX_A_CODES.length) {
-    return { error: { field: "annexACodes", message: "Choose canonical ISO 27001 Annex A codes from A.5.1 to A.8.34." } };
+  if (!errors.annexACodes && annexACodes.length > ANNEX_A_CODES.length) {
+    errors.annexACodes = "Choose canonical ISO 27001 Annex A codes from A.5.1 to A.8.34.";
+  }
+  let treatment: Risk["treatment"] = null;
+  if (strategy !== null) {
+    if (!treatmentStrategy(strategy) || !isTrimmedText(rationale, TEXT_MAX)) {
+      errors.rationale = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`;
+    } else {
+      treatment = { strategy, rationale };
+    }
+  }
+  if (hasFieldProblems(errors) || !riskLevel(likelihood) || !riskLevel(impact)
+    || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)) {
+    return { errors };
   }
   const scopeEntryIds = [...new Set(draft.scopeEntryIds)].sort((left, right) => Number(BigInt(left) - BigInt(right)));
   return {

@@ -1239,7 +1239,7 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
 
 #[test]
 fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
-    assert_eq!(rules::ALL.len(), 65);
+    assert_eq!(rules::ALL.len(), 78);
     let v1_only = [
         rules::CATALOG_INSPECTOR_VULNERABILITY_SLA,
         rules::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,

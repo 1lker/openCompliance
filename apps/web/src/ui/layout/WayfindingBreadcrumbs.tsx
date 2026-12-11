@@ -1,6 +1,7 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import "../ui.css";
 import type { BreadcrumbSegment } from "./PageHostContext";
 
 export type WayfindingBreadcrumbsProps = {

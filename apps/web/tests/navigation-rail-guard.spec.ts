@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import type { ProcessingActivity, ProcessingActivitySummary } from "../src/processing-activities/types";
 import {
   activeRailKey,
   pinnedFooterItem,
@@ -9,6 +10,7 @@ import {
   workflowNavGroups,
 } from "../src/workspace-nav";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
+import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
 
 type PackSummary = components["schemas"]["PackSummary"];
@@ -198,6 +200,14 @@ test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigat
   expect(scrollableWithPrivacy).toEqual(EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY);
   expect(scrollableWithPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(17);
 
+  const withPrivacyRecords = resolveWorkflowNavGroups(fullOperator, "overview", {
+    privacyActive: false,
+    hasPrivacyRecords: true,
+  });
+  expect(withPrivacyRecords.flatMap((group) => group.items.map((item) => item.label))).toEqual(
+    EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY,
+  );
+
   // IAN-280 guard: Members and Program scope live under Settings, never in the outer rail.
   const allKeys = [...workflowNavGroups.flatMap((g) => g.items), pinnedFooterItem];
   expect(allKeys).not.toContain("members");
@@ -352,7 +362,192 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await page.goto("/privacy/requests");
   await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("aria-current", "page");
+
+  // Processing activities alone (0 DSRs, GDPR inactive) also keep Privacy visible in the rail.
+  await page.route("**/api/processing-activities*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        summary: {
+          totalActive: 1,
+          controllerCount: 1,
+          processorCount: 0,
+          withoutLegalBasis: 0,
+          withoutRetention: 0,
+          overdueReview: 0,
+          dueSoonReview: 0,
+          neverReviewed: 0,
+          dpiaRequiredPending: 0,
+          dpiaCompleted: 0,
+          allActiveReviewedWithinInterval: true,
+        },
+        activities: [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
 });
+
+test(
+  "17-item rail with privacy records keeps the active last item, Settings, and account dock reachable",
+  { tag: "@matrix" },
+  async ({ page }) => {
+    const viewport = page.viewportSize() ?? { width: 1440, height: 1000 };
+    const compact = viewport.width < 1024;
+    if (viewport.width >= 768) {
+      await page.setViewportSize({ width: viewport.width, height: 900 });
+    }
+
+    await mockOperatorWorkspace(page);
+    await mockReadiness(page, operator);
+
+    let releaseAsyncRailData!: () => void;
+    const asyncRailData = new Promise<void>((resolve) => {
+      releaseAsyncRailData = resolve;
+    });
+
+    await page.route("**/api/framework-packs", (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          packs: [
+            makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
+            makePack("eu-gdpr", "2016/679", "GDPR", false),
+          ],
+        },
+      }),
+    );
+    await page.route("**/api/data-subject-requests*", async (route) => {
+      await asyncRailData;
+      return route.fulfill({
+        json: {
+          access: operator,
+          canReadRequesterDetails: true,
+          canManage: true,
+          settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
+          counts: {
+            total: 1,
+            open: 1,
+            onTrack: 0,
+            dueSoon: 0,
+            overdue: 1,
+            closedOnTime: 0,
+            closedLate: 0,
+            eligibleForRetention: 0,
+          },
+          requests: [],
+          total: 1,
+          nextBefore: null,
+        },
+      });
+    });
+    await page.route("**/api/example/roster", async (route) => {
+      await asyncRailData;
+      return route.fulfill({
+        json: {
+          workspaceId: operator.workspaceId,
+          members: [
+            { memberId: operator.memberId, displayName: "Priya Shah", role: "operator" },
+          ],
+        },
+      });
+    });
+
+    await page.goto("/trust-center");
+    await expect(page.getByRole("heading", { level: 1, name: "Trust Center", exact: true })).toBeVisible();
+    releaseAsyncRailData();
+
+    const container = compact
+      ? page.getByRole("dialog", { name: "Navigation", exact: true })
+      : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+
+    if (compact) {
+      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+      await expect(container).toBeVisible();
+    } else {
+      await expect(container).toBeVisible();
+    }
+
+    await expect(container.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    const trustLink = container.getByRole("link", { name: "Trust Center", exact: true });
+    const settingsLink = container.getByRole("link", { name: "Settings", exact: true });
+    const dock = container.locator(".workspace-rail-dock");
+
+    await expect(trustLink).toHaveAttribute("aria-current", "page");
+    await expect(settingsLink).toBeVisible();
+    await expect(dock).toBeVisible();
+
+    // Wait for async roster growth + Privacy insertion + RailSelectedItemAligner realignment to settle.
+    await expect.poll(async () => {
+      return trustLink.evaluate((el, isCompactDrawer) => {
+        const host = el.closest<HTMLElement>(
+          isCompactDrawer ? ".astryx-mobile-nav-drawer" : "nav.workspace-sidebar",
+        );
+        if (!host) return null;
+        let scroller: HTMLElement | null = el.parentElement;
+        while (scroller && scroller !== host) {
+          const overflowY = window.getComputedStyle(scroller).overflowY;
+          if (overflowY === "auto" || overflowY === "scroll") break;
+          scroller = scroller.parentElement;
+        }
+        if (!scroller || scroller === host) return null;
+
+        const settingsEl = [...host.querySelectorAll<HTMLElement>("a[href]")].find(
+          (link) => link.textContent?.trim() === "Settings",
+        );
+        const dockEl = host.querySelector<HTMLElement>(".workspace-rail-dock");
+        if (!settingsEl || !dockEl) return null;
+
+        const scrollerRect = scroller.getBoundingClientRect();
+        const trustRect = el.getBoundingClientRect();
+        const settingsRect = settingsEl.getBoundingClientRect();
+        const dockRect = dockEl.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          trustRect.left + trustRect.width / 2,
+          trustRect.top + trustRect.height / 2,
+        );
+        const settingsHit = document.elementFromPoint(
+          settingsRect.left + settingsRect.width / 2,
+          settingsRect.top + settingsRect.height / 2,
+        );
+        return {
+          trustInScroller: trustRect.top >= scrollerRect.top - 1 && trustRect.bottom <= scrollerRect.bottom + 1,
+          trustAboveSettings: trustRect.bottom <= settingsRect.top + 1,
+          trustHitsSelf: el.contains(hit),
+          settingsInViewport: settingsRect.top >= 0 && settingsRect.bottom <= window.innerHeight + 1,
+          settingsHitsSelf: settingsEl.contains(settingsHit),
+          dockInViewport: dockRect.top >= 0 && dockRect.bottom <= window.innerHeight + 1,
+        };
+      }, compact);
+    }).toEqual({
+      trustInScroller: true,
+      trustAboveSettings: true,
+      trustHitsSelf: true,
+      settingsInViewport: true,
+      settingsHitsSelf: true,
+      dockInViewport: true,
+    });
+
+    await trustLink.click({ trial: true });
+    await settingsLink.click({ trial: true });
+
+    // Scrolling the middle list back to the top keeps Settings and the account dock pinned in place.
+    const pinnedSettingsBox = await settingsLink.boundingBox();
+    const pinnedDockBox = await dock.boundingBox();
+    expect(pinnedSettingsBox).not.toBeNull();
+    expect(pinnedDockBox).not.toBeNull();
+
+    const myWorkLink = container.getByRole("link", { name: "My work", exact: true });
+    await myWorkLink.scrollIntoViewIfNeeded();
+    await myWorkLink.click({ trial: true });
+
+    expect(await settingsLink.boundingBox()).toEqual(pinnedSettingsBox);
+    expect(await dock.boundingBox()).toEqual(pinnedDockBox);
+  },
+);
 
 test("live non-operator rails omit Settings and match exact role subsets", async ({ page }) => {
   await mockOperatorWorkspace(page);
@@ -410,4 +605,647 @@ test("live non-operator rails omit Settings and match exact role subsets", async
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
   expect(await readRailLinkLabels(page)).toEqual(["My work", "Audits"]);
+});
+
+const emptyActivitySummary: ProcessingActivitySummary = {
+  totalActive: 0,
+  controllerCount: 0,
+  processorCount: 0,
+  withoutLegalBasis: 0,
+  withoutRetention: 0,
+  overdueReview: 0,
+  dueSoonReview: 0,
+  neverReviewed: 0,
+  dpiaRequiredPending: 0,
+  dpiaCompleted: 0,
+  allActiveReviewedWithinInterval: false,
+};
+
+function makeDsrListPayload(access: WorkspaceAccess, total: number) {
+  return {
+    access,
+    canReadRequesterDetails: true,
+    canManage: true,
+    settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
+    counts: {
+      total,
+      open: total,
+      onTrack: total,
+      dueSoon: 0,
+      overdue: 0,
+      closedOnTime: 0,
+      closedLate: 0,
+      eligibleForRetention: 0,
+    },
+    requests: [],
+    total,
+    nextBefore: null,
+  };
+}
+
+function makeDsrDetailPayload(access: WorkspaceAccess, id: string, requesterRef: string) {
+  const priya = person(operator.memberId, "Priya Shah");
+  return {
+    access,
+    canReadRequesterDetails: true,
+    canManage: true,
+    settings: { dueSoonDays: 7, retentionDays: 365, updatedAt: null },
+    request: {
+      id,
+      requesterRef,
+      receivedOn: "2026-01-31",
+      intakeChannel: "email",
+      processingRole: "controller",
+      requesterType: "customer_user",
+      requestTypes: ["access"],
+      summary: "Copy of account profile.",
+      ownerMemberId: priya.id,
+      owner: priya,
+      identityVerificationStatus: "pending",
+      identityVerificationMethod: null,
+      identityVerifiedOn: null,
+      initialDueOn: "2026-02-28",
+      effectiveDueOn: "2026-02-28",
+      extensionApplied: false,
+      extensionMonths: 0,
+      extensionReason: null,
+      extensionNotifiedOn: null,
+      extendedDueOn: null,
+      extensionNoticeDueOn: "2026-02-28",
+      deadlineRuleSummary: "One calendar month from receipt.",
+      clockPaused: false,
+      totalPausedDays: 0,
+      pauses: [],
+      activePause: null,
+      queueState: "on_track",
+      outcome: null,
+      respondedOn: null,
+      answeredLate: false,
+      closedAt: null,
+      anonymisedAt: null,
+      art19Applicable: false,
+      art19NoticeStatus: "not_applicable",
+      art19RecipientsNote: null,
+      art19NotifiedOn: null,
+      thirdPartyRightsRedacted: false,
+      refusalReason: null,
+      refusalLegalBasis: null,
+      responseEvidenceRef: null,
+      effectiveDueOnAtClose: null,
+      steps: {
+        intakeDone: true,
+        verificationDone: false,
+        assessmentDone: false,
+        executionDone: false,
+        deliveryDone: false,
+      },
+      closedBy: null,
+      anonymisedBy: null,
+      createdBy: priya,
+      updatedBy: priya,
+      affectedSystems: [],
+      events: [],
+      createdAt: "2026-01-31T09:00:00Z",
+      updatedAt: "2026-01-31T09:00:00Z",
+    },
+  };
+}
+
+function makeProcessingActivityRecord(overrides: Partial<ProcessingActivity> = {}): ProcessingActivity {
+  const priya = person(operator.memberId, "Priya Shah");
+  return {
+    id: "102",
+    revision: 1,
+    change: "created",
+    name: "Customer billing records",
+    purpose: "Issue invoices and maintain statutory accounting records.",
+    role: "controller",
+    status: "active",
+    legalBasis: "contract",
+    legalBasisNotes: "Necessary to perform the customer subscription agreement.",
+    controllerDetails: null,
+    categoriesOfDataSubjects: ["Customers"],
+    categoriesOfPersonalData: ["Name", "Email address"],
+    specialCategories: false,
+    largeScale: false,
+    recipients: ["External accountant"],
+    processors: [],
+    thirdCountryTransfers: null,
+    transferSafeguard: null,
+    retentionPeriod: "7 years after contract termination",
+    securityMeasures: [],
+    systems: [],
+    ownerMemberId: priya.id,
+    ownerActive: true,
+    owner: priya,
+    reviewIntervalDays: 365,
+    lastReviewedOn: "2026-06-01",
+    lastReviewedAt: "2026-06-01T10:00:00Z",
+    reviewNote: null,
+    nextReviewDueOn: "2027-06-01",
+    reviewState: "upcoming",
+    overdue: false,
+    dpiaStatus: "not_required",
+    dpiaScreeningStale: false,
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    createdAt: "2026-01-10T09:00:00Z",
+    revisedByMemberId: priya.id,
+    revisedBy: priya,
+    revisedAt: "2026-01-10T09:00:00Z",
+    ...overrides,
+  };
+}
+
+async function spaNavigate(page: Page, href: string) {
+  await page.evaluate((targetHref) => {
+    const link = document.createElement("a");
+    link.href = targetHref;
+    link.textContent = "Navigate";
+    document.body.append(link);
+    link.click();
+    link.remove();
+  }, href);
+}
+
+async function mock17ItemDesktopRail(page: Page) {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, fullOperator);
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: fullOperator }));
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        total: 0,
+        passed: 0,
+        failed: 0,
+        insufficientEvidence: 0,
+        tenantCount: 0,
+        repositoryCount: 0,
+        latestCheckedAt: null,
+        recentChecks: [],
+      },
+    }),
+  );
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        packs: [
+          makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
+          makePack("eu-gdpr", "2016/679", "GDPR", false),
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/data-subject-requests*", (route) =>
+    route.fulfill({ json: makeDsrListPayload(fullOperator, 1) }),
+  );
+  await page.route("**/api/example/roster", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: fullOperator.workspaceId,
+        members: [{ memberId: fullOperator.memberId, displayName: "Priya Shah", role: "operator" }],
+      },
+    }),
+  );
+}
+
+function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
+  return nav.evaluate((navEl) => {
+    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+    let scroller: HTMLElement | null = items;
+    while (scroller && scroller !== navEl) {
+      const overflowY = window.getComputedStyle(scroller).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    const selected = scroller?.querySelector<HTMLElement>('[aria-current="page"]') ?? null;
+    const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
+    if (!scroller || !selected || !footerWrap) return null;
+
+    const scrollerRect = scroller.getBoundingClientRect();
+    const itemRect = selected.getBoundingClientRect();
+    const topFade = navEl.getAttribute("data-oc-rail-overflow-top") === "true"
+      ? Number.parseFloat(window.getComputedStyle(navEl.firstElementChild!, "::after").height) || 0
+      : 0;
+    const bottomFade = navEl.getAttribute("data-oc-rail-overflow-bottom") === "true"
+      ? Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0
+      : 0;
+    const hit = document.elementFromPoint(
+      itemRect.left + itemRect.width / 2,
+      itemRect.top + itemRect.height / 2,
+    );
+    return {
+      overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
+      overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+      clearsTopFade: itemRect.top >= scrollerRect.top + topFade - 1,
+      clearsBottomFade: itemRect.bottom <= scrollerRect.bottom - bottomFade + 1,
+      hitsSelf: selected.contains(hit),
+    };
+  });
+}
+
+test(
+  "desktop 17-item rail avoids stranded section headings at 1440x900",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mock17ItemDesktopRail(page);
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
+
+    await expect.poll(async () => {
+      return nav.evaluate((navEl) => {
+        const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+        let scroller: HTMLElement | null = items;
+        while (scroller && scroller !== navEl) {
+          const overflowY = window.getComputedStyle(scroller).overflowY;
+          if (overflowY === "auto" || overflowY === "scroll") break;
+          scroller = scroller.parentElement;
+        }
+        const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
+        if (!scroller || !footerWrap) return null;
+
+        const scrollerRect = scroller.getBoundingClientRect();
+        const bottomFade = Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0;
+        const stranded: string[] = [];
+        for (const group of scroller.querySelectorAll<HTMLElement>('[role="group"]')) {
+          const heading = group.querySelector<HTMLElement>(':scope > div:first-child:not([class*="visually"])');
+          const firstLink = group.querySelector<HTMLElement>("a[href]");
+          if (!heading || !firstLink) continue;
+          const headingRect = heading.getBoundingClientRect();
+          if (headingRect.bottom <= scrollerRect.top || headingRect.top >= scrollerRect.bottom) continue;
+          const linkRect = firstLink.getBoundingClientRect();
+          const linkClearsFadeStart = linkRect.top < scrollerRect.bottom - bottomFade;
+          const linkMidVisible = linkRect.top + linkRect.height / 2 < scrollerRect.bottom;
+          if (!linkClearsFadeStart || !linkMidVisible) {
+            stranded.push(heading.textContent?.trim() ?? "unknown");
+          }
+        }
+        return {
+          overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+          stranded,
+        };
+      });
+    }).toEqual({
+      overflowBottom: "true",
+      stranded: [],
+    });
+  },
+);
+
+test(
+  "desktop 17-item rail clears scroll fades on aligned active items",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mock17ItemDesktopRail(page);
+
+    await page.goto("/audits");
+    await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
+
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
+      overflowTop: "true",
+      overflowBottom: "true",
+      clearsTopFade: true,
+      clearsBottomFade: true,
+      hitsSelf: true,
+    });
+
+    await page.setViewportSize({ width: 1440, height: 768 });
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
+      overflowTop: "true",
+      overflowBottom: "true",
+      clearsTopFade: true,
+      clearsBottomFade: true,
+      hitsSelf: true,
+    });
+
+    await spaNavigate(page, "/evidence");
+    await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toMatchObject({
+      clearsTopFade: true,
+      clearsBottomFade: true,
+      hitsSelf: true,
+    });
+  },
+);
+
+test(
+  "desktop 17-item rail keeps live overflow cues attached across sidebar collapse",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 768 });
+    await mock17ItemDesktopRail(page);
+
+    await page.goto("/trust-center");
+    await expect(page.getByRole("heading", { level: 1, name: "Trust Center", exact: true })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
+
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
+      overflowTop: "true",
+      overflowBottom: null,
+      clearsTopFade: true,
+      clearsBottomFade: true,
+      hitsSelf: true,
+    });
+
+    await nav.locator(".rail-collapse-btn").click();
+    await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+    // Wait until Astryx finishes its collapse transition and removes any transient [inert] clone.
+    await expect.poll(() =>
+      page.evaluate(() => document.querySelectorAll("nav.workspace-sidebar").length),
+    ).toBe(1);
+
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
+      overflowTop: "true",
+      overflowBottom: null,
+      clearsTopFade: true,
+      clearsBottomFade: true,
+      hitsSelf: true,
+    });
+
+    // Scrolling the live collapsed rail to the top must update live overflow edge attributes.
+    await nav.evaluate((navEl) => {
+      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+      let scroller: HTMLElement | null = items;
+      while (scroller && scroller !== navEl) {
+        const overflowY = window.getComputedStyle(scroller).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") break;
+        scroller = scroller.parentElement;
+      }
+      if (scroller) {
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+    });
+
+    await expect.poll(() =>
+      nav.evaluate((navEl) => ({
+        overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
+        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+      })),
+    ).toEqual({
+      overflowTop: null,
+      overflowBottom: "true",
+    });
+  },
+);
+
+test("privacy-records background check waits for framework packs, skips active GDPR, and stops focus refetches once confirmed", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  let dsrRequests = 0;
+  let activityRequests = 0;
+  await page.route("**/api/data-subject-requests*", (route) => {
+    dsrRequests += 1;
+    return route.fulfill({ json: makeDsrListPayload(operator, 0) });
+  });
+  await page.route("**/api/processing-activities*", (route) => {
+    activityRequests += 1;
+    return route.fulfill({
+      json: { access: operator, summary: emptyActivitySummary, activities: [], nextBefore: null },
+    });
+  });
+
+  // 1. Shell-loads-packs route (/policies) with GDPR active: wait for packs, then issue zero privacy-record reads.
+  let releasePacks!: () => void;
+  let packsHeld = new Promise<void>((resolve) => { releasePacks = resolve; });
+  let packsRequested!: () => void;
+  let packsSeen = new Promise<void>((resolve) => { packsRequested = resolve; });
+  let packsStatus = 200;
+  let gdprActive = true;
+
+  await page.route("**/api/framework-packs", async (route) => {
+    packsRequested();
+    await packsHeld;
+    if (packsStatus !== 200) {
+      return route.fulfill({ status: packsStatus, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        packs: [
+          makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
+          makePack("eu-gdpr", "2016/679", "GDPR", gdprActive),
+        ],
+      },
+    });
+  });
+
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await packsSeen;
+  await page.waitForTimeout(50);
+  expect(dsrRequests).toBe(0);
+  expect(activityRequests).toBe(0);
+
+  releasePacks();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  await page.waitForTimeout(50);
+  expect(dsrRequests).toBe(0);
+  expect(activityRequests).toBe(0);
+
+  // 2. Page-loads-packs route (/) with GDPR active: wait for Home's packs read, then issue zero privacy-record reads.
+  packsHeld = new Promise<void>((resolve) => { releasePacks = resolve; });
+  packsSeen = new Promise<void>((resolve) => { packsRequested = resolve; });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  await packsSeen;
+  await page.waitForTimeout(50);
+  expect(dsrRequests).toBe(0);
+  expect(activityRequests).toBe(0);
+
+  releasePacks();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  await page.waitForTimeout(50);
+  expect(dsrRequests).toBe(0);
+  expect(activityRequests).toBe(0);
+
+  // 3. Fallback when /api/framework-packs fails: privacy-records read runs and surfaces Privacy when DSRs exist.
+  packsStatus = 500;
+  packsHeld = Promise.resolve();
+  await page.route("**/api/data-subject-requests*", (route) => {
+    dsrRequests += 1;
+    return route.fulfill({ json: makeDsrListPayload(operator, 1) });
+  });
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  expect(dsrRequests).toBe(1);
+
+  // 4. Once records are confirmed true, window focus past the 60 s stale window does not refetch DSRs.
+  await page.clock.install();
+  packsStatus = 200;
+  gdprActive = false;
+  dsrRequests = 0;
+
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  expect(dsrRequests).toBe(1);
+
+  await page.clock.fastForward("01:15");
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await page.clock.runFor(200);
+  expect(dsrRequests).toBe(1);
+});
+
+test("privacy-records check enforces workspace scope on DSR responses and preserves Privacy from retired activities and detail caches", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        packs: [
+          makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
+          makePack("eu-gdpr", "2016/679", "GDPR", false),
+        ],
+      },
+    }),
+  );
+
+  const otherWorkspace: WorkspaceAccess = {
+    workspaceId: "other-workspace",
+    memberId: "other-member",
+    role: "operator",
+  };
+
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+
+  // 1. Cross-workspace DSR list response is rejected by sameMemberScope and never leaks Privacy.
+  let activityRequests = 0;
+  let dsrResponded!: () => void;
+  const dsrDone = new Promise<void>((resolve) => { dsrResponded = resolve; });
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) => {
+    dsrResponded();
+    return route.fulfill({ json: makeDsrListPayload(otherWorkspace, 4) });
+  });
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    activityRequests += 1;
+    return route.fulfill({
+      json: { access: operator, summary: emptyActivitySummary, activities: [], nextBefore: null },
+    });
+  });
+
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await dsrDone;
+  await page.waitForTimeout(50);
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
+  expect(activityRequests).toBe(0);
+
+  // 2. Retired-only processing activity populates retiredPresence and keeps Privacy visible across SPA nav within 60 s.
+  let hasRetiredActivity = false;
+  const retiredActivity = makeProcessingActivityRecord({ id: "105", status: "retired", name: "Legacy CRM sync" });
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDsrListPayload(operator, 0) }),
+  );
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("status") === "retired" && hasRetiredActivity) {
+      return route.fulfill({
+        json: {
+          access: operator,
+          summary: emptyActivitySummary,
+          activities: [retiredActivity],
+          nextBefore: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: { access: operator, summary: emptyActivitySummary, activities: [], nextBefore: null },
+    });
+  });
+
+  const initialActivityRead = page.waitForResponse(/\/api\/processing-activities\?.*status=all/);
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await initialActivityRead;
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
+
+  hasRetiredActivity = true;
+  const retiredCheck = page.waitForResponse(/\/api\/processing-activities\?.*status=retired/);
+  await spaNavigate(page, "/privacy/processing-activities");
+  await retiredCheck;
+  await nav.getByRole("link", { name: "Policies", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+
+  // 3. Directly viewed DSR detail keeps Privacy visible across SPA nav, while mismatched-scope detail does not.
+  await page.route(/\/api\/data-subject-requests\/201(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDsrDetailPayload(operator, "201", "DSR-2026-001") }),
+  );
+  await page.route(/\/api\/data-subject-requests\/202(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeDsrDetailPayload(otherWorkspace, "202", "DSR-2026-002") }),
+  );
+  await page.route(/\/api\/data-subject-requests\/20[12]\/events(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, events: [], nextBefore: null } }),
+  );
+  await page.route(/\/api\/data-subject-requests\/20[12]\/requester(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, dsrId: "201", requesterRef: "DSR-2026-001", anonymisedAt: null, requesterDetails: null },
+    }),
+  );
+
+  const initialActivityRead2 = page.waitForResponse(/\/api\/processing-activities\?.*status=all/);
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await initialActivityRead2;
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
+
+  await spaNavigate(page, "/privacy/requests?request=202");
+  await expect(page.getByRole("heading", { level: 1, name: /DSR-2026-002/ })).toBeVisible();
+  await nav.getByRole("link", { name: "Policies", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
+
+  await spaNavigate(page, "/privacy/requests?request=201");
+  await expect(page.getByRole("heading", { level: 1, name: /DSR-2026-001/ })).toBeVisible();
+  await nav.getByRole("link", { name: "Policies", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+
+  // 4. Directly viewed Processing Activity detail keeps Privacy visible across SPA nav.
+  const billingActivity = makeProcessingActivityRecord({ id: "102", name: "Customer billing records" });
+  await page.route(/\/api\/processing-activities\/102(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, activity: billingActivity, latestScreening: null, latestDpia: null },
+    }),
+  );
+  await page.route(/\/api\/processing-activities\/102\/.+/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [], screenings: [], records: [], nextBefore: null } }),
+  );
+
+  const initialActivityRead3 = page.waitForResponse(/\/api\/processing-activities\?.*status=all/);
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await initialActivityRead3;
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
+
+  await spaNavigate(page, "/privacy/processing-activities/102");
+  await expect(page.getByRole("heading", { level: 1, name: "Customer billing records", exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Policies", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
 });

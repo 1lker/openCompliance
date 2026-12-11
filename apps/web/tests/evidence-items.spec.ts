@@ -82,8 +82,7 @@ test("not applicable needs a reason, and a document version is linked to one ite
   });
 
   const required = section.getByRole("listitem").filter({ hasText: evidenceItems[3].name });
-  await required.getByRole("button", { name: `More actions for ${evidenceItems[3].name}` }).click();
-  await page.getByRole("menuitem", { name: "Link document" }).click();
+  await required.getByRole("button", { name: "Link document", exact: true }).click();
   const link = page.getByRole("dialog", { name: "Link document" });
   await link.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Q3 removals log" }).click();
@@ -171,8 +170,8 @@ test("editing a not-applicable item keeps it not applicable, and marking it appl
 const requiredItem = evidenceItems[3];
 
 async function openLinkDrawer(page: Page, section: Locator, name: string) {
-  await section.getByRole("button", { name: `More actions for ${name}` }).click();
-  await page.getByRole("menuitem", { name: "Link document" }).click();
+  await section.getByRole("listitem").filter({ hasText: name })
+    .getByRole("button", { name: "Link document", exact: true }).click();
   const link = page.getByRole("dialog", { name: "Link document" });
   await link.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "Q3 removals log" }).click();
