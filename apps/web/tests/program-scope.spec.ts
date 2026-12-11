@@ -467,16 +467,25 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(dialog.getByRole("list", { name: "Open evidence requests" })).toContainText(control.title);
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   expect(retirements).toHaveLength(0);
-  // A date the field rejects never sends the day typed before it.
+  // While the field holds a date it rejects, it says why, in place of the form's own message for an empty day.
   const retiredOnField = dialog.getByLabel(/First day out of scope/);
+  const emptyDayMessage = dialog.getByText("Choose the first day out of scope.");
+  await expect(emptyDayMessage.first()).toBeVisible();
+  await retiredOnField.fill("31 Feb 2026");
+  await retiredOnField.press("Tab");
+  await expect(retiredOnField).toHaveAttribute("aria-invalid", "true");
+  await expect(emptyDayMessage).toHaveCount(0);
+  await retiredOnField.fill("");
+  await retiredOnField.press("Tab");
+  await expect(emptyDayMessage.first()).toBeVisible();
+  // Enter on text that is not a date sends nothing, even with an earlier day and the reason set.
   await retiredOnField.fill("2026-12-30");
   await retiredOnField.press("Tab");
-  await retiredOnField.fill("31 Feb 2026");
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
-  await dialog.getByRole("button", { name: "Retire entry" }).click();
+  await retiredOnField.fill("abc");
+  await retiredOnField.press("Enter");
+  await retiredOnField.press("Enter");
   await expect(retiredOnField).toBeFocused();
-  await expect(retiredOnField).toHaveAttribute("aria-invalid", "true");
-  await expect(retiredOnField).toHaveValue("31 Feb 2026");
   await expect(dialog.getByRole("button", { name: "Retire entry" })).toBeEnabled();
   expect(retirements).toHaveLength(0);
   await retiredOnField.fill(retiredOn);
