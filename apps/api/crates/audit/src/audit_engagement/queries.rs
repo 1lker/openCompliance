@@ -1,29 +1,44 @@
+use std::collections::HashSet;
+
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, Query, State, rejection::QueryRejection},
     http::HeaderMap,
 };
-use sqlx::PgConnection;
+use sqlx::{FromRow, PgConnection};
 
 use super::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, AuditTarget, ENGAGEMENT_FIELDS,
-    MAX_SELECTIONS, PAGE_SIZE, PEOPLE_SQL, ReviewSummary, SCOPE, applicability_statement,
-    assurance::assurance_sql, document_versions, engagement_in_scope, event, github_window_sample,
-    governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
-    period::PERIOD_STATE_SQL, policies, policy_rosters, prowler, risk_snapshots, risks, team,
+    EngagementFrameworkReadiness, MAX_SELECTIONS, PAGE_SIZE, PEOPLE_SQL, PinnedSelection,
+    ReviewEvidenceKind, ReviewKindSummary, ReviewSummary, SCOPE, applicability_statement,
+    assurance::assurance_sql, controls, document_versions, engagement_in_scope, event,
+    github_window_sample, governance_records, handoff, iso27001_soa, manual_evidence,
+    named_selections,
+    period::{PERIOD_STATE_SQL, PeriodState},
+    policies, policy_rosters, prowler, risk_snapshots, risks, team,
 };
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     checks::NextAuditMilestone,
+    config::DueSoonWindow,
     errors,
     page_cursor::{AfterQuery, after_cursor},
     people, vendors,
 };
 
+#[derive(FromRow)]
+struct ReviewLedgerRow {
+    kind: String,
+    item_key: String,
+    disposition: Option<String>,
+}
+
 async fn review_summary(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
+    selections: &[PinnedSelection],
+    document_versions: &[document_versions::SelectedDocumentVersion],
 ) -> Result<ReviewSummary, AppError> {
     const QUERY: &str = concat!(
         "WITH pinned_policies AS (
@@ -33,56 +48,193 @@ async fn review_summary(
         pinned_policy_revisions_sql!(),
         ") sp
              WHERE _e.workspace_id = $1 AND _e.id = $2
-         ),
-         latest AS (
-             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
-                     WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id
-                       AND f.kind = 'disposition' AND f.check_id = c.check_id
-                       AND f.evidence_revision_digest = c.evidence_revision_digest
-                     ORDER BY f.id DESC LIMIT 1) AS disposition
-             FROM audit_engagement_checks c WHERE c.workspace_id = $1 AND c.engagement_id = $2
-             UNION ALL
-             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
-                     WHERE f.workspace_id = r.workspace_id AND f.engagement_id = r.engagement_id
-                       AND f.kind = 'disposition' AND f.finding_id = r.finding_id AND f.report_id = r.report_id
-                     ORDER BY f.id DESC LIMIT 1)
-             FROM audit_engagement_reports r WHERE r.workspace_id = $1 AND r.engagement_id = $2
-             UNION ALL
-             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
-                     WHERE f.workspace_id = $1 AND f.engagement_id = $2
-                       AND f.kind = 'disposition' AND f.policy_id = sp.policy_id
-                       AND f.policy_revision = sp.revision
-                     ORDER BY f.id DESC LIMIT 1)
-             FROM pinned_policies sp
-             UNION ALL
-             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
-                     WHERE f.workspace_id = pr.workspace_id AND f.engagement_id = pr.engagement_id
-                       AND f.kind = 'disposition' AND f.policy_roster_id = pr.id
-                     ORDER BY f.id DESC LIMIT 1)
-             FROM audit_engagement_policy_rosters pr WHERE pr.workspace_id = $1 AND pr.engagement_id = $2
-             UNION ALL
-             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
-                     WHERE f.workspace_id = s.workspace_id AND f.engagement_id = s.engagement_id
-                       AND f.kind = 'disposition' AND f.iso27001_soa_version_id = s.soa_version_id
-                     ORDER BY f.id DESC LIMIT 1)
-             FROM audit_engagement_iso27001_soa s WHERE s.workspace_id = $1 AND s.engagement_id = $2
-             UNION ALL
-             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
-                     WHERE f.workspace_id = rs.workspace_id AND f.engagement_id = rs.engagement_id
-                       AND f.kind = 'disposition' AND f.risk_snapshot_id = rs.snapshot_id
-                     ORDER BY f.id DESC LIMIT 1)
-             FROM audit_engagement_risk_snapshots rs WHERE rs.workspace_id = $1 AND rs.engagement_id = $2)
-         SELECT count(*) FILTER (WHERE disposition = 'accepted') AS accepted,
-                count(*) FILTER (WHERE disposition IN ('follow_up_requested', 'exception_noted')) AS flagged,
-                count(*) FILTER (WHERE disposition IS NULL) AS waiting_for_review
-         FROM latest"
+         )
+         SELECT 'check'::text AS kind,
+                (c.check_id || ':' || c.evidence_revision_digest) AS item_key,
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id
+                   AND f.kind = 'disposition' AND f.check_id = c.check_id
+                   AND f.evidence_revision_digest = c.evidence_revision_digest
+                 ORDER BY f.id DESC LIMIT 1) AS disposition
+         FROM audit_engagement_checks c WHERE c.workspace_id = $1 AND c.engagement_id = $2
+         UNION ALL
+         SELECT 'report'::text,
+                (r.finding_id || ':' || r.report_id),
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = r.workspace_id AND f.engagement_id = r.engagement_id
+                   AND f.kind = 'disposition' AND f.finding_id = r.finding_id AND f.report_id = r.report_id
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_reports r WHERE r.workspace_id = $1 AND r.engagement_id = $2
+         UNION ALL
+         SELECT 'policy'::text,
+                (sp.policy_id::text || ':' || sp.revision::text),
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = $1 AND f.engagement_id = $2
+                   AND f.kind = 'disposition' AND f.policy_id = sp.policy_id
+                   AND f.policy_revision = sp.revision
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM pinned_policies sp
+         UNION ALL
+         SELECT 'policy_roster'::text,
+                pr.id::text,
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = pr.workspace_id AND f.engagement_id = pr.engagement_id
+                   AND f.kind = 'disposition' AND f.policy_roster_id = pr.id
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_policy_rosters pr WHERE pr.workspace_id = $1 AND pr.engagement_id = $2
+         UNION ALL
+         SELECT CASE WHEN dv.evidence_request_id IS NOT NULL
+                     THEN 'evidence_request_upload'::text
+                     ELSE 'document_version'::text END,
+                (dv.document_id::text || ':' || dv.document_version::text),
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = dv.workspace_id AND f.engagement_id = dv.engagement_id
+                   AND f.kind = 'disposition' AND f.document_id = dv.document_id
+                   AND f.document_version = dv.document_version
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_document_versions dv WHERE dv.workspace_id = $1 AND dv.engagement_id = $2
+         UNION ALL
+         SELECT 'control'::text,
+                (ctrl.control_id::text || ':' || ctrl.control_revision::text),
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = ctrl.workspace_id AND f.engagement_id = ctrl.engagement_id
+                   AND f.kind = 'disposition' AND f.pinned_control_id = ctrl.control_id
+                   AND f.pinned_control_revision = ctrl.control_revision
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_controls ctrl WHERE ctrl.workspace_id = $1 AND ctrl.engagement_id = $2
+         UNION ALL
+         SELECT 'manual_evidence'::text,
+                (me.control_id::text || ':' || me.manual_evidence_id::text),
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = me.workspace_id AND f.engagement_id = me.engagement_id
+                   AND f.kind = 'disposition' AND f.control_id = me.control_id
+                   AND f.manual_evidence_id = me.manual_evidence_id
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_manual_evidence me WHERE me.workspace_id = $1 AND me.engagement_id = $2
+         UNION ALL
+         SELECT 'prowler_evidence'::text,
+                (pe.control_id::text || ':' || pe.prowler_evidence_id::text || ':' || pe.control_revision::text),
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = pe.workspace_id AND f.engagement_id = pe.engagement_id
+                   AND f.kind = 'disposition' AND f.prowler_control_id = pe.control_id
+                   AND f.prowler_evidence_id = pe.prowler_evidence_id
+                   AND f.prowler_control_revision = pe.control_revision
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_prowler_evidence pe WHERE pe.workspace_id = $1 AND pe.engagement_id = $2
+         UNION ALL
+         SELECT 'applicability_statement'::text,
+                st.statement_id::text,
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = st.workspace_id AND f.engagement_id = st.engagement_id
+                   AND f.kind = 'disposition' AND f.applicability_statement_id = st.statement_id
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_applicability_statements st WHERE st.workspace_id = $1 AND st.engagement_id = $2
+         UNION ALL
+         SELECT 'iso27001_soa'::text,
+                s.soa_version_id::text,
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = s.workspace_id AND f.engagement_id = s.engagement_id
+                   AND f.kind = 'disposition' AND f.iso27001_soa_version_id = s.soa_version_id
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_iso27001_soa s WHERE s.workspace_id = $1 AND s.engagement_id = $2
+         UNION ALL
+         SELECT 'risk'::text,
+                (rk.risk_id::text || ':' || rk.risk_revision::text),
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = rk.workspace_id AND f.engagement_id = rk.engagement_id
+                   AND f.kind = 'disposition' AND f.risk_id = rk.risk_id
+                   AND f.risk_revision = rk.risk_revision
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_risks rk WHERE rk.workspace_id = $1 AND rk.engagement_id = $2
+         UNION ALL
+         SELECT 'risk_snapshot'::text,
+                rs.snapshot_id::text,
+                (SELECT f.disposition::text FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = rs.workspace_id AND f.engagement_id = rs.engagement_id
+                   AND f.kind = 'disposition' AND f.risk_snapshot_id = rs.snapshot_id
+                 ORDER BY f.id DESC LIMIT 1)
+         FROM audit_engagement_risk_snapshots rs WHERE rs.workspace_id = $1 AND rs.engagement_id = $2"
     );
-    sqlx::query_as(QUERY)
+    let rows: Vec<ReviewLedgerRow> = sqlx::query_as(QUERY)
         .bind(&engagement.workspace_id)
         .bind(&engagement.id)
-        .fetch_one(connection)
+        .fetch_all(connection)
         .await
-        .map_err(errors::database_unavailable)
+        .map_err(errors::database_unavailable)?;
+
+    let mut unavailable: HashSet<(&'static str, String)> = HashSet::new();
+    for selection in selections {
+        if selection.unavailable_for_review() {
+            unavailable.insert(selection.summary_key());
+        }
+    }
+    for doc in document_versions {
+        if doc.unavailable_for_review()
+            && let Ok(doc_id) = doc.document_id()
+        {
+            let kind = if doc.is_evidence_request_upload() {
+                "evidence_request_upload"
+            } else {
+                "document_version"
+            };
+            unavailable.insert((kind, format!("{doc_id}:{}", doc.version())));
+        }
+    }
+
+    let mut buckets: Vec<ReviewKindSummary> = ReviewEvidenceKind::ALL
+        .iter()
+        .map(|&kind| ReviewKindSummary {
+            kind,
+            total: 0,
+            accepted: 0,
+            waiting_for_review: 0,
+            flagged: 0,
+            not_provided: 0,
+        })
+        .collect();
+
+    for row in rows {
+        let Some(kind) = ReviewEvidenceKind::from_str(&row.kind) else {
+            continue;
+        };
+        let Some(bucket) = buckets.iter_mut().find(|entry| entry.kind == kind) else {
+            continue;
+        };
+        bucket.total += 1;
+        let kind_key = match kind {
+            ReviewEvidenceKind::Check => Some("check"),
+            ReviewEvidenceKind::Report => Some("report"),
+            ReviewEvidenceKind::DocumentVersion => Some("document_version"),
+            ReviewEvidenceKind::EvidenceRequestUpload => Some("evidence_request_upload"),
+            _ => None,
+        };
+        if kind_key.is_some_and(|tag| unavailable.contains(&(tag, row.item_key.clone()))) {
+            bucket.not_provided += 1;
+        } else {
+            match row.disposition.as_deref() {
+                Some("accepted") => bucket.accepted += 1,
+                Some("follow_up_requested" | "exception_noted") => bucket.flagged += 1,
+                _ => bucket.waiting_for_review += 1,
+            }
+        }
+    }
+
+    let by_kind: Vec<ReviewKindSummary> = buckets
+        .into_iter()
+        .filter(|entry| entry.total > 0)
+        .collect();
+    let accepted = by_kind.iter().map(|entry| entry.accepted).sum();
+    let flagged = by_kind.iter().map(|entry| entry.flagged).sum();
+    let waiting_for_review = by_kind.iter().map(|entry| entry.waiting_for_review).sum();
+    let not_provided = by_kind.iter().map(|entry| entry.not_provided).sum();
+
+    Ok(ReviewSummary {
+        accepted,
+        flagged,
+        waiting_for_review,
+        not_provided,
+        by_kind,
+    })
 }
 
 /// The nearest upcoming date of an open audit engagement visible to `member`: `None` when the
@@ -207,6 +359,7 @@ pub async fn list(
 )]
 pub async fn read(
     State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementDetail>, AppError> {
@@ -228,6 +381,7 @@ pub async fn read(
     .await?;
     let mut document_versions =
         document_versions::selections(&mut tx, &engagement, member.is_reviewer(), false).await?;
+    let mut controls = controls::selected(&mut tx, &engagement).await?;
     let mut policies = policies::selected(&mut tx, &engagement, false).await?;
     let policy_rosters = policy_rosters::summaries(&mut tx, &engagement).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
@@ -241,7 +395,35 @@ pub async fn read(
     let risk_snapshots =
         risk_snapshots::selected_headers(&mut tx, &engagement, member.role).await?;
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
-    let review_summary = review_summary(&mut tx, &engagement).await?;
+    let review_summary =
+        review_summary(&mut tx, &engagement, &selections, &document_versions).await?;
+    let framework_readiness = if !member.is_reviewer() {
+        if let Some(pack) = engagement.framework_pack.as_ref() {
+            let on = if engagement.period_state == PeriodState::Ended {
+                engagement.period_until.pred_opt()
+            } else {
+                None
+            };
+            crate::framework_packs::readiness::of_pack(
+                &mut tx,
+                &member,
+                pack.origin,
+                &pack.framework,
+                &pack.edition,
+                window.map(|Extension(w)| w),
+                on,
+            )
+            .await?
+            .map(|report| EngagementFrameworkReadiness {
+                judged_on: report.judged_on(),
+                figure: report.figure().clone(),
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     if selections.len()
         + vendor_ids.len()
         + manual_evidence_selections.len()
@@ -249,6 +431,7 @@ pub async fn read(
         + usize::from(applicability_statement.is_some())
         + usize::from(github_window_sample.is_some())
         + document_versions.len()
+        + controls.len()
         + policies::count(&policies)
         + policy_rosters.len()
         + risks.len()
@@ -273,6 +456,7 @@ pub async fn read(
     people::as_seen_by(member.role, [&mut engagement]);
     people::as_seen_by(member.role, &mut selections);
     people::as_seen_by(member.role, &mut document_versions);
+    people::as_seen_by(member.role, &mut controls);
     people::as_seen_by(member.role, &mut applicability_statement);
     people::as_seen_by(member.role, &mut prowler_evidence);
     people::as_seen_by(member.role, &mut policies);
@@ -298,8 +482,10 @@ pub async fn read(
         internal_audits,
         management_reviews,
         nonconformities,
+        controls,
         iso27001_soa,
         risk_snapshots,
+        framework_readiness,
         review_summary,
     }))
 }

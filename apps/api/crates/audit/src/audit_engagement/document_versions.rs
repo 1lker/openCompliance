@@ -10,7 +10,7 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
@@ -40,6 +40,7 @@ use crate::{
 /// Frozen columns of a selected version with the document's current title. Alias `s` is the selection.
 const SELECTED_FIELDS: &str = concat!(
     "s.control_id::text AS control_id, s.pin_id::text AS pin_id,
+    s.evidence_request_id::text AS evidence_request_id, s.submission_attempt,
     s.document_id::text AS document_id, d.title AS document_title, s.document_version AS version,
     'sha256:' || s.content_digest AS digest, v.file_name, v.content_type, v.size_bytes, v.uploaded_at,
     s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name, ",
@@ -108,10 +109,38 @@ impl DocumentVersionSelection {
     }
 }
 
+/// A document version uploaded on an evidence request submission, frozen into the engagement.
+#[derive(Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct EvidenceRequestUploadSelection {
+    pub(super) control_id: String,
+    pub(super) evidence_request_id: String,
+    pub(super) attempt: i32,
+}
+
+impl EvidenceRequestUploadSelection {
+    pub(super) fn valid(&self) -> bool {
+        self.ids().is_ok()
+    }
+
+    pub(super) fn ids(&self) -> Result<(i64, i64, i32), AppError> {
+        if self.attempt <= 0 {
+            return Err(invalid());
+        }
+        Ok((
+            positive_id(&self.control_id)?,
+            positive_id(&self.evidence_request_id)?,
+            self.attempt,
+        ))
+    }
+}
+
 #[derive(FromRow)]
 struct SelectedDocumentVersionRow {
     control_id: String,
-    pin_id: String,
+    pin_id: Option<String>,
+    evidence_request_id: Option<String>,
+    submission_attempt: Option<i32>,
     document_id: String,
     document_title: String,
     version: i32,
@@ -138,7 +167,18 @@ struct SelectedDocumentVersionRow {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SelectedDocumentVersion {
     control_id: String,
-    pin_id: String,
+    /// Control document pin ID when pinned from control documents; absent for evidence-request uploads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pin_id: Option<String>,
+    /// Evidence request ID when pinned from an evidence-request upload; absent for control pins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    evidence_request_id: Option<String>,
+    /// Submission attempt number when pinned from an evidence-request upload.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    submission_attempt: Option<i32>,
     document_id: String,
     document_title: String,
     version: i32,
@@ -245,6 +285,14 @@ impl SelectedDocumentVersion {
     pub(super) fn file_name(&self) -> &str {
         &self.file_name
     }
+
+    pub(super) fn is_evidence_request_upload(&self) -> bool {
+        self.evidence_request_id.is_some()
+    }
+
+    pub(super) fn unavailable_for_review(&self) -> bool {
+        self.withdrawn() || self.redaction_missing() || (self.tombstoned() && !self.is_redacted())
+    }
 }
 
 async fn hydrate_selection(
@@ -257,6 +305,8 @@ async fn hydrate_selection(
     let mut selection = SelectedDocumentVersion {
         control_id: row.control_id,
         pin_id: row.pin_id,
+        evidence_request_id: row.evidence_request_id,
+        submission_attempt: row.submission_attempt,
         document_id: row.document_id,
         document_title: row.document_title,
         version: row.version,
@@ -796,4 +846,183 @@ pub(super) async fn attach(
         return Err(invalid());
     }
     Ok(())
+}
+
+/// Governing date of an evidence-request uploaded document: the date the submission recorded it for.
+pub(super) async fn governing_request_upload(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    control_id: &str,
+    evidence_request_id: &str,
+    attempt: i32,
+) -> Result<Option<Governing>, AppError> {
+    let (Ok(control), Ok(request_id)) = (positive_id(control_id), positive_id(evidence_request_id))
+    else {
+        return Ok(None);
+    };
+    if attempt <= 0 {
+        return Ok(None);
+    }
+    Ok(sqlx::query_scalar::<_, NaiveDate>(
+        "SELECT s.evidence_on
+         FROM control_evidence_request_submissions s
+         LEFT JOIN control_evidence_request_reviews rev
+           ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
+            = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
+         WHERE s.workspace_id = $1 AND s.control_id = $2
+           AND s.evidence_request_id = $3 AND s.attempt = $4
+           AND s.document_id IS NOT NULL
+           AND (rev.decision IS NULL OR rev.decision NOT IN ('returned', 'rejected'))",
+    )
+    .bind(workspace_id)
+    .bind(control)
+    .bind(request_id)
+    .bind(attempt)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(|date| Governing {
+        date,
+        kind: GoverningDateKind::EvidenceDated,
+    }))
+}
+
+/// Freezes an evidence-request uploaded document version and digest into the engagement.
+pub(super) async fn attach_request_upload(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    selection: &EvidenceRequestUploadSelection,
+) -> Result<(), AppError> {
+    let (control, request_id, attempt) = selection.ids()?;
+    let (evidence_on, tombstoned_at): (NaiveDate, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT s.evidence_on, v.tombstoned_at
+         FROM control_evidence_request_submissions s
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+            = (s.workspace_id, s.document_id, s.document_version, s.content_digest)
+         LEFT JOIN control_evidence_request_reviews rev
+           ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
+            = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
+         WHERE s.workspace_id = $1 AND s.control_id = $2
+           AND s.evidence_request_id = $3 AND s.attempt = $4
+           AND s.document_id IS NOT NULL
+           AND (rev.decision IS NULL OR rev.decision NOT IN ('returned', 'rejected'))
+         FOR SHARE OF s, v",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(control)
+    .bind(request_id)
+    .bind(attempt)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(selection_unavailable)?;
+    if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    let governing = Governing {
+        date: evidence_on,
+        kind: GoverningDateKind::EvidenceDated,
+    };
+    if !governing.inside(engagement.window()) {
+        return Err(selection_unavailable());
+    }
+    let inserted = sqlx::query(
+        "INSERT INTO audit_engagement_document_versions
+             (workspace_id, engagement_id, control_id, evidence_request_id, submission_attempt,
+              document_id, document_version, content_digest, evidence_on)
+         SELECT workspace_id, $2, control_id, evidence_request_id, attempt,
+                document_id, document_version, content_digest, evidence_on
+         FROM control_evidence_request_submissions
+         WHERE workspace_id = $1 AND control_id = $3
+           AND evidence_request_id = $4 AND attempt = $5
+           AND document_id IS NOT NULL
+         ON CONFLICT (workspace_id, engagement_id, document_id, document_version) DO NOTHING",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(control)
+    .bind(request_id)
+    .bind(attempt)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    if inserted.rows_affected() != 1 {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// Verifies that `(document_id, version)` is pinned to `engagement` and currently available to
+/// `member` before recording a disposition or follow-up on it.
+pub(super) async fn verify_selected_for_feedback(
+    mut tx: Transaction<'static, Postgres>,
+    member: &Member,
+    engagement: &AuditEngagement,
+    document_id: i64,
+    version: i32,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    let row: Option<(Option<DateTime<Utc>>, Option<i64>, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT s.withdrawn_at, s.redaction_id, v.tombstoned_at
+         FROM audit_engagement_document_versions s
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+            = (s.workspace_id, s.document_id, s.document_version, s.content_digest)
+         WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version)
+             = ($1, $2, $3, $4)",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let Some((withdrawn_at, redaction_id, tombstoned_at)) = row else {
+        return Err(not_found());
+    };
+    let target_ref = format!("{document_id}:v{version}");
+    if withdrawn_at.is_some() {
+        return Err(deny_audit_record_access(
+            tx,
+            member,
+            Some(&engagement.id),
+            "document_version",
+            &target_ref,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
+    }
+    let restricted = engagement.restricts_documents() || redaction_id.is_some();
+    if restricted {
+        let resolved = redactions::resolve_document_redaction(
+            &mut tx,
+            &member.workspace_id,
+            document_id,
+            version,
+            redaction_id,
+        )
+        .await?;
+        if resolved.is_none() {
+            if tombstoned_at.is_some() {
+                return Err(conflict(ErrorCode::EvidenceTombstoned));
+            }
+            if member.is_reviewer() {
+                return Err(deny_audit_record_access(
+                    tx,
+                    member,
+                    Some(&engagement.id),
+                    "document_version",
+                    &target_ref,
+                    "unredacted_export_restricted",
+                    ErrorCode::UnredactedExportRestricted,
+                )
+                .await);
+            }
+        }
+    } else if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    Ok(tx)
 }

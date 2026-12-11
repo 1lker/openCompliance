@@ -30,6 +30,7 @@ define_openapi! {
         audit_engagement::read_report,
         audit_engagement::read_report_file,
         audit_engagement::manual_evidence::read,
+        audit_engagement::controls::read,
         audit_engagement::applicability_statement::read,
         audit_engagement::policies::get_engagement_policy,
         audit_engagement::policy_rosters::get_engagement_policy_roster,

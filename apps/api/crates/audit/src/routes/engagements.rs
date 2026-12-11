@@ -187,6 +187,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/audit-engagements/{id}/controls/{control_id}/revisions/{revision}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::controls::read,
+            ),
+        )
+        .route(
             "/audit-engagements/{id}/feedback",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),

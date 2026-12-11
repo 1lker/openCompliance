@@ -67,6 +67,7 @@ pub mod applicability_statement;
 pub mod assurance;
 pub mod candidates;
 pub mod continuity;
+pub mod controls;
 mod create_input;
 mod creation;
 pub mod document_versions;
@@ -97,7 +98,8 @@ pub use creation::*;
 pub use queries::*;
 pub use selected::*;
 pub use types::{
-    AuditEngagement, AuditEngagementDetail, AuditEngagementPage, EngagementActor, ReviewSummary,
+    AuditEngagement, AuditEngagementDetail, AuditEngagementPage, EngagementActor,
+    EngagementFrameworkReadiness, ReviewEvidenceKind, ReviewKindSummary, ReviewSummary,
 };
 
 pub(crate) use pinning::policy_event;
@@ -144,17 +146,31 @@ const ENGAGEMENT_FIELDS: &str = concat!(
        WHERE _e.workspace_id = e.workspace_id AND _e.id = e.id)
     + (SELECT count(*) FROM audit_engagement_policy_rosters pr
        WHERE pr.workspace_id = e.workspace_id AND pr.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_document_versions dv
+       WHERE dv.workspace_id = e.workspace_id AND dv.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_controls ctrl
+       WHERE ctrl.workspace_id = e.workspace_id AND ctrl.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_manual_evidence me
+       WHERE me.workspace_id = e.workspace_id AND me.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_prowler_evidence pe
+       WHERE pe.workspace_id = e.workspace_id AND pe.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_applicability_statements st
+       WHERE st.workspace_id = e.workspace_id AND st.engagement_id = e.id)
     + (SELECT count(*) FROM audit_engagement_iso27001_soa s
        WHERE s.workspace_id = e.workspace_id AND s.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_risks rk
+       WHERE rk.workspace_id = e.workspace_id AND rk.engagement_id = e.id)
     + (SELECT count(*) FROM audit_engagement_risk_snapshots rs
        WHERE rs.workspace_id = e.workspace_id AND rs.engagement_id = e.id) AS review_items,
     (SELECT count(*) FROM audit_engagement_checks c
-     WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id AND NOT EXISTS (
+     WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id
+       AND c.withdrawn_at IS NULL AND NOT EXISTS (
          SELECT 1 FROM audit_engagement_feedback f
          WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id AND f.kind = 'disposition'
            AND f.check_id = c.check_id AND f.evidence_revision_digest = c.evidence_revision_digest))
     + (SELECT count(*) FROM audit_engagement_reports c
-       WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id AND NOT EXISTS (
+       WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id
+         AND c.withdrawn_at IS NULL AND NOT EXISTS (
            SELECT 1 FROM audit_engagement_feedback f
            WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id AND f.kind = 'disposition'
              AND f.finding_id = c.finding_id AND f.report_id = c.report_id))
@@ -173,11 +189,44 @@ const ENGAGEMENT_FIELDS: &str = concat!(
            SELECT 1 FROM audit_engagement_feedback f
            WHERE f.workspace_id = pr.workspace_id AND f.engagement_id = pr.engagement_id AND f.kind = 'disposition'
              AND f.policy_roster_id = pr.id))
+    + (SELECT count(*) FROM audit_engagement_document_versions dv
+       WHERE dv.workspace_id = e.workspace_id AND dv.engagement_id = e.id
+         AND dv.withdrawn_at IS NULL AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = dv.workspace_id AND f.engagement_id = dv.engagement_id AND f.kind = 'disposition'
+             AND f.document_id = dv.document_id AND f.document_version = dv.document_version))
+    + (SELECT count(*) FROM audit_engagement_controls ctrl
+       WHERE ctrl.workspace_id = e.workspace_id AND ctrl.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = ctrl.workspace_id AND f.engagement_id = ctrl.engagement_id AND f.kind = 'disposition'
+             AND f.pinned_control_id = ctrl.control_id AND f.pinned_control_revision = ctrl.control_revision))
+    + (SELECT count(*) FROM audit_engagement_manual_evidence me
+       WHERE me.workspace_id = e.workspace_id AND me.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = me.workspace_id AND f.engagement_id = me.engagement_id AND f.kind = 'disposition'
+             AND f.control_id = me.control_id AND f.manual_evidence_id = me.manual_evidence_id))
+    + (SELECT count(*) FROM audit_engagement_prowler_evidence pe
+       WHERE pe.workspace_id = e.workspace_id AND pe.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = pe.workspace_id AND f.engagement_id = pe.engagement_id AND f.kind = 'disposition'
+             AND f.prowler_control_id = pe.control_id
+             AND f.prowler_evidence_id = pe.prowler_evidence_id
+             AND f.prowler_control_revision = pe.control_revision))
+    + (SELECT count(*) FROM audit_engagement_applicability_statements st
+       WHERE st.workspace_id = e.workspace_id AND st.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = st.workspace_id AND f.engagement_id = st.engagement_id AND f.kind = 'disposition'
+             AND f.applicability_statement_id = st.statement_id))
     + (SELECT count(*) FROM audit_engagement_iso27001_soa s
        WHERE s.workspace_id = e.workspace_id AND s.engagement_id = e.id AND NOT EXISTS (
            SELECT 1 FROM audit_engagement_feedback f
            WHERE f.workspace_id = s.workspace_id AND f.engagement_id = s.engagement_id AND f.kind = 'disposition'
              AND f.iso27001_soa_version_id = s.soa_version_id))
+    + (SELECT count(*) FROM audit_engagement_risks rk
+       WHERE rk.workspace_id = e.workspace_id AND rk.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = rk.workspace_id AND f.engagement_id = rk.engagement_id AND f.kind = 'disposition'
+             AND f.risk_id = rk.risk_id AND f.risk_revision = rk.risk_revision))
     + (SELECT count(*) FROM audit_engagement_risk_snapshots rs
        WHERE rs.workspace_id = e.workspace_id AND rs.engagement_id = e.id AND NOT EXISTS (
            SELECT 1 FROM audit_engagement_feedback f

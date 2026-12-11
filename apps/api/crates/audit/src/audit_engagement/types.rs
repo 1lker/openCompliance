@@ -4,7 +4,7 @@ use utoipa::ToSchema;
 
 use super::{
     assurance::{AssuranceChange, AssuranceType, FrameworkPackRef, Lifecycle, ScopeEntryRef},
-    document_versions, export_restrictions, github_window_sample, governance_records,
+    controls, document_versions, export_restrictions, github_window_sample, governance_records,
     manual_evidence,
     period::{EvidenceWindow, PeriodState},
     policies, policy_rosters, prowler, risks, team,
@@ -20,6 +20,7 @@ use crate::{
     },
     errors::{self, not_found},
     evidence_retention::{redactions::RedactionSummary, types::RestrictedExportClass},
+    framework_packs::readiness::ReadinessFigure,
     people::{NamesPeople, PersonRef},
 };
 
@@ -155,6 +156,40 @@ impl NamesPeople for PinnedSelection {
             Self::Check { withdrawn_by, .. } | Self::Report { withdrawn_by, .. } => {
                 withdrawn_by.as_mut().into_iter().collect()
             }
+        }
+    }
+}
+
+impl PinnedSelection {
+    pub(super) fn unavailable_for_review(&self) -> bool {
+        match self {
+            Self::Check {
+                withdrawn_at,
+                redaction_missing,
+                tombstoned_at,
+                redacted,
+                ..
+            } => {
+                withdrawn_at.is_some()
+                    || *redaction_missing
+                    || (tombstoned_at.is_some() && !*redacted)
+            }
+            Self::Report { withdrawn_at, .. } => withdrawn_at.is_some(),
+        }
+    }
+
+    pub(super) fn summary_key(&self) -> (&'static str, String) {
+        match self {
+            Self::Check {
+                check_id,
+                evidence_revision_digest,
+                ..
+            } => ("check", format!("{check_id}:{evidence_revision_digest}")),
+            Self::Report {
+                finding_id,
+                report_id,
+                ..
+            } => ("report", format!("{finding_id}:{report_id}")),
         }
     }
 }
@@ -355,6 +390,10 @@ pub struct AuditEngagementDetail {
     /// Nonconformities and corrective actions pinned at the revision current when each was added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) nonconformities: Vec<governance_records::SelectedNonconformity>,
+    /// Control register records pinned at their exact revision when added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub(super) controls: Vec<controls::SelectedControl>,
     /// Selected approved ISO/IEC 27001:2022 Statement of Applicability version header.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -363,19 +402,103 @@ pub struct AuditEngagementDetail {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) risk_snapshots: Vec<RiskAssessmentSnapshotHeader>,
+    /// Framework readiness figure for the engagement's linked active pack (operators only,
+    /// judged as of the period's last day once ended or today while open).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) framework_readiness: Option<EngagementFrameworkReadiness>,
     pub(super) review_summary: ReviewSummary,
 }
 
-/// The selected checks, external reports, pinned policies, frozen policy rosters, ISO 27001
-/// Statements of Applicability, and frozen risk assessment snapshots by the latest disposition the
-/// audit team recorded on each: `accepted`, `flagged` (follow-up requested or exception noted) or
-/// `waitingForReview` (none yet). Other kinds carry no disposition, so they are not counted.
-#[derive(Serialize, sqlx::FromRow, ToSchema)]
+/// Framework readiness figure attached to an engagement detail for operators.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EngagementFrameworkReadiness {
+    /// UTC day the readiness figure was judged on: the last day of a closed period or today.
+    pub judged_on: NaiveDate,
+    pub figure: ReadinessFigure,
+}
+
+/// Evidence kind bucket reported inside [`ReviewSummary::by_kind`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewEvidenceKind {
+    Check,
+    Report,
+    Policy,
+    PolicyRoster,
+    DocumentVersion,
+    EvidenceRequestUpload,
+    Control,
+    ManualEvidence,
+    ProwlerEvidence,
+    ApplicabilityStatement,
+    Iso27001Soa,
+    Risk,
+    RiskSnapshot,
+}
+
+impl ReviewEvidenceKind {
+    pub const ALL: [Self; 13] = [
+        Self::Check,
+        Self::Report,
+        Self::Policy,
+        Self::PolicyRoster,
+        Self::DocumentVersion,
+        Self::EvidenceRequestUpload,
+        Self::Control,
+        Self::ManualEvidence,
+        Self::ProwlerEvidence,
+        Self::ApplicabilityStatement,
+        Self::Iso27001Soa,
+        Self::Risk,
+        Self::RiskSnapshot,
+    ];
+
+    pub(super) fn from_str(raw: &str) -> Option<Self> {
+        match raw {
+            "check" => Some(Self::Check),
+            "report" => Some(Self::Report),
+            "policy" => Some(Self::Policy),
+            "policy_roster" => Some(Self::PolicyRoster),
+            "document_version" => Some(Self::DocumentVersion),
+            "evidence_request_upload" => Some(Self::EvidenceRequestUpload),
+            "control" => Some(Self::Control),
+            "manual_evidence" => Some(Self::ManualEvidence),
+            "prowler_evidence" => Some(Self::ProwlerEvidence),
+            "applicability_statement" => Some(Self::ApplicabilityStatement),
+            "iso27001_soa" => Some(Self::Iso27001Soa),
+            "risk" => Some(Self::Risk),
+            "risk_snapshot" => Some(Self::RiskSnapshot),
+            _ => None,
+        }
+    }
+}
+
+/// Review-state breakdown for one evidence kind present in the engagement.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewKindSummary {
+    pub kind: ReviewEvidenceKind,
+    pub total: i64,
+    pub accepted: i64,
+    pub waiting_for_review: i64,
+    pub flagged: i64,
+    pub not_provided: i64,
+}
+
+/// Every pinned reviewable evidence item by the latest disposition the audit team recorded in the
+/// feedback ledger (`accepted`, `flagged`, `waitingForReview`), plus items currently unavailable
+/// to the reviewer (`notProvided`: withdrawn, tombstoned without redaction, or awaiting a required
+/// redacted copy), and the same counts broken down by evidence kind.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
-    accepted: i64,
-    flagged: i64,
-    waiting_for_review: i64,
+    pub accepted: i64,
+    pub flagged: i64,
+    pub waiting_for_review: i64,
+    pub not_provided: i64,
+    pub by_kind: Vec<ReviewKindSummary>,
 }
 
 #[derive(sqlx::FromRow)]
