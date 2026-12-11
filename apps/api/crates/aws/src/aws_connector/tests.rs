@@ -1989,9 +1989,20 @@ fn replay_eval(
 #[tokio::test]
 async fn every_test_passes_on_a_healthy_account() {
     let fake = healthy();
+    let (evaluations, _finished_at) = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
+        fake.now_utc,
+        lease(),
+    )
+    .await;
     for rule in rules::ALL {
         assert_eq!(
-            settled(&fake, rule).await,
+            settle(evaluations.clone(), rule),
             (Outcome::Passed, CoverageState::Complete, Vec::new()),
             "{}",
             rule.id
@@ -5013,7 +5024,7 @@ async fn a_run_past_its_deadline_starts_no_rds_read() {
 async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
     let mut fake = healthy();
     fake.clusters_never_answer = Some(US.to_owned());
-    let deadline = Instant::now() + Duration::from_millis(300);
+    let deadline = Instant::now() + Duration::from_millis(60);
     let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
@@ -6256,7 +6267,7 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
     let regions = regions();
     let hanging = Hanging(healthy());
     let started_at = hanging.0.now_utc;
-    let deadline = Instant::now() + Duration::from_millis(300);
+    let deadline = Instant::now() + Duration::from_millis(60);
     let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
