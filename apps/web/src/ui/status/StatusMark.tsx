@@ -10,13 +10,13 @@ import "../ui.css";
 
 /**
  * The seven forms a status can take. The form follows what the reader must notice:
- * - `on`: a switch-like fact that is true (check mark, muted word);
+ * - `on`: a switch-like fact that is true (the check badge in the theme's accent, muted word);
  * - `plain`: off, not yet, ended, or a category value (muted word, no mark);
- * - `done`: a finished outcome that asks nothing (neutral dot);
- * - `progress`: work under way or waiting on someone (accent dot);
- * - `attention`: someone must act (warning icon);
- * - `failure`: something failed and someone must act (error icon);
- * - `badge`: a check result worth stopping for, Failed or Insufficient evidence.
+ * - `done`: a finished outcome that asks nothing (success dot, muted word);
+ * - `progress`: work under way or waiting on someone (accent dot, muted word);
+ * - `attention`: someone must act (warning dot);
+ * - `failure`: something failed and someone must act (error dot);
+ * - `badge`: a value the reader must notice (DESIGN.md 2.3): a tinted badge with its icon.
  */
 export type StatusForm = "on" | "plain" | "done" | "progress" | "attention" | "failure" | "badge";
 
@@ -57,7 +57,14 @@ export function formOf<T, F = typeof UNKNOWN_STATUS>(
 }
 
 const BADGE_ICONS: Record<BadgeTone, MarkIcon> = { error: "close", warning: "warning" };
-const DOT_LABELS = { done: "Done", progress: "In progress" } as const;
+
+/** Each dot form has its own tone, so done, in progress, needs action and failed never read alike. */
+const DOTS = {
+  done: { variant: "success", label: "Done" },
+  progress: { variant: "accent", label: "In progress" },
+  attention: { variant: "warning", label: "Needs action" },
+  failure: { variant: "error", label: "Failed" },
+} as const;
 
 function Detail({ children, size }: { children?: ReactNode; size: StatusTextSize }) {
   if (children === undefined || children === null || children === false) return null;
@@ -67,22 +74,14 @@ function Detail({ children, size }: { children?: ReactNode; size: StatusTextSize
 function markOf(props: StatusMarkProps) {
   switch (props.form) {
     case "on":
-      return <Icon icon="check" size="sm" color="secondary" />;
+      return <Icon icon="oc:statusOn" size="sm" color="accent" />;
     case "plain":
       return props.icon ? <Icon icon={props.icon} size="sm" color="secondary" /> : null;
     case "done":
     case "progress":
-      return (
-        <StatusDot
-          variant={props.form === "done" ? "neutral" : "accent"}
-          label={DOT_LABELS[props.form]}
-          aria-hidden
-        />
-      );
     case "attention":
-      return <Icon icon="warning" size="sm" color="warning" />;
     case "failure":
-      return <Icon icon="error" size="sm" color="error" />;
+      return <StatusDot variant={DOTS[props.form].variant} label={DOTS[props.form].label} aria-hidden />;
     case "badge":
       return null;
   }
@@ -110,6 +109,7 @@ export function StatusMark(props: StatusMarkProps) {
         wrap="wrap"
         className="oc-status-text"
         data-status-form="badge"
+        data-status-tone={props.tone}
         data-status-size={statusSize}
       >
         <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
@@ -117,7 +117,7 @@ export function StatusMark(props: StatusMarkProps) {
       </HStack>
     );
   }
-  const muted = props.form === "on" || props.form === "plain";
+  const muted = props.form !== "attention" && props.form !== "failure";
   return (
     <HStack
       as="span"

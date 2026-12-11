@@ -358,11 +358,12 @@ test("lists every enabled connector with its selection, health and last complete
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   await expect(table.getByRole("row").filter({ hasText: "GitHub" })).toContainText("northwind/payments-api");
-  // A healthy connection is on; a degraded one asks for attention.
+  // A healthy connection is on; a degraded one is a warning badge.
   const healthForm = (provider: string) =>
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
   await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "on");
-  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "attention");
+  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "badge");
+  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-tone", "warning");
   await expect(page.getByText(`${contractProviders.length} connectors`)).toBeVisible();
   expect(reads()).toBe(1);
   await expectAccessible(page);
@@ -373,8 +374,8 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   const table = page.getByRole("table", { name: "Connectors" });
   const mark = (provider: string) =>
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
-  await expect(mark("GitHub")).toHaveAttribute("data-status-form", "failure");
-  await expect(mark("Google Workspace")).toHaveAttribute("data-status-form", "attention");
+  await expect(mark("GitHub")).toHaveAttribute("data-status-tone", "error");
+  await expect(mark("Google Workspace")).toHaveAttribute("data-status-tone", "warning");
   await expectAccessible(page);
 });
 
@@ -1172,7 +1173,7 @@ test("email domains count the listed domains, and a run that read only part of i
   await expect(connectorRow(page, "Email domains").locator("time[datetime='2026-12-04T06:00:00Z']")).toHaveCount(1);
 
   await openInventory(page, [github], { emailDomains: listedEmailDomains(false) });
-  await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-form", "attention");
+  await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-tone", "warning");
   await expect(connectorRow(page, "Email domains").locator("time[datetime='2026-12-04T06:00:00Z']")).toHaveCount(1);
 
   await openInventory(page, [github], { emailDomains: noEmailDomains });

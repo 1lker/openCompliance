@@ -81,15 +81,24 @@ const progressBarComponents = {
   },
 } as const;
 
-/** The two status badges are tinted with the theme's muted pairs, so neither glares in dark mode. */
+/**
+ * The status badges are tinted, not solid, with the theme's muted pairs, and take the theme's smallest corner
+ * (`--radius-inner`), so a badge reads as a label and not as a pill. The surface-step dark fills (`statusFills`) vanish
+ * into the dark surface at badge size, so a badge's dark fill takes the hue's 25 stop, the stop the accent's muted
+ * fill uses in dark mode.
+ */
+const badgeDarkFillStep = "25";
 const badgeComponents = {
   badge: {
+    base: {
+      borderRadius: "var(--radius-inner)",
+    },
     "variant:warning": {
-      backgroundColor: "var(--color-warning-muted)",
+      backgroundColor: `light-dark(var(--color-warning-muted), ${neutralPalettes.yellow.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-warning-muted)",
     },
     "variant:error": {
-      backgroundColor: "var(--color-error-muted)",
+      backgroundColor: `light-dark(var(--color-error-muted), ${neutralPalettes.red.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-error-muted)",
     },
   },
@@ -138,8 +147,9 @@ function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
 
 /**
  * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
- * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner, a
- * destructive button and the two status badges read as the surface carrying the tone. Light mode keeps Neutral's pair.
+ * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner and a
+ * destructive button read as the surface carrying the tone; a badge takes its own stop (`badgeComponents`). Light mode
+ * keeps Neutral's pair.
  */
 const darkSurfaceStep = "15";
 const statusFills = {

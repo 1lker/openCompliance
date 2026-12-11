@@ -2,6 +2,7 @@ import { registerIcons } from "@astryxdesign/core/Icon";
 import {
   Archive,
   ArchiveX,
+  BadgeCheck,
   Ban,
   BookOpen,
   Briefcase,
@@ -90,6 +91,7 @@ const ocIcons = {
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
   "oc:needsAttention": <CircleAlert {...iconProps} />,
+  "oc:statusOn": <BadgeCheck {...iconProps} />,
   "oc:coverageCurrent": <CalendarCheck {...iconProps} />,
   "oc:coverageBehind": <History {...iconProps} />,
   "oc:coverageNotStarted": <CalendarClock {...iconProps} />,

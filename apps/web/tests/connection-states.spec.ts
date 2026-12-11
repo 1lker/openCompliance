@@ -215,7 +215,7 @@ test("the GitHub page moves to needs attention on the next read after access is 
   const before = reads();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(reads).toBeGreaterThan(before);
-  await expect(connection.locator('[data-status-form="failure"]')).toHaveCount(1);
+  await expect(connection.locator('[data-status-tone="error"]')).toHaveCount(1);
   expect(await words(page, "Last complete run")).toBe(lastRun);
 });
 
@@ -233,7 +233,7 @@ test("the GitHub page reads a new secret problem, and its end, on the next refre
   let item = connector("github", { ...failing, secretProblem: "unreadable" });
   const reads = await openGitHub(page, () => item);
   const connection = fact(page, "Connection");
-  await expect(connection.locator('[data-status-form="failure"]')).toHaveCount(1);
+  await expect(connection.locator('[data-status-tone="error"]')).toHaveCount(1);
   const shown = [await words(page, "Connection")];
   // The health and its reason stay the same while the secret file changes.
   for (const secretProblem of ["invalid_key", null] as const) {

@@ -1,20 +1,22 @@
 import type { ReactNode } from "react";
 import type { ConnectorHealth } from "../../api";
-import { formOf, StatusMark, type StatusTextSize } from "./StatusMark";
+import { formOf, StatusMark, type BadgeTone, type StatusTextSize } from "./StatusMark";
 
 /** The connection states the kit draws: the API's health, plus a connection that is failing. */
 export type ConnectionHealthState = ConnectorHealth | "failing";
 
-type HealthForm = { label: string; form: "on" | "plain" | "attention" | "failure" };
+type HealthForm =
+  | { label: string; form: "on" | "plain" }
+  | { label: string; form: "badge"; tone: BadgeTone };
 
 const CONNECTED: HealthForm = { label: "Connected", form: "on" };
-const NEEDS_ATTENTION: HealthForm = { label: "Needs attention", form: "attention" };
+const NEEDS_ATTENTION: HealthForm = { label: "Needs attention", form: "badge", tone: "warning" };
 
 /**
  * Connection health is its own fact, never merged with coverage or a check result. A working
- * connection is on; a degraded or revoked one asks for attention in the warning tone, and a
- * failing one (access refused, unreachable, a failed probe) in the error tone. A connection
- * nobody set up is a plain word.
+ * connection is on; a connection nobody set up is a plain word. A degraded or revoked one is a
+ * warning badge, and a failing one (access refused, unreachable, a failed probe) an error badge:
+ * a broken connection is the one row in a list of connectors the reader must notice.
  */
 export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> = {
   not_configured: { label: "Not connected", form: "plain" },
@@ -22,7 +24,7 @@ export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> =
   verified: CONNECTED,
   degraded: NEEDS_ATTENTION,
   revoked: NEEDS_ATTENTION,
-  failing: { label: NEEDS_ATTENTION.label, form: "failure" },
+  failing: { label: NEEDS_ATTENTION.label, form: "badge", tone: "error" },
 };
 
 export function ConnectorHealthText({ state, reason, size }: {
@@ -30,6 +32,8 @@ export function ConnectorHealthText({ state, reason, size }: {
   reason?: ReactNode;
   size?: StatusTextSize;
 }) {
-  const { label, form }: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
-  return <StatusMark form={form} label={label} detail={reason} size={size} />;
+  const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
+  return health.form === "badge"
+    ? <StatusMark form="badge" tone={health.tone} label={health.label} detail={reason} size={size} />
+    : <StatusMark form={health.form} label={health.label} detail={reason} size={size} />;
 }
