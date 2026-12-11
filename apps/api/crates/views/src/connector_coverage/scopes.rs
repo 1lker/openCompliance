@@ -121,6 +121,7 @@ enum Listed {
 
 const ADO_ORGANIZATION_RULES: &[&str] = &[
     "ado-auditing-on",
+    "azure-devops-auditing-and-stream-protection",
     "ado-collection-admins-approved",
     "ado-users-linked-to-current-people",
     "ado-in-scope-repositories-covered",

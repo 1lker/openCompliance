@@ -426,7 +426,6 @@ test(
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
       await selectOption(page, linkControlsDrawer, /^Controls/, controlTitle);
-      await page.keyboard.press("Escape");
       await linkControlsDrawer.getByRole("button", { name: "Link policy", exact: true }).click();
       await expect(linkControlsDrawer).toBeHidden();
 
@@ -502,6 +501,7 @@ test(
       const linkDocDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
       await expect(linkDocDrawer).toBeVisible();
       await selectOption(page, linkDocDrawer, /^Document/, documentTitle);
+      await expect(linkDocDrawer.getByRole("combobox", { name: "Version" })).toContainText("Version 1");
       await fillDate(linkDocDrawer, "Evidence date", todayUtc);
       await linkDocDrawer.getByRole("button", { name: "Link version", exact: true }).click();
       await expect(linkDocDrawer).toBeHidden();

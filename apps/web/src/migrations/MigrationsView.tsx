@@ -20,9 +20,9 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
-import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   formatObservationPeriod,
   importDisplayTitle,
@@ -232,7 +232,7 @@ export default function MigrationsView({
   if (!list.imports && list.status === "loading") {
     return (
       <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
-        <WorkspacePending view="migrations" />
+        <RegionSkeleton label="Loading imports" rows={5} />
       </Page>
     );
   }

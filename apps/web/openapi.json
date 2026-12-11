@@ -65593,6 +65593,7 @@
           "connection",
           "health",
           "scopes",
+          "tests",
           "repositories",
           "notCovered",
           "latestRun"
@@ -65653,6 +65654,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AzureDevopsScopePurpose"
+            }
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureDevopsTest"
             }
           }
         }
@@ -66322,6 +66329,22 @@
             "type": "string"
           },
           "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureDevopsTest": {
+        "type": "object",
+        "description": "One check the connector runs, listed from the rules the collector itself runs.",
+        "required": [
+          "ruleId",
+          "title"
+        ],
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }

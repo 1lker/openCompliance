@@ -224,7 +224,7 @@ export function verifyFailureNotice(error: unknown): FailureNotice {
       }
       return {
         title: "The DigitalOcean connection could not be verified",
-        description: "Try again. Setup check lists what the server sees.",
+        description: "Try again. Workspace settings lists what the server sees.",
       };
   }
 }

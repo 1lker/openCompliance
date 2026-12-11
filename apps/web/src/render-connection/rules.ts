@@ -86,7 +86,7 @@ export type RenderNoticeFailure = {
 export const RUN_FAILURES: Record<RenderRunFailure, RenderNoticeFailure> = {
   token_unreadable: {
     title: "The Render API key could not be read",
-    description: "Nothing was read. Check Setup check to confirm the server key file is readable, then connect and run again.",
+    description: "Nothing was read. Check Workspace settings to confirm the server key file is readable, then connect and run again.",
   },
   token_refused: {
     title: "Render refused the API key",
@@ -146,11 +146,11 @@ export function connectErrorMessage(error: unknown): string {
   const code = apiErrorCode(error);
   switch (code) {
     case "render_token_file_unreadable":
-      return "The server's Render API key file could not be read. Check Setup check and try again.";
+      return "The server's Render API key file could not be read. Check Workspace settings and try again.";
     case "render_org_audit_pair_required":
       return "Configure the organization audit log API key file on the server before setting an organization ID.";
     case "render_org_audit_token_file_unreadable":
-      return "The server's organization audit log API key file could not be read. Check Setup check and try again.";
+      return "The server's organization audit log API key file could not be read. Check Workspace settings and try again.";
     case "render_token_refused":
       return "Render refused the workspace API key from the server key file.";
     case "render_org_audit_token_refused":
@@ -166,7 +166,7 @@ export function connectErrorMessage(error: unknown): string {
     case "render_unavailable":
       return "Render could not be reached. Try again.";
     case "render_seal_unavailable":
-      return "The server could not seal the Render API key. Check Setup check and try again.";
+      return "The server could not seal the Render API key. Check Workspace settings and try again.";
     case "collection_paused":
       return "Collection is paused until an administrator confirms this restored installation.";
     default:
@@ -239,7 +239,7 @@ export function verifyFailureNotice(error: unknown): RenderNoticeFailure {
       }
       return {
         title: "The Render connection could not be verified",
-        description: "Try again. Setup check lists any server configuration issue.",
+        description: "Try again. Workspace settings lists any server configuration issue.",
       };
   }
 }

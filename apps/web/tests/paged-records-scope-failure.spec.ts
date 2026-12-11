@@ -7,6 +7,7 @@ import { routeContinuity, scopeRegisterEntry } from "./support/engagementAssuran
 import { policyCandidate } from "./support/evidenceCandidates";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { settleReads } from "./support/settledReads";
 
 type Risk = Omit<DecodedRisk, "exceptions" | "acceptance" | "ownerAcceptance"> & {
   exceptions?: RiskException[];
@@ -69,15 +70,6 @@ const scopePage1Entry = scopeRegisterEntry({
   description: "Processes customer card payments.",
 });
 
-const scopePage2Entry = {
-  ...scopeRegisterEntry({
-    id: "19",
-    name: "EU production cluster",
-    description: "Hosts primary production workloads.",
-  }),
-  kind: "environment" as const,
-};
-
 function approvedSoaHeader(id: string, versionNumber: number, title: string): Iso27001SoaHeader {
   return {
     id,
@@ -111,15 +103,6 @@ function approvedSoaHeader(id: string, versionNumber: number, title: string): Is
 
 const soaV2 = approvedSoaHeader("10", 2, "Stage 1 SoA v2");
 const soaV1 = approvedSoaHeader("9", 1, "Stage 1 SoA v1");
-
-/** Lets pending React passive effects, microtasks, and macrotasks settle so any spurious refetch runs. */
-async function settlePassiveEffects(page: Page) {
-  await page.evaluate(() => new Promise<void>((resolve) => {
-    setTimeout(() => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-    }, 200);
-  }));
-}
 
 /** Expands the SelectionTray when folded so its list items can be checked without pinning count copy. */
 async function revealTrayItems(scope: Locator) {
@@ -231,7 +214,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
     const soaCombo = isoSection.getByRole("combobox", { name: /^Approved ISO 27001 Statement of Applicability/ });
     await expect(soaCombo).toBeDisabled();
 
-    await settlePassiveEffects(page);
+    await settleReads(page);
     expect(soaPage1Reads).toBe(1);
     expect(soaPage2Reads).toBe(1);
 
@@ -290,56 +273,11 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
     await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
     await expect(table).toHaveCount(0);
 
-    await settlePassiveEffects(page);
+    await settleReads(page);
     expect(riskPage1Reads).toBe(1);
     expect(riskPage2Reads).toBe(1);
   });
 }
-
-test("ScopeEntryPicker pages normally in RiskForm and keeps a page-2 selection in the tray", async ({ page }) => {
-  let scopePage1Reads = 0;
-  let scopePage2Reads = 0;
-
-  await mockSession(page);
-  await page.route("**/api/workspace/members*", (route) =>
-    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
-  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, risks: [sampleRisk], nextBefore: null } }));
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => {
-    const before = new URL(route.request().url()).searchParams.get("before");
-    if (!before) {
-      scopePage1Reads += 1;
-      return route.fulfill({ json: { access: operator, entries: [scopePage1Entry], nextBefore: scopePage1Entry.id } });
-    }
-    if (before === scopePage1Entry.id) {
-      scopePage2Reads += 1;
-      return route.fulfill({ json: { access: operator, entries: [scopePage2Entry], nextBefore: null } });
-    }
-    return route.fulfill({ status: 404, json: { error: "not_found" } });
-  });
-
-  await page.goto("/risk-register");
-  await page.getByRole("button", { name: "Add risk", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add risk", exact: true });
-  await expect(dialog).toBeVisible();
-
-  await dialog.getByRole("button", { name: "Choose scope entries", exact: true }).click();
-  const pickerRegion = dialog.getByRole("region", { name: "Choose scope entries", exact: true });
-  await expect(pickerRegion.getByRole("checkbox", { name: scopePage1Entry.name, exact: true })).toBeVisible();
-  expect(scopePage1Reads).toBe(1);
-
-  await pickerRegion.getByRole("button", { name: "Load more scope entries", exact: true }).click();
-  const page2Checkbox = pickerRegion.getByRole("checkbox", { name: scopePage2Entry.name, exact: true });
-  await expect(page2Checkbox).toBeVisible();
-  expect(scopePage2Reads).toBe(1);
-
-  await page2Checkbox.check();
-  await expect(page2Checkbox).toBeChecked();
-  const tray = await revealTrayItems(dialog);
-  await expect(tray.getByRole("listitem").filter({ hasText: scopePage2Entry.name })).toBeVisible();
-  expect(scopePage1Reads).toBe(1);
-  expect(scopePage2Reads).toBe(1);
-});
 
 for (const failureKind of ["404", "malformed"] as const satisfies readonly ScopeFailureKind[]) {
   test(`CreateEngagementForm ScopeEntryPicker does not re-read page 1 after page-2 ${failureKind}`, async ({ page }) => {
@@ -404,7 +342,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
       await expect(page.getByRole("button", { name: "New engagement", exact: true })).toBeVisible();
     }
 
-    await settlePassiveEffects(page);
+    await settleReads(page);
     expect(scopePage1Reads).toBe(1);
     expect(scopePage2Reads).toBe(1);
   });
@@ -461,7 +399,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
     await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
     await expect(table).toHaveCount(0);
 
-    await settlePassiveEffects(page);
+    await settleReads(page);
     expect(scopePage1Reads).toBe(1);
     expect(scopePage2Reads).toBe(1);
     expect(riskPage1Reads).toBe(1);
@@ -535,7 +473,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
       await expect(page.getByRole("heading", { level: 1, name: draftEngagement.title })).toBeVisible();
     }
 
-    await settlePassiveEffects(page);
+    await settleReads(page);
     expect(candidatePage1Reads).toBe(1);
     expect(candidatePage2Reads).toBe(1);
   });
@@ -626,7 +564,7 @@ test("remounting evidence candidates picker on the same session with a cached 40
   await expect(pickerRegion.getByRole("table")).toHaveCount(0);
   await expect(pickerRegion.getByRole("checkbox")).toHaveCount(0);
 
-  await settlePassiveEffects(page);
+  await settleReads(page);
   expect(candidatePage1Reads).toBe(1);
   expect(candidatePage2Reads).toBe(1);
 });

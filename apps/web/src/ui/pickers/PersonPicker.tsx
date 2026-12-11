@@ -90,11 +90,12 @@ function matches(person: PickerPerson, query: string): boolean {
 }
 
 /**
- * Marks the option that holds a person who cannot be chosen as disabled where assistive technology reads it, and
- * keeps a press on it from choosing anyone, clearing the search or taking focus out of the search box. The Astryx
- * list draws the option itself, and its option takes focus on a press unless the press is held back.
+ * Marks the option that holds a choice that cannot be made, such as a person or a control, as disabled where
+ * assistive technology reads it, and keeps a press on it from choosing anything, clearing the search or taking focus
+ * out of the search box. The Astryx list draws the option itself, and its option takes focus on a press unless the
+ * press is held back.
  */
-function UnavailablePerson({ children }: { children: ReactNode }) {
+export function UnavailableOption({ children }: { children: ReactNode }) {
   const mark = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const option = mark.current?.closest<HTMLElement>('[role="option"]');
@@ -114,6 +115,24 @@ function UnavailablePerson({ children }: { children: ReactNode }) {
     };
   }, []);
   return <div ref={mark} className="oc-person-picker-option">{children}</div>;
+}
+
+/** Enter on an option that cannot be chosen keeps the search and the list as they are. */
+export function useUnavailableOptionGuard(input: { readonly current: HTMLInputElement | null }) {
+  useEffect(() => {
+    const field = input.current;
+    if (!field) return undefined;
+    const keep = (event: KeyboardEvent) => {
+      if (event.key !== "Enter") return;
+      const active = field.getAttribute("aria-activedescendant");
+      if (active && field.ownerDocument.getElementById(active)?.getAttribute("aria-disabled") === "true") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    field.addEventListener("keydown", keep);
+    return () => field.removeEventListener("keydown", keep);
+  }, [input]);
 }
 
 /**
@@ -170,21 +189,7 @@ export function PersonPicker(props: PersonPickerProps) {
     if (latest.current.value !== "") latest.current.onChange("");
   }, [scopeKey]);
 
-  // Enter on a person who cannot be chosen keeps the search and the list as they are.
-  useEffect(() => {
-    const field = input.current;
-    if (!field) return undefined;
-    const keep = (event: KeyboardEvent) => {
-      if (event.key !== "Enter") return;
-      const active = field.getAttribute("aria-activedescendant");
-      if (active && field.ownerDocument.getElementById(active)?.getAttribute("aria-disabled") === "true") {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-    field.addEventListener("keydown", keep);
-    return () => field.removeEventListener("keydown", keep);
-  }, []);
+  useUnavailableOptionGuard(input);
 
   const peopleKey = props.people ? JSON.stringify(props.people) : "";
   const source = useMemo<SearchSource<PersonItem>>(() => {
@@ -384,7 +389,7 @@ export function PersonPicker(props: PersonPickerProps) {
               description={[reason, item.auxiliaryData?.detail].filter(Boolean).join(" · ") || undefined}
             />
           );
-          return reason ? <UnavailablePerson>{option}</UnavailablePerson> : option;
+          return reason ? <UnavailableOption>{option}</UnavailableOption> : option;
         }}
       />
       {failed && (

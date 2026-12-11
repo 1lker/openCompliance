@@ -616,6 +616,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --color-text-secondary: var(--color-text-gray);
 }
 
+/* A list row with its own link lights up as a whole, so its link takes the whole row: a click in its padding follows it. */
+.oc-link-row > a[href]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 .oc-skeleton-row {
   display: flex;
   align-items: center;
@@ -1358,7 +1365,7 @@ a:has(.oc-break-at-separators) {
 
 /*
  * Match Astryx BaseTypeahead's defaultItem sizing (minWidth: 0; width: 100%) on custom renderItem
- * content and UnavailablePerson wrappers so TypeaheadItem truncates cleanly inside option slots.
+ * content and UnavailableOption wrappers so TypeaheadItem truncates cleanly inside option slots.
  */
 .oc-person-picker-option {
   min-inline-size: 0;
