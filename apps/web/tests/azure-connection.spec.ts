@@ -192,7 +192,7 @@ test("shows each subscription by name with its own results, coverage kept apart 
     await expect(row).toContainText("A permission is missing");
   }
   // Health sits beside the title in the header; the facts strip holds subscriptions, schedule, runs and tenant.
-  await expect(pageHeader(page).locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
+  await expect(pageHeader(page).locator('[data-status-tone="warning"]').first()).toContainText("Needs attention");
   const connection = page.getByRole("region", { name: "Connection" });
   await expect(connection).toContainText("2 subscriptions");
   await expect(connection).toContainText("Every 24 hours");

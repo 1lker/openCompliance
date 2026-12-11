@@ -81,7 +81,7 @@ const CSV_IMPORT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
 function PreviewRowStatus({ status }: { status: CsvImportPreviewRow["status"] }) {
   switch (status) {
     case "new":
-      return <StatusMark form="on" label="New" />;
+      return <StatusMark form="done" label="New" />;
     case "duplicate":
       return <StatusMark form="plain" label="Duplicate" />;
     case "invalid":

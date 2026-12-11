@@ -339,7 +339,7 @@ test("renders a passing run with approved ticket evidence, linked PR, test links
 
   const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   await expect(accessRegion.getByRole("button", { name: "Copy cloud ID" })).toBeVisible();
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(3);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(3);
   await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
 });
 

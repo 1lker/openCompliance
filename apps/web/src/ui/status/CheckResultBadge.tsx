@@ -8,8 +8,8 @@ type ResultForm =
   | { label: string; form: Extract<StatusForm, "done" | "plain"> };
 
 /**
- * The outcome of a check or a test run. Failed and insufficient evidence are the only
- * badges in the product; a pass is a finished outcome, and the rest are plain words.
+ * The outcome of a check or a test run. Failed and insufficient evidence are badges, the results
+ * the reader must notice; a pass is a finished outcome, and the rest are plain words.
  */
 export const CHECK_RESULT_FORMS: Record<CheckResult, ResultForm> = {
   failed: { label: "Failed", form: "badge", tone: "error" },

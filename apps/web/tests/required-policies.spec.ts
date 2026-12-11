@@ -297,6 +297,13 @@ test("required policies list each policy control with its requirements, status a
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
 });
 
+test("a required policy that is in force reads as a good outcome and a missing one as an action to take", async ({ page }) => {
+  await fixture(page);
+  const statusOf = (title: string) => requiredTable(page).getByRole("row").filter({ hasText: title }).locator("[data-status-form]").first();
+  await expect(statusOf("Information security policy")).toHaveAttribute("data-status-form", "done");
+  await expect(statusOf("Access control policy")).toHaveAttribute("data-status-form", "attention");
+});
+
 test("an unadopted row's starter-control flow guards discard, creates only that row's control, and focuses its new Link policy action", async ({ page }) => {
   const { adoptions } = await fixture(page);
   const row = riskRow(page);

@@ -190,8 +190,8 @@ const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
 ];
 
 // Deployment items are not compliance checks, so a broken one reads as needing work, never as a failed check.
-const itemStatus: Record<ProbeStatus, { label: string; form: "on" | "plain" | "attention" | "failure" }> = {
-  ok: { label: "Working", form: "on" },
+const itemStatus: Record<ProbeStatus, { label: string; form: "done" | "plain" | "attention" | "failure" }> = {
+  ok: { label: "Working", form: "done" },
   warning: { label: "Needs attention", form: "attention" },
   failed: { label: "Not working", form: "failure" },
   skipped: { label: "Skipped", form: "plain" },
