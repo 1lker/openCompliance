@@ -4,16 +4,19 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { InlineFact, InlineFacts, ItemLines, Page, PageFailure, RegisterTable } from "../ui/layout";
+import { formatDateTime } from "../ui/format";
+import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, Page, PageFailure, RegisterTable } from "../ui/layout";
 import type { MarkRef } from "../ui/marks/manifest";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -68,6 +71,34 @@ function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
+function sanitizeStatementSearch(value: string): string {
+  return value.replace(/\0/g, "").slice(0, TITLE_MAX);
+}
+
+function parseStatementSearch(search: string): string {
+  return sanitizeStatementSearch(new URLSearchParams(search).get("q") ?? "").trim();
+}
+
+function withSearchParam(raw: string, query: string): string {
+  if (!query) return raw;
+  const queryStart = raw.indexOf("?");
+  const base = queryStart >= 0 ? raw.slice(0, queryStart) : raw;
+  const existing = queryStart >= 0 ? raw.slice(queryStart + 1) : "";
+  const params = new URLSearchParams(existing);
+  params.set("q", query);
+  return `${base}?${params}`;
+}
+
+function statementMatchesSearch(statement: Statement, needle: string): boolean {
+  if (!needle) return true;
+  return [
+    statement.title,
+    formatDateTime(statement.createdAt),
+    statement.createdAt.slice(0, 10),
+    statement.createdBy?.displayName,
+  ].some((field) => field !== undefined && field.toLocaleLowerCase().includes(needle));
+}
+
 export default function ApplicabilityStatements({
   access, search, onNavigateSearch, onAccessChange, host,
 }: {
@@ -78,14 +109,28 @@ export default function ApplicabilityStatements({
   host?: ApplicabilityStatementsHost;
 }) {
   const route = useMemo(() => parseStatementRoute(search), [search]);
+  const urlQuery = useMemo(() => parseStatementSearch(search), [search]);
   const register = useStatementRegister(access, onAccessChange, route.kind === "list");
   const routes = host?.routes ?? STANDALONE_ROUTES;
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [searchDraft, setSearchDraft] = useState(urlQuery);
   const toast = useActionToast();
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
+  const lastCommittedQueryRef = useRef(urlQuery);
+
+  const searchInputRef = useCallback((input: HTMLInputElement | null) => {
+    if (input) input.maxLength = TITLE_MAX;
+  }, []);
+
+  useEffect(() => {
+    if (urlQuery !== lastCommittedQueryRef.current) {
+      lastCommittedQueryRef.current = urlQuery;
+      setSearchDraft(urlQuery);
+    }
+  }, [urlQuery]);
 
   useRecordTitle(route.kind === "list" ? host?.listDocumentTitle : undefined);
 
@@ -141,24 +186,57 @@ export default function ApplicabilityStatements({
   }
 
   const routePeekId = route.peekId;
+  const committedQuery = searchDraft.trim();
+  const needle = committedQuery.toLocaleLowerCase();
+  const syncQueryToUrl = Boolean(host);
+
+  function listSearchWithQuery(query: string): string {
+    return syncQueryToUrl ? withSearchParam(routes.listSearch(), query) : routes.listSearch();
+  }
+
+  function peekSearchWithQuery(id: string, query: string): string {
+    return syncQueryToUrl ? withSearchParam(routes.peekSearch(id), query) : routes.peekSearch(id);
+  }
+
+  function peekHrefWithQuery(id: string, query: string): string {
+    return syncQueryToUrl ? withSearchParam(routes.peekHref(id), query) : routes.peekHref(id);
+  }
+
+  function handleSearchChange(value: string) {
+    const next = sanitizeStatementSearch(value);
+    setSearchDraft(next);
+    const trimmed = next.trim();
+    if (!syncQueryToUrl) return;
+    lastCommittedQueryRef.current = trimmed;
+    const hasQueryParam = new URLSearchParams(search).has("q");
+    if (trimmed === urlQuery && (trimmed !== "" || !hasQueryParam)) return;
+    const nextSearch = routePeekId
+      ? peekSearchWithQuery(routePeekId, trimmed)
+      : listSearchWithQuery(trimmed);
+    onNavigateSearch(nextSearch, { replace: true, settled: true });
+  }
+
+  function clearSearch() {
+    handleSearchChange("");
+  }
 
   function openForm() {
     setError("");
     // DESIGN.md 1.6: two drawers are never visible at once.
-    if (routePeekId) onNavigateSearch(routes.listSearch(), { unwindPeek: true, settled: true });
+    if (routePeekId) onNavigateSearch(listSearchWithQuery(committedQuery), { unwindPeek: true, settled: true });
     setFormOpen(true);
   }
 
   function openPeek(id: string) {
-    onNavigateSearch(routes.peekSearch(id), { replace: Boolean(routePeekId), settled: true });
+    onNavigateSearch(peekSearchWithQuery(id, committedQuery), { replace: Boolean(routePeekId), settled: true });
   }
 
   function stepPeek(id: string) {
-    onNavigateSearch(routes.peekSearch(id), { replace: true, settled: true });
+    onNavigateSearch(peekSearchWithQuery(id, committedQuery), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(routes.listSearch(), { unwindPeek: true, settled: true });
+    onNavigateSearch(listSearchWithQuery(committedQuery), { unwindPeek: true, settled: true });
   }
 
   function openRecord(id: string) {
@@ -200,11 +278,20 @@ export default function ApplicabilityStatements({
   }
 
   const items = register.data?.items ?? [];
+  const visibleItems = needle ? items.filter((item) => statementMatchesSearch(item, needle)) : items;
+  const isPaged = register.page > 1 || register.hasMore;
+  const countText = needle
+    ? isPaged
+      ? `${visibleItems.length} of ${items.length} on this page`
+      : `${visibleItems.length} of ${items.length} ${items.length === 1 ? "statement" : "statements"}`
+    : isPaged
+      ? `Showing ${items.length} ${items.length === 1 ? "statement" : "statements"}`
+      : `${items.length} ${items.length === 1 ? "statement" : "statements"}`;
   const peekId = !formOpen ? route.peekId : null;
   const peekInitial = peekId ? register.findCached(peekId) : undefined;
-  const peekIndex = peekId ? items.findIndex((item) => item.id === peekId) : -1;
-  const previousId = peekIndex > 0 ? items[peekIndex - 1]?.id : undefined;
-  const nextId = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1]?.id : undefined;
+  const peekIndex = peekId ? visibleItems.findIndex((item) => item.id === peekId) : -1;
+  const previousId = peekIndex > 0 ? visibleItems[peekIndex - 1]?.id : undefined;
+  const nextId = peekIndex >= 0 && peekIndex < visibleItems.length - 1 ? visibleItems[peekIndex + 1]?.id : undefined;
 
   const narrowColumns: TableColumn<Statement>[] = [{
     key: "statement",
@@ -244,7 +331,7 @@ export default function ApplicabilityStatements({
       width: proportional(2),
       renderCell: (statement) => (
         <Link
-          href={routes.peekHref(statement.id)}
+          href={peekHrefWithQuery(statement.id, committedQuery)}
           hasUnderline
           aria-current={peekId === statement.id ? "true" : undefined}
           onClick={(event) => {
@@ -287,7 +374,7 @@ export default function ApplicabilityStatements({
 
   const overlays = (
     <>
-      <OverlayPresence value={peekId ? { peekId, peekInitial, previousId, nextId, hasNavigation: peekIndex >= 0 && items.length > 1 } : null}>
+      <OverlayPresence value={peekId ? { peekId, peekInitial, previousId, nextId, hasNavigation: peekIndex >= 0 && visibleItems.length > 1 } : null}>
         {(active) => (
           <StatementPeek
             access={access}
@@ -317,6 +404,17 @@ export default function ApplicabilityStatements({
     </>
   );
 
+  const pagination = isPaged ? (
+    <Pagination
+      variant="none"
+      label="Applicability statement pages"
+      page={register.page}
+      hasMore={register.hasMore}
+      isDisabled={!register.settled}
+      onChange={register.goTo}
+    />
+  ) : undefined;
+
   return (
     <Page
       type="register"
@@ -343,24 +441,46 @@ export default function ApplicabilityStatements({
     >
       {register.data && (
         items.length > 0 || register.page > 1 ? (
-          <RegisterTable
-            kind="records"
-            aria-label="Applicability statements"
-            data={items}
-            columns={columns}
-            narrowColumns={narrowColumns}
-            idKey="id"
-            pagination={(register.page > 1 || register.hasMore) ? (
-              <Pagination
-                variant="none"
-                label="Applicability statement pages"
-                page={register.page}
-                hasMore={register.hasMore}
-                isDisabled={!register.settled}
-                onChange={register.goTo}
+          <ContentStack>
+            <FilterBar label="Filter applicability statements" count={countText}>
+              <TextInput
+                ref={searchInputRef}
+                label="Search applicability statements"
+                isLabelHidden
+                placeholder="Search statements"
+                type="search"
+                enterKeyHint="search"
+                startIcon="search"
+                hasClear
+                value={searchDraft}
+                onChange={handleSearchChange}
               />
-            ) : undefined}
-          />
+            </FilterBar>
+            {visibleItems.length > 0 || !needle ? (
+              <RegisterTable
+                kind="records"
+                aria-label="Applicability statements"
+                data={visibleItems}
+                columns={columns}
+                narrowColumns={narrowColumns}
+                idKey="id"
+                pagination={pagination}
+              />
+            ) : (
+              <>
+                <EmptyState
+                  isCompact
+                  headingLevel={2}
+                  title="No applicability statements match"
+                  description={isPaged
+                    ? "No statements on this page match your search. Change or clear the search, or check another page."
+                    : "Change or clear the search to see more statements."}
+                  actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
+                />
+                {pagination}
+              </>
+            )}
+          </ContentStack>
         ) : (
           <EmptyState
             title="No applicability statements yet"
