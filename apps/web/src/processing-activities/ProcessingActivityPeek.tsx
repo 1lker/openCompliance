@@ -9,9 +9,10 @@ import type { WorkspaceAccess } from "../api";
 import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
+import { useActivityOwnerSave } from "./ownerSave";
 import { ActivityLifecycleText, ActivityReviewText, DpiaStatusText } from "./ProcessingActivityStatus";
 import { useProcessingActivityDetailQuery } from "./queries";
 import { buildRecordHref } from "./route";
@@ -66,6 +67,7 @@ export default function ProcessingActivityPeek({
     activityId,
   );
   const activity = detail?.activity ?? listedActivity;
+  const ownerSave = useActivityOwnerSave(access);
 
   const fullRecordHref = buildRecordHref(activityId, { from: returnQuery || undefined });
   const dpiaTabHref = buildRecordHref(activityId, { tab: "dpia", from: returnQuery || undefined });
@@ -77,7 +79,6 @@ export default function ProcessingActivityPeek({
         ...(activity.status === "active"
           ? [
               { label: "Mark reviewed", onClick: () => onAction("review", activity) },
-              { label: "Change owner", onClick: () => onAction("owner", activity) },
               { label: "Change review interval", onClick: () => onAction("interval", activity) },
               { label: "Screen for DPIA", onClick: () => onAction("screen", activity, detail) },
               ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
@@ -157,7 +158,13 @@ export default function ProcessingActivityPeek({
             )}
             <Facts placement="peek">
               <MetadataListItem label="Owner">
-                <Person person={activity.ownerActive ? activity.owner : null} />
+                <OwnerField
+                  access={access}
+                  owner={activity.ownerActive ? activity.owner : null}
+                  canChange={activity.status === "active"}
+                  onSave={(memberId, requestId) => ownerSave.save(activity, memberId, requestId)}
+                  onReload={() => ownerSave.reload(activity.id)}
+                />
               </MetadataListItem>
               <MetadataListItem label="DPIA">
                 <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />

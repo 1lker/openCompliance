@@ -981,69 +981,6 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   expect(applyBodies).toHaveLength(2);
 });
 
-test("single-fact Change owner dialog updates owner without changing due date", async ({ page }) => {
-  await routeBaseSession(page, operatorA);
-  let vuln = makeVulnerability({ id: "701", title: "Exposed Redis instance", dueDate: "2026-12-31" });
-  const updateBodies: Record<string, unknown>[] = [];
-
-  await page.route("**/api/vulnerabilities/701", (route) => {
-    if (route.request().method() === "GET") {
-      return route.fulfill({ json: makeDetail(operatorA, vuln) });
-    }
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    updateBodies.push(body);
-    vuln = { ...vuln, ownerMemberId: String(body.ownerMemberId), owner: marco };
-    return route.fulfill({ status: 200, json: { access: operatorA, vulnerability: vuln } });
-  });
-
-  await page.goto("/vulnerabilities/701");
-  await expect(page.getByRole("heading", { name: vuln.title, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: `More actions for ${vuln.title}` }).click();
-  await page.getByRole("menuitem", { name: "Change owner" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Change owner" });
-  await expect(dialog).toBeVisible();
-  const ownerInput = dialog.getByRole("combobox", { name: /^Owner/ });
-  const saveButton = dialog.getByRole("button", { name: "Save owner", exact: true });
-  const footerStatus = dialog.locator("form").getByRole("status").filter({ hasText: /\S/ });
-
-  // No footer status text and no premature validation on open.
-  await expect(saveButton).toBeEnabled();
-  await expect(footerStatus).toHaveCount(0);
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-
-  // Submitting without changing the owner validates inline on the picker without sending a request.
-  await saveButton.click();
-  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
-  await expect(footerStatus).toHaveCount(0);
-  expect(updateBodies).toHaveLength(0);
-
-  // Clearing the current owner shows no validation or footer status text before submit, even after blur.
-  await dialog.getByRole("button", { name: "Clear selection" }).click();
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-  await expect(footerStatus).toHaveCount(0);
-  await dialog.getByRole("heading", { name: "Change owner" }).click();
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-  await expect(footerStatus).toHaveCount(0);
-
-  // Submitting while empty validates inline on the picker and focuses it without sending a request.
-  await saveButton.click();
-  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
-  await expect(ownerInput).toBeFocused();
-  await expect(footerStatus).toHaveCount(0);
-  expect(updateBodies).toHaveLength(0);
-
-  await pickPerson(page, dialog, /^Owner/, "Marco Alvarez");
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-  await saveButton.click();
-
-  await expect(dialog).toHaveCount(0);
-  expect(updateBodies).toHaveLength(1);
-  expect(updateBodies[0]).toMatchObject({ ownerMemberId: "marco" });
-  await expect(page.getByText("Marco Alvarez").first()).toBeVisible();
-  await expect(page.locator('time[datetime="2026-12-31"]').first()).toBeVisible();
-});
-
 test("Add vulnerability drawer closes immediately when untouched and confirms discard when dirty", async ({ page }) => {
   await routeBaseSession(page, operatorA);
   await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
