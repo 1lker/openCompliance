@@ -14,22 +14,6 @@ ignore = [
     { id = "RUSTSEC-2023-0071", reason = "Transitive via openidconnect 4.1.0; app performs RSA signature verification only, not PKCS#1 v1.5 decryption" },
     # Reason: Accepted risk (A1-12, reviewed 2026-12-10). Informational unmaintained advisory (no CVE); used directly and via sqlx 0.8 / oauth2 5.0. Tracked for future migration to jiff/time.
     { id = "RUSTSEC-2026-0543", reason = "Informational unmaintained advisory (no CVE); transitive via sqlx/oauth2; tracked for migration to jiff/time" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-03, reviewed 2026-12-10; no Cargo.lock edits in scan PR). RawValue is unused directly in workspace; remove once serde_json >= 1.0.157 lands in IAN-642.
-    { id = "RUSTSEC-2026-0649", reason = "Temporary baseline pending IAN-642 (serde_json 1.0.154 -> >=1.0.157); RawValue unused directly" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-01, HIGH, reviewed 2026-12-10; no Cargo.lock edits in scan PR). Remove immediately once serde_json >= 1.0.157 lands in IAN-642.
-    { id = "RUSTSEC-2026-0650", reason = "Temporary baseline pending IAN-642 (HIGH: serde_json 1.0.154 -> >=1.0.157)" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-04, reviewed 2026-12-10; no Cargo.lock edits in scan PR). No HashMap<bool, _> or BTreeMap<bool, _> in workspace; remove once serde_json >= 1.0.157 lands in IAN-642.
-    { id = "RUSTSEC-2026-0659", reason = "Temporary baseline pending IAN-642 (serde_json 1.0.154 -> >=1.0.157); no bool map keys in workspace" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-14, reviewed 2026-12-10). Unreachable because lettre file-transport-envelope feature is disabled; remove once lettre >= 0.11.26 lands in IAN-642.
-    { id = "RUSTSEC-2026-0665", reason = "Temporary baseline pending IAN-642 (lettre 0.11.25 -> >=0.11.26); unreachable because file-transport-envelope feature is disabled" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-02, MEDIUM, reviewed 2026-12-10; no Cargo.lock edits in scan PR). Remove immediately once lettre >= 0.11.26 lands in IAN-642.
-    { id = "RUSTSEC-2026-0666", reason = "Temporary baseline pending IAN-642 (MEDIUM: lettre 0.11.25 -> >=0.11.26)" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-15, reviewed 2026-12-10). Unreachable because it affects wasm32/wasm64 targets only while server builds for Linux; remove once lettre >= 0.11.26 lands in IAN-642.
-    { id = "RUSTSEC-2026-0667", reason = "Temporary baseline pending IAN-642 (lettre 0.11.25 -> >=0.11.26); unreachable on Linux server target (wasm32/wasm64 only)" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-05, reviewed 2026-12-10; no Cargo.lock edits in scan PR). No untrusted custom header names; remove once lettre >= 0.11.26 lands in IAN-642.
-    { id = "RUSTSEC-2026-0668", reason = "Temporary baseline pending IAN-642 (lettre 0.11.25 -> >=0.11.26); no untrusted custom header names" },
-    # Reason: Temporary baseline ignore pending IAN-642 (A1-06, reviewed 2026-12-10; no Cargo.lock edits in scan PR). No custom SMTP command args; remove once lettre >= 0.11.26 lands in IAN-642.
-    { id = "RUSTSEC-2026-0669", reason = "Temporary baseline pending IAN-642 (lettre 0.11.25 -> >=0.11.26); no custom SMTP command args" },
 ]
 
 [licenses]
@@ -55,7 +39,7 @@ allow = [
 confidence-threshold = 0.8
 
 [bans]
-# Reason: Warn on duplicate crate major versions (32 transitive duplicates present; non-blocking hygiene).
+# Reason: Warn on duplicate crate major versions (non-blocking hygiene).
 multiple-versions = "warn"
 # Reason: Deny wildcard version requirements for external registry crates while allowing internal workspace path deps.
 wildcards = "deny"

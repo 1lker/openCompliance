@@ -35,6 +35,7 @@ import {
   type ProwlerScopeAssessmentView,
 } from "../src/controls/prowlerEvidenceTransport";
 import { ControlApiError, ControlScopeError } from "../src/controls/transport";
+import { formatProwlerExportCommand } from "../src/prowler-scans/prowlerShared";
 
 const operator: WorkspaceAccess = {
   workspaceId: "aws-ops-fixture",
@@ -798,5 +799,59 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
     expect(minimalParsed.accountId).toBeUndefined();
     expect(minimalParsed.sourceDigest).toBeUndefined();
     expect(minimalParsed.scannerSuppressed).toBe(false);
+  });
+
+  test("formatProwlerExportCommand never combines mutually exclusive --checks and --services", () => {
+    expect(formatProwlerExportCommand()).toBe("prowler aws -M json-ocsf");
+    expect(formatProwlerExportCommand(null)).toBe("prowler aws -M json-ocsf");
+    expect(formatProwlerExportCommand({})).toBe("prowler aws -M json-ocsf");
+
+    const checksOnly = formatProwlerExportCommand({
+      expectedChecks: ["s3_account_level_public_access_blocks", "iam_root_mfa_enabled"],
+      expectedRegions: ["us-east-1"],
+    });
+    expect(checksOnly).toBe(
+      "prowler aws -M json-ocsf --checks s3_account_level_public_access_blocks iam_root_mfa_enabled --region us-east-1",
+    );
+
+    const servicesOnly = formatProwlerExportCommand({
+      expectedServices: ["s3", "ec2"],
+      expectedRegions: ["us-east-1", "eu-west-1"],
+    });
+    expect(servicesOnly).toBe(
+      "prowler aws -M json-ocsf --services s3 ec2 --region us-east-1 eu-west-1",
+    );
+
+    const regionsOnly = formatProwlerExportCommand({
+      expectedRegions: ["us-east-1"],
+    });
+    expect(regionsOnly).toBe("prowler aws -M json-ocsf --region us-east-1");
+
+    // Overlapping checks + services: deduplicates into --services without --checks.
+    const overlapping = formatProwlerExportCommand({
+      expectedChecks: ["s3_account_level_public_access_blocks"],
+      expectedServices: ["s3"],
+      expectedRegions: ["us-east-1"],
+    });
+    expect(overlapping).toBe("prowler aws -M json-ocsf --services s3 --region us-east-1");
+
+    // Disjoint + overlapping checks and services: emits one --services superset covering
+    // every expected service plus the service prefix of every expected check.
+    const combined = formatProwlerExportCommand({
+      expectedChecks: [
+        "s3_account_level_public_access_blocks",
+        "iam_root_mfa_enabled",
+        "awslambda_function_url_public",
+      ],
+      expectedServices: ["ec2", "s3"],
+      expectedRegions: ["us-east-1", "eu-west-1"],
+    });
+    expect(combined).toBe(
+      "prowler aws -M json-ocsf --services ec2 s3 iam awslambda --region us-east-1 eu-west-1",
+    );
+
+    for (const command of [checksOnly, servicesOnly, regionsOnly, overlapping, combined]) {
+      expect(command.includes("--checks") && command.includes("--services")).toBe(false);
+    }
   });
 });
