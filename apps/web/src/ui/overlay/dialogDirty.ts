@@ -15,7 +15,8 @@ type FieldSnapshot = {
 };
 
 const IGNORED_INPUT_TYPES = new Set(["hidden", "submit", "reset", "button", "image", "checkbox", "radio"]);
-const HIDDEN_OR_POPUP_ANCESTOR_SELECTOR = '[role="listbox"], [role="menu"], [popover], [aria-hidden="true"], [hidden], [inert]';
+const HIDDEN_OR_POPUP_ANCESTOR_SELECTOR =
+  '[role="listbox"], [role="menu"], [popover], dialog, [role="dialog"], .astryx-bottom-sheet, [aria-hidden="true"], [hidden], [inert]';
 const NON_EDIT_ANCESTOR_SELECTOR = "nav, .astryx-pagination, .astryx-banner, .astryx-banner-frame";
 const ASTRYX_SELECTOR_CONTAINER = ".astryx-multi-selector, .astryx-selector";
 const SELECTOR_TRIGGER_QUERY = 'button[role="combobox"], button[aria-haspopup]';
@@ -46,6 +47,9 @@ const NON_EDIT_KEYS = new Set([
   "F12",
 ]);
 
+// Walks up from `element` and stops before `root`, so `FormDialog`'s own outer `<dialog>`
+// stays the root while nested `<dialog>`, `[role="dialog"]`, and `.astryx-bottom-sheet` layers
+// inside the dialog body are treated as popup subtrees.
 function isInsideSubtree(element: Element, root: Element, selector: string): boolean {
   let current: Element | null = element;
   while (current && current !== root) {
@@ -270,7 +274,7 @@ export function collectDialogFields(root: Element): DialogField[] {
   for (const container of root.querySelectorAll(ASTRYX_SELECTOR_CONTAINER)) {
     if (claimed.has(container) || isIgnoredFieldSubtree(container, root)) continue;
     const trigger = container.querySelector(SELECTOR_TRIGGER_QUERY);
-    if (!trigger || claimed.has(trigger)) continue;
+    if (!trigger || claimed.has(trigger) || isIgnoredFieldSubtree(trigger, root)) continue;
     claimed.add(container);
     claimed.add(trigger);
     const multiChoice = container.classList.contains("astryx-multi-selector") || isMultiSelectableTrigger(trigger);

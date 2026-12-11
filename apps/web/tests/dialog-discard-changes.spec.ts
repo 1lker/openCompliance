@@ -728,3 +728,94 @@ test(
     await expect(discard).toHaveCount(0);
   },
 );
+
+test(
+  "FormDialog ignores bottom-sheet search input at narrow touch viewports and prompts once a value is picked",
+  async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 360, height: 800 },
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    try {
+      await setupEdgeCaseRoutes(page);
+      const discard = discardDialog(page);
+
+      await page.goto("/policies?policy=49");
+      expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+
+      await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Audience directory & exclusions" }).click();
+      const dirDrawer = page.getByRole("dialog", { name: "Audience directory & exclusions" });
+      await expect(dirDrawer).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      async function openAddMembersDialog() {
+        await dirDrawer.getByRole("button", { name: "Add members", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Add members to Engineering" });
+        await expect(dialog).toBeVisible();
+        await waitForFiniteAnimations(page);
+        return dialog;
+      }
+
+      // 1. Typing in the bottom-sheet search alone must not mark the FormDialog dirty.
+      const searchOnlyDialog = await openAddMembersDialog();
+      const searchOnlyTrigger = searchOnlyDialog.getByRole("button", { name: /^People to add/ });
+      await expect(searchOnlyTrigger).toBeEnabled();
+      await expect(searchOnlyTrigger).toHaveAttribute("aria-haspopup", "dialog");
+      await searchOnlyTrigger.click();
+
+      const sheet = page.getByRole("dialog", { name: "People to add", exact: true });
+      await expect(sheet).toBeVisible();
+      await waitForFiniteAnimations(page);
+      const searchInput = sheet.getByRole("combobox", { name: "Search options" });
+      await expect(searchInput).toBeVisible();
+      await searchInput.fill("Elena");
+      await expect(sheet.getByRole("option", { name: /Elena Rostova/ })).toBeVisible();
+
+      // Dismiss the bottom sheet without picking a value; FormDialog stays clean and closes directly.
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+      await expect(searchOnlyTrigger).toHaveAttribute("aria-expanded", "false");
+      await waitForFiniteAnimations(page);
+
+      await page.keyboard.press("Escape");
+      await expect(searchOnlyDialog).toBeHidden();
+      await expect(discard).toHaveCount(0);
+
+      // 2. Picking a value inside the bottom sheet makes the FormDialog dirty and prompts on close.
+      const pickDialog = await openAddMembersDialog();
+      const pickTrigger = pickDialog.getByRole("button", { name: /^People to add/ });
+      await expect(pickTrigger).toBeEnabled();
+      await expect(pickTrigger).toHaveAttribute("aria-haspopup", "dialog");
+      await pickTrigger.click();
+
+      const pickSheet = page.getByRole("dialog", { name: "People to add", exact: true });
+      await expect(pickSheet).toBeVisible();
+      await waitForFiniteAnimations(page);
+      const pickSearch = pickSheet.getByRole("combobox", { name: "Search options" });
+      await pickSearch.fill("Elena");
+      await pickSheet.getByRole("option", { name: /Elena Rostova/ }).click();
+
+      await page.keyboard.press("Escape");
+      await expect(pickSheet).toBeHidden();
+      await expect(pickTrigger).toHaveAttribute("aria-expanded", "false");
+      await waitForFiniteAnimations(page);
+
+      await page.keyboard.press("Escape");
+      await expect(discard).toBeVisible();
+      await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+      await expect(discard).toBeHidden();
+      await expect(pickDialog).toBeVisible();
+
+      await pickDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(discard).toBeVisible();
+      await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+      await expect(pickDialog).toBeHidden();
+      await expect(discard).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  },
+);
