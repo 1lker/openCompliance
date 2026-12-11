@@ -40,14 +40,6 @@ function textRow(label: string, read: (vendor: Vendor) => string | null): FieldR
   };
 }
 
-/** A web address: wraps cleanly inside its column at every width, including segments longer than the line. */
-function linkRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
-  return {
-    key: label, label, read,
-    show: (vendor) => { const value = read(vendor); return value && <WrittenText>{value}</WrittenText>; },
-  };
-}
-
 function dateRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
   return { key: label, label, read, show: (vendor) => { const value = read(vendor); return value && <DateText value={value} />; } };
 }
@@ -57,8 +49,10 @@ function agreementRow(label: string, reference: (vendor: Vendor) => string | nul
     key: label, label,
     read: (vendor) => reference(vendor) && `${reference(vendor)}|${signedOn(vendor) ?? ""}`,
     show: (vendor) => {
+      const ref = reference(vendor);
+      if (!ref) return null;
       const date = signedOn(vendor);
-      return <>{reference(vendor)}{date && <>, signed <DateText value={date} /></>}</>;
+      return <WrittenText>{ref}{date && <>, signed <DateText value={date} /></>}</WrittenText>;
     },
   };
 }
@@ -86,11 +80,11 @@ function fieldRows(tiering: Tiering): FieldRow[] {
     textRow("Processing role", (vendor) => processingRoleLabels[vendor.processingRole]),
     textRow("Country", (vendor) => vendor.country),
     textRow("Legal entity", (vendor) => vendor.legalEntity),
-    linkRow("Website", (vendor) => vendor.website),
-    linkRow("Trust page", (vendor) => vendor.trustPageUrl),
-    linkRow("Security page", (vendor) => vendor.securityPageUrl),
-    linkRow("Data processing agreement link", (vendor) => vendor.dpaUrl),
-    linkRow("Subprocessor list", (vendor) => vendor.subprocessorsUrl),
+    textRow("Website", (vendor) => vendor.website),
+    textRow("Trust page", (vendor) => vendor.trustPageUrl),
+    textRow("Security page", (vendor) => vendor.securityPageUrl),
+    textRow("Data processing agreement link", (vendor) => vendor.dpaUrl),
+    textRow("Subprocessor list", (vendor) => vendor.subprocessorsUrl),
     agreementRow("Contract", (vendor) => vendor.contractReference, (vendor) => vendor.contractSignedOn),
     agreementRow("Data processing agreement", (vendor) => vendor.dpaReference, (vendor) => vendor.dpaSignedOn),
     textRow("Reason there is no data processing agreement", (vendor) => vendor.dpaExemptionReason),
@@ -102,13 +96,16 @@ function fieldRows(tiering: Tiering): FieldRow[] {
     {
       key: "certificate", label: "Certificate",
       read: (vendor) => vendor.certificateName && `${vendor.certificateName}|${vendor.certificateExpiresOn ?? ""}`,
-      show: (vendor) => <>{vendor.certificateName}{vendor.certificateExpiresOn && <>, expires <DateText value={vendor.certificateExpiresOn} /></>}</>,
+      show: (vendor) => vendor.certificateName
+        ? <WrittenText>{vendor.certificateName}{vendor.certificateExpiresOn && <>, expires <DateText value={vendor.certificateExpiresOn} /></>}</WrittenText>
+        : null,
     },
     {
       key: "offboarding", label: "Offboarding",
       read: (vendor) => vendor.endedOn && `${vendor.endedOn}|${vendor.dataDisposition}|${vendor.dispositionConfirmation}`,
       show: (vendor) => vendor.endedOn && vendor.dataDisposition
-        ? <><DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</> : null,
+        ? <WrittenText><DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</WrittenText>
+        : null,
     },
   ];
 }

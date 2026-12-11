@@ -1,15 +1,63 @@
+use open_compliance_core::server_secret::{self, Purpose};
 use sqlx::Connection;
 
 use super::{DATABASE_CHECK_TIMEOUT, Database, connect, inspect_ledger, ledger_error};
 use crate::{
     configured_evidence_store,
     installation_identity::{
-        RecoveryDatabaseState, RecoveryPrivateEvidence, RecoveryTransientSignIn,
-        RecoveryVerificationReport,
+        RecoveryDatabaseState, RecoveryEncryptionSecret, RecoveryPrivateEvidence,
+        RecoveryTransientSignIn, RecoveryVerificationReport,
     },
 };
 
 pub(crate) type Report = RecoveryVerificationReport;
+
+struct SealedRecord {
+    purpose: Purpose,
+    aad: Vec<u8>,
+    sealed: Vec<u8>,
+}
+
+struct RecoverySnapshot {
+    has_sign_in: bool,
+    evidence_references: Vec<String>,
+    sealed_records: Vec<SealedRecord>,
+}
+
+fn purpose_tag(purpose: Purpose) -> &'static str {
+    match purpose {
+        Purpose::HandoffSigningKey => "handoff_signing_key",
+        Purpose::GoogleRefreshToken => "google_refresh_token",
+        Purpose::SlackUserToken => "slack_user_token",
+        Purpose::JumpcloudApiKey => "jumpcloud_api_key",
+        Purpose::HerokuToken => "heroku_token",
+        Purpose::RenderToken => "render_token",
+        Purpose::DigitaloceanToken => "digitalocean_token",
+        Purpose::MongodbAtlasSecret => "mongodb_atlas_secret",
+        Purpose::AzureDevopsCredential => "azure_devops_credential",
+        Purpose::BitbucketToken => "bitbucket_token",
+        Purpose::GitlabToken => "gitlab_token",
+    }
+}
+
+fn parse_purpose_tag(tag: &str) -> Option<Purpose> {
+    const ALL: &[Purpose] = &[
+        Purpose::HandoffSigningKey,
+        Purpose::GoogleRefreshToken,
+        Purpose::SlackUserToken,
+        Purpose::JumpcloudApiKey,
+        Purpose::HerokuToken,
+        Purpose::RenderToken,
+        Purpose::DigitaloceanToken,
+        Purpose::MongodbAtlasSecret,
+        Purpose::AzureDevopsCredential,
+        Purpose::BitbucketToken,
+        Purpose::GitlabToken,
+    ];
+    ALL.iter()
+        .copied()
+        .find(|purpose| purpose_tag(*purpose) == tag)
+}
 
 fn map_database(database: Database) -> RecoveryDatabaseState {
     match database {
@@ -25,25 +73,27 @@ pub(crate) async fn inspect() -> Report {
     let (database, snapshot) = tokio::time::timeout(DATABASE_CHECK_TIMEOUT, read_snapshot())
         .await
         .unwrap_or((Database::Unavailable, None));
-    let Some((has_sign_in, references)) = snapshot else {
+    let Some(snapshot) = snapshot else {
         return Report {
             database: map_database(database),
             transient_sign_in: RecoveryTransientSignIn::NotChecked,
             private_evidence: RecoveryPrivateEvidence::NotChecked,
+            encryption_secret: Some(RecoveryEncryptionSecret::NotChecked),
         };
     };
     Report {
         database: map_database(database),
-        transient_sign_in: if has_sign_in {
+        transient_sign_in: if snapshot.has_sign_in {
             RecoveryTransientSignIn::Present
         } else {
             RecoveryTransientSignIn::Absent
         },
-        private_evidence: verify_private_evidence(&references).await,
+        private_evidence: verify_private_evidence(&snapshot.evidence_references).await,
+        encryption_secret: Some(verify_encryption_secret(&snapshot.sealed_records)),
     }
 }
 
-async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
+async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
     let unavailable = (Database::Unavailable, None);
     let Some(mut connection) = connect().await else {
         return unavailable;
@@ -60,7 +110,7 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
         if !matches!(database, Database::Current) {
             return Ok((database, None));
         }
-        let snapshot = sqlx::query_as(
+        let (has_sign_in, evidence_references): (bool, Vec<String>) = sqlx::query_as(
             "SELECT EXISTS (SELECT FROM sessions)
                  OR EXISTS (SELECT FROM access_codes)
                  OR EXISTS (SELECT FROM oidc_login_attempts),
@@ -77,7 +127,100 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
         )
         .fetch_one(&mut *tx)
         .await?;
-        Ok((database, Some(snapshot)))
+
+        let raw_sealed: Vec<(String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
+            "SELECT 'handoff_signing_key',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || public_key,
+                    sealed_private_key
+               FROM handoff_signing_keys
+              WHERE retired_at IS NULL
+             UNION ALL
+             SELECT 'google_refresh_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(connection_id, 'UTF8'),
+                    sealed_refresh_token
+               FROM google_workspace_grants
+             UNION ALL
+             SELECT 'slack_user_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(team_id, 'UTF8'),
+                    sealed_token
+               FROM slack_connections
+             UNION ALL
+             SELECT 'jumpcloud_api_key',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(org_id, 'UTF8'),
+                    sealed_api_key
+               FROM jumpcloud_connections
+             UNION ALL
+             SELECT 'heroku_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(target_id, 'UTF8'),
+                    sealed_token
+               FROM heroku_connections
+             UNION ALL
+             SELECT 'render_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(target_id, 'UTF8')
+                        || E'\\\\x00'::bytea || convert_to('workspace', 'UTF8'),
+                    sealed_token
+               FROM render_connections
+             UNION ALL
+             SELECT 'render_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(org_id, 'UTF8')
+                        || E'\\\\x00'::bytea || convert_to('org_audit', 'UTF8'),
+                    sealed_org_audit_token
+               FROM render_connections
+              WHERE org_id IS NOT NULL AND sealed_org_audit_token IS NOT NULL
+             UNION ALL
+             SELECT 'digitalocean_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(target_id, 'UTF8'),
+                    sealed_token
+               FROM digitalocean_connections
+             UNION ALL
+             SELECT 'mongodb_atlas_secret',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(target_id, 'UTF8'),
+                    sealed_client_secret
+               FROM mongodb_atlas_connections
+             UNION ALL
+             SELECT 'azure_devops_credential',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(organization, 'UTF8'),
+                    sealed_secret
+               FROM azure_devops_connections
+              WHERE sealed_secret IS NOT NULL
+             UNION ALL
+             SELECT 'bitbucket_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(bb_workspace, 'UTF8'),
+                    sealed_token
+               FROM bitbucket_connections
+              WHERE sealed_token IS NOT NULL
+             UNION ALL
+             SELECT 'gitlab_token',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(base_url, 'UTF8'),
+                    sealed_token
+               FROM gitlab_connections
+              WHERE sealed_token IS NOT NULL",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let mut sealed_records = Vec::with_capacity(raw_sealed.len());
+        for (tag, aad, sealed) in raw_sealed {
+            let Some(purpose) = parse_purpose_tag(&tag) else {
+                return Err(sqlx::Error::Decode(
+                    format!("unexpected sealed record tag: {tag}").into(),
+                ));
+            };
+            sealed_records.push(SealedRecord {
+                purpose,
+                aad,
+                sealed,
+            });
+        }
+
+        Ok((
+            database,
+            Some(RecoverySnapshot {
+                has_sign_in,
+                evidence_references,
+                sealed_records,
+            }),
+        ))
     }
     .await;
     if tx.rollback().await.is_err() {
@@ -98,6 +241,24 @@ async fn verify_private_evidence(references: &[String]) -> RecoveryPrivateEviden
                 }
             }
             RecoveryPrivateEvidence::Verified
+        }
+    }
+}
+
+fn verify_encryption_secret(records: &[SealedRecord]) -> RecoveryEncryptionSecret {
+    match server_secret::configure() {
+        Err(_) => RecoveryEncryptionSecret::InvalidSecret,
+        Ok(_) if records.is_empty() => RecoveryEncryptionSecret::NotReferenced,
+        Ok(None) => RecoveryEncryptionSecret::SecretRequired,
+        Ok(Some(secret)) => {
+            if records
+                .iter()
+                .all(|record| secret.can_open(record.purpose, &record.aad, &record.sealed))
+            {
+                RecoveryEncryptionSecret::Verified
+            } else {
+                RecoveryEncryptionSecret::Unverified
+            }
         }
     }
 }
