@@ -232,12 +232,6 @@ async fn run_records_only_first_committed_control_writes_in_workspace_activity()
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn records_only_first_committed_control_writes_in_workspace_activity() {
-    run_records_only_first_committed_control_writes_in_workspace_activity().await;
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn ddl_isolation_control_activity_does_not_block_shared_main_readers() {
     crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
         "access_events",
         run_records_only_first_committed_control_writes_in_workspace_activity,
