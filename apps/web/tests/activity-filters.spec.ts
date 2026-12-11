@@ -1126,6 +1126,36 @@ test("never shows raw member IDs as person labels, renders System actor, and mar
   await expect(page.getByRole("main")).not.toContainText("ghost-member-99");
 });
 
+for (const [name, list, close] of [
+  ["an event closed on a list whose address is written another way",
+    "?reads=exclude&actor=priya-shah&actor=omar-haddad&kind=trust_center_settings_updated,control_revised", null],
+  ["the actor quick filter on a list already filtered by that actor", "?actor=priya-shah", "Filter by this actor"],
+  ["the record quick filter on a list already filtered by that record", "?recordType=trust_center", "Filter by Trust Center"],
+] as const) {
+  test(`leaves no extra step in history after ${name}`, async ({ page }) => {
+    await mockSession(page);
+    await page.route(activityPath, (route) => route.fulfill({
+      json: {
+        access: operator,
+        events: [activityEvent("410", "trust_center_settings_updated", "2026-12-07T11:00:00Z", priya)],
+        nextBefore: null,
+      },
+    }));
+    const before = "/settings/activity?before=500";
+    await page.goto(before);
+    await page.goto(`/settings/activity${list}`);
+    await page.getByRole("link", { name: "Trust Center settings updated" }).click();
+    const peek = page.getByRole("dialog", { name: "Trust Center settings updated" });
+    await expect(peek).toBeVisible();
+    if (close === null) await page.keyboard.press("Escape");
+    else await peek.getByRole("button", { name: close, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/peek=/);
+    await page.goBack();
+    await expect(page).toHaveURL(before);
+  });
+}
+
 test("returns to the list in one Back from any event opened on it, and leaves no extra step after closing", async ({ page }) => {
   await mockSession(page);
   await page.route(activityPath, (route) => route.fulfill({
