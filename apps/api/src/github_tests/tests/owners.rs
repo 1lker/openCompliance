@@ -627,11 +627,15 @@ fn large_unapproved_owner_list_fits_portable_export_and_prioritizes_unapproved_o
     );
     assert_eq!(replayed(&result), Outcome::Failed);
 
-    // Even an extreme 4,000-owner list stays under MAX_BYTES, STILL lists `unapproved-owner-*`
-    // observations (never starved to 0), and replays offline to Failed.
+    // Even an extreme oversized owner list (2,000 wide 38-char logins ≈ 82 KiB > MAX_BYTES) stays
+    // under MAX_BYTES, STILL lists `unapproved-owner-*` observations (never starved to 0), and
+    // replays offline to Failed.
     let mut huge = vec![account(1, "approved-a")];
-    for id in 10..4010u64 {
-        huge.push(account(id, &format!("owner-account-{id:05}")));
+    for id in 10..2010u64 {
+        huge.push(account(
+            id,
+            &format!("owner-account-export-padding-000-{id:05}"),
+        ));
     }
     let result = judged(&Ok(huge), &approved);
     let huge_bundle = assert_exports_and_replays(&result, Outcome::Failed);

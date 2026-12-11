@@ -551,7 +551,7 @@ async fn consecutive_429s_stop_at_backoff_doublings_bound_and_preserve_rate_limi
     let server = start_scripted_server(vec![ScriptedResponse::too_many_requests(None)]).await;
     let arm = Arm::new(test_client(), "arm-tok".to_owned())
         .with_arm_origin(&server.origin)
-        .with_backoff_unit(Duration::from_millis(5))
+        .with_backoff_unit(Duration::from_millis(1))
         .with_deadline(Instant::now() + Duration::from_secs(5));
     assert_eq!(arm.get(arm_sub_url()).await, Err(SourceError::RateLimited));
     assert_eq!(server.hit_count(), BACKOFF_DOUBLINGS as usize + 2);
@@ -570,8 +570,8 @@ async fn consecutive_429s_stop_at_backoff_doublings_bound_and_preserve_rate_limi
     .await;
     let arm = Arm::new(test_client(), "arm-tok".to_owned())
         .with_arm_origin(&server.origin)
-        .with_backoff_unit(Duration::from_millis(5))
-        .with_deadline(Instant::now() + Duration::from_millis(400));
+        .with_backoff_unit(Duration::from_millis(2))
+        .with_deadline(Instant::now() + Duration::from_millis(100));
     assert_eq!(arm.get(arm_sub_url()).await, Err(SourceError::RateLimited));
     assert_eq!(server.hit_count(), 2);
 }
@@ -697,8 +697,8 @@ async fn truncated_graph_error_bodies_return_unavailable_and_slow_body_preserves
     });
     let arm = Arm::new(test_client(), "arm-tok".to_owned())
         .with_arm_origin(&origin)
-        .with_backoff_unit(Duration::from_millis(5))
-        .with_deadline(Instant::now() + Duration::from_millis(400));
+        .with_backoff_unit(Duration::from_millis(2))
+        .with_deadline(Instant::now() + Duration::from_millis(80));
     let err = arm.get(arm_sub_url()).await;
     drop(done_tx);
     handle.join().unwrap();

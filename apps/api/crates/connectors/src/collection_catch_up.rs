@@ -505,7 +505,7 @@ mod tests {
         // only when it names none.
         let settings = CatchUpSettings::defaults(&LIMITS);
         let limited = || Step::RateLimited {
-            wait: Some(Duration::from_millis(50)),
+            wait: Some(Duration::from_millis(5)),
             reason: "limited",
         };
         let mut brief = source(1, 50, vec![limited()]);
@@ -570,14 +570,14 @@ mod tests {
         assert_eq!(result.resume, Resume::Interval);
         assert!(busy.recorded.is_empty());
 
-        // Each attempt takes 200 ms of a 760 ms budget bounded at 400 ms per attempt:
+        // Each attempt takes 40 ms of a 152 ms budget bounded at 80 ms per attempt:
         // a third attempt would overrun it.
         let mut progressing = source(180, 120, vec![]);
-        progressing.delay = Duration::from_millis(200);
+        progressing.delay = Duration::from_millis(40);
         let short = RunBudget {
             started: Instant::now(),
-            total: Duration::from_millis(760),
-            attempt: Duration::from_millis(400),
+            total: Duration::from_millis(152),
+            attempt: Duration::from_millis(80),
         };
         let result = catch_up(&mut progressing, at(0), at(24), &settings, &short)
             .await

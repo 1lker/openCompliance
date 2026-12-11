@@ -19,7 +19,7 @@ const TASKS: &str = "/api/remediations";
 /// from today cannot pass for one counted from the review.
 const REVIEWED_DAYS_AGO: u64 = 10;
 /// How long a request is given to reach a lock held by the test before the test goes on.
-const QUEUE_WAIT: Duration = Duration::from_millis(500);
+const QUEUE_WAIT: Duration = Duration::from_millis(100);
 /// The Postgres code of a row lock that `NOWAIT` could not take.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 

@@ -2091,7 +2091,7 @@ async fn secret_scanning_takes_a_code_security_configuration_only_where_github_a
 /// A read that must finish has no time limit.
 const UNLIMITED: Duration = Duration::MAX;
 /// The time limit of a read that must run into it, in place of the 30 seconds a run gives each.
-const READ_LIMIT: Duration = Duration::from_secs(1);
+const READ_LIMIT: Duration = Duration::from_millis(150);
 /// How long a test waits for a read that must run into its time limit. A limit that is gone
 /// fails the test at this bound instead of hanging it, before the transport's own 10 seconds
 /// per request could end the read.

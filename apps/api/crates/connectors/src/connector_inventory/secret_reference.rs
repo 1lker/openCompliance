@@ -314,10 +314,15 @@ mod tests {
         };
         let started = Instant::now();
         let mut read_inside = 0;
-        while started.elapsed() < Duration::from_secs(1) {
-            if let Ok(bytes) = read_blocking(&secrets, "key") {
-                assert_eq!(bytes, b"inside");
-                read_inside += 1;
+        let mut refused = 0;
+        while (read_inside < 200 || refused < 20) && started.elapsed() < Duration::from_secs(1) {
+            match read_blocking(&secrets, "key") {
+                Ok(bytes) => {
+                    assert_eq!(bytes, b"inside");
+                    read_inside += 1;
+                }
+                Err(ReferenceError::Refused) => refused += 1,
+                Err(_) => {}
             }
         }
         stop.store(true, Ordering::Relaxed);
