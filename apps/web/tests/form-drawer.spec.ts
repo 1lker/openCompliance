@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { waitForFiniteAnimations } from "./support/animations";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 type EmailDomainsState = components["schemas"]["EmailDomains"];
 
@@ -101,4 +102,54 @@ test("a form drawer using useServerError hides a server error on edit, keeps it 
   await expect(drawer).toBeHidden();
   await expect(page.getByRole("table", { name: "Email domains" })).toContainText("alerts.northwind.example");
   expect(attempts).toBe(3);
+});
+
+test("submitting an empty New control drawer flags every missing required field, focuses the error summary, and links each error to its field", async ({ page }) => {
+  await mockSession(page);
+  let creates = 0;
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Marcus Lee"]]) }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      creates += 1;
+      return route.fulfill({ status: 500, json: { error: "unexpected" } });
+    }
+    return route.fulfill({ json: { access: operator, controls: [], nextBefore: null } });
+  });
+
+  await page.goto("/controls");
+  await page.getByRole("button", { name: "New control", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(chosenPerson(drawer, "Control owner")).toHaveText("Marcus Lee");
+
+  await drawer.getByRole("button", { name: "Save control", exact: true }).click();
+  expect(creates).toBe(0);
+
+  const title = drawer.getByLabel("Title");
+  const objective = drawer.getByLabel("Objective");
+  const scope = drawer.getByLabel("Scope");
+  const reviewDate = drawer.getByLabel("Next review date");
+  for (const field of [title, objective, scope, reviewDate]) {
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+  }
+
+  const summary = drawer.locator('form [role="region"][tabindex="-1"]');
+  await expect(summary).toBeVisible();
+  await expect(summary).toBeFocused();
+  const links = summary.getByRole("link");
+  await expect(links).toHaveCount(4);
+
+  // Clicking a summary link moves focus straight to its field without triggering the discard prompt.
+  await title.fill("Draft control");
+  await expect(links).toHaveCount(3);
+  await links.last().click();
+  await expect(reviewDate).toBeFocused();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  // Clearing the remaining errors removes the summary.
+  await objective.fill("Ensure required reviews are completed on time.");
+  await scope.fill("Production systems");
+  await reviewDate.fill("2027-04-01");
+  await expect(summary).toHaveCount(0);
 });
