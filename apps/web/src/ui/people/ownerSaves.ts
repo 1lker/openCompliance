@@ -1,91 +1,82 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../../api";
-import { reassignControlOwners, requestControlResponse } from "../../controls/transport";
-import { invalidateControlData } from "../../controls/useControlRegister";
+import { requestControlResponse } from "../../controls/transport";
 import { changeDataSubjectRequestOwner, dsrKeys } from "../../data-subject-requests/api";
 import { personOf } from "../../people/personRecord";
 import { invalidatePolicyData } from "../../policies/queries";
 import type { Policy } from "../../policies/transport";
-import { useChangeActivityOwnerMutation } from "../../processing-activities/queries";
+import { processingActivityKeys, useChangeActivityOwnerMutation } from "../../processing-activities/queries";
 import type { ProcessingActivity } from "../../processing-activities/types";
-import { createRequestId } from "../../shared/requestId";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { vulnerabilityKeys } from "../../vulnerabilities/queries";
-import { updateVulnerability } from "../../vulnerabilities/transport";
-import type { UpdateVulnerabilityInput, Vulnerability, VulnerabilityDetail } from "../../vulnerabilities/types";
+import type { Vulnerability } from "../../vulnerabilities/types";
+import { editablePayloadFrom } from "../../vulnerabilities/VulnerabilityClosureDrawers";
+import { useVulnerabilityMutations } from "../../vulnerabilities/useVulnerabilityMutations";
 import type { PersonRecord } from "../Person";
 
 /**
- * One owner save per record type, each through the endpoint that record already has. Every save resolves with
- * the new owner when the reply names them (or `null` when it does not, and the record's own read catches up),
- * refreshes the cached views that show the owner, and rejects when nothing was saved.
+ * One owner save per record type, each through the endpoint that record already has. A save resolves once the
+ * cached views that show the record name the new owner, and rejects when nothing was saved. `reload` reads the
+ * record again after a save found that it changed since it was loaded.
  */
 
 /** A privacy request: `POST /api/data-subject-requests/{id}/owner`. */
 export function useDsrOwnerSave(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
-  return useCallback(async (requestId: string, ownerMemberId: string): Promise<PersonRecord | null> => {
-    const response = await changeDataSubjectRequestOwner(access, requestId, { ownerMemberId }, withRequestTimeout());
-    queryClient.setQueryData(dsrKeys.detail(access, requestId), response);
-    void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
-    return response.request.owner ?? null;
+  const save = useCallback(async (dsrId: string, ownerMemberId: string): Promise<void> => {
+    const response = await changeDataSubjectRequestOwner(access, dsrId, { ownerMemberId }, withRequestTimeout());
+    queryClient.setQueryData(dsrKeys.detail(access, dsrId), response);
+    await queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
   }, [access, queryClient]);
+  const reload = useCallback((dsrId: string) => {
+    void queryClient.invalidateQueries({ queryKey: dsrKeys.detail(access, dsrId) });
+    void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
+  }, [access, queryClient]);
+  return { save, reload };
 }
 
-/** A vulnerability: `POST /api/vulnerabilities/{id}`, sending the loaded record with the new owner. */
+/** A vulnerability: `POST /api/vulnerabilities/{id}` through the record's own update, with the new owner. */
 export function useVulnerabilityOwnerSave(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
-  return useCallback(async (vulnerability: Vulnerability, ownerMemberId: string): Promise<PersonRecord | null> => {
-    const input: UpdateVulnerabilityInput = {
-      title: vulnerability.title,
-      ...(vulnerability.description !== null ? { description: vulnerability.description } : {}),
-      affectedScopeId: vulnerability.affectedScopeId,
-      ownerMemberId,
-      severityScale: vulnerability.severityScale,
-      cvssScore: vulnerability.cvssScore,
-      cvssVector: vulnerability.cvssVector,
-      references: vulnerability.references,
-      status: vulnerability.status === "in_progress" ? "in_progress" : "open",
-    };
-    const result = await updateVulnerability(access, vulnerability.id, input, createRequestId());
-    queryClient.setQueryData<VulnerabilityDetail>(
-      vulnerabilityKeys.detail(access, vulnerability.id),
-      (current) => (current ? { ...current, vulnerability: result.vulnerability } : current),
-    );
-    void queryClient.invalidateQueries({ queryKey: vulnerabilityKeys.detail(access, vulnerability.id), exact: true });
+  const { mutateAsync } = useVulnerabilityMutations(access).update;
+  const save = useCallback(async (vulnerability: Vulnerability, ownerMemberId: string, requestId: string) => {
+    await mutateAsync({
+      id: vulnerability.id,
+      input: { ...editablePayloadFrom(vulnerability), ownerMemberId },
+      requestId,
+      toastMessage: "Owner updated.",
+    });
+  }, [mutateAsync]);
+  const reload = useCallback((vulnerabilityId: string) => {
+    void queryClient.invalidateQueries({ queryKey: vulnerabilityKeys.detail(access, vulnerabilityId), exact: true });
     void queryClient.invalidateQueries({ queryKey: vulnerabilityKeys.lists(access) });
-    return result.vulnerability.owner;
   }, [access, queryClient]);
-}
-
-/** A control: `POST /api/controls/reassign-owner` with one control. The reply names no person. */
-export function useControlOwnerSave(access: WorkspaceAccess) {
-  const queryClient = useQueryClient();
-  return useCallback(async (controlId: string, ownerMemberId: string): Promise<PersonRecord | null> => {
-    await reassignControlOwners(access, [controlId], ownerMemberId, createRequestId(), withRequestTimeout());
-    invalidateControlData(queryClient, access);
-    return null;
-  }, [access, queryClient]);
+  return { save, reload };
 }
 
 /** A processing activity: `POST /api/processing-activities/{id}/owner`, against the revision on screen. */
 export function useActivityOwnerSave(access: WorkspaceAccess) {
-  const mutation = useChangeActivityOwnerMutation(access);
-  const { mutateAsync } = mutation;
-  return useCallback(async (activity: ProcessingActivity, ownerMemberId: string): Promise<PersonRecord | null> => {
-    const saved = await mutateAsync({
+  const queryClient = useQueryClient();
+  const { mutateAsync } = useChangeActivityOwnerMutation(access);
+  const save = useCallback(async (activity: ProcessingActivity, ownerMemberId: string, requestId: string) => {
+    await mutateAsync({
       activityId: activity.id,
       input: { ownerMemberId, expectedRevision: activity.revision },
-      requestId: createRequestId(),
+      requestId,
     });
-    return saved.owner ?? null;
   }, [mutateAsync]);
+  const reload = useCallback((activityId: string) => {
+    void queryClient.invalidateQueries({ queryKey: processingActivityKeys.detail(access, activityId), exact: true });
+    void queryClient.invalidateQueries({ queryKey: processingActivityKeys.lists(access) });
+  }, [access, queryClient]);
+  return { save, reload };
 }
 
 /**
  * A policy: `POST /api/program/policies/{id}/governance`. The endpoint writes the review interval too, so the
- * policy's own interval is sent back unchanged.
+ * policy's own interval is sent back unchanged. Resolves with the owner the reply names, or `null` when it names
+ * nobody the record can show.
  */
 export function usePolicyOwnerSave(access: WorkspaceAccess) {
   const queryClient = useQueryClient();

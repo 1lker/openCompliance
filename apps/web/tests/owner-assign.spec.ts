@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DataSubjectRequestPage, DataSubjectRequestSummary } from "../src/data-subject-requests/types";
 import type { Vulnerability, VulnerabilitySummary } from "../src/vulnerabilities/types";
@@ -227,7 +227,25 @@ test("@narrow a privacy request's owner is assigned by clicking it, and the choi
   await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
 });
 
-test("a vulnerability's owner is assigned by clicking it, and a failed save keeps the old owner", async ({ page }) => {
+function vulnerabilityDetail(access: WorkspaceAccess, item: Vulnerability) {
+  return {
+    access,
+    vulnerability: item,
+    acceptances: [],
+    falsePositiveProposals: [],
+    history: [],
+    historyNextBefore: null,
+    reviewerSelections: [],
+  };
+}
+
+async function chooseOwner(page: Page, owner: Locator, name: string) {
+  await owner.click();
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill(name.split(" ")[0]);
+  await page.getByRole("option", { name: new RegExp(name) }).click();
+}
+
+test("a vulnerability's owner is assigned by clicking it, and Retry after a failed save sends the same request", async ({ page }) => {
   await routeSession(page, operator);
   let current = vulnerability();
   const writes: Array<Record<string, unknown>> = [];
@@ -235,12 +253,12 @@ test("a vulnerability's owner is assigned by clicking it, and a failed save keep
   await routeVulnerabilities(page, operator, () => current);
   await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) => {
     if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
     if (failNext) {
       failNext = false;
       return route.fulfill({ status: 500, json: { error: "internal" } });
     }
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    writes.push(body);
     current = { ...current, ownerMemberId: String(body.ownerMemberId), owner: omar };
     return route.fulfill({ json: { access: operator, vulnerability: current } });
   });
@@ -250,18 +268,15 @@ test("a vulnerability's owner is assigned by clicking it, and a failed save keep
   const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
   await expect(owner).toBeVisible();
 
-  await owner.click();
-  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
-  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await chooseOwner(page, owner, "Omar Haddad");
   await expect(notifications(page).getByText("The owner could not be changed.")).toBeVisible();
   await expect(owner).toBeVisible();
 
-  await owner.click();
-  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
-  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await notifications(page).getByRole("button", { name: "Retry" }).click();
   await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
-  expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[1]).toMatchObject({
     ownerMemberId: omar.id,
     title: current.title,
     status: "in_progress",
@@ -271,6 +286,70 @@ test("a vulnerability's owner is assigned by clicking it, and a failed save keep
 
   await page.reload();
   await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
+});
+
+test("an owner change on a vulnerability closed since the list loaded offers to reload it, not to retry", async ({ page }) => {
+  await routeSession(page, operator);
+  let current = vulnerability();
+  let writes = 0;
+  await routeVulnerabilities(page, operator, () => current);
+  await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    writes += 1;
+    // Another member marked it fixed after this list loaded.
+    current = {
+      ...current,
+      status: "fixed",
+      timeliness: "late",
+      closedTimeliness: "late",
+      everClosedLate: true,
+      closedAt: "2026-12-02T10:00:00Z",
+      closedByMemberId: omar.id,
+      closedBy: omar,
+      closureEvidenceNote: "Patched the gateway image.",
+    };
+    return route.fulfill({ status: 409, json: { error: "vulnerability_not_open" } });
+  });
+
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
+  await chooseOwner(page, owner, "Omar Haddad");
+
+  const reload = notifications(page).getByRole("button", { name: "Reload" });
+  await expect(reload).toBeVisible();
+  await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await reload.click();
+
+  // The reloaded row is the closed vulnerability: its owner is text, and nothing was sent again.
+  await expect(table.getByRole("combobox", { name: /^Owner:/ })).toHaveCount(0);
+  await expect(table.getByText("Priya Shah")).toBeVisible();
+  expect(writes).toBe(1);
+});
+
+test("an owner field shows the record's owner once another field on screen changes it back", async ({ page }) => {
+  await routeSession(page, operator);
+  let current = vulnerability();
+  await routeVulnerabilities(page, operator, () => current);
+  await page.route(/\/api\/vulnerabilities\/101$/, (route: Route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: vulnerabilityDetail(operator, current) });
+    const body = route.request().postDataJSON() as { ownerMemberId: string };
+    const next = body.ownerMemberId === omar.id ? omar : priya;
+    current = { ...current, ownerMemberId: next.id, owner: next };
+    return route.fulfill({ json: { access: operator, vulnerability: current } });
+  });
+
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await chooseOwner(page, table.getByRole("combobox", { name: "Owner: Priya Shah" }), "Omar Haddad");
+  await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
+
+  // The peek gives the vulnerability back to Priya; the row follows the record.
+  await table.getByRole("link", { name: current.title }).click();
+  const peek = page.getByRole("dialog", { name: current.title });
+  await chooseOwner(page, peek.getByRole("combobox", { name: "Owner: Omar Haddad" }), "Priya Shah");
+  await expect(peek.getByRole("combobox", { name: "Owner: Priya Shah" })).toBeVisible();
+  await expect(table.getByRole("combobox", { name: "Owner: Priya Shah" })).toBeVisible();
 });
 
 test("viewers who may not change the owner read it as text", async ({ page }) => {

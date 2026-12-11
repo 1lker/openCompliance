@@ -67,7 +67,7 @@ export function DsrPeekDrawer({
   onClose: () => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const saveOwner = useDsrOwnerSave(access);
+  const ownerSave = useDsrOwnerSave(access);
   const detailQuery = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
     queryFn: ({ signal }) => getDataSubjectRequest(requestId, signal),
@@ -154,7 +154,8 @@ export function DsrPeekDrawer({
                   access={access}
                   owner={record.owner}
                   canChange={Boolean(detailQuery.data?.canManage) && !isDsrClosed(record)}
-                  onSave={(memberId) => saveOwner(record.id, memberId)}
+                  onSave={(memberId) => ownerSave.save(record.id, memberId)}
+                  onReload={() => ownerSave.reload(record.id)}
                   onAuthFailure={onAccessChange}
                 />
               </MetadataListItem>

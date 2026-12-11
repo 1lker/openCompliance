@@ -218,15 +218,17 @@ export default function VulnerabilitiesView({
     route.filters.foundTo,
   ].filter(Boolean).length;
   const fromSearch = useMemo(() => serializeRegisterFrom(route), [route]);
-  const saveOwner = useVulnerabilityOwnerSave(access);
+  const ownerSave = useVulnerabilityOwnerSave(access);
   // The owner changes where "Edit vulnerability" would: operators, while the vulnerability is open or in progress.
-  const ownerField = (item: Vulnerability) => (
+  const ownerField = (item: Vulnerability, size?: "supporting") => (
     <OwnerField
       access={access}
       owner={item.owner}
       operator={item.ownerActive}
       canChange={operator && (item.status === "open" || item.status === "in_progress")}
-      onSave={(memberId) => saveOwner(item, memberId)}
+      onSave={(memberId, requestId) => ownerSave.save(item, memberId, requestId)}
+      onReload={() => ownerSave.reload(item.id)}
+      size={size}
       onAuthFailure={onAccessChange}
     />
   );
@@ -422,7 +424,7 @@ export default function VulnerabilitiesView({
       key: "owner",
       header: "Owner",
       width: proportional(1),
-      renderCell: ownerField,
+      renderCell: (item: Vulnerability) => ownerField(item),
     }] : []),
     {
       key: "status",
@@ -465,10 +467,13 @@ export default function VulnerabilitiesView({
               </Link>
             )}
             supporting={(
-              <InlineFacts>
-                <InlineFact>{severityLabels[item.severity]}</InlineFact>
-                {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
-              </InlineFacts>
+              <InlineRow>
+                {ownerField(item, "supporting")}
+                <InlineFacts>
+                  <InlineFact>{severityLabels[item.severity]}</InlineFact>
+                  {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
+                </InlineFacts>
+              </InlineRow>
             )}
             body={(
               <InlineRow>
@@ -476,9 +481,7 @@ export default function VulnerabilitiesView({
                 <VulnerabilityDueCell vulnerability={item} />
               </InlineRow>
             )}
-          >
-            {ownerField(item)}
-          </ItemLines>
+          />
         );
       },
     },
@@ -651,7 +654,6 @@ export default function VulnerabilitiesView({
                     );
                   }
                 }}
-                onAccessChange={onAccessChange}
               />
 
               <VulnerabilityPolicyDrawer

@@ -20,6 +20,7 @@ import {
   FilterBar,
   InlineFact,
   InlineFacts,
+  InlineRow,
   ItemLines,
   Page,
   PageFailure,
@@ -256,14 +257,16 @@ export function DataSubjectRequestsPage({
   const requests = page?.requests ?? [];
   const canManage = page ? page.canManage : hasPrivacyAccess(access);
   const canReadRequesterDetails = page ? page.canReadRequesterDetails : hasPrivacyAccess(access);
-  const saveOwner = useDsrOwnerSave(access);
+  const ownerSave = useDsrOwnerSave(access);
   // The owner of an open request changes where the record's own "Change owner" would: managers, before closing.
-  const ownerField = (row: DataSubjectRequestSummary) => (
+  const ownerField = (row: DataSubjectRequestSummary, size?: "supporting") => (
     <OwnerField
       access={access}
       owner={row.owner}
       canChange={canManage && !isDsrClosed(row)}
-      onSave={(memberId) => saveOwner(row.id, memberId)}
+      onSave={(memberId) => ownerSave.save(row.id, memberId)}
+      onReload={() => ownerSave.reload(row.id)}
+      size={size}
       onAuthFailure={onAccessChange}
     />
   );
@@ -374,11 +377,13 @@ export function DataSubjectRequestsPage({
           >
             {dsrDisplayTitle(row)}
           </Link>
-          <InlineFacts>
-            <InlineFact>Due <DateText value={row.effectiveDueOn} /></InlineFact>
-            <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
-          </InlineFacts>
-          {ownerField(row)}
+          <InlineRow>
+            {ownerField(row, "supporting")}
+            <InlineFacts>
+              <InlineFact>Due <DateText value={row.effectiveDueOn} /></InlineFact>
+              <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
+            </InlineFacts>
+          </InlineRow>
           <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />
         </ItemLines>
       ),
@@ -420,7 +425,7 @@ export function DataSubjectRequestsPage({
       key: "owner",
       header: "Owner",
       width: proportional(1.1, { minWidth: 0 }),
-      renderCell: ownerField,
+      renderCell: (row) => ownerField(row),
     },
     {
       key: "queueState",

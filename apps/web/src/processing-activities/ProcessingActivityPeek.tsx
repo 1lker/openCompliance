@@ -67,7 +67,7 @@ export default function ProcessingActivityPeek({
     activityId,
   );
   const activity = detail?.activity ?? listedActivity;
-  const saveOwner = useActivityOwnerSave(access);
+  const ownerSave = useActivityOwnerSave(access);
 
   const fullRecordHref = buildRecordHref(activityId, { from: returnQuery || undefined });
   const dpiaTabHref = buildRecordHref(activityId, { tab: "dpia", from: returnQuery || undefined });
@@ -162,7 +162,8 @@ export default function ProcessingActivityPeek({
                   access={access}
                   owner={activity.ownerActive ? activity.owner : null}
                   canChange={activity.status === "active"}
-                  onSave={(memberId) => saveOwner(activity, memberId)}
+                  onSave={(memberId, requestId) => ownerSave.save(activity, memberId, requestId)}
+                  onReload={() => ownerSave.reload(activity.id)}
                 />
               </MetadataListItem>
               <MetadataListItem label="DPIA">

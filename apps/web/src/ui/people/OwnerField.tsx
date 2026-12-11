@@ -3,25 +3,33 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceAccess } from "../../api";
 import type { AssignmentRole } from "../../assignment-members/transport";
 import { ApiError } from "../../shared/apiError";
+import { createRequestId } from "../../shared/requestId";
 import { useActionToast } from "../feedback";
 import { NO_OWNER_LABEL, Person, personName, type PersonRecord } from "../Person";
 import { PersonPicker } from "../pickers/PersonPicker";
 import "./owner-field.css";
 
-/** Saves the chosen member as the record's owner and resolves with the new owner, or `null` when the reply names nobody. */
-export type OwnerSave = (memberId: string) => Promise<PersonRecord | null>;
+/**
+ * Saves the chosen member as the record's owner. It resolves once the record on screen names the new owner and
+ * rejects when nothing was saved. A retry of the same choice passes the same request ID, so the server replays it.
+ */
+export type OwnerSave = (memberId: string, requestId: string) => Promise<void>;
 
 export type OwnerFieldProps = {
   access: WorkspaceAccess;
-  /** The record's owner, or `null` for no owner. */
+  /** The record's owner, or `null` for no owner. The field always shows this owner. */
   owner: PersonRecord | null;
   /** Whether the record still lets the owner own work; `false` shows `No longer an operator`. */
   operator?: boolean;
   /** Whether this viewer may change the owner: the same check as the record's own edit action. */
   canChange: boolean;
   onSave: OwnerSave;
+  /** Reads the record again, after a save found that it changed since it was loaded. */
+  onReload: () => void;
   /** The role an owner must hold. */
   role?: AssignmentRole;
+  /** The owner's text step: `"supporting"` where the field leads a stacked row's supporting line. */
+  size?: "body" | "supporting";
   onAuthFailure?: (error?: ApiError) => void;
 };
 
@@ -29,6 +37,11 @@ const CURRENT_OWNER_REASON = "Current owner";
 
 function isAuthFailure(failure: unknown): failure is ApiError {
   return failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
+}
+
+/** The record changed, or was closed, since it was loaded: sending the same choice again cannot succeed. */
+function isConflict(failure: unknown): boolean {
+  return failure instanceof ApiError && failure.status === 409;
 }
 
 /**
@@ -42,40 +55,38 @@ export function OwnerField({
   operator,
   canChange,
   onSave,
+  onReload,
   role = "operator",
+  size = "body",
   onAuthFailure,
 }: OwnerFieldProps) {
   const toast = useActionToast();
-  // The owner a save returned, kept until the record itself names a different owner than it did at the save.
-  const [saved, setSaved] = useState<{ before: string | null; person: PersonRecord } | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
 
-  const current = owner?.id ?? null;
-  const fresh = saved !== null && saved.before === current;
-  const shown = fresh ? saved.person : owner;
-  const shownOperator = fresh ? undefined : operator;
+  if (!canChange) return <Person person={owner} operator={operator} size={size} inline />;
 
-  if (!canChange) return <Person person={shown} operator={shownOperator} inline />;
-
-  async function save(memberId: string) {
-    if (memberId === "" || memberId === shown?.id || pending.current) return;
+  async function save(memberId: string, requestId: string) {
+    if (pending.current) return;
     pending.current = true;
     setBusy(true);
     try {
-      const next = await onSave(memberId);
-      if (next) setSaved({ before: current, person: next });
+      await onSave(memberId, requestId);
       toast.done("Owner updated.");
     } catch (failure: unknown) {
       if (isAuthFailure(failure)) onAuthFailure?.(failure);
-      toast.failed("The owner could not be changed.", { retry: () => void save(memberId) });
+      if (isConflict(failure)) {
+        toast.failed("The record changed since you opened it.", { reload: onReload });
+      } else {
+        toast.failed("The owner could not be changed.", { retry: () => void save(memberId, requestId) });
+      }
     } finally {
       pending.current = false;
       setBusy(false);
     }
   }
 
-  const name = shown ? personName(shown) : NO_OWNER_LABEL;
+  const name = owner ? personName(owner) : NO_OWNER_LABEL;
 
   return (
     <ComplexSelector<string>
@@ -85,9 +96,9 @@ export function OwnerField({
       variant="ghost"
       // The trigger is as wide as the owner's name, so its chevron sits beside the name, not at the cell's far edge.
       width="fit-content"
-      value={shown?.id ?? ""}
+      value={owner?.id ?? ""}
       isLoading={busy}
-      triggerLabel={<Person person={shown} operator={shownOperator} inline />}
+      triggerLabel={<Person person={owner} operator={operator} size={size} inline />}
       controlClassName="oc-owner-field"
     >
       {(_value, _commit, close) => (
@@ -108,11 +119,11 @@ export function OwnerField({
               close();
               onAuthFailure?.(error);
             }}
-            disabledMemberReason={(memberId) => (memberId === shown?.id ? CURRENT_OWNER_REASON : undefined)}
+            disabledMemberReason={(memberId) => (memberId === owner?.id ? CURRENT_OWNER_REASON : undefined)}
             onChange={(memberId) => {
-              if (memberId === "") return;
+              if (memberId === "" || memberId === owner?.id) return;
               close();
-              void save(memberId);
+              void save(memberId, createRequestId());
             }}
           />
         </div>
