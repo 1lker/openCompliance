@@ -90,6 +90,11 @@ export function useWorkspaceSession() {
     return !verifiedSessionScopesRef.current.has(`${JSON.stringify(sessionScopeKey(currentAccess))}\0${scope}`);
   }, []);
 
+  const canSkipSessionGate = useCallback(
+    (targetSearch: string, targetNotFound: boolean) => !needsSessionGate(accessRef.current, targetSearch, targetNotFound),
+    [needsSessionGate],
+  );
+
   const handleCrossBoundaryProtectedNav = useCallback((nextSearch: string, nextNotFound: boolean) => {
     if (needsSessionGate(accessRef.current, nextSearch, nextNotFound)) {
       setState((current) => current.kind === "loading" ? current : { kind: "loading" });
@@ -145,6 +150,7 @@ export function useWorkspaceSession() {
     hasProtectedScope,
     handleCrossBoundaryProtectedNav,
     handleUnauthenticatedViewChange,
+    canSkipSessionGate,
     access,
     { sessionScope: sessionKey, sessionResolved },
   );
@@ -174,7 +180,7 @@ export function useWorkspaceSession() {
     || (sessionNavGated && state.kind === "session_ready" && access !== undefined && verifiedNavRevision !== navRevision)
   );
   const hasReadyDataForAnotherView = protectedView && isReadyWorkspaceState(state)
-    && (checkView ? !dataViewReady : state.kind !== "session_ready");
+    && (checkView ? !dataViewReady : (sessionNavGated && state.kind !== "session_ready"));
   const hideProtectedContent = hasReadyDataForAnotherView || (checkView && (
     verifyingNavigation || (dataViewReady && hasProtectedScope && sessionGateActive)
   ));

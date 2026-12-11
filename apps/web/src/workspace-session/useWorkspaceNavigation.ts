@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { CheckSummary, WorkspaceAccess } from "../api";
 import { firstAllowedAuditsHref } from "../audits/AuditsShell";
@@ -47,7 +47,6 @@ import {
 import {
   isCheckView,
   isProtectedView,
-  isRouteRestricted,
   isSessionView,
   parseView,
   resolveInternalNavigationTarget,
@@ -174,6 +173,7 @@ export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
   onCrossBoundaryProtectedNav: (nextSearch: string, nextNotFound: boolean) => void,
   onUnauthenticatedViewChange: () => void,
+  canSkipSessionGate: (nextSearch: string, nextNotFound: boolean) => boolean,
   access?: WorkspaceAccess,
   session?: WorkspaceNavigationSession,
 ) {
@@ -181,8 +181,6 @@ export function useWorkspaceNavigation(
   const sessionResolved = session?.sessionResolved ?? false;
   const router = useRouter();
   const [locationState, setLocationState] = useState<WorkspaceLocationState>(() => readLocationState(router.history.location));
-  const { pathname, rawSearch, search, notFound } = locationState;
-  const locationHref = `${pathname}${rawSearch}`;
   const [navRevision, setNavRevision] = useState(0);
   const [restoreSelectionFocus, setRestoreSelectionFocus] = useState(false);
   const [arrivalOrigin, setArrivalOrigin] = useState<ArrivalOrigin | null>(() => {
@@ -194,10 +192,10 @@ export function useWorkspaceNavigation(
     return stored;
   });
 
-  const searchRef = useRef(search);
-  const pathnameRef = useRef(pathname);
-  const rawSearchRef = useRef(rawSearch);
-  const notFoundRef = useRef(notFound);
+  const searchRef = useRef(locationState.search);
+  const pathnameRef = useRef(locationState.pathname);
+  const rawSearchRef = useRef(locationState.rawSearch);
+  const notFoundRef = useRef(locationState.notFound);
   const navRevisionRef = useRef(navRevision);
   navRevisionRef.current = navRevision;
   const arrivalOriginRef = useRef<ArrivalOrigin | null>(arrivalOrigin);
@@ -210,8 +208,18 @@ export function useWorkspaceNavigation(
   const pendingArrivalRef = useRef<PendingArrivalAction | null>(null);
   /** Re-entrancy guard preventing rapid double Escape/Close from popping past the register in async history engines. */
   const pendingBackTargetRef = useRef<string | undefined>(undefined);
-  /** Deferred commit waiting for TanStack Router's microtask match resolution on an already-loaded screen. */
-  const pendingCommitRef = useRef<{ fromPopState: boolean } | null>(null);
+  /** Deferred commit waiting for TanStack Router's match resolution on an already-loaded, already-verified screen. */
+  const pendingCommitRef = useRef<{ fromPopState: boolean; targetView: WorkspaceView } | null>(null);
+  const routerMatchedView = useRouterState({
+    select: (state) => viewForPath(state.matches[state.matches.length - 1]?.routeId ?? ""),
+  });
+  const pendingCommit = pendingCommitRef.current;
+  const effectiveLocationState =
+    pendingCommit !== null && routerMatchedView === pendingCommit.targetView
+      ? readLocationState({ pathname: router.state.location.pathname, search: router.state.location.searchStr })
+      : locationState;
+  const { pathname, rawSearch, search, notFound } = effectiveLocationState;
+  const locationHref = `${pathname}${rawSearch}`;
 
   const view = parseView(search);
   const checkView = !notFound && isCheckView(view);
@@ -231,6 +239,8 @@ export function useWorkspaceNavigation(
   onCrossBoundaryRef.current = onCrossBoundaryProtectedNav;
   const onUnauthenticatedRef = useRef(onUnauthenticatedViewChange);
   onUnauthenticatedRef.current = onUnauthenticatedViewChange;
+  const canSkipSessionGateRef = useRef(canSkipSessionGate);
+  canSkipSessionGateRef.current = canSkipSessionGate;
 
   const clearSelectionFocus = useCallback(() => setRestoreSelectionFocus(false), []);
 
@@ -458,10 +468,6 @@ export function useWorkspaceNavigation(
   const scheduleCommit = useCallback((nextPathname: string, nextRawSearch: string, nextSearch: string, fromPopState: boolean) => {
     const targetNotFound = isUnknownWorkspaceLocation(nextPathname, nextRawSearch);
     const targetView = targetNotFound || isLegacyViewSearch(nextRawSearch) ? undefined : viewForPath(nextPathname);
-    const targetFocusedException = targetView === "evidence" && isFocusedExceptionRoute(nextSearch);
-    const targetEvidenceDocuments = targetView === "evidence" && isEvidenceDocumentsRoute(nextSearch);
-    const targetEvidenceRequests = targetView === "evidence" && isEvidenceRequestsRoute(nextSearch);
-    const targetEvidenceSession = targetFocusedException || targetEvidenceDocuments || targetEvidenceRequests;
     const matchedView = viewForPath(router.state.matches[router.state.matches.length - 1]?.routeId ?? "");
     const canAwaitRouteMatch =
       targetView !== undefined
@@ -469,10 +475,10 @@ export function useWorkspaceNavigation(
       && targetView !== "privacy"
       && targetView !== "audits"
       && isScreenLoaded(targetView)
-      && !isRouteRestricted(accessRef.current, targetView, targetEvidenceSession, targetEvidenceRequests, targetEvidenceDocuments)
+      && canSkipSessionGateRef.current(nextSearch, targetNotFound)
       && matchedView !== targetView;
     if (canAwaitRouteMatch) {
-      pendingCommitRef.current = { fromPopState };
+      pendingCommitRef.current = { fromPopState, targetView };
       return;
     }
     pendingCommitRef.current = null;
@@ -480,9 +486,15 @@ export function useWorkspaceNavigation(
   }, [commitSearch, router]);
 
   useLayoutEffect(() => {
+    const pending = pendingCommitRef.current;
+    if (pending !== null && routerMatchedView === pending.targetView) {
+      pendingCommitRef.current = null;
+      const loc = router.state.location;
+      commitSearch(loc.pathname, loc.searchStr, locationViewSearch({ pathname: loc.pathname, search: loc.searchStr }), pending.fromPopState);
+    }
     stampPendingPeekOrigin(pathnameRef.current, search);
     applyPendingArrival(pathnameRef.current, rawSearchRef.current, search, notFoundRef.current);
-  }, [applyPendingArrival, pathname, rawSearch, search, stampPendingPeekOrigin]);
+  }, [applyPendingArrival, commitSearch, pathname, rawSearch, router, routerMatchedView, search, stampPendingPeekOrigin]);
 
   const visit = useCallback((href: string, replace: boolean, arrivalIntent?: VisitArrivalIntent) => {
     const prevPath = pathnameRef.current;
