@@ -64064,7 +64064,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, session binding, or self-approval refused (when another active operator exists or singleOperator is not confirmed); or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -64225,7 +64225,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, session binding, or self-approval refused (when another active operator exists or singleOperator is not confirmed); or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -78158,8 +78158,12 @@ export interface operations {
                 role: components["schemas"]["Role"];
                 /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
                 prefix?: string;
-                /** @description Copy nextAfter from the preceding page using the same role and prefix */
+                /** @description Copy nextAfter from the preceding page using the same role, prefix, and capability filter */
                 after?: string;
+                /** @description Restrict operator results to members whose presets grant this capability (requires role=operator) */
+                capability?: components["schemas"]["Capability"];
+                /** @description Minimum reach required for capability; defaults to workspace (requires capability) */
+                reach?: components["schemas"]["Reach"];
             };
             header?: never;
             path?: never;
@@ -78176,7 +78180,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberPage"];
                 };
             };
-            /** @description Invalid role, prefix or cursor */
+            /** @description Invalid role, capability, reach, prefix or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

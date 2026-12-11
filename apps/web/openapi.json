@@ -41152,7 +41152,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, session binding, or self-approval refused (when another active operator exists or singleOperator is not confirmed); or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -41353,7 +41353,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, session binding, or self-approval refused (when another active operator exists or singleOperator is not confirmed); or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -59272,10 +59272,28 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page using the same role and prefix",
+            "description": "Copy nextAfter from the preceding page using the same role, prefix, and capability filter",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "description": "Restrict operator results to members whose presets grant this capability (requires role=operator)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          {
+            "name": "reach",
+            "in": "query",
+            "description": "Minimum reach required for capability; defaults to workspace (requires capability)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Reach"
             }
           }
         ],
@@ -59291,7 +59309,7 @@
             }
           },
           "400": {
-            "description": "Invalid role, prefix or cursor",
+            "description": "Invalid role, capability, reach, prefix or cursor",
             "content": {
               "application/json": {
                 "schema": {

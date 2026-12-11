@@ -2363,7 +2363,8 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
     let mut override_body = f.activity_body("cap-a1", "Clinical triage scoring", "controller");
     override_body["specialCategories"] = json!(true);
     override_body["largeScale"] = json!(true);
-    let (st, created_override) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(override_body)).await;
+    let (st, created_override) =
+        call(&f.app, ACTIVITIES, Some(&f.operator), Some(override_body)).await;
     assert_eq!(st, StatusCode::CREATED, "{created_override}");
     let override_act_id = created_override["activity"]["id"]
         .as_str()

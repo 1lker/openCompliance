@@ -421,7 +421,14 @@ async fn assignment_members_capability_filter_matches_permission_matrix() {
     assert_eq!(st, StatusCode::OK, "{all_ops}");
     assert_eq!(
         all_ops["memberIds"],
-        json!(["m-admin", "m-approver", "m-cm", "m-contrib", "m-owner", "priya"])
+        json!([
+            "m-admin",
+            "m-approver",
+            "m-cm",
+            "m-contrib",
+            "m-owner",
+            "priya"
+        ])
     );
 
     // program_management defaults to workspace reach and matches only ComplianceManager holders.
@@ -460,7 +467,10 @@ async fn assignment_members_capability_filter_matches_permission_matrix() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{approvers}");
-    assert_eq!(approvers["memberIds"], json!(["m-approver", "m-cm", "priya"]));
+    assert_eq!(
+        approvers["memberIds"],
+        json!(["m-approver", "m-cm", "priya"])
+    );
 
     // reach narrows contribution according to the permission matrix.
     let (st, own_controls) = get(
@@ -478,7 +488,10 @@ async fn assignment_members_capability_filter_matches_permission_matrix() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{own_controls}");
-    assert_eq!(own_controls["memberIds"], json!(["m-cm", "m-owner", "priya"]));
+    assert_eq!(
+        own_controls["memberIds"],
+        json!(["m-cm", "m-owner", "priya"])
+    );
 
     let (st, assigned_work) = get(
         &app,
