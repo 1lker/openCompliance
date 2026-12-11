@@ -3,12 +3,12 @@
 //! later collections run without a browser. Without it, consent stays online and yields one
 //! collection.
 
-use std::fmt;
+use std::{fmt, future::Future, pin::Pin};
 
 use oauth2::{
-    AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointNotSet,
-    EndpointSet, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RequestTokenError,
-    Scope as OAuthScope, TokenResponse, TokenUrl,
+    AsyncHttpClient, AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken,
+    EndpointNotSet, EndpointSet, HttpRequest, HttpResponse, PkceCodeChallenge, PkceCodeVerifier,
+    RedirectUrl, RequestTokenError, Scope as OAuthScope, TokenResponse, TokenUrl,
     basic::{BasicClient, BasicErrorResponseType, BasicTokenType},
 };
 use url::Url;
@@ -53,6 +53,8 @@ pub enum RefreshError {
     /// Google refused the token: it was revoked or expired.
     Refused,
     Unavailable,
+    /// Google returned a `2xx` token response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 /// What Google's token endpoint says about the configured client credentials.
@@ -138,12 +140,13 @@ impl OAuth {
         Ok(request.url().0)
     }
 
-    fn http() -> Result<reqwest::Client, Error> {
-        reqwest::Client::builder()
+    fn http() -> Result<BoundedOAuthHttp, Error> {
+        let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(REQUEST_TIMEOUT)
             .build()
-            .map_err(|_| Error::Configuration)
+            .map_err(|_| Error::Configuration)?;
+        Ok(BoundedOAuthHttp { client })
     }
 
     /// Redeems a placeholder code to learn whether Google recognises the client ID and secret.
@@ -231,6 +234,9 @@ impl OAuth {
                 {
                     RefreshError::Refused
                 }
+                RequestTokenError::Request(OAuthTransportError::ResponseTooLarge) => {
+                    RefreshError::ResponseTooLarge
+                }
                 _ => RefreshError::Unavailable,
             })?;
         if response.token_type() != &BasicTokenType::Bearer
@@ -255,6 +261,7 @@ impl OAuth {
     pub async fn revoke(&self, token: &RefreshToken) -> Result<(), RefreshError> {
         let http = Self::http().map_err(|_| RefreshError::Unavailable)?;
         let response = http
+            .client
             .post(self.revoke.clone())
             .form(&[("token", token.0.secret())])
             .send()
@@ -265,6 +272,80 @@ impl OAuth {
             400 => Err(RefreshError::Refused),
             _ => Err(RefreshError::Unavailable),
         }
+    }
+}
+
+#[derive(Debug)]
+enum OAuthTransportError {
+    ResponseTooLarge,
+    Transport,
+}
+
+impl fmt::Display for OAuthTransportError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+            }
+            Self::Transport => "Google OAuth HTTP request failed",
+        })
+    }
+}
+
+impl std::error::Error for OAuthTransportError {}
+
+struct BoundedOAuthHttp {
+    client: reqwest::Client,
+}
+
+impl BoundedOAuthHttp {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, OAuthTransportError> {
+        let request =
+            reqwest::Request::try_from(request).map_err(|_| OAuthTransportError::Transport)?;
+        let response = self
+            .client
+            .execute(request)
+            .await
+            .map_err(|_| OAuthTransportError::Transport)?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = match open_compliance_core::connector_response_limit::read_response_status_first(
+            response,
+            None,
+            None,
+            |_| true,
+        )
+        .await
+        {
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                body,
+            )) => body,
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+                body,
+                ..
+            }) => body.unwrap_or_default(),
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                return Err(OAuthTransportError::ResponseTooLarge);
+            }
+            Err(
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+            ) => return Err(OAuthTransportError::Transport),
+        };
+        let mut bounded = HttpResponse::new(body);
+        *bounded.status_mut() = status;
+        *bounded.headers_mut() = headers;
+        Ok(bounded)
+    }
+}
+
+impl<'a> AsyncHttpClient<'a> for BoundedOAuthHttp {
+    type Error = OAuthTransportError;
+    type Future =
+        Pin<Box<dyn Future<Output = Result<HttpResponse, OAuthTransportError>> + Send + 'a>>;
+
+    fn call(&'a self, request: HttpRequest) -> Self::Future {
+        Box::pin(self.send(request))
     }
 }
 
@@ -686,5 +767,64 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(scopes.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn deployment_limit_bounds_google_oauth_token_responses() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/token", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/token",
+            post(async || {
+                Json(json!({
+                    "access_token": "fixture-token",
+                    "token_type": "Bearer",
+                    "scope": SCOPES.join(" "),
+                    "refresh_token": "1//fixture-refresh"
+                }))
+            }),
+        );
+        let server = tokio::spawn(axum::serve(listener, app).into_future());
+        let mut oauth = OAuth::new("fixture-client", REDIRECT).unwrap();
+        oauth.client = oauth.client.set_token_uri(TokenUrl::new(endpoint).unwrap());
+
+        open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
+            assert!(
+                oauth
+                    .exchange(
+                        AuthorizationCode::new("valid".to_owned()),
+                        PkceCodeVerifier::new(VERIFIER.to_owned()),
+                        &ClientSecret::new("fixture-secret".into()),
+                    )
+                    .await
+                    .is_ok()
+            );
+        })
+        .await;
+
+        open_compliance_core::connector_response_limit::with_limit_for_tests(Some(32), async {
+            assert_eq!(
+                oauth
+                    .exchange(
+                        AuthorizationCode::new("valid".to_owned()),
+                        PkceCodeVerifier::new(VERIFIER.to_owned()),
+                        &ClientSecret::new("fixture-secret".into()),
+                    )
+                    .await
+                    .unwrap_err(),
+                Error::Exchange
+            );
+            let refresh_token = RefreshToken::from_opened(b"1//fixture-refresh").unwrap();
+            assert_eq!(
+                oauth
+                    .refresh(&refresh_token, &ClientSecret::new("fixture-secret".into()))
+                    .await
+                    .unwrap_err(),
+                RefreshError::ResponseTooLarge
+            );
+        })
+        .await;
+
+        server.abort();
     }
 }

@@ -249,11 +249,26 @@ impl Rippling {
             };
             match response.status() {
                 StatusCode::OK => {
-                    return response
-                        .bytes()
-                        .await
-                        .map(|bytes| bytes.to_vec())
-                        .map_err(|_| SourceError::Unavailable);
+                    return open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .map_err(|err| match err {
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                            SourceError::ResponseTooLarge
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                            if rate_limited =>
+                        {
+                            SourceError::RateLimited
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                            SourceError::Unavailable
+                        }
+                    });
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => return Err(SourceError::ScopeDenied),
@@ -320,6 +335,7 @@ impl Rippling {
                 },
                 Err(error) if first => error,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
+                Err(SourceError::ResponseTooLarge) => SourceError::ResponseTooLarge,
                 Err(_) => SourceError::PaginationGap,
             };
             return Listing {

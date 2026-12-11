@@ -616,17 +616,38 @@ impl Cloudflare {
             };
             match response.status() {
                 StatusCode::OK => {
-                    let bytes = response
-                        .bytes()
-                        .await
-                        .map(|bytes| bytes.to_vec())
-                        .map_err(|_| SourceError::Unavailable)?;
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .map_err(|err| match err {
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                            SourceError::ResponseTooLarge
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                            if rate_limited =>
+                        {
+                            SourceError::RateLimited
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                            SourceError::Unavailable
+                        }
+                    })?;
                     return Ok(FetchOutcome::Ok(bytes));
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::PAYMENT_REQUIRED => return Err(SourceError::OutOfLicence),
                 StatusCode::FORBIDDEN => {
-                    let bytes = response.bytes().await.unwrap_or_default();
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .unwrap_or_default();
                     let errors = decode_errors(&bytes);
                     if is_plan_gate_error(&errors) {
                         return Err(SourceError::OutOfLicence);
@@ -634,7 +655,13 @@ impl Cloudflare {
                     return Err(SourceError::PermissionDenied);
                 }
                 StatusCode::BAD_REQUEST => {
-                    let bytes = response.bytes().await.unwrap_or_default();
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .unwrap_or_default();
                     let errors = decode_errors(&bytes);
                     if is_plan_gate_error(&errors) {
                         return Err(SourceError::OutOfLicence);
@@ -642,7 +669,13 @@ impl Cloudflare {
                     return Err(SourceError::InvalidResponse);
                 }
                 StatusCode::NOT_FOUND => {
-                    let bytes = response.bytes().await.unwrap_or_default().to_vec();
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .unwrap_or_default();
                     return Ok(FetchOutcome::NotFound(bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
@@ -804,6 +837,7 @@ impl Cloudflare {
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
                 Err(SourceError::PermissionDenied) => SourceError::PermissionDenied,
                 Err(SourceError::OutOfLicence) => SourceError::OutOfLicence,
+                Err(SourceError::ResponseTooLarge) => SourceError::ResponseTooLarge,
                 Err(_) => SourceError::PaginationGap,
             };
             return Listing {

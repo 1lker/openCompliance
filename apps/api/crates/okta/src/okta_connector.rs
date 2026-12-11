@@ -389,6 +389,9 @@ pub async fn observe_with_settings(
                 TokenFailure::Refused => (Failure::KeyRefused, SourceError::Authentication),
                 TokenFailure::Scope => (Failure::NoScope, SourceError::ScopeDenied),
                 TokenFailure::Unavailable => (Failure::Unavailable, SourceError::Unavailable),
+                TokenFailure::ResponseTooLarge => {
+                    (Failure::Unavailable, SourceError::ResponseTooLarge)
+                }
             };
             if failure == Failure::NoScope {
                 inputs.missing_scopes = rules::SCOPES.iter().map(|s| (*s).to_owned()).collect();
@@ -405,7 +408,10 @@ pub async fn observe_with_settings(
         (None, _) | (_, Some(Failure::KeyUnreadable | Failure::KeyRefused)) => {
             (Vec::new(), Some(SourceError::Authentication))
         }
-        (_, Some(Failure::Unavailable)) => (Vec::new(), Some(SourceError::Unavailable)),
+        (_, Some(Failure::Unavailable)) => (
+            Vec::new(),
+            Some(inputs.discovery_error.unwrap_or(SourceError::Unavailable)),
+        ),
         (Some(key), None | Some(Failure::NoScope)) => {
             let log_streams_deadline =
                 deadline.min(tokio::time::Instant::now() + LOG_STREAMS_BUDGET);
@@ -431,6 +437,9 @@ pub async fn observe_with_settings(
                 Ok(Err(TokenFailure::Scope)) => (Vec::new(), Some(SourceError::ScopeDenied)),
                 Ok(Err(TokenFailure::Key | TokenFailure::Refused)) => {
                     (Vec::new(), Some(SourceError::Authentication))
+                }
+                Ok(Err(TokenFailure::ResponseTooLarge)) => {
+                    (Vec::new(), Some(SourceError::ResponseTooLarge))
                 }
                 Ok(Err(TokenFailure::Unavailable)) | Err(_) => {
                     (Vec::new(), Some(SourceError::Unavailable))

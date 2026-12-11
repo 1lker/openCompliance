@@ -80612,7 +80612,8 @@
           "pagination_gap",
           "unavailable",
           "invalid_response",
-          "not_supported"
+          "not_supported",
+          "response_too_large"
         ]
       },
       "DigitaloceanSpacesGrant": {
@@ -91064,7 +91065,8 @@
           "scope_denied",
           "rate_limited",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "GoogleDisconnect": {
@@ -100270,7 +100272,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "JumpcloudSystemFde": {
@@ -101470,7 +101473,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "Knowbe4UnmatchedRosterPerson": {
@@ -104661,7 +104665,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "MicrosoftDefenderEndpointUnmatchedComputer": {
@@ -108281,7 +108286,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "MongodbAtlasSupportGrant": {
@@ -110433,7 +110439,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "OmittedSelectedCheck": {
@@ -124480,7 +124487,8 @@
           "rate_limited",
           "pagination_gap",
           "unavailable",
-          "invalid_response"
+          "invalid_response",
+          "response_too_large"
         ]
       },
       "RenderTeamMember": {

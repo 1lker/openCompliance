@@ -1448,6 +1448,9 @@ fn summary_detail(
             SourceError::InvalidResponse => {
                 "Microsoft Graph returned an unreadable /v1.0/security/incidents response."
             }
+            SourceError::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+            }
         };
         return format!(
             "Tenant {tenant_id} at {}: {message}",

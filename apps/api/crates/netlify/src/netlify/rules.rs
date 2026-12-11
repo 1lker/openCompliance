@@ -586,6 +586,8 @@ pub enum SourceError {
     Unavailable,
     /// Unexpected or malformed response body or pagination link.
     InvalidResponse,
+    /// A Netlify response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -596,9 +598,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::OutOfLicence => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::NotFound | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::NotFound
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -1486,6 +1489,13 @@ fn error_observation(
             "Unexpected response",
             format!("Netlify returned an unexpected payload or pagination link for {endpoint}."),
         ),
+        SourceError::ResponseTooLarge => (
+            "Response exceeded size limit",
+            format!(
+                "Reading {endpoint} stopped because {}.",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
+        ),
     };
     obs(
         key,
@@ -1514,6 +1524,9 @@ fn error_text(error: SourceError) -> &'static str {
         SourceError::PaginationGap => "incomplete pagination",
         SourceError::Unavailable => "source unavailable",
         SourceError::InvalidResponse => "unexpected response",
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        }
     }
 }
 

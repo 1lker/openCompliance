@@ -66,6 +66,16 @@ impl Gap {
             detail: Some("GitHub refused the credentials"),
         }
     }
+
+    /// A GitHub response exceeded the deployment's allowed response size limit.
+    pub fn response_too_large() -> Self {
+        Self {
+            reason: CoverageReason::SourceUnavailable,
+            permission: None,
+            answer: None,
+            detail: Some(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE),
+        }
+    }
 }
 
 pub type Source<T> = Result<T, Gap>;
@@ -293,7 +303,7 @@ pub fn unread(gap: &Gap) -> String {
             format!("Not read: the GitHub App has not been granted {permission} (read).")
         }
         (None, Some(answer), _) => format!("Not read: {answer}."),
-        (None, None, Some(detail)) => format!("Not read: {detail}."),
+        (None, None, Some(detail)) => format!("Not read: {}.", detail.trim_end_matches('.')),
         (None, None, None) => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
     }
 }
