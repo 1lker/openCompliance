@@ -1773,6 +1773,9 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             SourceError::InvalidResponse => {
                 "Microsoft Defender for Endpoint returned an unreadable machines response."
             }
+            SourceError::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+            }
         };
         return message.to_owned();
     }

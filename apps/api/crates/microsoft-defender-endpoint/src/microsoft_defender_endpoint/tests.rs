@@ -4477,17 +4477,17 @@ async fn software_vulnerabilities_export_uses_50k_page_size_and_enforces_page_bo
     assert_eq!(summary.record_count, 1);
     assert_eq!(summary.distinct_device_count, 1);
 
-    // 2. Oversized page 1 (> max_page_bytes via Content-Length) fails closed as Unavailable.
+    // 2. Oversized page 1 (> max_page_bytes via Content-Length) fails closed as ResponseTooLarge.
     let capped_p1 = DefenderClient::new(fake.origin.clone(), fake.origin.clone())
         .unwrap()
         .with_vulnerabilities_export_limits(64, 10);
     let over_p1 = capped_p1
         .software_vulnerabilities_by_machine(&token, deadline())
         .await;
-    assert_eq!(over_p1.error, Some(SourceError::Unavailable));
+    assert_eq!(over_p1.error, Some(SourceError::ResponseTooLarge));
     assert_eq!(over_p1.summary, None);
 
-    // 3. Oversized page 2 (> max_page_bytes) fails closed as PaginationGap with page-1 summary.
+    // 3. Oversized page 2 (> max_page_bytes) fails closed as ResponseTooLarge with page-1 summary.
     let fake = FakeDefender::start().await;
     fake.set(
         &sw_p1,
@@ -4512,7 +4512,7 @@ async fn software_vulnerabilities_export_uses_50k_page_size_and_enforces_page_bo
     let over_p2 = capped_p2
         .software_vulnerabilities_by_machine(&token, deadline())
         .await;
-    assert_eq!(over_p2.error, Some(SourceError::PaginationGap));
+    assert_eq!(over_p2.error, Some(SourceError::ResponseTooLarge));
     assert_eq!(over_p2.summary.as_ref().unwrap().pages_read, 1);
 
     // 4. Chunked response (no Content-Length) exceeding max_page_bytes aborts streaming cleanly.
@@ -4546,7 +4546,7 @@ async fn software_vulnerabilities_export_uses_50k_page_size_and_enforces_page_bo
         .software_vulnerabilities_by_machine(&chunked_token, deadline())
         .await;
     server_handle.join().unwrap();
-    assert_eq!(chunked_res.error, Some(SourceError::Unavailable));
+    assert_eq!(chunked_res.error, Some(SourceError::ResponseTooLarge));
     assert_eq!(chunked_res.summary, None);
 
     // 5. Max-pages cap: @odata.nextLink on page == max_pages stops without requesting page 3.

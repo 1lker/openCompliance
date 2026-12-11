@@ -61,6 +61,7 @@ const ACCOUNT_LISTINGS: [(AccountKind, &str); 2] = [
 pub fn gap(error: SourceError) -> Gap {
     match error {
         SourceError::Authentication => Gap::authentication(),
+        SourceError::ResponseTooLarge => Gap::response_too_large(),
         other => Gap::because(reason(Some(other))),
     }
 }

@@ -120,6 +120,8 @@ pub enum SourceError {
     InvalidResponse,
     /// Optional/preview endpoint returned HTTP 404 on this account.
     NotSupported,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 impl SourceError {
@@ -129,7 +131,9 @@ impl SourceError {
             Self::PlanNotIncluded | Self::NotSupported => CoverageReason::OutOfLicence,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::Unavailable | Self::InvalidResponse => CoverageReason::SourceUnavailable,
+            Self::Unavailable | Self::InvalidResponse | Self::ResponseTooLarge => {
+                CoverageReason::SourceUnavailable
+            }
         }
     }
 
@@ -167,6 +171,10 @@ impl SourceError {
                 "This optional DigitalOcean endpoint is not live on the connected account."
                     .to_owned()
             }
+            Self::ResponseTooLarge => format!(
+                "DigitalOcean API returned a response, but {}.",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
         }
     }
 }

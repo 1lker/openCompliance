@@ -5141,6 +5141,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs/{origin}/{framework}/{edition}/mappings/{requirement_identifier}/{control_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unmapControlFromFrameworkRequirement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/framework-packs/{origin}/{framework}/{edition}/readiness": {
         parameters: {
             query?: never;
@@ -8390,6 +8406,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vendors/{id}/review-questions/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVendorReviewQuestionnaireDraft"];
+        put: operations["saveVendorReviewQuestionnaireDraft"];
+        post?: never;
+        delete: operations["deleteVendorReviewQuestionnaireDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11772,6 +11804,15 @@ export interface components {
             checkpoint: string | null;
             lastWindow: null | components["schemas"]["CoverageWindow"];
         };
+        /**
+         * @description Paused-collection state exposed to internal workspace members on Home so non-administrators can
+         *     see why collection is paused without calling the administrator-only installation identity route.
+         */
+        CollectionPauseNotice: {
+            mode: components["schemas"]["InstallationMode"];
+            /** Format: date-time */
+            restoredFromBackupAt?: string | null;
+        };
         CommitCsvImportRequest: {
             csvText: string;
             requestId: string;
@@ -14634,7 +14675,7 @@ export interface components {
          * @description Why reading one DigitalOcean API surface did not complete.
          * @enum {string}
          */
-        DigitaloceanSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "not_supported";
+        DigitaloceanSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "not_supported" | "response_too_large";
         DigitaloceanSpacesGrant: {
             bucket: string;
             permission: string;
@@ -14907,6 +14948,8 @@ export interface components {
             recordedByMemberId: string;
             risks: components["schemas"]["LinkedRiskRef"][];
             screeningId: string;
+            /** @description Approved without an independent approver in a workspace with one active operator. */
+            singleOperator: boolean;
             /** Format: int32 */
             version: number;
         };
@@ -14935,6 +14978,8 @@ export interface components {
             screenedAt: string;
             screenedBy: components["schemas"]["PersonRef"];
             screenedByMemberId: string;
+            /** @description Approved without an independent approver in a workspace with one active operator. */
+            singleOperator: boolean;
         };
         /** @description WP29 (WP 248 rev.01 / GDPR Art. 35(3)) screening criteria answers. */
         DpiaScreeningAnswers: {
@@ -17534,7 +17579,7 @@ export interface components {
         /** @enum {string} */
         GoogleDirectoryRecordedCoverageV1: "complete" | "incomplete";
         /** @enum {string} */
-        GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response";
+        GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response" | "response_too_large";
         GoogleDisconnect: {
             /**
              * @description Whether Google confirmed the token is revoked. When it did not, the stored token is
@@ -20013,7 +20058,7 @@ export interface components {
          * @description Why a JumpCloud API read did not finish.
          * @enum {string}
          */
-        JumpcloudSourceError: "authentication" | "scope_denied" | "payment_required" | "not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        JumpcloudSourceError: "authentication" | "scope_denied" | "payment_required" | "not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /**
          * @description Full-disk encryption summary returned on `GET /api/systems` (`system.fde`).
          *     Never holds recovery key material.
@@ -20343,7 +20388,7 @@ export interface components {
          * @description Why reading KnowBe4's Reporting API did not finish cleanly.
          * @enum {string}
          */
-        Knowbe4SourceError: "authentication" | "access_denied" | "out_of_licence" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        Knowbe4SourceError: "authentication" | "access_denied" | "out_of_licence" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /**
          * @description Non-excluded active HR person who matched no active KnowBe4 user and no non-cancelled
          *     enrolment.
@@ -21268,7 +21313,7 @@ export interface components {
          * @description Why the Defender machines listing could not be read in full.
          * @enum {string}
          */
-        MicrosoftDefenderEndpointSourceError: "authentication" | "consent_missing" | "unauthorized" | "permission_denied" | "wrong_audience" | "no_machines_in_retention" | "out_of_licence" | "endpoint_not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        MicrosoftDefenderEndpointSourceError: "authentication" | "consent_missing" | "unauthorized" | "permission_denied" | "wrong_audience" | "no_machines_in_retention" | "out_of_licence" | "endpoint_not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /** @description A managed computer on the device roster with no matching Defender machine. */
         MicrosoftDefenderEndpointUnmatchedComputer: {
             deviceId: string;
@@ -22110,7 +22155,7 @@ export interface components {
          * @description Why a MongoDB Atlas Administration API read did not finish.
          * @enum {string}
          */
-        MongodbAtlasSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        MongodbAtlasSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         MongodbAtlasSupportGrant: {
             /** Format: date-time */
             expirationTime?: string | null;
@@ -22710,7 +22755,7 @@ export interface components {
          * @description Why a part of the collection did not finish.
          * @enum {string}
          */
-        OktaSourceError: "authentication" | "scope_denied" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        OktaSourceError: "authentication" | "scope_denied" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         /**
          * @description Marker emitted in `handoff.json` when a selected check was withdrawn or deleted under retention
          *     so its payload is omitted while its immutable digest and withdrawal/tombstone metadata remain.
@@ -23071,6 +23116,7 @@ export interface components {
         OverdueScope: "mine" | "all";
         Overview: {
             access?: null | components["schemas"]["Member"];
+            collectionPause?: null | components["schemas"]["CollectionPauseNotice"];
             /** Format: int64 */
             failed: number;
             /** Format: int64 */
@@ -25395,6 +25441,11 @@ export interface components {
             url: string;
         };
         /**
+         * @description One saved answer in a vendor review questionnaire draft: a string for scalar questions or a
+         *     list of option IDs for multi-choice questions.
+         */
+        QuestionnaireDraftAnswer: string | string[];
+        /**
          * @description How far a capability reaches. A wider reach admits every route a narrower one does.
          * @enum {string}
          */
@@ -25553,6 +25604,12 @@ export interface components {
             necessityAndProportionality: string;
             requestId: string;
             riskIds?: string[];
+            /**
+             * @description Approve a DPIA record without an independent approver when the caller is the sole
+             *     active operator in the workspace. Refused when another active operator exists or when
+             *     `approverMemberId` names someone else.
+             */
+            singleOperator?: boolean;
             workspaceId: string;
         };
         RecordDpiaScreening: {
@@ -25562,6 +25619,12 @@ export interface components {
             outcome: components["schemas"]["DpiaScreeningOutcome"];
             reason?: string | null;
             requestId: string;
+            /**
+             * @description Approve a DPIA screening without an independent approver when the caller is the sole
+             *     active operator in the workspace. Refused when another active operator exists or when
+             *     `approverMemberId` is absent or names someone else.
+             */
+            singleOperator?: boolean;
             workspaceId: string;
         };
         RecordDsrResponse: {
@@ -26577,7 +26640,7 @@ export interface components {
          * @description Why a Render API call did not finish cleanly.
          * @enum {string}
          */
-        RenderSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        RenderSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         RenderTeamMember: {
             email: string;
             mfaEnabled?: boolean | null;
@@ -27745,6 +27808,16 @@ export interface components {
             memberId: string;
             reason?: string | null;
             requestId: string;
+            workspaceId: string;
+        };
+        /** @description Request body for saving or replacing a vendor's in-progress review questionnaire draft. */
+        SaveVendorQuestionnaireDraft: {
+            answers?: {
+                [key: string]: components["schemas"]["QuestionnaireDraftAnswer"];
+            };
+            excludedRuleIds?: string[];
+            memberId: string;
+            questionnaire?: null | components["schemas"]["DocumentVersionRef"];
             workspaceId: string;
         };
         ScheduleCadence: {
@@ -30376,6 +30449,23 @@ export interface components {
              */
             total: number;
             vendors: components["schemas"]["Vendor"][];
+        };
+        /** @description The saved in-progress questionnaire draft for one vendor. */
+        VendorQuestionnaireDraft: {
+            answers: {
+                [key: string]: components["schemas"]["QuestionnaireDraftAnswer"];
+            };
+            excludedRuleIds: string[];
+            questionnaire: null | components["schemas"]["ExaminedDocument"];
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+        };
+        /** @description Response wrapping a vendor's saved questionnaire draft, or null when none is saved. */
+        VendorQuestionnaireDraftResponse: {
+            access: components["schemas"]["Member"];
+            draft: null | components["schemas"]["VendorQuestionnaireDraft"];
+            vendorId: string;
         };
         VendorResponse: {
             access: components["schemas"]["Member"];
@@ -52055,7 +52145,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding, or control ownership refused; or the route does not admit the member's role */
+            /** @description Workspace administrator, control ownership, origin, or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -56939,6 +57029,91 @@ export interface operations {
             };
         };
     };
+    unmapControlFromFrameworkRequirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+                /** @description Requirement identifier */
+                requirement_identifier: string;
+                /** @description Control ID */
+                control_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mapping removed from this active framework pack */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingResponse"];
+                };
+            };
+            /** @description Invalid control ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack, requirement, control or mapping unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack inactive or requirement is a section */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The mapping could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readFrameworkReadiness: {
         parameters: {
             query?: {
@@ -61033,6 +61208,8 @@ export interface operations {
             query?: {
                 /** @description Copy nextAfter from the preceding page */
                 after?: string;
+                /** @description Text the display name or contact email contains, ignoring case; at most 254 characters */
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -61049,7 +61226,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberDirectory"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or search */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -64363,7 +64540,7 @@ export interface operations {
                     "application/json": components["schemas"]["DpiaRecordResponse"];
                 };
             };
-            /** @description Invalid DPIA fields or IDs */
+            /** @description Invalid DPIA fields, IDs, or singleOperator flag */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -64381,7 +64558,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -64524,7 +64701,7 @@ export interface operations {
                     "application/json": components["schemas"]["DpiaScreeningResponse"];
                 };
             };
-            /** @description Invalid screening fields */
+            /** @description Invalid screening fields or singleOperator flag */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -64542,7 +64719,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -72249,7 +72426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            /** @description Workspace administrator required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -72395,7 +72572,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            /** @description Workspace administrator required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -76268,6 +76445,232 @@ export interface operations {
             };
         };
     };
+    getVendorReviewQuestionnaireDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved in-progress review questionnaire draft for this vendor, or null when none is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorQuestionnaireDraftResponse"];
+                };
+            };
+            /** @description Invalid vendor ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read vendor review questionnaire drafts; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveVendorReviewQuestionnaireDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVendorQuestionnaireDraft"];
+            };
+        };
+        responses: {
+            /** @description In-progress questionnaire draft saved (or cleared when empty) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorQuestionnaireDraftResponse"];
+                };
+            };
+            /** @description Invalid vendor ID, question ID, answer value, or document version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor or document version unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The vendor has no tier yet, has ended, or the document version is tombstoned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteVendorReviewQuestionnaireDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In-progress questionnaire draft cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorQuestionnaireDraftResponse"];
+                };
+            };
+            /** @description Invalid vendor ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The vendor has ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be cleared */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     recordVendorReview: {
         parameters: {
             query?: never;
@@ -78475,8 +78878,12 @@ export interface operations {
                 role: components["schemas"]["Role"];
                 /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
                 prefix?: string;
-                /** @description Copy nextAfter from the preceding page using the same role and prefix */
+                /** @description Copy nextAfter from the preceding page using the same role, prefix, and capability filter */
                 after?: string;
+                /** @description Restrict operator results to members whose presets grant this capability (requires role=operator) */
+                capability?: components["schemas"]["Capability"];
+                /** @description Minimum reach required for capability; defaults to workspace (requires capability) */
+                reach?: components["schemas"]["Reach"];
             };
             header?: never;
             path?: never;
@@ -78493,7 +78900,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberPage"];
                 };
             };
-            /** @description Invalid role, prefix or cursor */
+            /** @description Invalid role, capability, reach, prefix or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

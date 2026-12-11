@@ -362,6 +362,10 @@ fn evaluate_device(
                 "windowsProtectionState was not read for this Windows device because Microsoft Graph rejected the app credential (HTTP 401)."
                     .to_owned()
             }
+            Some(SourceError::ResponseTooLarge) => format!(
+                "Reading windowsProtectionState for this Windows device stopped because {}.",
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ),
             Some(SourceError::Unavailable | SourceError::FailedPage) => {
                 "Reading windowsProtectionState for this Windows device failed (Microsoft Graph unavailable or returned an unexpected response)."
                     .to_owned()

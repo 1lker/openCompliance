@@ -89,6 +89,10 @@ fn approval_error_reason(error: SourceError) -> String {
             "Jira Service Management could not be reached or could not access approval records for this ticket."
                 .to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Jira Service Management returned an approval response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 
@@ -116,6 +120,10 @@ fn changelog_error_reason(error: SourceError) -> String {
             "Jira Cloud could not be reached or could not access status history for this issue."
                 .to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Jira Cloud returned an issue changelog response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

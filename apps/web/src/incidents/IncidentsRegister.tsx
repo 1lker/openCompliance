@@ -31,8 +31,9 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
-import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
+import { WorkspacePending } from "../WorkspaceFeedback";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
@@ -468,6 +469,7 @@ export default function IncidentsRegister({
       </Page>
     );
   }
+  if (!page && list.isLoading) return <WorkspacePending view="incidents" />;
 
   const overlays = (
     <>
@@ -742,9 +744,7 @@ export default function IncidentsRegister({
               )
             )}
 
-            {!page && list.isLoading ? (
-              <RegionSkeleton label="Loading incidents" rows={5} />
-            ) : page && incidents.length > 0 ? (
+            {page && incidents.length > 0 ? (
               <RegisterTable
                 kind="records"
                 aria-label={isExercises ? "Exercises" : "Incidents"}

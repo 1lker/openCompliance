@@ -479,11 +479,26 @@ impl Supabase {
             };
             match response.status() {
                 StatusCode::OK => {
-                    return response
-                        .bytes()
-                        .await
-                        .map(|bytes| bytes.to_vec())
-                        .map_err(|_| FetchError::Source(SourceError::Unavailable));
+                    return open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .map_err(|err| match err {
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                            FetchError::Source(SourceError::ResponseTooLarge)
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                            if rate_limited =>
+                        {
+                            FetchError::Source(SourceError::RateLimited)
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                            FetchError::Source(SourceError::Unavailable)
+                        }
+                    });
                 }
                 StatusCode::UNAUTHORIZED => {
                     return Err(FetchError::Source(SourceError::Authentication));
@@ -525,12 +540,13 @@ impl Supabase {
                 | StatusCode::GONE
                 | StatusCode::NOT_IMPLEMENTED) => {
                     let body = if status == StatusCode::BAD_REQUEST {
-                        tokio::time::timeout_at(deadline, response.bytes())
-                            .await
-                            .ok()
-                            .and_then(Result::ok)
-                            .map(|bytes| bytes.to_vec())
-                            .unwrap_or_default()
+                        open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        .unwrap_or_default()
                     } else {
                         Vec::new()
                     };
@@ -670,6 +686,12 @@ impl Supabase {
                         error: Some(SourceError::RateLimited),
                     };
                 }
+                Err(FetchError::Source(SourceError::ResponseTooLarge)) => {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::ResponseTooLarge),
+                    };
+                }
                 Err(_) => {
                     return Listing {
                         items,
@@ -761,6 +783,12 @@ impl Supabase {
                     return Listing {
                         items,
                         error: Some(SourceError::RateLimited),
+                    };
+                }
+                Err(FetchError::Source(SourceError::ResponseTooLarge)) => {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::ResponseTooLarge),
                     };
                 }
                 Err(_) => {

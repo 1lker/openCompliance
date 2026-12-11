@@ -72,6 +72,10 @@ fn history_error_reason(error: SourceError) -> String {
         SourceError::Unavailable => {
             "Linear could not be reached while reading issue state history.".to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Linear returned an issue history response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

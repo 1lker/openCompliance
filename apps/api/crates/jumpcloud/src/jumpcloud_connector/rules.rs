@@ -374,6 +374,8 @@ pub enum SourceError {
     Unavailable,
     /// JumpCloud returned a response that could not be parsed.
     InvalidResponse,
+    /// A JumpCloud response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -384,9 +386,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PaymentRequired => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::NotFound | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::NotFound
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -1169,6 +1172,10 @@ fn error_observation(
         SourceError::InvalidResponse => (
             "Unreadable response",
             "JumpCloud returned a response that could not be parsed.".to_owned(),
+        ),
+        SourceError::ResponseTooLarge => (
+            "Response exceeded size limit",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON.to_owned(),
         ),
     };
     Observation {
@@ -3496,6 +3503,7 @@ fn primary_disk_encryption_error(inputs: &Inputs) -> Option<(SourceError, &'stat
         SourceError::RateLimited,
         SourceError::PaginationGap,
         SourceError::NotFound,
+        SourceError::ResponseTooLarge,
         SourceError::InvalidResponse,
         SourceError::Unavailable,
     ]
@@ -3534,6 +3542,9 @@ fn disk_encryption_error_summary(error: SourceError, scope: &str) -> String {
         }
         SourceError::InvalidResponse => {
             "JumpCloud returned an unreadable systems or System Insights response.".to_owned()
+        }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON.to_owned()
         }
         SourceError::Unavailable => {
             "JumpCloud was unavailable while reading systems or System Insights.".to_owned()

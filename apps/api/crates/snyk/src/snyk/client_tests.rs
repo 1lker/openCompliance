@@ -899,7 +899,7 @@ async fn transient_500_recovers_redirect_is_refused_and_oversized_body_is_reject
     assert_eq!(redirected.error, Some(SourceError::Unavailable));
     assert_eq!(fake.requests().len(), 1);
 
-    // 3. Oversized Content-Length body rejected with InvalidResponse.
+    // 3. Oversized Content-Length body rejected with ResponseTooLarge.
     fake.clear_routes();
     let big_body = format!(r#"{{"data":[],"padding":"{}"}}"#, "x".repeat(512));
     fake.set_orgs(vec![Page::raw(StatusCode::OK, big_body.into_bytes())]);
@@ -907,9 +907,9 @@ async fn transient_500_recovers_redirect_is_refused_and_oversized_body_is_reject
         .unwrap()
         .with_max_response_body_bytes(256);
     let oversized_cl = capped_client.list_orgs(&token, long_deadline()).await;
-    assert_eq!(oversized_cl.error, Some(SourceError::InvalidResponse));
+    assert_eq!(oversized_cl.error, Some(SourceError::ResponseTooLarge));
 
-    // 4. Oversized chunked streaming body (no Content-Length) also rejected with InvalidResponse.
+    // 4. Oversized chunked streaming body (no Content-Length) also rejected with ResponseTooLarge.
     let raw_listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
     let raw_addr = raw_listener.local_addr().unwrap();
     let handle = std::thread::spawn(move || {
@@ -936,7 +936,7 @@ async fn transient_500_recovers_redirect_is_refused_and_oversized_body_is_reject
         .unwrap()
         .with_max_response_body_bytes(128);
     let oversized_chunked = chunked_client.list_orgs(&token, long_deadline()).await;
-    assert_eq!(oversized_chunked.error, Some(SourceError::InvalidResponse));
+    assert_eq!(oversized_chunked.error, Some(SourceError::ResponseTooLarge));
     handle.join().unwrap();
 }
 

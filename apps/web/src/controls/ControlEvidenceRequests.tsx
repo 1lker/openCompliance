@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -42,6 +43,7 @@ import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlScopeError, type Control } from "./transport";
+import { invalidateControlData } from "./useControlRegister";
 import { useActionToast } from "../ui/feedback";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
@@ -57,11 +59,21 @@ type RequestProps = {
   needsReload: boolean;
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  onEvidenceChange?: () => void;
 };
 
-export default function ControlEvidenceRequests({ access, control, needsReload, onAccessError, onStaleControl, onReloadControl }: RequestProps) {
+export default function ControlEvidenceRequests({
+  access,
+  control,
+  needsReload,
+  onAccessError,
+  onStaleControl,
+  onReloadControl,
+  onEvidenceChange,
+}: RequestProps) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
+  const queryClient = useQueryClient();
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -266,6 +278,10 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
         if (signal.aborted) return;
         rememberRequest(current);
         if (stale || current.review) {
+          if (current.review?.decision === "accepted" || current.review?.decision === "follow_up_requested") {
+            invalidateControlData(queryClient, access);
+            onEvidenceChange?.();
+          }
           setReviewSubject(undefined);
           setAction(undefined);
           toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
@@ -275,6 +291,10 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
         return;
       }
       if (signal.aborted) return;
+      if (draft.kind === "accepted" || draft.kind === "follow_up_requested") {
+        invalidateControlData(queryClient, access);
+        onEvidenceChange?.();
+      }
       requestKey.current = undefined;
       rememberRequest(saved);
       setReviewSubject(undefined);

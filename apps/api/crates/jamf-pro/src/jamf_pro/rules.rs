@@ -202,6 +202,8 @@ pub enum SourceError {
     Unavailable,
     /// Jamf Pro returned a malformed or inconsistent payload.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -213,7 +215,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         | SourceError::Authentication
         | SourceError::UnsupportedVersion
         | SourceError::Unavailable
-        | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -889,6 +892,10 @@ pub(crate) fn source_error_reason(error: SourceError) -> String {
         SourceError::InvalidResponse => {
             "Jamf Pro returned an invalid computer inventory response.".to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Jamf Pro returned a computer inventory response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

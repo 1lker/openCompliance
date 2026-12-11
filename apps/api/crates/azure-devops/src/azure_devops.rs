@@ -525,6 +525,51 @@ pub(crate) fn pr_needs_labels(pr: &PullRequest) -> bool {
     !has_approval
 }
 
+fn observed_for_response_too_large(
+    stored_repos: &[StoredRepository],
+    checkpoints: &BTreeMap<String, (String, DateTime<Utc>)>,
+    default_window_from: DateTime<Utc>,
+) -> ObservedRun {
+    let mut repo_observations = BTreeMap::new();
+    for repo in stored_repos
+        .iter()
+        .filter(|r| r.parsed_decision() == Some(RepositoryDecision::Selected))
+    {
+        let production_branch = repo.effective_production_branch();
+        let window_from = match production_branch.as_deref() {
+            Some(branch) => checkpoints
+                .get(&repo.repository_id)
+                .filter(|(saved_branch, _)| saved_branch == branch)
+                .map(|(_, ts)| *ts)
+                .unwrap_or(default_window_from),
+            None => default_window_from,
+        };
+        repo_observations.insert(
+            repo.repository_id.clone(),
+            RepoObservation {
+                observed_branch: production_branch,
+                window_from,
+                prs: Err(SourceError::ResponseTooLarge),
+                min_reviewer_policies: Err(SourceError::ResponseTooLarge),
+                advsec_enablement: Err(SourceError::ResponseTooLarge),
+                advsec_dep_alerts: None,
+                advsec_code_alerts: None,
+                advsec_secret_alerts: None,
+            },
+        );
+    }
+    ObservedRun {
+        short_circuit: None,
+        projects: Err(SourceError::ResponseTooLarge),
+        discovered_repos: Err(SourceError::ResponseTooLarge),
+        auditing: Err(SourceError::ResponseTooLarge),
+        audit_read_perm: None,
+        collection_admins: Err(SourceError::ResponseTooLarge),
+        user_entitlements: Err(SourceError::ResponseTooLarge),
+        repo_observations,
+    }
+}
+
 fn empty_observed_run(short_circuit: ShortCircuit) -> ObservedRun {
     let err = match short_circuit {
         ShortCircuit::Authentication => SourceError::Authentication,
@@ -1127,16 +1172,26 @@ fn attach_permission_observation(
     if result.outcome() != Outcome::InsufficientEvidence {
         return result;
     }
-    if let Some(SourceError::MissingPermission { scope, detail }) = err {
-        return result.with_observations(vec![Observation {
-            key: "missing-permission".to_owned(),
-            label: format!("Missing permission: {scope}"),
-            detail: detail.clone(),
+    match err {
+        Some(SourceError::MissingPermission { scope, detail }) => {
+            result.with_observations(vec![Observation {
+                key: "missing-permission".to_owned(),
+                label: format!("Missing permission: {scope}"),
+                detail: detail.clone(),
+                source: format!("{}, {target_name}", rules::SOURCE_NAME),
+                observed_at,
+            }])
+        }
+        Some(SourceError::ResponseTooLarge) => result.with_observations(vec![Observation {
+            key: "response-too-large".to_owned(),
+            label: "Response exceeded size limit".to_owned(),
+            detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                .to_owned(),
             source: format!("{}, {target_name}", rules::SOURCE_NAME),
             observed_at,
-        }]);
+        }]),
+        _ => result,
     }
-    result
 }
 
 /// Executes one Azure DevOps collection run for `claim`, bounded by `LEASE_SECONDS`, records
@@ -1208,7 +1263,11 @@ pub async fn run(
     };
     let auth_kind = credentials.auth_kind;
 
-    let client = match AdoClient::connect(
+    let default_window_from = started_at
+        .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
+        .unwrap_or(started_at);
+
+    let (observed, run_failure) = match AdoClient::connect(
         hosts,
         stored.organization.clone(),
         &credentials,
@@ -1216,13 +1275,30 @@ pub async fn run(
     )
     .await
     {
-        Ok(client) => client,
-        Err(err) => {
-            let failure = match err {
-                AuthError::Unreadable | AuthError::InvalidConfig => Failure::CredentialUnreadable,
-                AuthError::Refused => Failure::CredentialRefused,
-                AuthError::Unavailable => Failure::Unavailable,
-            };
+        Ok(client) => {
+            drop(credentials);
+            // 2. Collect from Azure DevOps with NO DB transaction open, bounded by `deadline`.
+            let observed = observe(
+                &client,
+                &stored_repos,
+                &retro_map,
+                &checkpoints,
+                &open_emergency,
+                default_window_from,
+                started_at,
+                deadline,
+            )
+            .await;
+            (observed, None)
+        }
+        Err(AuthError::ResponseTooLarge) => {
+            drop(credentials);
+            (
+                observed_for_response_too_large(&stored_repos, &checkpoints, default_window_from),
+                Some(Failure::Unavailable),
+            )
+        }
+        Err(AuthError::Unreadable | AuthError::InvalidConfig) => {
             return record_failed_run(
                 pool,
                 claim,
@@ -1230,29 +1306,35 @@ pub async fn run(
                 trigger,
                 requested_by,
                 started_at,
-                failure,
+                Failure::CredentialUnreadable,
+            )
+            .await;
+        }
+        Err(AuthError::Refused) => {
+            return record_failed_run(
+                pool,
+                claim,
+                &stored.organization,
+                trigger,
+                requested_by,
+                started_at,
+                Failure::CredentialRefused,
+            )
+            .await;
+        }
+        Err(AuthError::Unavailable) => {
+            return record_failed_run(
+                pool,
+                claim,
+                &stored.organization,
+                trigger,
+                requested_by,
+                started_at,
+                Failure::Unavailable,
             )
             .await;
         }
     };
-    drop(credentials);
-
-    let default_window_from = started_at
-        .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
-        .unwrap_or(started_at);
-
-    // 2. Collect from Azure DevOps with NO DB transaction open, bounded by `deadline`.
-    let observed = observe(
-        &client,
-        &stored_repos,
-        &retro_map,
-        &checkpoints,
-        &open_emergency,
-        default_window_from,
-        started_at,
-        deadline,
-    )
-    .await;
 
     if let Some(sc) = observed.short_circuit {
         let failure = match sc {
@@ -1968,7 +2050,7 @@ pub async fn run(
             started_at,
             finished_at,
             complete: all_complete,
-            failure: None,
+            failure: run_failure,
             checks: &summaries,
             receipt: &receipt,
         },
@@ -1979,7 +2061,7 @@ pub async fn run(
         &mut tx,
         &claim.workspace_id,
         Provider::AzureDevops,
-        rules::run_health(None, all_complete, &health_issues),
+        rules::run_health(run_failure, all_complete, &health_issues),
     )
     .await?;
 
