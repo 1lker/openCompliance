@@ -200,3 +200,27 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   await expect(identity.getByText("Single sign-on (OpenID Connect)", { exact: true })).toBeVisible();
   expect(retryReads).toBeGreaterThanOrEqual(1);
 });
+
+test("InnerNavLayout keeps one fixed desktop sidebar width across Settings and Connectors hosts", async ({ page }) => {
+  await mockSettingsWorkspace(page, operator, false);
+
+  await page.goto("/settings/workspace");
+  const outerNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  await expect(settingsNav).toBeVisible();
+  const outerWidth = Math.round((await outerNav.boundingBox())!.width);
+  const settingsWidth = Math.round((await settingsNav.boundingBox())!.width);
+
+  await page.goto("/aws");
+  const connectorsNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
+  await expect(connectorsNav).toBeVisible();
+  const awsWidth = Math.round((await connectorsNav.boundingBox())!.width);
+
+  await page.goto("/microsoft-defender-endpoint");
+  await expect(connectorsNav).toBeVisible();
+  const defenderWidth = Math.round((await connectorsNav.boundingBox())!.width);
+
+  expect(awsWidth).toBe(settingsWidth);
+  expect(defenderWidth).toBe(settingsWidth);
+  expect(defenderWidth).toBeLessThan(outerWidth);
+});
