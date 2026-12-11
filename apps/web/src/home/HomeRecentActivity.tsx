@@ -29,17 +29,15 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { DividerRows, ItemLines, MachineText, Region } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "recent-activity-heading";
-/** DESIGN.md pattern 4: Home shows five recent activity sentences and `View all`. */
-const RECENT_ACTIVITY_LIMIT = 5;
 
 const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
   control: "controls",
@@ -90,7 +88,7 @@ function rememberedActivityRows(access: WorkspaceAccess): number | undefined {
     const raw = window.localStorage.getItem(activityRowsKey(access));
     if (raw === null || !/^\d+$/.test(raw)) return undefined;
     const parsed = Number(raw);
-    return parsed <= RECENT_ACTIVITY_LIMIT ? parsed : undefined;
+    return parsed <= HOME_PREVIEW_LIMIT ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -98,7 +96,7 @@ function rememberedActivityRows(access: WorkspaceAccess): number | undefined {
 
 function rememberActivityRows(access: WorkspaceAccess, count: number) {
   try {
-    window.localStorage.setItem(activityRowsKey(access), String(Math.min(RECENT_ACTIVITY_LIMIT, count)));
+    window.localStorage.setItem(activityRowsKey(access), String(Math.min(HOME_PREVIEW_LIMIT, count)));
   } catch {
     // Without storage, Home reserves the default five skeleton rows.
   }
@@ -385,7 +383,7 @@ export default function HomeRecentActivity({
 
   useHomeRead("activity", { failed, hasResult: Boolean(data), retry });
 
-  const recentCount = data ? Math.min(RECENT_ACTIVITY_LIMIT, data.events.length) : undefined;
+  const recentCount = data ? Math.min(HOME_PREVIEW_LIMIT, data.events.length) : undefined;
   useEffect(() => {
     if (recentCount !== undefined) rememberActivityRows(access, recentCount);
   }, [access, recentCount]);
@@ -393,8 +391,7 @@ export default function HomeRecentActivity({
   if (withdrawn) return null;
 
   const remembered = rememberedActivityRows(access);
-  const skeletonRows = remembered === 0 ? 3 : (remembered ?? RECENT_ACTIVITY_LIMIT);
-  const recent = data ? data.events.slice(0, RECENT_ACTIVITY_LIMIT) : [];
+  const recent = data ? data.events.slice(0, HOME_PREVIEW_LIMIT) : [];
   const roster = new Map<string, string>(
     rosterState.kind === "ready" && rosterState.roster.workspaceId === access.workspaceId
       ? rosterState.roster.members.map((member) => [member.memberId, member.displayName])
@@ -412,7 +409,11 @@ export default function HomeRecentActivity({
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <RegionSkeleton as="ul" label="Loading recent activity" rows={skeletonRows} />
+          remembered === 0 ? (
+            <RegionSkeleton as="ul" label="Loading recent activity" rows={3} />
+          ) : (
+            <DividerRowsSkeleton kind="log" label="Loading recent activity" rows={remembered ?? HOME_PREVIEW_LIMIT} />
+          )
         )
       ) : recent.length === 0 ? (
         <EmptyState

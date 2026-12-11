@@ -169,13 +169,14 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audits/engagements"],
 ];
 
-test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", async ({ page }) => {
+test("a fresh workspace shows every stage at 0 with each stage's action on Home, after Coverage and the queue", async ({ page }) => {
   await routeHome(page, operator, fresh);
   await page.goto("/");
   await expect(region(page)).toBeVisible();
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });
-  await expect(headings.nth(0)).toHaveText("Needs attention");
-  await expect(headings.nth(1)).toHaveText("Setup checklist");
+  await expect(headings.nth(0)).toHaveText("Coverage");
+  await expect(headings.nth(1)).toHaveText("Needs attention");
+  await expect(headings.nth(2)).toHaveText("Setup checklist");
   await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length);
   await expect(region(page).getByText("0 of 9 stages done", { exact: true })).toBeVisible();
   await expect(stageRow(page, "Frameworks and scope").getByText(`0 of ${SHIPPED_PACKS} frameworks active`)).toBeVisible();
@@ -249,7 +250,7 @@ test("once every step that can be done is done, Home goes back to its queue", as
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
   await expect.poll(() => reads).toBeGreaterThan(0);
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toHaveText("Needs attention");
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).nth(1)).toHaveText("Needs attention");
   await expect(region(page)).toHaveCount(0);
 });
 
@@ -513,7 +514,7 @@ const reviewsOpen = checklist({
 const destinations: Array<[answer: Checklist, stage: string, action: string, url: RegExp, title: string | null]> = [
   [fresh, "Frameworks and scope", "Activate a framework", /\/frameworks$/, "Frameworks"],
   [adopted, "Frameworks and scope", "Record program scope", /\/settings\/program-scope$/, "Program scope"],
-  [underWay, "Frameworks and scope", "Record applicability", /\/frameworks$/, "Frameworks"],
+  [underWay, "Frameworks and scope", "Record applicability", /\/frameworks\?tab=applicability$/, "Frameworks"],
   [activatedOnly, "Controls and owners", "Add starter controls", /\/controls\b/, "Controls"],
   [twoFrameworks, "Controls and owners", "Map controls", /\/frameworks\?pack=shipped%2Fiso-iec-27001%2F2022/, null],
   [underWay, "Controls and owners", "Assign owners", /\/controls$/, "Controls"],

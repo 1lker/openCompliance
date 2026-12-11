@@ -25,6 +25,7 @@ import type {
   NarrowedGoogleSelectedListRun,
 } from "./types";
 import { useActionToast } from "../ui/feedback";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** How often a connector screen reads its state again while it is open. */
 export const REVALIDATE_INTERVAL_MS = 15_000;
@@ -111,6 +112,13 @@ export function useGoogleWorkspaceConnector(
     setAction(null);
   }, []);
 
+  const refuse = useCallback((lifetime: AbortController, failure: ApiError) => {
+    refuseUnlessDeferred(onAccessChangeRef.current, failure, () => {
+      lifetime.abort();
+      cancelMutations();
+    });
+  }, [cancelMutations]);
+
   // Another workspace starts with no connector shown; a refresh of this one keeps it.
   useEffect(() => {
     shownConnectorRef.current = undefined;
@@ -177,9 +185,7 @@ export function useGoogleWorkspaceConnector(
       } catch (failure) {
         if (superseded()) return;
         if (isAuthError(failure)) {
-          controller.abort();
-          cancelMutations();
-          onAccessChangeRef.current(failure);
+          refuse(controller, failure);
           return;
         }
         if (failure instanceof ApiError && failure.status === 404) {
@@ -221,7 +227,7 @@ export function useGoogleWorkspaceConnector(
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [access, attempt, cancelMutations]);
+  }, [access, attempt, cancelMutations, refuse]);
 
   const refresh = useCallback(() => {
     if (access.workspaceId === "demo") return;
@@ -252,9 +258,8 @@ export function useGoogleWorkspaceConnector(
     } catch (failure) {
       if (lifetime.signal.aborted || controller.signal.aborted) return;
       if (isAuthError(failure)) {
-        lifetime.abort();
-        cancelMutations();
-        onAccessChangeRef.current(failure);
+        setConsentState({ kind: "idle" });
+        refuse(lifetime, failure);
         return;
       }
       if (failure instanceof ApiError && failure.status === 404) {
@@ -267,7 +272,7 @@ export function useGoogleWorkspaceConnector(
         consentControllerRef.current = null;
       }
     }
-  }, [access, cancelMutations, viewState]);
+  }, [access, refuse, viewState]);
 
   const exportRun = useCallback(
     async (targetRun: NarrowedGoogleSelectedListRun) => {
@@ -355,9 +360,7 @@ export function useGoogleWorkspaceConnector(
       } catch (failure) {
         if (cancelled.aborted) return failed;
         if (isAuthError(failure)) {
-          lifetime.abort();
-          cancelMutations();
-          onAccessChangeRef.current(failure);
+          refuse(lifetime, failure);
           return failed;
         }
         const message = failedFor?.(failure) ?? failed;
@@ -370,7 +373,7 @@ export function useGoogleWorkspaceConnector(
         }
       }
     },
-    [cancelMutations, toast],
+    [refuse, toast],
   );
 
   const saveSchedule = useCallback(

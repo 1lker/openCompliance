@@ -97,8 +97,7 @@ test("operators add a member without typing an ID and see the one-time code once
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
   await page.goto("/?view=members");
-  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Members";
-  await expect(page.getByRole("heading", { name: expectedHeading, exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByText("Olivia Operator · You")).toBeVisible();
   await expect(table.locator('[data-status-form="plain"]').filter({ hasText: /^Ended/ }).first()).toBeVisible();

@@ -8,6 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import type { Control } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
+import { useWorkspaceRead } from "../settings/workspaceReads";
 import { isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -158,6 +159,14 @@ function RestoreDrillsSectionInner({
     [toast],
   );
 
+  const coordinated = useWorkspaceRead("restoreDrills", {
+    failed: Boolean(failure) && !unavailable,
+    hasResult: Boolean(pageData),
+    loadedAt: loadedAt || undefined,
+    isRetrying: isFetching,
+    retry,
+  });
+
   if (unavailable) return null;
 
   const canAttach = reachesSection(access, "attachRestoreDrill");
@@ -290,15 +299,19 @@ function RestoreDrillsSectionInner({
       <Region title="Restore drills">
         {loading && <RegionSkeleton label="Loading restore drills" rows={3} />}
         {failure && !pageData && (
-          <PageFailure
-            kind="load"
-            headingLevel={3}
-            title="Restore drills could not be loaded"
-            isRetrying={isFetching}
-            onRetry={retry}
-          />
+          coordinated ? (
+            <Text color="secondary">Not available</Text>
+          ) : (
+            <PageFailure
+              kind="load"
+              headingLevel={3}
+              title="Restore drills could not be loaded"
+              isRetrying={isFetching}
+              onRetry={retry}
+            />
+          )
         )}
-        {failure && pageData && (
+        {failure && pageData && !coordinated && (
           <PageFailure
             kind="refresh"
             headingLevel={3}

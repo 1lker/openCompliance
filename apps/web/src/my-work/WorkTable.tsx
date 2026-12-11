@@ -81,6 +81,8 @@ const actionLabels: Record<WorkAction, string> = {
   decide_exception: "Decide",
   acknowledge_policy: "Acknowledge",
   record_report: "Record report",
+  record_retest: "Record retest",
+  assign_remediation: "Assign remediation",
   review_audit: "Review",
   record_vendor_review: "Record review",
   review_policy: "Review policy",
@@ -248,7 +250,7 @@ function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
     }
     if (
       item.kind === "finding"
-      && item.primaryAction === "record_report"
+      && (item.primaryAction === "record_report" || item.primaryAction === "record_retest")
       && item.owner != null
       && item.owner.id !== access.memberId
     ) {
@@ -297,6 +299,8 @@ export function Why({ item, asOf, showOwner = false }: {
   }
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
   if (!showOwner && item.primaryAction === "assign_owner") return <Person person={null} />;
+  // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
+  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} secondary="Owner" />;
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
@@ -317,7 +321,13 @@ export function hasReason(item: WorkItem, showOwner = false): boolean {
     return true;
   }
   if (showOwner) return false;
-  return item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner";
+  return item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner"
+    || namesOtherOwner(item);
+}
+
+/** A remediation to assign that waits on this member because its owner may not open the task. */
+function namesOtherOwner(item: WorkItem): boolean {
+  return item.primaryAction === "assign_remediation" && item.ownerActive === false;
 }
 
 /** Owner cell shown in "everyone" and "no owner" scopes; workspace-wide triage items carry no owner slot. */

@@ -52,6 +52,7 @@ import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlF
 import ControlPeek from "./ControlPeek";
 import { RequestEvidenceDrawer } from "./EvidenceRequestForm";
 import { evidenceTypeFilterOptions, registerEvidenceTypeLabel } from "./evidenceType";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
 import {
   APPLICABILITY_OPTIONS,
   capSearchQuery,
@@ -79,27 +80,7 @@ export const NEW_CONTROL_BUTTON_ID = "new-control";
 const EMPTY_CONTROLS: Control[] = [];
 
 type BulkTarget = { id: string; title: string };
-type SkippedNotice = { updatedCount: number; skipped: BulkTarget[] };
-
-/** Matches existing 5-item inline preview cap (`ProwlerFrameworkSuggestionsRegion.tsx:63`, `TestPeek.tsx:36`). */
-const NAMED_SKIPPED_LIMIT = 5;
-
-function skippedNoticeTitle({ updatedCount, skipped }: SkippedNotice): string {
-  const count = skipped.length;
-  if (updatedCount === 0) {
-    return count === 1
-      ? "1 control already has that owner"
-      : `All ${count} selected controls already have that owner`;
-  }
-  return `${count} ${count === 1 ? "control" : "controls"} left unchanged`;
-}
-
-function skippedNoticeDescription(skipped: readonly BulkTarget[]): string {
-  const shown = skipped.slice(0, NAMED_SKIPPED_LIMIT).map((item) => item.title);
-  const remaining = skipped.length - shown.length;
-  const list = remaining > 0 ? `${shown.join(", ")}, and ${remaining} more` : shown.join(", ");
-  return `Already had that owner: ${list}.`;
-}
+const CONTROL_NOUN = { one: "control", many: "controls" };
 
 function ownerSummary(control: Control): string {
   if (control.owner) return personName(control.owner);
@@ -181,7 +162,7 @@ export default function ControlRegister({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
-  const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
   const savedRowScopeKey = JSON.stringify([
     route.q,
     route.owner ?? null,
@@ -328,9 +309,10 @@ export default function ControlRegister({
     const titleById = new Map<string, string>();
     for (const control of controls) titleById.set(control.id, control.title);
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
-    const skipped = outcome.skipped.map((item) => ({
+    const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
       title: titleById.get(item.id) ?? "A control",
+      reason: item.reason,
     }));
     pendingFocus.current = "table";
     setSelectedKeys(new Set());
@@ -677,8 +659,8 @@ export default function ControlRegister({
     <Banner
       status="info"
       role="status"
-      title={skippedNoticeTitle(skippedNotice)}
-      description={skippedNoticeDescription(skippedNotice.skipped)}
+      title={skippedNoticeTitle(skippedNotice, CONTROL_NOUN)}
+      description={skippedNoticeDescription(skippedNotice.skipped, CONTROL_NOUN)}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />

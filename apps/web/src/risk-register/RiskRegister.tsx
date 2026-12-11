@@ -2,16 +2,26 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { ControlScopeError } from "../controls/transport";
+import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, Page } from "../ui/layout";
+import { useIsAutoHeightViewport } from "../ui/breakpoints";
+import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -21,9 +31,22 @@ import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
 import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
-import { readRisk, type Risk } from "./transport";
+import { readRisk, reassignRiskOwners, type BulkRiskOwnerOutcome, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
+
+type BulkTarget = { id: string; title: string };
+
+const EMPTY_RISKS: Risk[] = [];
+const RISK_NOUN = { one: "risk", many: "risks" };
+const riskOwnerBatch: OwnerBatchRegister<BulkRiskOwnerOutcome> = {
+  noun: RISK_NOUN,
+  requestPrefix: "risk-owner",
+  describe: (count) => count === 1
+    ? "Choose a new owner for 1 selected risk. A new revision will be recorded; if this member already owns it, it will be left unchanged."
+    : `Choose a new owner for ${count} selected risks. Each updated risk gets a new revision; risks already owned by this member are left unchanged.`,
+  reassign: reassignRiskOwners,
+};
 
 export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -32,25 +55,113 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseRiskRoute(search), [search]);
+  const routeQuery = route.riskId === null ? route.q : "";
+  const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
+  const prevRouteQuery = useRef(routeQuery);
+
+  useEffect(() => {
+    if (prevRouteQuery.current === routeQuery) return;
+    prevRouteQuery.current = routeQuery;
+    setActiveQuery(routeQuery.trim());
+  }, [routeQuery]);
+
+  const searchBox = useDebouncedSearch(
+    activeQuery,
+    (committed) => {
+      setActiveQuery(committed);
+      onNavigateSearch(buildRiskSearch({ q: committed }), { replace: true, settled: true });
+    },
+    { maxLength: TITLE_MAX },
+  );
+
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
-    route.riskId ? `record:${route.riskId}` : "list",
+    route.riskId ? `record:${route.riskId}` : `list:${activeQuery}`,
   );
   const vm = useRiskRegister(access, onAccessChange, (riskId) => {
     if (route.riskId === null) markSaved(riskId);
-  });
+  }, activeQuery);
   const { records } = vm;
   const canManage = reachesSection(access, "manageRisks");
+  const canBulkReassign = reachesSection(access, "reassignRiskOwners");
   const canDecideAcceptance = reachesSection(access, "decideRiskAcceptance");
   const canReadHistory = reachesSection(access, "riskHistory");
+  const isAutoHeight = useIsAutoHeightViewport();
+  const toast = useActionToast();
   const openerId = useRef<string | undefined>(undefined);
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
+  const risksTableRef = useRef<HTMLTableElement>(null);
+  const pendingTableFocus = useRef(false);
   const wasReceipt = useRef(false);
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const loadedScopeRef = useRef<string | null>(null);
+  if (records.page !== undefined) loadedScopeRef.current = scopeKey;
+  const hasLoadedOnce = loadedScopeRef.current === scopeKey;
   const formOpen = canManage && vm.form !== undefined;
   const receiving = vm.receipt !== undefined;
   const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
+  const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
+  const items = records.page?.items ?? EMPTY_RISKS;
+
+  const selectionScopeKey = JSON.stringify([
+    access.workspaceId,
+    access.memberId,
+    access.role,
+    canBulkReassign,
+    activeQuery,
+  ]);
+  const [shownSelectionScope, setShownSelectionScope] = useState(selectionScopeKey);
+  if (shownSelectionScope !== selectionScopeKey) {
+    setShownSelectionScope(selectionScopeKey);
+    setSelectedKeys(new Set());
+    setBulkTargets(null);
+    setSkippedNotice(null);
+  }
+
+  useEffect(() => {
+    if (!records.page) return;
+    setSelectedKeys((previous) => {
+      if (previous.size === 0) return previous;
+      const visible = new Set(items.map((item) => item.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const key of previous) {
+        if (visible.has(key)) next.add(key);
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [records.page, items]);
+
+  useLayoutEffect(() => {
+    if (!pendingTableFocus.current || bulkTargets !== null) return;
+    const table = risksTableRef.current;
+    if (table) {
+      pendingTableFocus.current = false;
+      table.focus({ preventScroll: true });
+    }
+  }, [bulkTargets]);
+
+  const { selectionConfig, selectionState } = useTableSelectionState({
+    data: items,
+    idKey: "id",
+    selectedKeys,
+    setSelectedKeys,
+  });
+  const selection = useTableSelection({
+    ...selectionConfig,
+    getRowLabel: (risk) => risk.title,
+    hasRowHighlight: false,
+  });
+  const tablePlugins = useMemo(
+    () => (canBulkReassign ? { selection } : undefined),
+    [canBulkReassign, selection],
+  );
   const acceptanceHost: AcceptanceHost = {
     mutationSignal: records.mutationSignal,
     withdrawScope: records.withdrawScope,
@@ -125,15 +236,64 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   function openPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId }), { replace: route.peekId !== null, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery }), { replace: route.peekId !== null, settled: true });
   }
 
   function stepPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId }), { replace: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery }), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(buildRiskSearch({}), { unwindPeek: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ q: activeQuery }), { unwindPeek: true, settled: true });
+  }
+
+  function handleQueryChange(next: string) {
+    if (next.trim() !== activeQuery) clearSaved();
+    searchBox.onChange(next);
+  }
+
+  function handleClearQuery() {
+    searchBox.reset("");
+    setActiveQuery("");
+    onNavigateSearch(buildRiskSearch({}), { replace: true, settled: true });
+  }
+
+  function openBulkReassign() {
+    const chosen = items
+      .filter((risk) => selectedKeys.has(risk.id))
+      .map(({ id, title }) => ({ id, title }));
+    if (chosen.length === 0) return;
+    setBulkTargets(chosen);
+  }
+
+  function handleBulkReassignSuccess(outcome: BulkRiskOwnerOutcome) {
+    const titleById = new Map<string, string>();
+    for (const risk of items) titleById.set(risk.id, risk.title);
+    for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
+    const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
+      id: item.id,
+      title: titleById.get(item.id) ?? "A risk",
+      reason: item.reason,
+    }));
+    pendingTableFocus.current = true;
+    setSelectedKeys(new Set());
+    setBulkTargets(null);
+    setSkippedNotice(
+      skipped.length > 0
+        ? { updatedCount: outcome.updated.length, skipped }
+        : null,
+    );
+    if (outcome.updated.length === 1) {
+      markSaved(outcome.updated[0]!.id);
+    }
+    if (outcome.updated.length > 0) {
+      toast.done(
+        outcome.updated.length === 1
+          ? "1 risk reassigned."
+          : `${outcome.updated.length} risks reassigned.`,
+      );
+    }
+    vm.refreshAfterBulk(outcome.updated.map((item) => item.id));
   }
 
   function selectTab(tab: RiskTab) {
@@ -212,20 +372,100 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     );
   }
 
-  if (!records.page && loading) return <WorkspacePending view="risk-register" />;
+  const searching = loading && !records.page && (hasLoadedOnce || activeQuery !== "");
+  if (!records.page && loading && !searching) return <WorkspacePending view="risk-register" />;
 
   const pageActions = (
-    <ScopePageActions label="risks" status={records.status} hasOlder={cursor !== null}
-      disabled={formOpen} load={() => void records.load(cursor)} />
+    <ScopePageActions
+      label="risks"
+      status={records.status}
+      hasOlder={cursor !== null}
+      disabled={formOpen}
+      headingLevel={!records.page ? 2 : undefined}
+      load={() => void records.load(cursor)}
+    />
   );
 
-  const items = records.page?.items ?? [];
+  const isFiltered = activeQuery.length > 0;
+  const showFilterBar = hasLoadedOnce && (items.length > 0 || isFiltered || searchBox.draft.trim().length > 0 || searching);
+  const countText = !records.page
+    ? undefined
+    : cursor !== null
+      ? `Showing ${items.length} risks`
+      : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
+  const filterBar = showFilterBar ? (
+    <FilterBar label="Filter risks" count={countText}>
+      <TextInput
+        label="Search risks"
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder="Search risks"
+        hasClear
+        value={searchBox.draft}
+        onChange={handleQueryChange}
+        onKeyDown={searchBox.onKeyDown}
+      />
+    </FilterBar>
+  ) : undefined;
+
+  const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
+    <SelectionToolbarFrame aria-label="Bulk risk actions">
+      <TableSelectionToolbar
+        selection={selectionState}
+        label="Selected risks"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => `${count} selected`}
+        startContent={(
+          <Button
+            label="Reassign owner"
+            variant="secondary"
+            onClick={openBulkReassign}
+          />
+        )}
+      />
+    </SelectionToolbarFrame>
+  ) : undefined;
+
+  const toolbar = filterBar || (!isAutoHeight && selectionToolbar) ? (
+    <SelectionToolbarSlot
+      filterBar={filterBar}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
+    />
+  ) : undefined;
+
+  const skippedBanner = skippedNotice ? (
+    <Banner
+      status="info"
+      role="status"
+      title={skippedNoticeTitle(skippedNotice, RISK_NOUN)}
+      description={skippedNoticeDescription(skippedNotice.skipped, RISK_NOUN)}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
+  ) : undefined;
+
   const peekIndex = route.peekId !== null ? items.findIndex((item) => item.id === route.peekId) : -1;
   const previousRisk = peekIndex > 0 ? items[peekIndex - 1] : undefined;
   const nextRisk = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1] : undefined;
 
   const overlays = (
     <>
+      <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
+        {(activeTargetIds) => (
+          <OwnerBatchDialog
+            register={riskOwnerBatch}
+            isOpen
+            access={access}
+            selectedIds={activeTargetIds}
+            onClose={() => setBulkTargets(null)}
+            onSuccess={handleBulkReassignSuccess}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={risksTableRef}
+          />
+        )}
+      </OverlayPresence>
       <OverlayPresence value={route.peekId !== null && !formOpen ? {
         risk: activeRisk,
         status: detailStatus,
@@ -262,33 +502,53 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   return (
     <Page
       type="register"
-      primaryAction={canManage && records.page ? (
+      toolbar={toolbar}
+      notice={skippedBanner}
+      primaryAction={canManage && (records.page || hasLoadedOnce) ? (
         <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading || formOpen}
           onClick={() => edit("new", "add-risk")} />
       ) : undefined}
       overlays={overlays}
     >
-      {records.page?.items.length ? (
-        <RiskRegisterTable
-          risks={records.page.items}
-          currentId={route.peekId}
-          onOpenPeek={openPeek}
-          pagination={pageActions}
-          recentlySavedRowId={recentlySavedRowId}
-          onRecentlySavedEnd={clearSaved}
-        />
+      {searching ? (
+        <RegionSkeleton label="Searching risks" rows={2} />
+      ) : records.page?.items.length ? (
+        <ContentStack>
+          <RiskRegisterTable
+            risks={records.page.items}
+            currentId={route.peekId}
+            onOpenPeek={openPeek}
+            pagination={pageActions}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+            plugins={tablePlugins}
+            tableRef={risksTableRef}
+            ariaBusy={searching}
+            searchQuery={activeQuery}
+          />
+          {isAutoHeight && selectionToolbar}
+        </ContentStack>
       ) : (
         <ContentStack>
           {records.page && (
-            <EmptyState
-              title={canManage ? "No risks yet" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
-              headingLevel={2}
-              description={canManage
-                ? "Add a risk with its owner, likelihood, impact and how it is treated."
-                : canDecideAcceptance
-                  ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
-                  : "Risks where you are named as the risk owner appear here."}
-            />
+            isFiltered ? (
+              <EmptyState
+                title="No risks match"
+                headingLevel={2}
+                description="Change the search to see more risks."
+                actions={<Button label="Clear search" variant="secondary" onClick={handleClearQuery} />}
+              />
+            ) : (
+              <EmptyState
+                title={canManage ? "No risks yet" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
+                headingLevel={2}
+                description={canManage
+                  ? "Add a risk with its owner, likelihood, impact and how it is treated."
+                  : canDecideAcceptance
+                    ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
+                    : "Risks where you are named as the risk owner appear here."}
+              />
+            )
           )}
           {pageActions}
         </ContentStack>

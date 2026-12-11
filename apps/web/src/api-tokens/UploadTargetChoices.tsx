@@ -3,12 +3,12 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -31,6 +31,8 @@ export type UploadTargets<T> = {
   choices: T[];
   /** The list is out of this member's scope: what was read is withdrawn and none is read again. */
   outOfScope: boolean;
+  /** Starts a read the person asked for, unless the list is withdrawn. */
+  readByHand: (read: () => unknown) => void;
 };
 
 /**
@@ -45,32 +47,26 @@ export function useUploadTargets<T>({ name, access, enabled, read, onWithdrawn, 
   onWithdrawn: () => void;
   onAccessChange: (error?: ApiError) => void;
 }): UploadTargets<T> {
-  const queryClient = useQueryClient();
   const key = apiTokenUploadTargetKeys.list(name, access);
-  const [unavailable, setUnavailable] = useState(false);
+  const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
+    queryKey: key,
+    onWithdraw: (failure) => {
+      onWithdrawn();
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+  });
   const query = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam, signal }) => read(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
-    enabled: enabled && !unavailable,
+    enabled: enabled && !outOfScope,
   });
-  const failure = query.error;
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
-  useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
-    setUnavailable(true);
-    onWithdrawn();
-    void queryClient.cancelQueries({ queryKey: key, exact: true });
-    queryClient.removeQueries({ queryKey: key, exact: true });
-    if (failure instanceof ControlScopeError) onAccessChange();
-    // key is derived from access, which this drawer's lifetime does not change.
-  }, [failure, unavailable]);
   const choices = useMemo(
     () => (outOfScope ? [] : query.data?.pages.flatMap((page) => page.items) ?? []),
     [outOfScope, query.data],
   );
-  return { query, choices, outOfScope };
+  return { query, choices, outOfScope, readByHand };
 }
 
 /** Why the form cannot be sent while neither list has a target to choose, or nothing when one has. */
@@ -108,7 +104,7 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
   status: ComponentProps<typeof CheckboxList>["status"];
   onChange: (next: string[]) => void;
 }) {
-  const { query, outOfScope } = targets;
+  const { query, outOfScope, readByHand } = targets;
   if (outOfScope) {
     return (
       <PageFailure
@@ -124,7 +120,7 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
   }
   const retryButton = (
     <Button label="Retry" aria-label={`Retry loading ${subject}`} variant="secondary"
-      isLoading={query.isFetching && !query.isFetchingNextPage} onClick={() => void query.refetch()} />
+      isLoading={query.isFetching && !query.isFetchingNextPage} onClick={() => readByHand(query.refetch)} />
   );
   if (!query.data) {
     return <PageFailure kind="load" title={`Could not load the ${subject}.`} action={retryButton} />;
@@ -168,13 +164,13 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
           title={`Could not load more ${subject}.`}
           action={(
             <Button label="Retry" aria-label={`Retry loading more ${subject}`} variant="secondary"
-              isLoading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} />
+              isLoading={query.isFetchingNextPage} onClick={() => readByHand(query.fetchNextPage)} />
           )}
         />
       )}
       {query.hasNextPage && !query.isFetchNextPageError && (
         <Button label={loadMoreLabel} variant="ghost" isLoading={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()} />
+          onClick={() => readByHand(query.fetchNextPage)} />
       )}
     </>
   );

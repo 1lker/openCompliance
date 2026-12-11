@@ -53,14 +53,18 @@ function gapHref(gap: IsmsGap): string {
 
 export default function GapsSection({
   gaps,
+  hasSoa = true,
   route,
   onNavigate,
 }: {
   gaps: readonly IsmsGap[];
+  /** False when no Statement of Applicability (draft or approved) exists yet. */
+  hasSoa?: boolean;
   route: Iso27001Route;
   onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
 }) {
   const [searchTerm, setSearchTerm] = useState("");
+  const needsSoaSetup = !hasSoa && gaps.length === 0;
 
   const filteredGaps = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -134,6 +138,26 @@ export default function GapsSection({
       ),
     },
   ];
+
+  if (needsSoaSetup) {
+    return (
+      <Region title="ISO 27001 ISMS gaps">
+        <EmptyState
+          isCompact
+          headingLevel={3}
+          title="Statement of Applicability needed"
+          description="Create a Statement of Applicability to evaluate Annex A controls and track ISMS gaps."
+          actions={(
+            <Button
+              label="Open Statement of Applicability"
+              variant="primary"
+              onClick={() => onNavigate({ section: "soa" })}
+            />
+          )}
+        />
+      </Region>
+    );
+  }
 
   return (
     <Region

@@ -20,6 +20,7 @@ import {
   FilterBar,
   InlineFact,
   InlineFacts,
+  InlineRow,
   ItemLines,
   Page,
   PageFailure,
@@ -28,7 +29,7 @@ import {
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -46,6 +47,7 @@ import {
   dsrDisplayTitle,
   dsrFullTitle,
   intakeChannelLabel,
+  isDsrClosed,
   outcomeLabel,
   processingRoleLabel,
   queueStateLabel,
@@ -53,6 +55,7 @@ import {
   rightTypeLabel,
   verificationStatusLabel,
 } from "./format";
+import { useDsrOwnerSave } from "./ownerSave";
 import {
   buildDsrSearch,
   dsrApiQuery,
@@ -254,6 +257,19 @@ export function DataSubjectRequestsPage({
   const requests = page?.requests ?? [];
   const canManage = page ? page.canManage : hasPrivacyAccess(access);
   const canReadRequesterDetails = page ? page.canReadRequesterDetails : hasPrivacyAccess(access);
+  const ownerSave = useDsrOwnerSave(access);
+  // The owner of an open request changes where the record's own "Change owner" would: managers, before closing.
+  const ownerField = (row: DataSubjectRequestSummary, size?: "supporting") => (
+    <OwnerField
+      access={access}
+      owner={row.owner}
+      canChange={canManage && !isDsrClosed(row)}
+      onSave={(memberId) => ownerSave.save(row.id, memberId)}
+      onReload={() => ownerSave.reload(row.id)}
+      size={size}
+      onAuthFailure={onAccessChange}
+    />
+  );
   const filtered = hasActiveDsrFilters(filters);
 
   const navigateRoute = useCallback(
@@ -361,11 +377,13 @@ export function DataSubjectRequestsPage({
           >
             {dsrDisplayTitle(row)}
           </Link>
-          <InlineFacts>
-            <InlineFact>{row.owner ? personName(row.owner) : NO_OWNER_LABEL}</InlineFact>
-            <InlineFact>Due <DateText value={row.effectiveDueOn} /></InlineFact>
-            <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
-          </InlineFacts>
+          <InlineRow>
+            {ownerField(row, "supporting")}
+            <InlineFacts>
+              <InlineFact>Due <DateText value={row.effectiveDueOn} /></InlineFact>
+              <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
+            </InlineFacts>
+          </InlineRow>
           <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />
         </ItemLines>
       ),
@@ -407,7 +425,7 @@ export function DataSubjectRequestsPage({
       key: "owner",
       header: "Owner",
       width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (row) => <Person person={row.owner} />,
+      renderCell: (row) => ownerField(row),
     },
     {
       key: "queueState",
@@ -491,6 +509,7 @@ export function DataSubjectRequestsPage({
               onPrevious={previousId ? () => stepPeek(previousId) : undefined}
               onNext={nextId ? () => stepPeek(nextId) : undefined}
               onClose={closePeek}
+              onAccessChange={onAccessChange}
             />
           );
         }}

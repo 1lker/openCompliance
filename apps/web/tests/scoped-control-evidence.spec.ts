@@ -531,7 +531,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await expect(page.getByText(sampleRequest.prompt, { exact: true })).toBeVisible();
 
   await page.goto(`/?view=controls&control=${controlCurrent.id}&request=${sampleRequest.id}&request=5`);
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
   expect(genericCatalogueReads).toBe(0);
 });
 
@@ -738,7 +738,7 @@ test("handles empty scope catalogue, rejects malformed or forged states, and res
   await expect(section.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
 
   await page.goto(`/?view=controls&control=${controlCurrent.id}&revision=99`);
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
   await expect(page.getByText(detailControl.objective, { exact: true })).toHaveCount(0);
   expect(revisionCalls).toBeGreaterThanOrEqual(1);
   expect(revisionCalls).toBeLessThanOrEqual(2);

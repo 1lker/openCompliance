@@ -488,7 +488,9 @@ export function WorkspaceShellFrame({
       ref={sideNavRef}
       aria-label="Workspace navigation"
       className="workspace-sidebar"
-      collapsible={!isCompact ? { hasButton: false } : false}
+      // The remembered collapse is the initial state, so a full load paints the rail collapsed instead of animating
+      // there under a click; `useRememberedRailCollapse` still restores it when the rail appears after a narrow start.
+      collapsible={!isCompact ? { hasButton: false, defaultIsCollapsed: readRailCollapsed() } : false}
       header={(
         <div className="workspace-rail-nav-scope" data-oc-nav="rail">
           <WorkspaceRailHeader

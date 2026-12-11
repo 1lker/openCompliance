@@ -30,7 +30,7 @@ import {
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { PageHeaderMenu } from "../ui/PageHeader";
-import { Person, personName } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -44,6 +44,7 @@ import {
   VULNERABILITY_STATUSES,
   VULNERABILITY_TIMELINESS_FILTERS,
 } from "./labels";
+import { useVulnerabilityOwnerSave } from "./ownerSave";
 import {
   buildVulnerabilityRegisterSearch,
   hasActiveVulnerabilityFilters,
@@ -217,6 +218,20 @@ export default function VulnerabilitiesView({
     route.filters.foundTo,
   ].filter(Boolean).length;
   const fromSearch = useMemo(() => serializeRegisterFrom(route), [route]);
+  const ownerSave = useVulnerabilityOwnerSave(access);
+  // The owner changes where "Edit vulnerability" would: operators, while the vulnerability is open or in progress.
+  const ownerField = (item: Vulnerability, size?: "supporting") => (
+    <OwnerField
+      access={access}
+      owner={item.owner}
+      operator={item.ownerActive}
+      canChange={operator && (item.status === "open" || item.status === "in_progress")}
+      onSave={(memberId, requestId) => ownerSave.save(item, memberId, requestId)}
+      onReload={() => ownerSave.reload(item.id)}
+      size={size}
+      onAuthFailure={onAccessChange}
+    />
+  );
 
   const navigateRoute = (next: VulnerabilityRegisterRoute, options?: boolean | NavigateSearchOptions) => {
     const navOptions: NavigateSearchOptions = typeof options === "boolean" ? { replace: options } : (options ?? {});
@@ -389,12 +404,13 @@ export default function VulnerabilitiesView({
             supporting={(
               <InlineFacts>
                 <InlineFact>{sourceLabels[item.source]}</InlineFact>
-                {!showOwnerColumn && <InlineFact><bdi>{personName(item.owner)}</bdi></InlineFact>}
                 {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
                 {showOwnerColumn && item.scannerName && <InlineFact>{item.scannerName}</InlineFact>}
               </InlineFacts>
             )}
-          />
+          >
+            {!showOwnerColumn && ownerField(item)}
+          </ItemLines>
         );
       },
     },
@@ -408,7 +424,7 @@ export default function VulnerabilitiesView({
       key: "owner",
       header: "Owner",
       width: proportional(1),
-      renderCell: (item: Vulnerability) => <Person person={item.owner} operator={item.ownerActive} />,
+      renderCell: (item: Vulnerability) => ownerField(item),
     }] : []),
     {
       key: "status",
@@ -451,11 +467,13 @@ export default function VulnerabilitiesView({
               </Link>
             )}
             supporting={(
-              <InlineFacts>
-                <InlineFact>{severityLabels[item.severity]}</InlineFact>
-                <InlineFact><bdi>{personName(item.owner)}</bdi></InlineFact>
-                {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
-              </InlineFacts>
+              <InlineRow>
+                {ownerField(item, "supporting")}
+                <InlineFacts>
+                  <InlineFact>{severityLabels[item.severity]}</InlineFact>
+                  {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
+                </InlineFacts>
+              </InlineRow>
             )}
             body={(
               <InlineRow>
@@ -636,7 +654,6 @@ export default function VulnerabilitiesView({
                     );
                   }
                 }}
-                onAccessChange={onAccessChange}
               />
 
               <VulnerabilityPolicyDrawer

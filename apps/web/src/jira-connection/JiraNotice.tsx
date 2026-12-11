@@ -83,7 +83,7 @@ const FAILURES: Record<JiraRunFailure, { status: "error" | "warning"; title: str
   token_unreadable: {
     status: "error",
     title: "Jira Cloud credentials could not be read",
-    description: "Nothing was read from Jira Cloud. Ask the server administrator to verify the Jira Cloud credentials in Setup check, then run again.",
+    description: "Nothing was read from Jira Cloud. Ask the server administrator to verify the Jira Cloud credentials in Workspace settings, then run again.",
   },
   token_refused: {
     status: "error",

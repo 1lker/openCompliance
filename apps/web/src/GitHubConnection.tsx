@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -9,6 +8,7 @@ import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
+import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, notifyInventoryNotLoaded, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
 import { isRecord } from "./shared/decoders";
@@ -33,25 +33,19 @@ import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
+import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
-import { viewDescription, views } from "./workspace-nav";
+import { viewDescription } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
 const GITHUB_MARK = { kind: "connector", id: "github" } as const;
-const GITHUB_BREADCRUMBS = (
-  <Breadcrumbs label="Connector navigation">
-    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
-    <BreadcrumbItem isCurrent>GitHub connection</BreadcrumbItem>
-  </Breadcrumbs>
-);
 const GITHUB_HEADER = {
-  title: "GitHub connection",
+  title: providerDisplay.github.label,
   mark: GITHUB_MARK,
   description: viewDescription("github"),
-  breadcrumbs: GITHUB_BREADCRUMBS,
 } as const;
 
 type ConnectionScope = { workspaceId: string; memberId: string };
@@ -72,6 +66,10 @@ type State =
 /** A signed-out or refused read: the session's own sign-in and refusal path answers it. */
 function accessFailure(error: unknown): ApiError | undefined {
   if (isAuthError(error)) return error;
+}
+
+function refuse(controller: AbortController | null, refused: ApiError, onAccessChange: (error: ApiError) => void) {
+  refuseUnlessDeferred(onAccessChange, refused, () => controller?.abort());
 }
 
 /** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
@@ -484,8 +482,7 @@ export default function GitHubConnection() {
   const handleAccessFailure = useCallback((error: unknown) => {
     const refused = accessFailure(error);
     if (!refused) return false;
-    lifetime.current?.abort();
-    onAccessChangeRef.current(refused);
+    refuse(lifetime.current, refused, onAccessChangeRef.current);
     return true;
   }, []);
 
@@ -520,10 +517,7 @@ export default function GitHubConnection() {
       } catch (error) {
         if (controller.signal.aborted) return;
         const refused = accessFailure(error);
-        if (refused) {
-          controller.abort();
-          onAccessChangeRef.current(refused);
-        }
+        if (refused) refuse(controller, refused, onAccessChangeRef.current);
       }
     }
 
@@ -587,8 +581,7 @@ export default function GitHubConnection() {
         if (controller.signal.aborted) return;
         const refused = accessFailure(error);
         if (refused) {
-          controller.abort();
-          onAccessChangeRef.current(refused);
+          refuse(controller, refused, onAccessChangeRef.current);
           return;
         }
         if (current !== undefined) {

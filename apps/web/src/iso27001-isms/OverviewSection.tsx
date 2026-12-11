@@ -30,6 +30,8 @@ export default function OverviewSection({
   onNavigate: (next: Partial<Iso27001Route>) => void;
 }) {
   const { packActivated, readiness, soaSummary, riskSummary, gaps, reviewerDispositions } = data;
+  const hasSoa = Boolean(soaSummary.latestApproved || soaSummary.activeDraft);
+  const gapsNeedSoaSetup = !hasSoa && gaps.length === 0;
 
   const readinessValue = !packActivated || !readiness
     ? "Pack not active"
@@ -138,7 +140,11 @@ export default function OverviewSection({
           <Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>
         </MetadataListItem>
         <MetadataListItem label="Open gaps">
-          <Text hasTabularNumbers>{gaps.length}</Text>
+          {gapsNeedSoaSetup ? (
+            <Text color="secondary">Setup needed</Text>
+          ) : (
+            <Text hasTabularNumbers>{gaps.length}</Text>
+          )}
         </MetadataListItem>
       </Facts>
 
@@ -240,7 +246,9 @@ export default function OverviewSection({
                   onNavigate({ section: "gaps" });
                 }}
               >
-                Review {gaps.length} open {gaps.length === 1 ? "gap" : "gaps"}
+                {gapsNeedSoaSetup
+                  ? "Gaps (setup needed)"
+                  : `Review ${gaps.length} open ${gaps.length === 1 ? "gap" : "gaps"}`}
               </Link>
             </InlineFact>
           </InlineFacts>

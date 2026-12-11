@@ -234,6 +234,14 @@ export const sectionRequirements = {
     route: "POST /api/controls/reassign-owner",
     requires: "program_management:workspace",
   },
+  reassignPolicyOwners: {
+    route: "POST /api/program/policies/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignRiskOwners: {
+    route: "POST /api/program/risks/reassign-owner",
+    requires: "program_management:workspace",
+  },
   manageIso27001Soa: {
     route: "POST /api/iso-27001/soa-versions",
     requires: "program_management:workspace",

@@ -639,9 +639,9 @@ async function queueSkeletonRows(context: BrowserContext, access: WorkspaceAcces
 
 test("reserves the queue's last height per member, falls back for a damaged value and keeps members apart", async ({ context }) => {
   const daniel = { ...operator, memberId: "daniel-okafor" };
-  const fresh = await queueSkeletonRows(context, operator, 8);
-  const remembered = await queueSkeletonRows(context, operator, 8);
-  expect(remembered).toBeGreaterThan(fresh);
+  const fresh = await queueSkeletonRows(context, operator, 2);
+  const remembered = await queueSkeletonRows(context, operator, 2);
+  expect(remembered).toBeLessThan(fresh);
 
   // Another member on the same browser starts from the default, not from Priya's height.
   expect(await queueSkeletonRows(context, daniel, 1)).toBe(fresh);
@@ -651,11 +651,11 @@ test("reserves the queue's last height per member, falls back for a damaged valu
   await page.goto("/");
   await page.evaluate(() => {
     for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith("open-compliance.home-queue-rows:")) window.localStorage.setItem(key, "8abc");
+      if (key.startsWith("open-compliance.home-queue-rows:")) window.localStorage.setItem(key, "2abc");
     }
   });
   await page.close();
-  expect(await queueSkeletonRows(context, operator, 8)).toBe(fresh);
+  expect(await queueSkeletonRows(context, operator, 2)).toBe(fresh);
 });
 
 /** Opens Home as `access` with Recent activity held, reads how many skeleton rows it reserves, then lets it load. */
@@ -717,6 +717,71 @@ test("shows a skeleton for the framework counts while the packs are read", async
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByRole("heading", { name: "No active framework" })).toBeVisible();
   await expect(coverage.getByRole("status", { name: "Loading active frameworks" })).toHaveCount(0);
+});
+
+function activePacks(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    origin: "shipped",
+    framework: `framework-${index}`,
+    edition: "2022",
+    name: `Framework ${index}`,
+    requirementCount: 10,
+    mappedRequirementCount: 5,
+    active: true,
+    activation: null,
+    recorded: null,
+    licenceNote: "",
+    sourceNote: "",
+    readiness: { met: 5, applicable: 10, percent: 50, dueSoon: 0, notMet: 5, notApplicable: 0 },
+  }));
+}
+
+/** Opens Home as `access` with the framework counts held, reads how many skeleton rows Coverage reserves, then lets them load. */
+async function frameworkSkeletonRows(context: BrowserContext, access: WorkspaceAccess, activeFrameworks: number) {
+  const page = await context.newPage();
+  await routeHomeBase(page, access);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/framework-packs", async (route) => {
+    await gate;
+    return route.fulfill({ json: { access, packs: activePacks(activeFrameworks) } });
+  });
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  const skeleton = coverage.locator('[aria-busy="true"][aria-label="Loading active frameworks"]');
+  await expect(skeleton).toBeVisible();
+  const rows = await skeleton.locator(":scope > :not([role=status])").count();
+  release();
+  if (activeFrameworks === 0) {
+    await expect(coverage.getByRole("heading", { name: "No active framework" })).toBeVisible();
+  } else {
+    await expect(coverage.getByLabel("Active frameworks").getByRole("listitem")).toHaveCount(activeFrameworks);
+  }
+  await page.close();
+  return rows;
+}
+
+test("reserves as many framework rows as the member last saw, falls back for a damaged value and keeps members apart", async ({ context }) => {
+  const daniel = { ...operator, memberId: "daniel-okafor" };
+  // With nothing remembered, one row is reserved.
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(1);
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(3);
+  expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(1);
+  expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(2);
+  // A device that saw no active framework reserves the empty state's three rows, as the queue does.
+  const dana = { ...operator, memberId: "dana-reyes" };
+  expect(await frameworkSkeletonRows(context, dana, 0)).toBe(1);
+  expect(await frameworkSkeletonRows(context, dana, 0)).toBe(3);
+
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.evaluate(() => {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith("open-compliance.home-framework-rows:")) window.localStorage.setItem(key, "2abc");
+    }
+  });
+  await page.close();
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(1);
 });
 
 function remediationTask(id: string) {

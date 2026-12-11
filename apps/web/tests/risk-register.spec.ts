@@ -191,7 +191,8 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect
     .poll(() => page.evaluate(() => window.matchMedia("(width < 40rem)").matches))
     .toBe(true);
-  await expect(table.locator("thead th")).toHaveCount(1);
+  await expect(table.getByRole("columnheader", { name: "Risk", exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Owner" })).toHaveCount(0);
   await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
   await titleLink.click();
   await expect(page).toHaveURL("/risk-register?risk=29");
@@ -758,7 +759,7 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
 
     await page.goto(url);
     const container = mode === "peek" ? page.getByRole("dialog", { name: "Risk", exact: true }) : page.getByRole("main");
-    await expect(container.getByRole("alert").filter({ hasText: "Could not load this risk." }), mode).toBeVisible();
+    await expect(container.getByRole("alert").filter({ hasText: "Could not load this risk" }), mode).toBeVisible();
     const retry = container.getByRole("button", { name: "Retry", exact: true });
     await expect(retry, mode).toBeVisible();
     expect(attempts, mode).toBeGreaterThanOrEqual(2);
@@ -906,4 +907,28 @@ test("risk scope picker searches past page 1 on the server and submits both page
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(1);
   expect([...(writes[0]?.scopeEntryIds ?? [])].sort()).toEqual([firstEntry.id, targetEntry.id].sort());
+});
+
+test("a member without risk management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
+  const controlOwner: WorkspaceAccess = {
+    workspaceId: "risk-fixture",
+    memberId: owner,
+    role: "operator",
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  await mockSession(page, () => controlOwner);
+  await page.route(riskPath, (route) =>
+    route.fulfill({
+      json: {
+        access: controlOwner,
+        risks: [{ ...original, ownerMemberId: owner, ownerActive: true, owner: person(owner, "Lena Fischer") }],
+        nextBefore: null,
+      },
+    }));
+
+  await page.goto("/risk-register");
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  await expect(table).toContainText(original.title);
+  await expect(table.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
 });

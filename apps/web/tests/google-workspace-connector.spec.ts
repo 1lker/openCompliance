@@ -425,7 +425,7 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     await expect(page).toHaveURL("/google-workspace");
     const header = pageHeader(page);
-    const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+    const breadcrumbs = header.getByRole("navigation", { name: "Page location", exact: true });
     await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
     await expect(
       header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 }),
@@ -512,7 +512,7 @@ test.describe("Google Workspace Directory operator screen", () => {
       const headingId = await heading.getAttribute("id");
       expect(headingId, `${state.label}: page h1 carries an id`).toBeTruthy();
 
-      const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+      const breadcrumbs = header.getByRole("navigation", { name: "Page location", exact: true });
       await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true }), state.label)
         .toHaveAttribute("href", "/connectors");
 
@@ -533,7 +533,7 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     // Breadcrumb navigates back to Connectors.
     await pageHeader(page)
-      .getByRole("navigation", { name: "Connector navigation", exact: true })
+      .getByRole("navigation", { name: "Page location", exact: true })
       .getByRole("link", { name: "Connectors", exact: true })
       .click();
     await expect(page).toHaveURL("/connectors");
