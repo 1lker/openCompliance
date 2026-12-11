@@ -37,10 +37,9 @@ function NarrowSignIn({ member, method, showExampleTag }: {
   if (member.role === null) return null;
   if (member.exampleRoster) {
     return (
-      <InlineRow>
-        <Text type="supporting" color="secondary">Switch role</Text>
-        {showExampleTag && <Text type="supporting" color="secondary">Example</Text>}
-      </InlineRow>
+      <Text type="supporting" color="secondary">
+        Switch role{showExampleTag && "\u00a0· Example"}
+      </Text>
     );
   }
   if (method === "oidc") {
@@ -51,14 +50,10 @@ function NarrowSignIn({ member, method, showExampleTag }: {
     );
   }
   return (
-    <InlineRow>
-      <Text type="supporting" color="secondary">Sign-in code</Text>
-      {member.codeExpiresAt && (
-        <Text type="supporting" color="secondary">
-          Unused code until <CheckTimestamp value={member.codeExpiresAt} />
-        </Text>
-      )}
-    </InlineRow>
+    <Text type="supporting" color="secondary">
+      Sign-in code
+      {member.codeExpiresAt && <>{"\u00a0· "}Unused code until <CheckTimestamp value={member.codeExpiresAt} /></>}
+    </Text>
   );
 }
 
