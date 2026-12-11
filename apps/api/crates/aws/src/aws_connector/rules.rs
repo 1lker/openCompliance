@@ -926,6 +926,9 @@ pub(crate) const CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: RuleIdentity = ide
     &[
         "ec2:DescribeRegions",
         "ec2:DescribeInstances",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
         "logs:DescribeLogGroups",
         "logs:DescribeMetricFilters",
         "logs:DescribeSubscriptionFilters",
@@ -943,6 +946,9 @@ pub(crate) const GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: RuleIdentity = identity(
     &[
         "ec2:DescribeRegions",
         "ec2:DescribeInstances",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
         "guardduty:ListDetectors",
         "guardduty:GetDetector",
         "guardduty:ListCoverage",

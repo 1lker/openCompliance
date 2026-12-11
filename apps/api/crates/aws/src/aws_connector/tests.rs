@@ -6292,6 +6292,9 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "ecr:GetRepositoryPolicy",
         "elasticache:DescribeReplicationGroups",
         "elasticfilesystem:DescribeFileSystems",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
         "es:DescribeDomain",
         "es:ListDomainNames",
         "guardduty:GetDetector",
@@ -6576,6 +6579,28 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
             .iter()
             .any(|action| action == "securityhub:BatchGetSecurityControls")
     );
+    for elb_action in [
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
+    ] {
+        assert!(
+            probed.iter().any(|action| action == elb_action),
+            "default verify must probe {elb_action}"
+        );
+        assert!(
+            rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS
+                .permissions
+                .contains(&elb_action),
+            "server log forwarding rule must declare {elb_action}"
+        );
+        assert!(
+            rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE
+                .permissions
+                .contains(&elb_action),
+            "GuardDuty runtime rule must declare {elb_action}"
+        );
+    }
 
     // Opt-in settings configured without granting ssm:GetParameter: configured parameter is probed
     // and listed in `missing`, logs:FilterLogEvents stays not checked yet (log groups unknown), and
@@ -6675,6 +6700,41 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     assert_eq!(req_outcome.missing, vec!["backup:ListRestoreJobs"]);
     assert_eq!(
         req_outcome.health,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    );
+
+    // A custom role missing any of the three Elastic Load Balancing read actions reports them as
+    // missing in Verify connection and degrades connector health.
+    let mut without_elb = granted.clone();
+    for elb_action in [
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
+    ] {
+        without_elb.remove(elb_action);
+    }
+    let no_elb_probe = DefaultRoleProbe {
+        granted: without_elb,
+        ssm_params: BTreeMap::new(),
+        allowed_log_groups: BTreeSet::new(),
+        probed: Mutex::new(Vec::new()),
+        probed_ssm_params: Mutex::new(Vec::new()),
+        probed_log_groups: Mutex::new(Vec::new()),
+    };
+    let no_elb_outcome = verify_with(&no_elb_probe, &default_cw_settings).await;
+    assert_eq!(
+        no_elb_outcome.missing,
+        vec![
+            "elasticloadbalancing:DescribeLoadBalancers",
+            "elasticloadbalancing:DescribeTargetGroups",
+            "elasticloadbalancing:DescribeTargetHealth",
+        ]
+    );
+    assert_eq!(
+        no_elb_outcome.health,
         HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::MissingPermission),
