@@ -1,5 +1,5 @@
 import { DateInput, type DateInputProps } from "@astryxdesign/core/DateInput";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isControlDate } from "../controls/transport";
 import { formatDate } from "./format";
 
@@ -27,19 +27,27 @@ export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "n
  * DateInput keeps text it rejects on screen and leaves the caller's last date in place, so a form would submit a day
  * other than the one shown. A caller that passes `onEntryErrorChange` handles that itself. For every other caller, a
  * form holds its submit while the field shows rejected text: the date is neither sent as it was nor cleared, the field
- * keeps its error and takes focus. The caller's date is never changed.
+ * keeps its error and takes focus. The caller's date is never changed. While the text is rejected the field says why,
+ * in place of a `status` the caller passes, which shows again once the text is cleared or a day is entered.
  */
 export function DateField({
   presentation: _presentation,
   nativePicker: _nativePicker,
   onEntryErrorChange,
+  status,
   ...props
 }: DateFieldProps) {
   void _presentation;
   void _nativePicker;
   const input = useRef<HTMLInputElement | null>(null);
+  // The ref is read by the submit hold in the same event that reports the rejection; the state replaces `status`.
   const rejected = useRef(false);
+  const [showsRejection, setShowsRejection] = useState(false);
   const handlesRejection = onEntryErrorChange !== undefined;
+  const trackRejection = useCallback((entryError: unknown) => {
+    rejected.current = entryError !== null;
+    setShowsRejection(entryError !== null);
+  }, []);
 
   useEffect(() => {
     if (handlesRejection) return;
@@ -59,7 +67,8 @@ export function DateField({
     <DateInput
       {...props}
       ref={input}
-      onEntryErrorChange={onEntryErrorChange ?? ((entryError) => { rejected.current = entryError !== null; })}
+      status={showsRejection ? undefined : status}
+      onEntryErrorChange={onEntryErrorChange ?? trackRejection}
       format={formatDate}
     />
   );
