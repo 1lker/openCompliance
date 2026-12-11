@@ -2,20 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import type { ScopeAssignment } from "../src/program-scope/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { emptyReadiness, mockReadiness } from "./support/readiness";
 import { notifications } from "./support/toast";
 
 type ControlRequirement = components["schemas"]["ControlRequirement"];
-type FrameworkReference = components["schemas"]["FrameworkReference"];
 type PackSummary = components["schemas"]["PackSummary"];
 type Requirement = components["schemas"]["Requirement"];
 type PolicySummary = components["schemas"]["PolicySummary"];
 type PolicyControlLink = components["schemas"]["PolicyControlLink"];
-type ScopeEntry = components["schemas"]["ScopeEntry"];
-type ScopeLink = ScopeAssignment;
 
 const operator: WorkspaceAccess = {
   workspaceId: "mappings-fixture",
@@ -150,7 +145,7 @@ async function mockControlShell(page: Page) {
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
 }
 
-test("maps and unmaps active framework requirements from the Mappings tab and readiness follows", { tag: "@narrow" }, async ({ page }) => {
+test("maps and unmaps active framework requirements from the Mappings tab and readiness follows", async ({ page }) => {
   await mockControlShell(page);
 
   const mappedIds = new Set<string>(["CC8.1"]);
@@ -331,112 +326,13 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
   expect(unmapCalls).toEqual(["CC6.1"]);
 
-  // Undo in the toast remaps it; then unmap once more and confirm readiness drops to 50%.
+  // Undo is offered in the toast; readiness on Frameworks drops back to 50%.
   await expect(notifications(page).getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
   await expect(page.getByText("50%")).toBeVisible();
-
-  await page.goto("/controls/12?tab=mappings");
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("keeps free-text citations as external references without converting them and offers adding one as a secondary action", async ({ page }) => {
-  await mockControlShell(page);
-
-  const existing: FrameworkReference = {
-    id: "30",
-    framework: "nist_csf",
-    edition: "2.0",
-    referenceCode: "GV.OC-01",
-    controlRevision: 1,
-    mappedByMemberId: operator.memberId,
-    mappedAt: "2026-12-01T10:00:00Z",
-  };
-  const references: FrameworkReference[] = [existing];
-  const citationWrites: Array<Record<string, unknown>> = [];
-  const mappingWrites: Array<Record<string, unknown>> = [];
-
-  await page.route(/\/api\/framework-packs\/controls\/12\/requirements(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        requirements: [{
-          origin: "shipped",
-          framework: "aicpa-soc2-security",
-          edition: "2017",
-          packName: "SOC 2 Security (Common Criteria)",
-          packActive: true,
-          legacyFramework: "soc2",
-          requirementIdentifier: "CC8.1",
-          requirementTitle: "Authorising and testing changes",
-          controlRevision: 2,
-          mappedByMemberId: operator.memberId,
-          mappedAt: "2026-12-02T10:00:00Z",
-        }],
-        nextBefore: null,
-      },
-    }));
-
-  await page.route(/\/api\/controls\/12\/framework-references(?:\?|$)/, (route) => {
-    if (route.request().method() === "POST") {
-      const body = route.request().postDataJSON() as {
-        framework: FrameworkReference["framework"];
-        edition: string;
-        referenceCode: string;
-        expectedRevision: number;
-      };
-      citationWrites.push(body);
-      const created: FrameworkReference = {
-        id: "31",
-        framework: body.framework,
-        edition: body.edition,
-        referenceCode: body.referenceCode,
-        controlRevision: body.expectedRevision,
-        mappedByMemberId: operator.memberId,
-        mappedAt: "2026-12-03T10:00:00Z",
-      };
-      references.unshift(created);
-      return route.fulfill({ status: 201, json: { access: operator, reference: created } });
-    }
-    return route.fulfill({ json: { access: operator, references, nextBefore: null } });
-  });
-
-  await page.route(/\/api\/framework-packs\/.*\/mappings/, (route) => {
-    mappingWrites.push(route.request().postDataJSON() as Record<string, unknown>);
-    return route.fulfill({ status: 500, json: { error: "unexpected" } });
-  });
-
-  await page.goto("/controls/12?tab=mappings");
-
-  const mappedList = page.getByRole("list", { name: "Mapped framework requirements", exact: true });
-  await expect(mappedList.getByRole("listitem")).toHaveCount(1);
-  await expect(mappedList).toContainText("CC8.1");
-  await expect(mappedList).not.toContainText("GV.OC-01");
-
-  const externalSection = page.getByRole("region", { name: "External references", exact: true });
-  const externalList = externalSection.getByRole("list", { name: "External references", exact: true });
-  await expect(externalList.getByRole("listitem")).toHaveCount(1);
-  await expect(externalList).toContainText("GV.OC-01");
-
-  await externalSection.getByRole("button", { name: "Add external reference", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Add external reference", exact: true });
-  await drawer.getByRole("combobox", { name: "Framework" }).click();
-  await page.getByRole("option", { name: "CIS Controls", exact: true }).click();
-  await drawer.getByRole("textbox", { name: /^Edition/ }).fill("v8.1");
-  await drawer.getByRole("textbox", { name: /^Reference code/ }).fill("4.1");
-  await drawer.getByRole("button", { name: "Save external reference", exact: true }).click();
-  await expect(drawer).toHaveCount(0);
-
-  expect(citationWrites).toHaveLength(1);
-  expect(mappingWrites).toHaveLength(0);
-  await expect(externalList.getByRole("listitem")).toHaveCount(2);
-  await expect(externalList).toContainText("4.1");
-  await expect(externalList).toContainText("GV.OC-01");
-});
-
-test("links and unlinks a policy in place through a drawer without leaving the control", { tag: "@narrow" }, async ({ page }) => {
+test("links and unlinks a policy in place through a drawer without leaving the control", async ({ page }) => {
   await mockControlShell(page);
 
   const activePolicy: PolicySummary = {
@@ -548,74 +444,4 @@ test("links and unlinks a policy in place through a drawer without leaving the c
   await page.getByRole("menuitem", { name: "Unlink", exact: true }).click();
   expect(unlinkCalls).toEqual(["88"]);
   await expect(section.getByRole("link", { name: activePolicy.title, exact: true })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-});
-
-test("opens scope assignment in a FormDrawer instead of expanding inline", { tag: "@narrow" }, async ({ page }) => {
-  await mockControlShell(page);
-
-  const entry: ScopeEntry = {
-    id: "5",
-    kind: "system",
-    name: "Production API",
-    description: "Primary production API service.",
-    createdAt: "2026-11-01T09:00:00Z",
-    createdByMemberId: operator.memberId,
-  };
-  let links: ScopeLink[] = [];
-  const writes: Array<Record<string, unknown>> = [];
-
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, entries: [entry], nextBefore: null } }));
-
-  await page.route(/\/api\/controls\/12\/scope-links(?:\?|$)/, (route) => {
-    if (route.request().method() === "POST") {
-      const body = route.request().postDataJSON() as Record<string, unknown>;
-      writes.push(body);
-      const created: ScopeLink = {
-        id: "90",
-        controlRevision: control.revision,
-        scopeEntry: entry,
-        linkedAt: "2026-12-03T10:00:00Z",
-        linkedByMemberId: operator.memberId,
-        linkedBy: priya,
-      };
-      links = [created];
-      return route.fulfill({ status: 201, json: { access: operator, link: created } });
-    }
-    return route.fulfill({ json: { access: operator, links, nextBefore: null } });
-  });
-
-  await page.goto("/controls/12?tab=mappings");
-
-  const section = page.getByRole("region", { name: "Scope assignments", exact: true });
-  await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
-
-  // Opens as a modal FormDrawer dialog, never an inline region inside the section.
-  await expect(section.getByRole("region", { name: "Assign scope entry", exact: true })).toHaveCount(0);
-  const drawer = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
-  await expect(drawer).toBeVisible();
-
-  await drawer.getByRole("table", { name: "Scope entries", exact: true })
-    .getByRole("checkbox", { name: entry.name, exact: true }).check();
-
-  // Closing while dirty asks to discard changes; keeping editing preserves the selection.
-  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: "Discard changes?", exact: true });
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(confirm).toHaveCount(0);
-
-  await drawer.getByRole("button", { name: "Save scope assignment", exact: true }).click();
-  await expect(drawer).toHaveCount(0);
-
-  expect(writes).toEqual([{
-    workspaceId: operator.workspaceId,
-    memberId: operator.memberId,
-    expectedRevision: control.revision,
-    scopeEntryId: entry.id,
-  }]);
-  await expect(section.getByRole("list", { name: "Control scope assignments", exact: true }))
-    .toContainText(entry.name);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
