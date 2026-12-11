@@ -12,7 +12,7 @@ import { Region } from "../ui/Region";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import type { AuditEngagement, EngagementReviewer } from "./types";
 
-function reviewerSupport(reviewer: EngagementReviewer, currentMemberId: string) {
+function reviewerSupport(reviewer: EngagementReviewer) {
   if (reviewer.removedAt) {
     return (
       <>
@@ -22,7 +22,6 @@ function reviewerSupport(reviewer: EngagementReviewer, currentMemberId: string) 
     );
   }
   return [
-    reviewer.memberId === currentMemberId ? "You" : null,
     reviewer.lead ? "Lead" : null,
     reviewer.signedIn ? "Signed in" : "Invited, not signed in yet",
   ].filter(Boolean).join(" · ");
@@ -102,7 +101,8 @@ export function EngagementTeamSection({
               label={(
                 <Person
                   person={{ id: reviewer.memberId, displayName: reviewer.displayName ?? "", active: true }}
-                  secondary={reviewerSupport(reviewer, currentMemberId)}
+                  markers={!reviewer.removedAt && reviewer.memberId === currentMemberId ? "You" : undefined}
+                  secondary={reviewerSupport(reviewer)}
                   inline
                 />
               )}
