@@ -473,6 +473,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
                   <EmptyState
                     isCompact
                     title={isPaged ? "No API tokens on this page match" : "No API tokens match"}
+                    description="Change or clear the search to see more API tokens."
                     headingLevel={2}
                     actions={<Button label="Clear search" variant="secondary" onClick={() => setSearch("")} />}
                   />

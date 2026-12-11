@@ -502,6 +502,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               isCompact
               headingLevel={2}
               title="No scope entries match"
+              description="Change or clear the search to see more scope entries."
               actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
             />
           ) : (
