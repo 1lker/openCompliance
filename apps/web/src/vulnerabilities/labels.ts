@@ -69,6 +69,12 @@ export const severityScaleLabels: Record<VulnerabilitySeverityScale, string> = {
   qualitative: "Qualitative",
 };
 
+export const severityScaleDescriptions: Record<VulnerabilitySeverityScale, string> = {
+  cvss_v3: "Common Vulnerability Scoring System v3.1 (0.0–10.0)",
+  cvss_v4: "Common Vulnerability Scoring System v4.0 (0.0–10.0)",
+  qualitative: "Severity rating without a numeric score",
+};
+
 export const statusLabels: Record<VulnerabilityStatus, string> = {
   open: "Open",
   in_progress: "In progress",
@@ -181,7 +187,7 @@ export const vulnerabilityErrorMessages: Record<string, string> = {
   not_found: "This vulnerability could not be found.",
   invalid_severity: "Choose a valid severity level.",
   invalid_source: "Choose a valid vulnerability source.",
-  invalid_cvss_score: "Enter a CVSS score between 0.0 and 10.0.",
+  invalid_cvss_score: "Enter a severity score (CVSS) between 0.0 and 10.0.",
   invalid_found_date: "Enter a valid found date (YYYY-MM-DD).",
   invalid_due_date: "The computed due date would fall after the year 9999. Shorten the workspace policy deadline or choose an earlier found date.",
   invalid_deadline_days: "Enter a positive whole number of days for each severity.",
@@ -199,7 +205,7 @@ export const vulnerabilityErrorMessages: Record<string, string> = {
   scanner_name_required: "Enter the scanner or report name before importing.",
   empty_csv: "The CSV file contains no data rows to import.",
   duplicate_csv_header: "Remove duplicate column headers from the CSV file.",
-  missing_required_columns: "Include the required CSV columns: title, severity, and found_at.",
+  missing_required_columns: "Include the required CSV columns: Title, Severity, and Found date.",
   invalid_csv_rows: "Fix the row errors shown in the preview before applying the import.",
   import_too_large: "The CSV import exceeds the server's configured size limit.",
   unclosed_quote: "Check the CSV for an unclosed quotation mark.",

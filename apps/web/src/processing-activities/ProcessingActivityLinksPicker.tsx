@@ -316,7 +316,7 @@ function controlOption(control: Control): LinkedRecordOption {
   };
 }
 
-/** Read-only picker linking technical and organisational security measures to existing controls. */
+/** Read-only picker linking technical and organizational security measures to existing controls. */
 export function SecurityMeasureControlsPicker({
   access,
   value,
@@ -381,7 +381,7 @@ export function SystemScopePicker({
       toOption={scopeOption}
       label="Systems"
       noun="program scope entries"
-      description="Systems, entities and environments in program scope where this processing takes place."
+      description="Systems, entities, and environments in program scope where this processing takes place."
       placeholder="Choose systems"
       emptyPlaceholder="No program scope entries yet"
       searchPlaceholder="Search program scope"

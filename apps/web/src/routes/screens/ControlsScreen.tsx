@@ -8,6 +8,7 @@ import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer"
 import { useStarterFlow } from "../../starter-controls/useStarterFlow";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../../WorkspaceFeedback";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../../workspace-session/capabilities";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
@@ -16,8 +17,9 @@ export default function ControlsScreen() {
   const { controlCreateRequested, onControlCreateHandled } = useShellActions();
   const queryClient = useQueryClient();
   const isOperator = access?.role === "operator";
+  const canAdoptStarter = Boolean(access && meets(access, ADOPT_STARTER_CONTROLS_REQUIRES));
   const route = parseControlsRoute(search);
-  const starter = useStarterFlow({ isEnabled: isOperator && route.kind === "catalogue", search, isVerifying: verifyingNavigation, onNavigateSearch });
+  const starter = useStarterFlow({ isEnabled: canAdoptStarter && route.kind === "catalogue", search, isVerifying: verifyingNavigation, onNavigateSearch });
   const { close: closeStarter } = starter;
   const prevSessionKey = useRef(sessionKey);
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function ControlsScreen() {
           onNavigateSearch={onNavigateSearch}
           onAccessChange={onAccessChange}
         />
-        <OverlayPresence key={sessionKey} value={starter.openOn ?? null}>
+        <OverlayPresence key={sessionKey} value={canAdoptStarter ? (starter.openOn ?? null) : null}>
           {(openOn) => (
             <StarterControlsDrawer access={access} search={search} openOn={openOn}
               onClose={({ created }) => {

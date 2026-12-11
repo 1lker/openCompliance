@@ -2,7 +2,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -29,10 +29,11 @@ import {
   PROCESSING_ROLES,
   TEXT_MAX,
   TITLE_MAX,
+  legalBasisArticles,
   legalBasisLabels,
   processingActivityErrorMessage,
   processingActivityErrorMessages,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type CreateProcessingActivityInput,
   type LegalBasis,
   type ProcessingActivity,
@@ -85,11 +86,15 @@ interface ActivityDraft {
 }
 
 const ROLE_DESCRIPTIONS: Record<ProcessingRole, string> = {
-  controller: "You determine the purposes and means of processing (GDPR Art. 30(1)).",
-  processor: "You process personal data on behalf of a controller (GDPR Art. 30(2)).",
+  controller: "You decide why and how personal data is processed (GDPR Art. 30(1)).",
+  processor: "You process personal data on behalf of another organization (GDPR Art. 30(2)).",
 };
 
-const LEGAL_BASIS_OPTIONS = LEGAL_BASES.map((value) => ({ value, label: legalBasisLabels[value] }));
+const LEGAL_BASIS_OPTIONS: SelectorOptionData[] = LEGAL_BASES.map((value) => ({
+  value,
+  label: legalBasisLabels[value],
+  description: legalBasisArticles[value],
+}));
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
@@ -214,9 +219,11 @@ function validateInterval(days: number | undefined, rejected: boolean): string |
     || days === undefined
     || !Number.isSafeInteger(days)
     || days < 1
-    || days > MAX_WHOLE_NUMBER
   ) {
-    return `Enter a whole number of days from 1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")}.`;
+    return "Enter a whole number of days of at least 1.";
+  }
+  if (days > MAX_WHOLE_NUMBER) {
+    return "Enter a shorter review interval.";
   }
   return undefined;
 }
@@ -245,7 +252,7 @@ function validateAll(
     errors.purpose = `Describe the processing purpose in up to ${TEXT_MAX.toLocaleString("en")} characters.`;
   }
   if (!draft.role) {
-    errors.role = "Choose whether the organisation acts as controller or processor.";
+    errors.role = "Choose whether your organization acts as controller or processor.";
   }
   const controllerDetailsError = validateOptionalText(draft.controllerDetails, TEXT_MAX);
   if (controllerDetailsError) errors.controllerDetails = controllerDetailsError;
@@ -546,7 +553,6 @@ export function ProcessingActivityFormDrawer({
         value={draft.name}
         isDisabled={busy}
         hasAutoFocus
-        description={`Short name for this processing activity, up to ${TITLE_MAX} characters.`}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, name: value }));
           clearError("name");
@@ -560,7 +566,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.purpose}
         rows={3}
         isDisabled={busy}
-        description="Why personal data are processed for this activity."
+        description="Why you process personal data in this activity."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, purpose: value }));
           clearError("purpose");
@@ -583,7 +589,7 @@ export function ProcessingActivityFormDrawer({
           <RadioListItem
             key={roleOption}
             value={roleOption}
-            label={processingRoleArticleLabels[roleOption]}
+            label={processingRoleLabels[roleOption]}
             description={ROLE_DESCRIPTIONS[roleOption]}
             align="first-line"
           />
@@ -596,7 +602,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.controllerDetails}
         rows={2}
         isDisabled={busy}
-        description="Name and contact details of the controller, joint controller or representative where applicable."
+        description="Name and contact details of the controller, joint controller, or representative."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, controllerDetails: value }));
           clearError("controllerDetails");
@@ -610,8 +616,11 @@ export function ProcessingActivityFormDrawer({
         isOptional
         hasClear
         placeholder="Not set"
-        description="Leave empty if not yet established; controller activities without a legal basis are flagged for review."
+        description="Controller activities without a legal basis are flagged for review."
         options={LEGAL_BASIS_OPTIONS}
+        renderOption={(option) => (
+          <SelectorOption label={option.label ?? option.value} description={option.description} />
+        )}
         value={draft.legalBasis}
         isDisabled={busy}
         onChange={(value) => {
@@ -625,7 +634,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.legalBasisNotes}
         rows={2}
         isDisabled={busy}
-        description="Reference to the contract, statutory duty, legitimate interest assessment or consent notice."
+        description="Contract, legal requirement, legitimate interest assessment, or consent notice."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, legalBasisNotes: value }));
           clearError("legalBasisNotes");
@@ -640,7 +649,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.categoriesOfDataSubjectsText}
         rows={3}
         isDisabled={busy}
-        description="One category per line, such as Customers, Employees or Job applicants."
+        description="One per line, such as Customers, Employees, or Job applicants."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, categoriesOfDataSubjectsText: value }));
           clearError("categoriesOfDataSubjects");
@@ -655,7 +664,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.categoriesOfPersonalDataText}
         rows={3}
         isDisabled={busy}
-        description="One category per line, such as Contact details, Billing records or Account identifiers."
+        description="One per line, such as Contact details, Billing records, or Account IDs."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, categoriesOfPersonalDataText: value }));
           clearError("categoriesOfPersonalData");
@@ -665,8 +674,8 @@ export function ProcessingActivityFormDrawer({
       />
 
       <CheckboxInput
-        label="Special categories of personal data (Art. 9)"
-        description="Health, biometric, genetic, racial or ethnic origin, political opinions, religious beliefs, trade union membership or sexual orientation data."
+        label="Sensitive personal data"
+        description="Health, biometric, genetic, racial or ethnic origin, political opinions, religious beliefs, trade union membership, or sexual orientation data (GDPR Art. 9)."
         value={draft.specialCategories}
         isDisabled={busy}
         onChange={(checked) => setDraft((prev) => ({ ...prev, specialCategories: checked }))}
@@ -674,7 +683,7 @@ export function ProcessingActivityFormDrawer({
 
       <CheckboxInput
         label="Large-scale processing"
-        description="When combined with special categories, marking no DPIA needed requires a recorded reason and approver."
+        description="Combined with sensitive data, marking no DPIA needed requires a reason and an approver."
         value={draft.largeScale}
         isDisabled={busy}
         onChange={(checked) => setDraft((prev) => ({ ...prev, largeScale: checked }))}
@@ -686,7 +695,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.recipientsText}
         rows={3}
         isDisabled={busy}
-        description="Categories of recipients to whom personal data have been or will be disclosed, one per line."
+        description="Who receives this data, one per line."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, recipientsText: value }));
           clearError("recipients");
@@ -711,12 +720,12 @@ export function ProcessingActivityFormDrawer({
       />
 
       <TextArea
-        label="Third-country transfers"
+        label="Transfers outside the EU/EEA"
         isOptional
         value={draft.thirdCountryTransfers}
         rows={2}
         isDisabled={busy}
-        description="Countries or international organisations outside the EEA receiving personal data."
+        description="Countries or international organizations outside the EEA receiving this data (GDPR Art. 30(1)(e))."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, thirdCountryTransfers: value }));
           clearError("thirdCountryTransfers");
@@ -732,7 +741,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.transferSafeguard}
         rows={2}
         isDisabled={busy}
-        description="Safeguard relied on for third-country transfers, such as Standard Contractual Clauses or adequacy decision."
+        description="Legal mechanism for transfers outside the EU/EEA, such as Standard Contractual Clauses or an adequacy decision (GDPR Art. 46)."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, transferSafeguard: value }));
           clearError("transferSafeguard");
@@ -746,7 +755,7 @@ export function ProcessingActivityFormDrawer({
         isOptional
         value={draft.retentionPeriod}
         isDisabled={busy}
-        description="Envisaged time limits for erasure. Leave empty if not yet established."
+        description="How long you keep this data before deleting it (GDPR Art. 30(1)(f))."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, retentionPeriod: value }));
           clearError("retentionPeriod");
@@ -788,7 +797,7 @@ export function ProcessingActivityFormDrawer({
       <ActivityPersonPicker
         access={access}
         label="Owner"
-        description="Active operator responsible for maintaining and reviewing this activity."
+        description="Active operator responsible for reviewing this activity."
         value={draft.ownerMemberId}
         onChange={(memberId) => {
           setDraft((prev) => ({ ...prev, ownerMemberId: memberId }));
@@ -807,7 +816,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.reviewIntervalDays}
         isIntegerOnly
         isDisabled={busy}
-        description={`How often this activity must be reviewed (1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")} days).`}
+        description="Number of days between reviews."
         onChange={(value) => {
           committedInterval.current.days = value ?? undefined;
           setDraft((prev) => ({ ...prev, reviewIntervalDays: value ?? undefined }));
@@ -832,7 +841,7 @@ export function ProcessingActivityFormDrawer({
         <DateField
           label="Last reviewed on (UTC)"
           isOptional
-          description="UTC date on or before today. Leave empty if this activity has not been reviewed yet."
+          description="Date on or before today. Leave blank if not yet reviewed."
           value={draft.lastReviewedOn}
           isDisabled={busy}
           onChange={(value) => {

@@ -230,7 +230,7 @@ export function LegalHoldsTab({
         <TightStack>
           <Person
             person={hold.placedBy}
-            secondary={hold.placedBy.id === access.memberId ? "You" : undefined}
+            markers={hold.placedBy.id === access.memberId ? "You" : undefined}
             size="supporting"
             inline
           />

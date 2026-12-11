@@ -535,6 +535,10 @@ html, body {
   min-inline-size: 0;
 }
 
+.oc-person {
+  max-inline-size: 100%;
+}
+
 .oc-person-text {
   overflow-wrap: anywhere;
 }
@@ -576,6 +580,36 @@ html, body {
 .oc-person-inline {
   --oc-fact-slot: var(--text-supporting-size);
   align-items: baseline;
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+}
+
+/*
+ * Keeps an inline person's name and short person-owned markers (such as "You" or a relationship
+ * label from `useMemberPeople`) on one horizontal line: the name truncates with an ellipsis while
+ * the markers stay whole and visible beside it (non-wrapping comes from Astryx `<Text textWrap="nowrap">`).
+ * Wrapping `secondary` metadata, status, and ID facts stay in the outer wrapping `.oc-facts-line`
+ * so they wrap under the name without clipping (DESIGN.md §2.4).
+ */
+.oc-person-lead {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  column-gap: var(--oc-fact-slot);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-person-name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: clip;
+}
+
+.oc-person-lead > .oc-fact {
+  flex: none;
 }
 
 .oc-inline-row {
