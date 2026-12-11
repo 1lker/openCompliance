@@ -725,20 +725,14 @@ impl JiraClient {
                 }
                 StatusCode::UNAUTHORIZED => return Err(FetchError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let body = match read_bounded_body(
+                    let body = read_bounded_body(
                         response,
                         deadline,
                         MAX_RESPONSE_BODY_BYTES,
                         rate_limited,
                     )
                     .await
-                    {
-                        Ok(bytes) => Some(bytes),
-                        Err(FetchError::ResponseTooLarge) => {
-                            return Err(FetchError::ResponseTooLarge);
-                        }
-                        Err(_) => None,
-                    };
+                    .ok();
                     return Err(FetchError::ScopeDenied { body });
                 }
                 StatusCode::NOT_FOUND => return Err(FetchError::NotFound),
