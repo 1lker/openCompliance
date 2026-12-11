@@ -1018,8 +1018,11 @@ test("single-fact Change owner dialog updates owner without changing due date", 
   await expect(footerStatus).toHaveCount(0);
   expect(updateBodies).toHaveLength(0);
 
-  // Clearing the current owner shows no validation or footer status text before submit.
+  // Clearing the current owner shows no validation or footer status text before submit, even after blur.
   await dialog.getByRole("button", { name: "Clear selection" }).click();
+  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
+  await expect(footerStatus).toHaveCount(0);
+  await dialog.getByRole("heading", { name: "Change owner" }).click();
   await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
   await expect(footerStatus).toHaveCount(0);
 
