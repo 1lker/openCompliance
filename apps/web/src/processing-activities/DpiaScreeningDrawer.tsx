@@ -71,8 +71,9 @@ function initialDraft(
   activity: ProcessingActivity,
   latestScreening: DpiaScreening | null | undefined,
   selfMemberId: string,
+  singleOperatorWorkspace: boolean,
 ): ScreeningDraft {
-  const existingApprover = latestScreening?.approverMemberId ?? "";
+  const existingApprover = singleOperatorWorkspace ? "" : (latestScreening?.approverMemberId ?? "");
   return {
     answers: initialAnswers(activity, latestScreening),
     outcome: latestScreening?.outcome ?? "",
@@ -120,7 +121,7 @@ function validateScreening(
     if (!draft.singleOperator) {
       errors.approverMemberId = "Ask another active operator to approve it, or confirm approval without an independent approver.";
     }
-  } else {
+  } else if (!singleOperatorWorkspace) {
     const approverId = draft.approverMemberId.trim();
     if (approverId && approverId === selfMemberId) {
       errors.approverMemberId = processingActivityErrorMessages.independent_approver_required;
@@ -176,18 +177,20 @@ export function DpiaScreeningDrawer({
     ? `${resolvedActivity.id}:${resolvedActivity.revision}:${resolvedScreening?.id ?? "none"}:${access.memberId}`
     : null;
 
+  const approvers = useDpiaApprovers(access, isOpen && detailReady, onAccessChange);
+  const singleOperatorWorkspace = detailReady && approvers.ready && !approvers.hasOtherOperators;
+
   const [draftState, setDraftState] = useState<{
     key: string | null;
     opened: ScreeningDraft;
     draft: ScreeningDraft;
   }>(() => {
-    const init = initialDraft(resolvedActivity, resolvedScreening, access.memberId);
+    const init = initialDraft(resolvedActivity, resolvedScreening, access.memberId, singleOperatorWorkspace);
     return { key: formResetKey, opened: init, draft: init };
   });
   const [errors, setErrors] = useState<ScreeningErrors>({});
   const [serverError, setServerError] = useState("");
   const [focusInvalidCount, setFocusInvalidCount] = useState(0);
-  const approvers = useDpiaApprovers(access, isOpen && detailReady, onAccessChange);
 
   const formRef = useRef<HTMLFormElement>(null);
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
@@ -199,7 +202,7 @@ export function DpiaScreeningDrawer({
     && (draftState.key === null || !isDraftDirty(draftState.draft, draftState.opened));
 
   const opened = shouldSyncDraft
-    ? initialDraft(resolvedActivity, resolvedScreening, access.memberId)
+    ? initialDraft(resolvedActivity, resolvedScreening, access.memberId, singleOperatorWorkspace)
     : draftState.opened;
   const draft = shouldSyncDraft ? opened : draftState.draft;
 
@@ -210,7 +213,7 @@ export function DpiaScreeningDrawer({
         && current.key !== formResetKey
         && (current.key === null || !isDraftDirty(current.draft, current.opened));
       const baseOpened = syncing
-        ? initialDraft(resolvedActivity, resolvedScreening, access.memberId)
+        ? initialDraft(resolvedActivity, resolvedScreening, access.memberId, singleOperatorWorkspace)
         : current.opened;
       const baseDraft = syncing ? baseOpened : current.draft;
       return {
@@ -231,13 +234,25 @@ export function DpiaScreeningDrawer({
       return;
     }
     if (shouldSyncDraft) {
-      const next = initialDraft(resolvedActivity, resolvedScreening, access.memberId);
+      const next = initialDraft(resolvedActivity, resolvedScreening, access.memberId, singleOperatorWorkspace);
       setDraftState({ key: formResetKey, opened: next, draft: next });
       setErrors({});
       setServerError("");
       requestTracker.current = null;
     }
-  }, [access.memberId, formResetKey, isOpen, resolvedActivity, resolvedScreening, shouldSyncDraft]);
+  }, [access.memberId, formResetKey, isOpen, resolvedActivity, resolvedScreening, shouldSyncDraft, singleOperatorWorkspace]);
+
+  useEffect(() => {
+    if (!singleOperatorWorkspace) return;
+    setDraftState((current) => {
+      if (!current.draft.approverMemberId && !current.opened.approverMemberId) return current;
+      return {
+        ...current,
+        opened: { ...current.opened, approverMemberId: "" },
+        draft: { ...current.draft, approverMemberId: "" },
+      };
+    });
+  }, [singleOperatorWorkspace]);
 
   useEffect(() => () => {
     submitController.current?.abort();
@@ -254,7 +269,6 @@ export function DpiaScreeningDrawer({
 
   const requiresOverride = resolvedActivity.specialCategories && resolvedActivity.largeScale;
   const overrideNeededNow = requiresOverride && draft.outcome === "not_required";
-  const singleOperatorWorkspace = detailReady && approvers.ready && !approvers.hasOtherOperators;
   const soloOverride = overrideNeededNow && singleOperatorWorkspace;
   const canOpenMembers = !lacksViewCapability(access, "members");
   const busy = screeningMutation.isPending;
@@ -285,7 +299,11 @@ export function DpiaScreeningDrawer({
       answers: { ...draft.answers },
       outcome: draft.outcome,
       reason: draft.reason.trim() || null,
-      approverMemberId: soloOverride ? access.memberId : (draft.approverMemberId.trim() || null),
+      approverMemberId: soloOverride
+        ? access.memberId
+        : singleOperatorWorkspace
+          ? null
+          : (draft.approverMemberId.trim() || null),
       ...(soloOverride ? { singleOperator: true } : {}),
     };
 
@@ -494,7 +512,6 @@ export function DpiaScreeningDrawer({
             />
           ) : !singleOperatorWorkspace ? (
             <DpiaApproverPicker
-              access={access}
               approvers={approvers}
               label="Approver"
               description={
@@ -507,13 +524,11 @@ export function DpiaScreeningDrawer({
                 setDraft((prev) => ({ ...prev, approverMemberId: memberId }));
                 clearError("approverMemberId");
               }}
-              onAuthFailure={onAccessChange}
               knownPeople={
                 resolvedScreening?.approver && resolvedScreening.approver.id !== access.memberId
                   ? [resolvedScreening.approver]
                   : undefined
               }
-              enabled={isOpen && detailReady}
               isRequired={overrideNeededNow}
               isOptional={!overrideNeededNow}
               isDisabled={busy}

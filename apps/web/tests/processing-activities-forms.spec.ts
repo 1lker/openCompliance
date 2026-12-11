@@ -891,15 +891,22 @@ test("DPIA drawers refuse self-approval with two operators and allow explicit so
   await expect(screenDrawer).toBeHidden();
 
   // Single-operator workspace: solo operator can complete DPIA record and screening override with explicit singleOperator confirmation.
-  await page.route("**/api/workspace/members*", (route) =>
-    route.fulfill({ json: memberPage(operator, [["priya", "Priya Shah"]]) }),
-  );
+  const memberRequests: Array<{ capability: string | null; reach: string | null }> = [];
+  await page.route("**/api/workspace/members*", (route) => {
+    const url = new URL(route.request().url());
+    memberRequests.push({
+      capability: url.searchParams.get("capability"),
+      reach: url.searchParams.get("reach"),
+    });
+    return route.fulfill({ json: memberPage(operator, [["priya", "Priya Shah"]]) });
+  });
   await page.goto("/processing-activities/81?tab=dpia");
   await page.getByRole("button", { name: "Record DPIA", exact: true }).click();
   const dpiaDrawer = page.getByRole("dialog", { name: "Record DPIA" });
   await expect(dpiaDrawer).toBeVisible();
   await waitForFiniteAnimations(page);
   await expect(dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true })).toBeEnabled();
+  expect(memberRequests.some((req) => req.capability === "program_management" && req.reach === "workspace")).toBe(true);
   await dpiaDrawer.getByRole("textbox", { name: /^Description of processing/ }).fill("Facility entry template checks.");
   await dpiaDrawer.getByRole("textbox", { name: /^Necessity and proportionality/ }).fill("Limited to restricted rooms.");
   await dpiaDrawer.getByRole("textbox", { name: /^Measures to address risks/ }).fill("Encrypted templates with 90-day expiry.");
@@ -920,6 +927,57 @@ test("DPIA drawers refuse self-approval with two operators and allow explicit so
   await expect(screenDrawer).toBeHidden();
   expect(screeningBodies).toHaveLength(1);
   expect(screeningBodies[0]).toMatchObject({ outcome: "not_required", approverMemberId: "priya", singleOperator: true });
+
+  // Former approver on a prior screening: in a single-operator workspace, non-override screening
+  // omits the approver picker, keeps no stale dirty approver in draft, and submits approverMemberId: null.
+  screening = {
+    ...screening,
+    id: "scr-81-prior-former",
+    outcome: "not_required",
+    approverMemberId: "daniel",
+    approver: daniel,
+    singleOperator: false,
+  };
+  await page.route("**/api/processing-activities/81/dpia/screenings*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      if (body.approverMemberId === "daniel") {
+        return route.fulfill({ status: 404, json: { error: "not_found" } });
+      }
+      screeningBodies.push(body);
+      screening = {
+        ...screening,
+        id: "scr-81-non-override",
+        outcome: body.outcome as DpiaScreening["outcome"],
+        reason: (body.reason ?? null) as string | null,
+        approverMemberId: (body.approverMemberId ?? null) as string | null,
+        approver: null,
+        singleOperator: Boolean(body.singleOperator),
+      };
+      activity = { ...activity, dpiaStatus: screening.outcome === "required" ? "required" : "not_required" };
+      return route.fulfill({ status: 201, json: { access: operator, activity, screening } });
+    }
+    return route.fulfill({ json: { access: operator, screenings: [screening], nextBefore: null } });
+  });
+  await page.goto("/processing-activities/81?tab=dpia");
+  await page.getByRole("button", { name: "Update screening", exact: true }).click();
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  // Canceling with no edits closes cleanly without a Discard dialog (no stale approver dirty drift).
+  await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Update screening", exact: true }).click();
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await screenDrawer.getByRole("radio", { name: /^DPIA required/ }).check();
+  await expect(screenDrawer.getByRole("combobox", { name: /^Approver/ })).toHaveCount(0);
+  await screenDrawer.getByRole("button", { name: "Save DPIA screening", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+  expect(screeningBodies).toHaveLength(2);
+  expect(screeningBodies[1]).toMatchObject({ outcome: "required", approverMemberId: null });
+  expect(screeningBodies[1].singleOperator).toBeUndefined();
 });
 
 test("processing activity form accepts review interval above 3650 up to 65535 and rejects 65536", async ({ page }) => {

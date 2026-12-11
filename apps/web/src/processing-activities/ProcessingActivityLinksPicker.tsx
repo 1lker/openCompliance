@@ -4,7 +4,11 @@ import { SelectorOption } from "@astryxdesign/core/Selector";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { listAssignmentMembers, type AssignmentRole } from "../assignment-members/transport";
+import {
+  listAssignmentMembers,
+  type AssignmentRole,
+  type ListAssignmentMembersQuery,
+} from "../assignment-members/transport";
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
@@ -17,6 +21,7 @@ import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { listVendors, processingRoleLabels, type Vendor } from "../vendors/transport";
 import { roleLabels } from "../workspace-nav";
+import { DPIA_APPROVAL_REQUIRES } from "../workspace-session/capabilities";
 
 /** A linked record option shown by title even before its register page loads. */
 export interface LinkedRecordOption {
@@ -61,7 +66,12 @@ async function loadAllPages<T>(
   return all;
 }
 
-async function loadAllActiveOperators(
+const [DPIA_APPROVER_CAPABILITY, DPIA_APPROVER_REACH] = DPIA_APPROVAL_REQUIRES.split(":") as [
+  NonNullable<ListAssignmentMembersQuery["capability"]>,
+  NonNullable<ListAssignmentMembersQuery["reach"]>,
+];
+
+async function loadAllDpiaApprovers(
   access: WorkspaceAccess,
   signal: AbortSignal,
 ): Promise<PickerPerson[]> {
@@ -74,6 +84,8 @@ async function loadAllActiveOperators(
         workspaceId: access.workspaceId,
         memberId: access.memberId,
         role: "operator",
+        capability: DPIA_APPROVER_CAPABILITY,
+        reach: DPIA_APPROVER_REACH,
         ...(after ? { after } : {}),
       },
       withRequestTimeout(signal),
@@ -496,12 +508,9 @@ export function ActivityPersonPicker({
   );
 }
 
-export interface DpiaApproverEligibility {
+export interface DpiaApproversState {
   ready: boolean;
   hasOtherOperators: boolean;
-}
-
-export interface DpiaApproversState extends DpiaApproverEligibility {
   options: readonly PickerPerson[];
   loading: boolean;
   isError: boolean;
@@ -511,8 +520,8 @@ export interface DpiaApproversState extends DpiaApproverEligibility {
 }
 
 /**
- * Loads all active workspace operators for DPIA approval, disabling the signed-in operator
- * and reporting whether another active operator exists in the workspace.
+ * Loads all active workspace members eligible to approve DPIAs, disabling the signed-in member
+ * and reporting whether another eligible DPIA approver exists in the workspace.
  */
 export function useDpiaApprovers(
   access: WorkspaceAccess,
@@ -534,7 +543,7 @@ export function useDpiaApprovers(
 
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => loadAllActiveOperators(access, signal),
+    queryFn: ({ signal }) => loadAllDpiaApprovers(access, signal),
     enabled: enabled && !unavailable,
   });
 
@@ -573,53 +582,35 @@ export function useDpiaApprovers(
 
 /**
  * Independent DPIA approver picker backed by `PersonPicker` in `ListSource` mode.
- * Pages through all active workspace operators, disables the signed-in operator so they
- * cannot select themselves, and notifies the parent once operator eligibility is known.
+ * Renders the eligible DPIA approvers loaded by `useDpiaApprovers`, disabling the signed-in member
+ * so they cannot select themselves.
  */
 export function DpiaApproverPicker({
-  access,
   approvers,
   label = "Approver",
   description,
   placeholder,
   value,
   onChange,
-  onAuthFailure,
-  onEligibilityChange,
   knownPeople,
-  enabled = true,
   isRequired = false,
   isOptional = false,
   isDisabled = false,
   status,
 }: {
-  access: WorkspaceAccess;
-  approvers?: DpiaApproversState;
+  approvers: DpiaApproversState;
   label?: string;
   description?: string;
   placeholder?: string;
   value: string;
   onChange: (memberId: string) => void;
-  onAuthFailure: (error?: ApiError) => void;
-  onEligibilityChange?: (state: DpiaApproverEligibility) => void;
   knownPeople?: readonly PersonRecord[];
-  enabled?: boolean;
   isRequired?: boolean;
   isOptional?: boolean;
   isDisabled?: boolean;
   status?: LinkFieldStatus;
 }) {
-  const internal = useDpiaApprovers(access, enabled && approvers === undefined, onAuthFailure);
-  const state = approvers ?? internal;
-  const onEligibilityChangeRef = useRef(onEligibilityChange);
-  onEligibilityChangeRef.current = onEligibilityChange;
-
-  useEffect(() => {
-    if (!enabled) return;
-    onEligibilityChangeRef.current?.({ ready: state.ready, hasOtherOperators: state.hasOtherOperators });
-  }, [enabled, state.ready, state.hasOtherOperators]);
-
-  if (state.outOfScope) {
+  if (approvers.outOfScope) {
     return (
       <PageFailure
         kind="denied"
@@ -632,7 +623,7 @@ export function DpiaApproverPicker({
 
   return (
     <TightStack>
-      {state.isError && (
+      {approvers.isError && (
         <PageFailure
           kind="load"
           title="Could not load operators."
@@ -641,18 +632,18 @@ export function DpiaApproverPicker({
               label="Retry"
               aria-label="Retry loading operators"
               variant="secondary"
-              isLoading={state.isFetching}
+              isLoading={approvers.isFetching}
               isDisabled={isDisabled}
-              onClick={state.refetch}
+              onClick={approvers.refetch}
             />
           )}
         />
       )}
       <PersonPicker
-        people={state.options}
+        people={approvers.options}
         label={label}
         description={description}
-        placeholder={state.loading ? "Loading operators" : placeholder}
+        placeholder={approvers.loading ? "Loading operators" : placeholder}
         value={value}
         onChange={onChange}
         knownPeople={knownPeople}

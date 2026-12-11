@@ -70,8 +70,12 @@ function charLen(value: string): number {
   return [...value].length;
 }
 
-function initialDraft(latestDpia: DpiaRecord | null | undefined, selfMemberId: string): DpiaRecordDraft {
-  const existingApprover = latestDpia?.approverMemberId ?? "";
+function initialDraft(
+  latestDpia: DpiaRecord | null | undefined,
+  selfMemberId: string,
+  soloOperator: boolean,
+): DpiaRecordDraft {
+  const existingApprover = soloOperator ? "" : (latestDpia?.approverMemberId ?? "");
   return {
     description: latestDpia?.description ?? "",
     necessityAndProportionality: latestDpia?.necessityAndProportionality ?? "",
@@ -194,18 +198,20 @@ export function DpiaRecordDrawer({
     ? `${resolvedActivity.id}:${resolvedDpia?.id ?? "new"}:${resolvedDpia?.version ?? 0}:${access.memberId}`
     : null;
 
+  const approvers = useDpiaApprovers(access, isOpen && detailReady, onAccessChange);
+  const soloOperator = detailReady && approvers.ready && !approvers.hasOtherOperators;
+
   const [draftState, setDraftState] = useState<{
     key: string | null;
     opened: DpiaRecordDraft;
     draft: DpiaRecordDraft;
   }>(() => {
-    const init = initialDraft(resolvedDpia, access.memberId);
+    const init = initialDraft(resolvedDpia, access.memberId, soloOperator);
     return { key: formResetKey, opened: init, draft: init };
   });
   const [errors, setErrors] = useState<DpiaRecordErrors>({});
   const [serverError, setServerError] = useState("");
   const [focusInvalidCount, setFocusInvalidCount] = useState(0);
-  const approvers = useDpiaApprovers(access, isOpen && detailReady, onAccessChange);
 
   const formRef = useRef<HTMLFormElement>(null);
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
@@ -216,7 +222,9 @@ export function DpiaRecordDrawer({
     && draftState.key !== formResetKey
     && (draftState.key === null || !isDraftDirty(draftState.draft, draftState.opened));
 
-  const opened = shouldSyncDraft ? initialDraft(resolvedDpia, access.memberId) : draftState.opened;
+  const opened = shouldSyncDraft
+    ? initialDraft(resolvedDpia, access.memberId, soloOperator)
+    : draftState.opened;
   const draft = shouldSyncDraft ? opened : draftState.draft;
 
   function setDraft(updater: (current: DpiaRecordDraft) => DpiaRecordDraft) {
@@ -225,7 +233,9 @@ export function DpiaRecordDrawer({
         formResetKey !== null
         && current.key !== formResetKey
         && (current.key === null || !isDraftDirty(current.draft, current.opened));
-      const baseOpened = syncing ? initialDraft(resolvedDpia, access.memberId) : current.opened;
+      const baseOpened = syncing
+        ? initialDraft(resolvedDpia, access.memberId, soloOperator)
+        : current.opened;
       const baseDraft = syncing ? baseOpened : current.draft;
       return {
         key: formResetKey ?? current.key,
@@ -245,13 +255,25 @@ export function DpiaRecordDrawer({
       return;
     }
     if (shouldSyncDraft) {
-      const next = initialDraft(resolvedDpia, access.memberId);
+      const next = initialDraft(resolvedDpia, access.memberId, soloOperator);
       setDraftState({ key: formResetKey, opened: next, draft: next });
       setErrors({});
       setServerError("");
       requestTracker.current = null;
     }
-  }, [access.memberId, formResetKey, isOpen, resolvedDpia, shouldSyncDraft]);
+  }, [access.memberId, formResetKey, isOpen, resolvedDpia, shouldSyncDraft, soloOperator]);
+
+  useEffect(() => {
+    if (!soloOperator) return;
+    setDraftState((current) => {
+      if (!current.draft.approverMemberId && !current.opened.approverMemberId) return current;
+      return {
+        ...current,
+        opened: { ...current.opened, approverMemberId: "" },
+        draft: { ...current.draft, approverMemberId: "" },
+      };
+    });
+  }, [soloOperator]);
 
   useEffect(() => () => {
     submitController.current?.abort();
@@ -272,7 +294,6 @@ export function DpiaRecordDrawer({
   );
 
   const isUpdatingExisting = resolvedDpia !== null || (!detailReady && activity.dpiaStatus === "completed");
-  const soloOperator = detailReady && approvers.ready && !approvers.hasOtherOperators;
   const canOpenMembers = !lacksViewCapability(access, "members");
   const busy = recordMutation.isPending;
   const dirty = detailReady && isDraftDirty(draft, opened);
@@ -538,7 +559,6 @@ export function DpiaRecordDrawer({
             />
           ) : (
             <DpiaApproverPicker
-              access={access}
               approvers={approvers}
               label="Approver"
               description="Another active operator signing off on this DPIA decision."
@@ -547,9 +567,7 @@ export function DpiaRecordDrawer({
                 setDraft((prev) => ({ ...prev, approverMemberId: memberId }));
                 clearError("approverMemberId");
               }}
-              onAuthFailure={onAccessChange}
               knownPeople={resolvedDpia && resolvedDpia.approver.id !== access.memberId ? [resolvedDpia.approver] : undefined}
-              enabled={isOpen && detailReady}
               isRequired
               isDisabled={busy}
               status={errorStatus(errors.approverMemberId)}
