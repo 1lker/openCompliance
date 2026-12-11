@@ -269,6 +269,7 @@ function WorkspaceApp({
         <AdminInstallationNotice
           access={access}
           collectionPause={overview?.collectionPause}
+          showLoadFailure={view === "setup-check"}
           onAccessChange={onAccessChange}
         />
       )}

@@ -19,10 +19,12 @@ import { useInstallationIdentity } from "./useInstallationIdentity";
 export function AdminInstallationNotice({
   access,
   collectionPause,
+  showLoadFailure = false,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   collectionPause?: CollectionPauseNotice | null;
+  showLoadFailure?: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { identity, loadFailed, retrying, retry, confirming, confirm } = useInstallationIdentity(access, onAccessChange);
@@ -31,6 +33,7 @@ export function AdminInstallationNotice({
   const toast = useActionToast();
 
   if (loadFailed && !identity) {
+    if (!collectionPause && !showLoadFailure) return null;
     const knownBackupTime = collectionPause?.restoredFromBackupAt ? (
       <DateText value={collectionPause.restoredFromBackupAt} withTime />
     ) : null;
