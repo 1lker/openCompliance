@@ -463,7 +463,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.
-- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
+- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that their server administrator sets it up, with an `Open Workspace settings` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
 ### 4.6 Primary action per view
 
@@ -516,7 +516,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | Program scope | The systems, entities and environments the program covers. |
 | Activity | Who did what in this workspace, newest first. |
 | Notifications | Email and webhook messages about due, overdue and failed work. |
-| Setup check | Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live. |
+| Workspace | Workspace name, sign-in method, and connection status. |
 
 ### 4.8 Breakpoints and sizes
 
@@ -640,14 +640,16 @@ Opening `/settings` redirects (`replace: true`) to the first section the signed-
 
 ### Areas with inner sidebars
 
-Four areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built from `settings-sidebar` / `LayoutPanel` `role="navigation"` at Astryx's natural `settings-sidebar` width, with no custom width) beside the outer rail at `>= 1024 px` whenever more than one section is available (omitted when `<= 1` item):
+Four areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built from `settings-sidebar` / `LayoutPanel` `role="navigation"`) beside the outer rail at `>= 1024 px` whenever more than one section is available (omitted when `<= 1` item):
 
 1. **Settings** (`/settings/*`) — the 8 workspace settings sections above (`kind="settings"`).
 2. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`. While inactive, the framework page shows no ISMS inner sidebar and explains how to activate the pack.
-3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, then a `Connections` group listing each connected provider (plus the active connector page during setup). `Connectors`, `Connector coverage`, and `Prowler scans` share top area tabs on their list views.
+3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, `Connector coverage` and `Prowler scans` (each for the roles that may open it), then a `Connections` group listing each connected provider. A connector that is not connected is not listed, so its page marks no item. A Prowler scan record shows no inner sidebar. There are no area tabs.
 4. **Audit engagement** (`/audits/engagements?engagement=<id>`) — `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
 
-**Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow.
+**One width:** every host's sidebar is 200 px wide (`INNER_NAV_WIDTH` in `InnerNavLayout.tsx`), so the page's content line does not move between sections or connectors. The width comes from the widest inner menu on main, the ISO/IEC 27001 framework workspace menu (199.8 px), and the product owner approved it. A longer label wraps.
+
+**Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow. A connector's page shows the picker only while another connector is connected; when the page is not one of the picker's items, the picker shows the area's name.
 
 ### Wayfinding rules
 
@@ -1184,7 +1186,7 @@ Use for the workspace activity, a record's Activity tab and sign-in and export t
 Use for one connector's own page once it is connected. Setup before that is pattern 3. A connector the server is not set up for shows `NotSetUp` (4.5).
 
 - Components: `PageHeader`, `Mark`, `ConnectorHealthText`, `MetadataList`, `Region`, `Table`, `CheckResultBadge`, `DateText`, `MoreMenu`, `Dialog`, `Banner`, `EmptyState`.
-- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; one description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Setup check`, `Manage connectors`) and `Disconnect` (pattern 11).
+- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; one description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Workspace settings`, `Manage connectors`) and `Disconnect` (pattern 11).
 - Facts: one horizontal `MetadataList` of at most five facts, in this order: what is connected, by the provider's own noun (organization, account, tenant, workspace, or a count of projects, subscriptions or domains); `Schedule`; `Latest run`; `Next run`; then at most one fact of the connector's own.
 - Schedule is a fact, not a section. While it is off, `Enable schedule` is a visible secondary action in the header. Once it is on, `Edit schedule` is a `MoreMenu` item that opens a `Dialog` with the interval field alone, and `Disable schedule` is a `MoreMenu` item.
 - Sections, each a `Region` whose own action sits at the end of its heading row:

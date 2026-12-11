@@ -1693,10 +1693,11 @@ test("People joins reports local HR roster and import sources without a self-lin
   await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "/github");
   await expect(innerNav.getByText("People joins")).toHaveCount(0);
 
-  // When only People joins is verified (no standalone-screen connector connected), the inner sidebar stays omitted.
+  // When only People joins is verified (no standalone-screen connector connected), the Connections group stays omitted.
   await openInventory(page, [], { peopleJoins: peopleJoinsReady });
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "on");
-  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
+  await expect(innerNav.getByText("Connections", { exact: true })).toHaveCount(0);
+  await expect(innerNav.getByText("People joins")).toHaveCount(0);
 
   await openInventory(page, [github], { peopleJoins: noPeopleJoins });
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "plain");
