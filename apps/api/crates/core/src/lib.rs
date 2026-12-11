@@ -15,6 +15,7 @@ pub mod errors;
 pub mod evidence_store;
 pub mod installation_identity;
 pub mod limits;
+pub mod net_guard;
 pub mod notification_events;
 pub mod oidc_provider;
 pub mod oidc_store;
