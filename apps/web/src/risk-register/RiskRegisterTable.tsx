@@ -1,7 +1,7 @@
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -48,6 +48,10 @@ export default function RiskRegisterTable({
   pagination,
   recentlySavedRowId,
   onRecentlySavedEnd,
+  plugins,
+  tableRef,
+  ariaBusy,
+  searchQuery,
 }: {
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
@@ -56,6 +60,10 @@ export default function RiskRegisterTable({
   pagination?: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
+  plugins?: Record<string, TablePlugin<Risk>>;
+  tableRef?: Ref<HTMLTableElement>;
+  ariaBusy?: boolean;
+  searchQuery?: string;
 }) {
   const narrowColumns: TableColumn<Risk>[] = [{
     key: "risk",
@@ -71,7 +79,7 @@ export default function RiskRegisterTable({
       width: proportional(3, { minWidth: 140 }),
       renderCell: (risk) => (
         <Link
-          href={riskPeekHref(risk.id)}
+          href={riskPeekHref(risk.id, searchQuery)}
           aria-current={currentId === risk.id ? "true" : undefined}
           onClick={onOpenPeek ? (event) => {
             if (!isPlainLinkClick(event)) return;
@@ -118,11 +126,14 @@ export default function RiskRegisterTable({
   return (
     <RegisterTable
       kind="records"
+      tableRef={tableRef}
       aria-label="Recorded risks"
+      aria-busy={ariaBusy}
       data={risks}
       idKey="id"
       columns={columns}
       narrowColumns={narrowColumns}
+      plugins={plugins}
       pagination={pagination}
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={onRecentlySavedEnd}

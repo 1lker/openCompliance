@@ -27,11 +27,16 @@ export function useRiskRegister(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
   onSaved?: (riskId: string) => void,
+  query = "",
 ) {
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
-  const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
-  const paged = usePagedRecordsQuery(riskRegisterKeys.risks(access), read);
+  const trimmedQuery = query.trim();
+  const read = useCallback(
+    (before: string | null, signal: AbortSignal) => listRisks(access, before, signal, trimmedQuery),
+    [access, trimmedQuery],
+  );
+  const paged = usePagedRecordsQuery(riskRegisterKeys.risks(access, trimmedQuery), read);
   const { rejectScope: withdrawScope } = paged;
   const rejectScope = useCallback((failure: unknown) => {
     if (!withdrawScope(failure)) return false;
@@ -72,8 +77,8 @@ export function useRiskRegister(
   }
 
   function forget(id: string) {
-    queryClient.setQueryData<InfiniteData<ScopePage<Risk>, string | null>>(
-      riskRegisterKeys.risks(access),
+    queryClient.setQueriesData<InfiniteData<ScopePage<Risk>, string | null>>(
+      { queryKey: riskRegisterKeys.riskLists(access) },
       (current) => current && {
         ...current,
         pages: current.pages.map((entry) => ({
@@ -83,8 +88,18 @@ export function useRiskRegister(
       },
     );
     queryClient.removeQueries({ queryKey: riskRegisterKeys.detail(access, id), exact: true });
-    void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.risks(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
     void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+  }
+
+  function refreshAfterBulk(riskIds: readonly string[]) {
+    void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
+    for (const riskId of riskIds) {
+      void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.detail(access, riskId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, riskId), exact: true });
+    }
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    void invalidateIso27001Readiness(queryClient, access);
   }
 
   async function act(
@@ -186,7 +201,7 @@ export function useRiskRegister(
   }
 
   return {
-    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget,
+    records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget, refreshAfterBulk,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
       setError("");

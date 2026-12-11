@@ -1,9 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, useMemo, useState, type Ref } from "react";
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import {
@@ -12,21 +12,41 @@ import {
   InlineFacts,
   InlineRow,
   RegisterTable,
+  SelectionToolbarSlot,
   TableRowButton,
   TightStack,
 } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { Policy } from "./transport";
 
 type Props = {
   policies: Policy[];
+  /** True when at least one page has loaded for the current query. */
+  hasPage: boolean;
+  /** True while a search request is loading its first page. */
+  searching: boolean;
+  /** True when older pages remain on the server. */
+  hasOlder: boolean;
+  /** Current search input value (controlled by `PolicyLibrary`). */
+  query: string;
+  /** Active trimmed server-side search query. */
+  activeQuery: string;
+  onQueryChange: (next: string) => void;
+  onQueryKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onClearQuery: () => void;
   canOpen: boolean;
   canManage?: boolean;
   onOpen: (policy: Policy) => void;
   rowRef: (id: string) => Ref<HTMLButtonElement>;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
+  tablePlugins?: Record<string, TablePlugin<Policy>>;
+  tableRef?: Ref<HTMLTableElement>;
+  selectionToolbar?: ReactNode;
+  isAutoHeight?: boolean;
+  notice?: ReactNode;
 };
 
 function OpenPolicy({ policy, disabled, onOpen, buttonRef }: {
@@ -103,25 +123,26 @@ function StackedPolicyRow({ policy, disabled, onOpen, buttonRef }: {
 
 export default function PolicyRegister({
   policies,
+  hasPage,
+  searching,
+  hasOlder,
+  query,
+  activeQuery,
+  onQueryChange,
+  onQueryKeyDown,
+  onClearQuery,
   canOpen,
   canManage = true,
   onOpen,
   rowRef,
   recentlySavedRowId,
   onRecentlySavedEnd,
+  tablePlugins,
+  tableRef,
+  selectionToolbar,
+  isAutoHeight = false,
+  notice,
 }: Props) {
-  const [query, setQuery] = useState("");
-  const needle = query.trim().toLocaleLowerCase();
-  const handleQueryChange = (next: string) => {
-    if (next.trim().toLocaleLowerCase() !== needle) {
-      onRecentlySavedEnd?.();
-    }
-    setQuery(next);
-  };
-  const visible = useMemo(
-    () => (needle ? policies.filter(({ title }) => title.toLocaleLowerCase().includes(needle)) : policies),
-    [policies, needle],
-  );
   const open = (policy: Policy) => (
     <OpenPolicy policy={policy} disabled={!canOpen} onOpen={onOpen} buttonRef={rowRef(policy.id)} />
   );
@@ -155,7 +176,8 @@ export default function PolicyRegister({
     },
   ];
 
-  if (policies.length === 0) {
+  const isFiltered = activeQuery.length > 0;
+  if (hasPage && policies.length === 0 && !isFiltered && query.trim().length === 0) {
     return (
       <EmptyState title="No policies yet" headingLevel={3}
         description={
@@ -166,33 +188,64 @@ export default function PolicyRegister({
     );
   }
 
-  const countText = needle
-    ? `${visible.length} of ${policies.length} policies`
-    : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
+  const countText = !hasPage
+    ? undefined
+    : hasOlder
+      ? `Showing ${policies.length} policies`
+      : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
+
+  const filterBar = (
+    <FilterBar label="Filter policies" count={countText}>
+      <TextInput
+        label="Search policies"
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder="Search policies"
+        hasClear
+        value={query}
+        onChange={(next) => {
+          if (next.trim() !== activeQuery) onRecentlySavedEnd?.();
+          onQueryChange(next);
+        }}
+        onKeyDown={onQueryKeyDown}
+      />
+    </FilterBar>
+  );
 
   return (
     <ContentStack>
-      <FilterBar label="Filter policies" count={countText}>
-        <TextInput label="Search policies" isLabelHidden type="search" startIcon="search" placeholder="Search policies"
-          value={query} onChange={handleQueryChange} />
-      </FilterBar>
-      {visible.length === 0 ? (
+      <SelectionToolbarSlot
+        filterBar={filterBar}
+        selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
+      />
+      {notice}
+      {searching && !hasPage ? (
+        <RegionSkeleton label="Searching policies" rows={2} />
+      ) : hasPage && policies.length === 0 ? (
         <EmptyState title="No policies match" headingLevel={3}
           description="Change the search to see more policies."
-          actions={<Button label="Clear search" variant="secondary" onClick={() => handleQueryChange("")} />} />
-      ) : (
-        <RegisterTable
-          kind="records"
-          aria-label="Policies"
-          data={visible}
-          idKey="id"
-          emptyState={false}
-          columns={wide}
-          narrowColumns={stacked}
-          recentlySavedRowId={recentlySavedRowId}
-          onRecentlySavedEnd={onRecentlySavedEnd}
-        />
-      )}
+          actions={<Button label="Clear search" variant="secondary" onClick={onClearQuery} />} />
+      ) : hasPage ? (
+        <>
+          <RegisterTable
+            kind="records"
+            tableRef={tableRef}
+            aria-label="Policies"
+            aria-busy={searching}
+            data={policies}
+            idKey="id"
+            emptyState={false}
+            columns={wide}
+            narrowColumns={stacked}
+            plugins={tablePlugins}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={onRecentlySavedEnd}
+          />
+          {isAutoHeight && selectionToolbar}
+        </>
+      ) : null}
     </ContentStack>
   );
 }

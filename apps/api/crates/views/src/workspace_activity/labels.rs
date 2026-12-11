@@ -195,6 +195,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
+    ("policy_owner_changed", "Policy owner changed"),
     (
         "framework_requirement_mapped",
         "Framework requirement mapped to a control",
@@ -212,6 +213,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_acceptance_approved", "Risk acceptance approved"),
     ("risk_acceptance_rejected", "Risk acceptance rejected"),
     ("risk_acceptance_withdrawn", "Risk acceptance withdrawn"),
+    ("risk_revised", "Risk revised"),
     (
         "remediation_closed_without_proof",
         "Remediation closed without proof",
@@ -757,7 +759,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0200_email_domain_updated.sql");
+        let migration = include_str!("../../../../migrations/0201_owner_change_activity.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

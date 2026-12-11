@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
-import { expectOneToastOnly } from "./support/toast";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 type Schemas = components["schemas"];
 type Policy = Schemas["PolicySummary"];
@@ -95,6 +95,11 @@ const changeLink: Link = {
   unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null, current: true,
   requirements: [soc2("CC5.2", "Control activities"), soc2("CC8.1", "Change management"), iso("A.8.32", "Change management")],
 };
+/** The server's answer to Undo. Its date, linker and revisions differ from the row that was unlinked, so the test sees which one the row shows. */
+const serverRestored: Link = {
+  ...changeLink, policyRevision: 3, controlRevision: 2, linkedAt: "2026-10-14T09:00:00Z",
+  linkedByMemberId: "priya-shah", linkedBy: person("priya-shah", "Priya Shah"),
+};
 const endedLink: Link = {
   ...changeLink, id: "6", controlId: "14", controlTitle: "Access control rules", linkedAt: "2026-11-20T09:00:00Z",
   unlinkedAt: "2026-11-25T09:00:00Z", unlinkedByMemberId: actor.memberId, unlinkedBy: marcus, current: false,
@@ -162,9 +167,11 @@ async function fixture(page: Page, options: Options = {}) {
   const links: unknown[] = [];
   const unlinks: unknown[] = [];
   let policyLinks: Link[] = [changeLink, endedLink];
+  const restores: unknown[] = [];
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    if (new URL(route.request().url()).searchParams.get("q")) return route.fulfill({ json: { access: actor, policies: [], nextBefore: null } });
     if (!options.pagedPolicies) return route.fulfill({ json: { access: actor, policies: [developmentPolicy, change], nextBefore: null } });
     const older = new URL(route.request().url()).searchParams.get("before") === developmentPolicy.id;
     return route.fulfill({ json: older
@@ -223,13 +230,18 @@ async function fixture(page: Page, options: Options = {}) {
     policyLinks = [ended, endedLink];
     return route.fulfill({ json: { access: actor, link: ended } });
   });
+  await page.route("**/api/program/policies/49/controls/9/restore", (route) => {
+    restores.push(route.request().postDataJSON());
+    policyLinks = [serverRestored, endedLink];
+    return route.fulfill({ json: { access: actor, link: serverRestored } });
+  });
   await page.route("**/api/program/policies/49", (route) => route.fulfill({ json: {
     access: actor, policy: change, currentRevision: inForceRevision, lastPublishedRevision: inForceRevision, inForceRevision,
   } }));
   await page.route(/\/api\/program\/policies\/49\/revisions\/\d+\/acknowledgements/, (route) =>
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
   await page.goto("/?view=policies");
-  return { links, unlinks, adoptions };
+  return { links, unlinks, restores, adoptions };
 }
 
 function requiredTable(page: Page) {
@@ -358,6 +370,16 @@ test("the review's link to the requirements takes the person out of the flow fro
   await expect(drawer).toHaveCount(0);
 });
 
+test("a policy search that matches nothing keeps the Link policy action on required policies", async ({ page }) => {
+  await fixture(page);
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
+  await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search policies" }).fill("nothing like this");
+  await expect(page.getByRole("heading", { name: "No policies match", level: 3 })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "New policy", exact: true })).toHaveCount(0);
+});
+
 test("linking a policy from a missing row records the link and the row reads in force", async ({ page }) => {
   const { links } = await fixture(page);
   const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
@@ -395,7 +417,7 @@ test("the Link policy drawer names an unloaded control and offers every policy a
   expect(links[0]).toMatchObject({ controlIds: ["14"] });
 });
 
-test("a retired policy's links can still be ended", async ({ page }) => {
+test("a retired policy's links can still be ended after confirmation", async ({ page }) => {
   const { unlinks } = await fixture(page, { retired: true });
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
@@ -405,7 +427,41 @@ test("a retired policy's links can still be ended", async ({ page }) => {
   const unlinkItem = page.getByRole("menuitem", { name: "Unlink" });
   await expect(unlinkItem).toBeEnabled();
   await unlinkItem.click();
+  // Retired policies cannot be re-linked, so Unlink asks for confirmation first.
+  expect(unlinks).toHaveLength(0);
+  const confirm = page.getByRole("alertdialog", { name: "Unlink Independent approval of production changes?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Unlink", exact: true }).click();
   await expect.poll(() => unlinks.length).toBe(1);
+  await expect(confirm).toHaveCount(0);
+});
+
+test("unlinking a control from an active policy offers Undo and the server restores the same link", async ({ page }) => {
+  const { links, unlinks, restores } = await fixture(page);
+  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  const linked = page.getByRole("table", { name: "Linked controls" });
+  await expect(linked).toContainText("Independent approval of production changes");
+
+  await linked.getByRole("button", { name: "More actions for Independent approval of production changes" }).click();
+  await page.getByRole("menuitem", { name: "Unlink" }).click();
+  await expect.poll(() => unlinks.length).toBe(1);
+  await expect(page.getByRole("heading", { name: "Not linked to a control" })).toBeVisible();
+
+  const undo = notifications(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  await undo.click();
+
+  // Undo asks the server to restore the link the person ended, naming that unlink; it never makes a new link.
+  await expect.poll(() => restores.length).toBe(1);
+  const { requestId } = unlinks[0] as { requestId: string };
+  expect(restores[0]).toEqual({ workspaceId: actor.workspaceId, memberId: actor.memberId, unlinkRequestId: requestId });
+  expect(links).toHaveLength(0);
+  // The row shows the link as the server returned it, and no ended copy is left behind.
+  const row = linked.getByRole("row").filter({ hasText: "Independent approval of production changes" });
+  await expect(row).toContainText("Priya Shah");
+  await expect(row).toContainText("at revision 3");
+  await expect(page.getByRole("region", { name: "Earlier links" })).not.toContainText("Independent approval of production changes");
 });
 
 test("a policy shows the controls it supports with their requirements and keeps unlinked ones as history", async ({ page }) => {

@@ -134,13 +134,15 @@ function NextReview({ row, prefix }: { row: RequiredPolicy | undefined; prefix?:
  * with why each framework lists it, the policy linked to it and whether a revision of that policy is in force. A
  * listed policy whose starter control is not adopted is missing, and its action adds that starter control.
  */
-export default function RequiredPolicies({ state, actionLabel, hasPolicies, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
+export default function RequiredPolicies({ state, actionLabel, hasPolicies, canAct, disabledDescribedBy, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
   state: RequiredPoliciesState;
   /** `Link policy` when the library has policies, `New policy` when it has none. */
   actionLabel: "Link policy" | "New policy";
   /** False while the library is empty: then its one empty state stands for the page, and nothing required adds another. */
   hasPolicies: boolean;
   canAct: boolean;
+  /** ID of the explanation describing why row actions are disabled (for example while the register failed to load). */
+  disabledDescribedBy?: string;
   /**
    * The control a row's flow just created. Its row keeps the identity of the row the flow was opened from, so the row
    * stays on the page, the opener stays the same button, and the drawer's focus return lands on its new action.
@@ -171,9 +173,12 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
       : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
     const main = item.kind === "not_adopted"
       ? <Button label="Add control" variant="ghost" isDisabled={!canAct}
+        aria-describedby={!canAct ? disabledDescribedBy : undefined}
         onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
       : item.row.status === "missing"
-        ? <Button label={actionLabel} variant="ghost" isDisabled={!canAct} onClick={() => onAct(item.row)} />
+        ? <Button label={actionLabel} variant="ghost" isDisabled={!canAct}
+          aria-describedby={!canAct ? disabledDescribedBy : undefined}
+          onClick={() => onAct(item.row)} />
         : null;
     if (main === null) return null;
     return (
@@ -181,6 +186,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
         {main}
         {templateId !== undefined && (
           <Button label="Use template" variant="ghost" isDisabled={!canAct}
+            aria-describedby={!canAct ? disabledDescribedBy : undefined}
             onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
         )}
       </Actions>
