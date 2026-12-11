@@ -539,11 +539,21 @@ async fn external_postgres_recovery_manifest_secrets_pause_and_cli_confirmation(
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn verify_recovery_warns_when_encryption_secret_is_missing_invalid_or_wrong() {
     let base_url = std::env::var(TEST_DATABASE).unwrap();
-    ScratchDatabase::run(&base_url, "ian631_verify", |db_url, pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+    let base_parsed = Url::parse(&base_url).unwrap();
+    let mut admin = base_parsed.clone();
+    admin.set_path("/postgres");
+    ScratchDatabase::run_with_options(
+        admin.as_str(),
+        "ian631_verify",
+        5,
+        |pool, options| async move {
+            let mut db_parsed = base_parsed;
+            db_parsed.set_path(&format!("/{}", options.get_database().unwrap()));
+            let db_url = db_parsed.to_string();
+            open_compliance_migrations::MIGRATOR
+                .run(&pool)
+                .await
+                .unwrap();
 
         let temp = tempfile::tempdir().unwrap();
         let good_secret_text = "ian631-good-encryption-secret-sentinel-0123456789abcdef";
