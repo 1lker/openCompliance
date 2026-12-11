@@ -27,6 +27,16 @@ import {
   watchDialogClose,
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
+import {
+  findFilterControlTarget,
+  findMainContainer,
+  findPageFallbackTarget,
+  findRegionActionTarget,
+  focusFallbackTarget,
+  focusRestoredTarget,
+  isElementVisible,
+  isUsableFallbackTarget,
+} from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
@@ -58,32 +68,95 @@ function isSameTableRow(a: HTMLElement | null, b: HTMLElement): boolean {
   return rowA !== null && rowA === rowB;
 }
 
-function isElementVisible(element: HTMLElement): boolean {
-  const rect = element.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) return true;
-  if (rect.top < 0 || rect.bottom > window.innerHeight || rect.left < 0 || rect.right > window.innerWidth) {
-    return false;
-  }
-  let parent = element.parentElement;
-  while (parent) {
-    const style = getComputedStyle(parent);
-    const clipsY = /(auto|scroll|hidden|clip)/.test(style.overflowY);
-    const clipsX = /(auto|scroll|hidden|clip)/.test(style.overflowX);
-    if (clipsY || clipsX) {
-      const bounds = parent.getBoundingClientRect();
-      if (clipsY && (rect.top < bounds.top || rect.bottom > bounds.bottom)) return false;
-      if (clipsX && (rect.left < bounds.left || rect.right > bounds.right)) return false;
-    }
-    parent = parent.parentElement;
-  }
-  return true;
+function trimTrailingSlash(pathname: string): string {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-function focusRestoredTarget(target: HTMLElement): void {
-  target.focus({ preventScroll: true });
-  if (!isElementVisible(target)) {
-    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+function readCurrentViewLocation(): { pathname: string; view: string | null } | null {
+  if (typeof window === "undefined") return null;
+  return {
+    pathname: trimTrailingSlash(window.location.pathname),
+    view: new URLSearchParams(window.location.search).get("view"),
+  };
+}
+
+function findMainHeading(): HTMLElement | null {
+  const main = findMainContainer();
+  if (!main) return null;
+  const heading = main.querySelector<HTMLElement>("h1");
+  return isUsableFallbackTarget(heading) ? heading : null;
+}
+
+function findRowControlInTable(tableRoot: HTMLElement): HTMLElement | null {
+  if (!isUsableFallbackTarget(tableRoot)) return null;
+  for (const selector of ["tbody a[href]", "tbody button:not(:disabled)"] as const) {
+    for (const candidate of tableRoot.querySelectorAll<HTMLElement>(selector)) {
+      if (isUsableFallbackTarget(candidate)) return candidate;
+    }
   }
+  return null;
+}
+
+function findTableElement(tableRoot: HTMLElement): HTMLElement | null {
+  if (!isUsableFallbackTarget(tableRoot)) return null;
+  const table = tableRoot.matches("table") ? tableRoot : tableRoot.querySelector<HTMLElement>("table");
+  return isUsableFallbackTarget(table) ? table : null;
+}
+
+function findLiveRegisterTableTarget(tables: readonly HTMLElement[]): HTMLElement | null {
+  for (const selector of ["tbody a[href]", "tbody button:not(:disabled)"] as const) {
+    for (const table of tables) {
+      for (const candidate of table.querySelectorAll<HTMLElement>(selector)) {
+        if (isUsableFallbackTarget(candidate)) return candidate;
+      }
+    }
+  }
+  for (const table of tables) {
+    const tableEl = findTableElement(table);
+    if (tableEl) return tableEl;
+  }
+  return null;
+}
+
+function findFallbackFocusTarget(
+  openerTable: HTMLElement | null,
+  openerRegion: HTMLElement | null,
+  main: HTMLElement | null,
+): HTMLElement | null {
+  // 1. Remaining row control or the table itself in the opening register table.
+  if (openerTable?.isConnected) {
+    const rowControl = findRowControlInTable(openerTable);
+    if (rowControl) return rowControl;
+    const tableEl = findTableElement(openerTable);
+    if (tableEl) return tableEl;
+  }
+
+  // 2. Keep focus inside the opening section when its table unmounted for an EmptyState while
+  //    another unrelated section on the page still holds a register table.
+  if (openerRegion?.isConnected) {
+    const regionTables = Array.from(openerRegion.querySelectorAll<HTMLElement>(".oc-register-table")).filter(
+      (table) => table !== openerTable && isUsableFallbackTarget(table),
+    );
+    const regionTableTarget = findLiveRegisterTableTarget(regionTables);
+    if (regionTableTarget) return regionTableTarget;
+    const regionAction = findRegionActionTarget(openerRegion);
+    if (regionAction) return regionAction;
+    const regionFilter = findFilterControlTarget(openerRegion);
+    if (regionFilter) return regionFilter;
+  }
+
+  // 3. Remaining row control or table in another live register table inside main (e.g. sibling
+  //    urgency group on My work after an emptied group unmounts, or a deep-linked peek whose opener was null).
+  if (main) {
+    const liveTables = Array.from(main.querySelectorAll<HTMLElement>(".oc-register-table")).filter(
+      (table) => table !== openerTable && isUsableFallbackTarget(table),
+    );
+    const tableTarget = findLiveRegisterTableTarget(liveTables);
+    if (tableTarget) return tableTarget;
+  }
+
+  // 4. Empty-state action, filter/search control, or the page heading inside main.
+  return findPageFallbackTarget(main);
 }
 
 function isEditableTarget(target: EventTarget | null, isComposing = false) {
@@ -162,6 +235,9 @@ export function PeekPanel({
   const astryxTriggerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const openerTableRef = useRef<HTMLElement | null>(null);
+  const openerRegionRef = useRef<HTMLElement | null>(null);
+  const openerLocationRef = useRef<{ pathname: string; view: string | null } | null>(null);
+  const openerHeadingRef = useRef<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
@@ -193,14 +269,22 @@ export function PeekPanel({
   const stackHeaderControls = narrow && (showNav || retained.hasHeaderEndContent);
 
   const syncCurrentRowOpener = useCallback(() => {
+    openerLocationRef.current ??= readCurrentViewLocation();
+    if (!openerHeadingRef.current?.isConnected) {
+      openerHeadingRef.current = findMainHeading();
+    }
     const candidate = findCurrentRowOpener();
     if (!candidate) return;
+    const table = candidate.closest<HTMLElement>(".oc-register-table");
+    const region = table?.closest<HTMLElement>("section, [role='region']") ?? null;
     if (openerRef.current !== null && isSameTableRow(openerRef.current, candidate)) {
-      openerTableRef.current ??= candidate.closest<HTMLElement>(".oc-register-table");
+      openerTableRef.current ??= table;
+      openerRegionRef.current ??= region;
       return;
     }
     openerRef.current = candidate;
-    openerTableRef.current = candidate.closest<HTMLElement>(".oc-register-table");
+    openerTableRef.current = table;
+    openerRegionRef.current = region;
   }, []);
 
   // Capture the opening control synchronously before child `<Drawer>`'s effect opens the native
@@ -213,7 +297,10 @@ export function PeekPanel({
       astryxTriggerRef.current ??= openerRef.current;
       openerRef.current = null;
       openerTableRef.current = null;
+      openerRegionRef.current = null;
     }
+    openerLocationRef.current = readCurrentViewLocation();
+    openerHeadingRef.current = findMainHeading();
     const active = document.activeElement;
     if (
       !pendingRestoreRef.current
@@ -234,7 +321,9 @@ export function PeekPanel({
       && isInteractiveOpener(active)
     ) {
       openerRef.current = active;
-      openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
+      const table = active.closest<HTMLElement>(".oc-register-table");
+      openerTableRef.current = table;
+      openerRegionRef.current = table?.closest<HTMLElement>("section, [role='region']") ?? null;
     }
   }
 
@@ -243,6 +332,10 @@ export function PeekPanel({
   // layout effect settles), while keeping the earlier trigger if the drawer reopened mid-exit.
   useLayoutEffect(() => {
     if (!effectiveOpen || pendingRestoreRef.current || typeof document === "undefined") return;
+    openerLocationRef.current ??= readCurrentViewLocation();
+    if (!openerHeadingRef.current?.isConnected) {
+      openerHeadingRef.current = findMainHeading();
+    }
     const dialog = dialogElRef.current;
     if (isDialogElementOpen(dialog)) return;
     const active = document.activeElement;
@@ -258,7 +351,9 @@ export function PeekPanel({
       && isInteractiveOpener(active)
     ) {
       openerRef.current = active;
-      openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
+      const table = active.closest<HTMLElement>(".oc-register-table");
+      openerTableRef.current = table;
+      openerRegionRef.current = table?.closest<HTMLElement>("section, [role='region']") ?? null;
     }
   }, [effectiveOpen]);
 
@@ -268,18 +363,30 @@ export function PeekPanel({
     const opener = openerRef.current;
     const astryxTrigger = astryxTriggerRef.current;
     const openerTable = openerTableRef.current;
+    const openerRegion = openerRegionRef.current;
+    const openerLocation = openerLocationRef.current;
+    const openerHeading = openerHeadingRef.current;
     const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
     openerRef.current = null;
     astryxTriggerRef.current = null;
     openerTableRef.current = null;
+    openerRegionRef.current = null;
+    openerLocationRef.current = null;
+    openerHeadingRef.current = null;
     if (!mountedRef.current || !dialog?.isConnected) {
       dialogElRef.current = null;
     }
-    if (!opener) return;
+    if (typeof document === "undefined") return;
     // Never steal focus from a modal FormDrawer/Dialog or another newly focused interactive control
-    // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or clicking a link outside).
+    // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or a user-focused filter control).
     if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
     const active = document.activeElement;
+    if (opener?.isConnected && active === opener) {
+      if (!isElementVisible(opener)) {
+        opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      return;
+    }
     const focusIsOrphaned =
       !active
       || active === document.body
@@ -293,18 +400,31 @@ export function PeekPanel({
     const focusIsStaleAstryxTrigger =
       astryxTrigger !== null && active === astryxTrigger && astryxTrigger !== opener;
     if (!focusIsOrphaned && !focusIsStaleAstryxTrigger) return;
-    if (opener.isConnected) {
+    if (opener?.isConnected) {
       focusRestoredTarget(opener);
       return;
     }
-    // If the opened row was deleted, retired, or withdrawn while the peek was open, keep focus in
-    // the same register by moving to its first remaining row link (DESIGN.md §1.5); if the register
-    // itself unmounted (e.g. Open full record), leave focus alone.
-    if (openerTable?.isConnected) {
-      const fallbackRowLink = openerTable.querySelector<HTMLElement>("tbody a[href]");
-      if (fallbackRowLink && !fallbackRowLink.closest("dialog")) {
-        focusRestoredTarget(fallbackRowLink);
-      }
+    // When the opener is null (e.g. deep-linked missing/off-page record) or disconnected (filtered
+    // away, deleted, retired, or withdrawn), fall back only while still on the same register view
+    // and pathname — never after "Open full record" or cross-view navigation.
+    const currentLocation = readCurrentViewLocation();
+    if (
+      openerLocation !== null
+      && currentLocation !== null
+      && (currentLocation.pathname !== openerLocation.pathname || currentLocation.view !== openerLocation.view)
+    ) {
+      return;
+    }
+    if (openerHeading !== null && !openerHeading.isConnected) {
+      return;
+    }
+    const main = findMainContainer();
+    if (openerHeading === null && !mountedRef.current && main?.querySelector(".oc-page-region")) {
+      return;
+    }
+    const fallbackTarget = findFallbackFocusTarget(openerTable, openerRegion, main);
+    if (fallbackTarget) {
+      focusFallbackTarget(fallbackTarget);
     }
   }, []);
 
