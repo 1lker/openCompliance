@@ -1,114 +1,97 @@
-//! Live AWS SDK reads and harmless permission probes for the remaining critical AWS checks:
-//! - EC2 Auto Scaling launch configurations (`autoscaling:DescribeLaunchConfigurations`)
+//! Live AWS SigV4 reads and harmless permission probes for the remaining critical AWS checks
+//! (no dedicated `aws-sdk-*` crates):
+//! - EC2 Auto Scaling launch configurations (`autoscaling:DescribeLaunchConfigurations`, Query XML)
 //! - Amazon Bedrock AgentCore runtimes, gateways, custom browsers, and custom code interpreters
-//!   (`bedrock-agentcore:*`)
-//! - AWS CodeBuild projects (`codebuild:ListProjects`, `codebuild:BatchGetProjects`)
-//! - AWS DMS replication instances (`dms:DescribeReplicationInstances`)
-//! - Amazon EMR clusters, primary nodes, and block public access (`elasticmapreduce:*`)
-//! - Amazon MSK clusters (`kafka:ListClustersV2`)
+//!   (`bedrock-agentcore:*`, REST-JSON)
+//! - AWS CodeBuild projects (`codebuild:ListProjects`, `codebuild:BatchGetProjects`, AWS JSON 1.1)
+//! - AWS DMS replication instances (`dms:DescribeReplicationInstances`, AWS JSON 1.1)
+//! - Amazon EMR clusters, primary nodes, and block public access (`elasticmapreduce:*`, AWS JSON 1.1)
+//! - Amazon MSK clusters (`kafka:ListClustersV2`, REST-JSON)
 //! - Amazon SageMaker notebook instances (`sagemaker:ListNotebookInstances`,
-//!   `sagemaker:DescribeNotebookInstance`)
+//!   `sagemaker:DescribeNotebookInstance`, AWS JSON 1.1)
 
-use aws_config::SdkConfig;
-use aws_sdk_autoscaling::operation::describe_launch_configurations::{
-    DescribeLaunchConfigurationsOutput, builders::DescribeLaunchConfigurationsFluentBuilder,
-};
-use aws_sdk_bedrockagentcorecontrol::{
-    operation::{
-        get_agent_runtime::{GetAgentRuntimeOutput, builders::GetAgentRuntimeFluentBuilder},
-        get_browser::{GetBrowserOutput, builders::GetBrowserFluentBuilder},
-        get_code_interpreter::{
-            GetCodeInterpreterOutput, builders::GetCodeInterpreterFluentBuilder,
-        },
-        get_gateway::{GetGatewayOutput, builders::GetGatewayFluentBuilder},
-        list_agent_runtimes::{ListAgentRuntimesOutput, builders::ListAgentRuntimesFluentBuilder},
-        list_browsers::{ListBrowsersOutput, builders::ListBrowsersFluentBuilder},
-        list_code_interpreters::{
-            ListCodeInterpretersOutput, builders::ListCodeInterpretersFluentBuilder,
-        },
-        list_gateways::{ListGatewaysOutput, builders::ListGatewaysFluentBuilder},
-    },
-    types::ResourceType,
-};
-use aws_sdk_codebuild::operation::{
-    batch_get_projects::{BatchGetProjectsOutput, builders::BatchGetProjectsFluentBuilder},
-    list_projects::{ListProjectsOutput, builders::ListProjectsFluentBuilder},
-};
-use aws_sdk_databasemigration::{
-    operation::describe_replication_instances::{
-        DescribeReplicationInstancesOutput, builders::DescribeReplicationInstancesFluentBuilder,
-    },
-    types::Filter as DmsFilter,
-};
-use aws_sdk_emr::{
-    operation::{
-        describe_cluster::{DescribeClusterOutput, builders::DescribeClusterFluentBuilder},
-        get_block_public_access_configuration::GetBlockPublicAccessConfigurationOutput,
-        list_clusters::{ListClustersOutput, builders::ListClustersFluentBuilder},
-        list_instances::{ListInstancesOutput, builders::ListInstancesFluentBuilder},
-    },
-    types::{ClusterState, InstanceFleetType, InstanceGroupType},
-};
-use aws_sdk_kafka::operation::list_clusters_v2::{
-    ListClustersV2Output, builders::ListClustersV2FluentBuilder,
-};
-use aws_sdk_sagemaker::operation::{
-    describe_notebook_instance::{
-        DescribeNotebookInstanceOutput, builders::DescribeNotebookInstanceFluentBuilder,
-    },
-    list_notebook_instances::{
-        ListNotebookInstancesOutput, builders::ListNotebookInstancesFluentBuilder,
-    },
-};
-use aws_sdk_sts::error::ProvideErrorMetadata;
-use chrono::DateTime;
+use std::future::Future;
+
+use reqwest::Method;
+use serde_json::{Map, Value, json};
+use url::Url;
 
 use super::{
-    PROBE_NAME, Session, classify, named, next_page,
-    resources::{PROBE_PAGE, granted_or_not_found},
+    PROBE_NAME, Session,
+    sigv4::{self, AwsRequestError, JsonRequest},
+    xml,
 };
-use crate::aws_connector::source::{
-    AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
-    AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
-    AgentRuntimeSummary, CallError, CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject,
-    DmsReplicationInstance, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary,
-    EmrInstance, EmrInstanceCollection, EmrPortRange, LaunchConfiguration, MskCluster, Page,
-    SageMakerNotebookDetails,
+use crate::{
+    aws_connector::source::{
+        AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
+        AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
+        AgentRuntimeSummary, CallError, CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject,
+        DmsReplicationInstance, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary,
+        EmrInstance, EmrInstanceCollection, EmrPortRange, LaunchConfiguration, MskCluster, Page,
+        RegionalService, SageMakerNotebookDetails,
+    },
+    oidc_provider::REQUEST_TIMEOUT,
 };
+
+/// AWS JSON 1.1 content type used by CodeBuild, DMS, EMR, and SageMaker.
+const AMZ_JSON_1_1: &str = "application/x-amz-json-1.1";
+
+/// AWS Query API version for EC2 Auto Scaling.
+/// https://docs.aws.amazon.com/autoscaling/ec2/APIReference/Welcome.html
+const AUTOSCALING_API_VERSION: &str = "2011-01-01";
+
+/// SigV4 service signing names (verified against AWS botocore service models).
+const AUTOSCALING_SERVICE: &str = "autoscaling";
+const AGENTCORE_SERVICE: &str = "bedrock-agentcore";
+const CODEBUILD_SERVICE: &str = "codebuild";
+const DMS_SERVICE: &str = "dms";
+const EMR_SERVICE: &str = "elasticmapreduce";
+const MSK_SERVICE: &str = "kafka";
+const SAGEMAKER_SERVICE: &str = "sagemaker";
+
+/// AWS JSON 1.1 `X-Amz-Target` prefixes.
+const CODEBUILD_TARGET_PREFIX: &str = "CodeBuild_20161006";
+const DMS_TARGET_PREFIX: &str = "AmazonDMSv20160101";
+const EMR_TARGET_PREFIX: &str = "ElasticMapReduce";
+const SAGEMAKER_TARGET_PREFIX: &str = "SageMaker";
+
+/// Smallest valid page size used by bounded list permission probes.
+const PROBE_PAGE: u32 = 1;
 
 /// Largest page size documented for `autoscaling:DescribeLaunchConfigurations` (`MaxRecords`:
 /// default 50, max 100).
 /// https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_DescribeLaunchConfigurations.html
-const LAUNCH_CONFIGURATIONS_PAGE: i32 = 100;
+const LAUNCH_CONFIGURATIONS_PAGE: u32 = 100;
 
 /// Largest page size documented for `bedrock-agentcore:ListAgentRuntimes` (`maxResults`: 1..=100).
 /// https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_ListAgentRuntimes.html
-const AGENT_RUNTIMES_PAGE: i32 = 100;
+const AGENT_RUNTIMES_PAGE: u32 = 100;
 
 /// Largest page size documented for `bedrock-agentcore:ListGateways` (`maxResults`: 1..=1000).
 /// https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_ListGateways.html
-const AGENT_GATEWAYS_PAGE: i32 = 1000;
+const AGENT_GATEWAYS_PAGE: u32 = 1000;
 
-/// Largest page size documented for `bedrock-agentcore:ListBrowsers` (`maxResults`: 1..=100).
+/// Largest page size documented for `bedrock-agentcore:ListBrowsers` (`maxResults`: default 10,
+/// maximum 50).
 /// https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_ListBrowsers.html
-const AGENT_BROWSERS_PAGE: i32 = 100;
+const AGENT_BROWSERS_PAGE: u32 = 50;
 
 /// Largest page size documented for `bedrock-agentcore:ListCodeInterpreters`
 /// (`maxResults`: 1..=100).
 /// https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_ListCodeInterpreters.html
-const AGENT_CODE_INTERPRETERS_PAGE: i32 = 100;
+const AGENT_CODE_INTERPRETERS_PAGE: u32 = 100;
 
 /// Largest page size documented for `dms:DescribeReplicationInstances` (`MaxRecords`: 20..=100).
 /// https://docs.aws.amazon.com/dms/latest/APIReference/API_DescribeReplicationInstances.html
-const DMS_REPLICATION_INSTANCES_PAGE: i32 = 100;
+const DMS_REPLICATION_INSTANCES_PAGE: u32 = 100;
 
-/// Largest page size documented for `kafka:ListClustersV2` (`MaxResults`: 1..=100).
+/// Largest page size documented for `kafka:ListClustersV2` (`maxResults`: 1..=100).
 /// https://docs.aws.amazon.com/cli/latest/reference/kafka/list-clusters-v2.html
-const MSK_CLUSTERS_PAGE: i32 = 100;
+const MSK_CLUSTERS_PAGE: u32 = 100;
 
 /// Largest page size documented for `sagemaker:ListNotebookInstances` (`MaxResults`: 1..=100).
 /// https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_ListNotebookInstances.html
-const SAGEMAKER_NOTEBOOKS_PAGE: i32 = 100;
+const SAGEMAKER_NOTEBOOKS_PAGE: u32 = 100;
 
 /// Synthetic Bedrock AgentCore runtime/browser/code-interpreter ID matching AWS's documented
 /// pattern `[a-zA-Z][a-zA-Z0-9_]{0,47}-[a-zA-Z0-9]{10}` so permission probes receive
@@ -193,486 +176,862 @@ impl CriticalProbe {
     }
 }
 
-fn non_empty_trimmed(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
+// ---------------------------------------------------------------------------
+// Shared endpoint and strict JSON parsing helpers
+// ---------------------------------------------------------------------------
+
+fn service_url(host_prefix: &str, region: &str, path: &str) -> Result<Url, CallError> {
+    if !sigv4::is_valid_aws_region(region) {
+        return Err(CallError::Unavailable);
+    }
+    Url::parse(&format!(
+        "https://{host_prefix}.{region}.{}{path}",
+        sigv4::dns_suffix(region)
+    ))
+    .map_err(|_| CallError::Unavailable)
 }
 
-fn clean_ids(ids: &[String]) -> Vec<String> {
-    ids.iter()
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect()
+fn require_object(body: &Value) -> Result<&Map<String, Value>, CallError> {
+    body.as_object().ok_or(CallError::Unavailable)
+}
+
+fn require_non_empty_string(obj: &Map<String, Value>, key: &str) -> Result<String, CallError> {
+    match obj.get(key) {
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Err(CallError::Unavailable)
+            } else {
+                Ok(trimmed.to_owned())
+            }
+        }
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+fn optional_trimmed_string(
+    obj: &Map<String, Value>,
+    key: &str,
+) -> Result<Option<String>, CallError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
+        }
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+/// Preserves exact pagination token bytes (`NextToken`, `nextToken`, `Marker`) when non-blank.
+fn optional_token(obj: &Map<String, Value>, key: &str) -> Result<Option<String>, CallError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok((!s.trim().is_empty()).then(|| s.clone())),
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+fn optional_bool(obj: &Map<String, Value>, key: &str) -> Result<Option<bool>, CallError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(flag)) => Ok(Some(*flag)),
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+fn optional_i32(obj: &Map<String, Value>, key: &str) -> Result<Option<i32>, CallError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(num)) => {
+            let raw = num.as_i64().ok_or(CallError::Unavailable)?;
+            let parsed = i32::try_from(raw).map_err(|_| CallError::Unavailable)?;
+            Ok(Some(parsed))
+        }
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+fn optional_array<'a>(obj: &'a Map<String, Value>, key: &str) -> Result<&'a [Value], CallError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(&[]),
+        Some(Value::Array(items)) => Ok(items.as_slice()),
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+fn optional_object<'a>(
+    obj: &'a Map<String, Value>,
+    key: &str,
+) -> Result<Option<&'a Map<String, Value>>, CallError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(map)) => Ok(Some(map)),
+        _ => Err(CallError::Unavailable),
+    }
+}
+
+fn parse_string_list(list: &[Value]) -> Result<Vec<String>, CallError> {
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        match entry {
+            Value::String(s) => {
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    items.push(trimmed.to_owned());
+                }
+            }
+            _ => return Err(CallError::Unavailable),
+        }
+    }
+    Ok(items)
+}
+
+async fn post_amz_json(
+    session: &Session,
+    host_prefix: &str,
+    region: &str,
+    service: &str,
+    target: &str,
+    payload: &Value,
+) -> Result<Value, AwsRequestError> {
+    let url = service_url(host_prefix, region, "/")
+        .map_err(|_| AwsRequestError::transport(false))?;
+    let request = JsonRequest {
+        method: Method::POST,
+        url: &url,
+        region,
+        service,
+        content_type: Some(AMZ_JSON_1_1),
+        amz_target: Some(target),
+    };
+    sigv4::send_json_detailed_with_retry(session, &request, Some(payload)).await
 }
 
 // ---------------------------------------------------------------------------
-// EC2 Auto Scaling launch configurations
+// EC2 Auto Scaling launch configurations (Query XML)
 // ---------------------------------------------------------------------------
 
-fn launch_configurations_page(
-    client: &aws_sdk_autoscaling::Client,
-    token: Option<String>,
-) -> DescribeLaunchConfigurationsFluentBuilder {
-    client
-        .describe_launch_configurations()
-        .max_records(LAUNCH_CONFIGURATIONS_PAGE)
-        .set_next_token(token)
+fn autoscaling_url(region: &str) -> Result<Url, CallError> {
+    service_url("autoscaling", region, "/")
 }
 
-fn launch_configurations_probe(
-    client: &aws_sdk_autoscaling::Client,
-) -> DescribeLaunchConfigurationsFluentBuilder {
-    client
-        .describe_launch_configurations()
-        .launch_configuration_names(PROBE_NAME)
+fn build_describe_launch_configurations_form(
+    max_records: Option<u32>,
+    names: Option<&[&str]>,
+    next_token: Option<&str>,
+) -> String {
+    let mut parts = vec![
+        "Action=DescribeLaunchConfigurations".to_owned(),
+        format!("Version={AUTOSCALING_API_VERSION}"),
+    ];
+    if let Some(names) = names {
+        for (idx, name) in names.iter().enumerate() {
+            parts.push(format!(
+                "LaunchConfigurationNames.member.{}={}",
+                idx + 1,
+                sigv4::aws_uri_encode(name, true)
+            ));
+        }
+    }
+    if let Some(limit) = max_records {
+        parts.push(format!("MaxRecords={limit}"));
+    }
+    if let Some(token) = next_token {
+        parts.push(format!("NextToken={}", sigv4::aws_uri_encode(token, true)));
+    }
+    parts.join("&")
 }
 
-fn launch_configurations_listing(
-    output: &DescribeLaunchConfigurationsOutput,
+fn parse_describe_launch_configurations_xml(
+    xml_body: &str,
 ) -> Result<Page<LaunchConfiguration>, CallError> {
-    Ok(Page {
-        items: output
-            .launch_configurations()
-            .iter()
-            .map(|cfg| {
-                Ok(LaunchConfiguration {
-                    name: named(cfg.launch_configuration_name())?,
-                    associate_public_ip_address: cfg.associate_public_ip_address(),
-                    security_groups: clean_ids(cfg.security_groups()),
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
-    })
+    let Some(response_inner) =
+        xml::single_direct_child(xml_body, "DescribeLaunchConfigurationsResponse")
+            .map_err(|()| CallError::Unavailable)?
+    else {
+        return Err(CallError::Unavailable);
+    };
+    let Some(result_inner) =
+        xml::single_direct_child(response_inner, "DescribeLaunchConfigurationsResult")
+            .map_err(|()| CallError::Unavailable)?
+    else {
+        return Ok(Page {
+            items: Vec::new(),
+            next: None,
+        });
+    };
+
+    let next =
+        xml::direct_raw_token(result_inner, "NextToken").map_err(|()| CallError::Unavailable)?;
+    let mut items = Vec::new();
+    for list_xml in xml::direct_children(result_inner, "LaunchConfigurations")
+        .map_err(|()| CallError::Unavailable)?
+        .into_iter()
+        .flatten()
+    {
+        for member_opt in
+            xml::direct_children(list_xml, "member").map_err(|()| CallError::Unavailable)?
+        {
+            let Some(member_xml) = member_opt else {
+                return Err(CallError::Unavailable);
+            };
+            let name = xml::direct_text(member_xml, "LaunchConfigurationName")
+                .map_err(|()| CallError::Unavailable)?
+                .ok_or(CallError::Unavailable)?;
+            let associate_public_ip_address =
+                match xml::direct_text(member_xml, "AssociatePublicIpAddress")
+                    .map_err(|()| CallError::Unavailable)?
+                {
+                    None => None,
+                    Some(raw) => Some(
+                        xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?,
+                    ),
+                };
+            let mut security_groups = Vec::new();
+            for sgs_xml in xml::direct_children(member_xml, "SecurityGroups")
+                .map_err(|()| CallError::Unavailable)?
+                .into_iter()
+                .flatten()
+            {
+                for sg_opt in
+                    xml::direct_children(sgs_xml, "member").map_err(|()| CallError::Unavailable)?
+                {
+                    let Some(sg_inner) = sg_opt else {
+                        continue;
+                    };
+                    let decoded =
+                        xml::leaf_text(sg_inner).map_err(|()| CallError::Unavailable)?;
+                    let trimmed = decoded.trim();
+                    if !trimmed.is_empty() {
+                        security_groups.push(trimmed.to_owned());
+                    }
+                }
+            }
+            items.push(LaunchConfiguration {
+                name,
+                associate_public_ip_address,
+                security_groups,
+            });
+        }
+    }
+    Ok(Page { items, next })
 }
 
 pub(super) async fn launch_configurations(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
 ) -> Result<Page<LaunchConfiguration>, CallError> {
-    let output = launch_configurations_page(&aws_sdk_autoscaling::Client::new(config), token)
-        .send()
+    let url = autoscaling_url(region)?;
+    let form = build_describe_launch_configurations_form(
+        Some(LAUNCH_CONFIGURATIONS_PAGE),
+        None,
+        token.as_deref(),
+    );
+    let xml_body = sigv4::post_form_with_retry(session, &url, region, AUTOSCALING_SERVICE, &form)
         .await
-        .map_err(|error| classify(&error))?;
-    launch_configurations_listing(&output)
+        .map_err(|err| err.classify())?;
+    parse_describe_launch_configurations_xml(&xml_body)
 }
 
 // ---------------------------------------------------------------------------
-// Amazon Bedrock AgentCore Control Plane
+// Amazon Bedrock AgentCore Control Plane (REST-JSON)
 // ---------------------------------------------------------------------------
 
-fn agent_runtimes_page(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    token: Option<String>,
-) -> ListAgentRuntimesFluentBuilder {
-    client
-        .list_agent_runtimes()
-        .max_results(AGENT_RUNTIMES_PAGE)
-        .set_next_token(token)
+fn agentcore_url(
+    region: &str,
+    path: &str,
+    query: &[(&str, &str)],
+) -> Result<Url, CallError> {
+    let mut url = service_url("bedrock-agentcore-control", region, path)?;
+    if !query.is_empty() {
+        let mut pairs = url.query_pairs_mut();
+        for &(k, v) in query {
+            pairs.append_pair(k, v);
+        }
+    }
+    Ok(url)
 }
 
-fn agent_runtimes_probe(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-) -> ListAgentRuntimesFluentBuilder {
-    client.list_agent_runtimes().max_results(PROBE_PAGE)
+fn agentcore_resource_path(prefix: &str, resource_id: &str) -> Result<String, CallError> {
+    let trimmed = resource_id.trim();
+    if trimmed.is_empty() {
+        return Err(CallError::Unavailable);
+    }
+    Ok(format!("{prefix}/{}", sigv4::aws_uri_encode(trimmed, true)))
 }
 
-fn agent_runtimes_listing(
-    output: &ListAgentRuntimesOutput,
-) -> Result<Page<AgentRuntimeSummary>, CallError> {
+fn agent_runtimes_url(region: &str, max_results: u32, token: Option<&str>) -> Result<Url, CallError> {
+    let limit = max_results.to_string();
+    let mut query = vec![("maxResults", limit.as_str())];
+    if let Some(next) = token {
+        query.push(("nextToken", next));
+    }
+    agentcore_url(region, "/runtimes", &query)
+}
+
+fn agent_gateways_url(region: &str, max_results: u32, token: Option<&str>) -> Result<Url, CallError> {
+    let limit = max_results.to_string();
+    let mut query = vec![("maxResults", limit.as_str())];
+    if let Some(next) = token {
+        query.push(("nextToken", next));
+    }
+    agentcore_url(region, "/gateways", &query)
+}
+
+fn agent_browsers_url(region: &str, max_results: u32, token: Option<&str>) -> Result<Url, CallError> {
+    let limit = max_results.to_string();
+    let mut query = vec![("maxResults", limit.as_str()), ("type", "CUSTOM")];
+    if let Some(next) = token {
+        query.push(("nextToken", next));
+    }
+    agentcore_url(region, "/browsers", &query)
+}
+
+fn agent_code_interpreters_url(
+    region: &str,
+    max_results: u32,
+    token: Option<&str>,
+) -> Result<Url, CallError> {
+    let limit = max_results.to_string();
+    let mut query = vec![("maxResults", limit.as_str()), ("type", "CUSTOM")];
+    if let Some(next) = token {
+        query.push(("nextToken", next));
+    }
+    agentcore_url(region, "/code-interpreters", &query)
+}
+
+/// Returns true iff AWS explicitly returned a documented unsupported-Region error code (never
+/// matching access denials, throttling, or credential/signing errors).
+fn is_unsupported_region_http_error(err: &AwsRequestError) -> bool {
+    err.http.classify() == CallError::Unavailable
+        && matches!(
+            err.http.code.as_deref(),
+            Some("UnsupportedRegionException" | "InvalidRegionException")
+        )
+}
+
+/// Verifies that local DNS works and `region` itself is a live AWS Region by resolving the
+/// universal regional EC2 endpoint (`ec2.<region>.<suffix>:443`). This separates an endpoint
+/// absent in an unsupported Region (`bedrock-agentcore-control.<region>` NXDOMAIN while
+/// `ec2.<region>` resolves) from a general DNS/network outage (where `ec2.<region>` also fails
+/// to resolve and the call must fail closed).
+async fn region_baseline_dns_resolves(region: &str) -> bool {
+    if !sigv4::is_valid_aws_region(region) {
+        return false;
+    }
+    let host = format!("ec2.{region}.{}", sigv4::dns_suffix(region));
+    matches!(
+        tokio::time::timeout(REQUEST_TIMEOUT, tokio::net::lookup_host((host.as_str(), 443))).await,
+        Ok(Ok(mut addrs)) if addrs.next().is_some()
+    )
+}
+
+/// Classifies a failed Bedrock AgentCore request into either `NotAvailableInRegion` (when the
+/// service is not deployed in `region`) or a fail-closed [`CallError`] (auth, throttling, or
+/// genuine network/service failure).
+async fn classify_agentcore_error_with<T, F, Fut>(
+    err: &AwsRequestError,
+    region_dns_ok: F,
+) -> Result<RegionalService<T>, CallError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    if is_unsupported_region_http_error(err) {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    if err.dns_not_found && region_dns_ok().await {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    Err(err.classify())
+}
+
+/// Classifies a failed Bedrock AgentCore permission probe into `Available(())` (documented
+/// not-found on a `Get*` probe), `NotAvailableInRegion` (service not deployed in `region`), or
+/// a fail-closed [`CallError`].
+async fn classify_agentcore_probe_error_with<F, Fut>(
+    err: &AwsRequestError,
+    not_found: &[&str],
+    region_dns_ok: F,
+) -> Result<RegionalService<()>, CallError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    if is_unsupported_region_http_error(err) {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    if err.dns_not_found && region_dns_ok().await {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    if !not_found.is_empty() {
+        return sigv4::http_granted_or_not_found(&err.http, not_found)
+            .map(|()| RegionalService::Available(()));
+    }
+    Err(err.classify())
+}
+
+async fn send_agentcore(
+    session: &Session,
+    method: Method,
+    url: &Url,
+    region: &str,
+) -> Result<Value, AwsRequestError> {
+    let request = JsonRequest {
+        method,
+        url,
+        region,
+        service: AGENTCORE_SERVICE,
+        content_type: None,
+        amz_target: None,
+    };
+    sigv4::send_json_detailed_with_retry(session, &request, None).await
+}
+
+fn parse_agent_runtimes_page(body: &Value) -> Result<Page<AgentRuntimeSummary>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "agentRuntimes")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let rt = require_object(entry)?;
+        items.push(AgentRuntimeSummary {
+            id: require_non_empty_string(rt, "agentRuntimeId")?,
+            name: require_non_empty_string(rt, "agentRuntimeName")?,
+        });
+    }
     Ok(Page {
-        items: output
-            .agent_runtimes()
-            .iter()
-            .map(|rt| {
-                Ok(AgentRuntimeSummary {
-                    id: named(Some(rt.agent_runtime_id()))?,
-                    name: named(Some(rt.agent_runtime_name()))?,
-                    version: rt.agent_runtime_version().trim().to_owned(),
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
+        items,
+        next: optional_token(obj, "nextToken")?,
+    })
+}
+
+fn parse_agent_runtime_details(body: &Value) -> Result<AgentRuntimeDetails, CallError> {
+    let obj = require_object(body)?;
+    let network_mode = match optional_object(obj, "networkConfiguration")? {
+        Some(net) => optional_trimmed_string(net, "networkMode")?,
+        None => None,
+    };
+    let has_capacity_provider = obj
+        .get("capacityProviderConfiguration")
+        .is_some_and(|v| !v.is_null());
+    Ok(AgentRuntimeDetails {
+        id: require_non_empty_string(obj, "agentRuntimeId")?,
+        name: require_non_empty_string(obj, "agentRuntimeName")?,
+        version: optional_trimmed_string(obj, "agentRuntimeVersion")?.unwrap_or_default(),
+        network_mode,
+        has_capacity_provider,
     })
 }
 
 pub(super) async fn agent_runtimes(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
-) -> Result<Page<AgentRuntimeSummary>, CallError> {
-    let output = agent_runtimes_page(&aws_sdk_bedrockagentcorecontrol::Client::new(config), token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    agent_runtimes_listing(&output)
-}
-
-fn agent_runtime_read(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    runtime_id: &str,
-) -> GetAgentRuntimeFluentBuilder {
-    client.get_agent_runtime().agent_runtime_id(runtime_id)
-}
-
-fn agent_runtime_details(output: &GetAgentRuntimeOutput) -> Result<AgentRuntimeDetails, CallError> {
-    let net = output.network_configuration();
-    let vpc = net.and_then(|cfg| cfg.network_mode_config());
-    Ok(AgentRuntimeDetails {
-        id: named(Some(output.agent_runtime_id()))?,
-        name: named(Some(output.agent_runtime_name()))?,
-        version: output.agent_runtime_version().trim().to_owned(),
-        network_mode: net.map(|cfg| cfg.network_mode().as_str().to_owned()),
-        subnets: vpc.map(|v| clean_ids(v.subnets())).unwrap_or_default(),
-        security_groups: vpc
-            .map(|v| clean_ids(v.security_groups()))
-            .unwrap_or_default(),
-        has_capacity_provider: output.capacity_provider_configuration().is_some(),
-    })
+) -> Result<RegionalService<Page<AgentRuntimeSummary>>, CallError> {
+    if token.is_none() && session.is_agentcore_unavailable_in(region) {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    let url = agent_runtimes_url(region, AGENT_RUNTIMES_PAGE, token.as_deref())?;
+    match send_agentcore(session, Method::POST, &url, region).await {
+        Ok(body) => Ok(RegionalService::Available(parse_agent_runtimes_page(&body)?)),
+        Err(err) if token.is_none() => {
+            let outcome =
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+            if matches!(outcome, RegionalService::NotAvailableInRegion) {
+                session.mark_agentcore_unavailable_in(region);
+            }
+            Ok(outcome)
+        }
+        Err(err) => Err(err.classify()),
+    }
 }
 
 pub(super) async fn agent_runtime(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     runtime_id: &str,
 ) -> Result<AgentRuntimeDetails, CallError> {
-    let output = agent_runtime_read(
-        &aws_sdk_bedrockagentcorecontrol::Client::new(config),
-        runtime_id,
-    )
-    .send()
-    .await
-    .map_err(|error| classify(&error))?;
-    agent_runtime_details(&output)
+    let path = agentcore_resource_path("/runtimes", runtime_id)?;
+    let url = agentcore_url(region, &path, &[])?;
+    let body = send_agentcore(session, Method::GET, &url, region)
+        .await
+        .map_err(|err| err.classify())?;
+    parse_agent_runtime_details(&body)
 }
 
-fn agent_gateways_page(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    token: Option<String>,
-) -> ListGatewaysFluentBuilder {
-    client
-        .list_gateways()
-        .max_results(AGENT_GATEWAYS_PAGE)
-        .set_next_token(token)
-}
-
-fn agent_gateways_probe(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-) -> ListGatewaysFluentBuilder {
-    client.list_gateways().max_results(PROBE_PAGE)
-}
-
-fn agent_gateways_listing(
-    output: &ListGatewaysOutput,
-) -> Result<Page<AgentGatewaySummary>, CallError> {
+fn parse_agent_gateways_page(body: &Value) -> Result<Page<AgentGatewaySummary>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "items")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let gw = require_object(entry)?;
+        items.push(AgentGatewaySummary {
+            id: require_non_empty_string(gw, "gatewayId")?,
+            name: require_non_empty_string(gw, "name")?,
+        });
+    }
     Ok(Page {
-        items: output
-            .items()
-            .iter()
-            .map(|gw| {
-                Ok(AgentGatewaySummary {
-                    id: named(Some(gw.gateway_id()))?,
-                    name: named(Some(gw.name()))?,
-                    authorizer_type: gw.authorizer_type().as_str().to_owned(),
-                    protocol_type: gw.protocol_type().as_str().to_owned(),
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
+        items,
+        next: optional_token(obj, "nextToken")?,
+    })
+}
+
+fn parse_agent_gateway_details(body: &Value) -> Result<AgentGatewayDetails, CallError> {
+    let obj = require_object(body)?;
+    Ok(AgentGatewayDetails {
+        id: require_non_empty_string(obj, "gatewayId")?,
+        name: require_non_empty_string(obj, "name")?,
+        authorizer_type: require_non_empty_string(obj, "authorizerType")?,
+        protocol_type: optional_trimmed_string(obj, "protocolType")?.unwrap_or_default(),
+        gateway_url: optional_trimmed_string(obj, "gatewayUrl")?,
     })
 }
 
 pub(super) async fn agent_gateways(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
-) -> Result<Page<AgentGatewaySummary>, CallError> {
-    let output = agent_gateways_page(&aws_sdk_bedrockagentcorecontrol::Client::new(config), token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    agent_gateways_listing(&output)
-}
-
-fn agent_gateway_read(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    gateway_id: &str,
-) -> GetGatewayFluentBuilder {
-    client.get_gateway().gateway_identifier(gateway_id)
-}
-
-fn agent_gateway_details(output: &GetGatewayOutput) -> Result<AgentGatewayDetails, CallError> {
-    Ok(AgentGatewayDetails {
-        id: named(Some(output.gateway_id()))?,
-        name: named(Some(output.name()))?,
-        authorizer_type: output.authorizer_type().as_str().to_owned(),
-        protocol_type: output.protocol_type().as_str().to_owned(),
-        gateway_url: non_empty_trimmed(output.gateway_url()),
-    })
+) -> Result<RegionalService<Page<AgentGatewaySummary>>, CallError> {
+    if token.is_none() && session.is_agentcore_unavailable_in(region) {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    let url = agent_gateways_url(region, AGENT_GATEWAYS_PAGE, token.as_deref())?;
+    match send_agentcore(session, Method::GET, &url, region).await {
+        Ok(body) => Ok(RegionalService::Available(parse_agent_gateways_page(&body)?)),
+        Err(err) if token.is_none() => {
+            let outcome =
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+            if matches!(outcome, RegionalService::NotAvailableInRegion) {
+                session.mark_agentcore_unavailable_in(region);
+            }
+            Ok(outcome)
+        }
+        Err(err) => Err(err.classify()),
+    }
 }
 
 pub(super) async fn agent_gateway(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     gateway_id: &str,
 ) -> Result<AgentGatewayDetails, CallError> {
-    let output = agent_gateway_read(
-        &aws_sdk_bedrockagentcorecontrol::Client::new(config),
-        gateway_id,
-    )
-    .send()
-    .await
-    .map_err(|error| classify(&error))?;
-    agent_gateway_details(&output)
+    let path = agentcore_resource_path("/gateways", gateway_id)?;
+    let url = agentcore_url(region, &path, &[])?;
+    let body = send_agentcore(session, Method::GET, &url, region)
+        .await
+        .map_err(|err| err.classify())?;
+    parse_agent_gateway_details(&body)
 }
 
-fn agent_browsers_page(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    token: Option<String>,
-) -> ListBrowsersFluentBuilder {
-    client
-        .list_browsers()
-        .r#type(ResourceType::Custom)
-        .max_results(AGENT_BROWSERS_PAGE)
-        .set_next_token(token)
-}
-
-fn agent_browsers_probe(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-) -> ListBrowsersFluentBuilder {
-    client
-        .list_browsers()
-        .r#type(ResourceType::Custom)
-        .max_results(PROBE_PAGE)
-}
-
-fn agent_browsers_listing(
-    output: &ListBrowsersOutput,
-) -> Result<Page<AgentBrowserSummary>, CallError> {
+fn parse_agent_browsers_page(body: &Value) -> Result<Page<AgentBrowserSummary>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "browserSummaries")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let browser = require_object(entry)?;
+        items.push(AgentBrowserSummary {
+            id: require_non_empty_string(browser, "browserId")?,
+            name: optional_trimmed_string(browser, "name")?,
+        });
+    }
     Ok(Page {
-        items: output
-            .browser_summaries()
-            .iter()
-            .map(|browser| {
-                Ok(AgentBrowserSummary {
-                    id: named(Some(browser.browser_id()))?,
-                    name: non_empty_trimmed(browser.name()),
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
+        items,
+        next: optional_token(obj, "nextToken")?,
+    })
+}
+
+fn parse_agent_browser_details(body: &Value) -> Result<AgentBrowserDetails, CallError> {
+    let obj = require_object(body)?;
+    let network_mode = match optional_object(obj, "networkConfiguration")? {
+        Some(net) => optional_trimmed_string(net, "networkMode")?,
+        None => None,
+    };
+    Ok(AgentBrowserDetails {
+        id: require_non_empty_string(obj, "browserId")?,
+        name: require_non_empty_string(obj, "name")?,
+        network_mode,
     })
 }
 
 pub(super) async fn agent_browsers(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
-) -> Result<Page<AgentBrowserSummary>, CallError> {
-    let output = agent_browsers_page(&aws_sdk_bedrockagentcorecontrol::Client::new(config), token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    agent_browsers_listing(&output)
-}
-
-fn agent_browser_read(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    browser_id: &str,
-) -> GetBrowserFluentBuilder {
-    client.get_browser().browser_id(browser_id)
-}
-
-fn agent_browser_details(output: &GetBrowserOutput) -> Result<AgentBrowserDetails, CallError> {
-    let net = output.network_configuration();
-    let vpc = net.and_then(|cfg| cfg.vpc_config());
-    Ok(AgentBrowserDetails {
-        id: named(Some(output.browser_id()))?,
-        name: named(Some(output.name()))?,
-        network_mode: net.map(|cfg| cfg.network_mode().as_str().to_owned()),
-        subnets: vpc.map(|v| clean_ids(v.subnets())).unwrap_or_default(),
-        security_groups: vpc
-            .map(|v| clean_ids(v.security_groups()))
-            .unwrap_or_default(),
-    })
+) -> Result<RegionalService<Page<AgentBrowserSummary>>, CallError> {
+    if token.is_none() && session.is_agentcore_unavailable_in(region) {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    let url = agent_browsers_url(region, AGENT_BROWSERS_PAGE, token.as_deref())?;
+    match send_agentcore(session, Method::POST, &url, region).await {
+        Ok(body) => Ok(RegionalService::Available(parse_agent_browsers_page(&body)?)),
+        Err(err) if token.is_none() => {
+            let outcome =
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+            if matches!(outcome, RegionalService::NotAvailableInRegion) {
+                session.mark_agentcore_unavailable_in(region);
+            }
+            Ok(outcome)
+        }
+        Err(err) => Err(err.classify()),
+    }
 }
 
 pub(super) async fn agent_browser(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     browser_id: &str,
 ) -> Result<AgentBrowserDetails, CallError> {
-    let output = agent_browser_read(
-        &aws_sdk_bedrockagentcorecontrol::Client::new(config),
-        browser_id,
-    )
-    .send()
-    .await
-    .map_err(|error| classify(&error))?;
-    agent_browser_details(&output)
+    let path = agentcore_resource_path("/browsers", browser_id)?;
+    let url = agentcore_url(region, &path, &[])?;
+    let body = send_agentcore(session, Method::GET, &url, region)
+        .await
+        .map_err(|err| err.classify())?;
+    parse_agent_browser_details(&body)
 }
 
-fn agent_code_interpreters_page(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    token: Option<String>,
-) -> ListCodeInterpretersFluentBuilder {
-    client
-        .list_code_interpreters()
-        .r#type(ResourceType::Custom)
-        .max_results(AGENT_CODE_INTERPRETERS_PAGE)
-        .set_next_token(token)
-}
-
-fn agent_code_interpreters_probe(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-) -> ListCodeInterpretersFluentBuilder {
-    client
-        .list_code_interpreters()
-        .r#type(ResourceType::Custom)
-        .max_results(PROBE_PAGE)
-}
-
-fn agent_code_interpreters_listing(
-    output: &ListCodeInterpretersOutput,
+fn parse_agent_code_interpreters_page(
+    body: &Value,
 ) -> Result<Page<AgentCodeInterpreterSummary>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "codeInterpreterSummaries")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let ci = require_object(entry)?;
+        items.push(AgentCodeInterpreterSummary {
+            id: require_non_empty_string(ci, "codeInterpreterId")?,
+            name: optional_trimmed_string(ci, "name")?,
+        });
+    }
     Ok(Page {
-        items: output
-            .code_interpreter_summaries()
-            .iter()
-            .map(|ci| {
-                Ok(AgentCodeInterpreterSummary {
-                    id: named(Some(ci.code_interpreter_id()))?,
-                    name: non_empty_trimmed(ci.name()),
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
+        items,
+        next: optional_token(obj, "nextToken")?,
+    })
+}
+
+fn parse_agent_code_interpreter_details(
+    body: &Value,
+) -> Result<AgentCodeInterpreterDetails, CallError> {
+    let obj = require_object(body)?;
+    let network_mode = match optional_object(obj, "networkConfiguration")? {
+        Some(net) => optional_trimmed_string(net, "networkMode")?,
+        None => None,
+    };
+    Ok(AgentCodeInterpreterDetails {
+        id: require_non_empty_string(obj, "codeInterpreterId")?,
+        name: require_non_empty_string(obj, "name")?,
+        network_mode,
     })
 }
 
 pub(super) async fn agent_code_interpreters(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
-) -> Result<Page<AgentCodeInterpreterSummary>, CallError> {
-    let output =
-        agent_code_interpreters_page(&aws_sdk_bedrockagentcorecontrol::Client::new(config), token)
-            .send()
-            .await
-            .map_err(|error| classify(&error))?;
-    agent_code_interpreters_listing(&output)
-}
-
-fn agent_code_interpreter_read(
-    client: &aws_sdk_bedrockagentcorecontrol::Client,
-    code_interpreter_id: &str,
-) -> GetCodeInterpreterFluentBuilder {
-    client
-        .get_code_interpreter()
-        .code_interpreter_id(code_interpreter_id)
-}
-
-fn agent_code_interpreter_details(
-    output: &GetCodeInterpreterOutput,
-) -> Result<AgentCodeInterpreterDetails, CallError> {
-    let net = output.network_configuration();
-    let vpc = net.and_then(|cfg| cfg.vpc_config());
-    Ok(AgentCodeInterpreterDetails {
-        id: named(Some(output.code_interpreter_id()))?,
-        name: named(Some(output.name()))?,
-        network_mode: net.map(|cfg| cfg.network_mode().as_str().to_owned()),
-        subnets: vpc.map(|v| clean_ids(v.subnets())).unwrap_or_default(),
-        security_groups: vpc
-            .map(|v| clean_ids(v.security_groups()))
-            .unwrap_or_default(),
-    })
+) -> Result<RegionalService<Page<AgentCodeInterpreterSummary>>, CallError> {
+    if token.is_none() && session.is_agentcore_unavailable_in(region) {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    let url = agent_code_interpreters_url(region, AGENT_CODE_INTERPRETERS_PAGE, token.as_deref())?;
+    match send_agentcore(session, Method::POST, &url, region).await {
+        Ok(body) => Ok(RegionalService::Available(
+            parse_agent_code_interpreters_page(&body)?,
+        )),
+        Err(err) if token.is_none() => {
+            let outcome =
+                classify_agentcore_error_with(&err, || region_baseline_dns_resolves(region)).await?;
+            if matches!(outcome, RegionalService::NotAvailableInRegion) {
+                session.mark_agentcore_unavailable_in(region);
+            }
+            Ok(outcome)
+        }
+        Err(err) => Err(err.classify()),
+    }
 }
 
 pub(super) async fn agent_code_interpreter(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     code_interpreter_id: &str,
 ) -> Result<AgentCodeInterpreterDetails, CallError> {
-    let output = agent_code_interpreter_read(
-        &aws_sdk_bedrockagentcorecontrol::Client::new(config),
-        code_interpreter_id,
-    )
-    .send()
-    .await
-    .map_err(|error| classify(&error))?;
-    agent_code_interpreter_details(&output)
+    let path = agentcore_resource_path("/code-interpreters", code_interpreter_id)?;
+    let url = agentcore_url(region, &path, &[])?;
+    let body = send_agentcore(session, Method::GET, &url, region)
+        .await
+        .map_err(|err| err.classify())?;
+    parse_agent_code_interpreter_details(&body)
+}
+
+/// Probes one Bedrock AgentCore permission in `region`, returning `NotAvailableInRegion` when the
+/// service is not deployed there, `Available(())` when granted, or `Err(CallError)` on genuine
+/// denial, throttling, or availability failures.
+pub(super) async fn probe_bedrock_agentcore(
+    session: &Session,
+    probe: CriticalProbe,
+    region: &str,
+) -> Result<RegionalService<()>, CallError> {
+    if session.is_agentcore_unavailable_in(region) {
+        return Ok(RegionalService::NotAvailableInRegion);
+    }
+    let (method, url, not_found): (Method, Url, &[&str]) = match probe {
+        CriticalProbe::AgentRuntimes => (
+            Method::POST,
+            agent_runtimes_url(region, PROBE_PAGE, None)?,
+            &[],
+        ),
+        CriticalProbe::AgentRuntime => (
+            Method::GET,
+            agentcore_url(
+                region,
+                &agentcore_resource_path("/runtimes", AGENTCORE_UNDERSCORE_PROBE_ID)?,
+                &[],
+            )?,
+            missing::AGENTCORE,
+        ),
+        CriticalProbe::AgentGateways => (
+            Method::GET,
+            agent_gateways_url(region, PROBE_PAGE, None)?,
+            &[],
+        ),
+        CriticalProbe::AgentGateway => (
+            Method::GET,
+            agentcore_url(
+                region,
+                &agentcore_resource_path("/gateways", AGENTCORE_GATEWAY_PROBE_ID)?,
+                &[],
+            )?,
+            missing::AGENTCORE,
+        ),
+        CriticalProbe::AgentBrowsers => (
+            Method::POST,
+            agent_browsers_url(region, PROBE_PAGE, None)?,
+            &[],
+        ),
+        CriticalProbe::AgentBrowser => (
+            Method::GET,
+            agentcore_url(
+                region,
+                &agentcore_resource_path("/browsers", AGENTCORE_UNDERSCORE_PROBE_ID)?,
+                &[],
+            )?,
+            missing::AGENTCORE,
+        ),
+        CriticalProbe::AgentCodeInterpreters => (
+            Method::POST,
+            agent_code_interpreters_url(region, PROBE_PAGE, None)?,
+            &[],
+        ),
+        CriticalProbe::AgentCodeInterpreter => (
+            Method::GET,
+            agentcore_url(
+                region,
+                &agentcore_resource_path("/code-interpreters", AGENTCORE_UNDERSCORE_PROBE_ID)?,
+                &[],
+            )?,
+            missing::AGENTCORE,
+        ),
+        _ => return Err(CallError::Unavailable),
+    };
+    match send_agentcore(session, method, &url, region).await {
+        Ok(_) => Ok(RegionalService::Available(())),
+        Err(err) => {
+            let outcome = classify_agentcore_probe_error_with(&err, not_found, || {
+                region_baseline_dns_resolves(region)
+            })
+            .await?;
+            if matches!(outcome, RegionalService::NotAvailableInRegion) {
+                session.mark_agentcore_unavailable_in(region);
+            }
+            Ok(outcome)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
-// AWS CodeBuild projects
+// AWS CodeBuild projects (AWS JSON 1.1)
 // ---------------------------------------------------------------------------
+
+fn codebuild_list_projects_payload(token: Option<&str>) -> Value {
+    match token {
+        Some(next) => json!({ "nextToken": next }),
+        None => json!({}),
+    }
+}
+
+fn parse_codebuild_project_names_page(body: &Value) -> Result<Page<String>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "projects")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        match entry {
+            Value::String(name) if !name.trim().is_empty() => items.push(name.trim().to_owned()),
+            _ => return Err(CallError::Unavailable),
+        }
+    }
+    Ok(Page {
+        items,
+        next: optional_token(obj, "nextToken")?,
+    })
+}
 
 /// `ListProjects` returns up to 100 project names per response and accepts only `nextToken` (no
 /// page size parameter).
 /// https://docs.aws.amazon.com/codebuild/latest/APIReference/API_ListProjects.html
-fn codebuild_project_names_page(
-    client: &aws_sdk_codebuild::Client,
-    token: Option<String>,
-) -> ListProjectsFluentBuilder {
-    client.list_projects().set_next_token(token)
-}
-
-fn codebuild_project_names_listing(output: &ListProjectsOutput) -> Result<Page<String>, CallError> {
-    Ok(Page {
-        items: output
-            .projects()
-            .iter()
-            .map(|name| named(Some(name.as_str())))
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
-    })
-}
-
 pub(super) async fn codebuild_project_names(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
 ) -> Result<Page<String>, CallError> {
-    let output = codebuild_project_names_page(&aws_sdk_codebuild::Client::new(config), token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    codebuild_project_names_listing(&output)
+    let payload = codebuild_list_projects_payload(token.as_deref());
+    let body = post_amz_json(
+        session,
+        "codebuild",
+        region,
+        CODEBUILD_SERVICE,
+        &format!("{CODEBUILD_TARGET_PREFIX}.ListProjects"),
+        &payload,
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_codebuild_project_names_page(&body)
 }
 
-fn codebuild_projects_request(
-    client: &aws_sdk_codebuild::Client,
-    names: &[String],
-) -> BatchGetProjectsFluentBuilder {
-    client.batch_get_projects().set_names(Some(names.to_vec()))
-}
-
-fn codebuild_projects_probe(client: &aws_sdk_codebuild::Client) -> BatchGetProjectsFluentBuilder {
-    client.batch_get_projects().names(PROBE_NAME)
-}
-
-/// Maps `BatchGetProjectsOutput`, reading only variable names and types and intentionally never
-/// reading or retaining `EnvironmentVariable::value()`.
-fn codebuild_projects_batch(output: &BatchGetProjectsOutput) -> Result<CodeBuildBatch, CallError> {
-    let projects = output
-        .projects()
-        .iter()
-        .map(|project| {
-            let environment_variables = project.environment().map(|env| {
-                env.environment_variables()
-                    .iter()
-                    .map(|var| CodeBuildEnvVar {
-                        name: var.name().to_owned(),
-                        var_type: var.r#type().map(|t| t.as_str().to_owned()),
-                    })
-                    .collect()
-            });
-            Ok(CodeBuildProject {
-                name: named(project.name())?,
-                environment_variables,
-            })
-        })
-        .collect::<Result<Vec<_>, CallError>>()?;
-    let projects_not_found = output
-        .projects_not_found()
-        .iter()
-        .map(|name| name.trim().to_owned())
-        .filter(|name| !name.is_empty())
-        .collect();
+/// Maps `BatchGetProjects` JSON, reading only variable names and types and intentionally never
+/// reading or retaining `value`.
+fn parse_codebuild_projects_batch(body: &Value) -> Result<CodeBuildBatch, CallError> {
+    let obj = require_object(body)?;
+    let projects_list = optional_array(obj, "projects")?;
+    let mut projects = Vec::with_capacity(projects_list.len());
+    for entry in projects_list {
+        let project = require_object(entry)?;
+        let name = require_non_empty_string(project, "name")?;
+        let environment_variables = match optional_object(project, "environment")? {
+            None => None,
+            Some(env) => {
+                let vars_list = optional_array(env, "environmentVariables")?;
+                let mut vars = Vec::with_capacity(vars_list.len());
+                for var_entry in vars_list {
+                    let var = require_object(var_entry)?;
+                    let var_name = match var.get("name") {
+                        Some(Value::String(s)) => s.clone(),
+                        _ => return Err(CallError::Unavailable),
+                    };
+                    let var_type = optional_trimmed_string(var, "type")?;
+                    vars.push(CodeBuildEnvVar {
+                        name: var_name,
+                        var_type,
+                    });
+                }
+                Some(vars)
+            }
+        };
+        projects.push(CodeBuildProject {
+            name,
+            environment_variables,
+        });
+    }
+    let projects_not_found = parse_string_list(optional_array(obj, "projectsNotFound")?)?;
     Ok(CodeBuildBatch {
         projects,
         projects_not_found,
@@ -680,426 +1039,481 @@ fn codebuild_projects_batch(output: &BatchGetProjectsOutput) -> Result<CodeBuild
 }
 
 pub(super) async fn codebuild_projects(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     names: &[String],
 ) -> Result<CodeBuildBatch, CallError> {
-    let output = codebuild_projects_request(&aws_sdk_codebuild::Client::new(config), names)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    codebuild_projects_batch(&output)
+    let payload = json!({ "names": names });
+    let body = post_amz_json(
+        session,
+        "codebuild",
+        region,
+        CODEBUILD_SERVICE,
+        &format!("{CODEBUILD_TARGET_PREFIX}.BatchGetProjects"),
+        &payload,
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_codebuild_projects_batch(&body)
 }
 
 // ---------------------------------------------------------------------------
-// AWS DMS replication instances
+// AWS DMS replication instances (AWS JSON 1.1)
 // ---------------------------------------------------------------------------
 
-fn dms_replication_instances_page(
-    client: &aws_sdk_databasemigration::Client,
-    token: Option<String>,
-) -> DescribeReplicationInstancesFluentBuilder {
-    client
-        .describe_replication_instances()
-        .max_records(DMS_REPLICATION_INSTANCES_PAGE)
-        .set_marker(token)
+fn dms_describe_payload(max_records: u32, token: Option<&str>) -> Value {
+    let mut payload = json!({ "MaxRecords": max_records });
+    if let Some(marker) = token {
+        payload["Marker"] = Value::String(marker.to_owned());
+    }
+    payload
 }
 
-fn dms_replication_instances_probe(
-    client: &aws_sdk_databasemigration::Client,
-) -> Result<DescribeReplicationInstancesFluentBuilder, CallError> {
-    let filter = DmsFilter::builder()
-        .name("replication-instance-id")
-        .values(PROBE_NAME)
-        .build()
-        .map_err(|_| CallError::Unavailable)?;
-    Ok(client.describe_replication_instances().filters(filter))
+fn dms_probe_payload() -> Value {
+    json!({
+        "Filters": [{
+            "Name": "replication-instance-id",
+            "Values": [PROBE_NAME],
+        }]
+    })
 }
 
-fn dms_replication_instances_listing(
-    output: &DescribeReplicationInstancesOutput,
+fn parse_dms_replication_instances_page(
+    body: &Value,
 ) -> Result<Page<DmsReplicationInstance>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "ReplicationInstances")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let inst = require_object(entry)?;
+        let id = require_non_empty_string(inst, "ReplicationInstanceIdentifier")?;
+        let class = optional_trimmed_string(inst, "ReplicationInstanceClass")?;
+        let status = optional_trimmed_string(inst, "ReplicationInstanceStatus")?;
+        let publicly_accessible = optional_bool(inst, "PubliclyAccessible")?;
+        let vpc_id = match optional_object(inst, "ReplicationSubnetGroup")? {
+            Some(grp) => optional_trimmed_string(grp, "VpcId")?,
+            None => None,
+        };
+        let mut security_groups = Vec::new();
+        for sg_entry in optional_array(inst, "VpcSecurityGroups")? {
+            let sg = require_object(sg_entry)?;
+            if let Some(sg_id) = optional_trimmed_string(sg, "VpcSecurityGroupId")? {
+                security_groups.push(sg_id);
+            }
+        }
+        items.push(DmsReplicationInstance {
+            id,
+            class,
+            status,
+            publicly_accessible,
+            vpc_id,
+            security_groups,
+        });
+    }
     Ok(Page {
-        items: output
-            .replication_instances()
-            .iter()
-            .map(|inst| {
-                let security_groups = inst
-                    .vpc_security_groups()
-                    .iter()
-                    .filter_map(|sg| non_empty_trimmed(sg.vpc_security_group_id()))
-                    .collect();
-                Ok(DmsReplicationInstance {
-                    id: named(inst.replication_instance_identifier())?,
-                    class: non_empty_trimmed(inst.replication_instance_class()),
-                    status: non_empty_trimmed(inst.replication_instance_status()),
-                    publicly_accessible: inst.publicly_accessible(),
-                    vpc_id: inst
-                        .replication_subnet_group()
-                        .and_then(|grp| non_empty_trimmed(grp.vpc_id())),
-                    security_groups,
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.marker()),
+        items,
+        next: optional_token(obj, "Marker")?,
     })
 }
 
 pub(super) async fn dms_replication_instances(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
 ) -> Result<Page<DmsReplicationInstance>, CallError> {
-    let output =
-        dms_replication_instances_page(&aws_sdk_databasemigration::Client::new(config), token)
-            .send()
-            .await
-            .map_err(|error| classify(&error))?;
-    dms_replication_instances_listing(&output)
+    let payload = dms_describe_payload(DMS_REPLICATION_INSTANCES_PAGE, token.as_deref());
+    let body = post_amz_json(
+        session,
+        "dms",
+        region,
+        DMS_SERVICE,
+        &format!("{DMS_TARGET_PREFIX}.DescribeReplicationInstances"),
+        &payload,
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_dms_replication_instances_page(&body)
 }
 
 // ---------------------------------------------------------------------------
-// Amazon EMR clusters, primary nodes, and block public access
+// Amazon EMR clusters, primary nodes, and block public access (AWS JSON 1.1)
 // ---------------------------------------------------------------------------
 
-/// `ListClusters` returns at most 50 clusters per call and accepts no page size parameter.
-/// https://docs.aws.amazon.com/emr/latest/APIReference/API_ListClusters.html
-fn emr_clusters_page(
-    client: &aws_sdk_emr::Client,
-    token: Option<String>,
-) -> ListClustersFluentBuilder {
-    client
-        .list_clusters()
-        .cluster_states(ClusterState::Running)
-        .cluster_states(ClusterState::Waiting)
-        .set_marker(token)
+fn emr_list_clusters_payload(states: &[&str], token: Option<&str>) -> Value {
+    let mut payload = json!({ "ClusterStates": states });
+    if let Some(marker) = token {
+        payload["Marker"] = Value::String(marker.to_owned());
+    }
+    payload
 }
 
-fn emr_clusters_probe(client: &aws_sdk_emr::Client) -> ListClustersFluentBuilder {
-    client.list_clusters().cluster_states(ClusterState::Running)
-}
-
-fn emr_clusters_listing(output: &ListClustersOutput) -> Result<Page<EmrClusterSummary>, CallError> {
+fn parse_emr_clusters_page(body: &Value) -> Result<Page<EmrClusterSummary>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "Clusters")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let cluster = require_object(entry)?;
+        items.push(EmrClusterSummary {
+            id: require_non_empty_string(cluster, "Id")?,
+            name: optional_trimmed_string(cluster, "Name")?,
+        });
+    }
     Ok(Page {
-        items: output
-            .clusters()
-            .iter()
-            .map(|cluster| {
-                Ok(EmrClusterSummary {
-                    id: named(cluster.id())?,
-                    name: non_empty_trimmed(cluster.name()),
-                    state: cluster
-                        .status()
-                        .and_then(|s| s.state())
-                        .map(|s| s.as_str().to_owned()),
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.marker()),
+        items,
+        next: optional_token(obj, "Marker")?,
     })
 }
 
+/// `ListClusters` returns at most 50 clusters per call and accepts no page size parameter.
+/// https://docs.aws.amazon.com/emr/latest/APIReference/API_ListClusters.html
 pub(super) async fn emr_clusters(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
 ) -> Result<Page<EmrClusterSummary>, CallError> {
-    let output = emr_clusters_page(&aws_sdk_emr::Client::new(config), token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    emr_clusters_listing(&output)
+    let payload = emr_list_clusters_payload(&["RUNNING", "WAITING"], token.as_deref());
+    let body = post_amz_json(
+        session,
+        "elasticmapreduce",
+        region,
+        EMR_SERVICE,
+        &format!("{EMR_TARGET_PREFIX}.ListClusters"),
+        &payload,
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_emr_clusters_page(&body)
 }
 
-fn emr_cluster_read(
-    client: &aws_sdk_emr::Client,
-    cluster_id: &str,
-) -> DescribeClusterFluentBuilder {
-    client.describe_cluster().cluster_id(cluster_id)
-}
-
-fn emr_cluster_details(output: &DescribeClusterOutput) -> Result<EmrClusterDetails, CallError> {
-    let cluster = output.cluster().ok_or(CallError::Unavailable)?;
+fn parse_emr_cluster_details(body: &Value) -> Result<EmrClusterDetails, CallError> {
+    let obj = require_object(body)?;
+    let cluster = optional_object(obj, "Cluster")?.ok_or(CallError::Unavailable)?;
     Ok(EmrClusterDetails {
-        id: named(cluster.id())?,
-        name: non_empty_trimmed(cluster.name()),
-        instance_collection_type: cluster
-            .instance_collection_type()
-            .map(|kind| kind.as_str().to_owned()),
+        instance_collection_type: optional_trimmed_string(cluster, "InstanceCollectionType")?,
     })
 }
 
 pub(super) async fn emr_cluster(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     cluster_id: &str,
 ) -> Result<EmrClusterDetails, CallError> {
-    let output = emr_cluster_read(&aws_sdk_emr::Client::new(config), cluster_id)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    emr_cluster_details(&output)
+    let payload = json!({ "ClusterId": cluster_id });
+    let body = post_amz_json(
+        session,
+        "elasticmapreduce",
+        region,
+        EMR_SERVICE,
+        &format!("{EMR_TARGET_PREFIX}.DescribeCluster"),
+        &payload,
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_emr_cluster_details(&body)
 }
 
-/// `ListInstances` takes `InstanceGroupTypes=MASTER` for `INSTANCE_GROUP` clusters or
-/// `InstanceFleetType=MASTER` for `INSTANCE_FLEET` clusters, and pages via `Marker`.
+/// `ListInstances` takes `InstanceGroupTypes=["MASTER"]` for `INSTANCE_GROUP` clusters or
+/// `InstanceFleetType="MASTER"` for `INSTANCE_FLEET` clusters, and pages via `Marker`.
 /// https://docs.aws.amazon.com/emr/latest/APIReference/API_ListInstances.html
-fn emr_primary_instances_page(
-    client: &aws_sdk_emr::Client,
+fn emr_list_instances_payload(
     cluster_id: &str,
     collection: EmrInstanceCollection,
-    token: Option<String>,
-) -> ListInstancesFluentBuilder {
-    let builder = client
-        .list_instances()
-        .cluster_id(cluster_id)
-        .set_marker(token);
-    match collection {
-        EmrInstanceCollection::InstanceGroup => {
-            builder.instance_group_types(InstanceGroupType::Master)
-        }
-        EmrInstanceCollection::InstanceFleet => {
-            builder.instance_fleet_type(InstanceFleetType::Master)
-        }
+    token: Option<&str>,
+) -> Value {
+    let mut payload = match collection {
+        EmrInstanceCollection::InstanceGroup => json!({
+            "ClusterId": cluster_id,
+            "InstanceGroupTypes": ["MASTER"],
+        }),
+        EmrInstanceCollection::InstanceFleet => json!({
+            "ClusterId": cluster_id,
+            "InstanceFleetType": "MASTER",
+        }),
+    };
+    if let Some(marker) = token {
+        payload["Marker"] = Value::String(marker.to_owned());
     }
+    payload
 }
 
-fn emr_instances_probe(client: &aws_sdk_emr::Client) -> ListInstancesFluentBuilder {
-    client.list_instances().cluster_id(EMR_CLUSTER_PROBE_ID)
-}
-
-fn emr_instances_listing(output: &ListInstancesOutput) -> Result<Page<EmrInstance>, CallError> {
+fn parse_emr_instances_page(body: &Value) -> Result<Page<EmrInstance>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "Instances")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let inst = require_object(entry)?;
+        let id = optional_trimmed_string(inst, "Ec2InstanceId")?
+            .or(optional_trimmed_string(inst, "Id")?)
+            .ok_or(CallError::Unavailable)?;
+        let public_ip_address = optional_trimmed_string(inst, "PublicIpAddress")?;
+        let state = match optional_object(inst, "Status")? {
+            Some(status) => optional_trimmed_string(status, "State")?,
+            None => None,
+        };
+        items.push(EmrInstance {
+            id,
+            public_ip_address,
+            state,
+        });
+    }
     Ok(Page {
-        items: output
-            .instances()
-            .iter()
-            .map(|inst| {
-                let id = non_empty_trimmed(inst.ec2_instance_id())
-                    .or_else(|| non_empty_trimmed(inst.id()))
-                    .ok_or(CallError::Unavailable)?;
-                Ok(EmrInstance {
-                    id,
-                    public_ip_address: non_empty_trimmed(inst.public_ip_address()),
-                    state: inst
-                        .status()
-                        .and_then(|s| s.state())
-                        .map(|s| s.as_str().to_owned()),
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.marker()),
+        items,
+        next: optional_token(obj, "Marker")?,
     })
 }
 
 pub(super) async fn emr_primary_instances(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     cluster_id: &str,
     collection: EmrInstanceCollection,
     token: Option<String>,
 ) -> Result<Page<EmrInstance>, CallError> {
-    let output = emr_primary_instances_page(
-        &aws_sdk_emr::Client::new(config),
-        cluster_id,
-        collection,
-        token,
+    let payload = emr_list_instances_payload(cluster_id, collection, token.as_deref());
+    let body = post_amz_json(
+        session,
+        "elasticmapreduce",
+        region,
+        EMR_SERVICE,
+        &format!("{EMR_TARGET_PREFIX}.ListInstances"),
+        &payload,
     )
-    .send()
     .await
-    .map_err(|error| classify(&error))?;
-    emr_instances_listing(&output)
+    .map_err(|err| err.classify())?;
+    parse_emr_instances_page(&body)
 }
 
-fn emr_block_public_access_details(
-    output: &GetBlockPublicAccessConfigurationOutput,
-) -> EmrBlockPublicAccess {
-    let created_at = output
-        .block_public_access_configuration_metadata()
-        .and_then(|meta| meta.creation_date_time())
-        .and_then(|dt| DateTime::from_timestamp(dt.secs(), dt.subsec_nanos()));
-    let Some(cfg) = output.block_public_access_configuration() else {
-        return EmrBlockPublicAccess {
+/// Parses `GetBlockPublicAccessConfiguration`, intentionally ignoring
+/// `BlockPublicAccessConfigurationMetadata` (including `CreatedByArn`).
+fn parse_emr_block_public_access(body: &Value) -> Result<EmrBlockPublicAccess, CallError> {
+    let obj = require_object(body)?;
+    let Some(cfg) = optional_object(obj, "BlockPublicAccessConfiguration")? else {
+        return Ok(EmrBlockPublicAccess {
             has_configuration: false,
             block_public_security_group_rules: None,
             permitted_ranges: Vec::new(),
-            created_at,
-        };
+        });
     };
-    EmrBlockPublicAccess {
-        has_configuration: true,
-        block_public_security_group_rules: cfg.block_public_security_group_rules(),
-        permitted_ranges: cfg
-            .permitted_public_security_group_rule_ranges()
-            .iter()
-            .map(|range| EmrPortRange {
-                min_range: range.min_range(),
-                max_range: range.max_range(),
-            })
-            .collect(),
-        created_at,
+    let block_public_security_group_rules = optional_bool(cfg, "BlockPublicSecurityGroupRules")?;
+    let mut permitted_ranges = Vec::new();
+    for entry in optional_array(cfg, "PermittedPublicSecurityGroupRuleRanges")? {
+        let range = require_object(entry)?;
+        permitted_ranges.push(EmrPortRange {
+            min_range: optional_i32(range, "MinRange")?,
+            max_range: optional_i32(range, "MaxRange")?,
+        });
     }
+    Ok(EmrBlockPublicAccess {
+        has_configuration: true,
+        block_public_security_group_rules,
+        permitted_ranges,
+    })
 }
 
 pub(super) async fn emr_block_public_access(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
 ) -> Result<EmrBlockPublicAccess, CallError> {
-    let output = aws_sdk_emr::Client::new(config)
-        .get_block_public_access_configuration()
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    Ok(emr_block_public_access_details(&output))
+    let body = post_amz_json(
+        session,
+        "elasticmapreduce",
+        region,
+        EMR_SERVICE,
+        &format!("{EMR_TARGET_PREFIX}.GetBlockPublicAccessConfiguration"),
+        &json!({}),
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_emr_block_public_access(&body)
 }
 
 // ---------------------------------------------------------------------------
-// Amazon MSK clusters
+// Amazon MSK clusters (REST-JSON)
 // ---------------------------------------------------------------------------
 
-fn msk_clusters_page(
-    client: &aws_sdk_kafka::Client,
-    token: Option<String>,
-) -> ListClustersV2FluentBuilder {
-    client
-        .list_clusters_v2()
-        .max_results(MSK_CLUSTERS_PAGE)
-        .set_next_token(token)
+fn msk_clusters_url(
+    region: &str,
+    max_results: u32,
+    cluster_name_filter: Option<&str>,
+    token: Option<&str>,
+) -> Result<Url, CallError> {
+    let mut url = service_url("kafka", region, "/api/v2/clusters")?;
+    {
+        let mut pairs = url.query_pairs_mut();
+        if let Some(filter) = cluster_name_filter {
+            pairs.append_pair("clusterNameFilter", filter);
+        }
+        pairs.append_pair("maxResults", &max_results.to_string());
+        if let Some(next) = token {
+            pairs.append_pair("nextToken", next);
+        }
+    }
+    Ok(url)
 }
 
-fn msk_clusters_probe(client: &aws_sdk_kafka::Client) -> ListClustersV2FluentBuilder {
-    client
-        .list_clusters_v2()
-        .cluster_name_filter(PROBE_NAME)
-        .max_results(PROBE_PAGE)
-}
-
-fn msk_clusters_listing(output: &ListClustersV2Output) -> Result<Page<MskCluster>, CallError> {
+fn parse_msk_clusters_page(body: &Value) -> Result<Page<MskCluster>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "clusterInfoList")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let cluster = require_object(entry)?;
+        let name = require_non_empty_string(cluster, "clusterName")?;
+        let cluster_type = optional_trimmed_string(cluster, "clusterType")?;
+        let broker_info = match optional_object(cluster, "provisioned")? {
+            Some(prov) => optional_object(prov, "brokerNodeGroupInfo")?,
+            None => None,
+        };
+        let public_access_type = match broker_info {
+            Some(info) => match optional_object(info, "connectivityInfo")? {
+                Some(conn) => match optional_object(conn, "publicAccess")? {
+                    Some(pa) => optional_trimmed_string(pa, "type")?,
+                    None => None,
+                },
+                None => None,
+            },
+            None => None,
+        };
+        let security_groups = match broker_info {
+            Some(info) => parse_string_list(optional_array(info, "securityGroups")?)?,
+            None => Vec::new(),
+        };
+        items.push(MskCluster {
+            name,
+            cluster_type,
+            public_access_type,
+            security_groups,
+        });
+    }
     Ok(Page {
-        items: output
-            .cluster_info_list()
-            .iter()
-            .map(|cluster| {
-                let broker_info = cluster
-                    .provisioned()
-                    .and_then(|prov| prov.broker_node_group_info());
-                let public_access_type = broker_info
-                    .and_then(|info| info.connectivity_info())
-                    .and_then(|conn| conn.public_access())
-                    .and_then(|pa| non_empty_trimmed(pa.r#type()));
-                let security_groups = broker_info
-                    .map(|info| clean_ids(info.security_groups()))
-                    .unwrap_or_default();
-                Ok(MskCluster {
-                    name: named(cluster.cluster_name())?,
-                    cluster_type: cluster.cluster_type().map(|t| t.as_str().to_owned()),
-                    public_access_type,
-                    security_groups,
-                })
-            })
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
+        items,
+        next: optional_token(obj, "nextToken")?,
     })
 }
 
 pub(super) async fn msk_clusters(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
 ) -> Result<Page<MskCluster>, CallError> {
-    let output = msk_clusters_page(&aws_sdk_kafka::Client::new(config), token)
-        .send()
+    let url = msk_clusters_url(region, MSK_CLUSTERS_PAGE, None, token.as_deref())?;
+    let request = JsonRequest {
+        method: Method::GET,
+        url: &url,
+        region,
+        service: MSK_SERVICE,
+        content_type: None,
+        amz_target: None,
+    };
+    let body = sigv4::send_json_detailed_with_retry(session, &request, None)
         .await
-        .map_err(|error| classify(&error))?;
-    msk_clusters_listing(&output)
+        .map_err(|err| err.classify())?;
+    parse_msk_clusters_page(&body)
 }
 
 // ---------------------------------------------------------------------------
-// Amazon SageMaker notebook instances
+// Amazon SageMaker notebook instances (AWS JSON 1.1)
 // ---------------------------------------------------------------------------
 
-fn sagemaker_notebooks_page(
-    client: &aws_sdk_sagemaker::Client,
-    token: Option<String>,
-) -> ListNotebookInstancesFluentBuilder {
-    client
-        .list_notebook_instances()
-        .max_results(SAGEMAKER_NOTEBOOKS_PAGE)
-        .set_next_token(token)
+fn sagemaker_list_notebooks_payload(
+    max_results: u32,
+    name_contains: Option<&str>,
+    token: Option<&str>,
+) -> Value {
+    let mut payload = json!({ "MaxResults": max_results });
+    if let Some(filter) = name_contains {
+        payload["NameContains"] = Value::String(filter.to_owned());
+    }
+    if let Some(next) = token {
+        payload["NextToken"] = Value::String(next.to_owned());
+    }
+    payload
 }
 
-fn sagemaker_notebooks_probe(
-    client: &aws_sdk_sagemaker::Client,
-) -> ListNotebookInstancesFluentBuilder {
-    client
-        .list_notebook_instances()
-        .name_contains(PROBE_NAME)
-        .max_results(PROBE_PAGE)
-}
-
-fn sagemaker_notebooks_listing(
-    output: &ListNotebookInstancesOutput,
-) -> Result<Page<String>, CallError> {
+fn parse_sagemaker_notebooks_page(body: &Value) -> Result<Page<String>, CallError> {
+    let obj = require_object(body)?;
+    let list = optional_array(obj, "NotebookInstances")?;
+    let mut items = Vec::with_capacity(list.len());
+    for entry in list {
+        let summary = require_object(entry)?;
+        items.push(require_non_empty_string(summary, "NotebookInstanceName")?);
+    }
     Ok(Page {
-        items: output
-            .notebook_instances()
-            .iter()
-            .map(|summary| named(summary.notebook_instance_name()))
-            .collect::<Result<_, _>>()?,
-        next: next_page(output.next_token()),
+        items,
+        next: optional_token(obj, "NextToken")?,
     })
 }
 
 pub(super) async fn sagemaker_notebook_names(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     token: Option<String>,
 ) -> Result<Page<String>, CallError> {
-    let output = sagemaker_notebooks_page(&aws_sdk_sagemaker::Client::new(config), token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    sagemaker_notebooks_listing(&output)
+    let payload = sagemaker_list_notebooks_payload(
+        SAGEMAKER_NOTEBOOKS_PAGE,
+        None,
+        token.as_deref(),
+    );
+    let body = post_amz_json(
+        session,
+        "api.sagemaker",
+        region,
+        SAGEMAKER_SERVICE,
+        &format!("{SAGEMAKER_TARGET_PREFIX}.ListNotebookInstances"),
+        &payload,
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_sagemaker_notebooks_page(&body)
 }
 
-fn sagemaker_notebook_read(
-    client: &aws_sdk_sagemaker::Client,
-    name: &str,
-) -> DescribeNotebookInstanceFluentBuilder {
-    client
-        .describe_notebook_instance()
-        .notebook_instance_name(name)
-}
-
-fn sagemaker_notebook_details(
+fn parse_sagemaker_notebook_details(
     fallback_name: &str,
-    output: &DescribeNotebookInstanceOutput,
-) -> SageMakerNotebookDetails {
-    SageMakerNotebookDetails {
-        name: non_empty_trimmed(output.notebook_instance_name())
-            .unwrap_or_else(|| fallback_name.to_owned()),
-        direct_internet_access: output
-            .direct_internet_access()
-            .map(|mode| mode.as_str().to_owned()),
-    }
+    body: &Value,
+) -> Result<SageMakerNotebookDetails, CallError> {
+    let obj = require_object(body)?;
+    let name = optional_trimmed_string(obj, "NotebookInstanceName")?
+        .unwrap_or_else(|| fallback_name.to_owned());
+    let direct_internet_access = optional_trimmed_string(obj, "DirectInternetAccess")?;
+    Ok(SageMakerNotebookDetails {
+        name,
+        direct_internet_access,
+    })
 }
 
 pub(super) async fn sagemaker_notebook(
-    config: &SdkConfig,
+    session: &Session,
+    region: &str,
     name: &str,
 ) -> Result<SageMakerNotebookDetails, CallError> {
-    let output = sagemaker_notebook_read(&aws_sdk_sagemaker::Client::new(config), name)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    Ok(sagemaker_notebook_details(name, &output))
+    let payload = json!({ "NotebookInstanceName": name });
+    let body = post_amz_json(
+        session,
+        "api.sagemaker",
+        region,
+        SAGEMAKER_SERVICE,
+        &format!("{SAGEMAKER_TARGET_PREFIX}.DescribeNotebookInstance"),
+        &payload,
+    )
+    .await
+    .map_err(|err| err.classify())?;
+    parse_sagemaker_notebook_details(name, &body)
 }
 
 /// Evaluates an error from `sagemaker:DescribeNotebookInstance` against [`PROBE_NAME`].
 /// SageMaker reports a missing notebook instance with `ValidationException` whose message
 /// includes `"RecordNotFound"` (or `ResourceNotFound`). Refusals and throttling always take
 /// precedence and are never treated as granted.
-fn sagemaker_notebook_probe_result(error: &impl ProvideErrorMetadata) -> Result<(), CallError> {
-    let classified = classify(error);
+fn sagemaker_notebook_probe_result(err: &AwsRequestError) -> Result<(), CallError> {
+    let classified = err.classify();
     if classified != CallError::Unavailable {
         return Err(classified);
     }
-    match error.code() {
+    match err.http.code.as_deref() {
         Some("ResourceNotFound") => Ok(()),
         Some("ValidationException")
-            if error
-                .message()
+            if err
+                .message
+                .as_deref()
                 .is_some_and(|msg| msg.contains("RecordNotFound")) =>
         {
             Ok(())
@@ -1117,164 +1531,148 @@ pub(super) async fn probe(
     probe: CriticalProbe,
     region: &str,
 ) -> Result<(), CallError> {
-    let config = session.regional(region);
     match probe {
         CriticalProbe::LaunchConfigurations => {
-            launch_configurations_probe(&aws_sdk_autoscaling::Client::new(&config))
-                .send()
+            let url = autoscaling_url(region)?;
+            let form = build_describe_launch_configurations_form(None, Some(&[PROBE_NAME]), None);
+            sigv4::post_form_with_retry(session, &url, region, AUTOSCALING_SERVICE, &form)
                 .await
                 .map(drop)
-                .map_err(|error| classify(&error))
+                .map_err(|err| err.classify())
         }
-        CriticalProbe::AgentRuntimes => {
-            agent_runtimes_probe(&aws_sdk_bedrockagentcorecontrol::Client::new(&config))
-                .send()
+        CriticalProbe::AgentRuntimes
+        | CriticalProbe::AgentRuntime
+        | CriticalProbe::AgentGateways
+        | CriticalProbe::AgentGateway
+        | CriticalProbe::AgentBrowsers
+        | CriticalProbe::AgentBrowser
+        | CriticalProbe::AgentCodeInterpreters
+        | CriticalProbe::AgentCodeInterpreter => {
+            probe_bedrock_agentcore(session, probe, region)
                 .await
                 .map(drop)
-                .map_err(|error| classify(&error))
         }
-        CriticalProbe::AgentRuntime => agent_runtime_read(
-            &aws_sdk_bedrockagentcorecontrol::Client::new(&config),
-            AGENTCORE_UNDERSCORE_PROBE_ID,
+        CriticalProbe::CodeBuildProjects => post_amz_json(
+            session,
+            "codebuild",
+            region,
+            CODEBUILD_SERVICE,
+            &format!("{CODEBUILD_TARGET_PREFIX}.ListProjects"),
+            &codebuild_list_projects_payload(None),
         )
-        .send()
         .await
         .map(drop)
-        .or_else(|error| granted_or_not_found(&error, missing::AGENTCORE)),
-        CriticalProbe::AgentGateways => {
-            agent_gateways_probe(&aws_sdk_bedrockagentcorecontrol::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .map_err(|error| classify(&error))
-        }
-        CriticalProbe::AgentGateway => agent_gateway_read(
-            &aws_sdk_bedrockagentcorecontrol::Client::new(&config),
-            AGENTCORE_GATEWAY_PROBE_ID,
+        .map_err(|err| err.classify()),
+        CriticalProbe::CodeBuildBatchGetProjects => post_amz_json(
+            session,
+            "codebuild",
+            region,
+            CODEBUILD_SERVICE,
+            &format!("{CODEBUILD_TARGET_PREFIX}.BatchGetProjects"),
+            &json!({ "names": [PROBE_NAME] }),
         )
-        .send()
         .await
         .map(drop)
-        .or_else(|error| granted_or_not_found(&error, missing::AGENTCORE)),
-        CriticalProbe::AgentBrowsers => {
-            agent_browsers_probe(&aws_sdk_bedrockagentcorecontrol::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .map_err(|error| classify(&error))
-        }
-        CriticalProbe::AgentBrowser => agent_browser_read(
-            &aws_sdk_bedrockagentcorecontrol::Client::new(&config),
-            AGENTCORE_UNDERSCORE_PROBE_ID,
+        .map_err(|err| err.classify()),
+        CriticalProbe::DmsReplicationInstances => post_amz_json(
+            session,
+            "dms",
+            region,
+            DMS_SERVICE,
+            &format!("{DMS_TARGET_PREFIX}.DescribeReplicationInstances"),
+            &dms_probe_payload(),
         )
-        .send()
         .await
         .map(drop)
-        .or_else(|error| granted_or_not_found(&error, missing::AGENTCORE)),
-        CriticalProbe::AgentCodeInterpreters => {
-            agent_code_interpreters_probe(&aws_sdk_bedrockagentcorecontrol::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .map_err(|error| classify(&error))
-        }
-        CriticalProbe::AgentCodeInterpreter => agent_code_interpreter_read(
-            &aws_sdk_bedrockagentcorecontrol::Client::new(&config),
-            AGENTCORE_UNDERSCORE_PROBE_ID,
+        .or_else(|err| sigv4::http_granted_or_not_found(&err.http, missing::DMS_REPLICATION_INSTANCE)),
+        CriticalProbe::EmrClusters => post_amz_json(
+            session,
+            "elasticmapreduce",
+            region,
+            EMR_SERVICE,
+            &format!("{EMR_TARGET_PREFIX}.ListClusters"),
+            &emr_list_clusters_payload(&["RUNNING"], None),
         )
-        .send()
         .await
         .map(drop)
-        .or_else(|error| granted_or_not_found(&error, missing::AGENTCORE)),
-        CriticalProbe::CodeBuildProjects => {
-            codebuild_project_names_page(&aws_sdk_codebuild::Client::new(&config), None)
-                .send()
+        .map_err(|err| err.classify()),
+        CriticalProbe::EmrCluster => post_amz_json(
+            session,
+            "elasticmapreduce",
+            region,
+            EMR_SERVICE,
+            &format!("{EMR_TARGET_PREFIX}.DescribeCluster"),
+            &json!({ "ClusterId": EMR_CLUSTER_PROBE_ID }),
+        )
+        .await
+        .map(drop)
+        .or_else(|err| sigv4::http_granted_or_not_found(&err.http, missing::EMR_CLUSTER)),
+        CriticalProbe::EmrInstances => post_amz_json(
+            session,
+            "elasticmapreduce",
+            region,
+            EMR_SERVICE,
+            &format!("{EMR_TARGET_PREFIX}.ListInstances"),
+            &json!({ "ClusterId": EMR_CLUSTER_PROBE_ID }),
+        )
+        .await
+        .map(drop)
+        .or_else(|err| sigv4::http_granted_or_not_found(&err.http, missing::EMR_CLUSTER)),
+        CriticalProbe::EmrBlockPublicAccess => post_amz_json(
+            session,
+            "elasticmapreduce",
+            region,
+            EMR_SERVICE,
+            &format!("{EMR_TARGET_PREFIX}.GetBlockPublicAccessConfiguration"),
+            &json!({}),
+        )
+        .await
+        .map(drop)
+        .map_err(|err| err.classify()),
+        CriticalProbe::MskClusters => {
+            let url = msk_clusters_url(region, PROBE_PAGE, Some(PROBE_NAME), None)?;
+            let request = JsonRequest {
+                method: Method::GET,
+                url: &url,
+                region,
+                service: MSK_SERVICE,
+                content_type: None,
+                amz_target: None,
+            };
+            sigv4::send_json_detailed_with_retry(session, &request, None)
                 .await
                 .map(drop)
-                .map_err(|error| classify(&error))
+                .map_err(|err| err.classify())
         }
-        CriticalProbe::CodeBuildBatchGetProjects => {
-            codebuild_projects_probe(&aws_sdk_codebuild::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .map_err(|error| classify(&error))
-        }
-        CriticalProbe::DmsReplicationInstances => {
-            dms_replication_instances_probe(&aws_sdk_databasemigration::Client::new(&config))?
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| granted_or_not_found(&error, missing::DMS_REPLICATION_INSTANCE))
-        }
-        CriticalProbe::EmrClusters => emr_clusters_probe(&aws_sdk_emr::Client::new(&config))
-            .send()
-            .await
-            .map(drop)
-            .map_err(|error| classify(&error)),
-        CriticalProbe::EmrCluster => {
-            emr_cluster_read(&aws_sdk_emr::Client::new(&config), EMR_CLUSTER_PROBE_ID)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| granted_or_not_found(&error, missing::EMR_CLUSTER))
-        }
-        CriticalProbe::EmrInstances => emr_instances_probe(&aws_sdk_emr::Client::new(&config))
-            .send()
-            .await
-            .map(drop)
-            .or_else(|error| granted_or_not_found(&error, missing::EMR_CLUSTER)),
-        CriticalProbe::EmrBlockPublicAccess => aws_sdk_emr::Client::new(&config)
-            .get_block_public_access_configuration()
-            .send()
-            .await
-            .map(drop)
-            .map_err(|error| classify(&error)),
-        CriticalProbe::MskClusters => msk_clusters_probe(&aws_sdk_kafka::Client::new(&config))
-            .send()
-            .await
-            .map(drop)
-            .map_err(|error| classify(&error)),
-        CriticalProbe::SageMakerNotebooks => {
-            sagemaker_notebooks_probe(&aws_sdk_sagemaker::Client::new(&config))
-                .send()
-                .await
-                .map(drop)
-                .map_err(|error| classify(&error))
-        }
-        CriticalProbe::SageMakerNotebook => {
-            sagemaker_notebook_read(&aws_sdk_sagemaker::Client::new(&config), PROBE_NAME)
-                .send()
-                .await
-                .map(drop)
-                .or_else(|error| sagemaker_notebook_probe_result(&error))
-        }
+        CriticalProbe::SageMakerNotebooks => post_amz_json(
+            session,
+            "api.sagemaker",
+            region,
+            SAGEMAKER_SERVICE,
+            &format!("{SAGEMAKER_TARGET_PREFIX}.ListNotebookInstances"),
+            &sagemaker_list_notebooks_payload(PROBE_PAGE, Some(PROBE_NAME), None),
+        )
+        .await
+        .map(drop)
+        .map_err(|err| err.classify()),
+        CriticalProbe::SageMakerNotebook => post_amz_json(
+            session,
+            "api.sagemaker",
+            region,
+            SAGEMAKER_SERVICE,
+            &format!("{SAGEMAKER_TARGET_PREFIX}.DescribeNotebookInstance"),
+            &json!({ "NotebookInstanceName": PROBE_NAME }),
+        )
+        .await
+        .map(drop)
+        .or_else(|err| sagemaker_notebook_probe_result(&err)),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use aws_sdk_codebuild::types::{
-        EnvironmentVariable, EnvironmentVariableType, Project, ProjectEnvironment,
-    };
-    use aws_sdk_emr::types::{
-        BlockPublicAccessConfiguration, BlockPublicAccessConfigurationMetadata, PortRange,
-    };
-    use aws_sdk_kafka::{
-        error::ErrorMetadata as KafkaErrorMetadata,
-        operation::list_clusters_v2::ListClustersV2Error,
-        types::{
-            BrokerNodeGroupInfo, Cluster as KafkaCluster, ClusterType, ConnectivityInfo,
-            Provisioned, PublicAccess,
-        },
-    };
-    use aws_sdk_sagemaker::{
-        error::ErrorMetadata as SageMakerErrorMetadata,
-        operation::describe_notebook_instance::DescribeNotebookInstanceError,
-        types::DirectInternetAccess,
-    };
-
     use super::*;
+    use crate::aws_connector::sdk::sigv4::AwsHttpError;
 
     #[test]
     fn critical_probe_resolves_all_19_new_sdk_actions() {
@@ -1348,42 +1746,303 @@ mod tests {
     }
 
     #[test]
+    fn agent_browsers_page_size_matches_documented_cap_of_50() {
+        assert_eq!(AGENT_BROWSERS_PAGE, 50);
+        let url = agent_browsers_url("us-east-1", AGENT_BROWSERS_PAGE, Some("tok+1/2")).unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=50&type=CUSTOM&nextToken=tok%2B1%2F2"
+        );
+        let probe_url = agent_browsers_url("us-east-1", PROBE_PAGE, None).unwrap();
+        assert_eq!(
+            probe_url.as_str(),
+            "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=1&type=CUSTOM"
+        );
+    }
+
+    #[test]
+    fn autoscaling_xml_parser_handles_true_false_omitted_and_rejects_malformed() {
+        assert_eq!(
+            build_describe_launch_configurations_form(
+                Some(LAUNCH_CONFIGURATIONS_PAGE),
+                None,
+                Some("tok/1")
+            ),
+            "Action=DescribeLaunchConfigurations&Version=2011-01-01&MaxRecords=100&NextToken=tok%2F1"
+        );
+        assert_eq!(
+            build_describe_launch_configurations_form(None, Some(&[PROBE_NAME]), None),
+            format!(
+                "Action=DescribeLaunchConfigurations&Version=2011-01-01&LaunchConfigurationNames.member.1={PROBE_NAME}"
+            )
+        );
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<DescribeLaunchConfigurationsResponse xmlns="http://autoscaling.amazonaws.com/doc/2011-01-01/">
+  <DescribeLaunchConfigurationsResult>
+    <LaunchConfigurations>
+      <member>
+        <LaunchConfigurationName>private-lc</LaunchConfigurationName>
+        <AssociatePublicIpAddress>false</AssociatePublicIpAddress>
+        <SecurityGroups><member>sg-111</member></SecurityGroups>
+      </member>
+      <member>
+        <LaunchConfigurationName>public-lc</LaunchConfigurationName>
+        <AssociatePublicIpAddress>true</AssociatePublicIpAddress>
+        <SecurityGroups><member>sg-222</member><member>sg-333</member></SecurityGroups>
+      </member>
+      <member>
+        <LaunchConfigurationName>omitted-lc</LaunchConfigurationName>
+        <SecurityGroups/>
+      </member>
+    </LaunchConfigurations>
+    <NextToken>page-2</NextToken>
+  </DescribeLaunchConfigurationsResult>
+</DescribeLaunchConfigurationsResponse>"#;
+        let page = parse_describe_launch_configurations_xml(xml).unwrap();
+        assert_eq!(page.next.as_deref(), Some("page-2"));
+        assert_eq!(
+            page.items,
+            vec![
+                LaunchConfiguration {
+                    name: "private-lc".to_owned(),
+                    associate_public_ip_address: Some(false),
+                    security_groups: vec!["sg-111".to_owned()],
+                },
+                LaunchConfiguration {
+                    name: "public-lc".to_owned(),
+                    associate_public_ip_address: Some(true),
+                    security_groups: vec!["sg-222".to_owned(), "sg-333".to_owned()],
+                },
+                LaunchConfiguration {
+                    name: "omitted-lc".to_owned(),
+                    associate_public_ip_address: None,
+                    security_groups: Vec::new(),
+                },
+            ]
+        );
+        assert_eq!(
+            parse_describe_launch_configurations_xml("<WrongRoot/>"),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            parse_describe_launch_configurations_xml(
+                "<DescribeLaunchConfigurationsResponse><DescribeLaunchConfigurationsResult><LaunchConfigurations><member><LaunchConfigurationName>bad</LaunchConfigurationName><AssociatePublicIpAddress>maybe</AssociatePublicIpAddress></member></LaunchConfigurations></DescribeLaunchConfigurationsResult></DescribeLaunchConfigurationsResponse>"
+            ),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn bedrock_agentcore_json_parsers_read_all_four_resources() {
+        let runtimes = parse_agent_runtimes_page(&json!({
+            "agentRuntimes": [{
+                "agentRuntimeId": "support_agent-0123456789",
+                "agentRuntimeName": "support-agent",
+                "agentRuntimeVersion": "1"
+            }],
+            "nextToken": "rt-2"
+        }))
+        .unwrap();
+        assert_eq!(runtimes.next.as_deref(), Some("rt-2"));
+        assert_eq!(
+            runtimes.items,
+            vec![AgentRuntimeSummary {
+                id: "support_agent-0123456789".to_owned(),
+                name: "support-agent".to_owned(),
+            }]
+        );
+
+        let runtime = parse_agent_runtime_details(&json!({
+            "agentRuntimeId": "support_agent-0123456789",
+            "agentRuntimeName": "support-agent",
+            "agentRuntimeVersion": "2",
+            "networkConfiguration": { "networkMode": "VPC" },
+            "capacityProviderConfiguration": { "capacityProviderArn": "arn:aws:..." }
+        }))
+        .unwrap();
+        assert_eq!(
+            runtime,
+            AgentRuntimeDetails {
+                id: "support_agent-0123456789".to_owned(),
+                name: "support-agent".to_owned(),
+                version: "2".to_owned(),
+                network_mode: Some("VPC".to_owned()),
+                has_capacity_provider: true,
+            }
+        );
+
+        let gateways = parse_agent_gateways_page(&json!({
+            "items": [{ "gatewayId": "gw-0123456789", "name": "tools-gw" }]
+        }))
+        .unwrap();
+        assert_eq!(
+            gateways.items,
+            vec![AgentGatewaySummary {
+                id: "gw-0123456789".to_owned(),
+                name: "tools-gw".to_owned(),
+            }]
+        );
+        let gateway = parse_agent_gateway_details(&json!({
+            "gatewayId": "gw-0123456789",
+            "name": "tools-gw",
+            "authorizerType": "AWS_IAM",
+            "protocolType": "MCP",
+            "gatewayUrl": "https://gw-0123456789.gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp"
+        }))
+        .unwrap();
+        assert_eq!(gateway.authorizer_type, "AWS_IAM");
+        assert_eq!(gateway.protocol_type, "MCP");
+
+        let browsers = parse_agent_browsers_page(&json!({
+            "browserSummaries": [{ "browserId": "br_1-0123456789", "name": "custom-browser" }]
+        }))
+        .unwrap();
+        assert_eq!(browsers.items.len(), 1);
+        let browser = parse_agent_browser_details(&json!({
+            "browserId": "br_1-0123456789",
+            "name": "custom-browser",
+            "networkConfiguration": { "networkMode": "VPC" }
+        }))
+        .unwrap();
+        assert_eq!(browser.network_mode.as_deref(), Some("VPC"));
+
+        let cis = parse_agent_code_interpreters_page(&json!({
+            "codeInterpreterSummaries": [{ "codeInterpreterId": "ci_1-0123456789", "name": "custom-ci" }]
+        }))
+        .unwrap();
+        assert_eq!(cis.items.len(), 1);
+        let ci = parse_agent_code_interpreter_details(&json!({
+            "codeInterpreterId": "ci_1-0123456789",
+            "name": "custom-ci",
+            "networkConfiguration": { "networkMode": "SANDBOX" }
+        }))
+        .unwrap();
+        assert_eq!(ci.network_mode.as_deref(), Some("SANDBOX"));
+    }
+
+    #[tokio::test]
+    async fn agentcore_error_classification_detects_unsupported_region_and_fails_closed_otherwise() {
+        // Authoritative DNS NXDOMAIN while the Region's EC2 DNS resolves -> NotAvailableInRegion.
+        let dns_err = AwsRequestError::transport(true);
+        assert_eq!(
+            classify_agentcore_error_with::<(), _, _>(&dns_err, || async { true }).await,
+            Ok(RegionalService::NotAvailableInRegion)
+        );
+        // DNS NXDOMAIN when baseline EC2 DNS also fails (general DNS outage) -> fails closed.
+        assert_eq!(
+            classify_agentcore_error_with::<(), _, _>(&dns_err, || async { false }).await,
+            Err(CallError::Unavailable)
+        );
+        // Non-DNS transport failure (timeout, TCP reset, TLS error) -> fails closed.
+        let timeout_err = AwsRequestError::transport(false);
+        assert_eq!(
+            classify_agentcore_error_with::<(), _, _>(&timeout_err, || async { true }).await,
+            Err(CallError::Unavailable)
+        );
+        // Documented UnsupportedRegionException HTTP error -> NotAvailableInRegion.
+        let unsupported_http = AwsRequestError {
+            http: AwsHttpError {
+                status: 400,
+                code: Some("UnsupportedRegionException".to_owned()),
+            },
+            message: Some("Service not supported in this region".to_owned()),
+            dns_not_found: false,
+        };
+        assert_eq!(
+            classify_agentcore_error_with::<(), _, _>(&unsupported_http, || async { false }).await,
+            Ok(RegionalService::NotAvailableInRegion)
+        );
+        // Genuine IAM denial and throttling still fail closed.
+        let denied = AwsRequestError {
+            http: AwsHttpError {
+                status: 403,
+                code: Some("AccessDeniedException".to_owned()),
+            },
+            message: None,
+            dns_not_found: false,
+        };
+        assert_eq!(
+            classify_agentcore_error_with::<(), _, _>(&denied, || async { true }).await,
+            Err(CallError::Denied)
+        );
+        let throttled = AwsRequestError {
+            http: AwsHttpError {
+                status: 429,
+                code: Some("ThrottlingException".to_owned()),
+            },
+            message: None,
+            dns_not_found: false,
+        };
+        assert_eq!(
+            classify_agentcore_error_with::<(), _, _>(&throttled, || async { true }).await,
+            Err(CallError::Throttled)
+        );
+        // Get* probe: ResourceNotFoundException -> Available(()), DNS NXDOMAIN in live Region -> NotAvailableInRegion.
+        let not_found = AwsRequestError {
+            http: AwsHttpError {
+                status: 404,
+                code: Some("ResourceNotFoundException".to_owned()),
+            },
+            message: None,
+            dns_not_found: false,
+        };
+        assert_eq!(
+            classify_agentcore_probe_error_with(&not_found, missing::AGENTCORE, || async { true })
+                .await,
+            Ok(RegionalService::Available(()))
+        );
+        assert_eq!(
+            classify_agentcore_probe_error_with(&dns_err, missing::AGENTCORE, || async { true })
+                .await,
+            Ok(RegionalService::NotAvailableInRegion)
+        );
+        assert_eq!(
+            classify_agentcore_probe_error_with(&denied, missing::AGENTCORE, || async { true })
+                .await,
+            Err(CallError::Denied)
+        );
+    }
+
+    #[test]
     fn codebuild_batch_keeps_names_and_types_and_never_stores_values() {
-        let env = ProjectEnvironment::builder()
-            .r#type(aws_sdk_codebuild::types::EnvironmentType::LinuxContainer)
-            .image("aws/codebuild/standard:7.0")
-            .compute_type(aws_sdk_codebuild::types::ComputeType::BuildGeneral1Small)
-            .environment_variables(
-                EnvironmentVariable::builder()
-                    .name("AWS_ACCESS_KEY_ID")
-                    .value("AKIAIOSFODNN7EXAMPLE")
-                    .r#type(EnvironmentVariableType::Plaintext)
-                    .build()
-                    .unwrap(),
-            )
-            .environment_variables(
-                EnvironmentVariable::builder()
-                    .name("AWS_SECRET_ACCESS_KEY")
-                    .value("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
-                    .r#type(EnvironmentVariableType::SecretsManager)
-                    .build()
-                    .unwrap(),
-            )
-            .build()
-            .unwrap();
-        let output = BatchGetProjectsOutput::builder()
-            .projects(
-                Project::builder()
-                    .name("deploy-app")
-                    .environment(env)
-                    .build(),
-            )
-            .projects_not_found("gone-project")
-            .build();
-        let batch = codebuild_projects_batch(&output).unwrap();
+        let names = parse_codebuild_project_names_page(&json!({
+            "projects": ["deploy-app"],
+            "nextToken": "cb-2"
+        }))
+        .unwrap();
+        assert_eq!(names.items, vec!["deploy-app".to_owned()]);
+        assert_eq!(names.next.as_deref(), Some("cb-2"));
+
+        let batch = parse_codebuild_projects_batch(&json!({
+            "projects": [{
+                "name": "deploy-app",
+                "environment": {
+                    "type": "LINUX_CONTAINER",
+                    "environmentVariables": [
+                        {
+                            "name": "AWS_ACCESS_KEY_ID",
+                            "value": "AKIAIOSFODNN7EXAMPLE",
+                            "type": "PLAINTEXT"
+                        },
+                        {
+                            "name": "AWS_SECRET_ACCESS_KEY",
+                            "value": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+                            "type": "SECRETS_MANAGER"
+                        },
+                        {
+                            "name": "AWS_ACCESS_KEY_ID",
+                            "value": "ANOTHERSECRET"
+                        }
+                    ]
+                }
+            }],
+            "projectsNotFound": ["gone-project"]
+        }))
+        .unwrap();
         let serialized = format!("{batch:?}");
         assert!(!serialized.contains("AKIAIOSFODNN7EXAMPLE"));
         assert!(!serialized.contains("wJalrXUtnFEMI"));
+        assert!(!serialized.contains("ANOTHERSECRET"));
         assert_eq!(batch.projects.len(), 1);
         assert_eq!(batch.projects_not_found, vec!["gone-project".to_owned()]);
         assert_eq!(
@@ -1397,29 +2056,117 @@ mod tests {
                     name: "AWS_SECRET_ACCESS_KEY".to_owned(),
                     var_type: Some("SECRETS_MANAGER".to_owned()),
                 },
+                CodeBuildEnvVar {
+                    name: "AWS_ACCESS_KEY_ID".to_owned(),
+                    var_type: None,
+                },
             ])
         );
     }
 
     #[test]
-    fn emr_block_public_access_parses_ranges_and_drops_creator_arn() {
-        let output = GetBlockPublicAccessConfigurationOutput::builder()
-            .block_public_access_configuration(
-                BlockPublicAccessConfiguration::builder()
-                    .block_public_security_group_rules(true)
-                    .permitted_public_security_group_rule_ranges(
-                        PortRange::builder().min_range(22).max_range(22).build(),
-                    )
-                    .build(),
-            )
-            .block_public_access_configuration_metadata(
-                BlockPublicAccessConfigurationMetadata::builder()
-                    .creation_date_time(aws_sdk_emr::primitives::DateTime::from_secs(1_700_000_000))
-                    .created_by_arn("arn:aws:iam::111122223333:role/Admin")
-                    .build(),
-            )
-            .build();
-        let parsed = emr_block_public_access_details(&output);
+    fn dms_parser_preserves_omitted_publicly_accessible_as_none() {
+        let page = parse_dms_replication_instances_page(&json!({
+            "ReplicationInstances": [
+                {
+                    "ReplicationInstanceIdentifier": "private-dms",
+                    "ReplicationInstanceClass": "dms.t3.medium",
+                    "ReplicationInstanceStatus": "available",
+                    "PubliclyAccessible": false,
+                    "ReplicationSubnetGroup": { "VpcId": "vpc-111" },
+                    "VpcSecurityGroups": [{ "VpcSecurityGroupId": "sg-111" }]
+                },
+                {
+                    "ReplicationInstanceIdentifier": "omitted-dms"
+                }
+            ],
+            "Marker": "dms-2"
+        }))
+        .unwrap();
+        assert_eq!(page.next.as_deref(), Some("dms-2"));
+        assert_eq!(page.items[0].publicly_accessible, Some(false));
+        assert_eq!(page.items[0].vpc_id.as_deref(), Some("vpc-111"));
+        assert_eq!(page.items[0].security_groups, vec!["sg-111".to_owned()]);
+        assert_eq!(page.items[1].id, "omitted-dms");
+        assert_eq!(page.items[1].publicly_accessible, None);
+
+        assert_eq!(
+            sigv4::http_granted_or_not_found(
+                &AwsHttpError {
+                    status: 400,
+                    code: Some("ResourceNotFoundFault".to_owned()),
+                },
+                missing::DMS_REPLICATION_INSTANCE
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn emr_parsers_read_clusters_instances_and_bpa_while_dropping_creator_arn() {
+        let clusters = parse_emr_clusters_page(&json!({
+            "Clusters": [{ "Id": "j-1111111111111", "Name": "analytics" }],
+            "Marker": "emr-2"
+        }))
+        .unwrap();
+        assert_eq!(clusters.next.as_deref(), Some("emr-2"));
+        assert_eq!(
+            clusters.items,
+            vec![EmrClusterSummary {
+                id: "j-1111111111111".to_owned(),
+                name: Some("analytics".to_owned()),
+            }]
+        );
+
+        let details = parse_emr_cluster_details(&json!({
+            "Cluster": { "InstanceCollectionType": "INSTANCE_FLEET" }
+        }))
+        .unwrap();
+        assert_eq!(
+            details,
+            EmrClusterDetails {
+                instance_collection_type: Some("INSTANCE_FLEET".to_owned()),
+            }
+        );
+
+        assert_eq!(
+            emr_list_instances_payload("j-1", EmrInstanceCollection::InstanceGroup, None),
+            json!({ "ClusterId": "j-1", "InstanceGroupTypes": ["MASTER"] })
+        );
+        assert_eq!(
+            emr_list_instances_payload("j-1", EmrInstanceCollection::InstanceFleet, Some("m1")),
+            json!({ "ClusterId": "j-1", "InstanceFleetType": "MASTER", "Marker": "m1" })
+        );
+
+        let instances = parse_emr_instances_page(&json!({
+            "Instances": [{
+                "Id": "ci-1",
+                "Ec2InstanceId": "i-0emr123",
+                "PublicIpAddress": "198.51.100.7",
+                "Status": { "State": "RUNNING" }
+            }]
+        }))
+        .unwrap();
+        assert_eq!(
+            instances.items,
+            vec![EmrInstance {
+                id: "i-0emr123".to_owned(),
+                public_ip_address: Some("198.51.100.7".to_owned()),
+                state: Some("RUNNING".to_owned()),
+            }]
+        );
+
+        let parsed = parse_emr_block_public_access(&json!({
+            "BlockPublicAccessConfiguration": {
+                "BlockPublicSecurityGroupRules": true,
+                "PermittedPublicSecurityGroupRuleRanges": [{ "MinRange": 22, "MaxRange": 22 }]
+            },
+            "BlockPublicAccessConfigurationMetadata": {
+                "CreationDateTime": 1_700_000_000,
+                "CreatedByArn": "arn:aws:iam::111122223333:role/Admin"
+            }
+        }))
+        .unwrap();
         assert!(parsed.has_configuration);
         assert_eq!(parsed.block_public_security_group_rules, Some(true));
         assert_eq!(
@@ -1429,46 +2176,39 @@ mod tests {
                 max_range: Some(22),
             }]
         );
-        assert!(parsed.created_at.is_some());
         assert!(!format!("{parsed:?}").contains("111122223333"));
     }
 
     #[test]
     fn msk_clusters_listing_reads_provisioned_and_serverless_and_classifies_forbidden() {
-        let output = ListClustersV2Output::builder()
-            .cluster_info_list(
-                KafkaCluster::builder()
-                    .cluster_name("events")
-                    .cluster_type(ClusterType::Provisioned)
-                    .provisioned(
-                        Provisioned::builder()
-                            .broker_node_group_info(
-                                BrokerNodeGroupInfo::builder()
-                                    .security_groups("sg-123")
-                                    .connectivity_info(
-                                        ConnectivityInfo::builder()
-                                            .public_access(
-                                                PublicAccess::builder()
-                                                    .r#type("SERVICE_PROVIDED_EIPS")
-                                                    .build(),
-                                            )
-                                            .build(),
-                                    )
-                                    .build(),
-                            )
-                            .build(),
-                    )
-                    .build(),
-            )
-            .cluster_info_list(
-                KafkaCluster::builder()
-                    .cluster_name("serverless-bus")
-                    .cluster_type(ClusterType::Serverless)
-                    .build(),
-            )
-            .next_token("page-2")
-            .build();
-        let page = msk_clusters_listing(&output).unwrap();
+        assert_eq!(
+            msk_clusters_url("us-east-1", MSK_CLUSTERS_PAGE, None, Some("page-2"))
+                .unwrap()
+                .as_str(),
+            "https://kafka.us-east-1.amazonaws.com/api/v2/clusters?maxResults=100&nextToken=page-2"
+        );
+        let page = parse_msk_clusters_page(&json!({
+            "clusterInfoList": [
+                {
+                    "clusterName": "events",
+                    "clusterType": "PROVISIONED",
+                    "provisioned": {
+                        "brokerNodeGroupInfo": {
+                            "securityGroups": ["sg-123"],
+                            "connectivityInfo": {
+                                "publicAccess": { "type": "SERVICE_PROVIDED_EIPS" }
+                            }
+                        }
+                    }
+                },
+                {
+                    "clusterName": "serverless-bus",
+                    "clusterType": "SERVERLESS"
+                }
+            ],
+            "nextToken": "page-2"
+        }))
+        .unwrap();
         assert_eq!(page.next.as_deref(), Some("page-2"));
         assert_eq!(
             page.items,
@@ -1488,29 +2228,40 @@ mod tests {
             ]
         );
 
-        let forbidden = ListClustersV2Error::generic(
-            KafkaErrorMetadata::builder()
-                .code("ForbiddenException")
-                .build(),
+        assert_eq!(
+            sigv4::classify_http_error(403, Some("ForbiddenException")),
+            CallError::Denied
         );
-        assert_eq!(classify(&forbidden), CallError::Denied);
-        let unauthorized = ListClustersV2Error::generic(
-            KafkaErrorMetadata::builder()
-                .code("UnauthorizedException")
-                .build(),
+        assert_eq!(
+            sigv4::classify_http_error(401, Some("UnauthorizedException")),
+            CallError::Denied
         );
-        assert_eq!(classify(&unauthorized), CallError::Denied);
     }
 
     #[test]
     fn sagemaker_notebook_probe_and_details_classify_strictly() {
-        let details = sagemaker_notebook_details(
-            "nb-1",
-            &DescribeNotebookInstanceOutput::builder()
-                .notebook_instance_name("nb-1")
-                .direct_internet_access(DirectInternetAccess::Disabled)
-                .build(),
+        assert_eq!(
+            service_url("api.sagemaker", "us-east-1", "/")
+                .unwrap()
+                .as_str(),
+            "https://api.sagemaker.us-east-1.amazonaws.com/"
         );
+        let list = parse_sagemaker_notebooks_page(&json!({
+            "NotebookInstances": [{ "NotebookInstanceName": "nb-1" }],
+            "NextToken": "sm-2"
+        }))
+        .unwrap();
+        assert_eq!(list.items, vec!["nb-1".to_owned()]);
+        assert_eq!(list.next.as_deref(), Some("sm-2"));
+
+        let details = parse_sagemaker_notebook_details(
+            "nb-1",
+            &json!({
+                "NotebookInstanceName": "nb-1",
+                "DirectInternetAccess": "Disabled"
+            }),
+        )
+        .unwrap();
         assert_eq!(
             details,
             SageMakerNotebookDetails {
@@ -1519,38 +2270,47 @@ mod tests {
             }
         );
 
-        let record_not_found = DescribeNotebookInstanceError::generic(
-            SageMakerErrorMetadata::builder()
-                .code("ValidationException")
-                .message("RecordNotFound")
-                .build(),
-        );
+        let record_not_found = AwsRequestError {
+            http: AwsHttpError {
+                status: 400,
+                code: Some("ValidationException".to_owned()),
+            },
+            message: Some("RecordNotFound".to_owned()),
+            dns_not_found: false,
+        };
         assert_eq!(sagemaker_notebook_probe_result(&record_not_found), Ok(()));
 
-        let resource_not_found = DescribeNotebookInstanceError::generic(
-            SageMakerErrorMetadata::builder()
-                .code("ResourceNotFound")
-                .build(),
-        );
+        let resource_not_found = AwsRequestError {
+            http: AwsHttpError {
+                status: 400,
+                code: Some("ResourceNotFound".to_owned()),
+            },
+            message: None,
+            dns_not_found: false,
+        };
         assert_eq!(sagemaker_notebook_probe_result(&resource_not_found), Ok(()));
 
-        let bad_validation = DescribeNotebookInstanceError::generic(
-            SageMakerErrorMetadata::builder()
-                .code("ValidationException")
-                .message("Invalid notebook name")
-                .build(),
-        );
+        let bad_validation = AwsRequestError {
+            http: AwsHttpError {
+                status: 400,
+                code: Some("ValidationException".to_owned()),
+            },
+            message: Some("Invalid notebook name".to_owned()),
+            dns_not_found: false,
+        };
         assert_eq!(
             sagemaker_notebook_probe_result(&bad_validation),
             Err(CallError::Unavailable)
         );
 
-        let denied = DescribeNotebookInstanceError::generic(
-            SageMakerErrorMetadata::builder()
-                .code("AccessDeniedException")
-                .message("RecordNotFound")
-                .build(),
-        );
+        let denied = AwsRequestError {
+            http: AwsHttpError {
+                status: 403,
+                code: Some("AccessDeniedException".to_owned()),
+            },
+            message: Some("RecordNotFound".to_owned()),
+            dns_not_found: false,
+        };
         assert_eq!(
             sagemaker_notebook_probe_result(&denied),
             Err(CallError::Denied)

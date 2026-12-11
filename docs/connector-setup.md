@@ -643,7 +643,7 @@ The thirteen additional critical exposure and credential tests use permissions a
 | Bedrock AgentCore gateways require inbound authorization | Authentication standard, Access control rules, Network security |
 | Bedrock AgentCore custom browsers do not use public network mode | Network security |
 | Bedrock AgentCore custom code interpreters use a private network configuration | Network security |
-| CodeBuild projects do not hold AWS access keys in environment variables | Authentication standard, Secure development |
+| CodeBuild projects do not hold AWS access keys in environment variables | Authentication standard, Secure development practices |
 | DMS replication instances are not publicly accessible | Network security, Data masking and leakage prevention |
 | EMR primary nodes have no public IP address | Network security, Data masking and leakage prevention |
 | EMR block public access is on in each Region | Network security, Access control rules |

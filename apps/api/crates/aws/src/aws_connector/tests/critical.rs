@@ -1,15 +1,33 @@
 //! Contract tests for the 13 remaining critical AWS tests (IAN-212).
 
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Mutex,
+};
+
 use super::{
-    AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
+    ACCOUNT, AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
     AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
     AgentRuntimeSummary, CLOUDTRAIL_BUCKET, CallError, CodeBuildBatch, CodeBuildEnvVar,
     CodeBuildProject, CoverageReason, CoverageState, DmsReplicationInstance, Domain, DomainDetails,
     EU, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary, EmrInstance,
     EmrInstanceCollection, EmrPortRange, Fake, LaunchConfiguration, MskCluster, Outcome, Page,
-    PublicAccessBlock, S3Bucket, S3BucketAclGrant, S3BucketAclRead, S3BucketPolicyStatusRead,
-    S3BucketPublicAccessBlockRead, SageMakerNotebookDetails, US, evaluated, healthy, page,
-    region_fact, rules, settled,
+    PublicAccessBlock, RegionalService, S3Bucket, S3BucketAclGrant, S3BucketAclRead,
+    S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, SageMakerNotebookDetails, US,
+    available_page, collect, essential_eight, evaluated, healthy, identity_center, lease, page,
+    region_fact, regions, rules, settled,
+};
+use crate::{
+    aws_connector::{
+        PasswordStandard,
+        essential_eight_settings::EssentialEightSettings,
+        routes::{PermissionProbe, verify_with},
+        run_health,
+        source::{
+            IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterInstanceStatus,
+        },
+    },
+    connector_contract::health::{HealthChange, HealthState},
 };
 
 const BACKUP_BUCKET: &str = "northwind-immutable-backups";
@@ -66,10 +84,9 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     );
     fake.agent_runtimes.insert(
         (r.clone(), None),
-        page(vec![AgentRuntimeSummary {
+        available_page(vec![AgentRuntimeSummary {
             id: "support_agent-0123456789".to_owned(),
             name: "support-agent".to_owned(),
-            version: "1".to_owned(),
         }]),
     );
     fake.agent_runtime.insert(
@@ -79,18 +96,14 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             name: "support-agent".to_owned(),
             version: "1".to_owned(),
             network_mode: Some("VPC".to_owned()),
-            subnets: vec!["subnet-111".to_owned()],
-            security_groups: vec!["sg-111".to_owned()],
             has_capacity_provider: false,
         }),
     );
     fake.agent_gateways.insert(
         (r.clone(), None),
-        page(vec![AgentGatewaySummary {
+        available_page(vec![AgentGatewaySummary {
             id: "tools-gw-0123456789".to_owned(),
             name: "tools-gw".to_owned(),
-            authorizer_type: "AWS_IAM".to_owned(),
-            protocol_type: "MCP".to_owned(),
         }]),
     );
     fake.agent_gateway.insert(
@@ -107,7 +120,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     );
     fake.agent_browsers.insert(
         (r.clone(), None),
-        page(vec![AgentBrowserSummary {
+        available_page(vec![AgentBrowserSummary {
             id: "custom_browser-0123456789".to_owned(),
             name: Some("custom-browser".to_owned()),
         }]),
@@ -118,13 +131,11 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             id: "custom_browser-0123456789".to_owned(),
             name: "custom-browser".to_owned(),
             network_mode: Some("VPC".to_owned()),
-            subnets: vec!["subnet-111".to_owned()],
-            security_groups: vec!["sg-111".to_owned()],
         }),
     );
     fake.agent_code_interpreters.insert(
         (r.clone(), None),
-        page(vec![AgentCodeInterpreterSummary {
+        available_page(vec![AgentCodeInterpreterSummary {
             id: "custom_ci-0123456789".to_owned(),
             name: Some("custom-ci".to_owned()),
         }]),
@@ -135,8 +146,6 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             id: "custom_ci-0123456789".to_owned(),
             name: "custom-ci".to_owned(),
             network_mode: Some("VPC".to_owned()),
-            subnets: vec!["subnet-111".to_owned()],
-            security_groups: vec!["sg-111".to_owned()],
         }),
     );
     fake.codebuild_project_names
@@ -166,7 +175,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             id: "orders-dms".to_owned(),
             class: Some("dms.t3.medium".to_owned()),
             status: Some("available".to_owned()),
-            publicly_accessible: false,
+            publicly_accessible: Some(false),
             vpc_id: Some("vpc-111".to_owned()),
             security_groups: vec!["sg-111".to_owned()],
         }]),
@@ -176,14 +185,11 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         page(vec![EmrClusterSummary {
             id: "j-1111111111111".to_owned(),
             name: Some("analytics".to_owned()),
-            state: Some("WAITING".to_owned()),
         }]),
     );
     fake.emr_cluster.insert(
         (r.clone(), "j-1111111111111".to_owned()),
         Ok(EmrClusterDetails {
-            id: "j-1111111111111".to_owned(),
-            name: Some("analytics".to_owned()),
             instance_collection_type: Some("INSTANCE_GROUP".to_owned()),
         }),
     );
@@ -209,7 +215,6 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 min_range: Some(22),
                 max_range: Some(22),
             }],
-            created_at: Some(fake.now_utc),
         }),
     );
     fake.msk_clusters.insert(
@@ -270,8 +275,6 @@ pub(super) fn failing_account(fake: &mut Fake) {
             name: "support-agent".to_owned(),
             version: "1".to_owned(),
             network_mode: Some("PUBLIC".to_owned()),
-            subnets: Vec::new(),
-            security_groups: Vec::new(),
             has_capacity_provider: false,
         }),
     );
@@ -291,8 +294,6 @@ pub(super) fn failing_account(fake: &mut Fake) {
             id: "custom_browser-0123456789".to_owned(),
             name: "custom-browser".to_owned(),
             network_mode: Some("PUBLIC".to_owned()),
-            subnets: Vec::new(),
-            security_groups: Vec::new(),
         }),
     );
     fake.agent_code_interpreter.insert(
@@ -301,8 +302,6 @@ pub(super) fn failing_account(fake: &mut Fake) {
             id: "custom_ci-0123456789".to_owned(),
             name: "custom-ci".to_owned(),
             network_mode: Some("SANDBOX".to_owned()),
-            subnets: Vec::new(),
-            security_groups: Vec::new(),
         }),
     );
 
@@ -328,7 +327,7 @@ pub(super) fn failing_account(fake: &mut Fake) {
             id: "public-dms".to_owned(),
             class: Some("dms.t3.medium".to_owned()),
             status: Some("available".to_owned()),
-            publicly_accessible: true,
+            publicly_accessible: Some(true),
             vpc_id: Some("vpc-111".to_owned()),
             security_groups: vec!["sg-111".to_owned()],
         }]),
@@ -356,7 +355,6 @@ pub(super) fn failing_account(fake: &mut Fake) {
             has_configuration: true,
             block_public_security_group_rules: Some(false),
             permitted_ranges: Vec::new(),
-            created_at: None,
         }),
     );
 
@@ -368,8 +366,6 @@ pub(super) fn failing_account(fake: &mut Fake) {
             encrypted_at_rest: Some(false),
             has_vpc_options: false,
             vpc_id: None,
-            subnet_ids: Vec::new(),
-            security_group_ids: Vec::new(),
         }),
     );
 
@@ -586,8 +582,6 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
             name: "support-agent".to_owned(),
             version: "2".to_owned(),
             network_mode: Some("PUBLIC".to_owned()),
-            subnets: Vec::new(),
-            security_groups: Vec::new(),
             has_capacity_provider: true,
         }),
     );
@@ -638,8 +632,6 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
             id: "custom_browser-0123456789".to_owned(),
             name: "custom-browser".to_owned(),
             network_mode: None,
-            subnets: Vec::new(),
-            security_groups: Vec::new(),
         }),
     );
     assert_eq!(
@@ -658,8 +650,6 @@ async fn bedrock_agentcore_rules_enforce_vpc_auth_capacity_provider_and_sandbox(
                 id: "custom_ci-0123456789".to_owned(),
                 name: "custom-ci".to_owned(),
                 network_mode: Some(bad_mode.to_owned()),
-                subnets: Vec::new(),
-                security_groups: Vec::new(),
             }),
         );
         let eval = evaluated(&ci, rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE).await;
@@ -745,7 +735,7 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
             id: "legacy-dms".to_owned(),
             class: Some("dms.r5.large".to_owned()),
             status: Some("available".to_owned()),
-            publicly_accessible: true,
+            publicly_accessible: Some(true),
             vpc_id: Some("vpc-999".to_owned()),
             security_groups: vec!["sg-999".to_owned()],
         }]),
@@ -756,13 +746,31 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
     assert!(eu_detail.contains("legacy-dms"));
     assert!(eu_detail.contains("vpc-999"));
 
+    // DMS omitted PubliclyAccessible fails closed as InsufficientEvidence.
+    let mut dms_omitted = healthy();
+    dms_omitted.dms_replication_instances.insert(
+        (EU.to_owned(), None),
+        page(vec![DmsReplicationInstance {
+            id: "omitted-dms".to_owned(),
+            class: Some("dms.t3.medium".to_owned()),
+            status: Some("available".to_owned()),
+            publicly_accessible: None,
+            vpc_id: Some("vpc-999".to_owned()),
+            security_groups: Vec::new(),
+        }]),
+    );
+    assert_eq!(
+        settled(&dms_omitted, rules::DMS_REPLICATION_INSTANCE_NOT_PUBLIC)
+            .await
+            .0,
+        Outcome::InsufficientEvidence
+    );
+
     // EMR primary node: INSTANCE_FLEET works and TERMINATED primary nodes with public IP are ignored.
     let mut emr_fleet = healthy();
     emr_fleet.emr_cluster.insert(
         (US.to_owned(), "j-1111111111111".to_owned()),
         Ok(EmrClusterDetails {
-            id: "j-1111111111111".to_owned(),
-            name: Some("fleet-cluster".to_owned()),
             instance_collection_type: Some("INSTANCE_FLEET".to_owned()),
         }),
     );
@@ -790,8 +798,6 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
     emr_fleet.emr_cluster.insert(
         (US.to_owned(), "j-1111111111111".to_owned()),
         Ok(EmrClusterDetails {
-            id: "j-1111111111111".to_owned(),
-            name: Some("fleet-cluster".to_owned()),
             instance_collection_type: None,
         }),
     );
@@ -813,7 +819,6 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
                 min_range: Some(22),
                 max_range: Some(80),
             }],
-            created_at: None,
         }),
     );
     let eval = evaluated(&emr_bpa, rules::EMR_BLOCK_PUBLIC_ACCESS).await;
@@ -836,8 +841,6 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
             encrypted_at_rest: Some(true),
             has_vpc_options: true,
             vpc_id: None,
-            subnet_ids: Vec::new(),
-            security_group_ids: Vec::new(),
         }),
     );
     assert_eq!(
@@ -888,5 +891,378 @@ async fn dms_emr_opensearch_msk_and_sagemaker_cover_edge_cases() {
             .await
             .0,
         Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn bedrock_agentcore_unsupported_region_alongside_supported_region_is_not_a_gap() {
+    let agentcore_rules = [
+        rules::BEDROCK_AGENTCORE_RUNTIME_VPC,
+        rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
+        rules::BEDROCK_AGENTCORE_BROWSER_VPC,
+        rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
+    ];
+
+    // 1. Unsupported Region (EU) alongside a healthy supported Region (US): all four AgentCore
+    // rules pass with Complete coverage, zero unread Regions, plain "not available in this Region"
+    // observations, and overall connector run_health stays Verified.
+    let mut fake = healthy();
+    fake.agent_runtimes
+        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+    fake.agent_gateways
+        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+    fake.agent_browsers
+        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+    fake.agent_code_interpreters
+        .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+
+    let (evaluations, finished_at) = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
+        fake.now_utc,
+        lease(),
+    )
+    .await;
+    assert_eq!(
+        run_health(None, &evaluations),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+        "an unsupported Bedrock AgentCore Region must not degrade connector health"
+    );
+
+    for rule in agentcore_rules {
+        let (_, eval) = evaluations
+            .iter()
+            .find(|(id, _)| id.id == rule.id)
+            .expect("agentcore evaluation");
+        let check = collect::result(
+            ACCOUNT,
+            &regions(),
+            rule,
+            eval.clone(),
+            fake.now_utc,
+            finished_at,
+        );
+        assert_eq!(check.outcome(), Outcome::Passed, "{}", rule.id);
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Complete,
+            "{}",
+            rule.id
+        );
+        assert!(check.collection().coverage.reasons().is_empty(), "{}", rule.id);
+        assert!(eval.unread.is_empty(), "{}", rule.id);
+        assert!(
+            region_fact(eval, EU).contains("not available in this Region"),
+            "{}: {}",
+            rule.id,
+            region_fact(eval, EU)
+        );
+    }
+
+    // 2. Unsupported Region (EU) alongside a failing resource in supported Region (US): each rule
+    // still evaluates US and reports Failed with Complete coverage while recording EU cleanly.
+    fake.agent_runtime.insert(
+        (US.to_owned(), "support_agent-0123456789".to_owned()),
+        Ok(AgentRuntimeDetails {
+            id: "support_agent-0123456789".to_owned(),
+            name: "support-agent".to_owned(),
+            version: "1".to_owned(),
+            network_mode: Some("PUBLIC".to_owned()),
+            has_capacity_provider: false,
+        }),
+    );
+    fake.agent_gateway.insert(
+        (US.to_owned(), "tools-gw-0123456789".to_owned()),
+        Ok(AgentGatewayDetails {
+            id: "tools-gw-0123456789".to_owned(),
+            name: "tools-gw".to_owned(),
+            authorizer_type: "NONE".to_owned(),
+            protocol_type: "MCP".to_owned(),
+            gateway_url: None,
+        }),
+    );
+    fake.agent_browser.insert(
+        (US.to_owned(), "custom_browser-0123456789".to_owned()),
+        Ok(AgentBrowserDetails {
+            id: "custom_browser-0123456789".to_owned(),
+            name: "custom-browser".to_owned(),
+            network_mode: Some("PUBLIC".to_owned()),
+        }),
+    );
+    fake.agent_code_interpreter.insert(
+        (US.to_owned(), "custom_ci-0123456789".to_owned()),
+        Ok(AgentCodeInterpreterDetails {
+            id: "custom_ci-0123456789".to_owned(),
+            name: "custom-ci".to_owned(),
+            network_mode: Some("SANDBOX".to_owned()),
+        }),
+    );
+
+    for rule in agentcore_rules {
+        let eval = evaluated(&fake, rule).await;
+        assert_eq!(eval.outcome, Outcome::Failed, "{}", rule.id);
+        assert_eq!(eval.coverage.state(), CoverageState::Complete, "{}", rule.id);
+        assert!(eval.unread.is_empty(), "{}", rule.id);
+        assert!(region_fact(&eval, EU).contains("not available in this Region"));
+    }
+}
+
+#[tokio::test]
+async fn bedrock_agentcore_real_failure_in_supported_region_still_fails_closed() {
+    let agentcore_rules = [
+        rules::BEDROCK_AGENTCORE_RUNTIME_VPC,
+        rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
+        rules::BEDROCK_AGENTCORE_BROWSER_VPC,
+        rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
+    ];
+
+    for (error, expected_reason) in [
+        (CallError::Unavailable, CoverageReason::SourceUnavailable),
+        (CallError::Denied, CoverageReason::MissingPermission),
+        (CallError::Throttled, CoverageReason::RateLimit),
+    ] {
+        let mut fake = healthy();
+        // EU does not deploy the service, while US is supported and suffers a genuine failure.
+        fake.agent_runtimes
+            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+        fake.agent_gateways
+            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+        fake.agent_browsers
+            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+        fake.agent_code_interpreters
+            .insert((EU.to_owned(), None), Ok(RegionalService::NotAvailableInRegion));
+
+        fake.agent_runtimes.insert((US.to_owned(), None), Err(error));
+        fake.agent_gateways.insert((US.to_owned(), None), Err(error));
+        fake.agent_browsers.insert((US.to_owned(), None), Err(error));
+        fake.agent_code_interpreters
+            .insert((US.to_owned(), None), Err(error));
+
+        let (evaluations, finished_at) = collect::run_all(
+            &fake,
+            &regions(),
+            &PasswordStandard::default(),
+            &essential_eight::healthy_settings(),
+            &identity_center::healthy_settings(),
+            &identity_center::healthy_roster(),
+            fake.now_utc,
+            lease(),
+        )
+        .await;
+        assert_eq!(
+            run_health(None, &evaluations),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(expected_reason),
+            },
+            "{error:?} in a supported Region must degrade connector health"
+        );
+
+        for rule in agentcore_rules {
+            let (_, eval) = evaluations
+                .iter()
+                .find(|(id, _)| id.id == rule.id)
+                .expect("agentcore evaluation");
+            let check = collect::result(
+                ACCOUNT,
+                &regions(),
+                rule,
+                eval.clone(),
+                fake.now_utc,
+                finished_at,
+            );
+            assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{}", rule.id);
+            assert_eq!(
+                check.collection().coverage.state(),
+                CoverageState::Partial,
+                "{}",
+                rule.id
+            );
+            assert_eq!(
+                check.collection().coverage.reasons(),
+                &[expected_reason],
+                "{}",
+                rule.id
+            );
+            assert_eq!(eval.unread, vec![US.to_owned()], "{}", rule.id);
+        }
+    }
+}
+
+#[tokio::test]
+async fn verify_connection_handles_unsupported_bedrock_agentcore_region_without_false_failure() {
+    struct AgentCoreRegionProbe {
+        regions: Vec<String>,
+        unsupported_regions: BTreeSet<String>,
+        agentcore_errors: BTreeMap<(String, String), CallError>,
+        probed_agentcore: Mutex<Vec<(String, String)>>,
+    }
+
+    impl PermissionProbe for AgentCoreRegionProbe {
+        fn home_region(&self) -> &str {
+            &self.regions[0]
+        }
+
+        fn regions(&self) -> Vec<String> {
+            self.regions.clone()
+        }
+
+        async fn probe(&self, _action: &str) -> Option<CallError> {
+            None
+        }
+
+        async fn probe_bedrock_agentcore(
+            &self,
+            action: &str,
+            region: &str,
+        ) -> Result<RegionalService<()>, CallError> {
+            self.probed_agentcore
+                .lock()
+                .unwrap()
+                .push((region.to_owned(), action.to_owned()));
+            if self.unsupported_regions.contains(region) {
+                return Ok(RegionalService::NotAvailableInRegion);
+            }
+            if let Some(&err) = self
+                .agentcore_errors
+                .get(&(region.to_owned(), action.to_owned()))
+            {
+                return Err(err);
+            }
+            Ok(RegionalService::Available(()))
+        }
+
+        async fn probe_ssm_parameter(&self, _parameter: &str) -> Result<Option<String>, CallError> {
+            Ok(None)
+        }
+
+        async fn probe_filter_log_events(&self, _log_group: &str) -> Option<CallError> {
+            None
+        }
+
+        async fn probe_sso_list_instances(&self) -> Result<Vec<IdentityCenterInstance>, CallError> {
+            Ok(Vec::new())
+        }
+
+        async fn probe_sso_describe_instance(
+            &self,
+            region: &str,
+            instance_arn: &str,
+        ) -> Result<IdentityCenterInstanceDetails, CallError> {
+            Ok(IdentityCenterInstanceDetails {
+                arn: instance_arn.to_owned(),
+                identity_store_id: "d-9067000001".to_owned(),
+                status: IdentityCenterInstanceStatus::Active,
+                permission_sets_enabled: Some(true),
+                primary_region: Some(region.to_owned()),
+                regions: Vec::new(),
+            })
+        }
+
+        async fn probe_identity_center_action(
+            &self,
+            _action: &str,
+            _region: &str,
+            _instance_arn: &str,
+            _identity_store_id: &str,
+        ) -> Option<CallError> {
+            None
+        }
+    }
+
+    let cw_unset = EssentialEightSettings::defaults().cw_app_control_logging;
+
+    // 1. home_region lacks Bedrock AgentCore (ap-northeast-3), secondary Region hosts it
+    // (us-east-1): Verify probes AgentCore in us-east-1, reports all 8 actions granted, zero
+    // missing, zero AgentCore warnings, and Verified health.
+    let mixed = AgentCoreRegionProbe {
+        regions: vec!["ap-northeast-3".to_owned(), "us-east-1".to_owned()],
+        unsupported_regions: BTreeSet::from(["ap-northeast-3".to_owned()]),
+        agentcore_errors: BTreeMap::new(),
+        probed_agentcore: Mutex::new(Vec::new()),
+    };
+    let mixed_outcome = verify_with(&mixed, &cw_unset).await;
+    assert!(mixed_outcome.missing.is_empty(), "{:?}", mixed_outcome.missing);
+    assert_eq!(
+        mixed_outcome.health,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+    let ac_perms: Vec<_> = mixed_outcome
+        .permissions
+        .iter()
+        .filter(|p| p.action.starts_with("bedrock-agentcore:"))
+        .collect();
+    assert_eq!(ac_perms.len(), 8);
+    assert!(ac_perms.iter().all(|p| p.granted));
+    assert!(
+        !mixed_outcome
+            .not_checked
+            .iter()
+            .any(|p| p.action.starts_with("bedrock-agentcore:"))
+    );
+    let probed = mixed.probed_agentcore.lock().unwrap().clone();
+    assert!(probed.iter().any(|(r, _)| r == "ap-northeast-3"));
+    assert_eq!(
+        probed.iter().filter(|(r, _)| r == "us-east-1").count(),
+        8
+    );
+
+    // 2. Real denial/failure in the supported Region still fails closed and degrades health.
+    let denied_in_supported = AgentCoreRegionProbe {
+        regions: vec!["ap-northeast-3".to_owned(), "us-east-1".to_owned()],
+        unsupported_regions: BTreeSet::from(["ap-northeast-3".to_owned()]),
+        agentcore_errors: BTreeMap::from([(
+            ("us-east-1".to_owned(), "bedrock-agentcore:GetGateway".to_owned()),
+            CallError::Denied,
+        )]),
+        probed_agentcore: Mutex::new(Vec::new()),
+    };
+    let denied_outcome = verify_with(&denied_in_supported, &cw_unset).await;
+    assert_eq!(denied_outcome.missing, vec!["bedrock-agentcore:GetGateway"]);
+    assert_eq!(
+        denied_outcome.health,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    );
+
+    // 3. Only unsupported Region(s) selected: Verify must not fail or warn; AgentCore actions are
+    // recorded in not_checked with a plain availability reason and health stays Verified.
+    let unsupported_only = AgentCoreRegionProbe {
+        regions: vec!["ap-northeast-3".to_owned()],
+        unsupported_regions: BTreeSet::from(["ap-northeast-3".to_owned()]),
+        agentcore_errors: BTreeMap::new(),
+        probed_agentcore: Mutex::new(Vec::new()),
+    };
+    let only_outcome = verify_with(&unsupported_only, &cw_unset).await;
+    assert!(only_outcome.missing.is_empty(), "{:?}", only_outcome.missing);
+    assert_eq!(
+        only_outcome.health,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+    let ac_not_checked: Vec<_> = only_outcome
+        .not_checked
+        .iter()
+        .filter(|p| p.action.starts_with("bedrock-agentcore:"))
+        .collect();
+    assert_eq!(ac_not_checked.len(), 8);
+    assert!(
+        ac_not_checked
+            .iter()
+            .all(|p| p.reason.contains("not available"))
     );
 }

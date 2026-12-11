@@ -96,6 +96,67 @@ impl AwsHttpError {
     }
 }
 
+/// Detailed failure from one signed AWS HTTPS request, keeping the service error message (for
+/// probes whose AWS contract distinguishes not-found inside `ValidationException`) and whether the
+/// transport failed with an authoritative DNS host-not-found signal (`EAI_NONAME` / `EAI_NODATA`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct AwsRequestError {
+    pub(super) http: AwsHttpError,
+    pub(super) message: Option<String>,
+    pub(super) dns_not_found: bool,
+}
+
+impl AwsRequestError {
+    pub(super) fn transport(dns_not_found: bool) -> Self {
+        Self {
+            http: AwsHttpError {
+                status: 0,
+                code: None,
+            },
+            message: None,
+            dns_not_found,
+        }
+    }
+
+    pub(super) fn classify(&self) -> CallError {
+        self.http.classify()
+    }
+
+    pub(super) fn is_retryable(&self) -> bool {
+        !self.dns_not_found && is_retryable_http_error(&self.http)
+    }
+}
+
+/// Returns true iff an error message from the OS resolver indicates an authoritative DNS
+/// host-not-found (`EAI_NONAME` / `EAI_NODATA` / `WSAHOST_NOT_FOUND`), excluding transient DNS
+/// resolver failures (`EAI_AGAIN`), timeouts, TLS errors, and TCP connection errors.
+pub(super) fn is_dns_not_found_message(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    if lower.contains("temporary failure") || lower.contains("try again") {
+        return false;
+    }
+    lower.contains("name or service not known")
+        || lower.contains("nodename nor servname provided")
+        || lower.contains("no address associated with hostname")
+        || lower.contains("no such host is known")
+        || lower.contains("nxdomain")
+}
+
+/// Returns true iff `err` is an authoritative DNS host-not-found connection error.
+pub(super) fn is_dns_host_not_found(err: &reqwest::Error) -> bool {
+    if !err.is_connect() || err.is_timeout() {
+        return false;
+    }
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(err);
+    while let Some(source) = current {
+        if is_dns_not_found_message(&source.to_string()) {
+            return true;
+        }
+        current = source.source();
+    }
+    false
+}
+
 /// Builds the shared HTTP client with the connectors' per-request timeout and no redirects.
 pub(super) fn http_client() -> Result<reqwest::Client, CallError> {
     reqwest::Client::builder()
@@ -117,6 +178,8 @@ pub(super) fn dns_suffix(region: &str) -> &'static str {
         "cloud.adc-e.uk"
     } else if region.starts_with("us-isof-") {
         "csp.hci.ic.gov"
+    } else if region.starts_with("eusc-") {
+        "amazonaws.eu"
     } else {
         "amazonaws.com"
     }
@@ -292,6 +355,18 @@ pub(super) struct JsonPost<'a> {
     pub(super) amz_target: Option<&'a str>,
 }
 
+/// Target endpoint and signing metadata for one AWS JSON 1.1 or REST-JSON request (`GET` or
+/// `POST`, with optional JSON body, `Content-Type`, and `X-Amz-Target`).
+#[derive(Clone)]
+pub(super) struct JsonRequest<'a> {
+    pub(super) method: reqwest::Method,
+    pub(super) url: &'a Url,
+    pub(super) region: &'a str,
+    pub(super) service: &'a str,
+    pub(super) content_type: Option<&'a str>,
+    pub(super) amz_target: Option<&'a str>,
+}
+
 /// Request inputs signed by [`sign_headers`].
 #[derive(Clone, Copy)]
 pub(super) struct SignInput<'a> {
@@ -442,6 +517,24 @@ pub(super) fn extract_error_code(headers: &HeaderMap, body: &str) -> Option<Stri
         .ok()
         .flatten()
         .and_then(|code| clean_error_code(&code))
+}
+
+/// Extracts a human-readable AWS error message from a JSON (`message` / `Message` / `errorMessage`)
+/// or XML (`<Message>`) error body.
+pub(super) fn extract_error_message(body: &str) -> Option<String> {
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(body) {
+        for key in ["message", "Message", "errorMessage"] {
+            if let Some(msg) = json
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(msg.to_owned());
+            }
+        }
+    }
+    xml::first_text(body, "Message").ok().flatten()
 }
 
 /// Classifies an AWS HTTP error strictly:
@@ -853,6 +946,119 @@ pub(super) async fn post_form_with_retry(
         })?;
     execute_with_retry(
         || post_form(session.http(), url, region, service, form_body, &creds),
+        tokio::time::sleep,
+    )
+    .await
+}
+
+/// Sends a signed JSON 1.1 or REST-JSON request (`GET` or `POST`, with optional JSON body) and
+/// returns the parsed JSON response or a detailed [`AwsRequestError`].
+pub(super) async fn send_json_detailed(
+    client: &reqwest::Client,
+    request: &JsonRequest<'_>,
+    body: Option<&serde_json::Value>,
+    creds: &SigningCredentials,
+) -> Result<serde_json::Value, AwsRequestError> {
+    let payload = match body {
+        Some(value) => serde_json::to_vec(value).map_err(|_| AwsRequestError::transport(false))?,
+        None => Vec::new(),
+    };
+    let mut extra: Vec<(&str, &str)> = Vec::new();
+    if let Some(ct) = request.content_type {
+        extra.push((CONTENT_TYPE.as_str(), ct));
+    }
+    if let Some(target) = request.amz_target {
+        extra.push(("x-amz-target", target));
+    }
+    let sign_input = SignInput {
+        method: request.method.as_str(),
+        url: request.url,
+        region: request.region,
+        service: request.service,
+        body: &payload,
+        extra_headers: &extra,
+    };
+    let headers = sign_headers(&sign_input, creds, Utc::now())
+        .map_err(|_| AwsRequestError::transport(false))?;
+    let mut builder = client
+        .request(request.method.clone(), request.url.clone())
+        .headers(headers);
+    if !payload.is_empty() {
+        builder = builder.body(payload);
+    }
+    let response = builder
+        .send()
+        .await
+        .map_err(|err| AwsRequestError::transport(is_dns_host_not_found(&err)))?;
+    let status = response.status().as_u16();
+    let resp_headers = response.headers().clone();
+    let text = response.text().await.map_err(|_| AwsRequestError {
+        http: AwsHttpError { status, code: None },
+        message: None,
+        dns_not_found: false,
+    })?;
+    if !(200..300).contains(&status) {
+        return Err(AwsRequestError {
+            http: AwsHttpError {
+                status,
+                code: extract_error_code(&resp_headers, &text),
+            },
+            message: extract_error_message(&text),
+            dns_not_found: false,
+        });
+    }
+    if text.trim().is_empty() {
+        return Ok(serde_json::Value::Object(serde_json::Map::new()));
+    }
+    serde_json::from_str(&text).map_err(|_| AwsRequestError {
+        http: AwsHttpError { status, code: None },
+        message: None,
+        dns_not_found: false,
+    })
+}
+
+/// Runs a detailed SigV4 HTTPS operation with bounded AWS SDK standard retries
+/// (`max_attempts = 3`, exponential backoff with full jitter) on [`AwsRequestError::is_retryable`]
+/// responses only. Authoritative DNS host-not-found (`dns_not_found = true`) is not retried.
+pub(super) async fn execute_detailed_with_retry<T, F, Fut, S, SFut>(
+    mut call: F,
+    mut sleep: S,
+) -> Result<T, AwsRequestError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, AwsRequestError>>,
+    S: FnMut(Duration) -> SFut,
+    SFut: Future<Output = ()>,
+{
+    let mut attempt: u32 = 0;
+    loop {
+        match call().await {
+            Ok(value) => return Ok(value),
+            Err(err)
+                if err.is_retryable()
+                    && attempt.saturating_add(1) < AWS_SDK_STANDARD_MAX_ATTEMPTS =>
+            {
+                sleep(retry_backoff(attempt)).await;
+                attempt = attempt.saturating_add(1);
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+/// Sends a signed JSON 1.1 or REST-JSON request using the active [`Session`]'s credentials with
+/// bounded AWS SDK standard retries (`max_attempts = 3`, exponential backoff with full jitter).
+pub(super) async fn send_json_detailed_with_retry(
+    session: &Session,
+    request: &JsonRequest<'_>,
+    body: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, AwsRequestError> {
+    let creds = session
+        .signing_credentials()
+        .await
+        .map_err(|_| AwsRequestError::transport(false))?;
+    execute_detailed_with_retry(
+        || send_json_detailed(session.http(), request, body, &creds),
         tokio::time::sleep,
     )
     .await
@@ -1628,5 +1834,42 @@ mod tests {
             assert_eq!(attempts, 1);
             assert_eq!(sleeps, 0);
         }
+    }
+
+    #[test]
+    fn dns_not_found_and_error_message_helpers_distinguish_nxdomain_from_transient_errors() {
+        assert!(super::is_dns_not_found_message(
+            "dns error: failed to lookup address information: Name or service not known"
+        ));
+        assert!(super::is_dns_not_found_message(
+            "failed to lookup address information: nodename nor servname provided, or not known"
+        ));
+        assert!(super::is_dns_not_found_message(
+            "failed to lookup address information: No address associated with hostname"
+        ));
+        assert!(super::is_dns_not_found_message("No such host is known."));
+        assert!(!super::is_dns_not_found_message(
+            "dns error: failed to lookup address information: Temporary failure in name resolution"
+        ));
+        assert!(!super::is_dns_not_found_message("Connection refused"));
+        assert!(!super::is_dns_not_found_message("operation timed out"));
+
+        assert_eq!(
+            super::extract_error_message(
+                r#"{"__type":"ValidationException","Message":"RecordNotFound"}"#
+            )
+            .as_deref(),
+            Some("RecordNotFound")
+        );
+        assert_eq!(
+            super::extract_error_message(r#"{"message":"Unsupported region"}"#).as_deref(),
+            Some("Unsupported region")
+        );
+        assert_eq!(
+            super::extract_error_message("<Error><Message>Not found</Message></Error>").as_deref(),
+            Some("Not found")
+        );
+        assert!(!super::AwsRequestError::transport(true).is_retryable());
+        assert!(super::AwsRequestError::transport(false).is_retryable());
     }
 }

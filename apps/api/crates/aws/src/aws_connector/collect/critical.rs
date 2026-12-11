@@ -13,7 +13,7 @@
 //! - `aws-msk-not-public`
 //! - `aws-sagemaker-notebook-no-direct-internet`
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, future::Future};
 
 use tokio::time::Instant;
 
@@ -22,8 +22,9 @@ use super::{
     rds::counted, regional, storage,
 };
 use crate::aws_connector::source::{
-    CallError, EmrInstanceCollection, PublicAccessBlock, S3Bucket, S3BucketAclGrant,
-    S3BucketAclRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, Source,
+    CallError, EmrInstanceCollection, Page, PublicAccessBlock, RegionalService, S3Bucket,
+    S3BucketAclGrant, S3BucketAclRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+    Source,
 };
 
 const ACCOUNT_BPA_CALL: &str = "S3 Control GetPublicAccessBlock";
@@ -56,6 +57,42 @@ const SAGEMAKER_DESCRIBE_CALL: &str = "SageMaker DescribeNotebookInstance";
 /// Maximum number of project names accepted by one `codebuild:BatchGetProjects` call (1..=100).
 /// https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetProjects.html
 const CODEBUILD_BATCH_MAX: usize = 100;
+
+/// Plain observation recorded when Bedrock AgentCore is not deployed in a Region.
+const AGENTCORE_NOT_AVAILABLE_IN_REGION: &str =
+    "Amazon Bedrock AgentCore is not available in this Region.";
+
+/// Reads all pages of a regional AWS service that may not be deployed in every Region.
+/// Returns `NotAvailableInRegion` only on the first page; a later page reporting it fails closed.
+async fn all_regional_service_pages<T, F, Fut>(
+    mut call: F,
+) -> Result<RegionalService<Vec<T>>, CallError>
+where
+    F: FnMut(Option<String>) -> Fut,
+    Fut: Future<Output = Result<RegionalService<Page<T>>, CallError>>,
+{
+    let mut items = Vec::new();
+    let mut token = None;
+    let mut seen = Vec::new();
+    loop {
+        let page = match call(token.clone()).await? {
+            RegionalService::NotAvailableInRegion if token.is_none() => {
+                return Ok(RegionalService::NotAvailableInRegion);
+            }
+            RegionalService::NotAvailableInRegion => return Err(CallError::Unavailable),
+            RegionalService::Available(page) => page,
+        };
+        items.extend(page.items);
+        match page.next {
+            None => return Ok(RegionalService::Available(items)),
+            Some(next) if seen.contains(&next) => return Err(CallError::Unavailable),
+            Some(next) => {
+                seen.push(next.clone());
+                token = Some(next);
+            }
+        }
+    }
+}
 
 /// S3 predefined group URIs that represent public access (AllUsers or AuthenticatedUsers).
 /// `LogDelivery` is intentionally excluded.
@@ -407,12 +444,15 @@ pub(crate) async fn bedrock_agentcore_runtime_vpc<S: Source>(
     for region in regions {
         let verdict = match by(
             deadline,
-            all_pages(|token| source.agent_runtimes(region, token)),
+            all_regional_service_pages(|token| source.agent_runtimes(region, token)),
         )
         .await
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_RUNTIMES_CALL.to_owned()),
-            Ok(runtimes) => {
+            Ok(RegionalService::NotAvailableInRegion) => {
+                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+            }
+            Ok(RegionalService::Available(runtimes)) => {
                 let mut failures = Vec::new();
                 let mut gaps = Vec::new();
                 let mut in_scope = 0usize;
@@ -495,12 +535,15 @@ pub(crate) async fn bedrock_agentcore_gateway_authorizer<S: Source>(
     for region in regions {
         let verdict = match by(
             deadline,
-            all_pages(|token| source.agent_gateways(region, token)),
+            all_regional_service_pages(|token| source.agent_gateways(region, token)),
         )
         .await
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_GATEWAYS_CALL.to_owned()),
-            Ok(gateways) => {
+            Ok(RegionalService::NotAvailableInRegion) => {
+                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+            }
+            Ok(RegionalService::Available(gateways)) => {
                 let mut failures = Vec::new();
                 let mut unproven = Vec::new();
                 let mut gaps = Vec::new();
@@ -565,12 +608,15 @@ pub(crate) async fn bedrock_agentcore_browser_vpc<S: Source>(
     for region in regions {
         let verdict = match by(
             deadline,
-            all_pages(|token| source.agent_browsers(region, token)),
+            all_regional_service_pages(|token| source.agent_browsers(region, token)),
         )
         .await
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_BROWSERS_CALL.to_owned()),
-            Ok(browsers) => {
+            Ok(RegionalService::NotAvailableInRegion) => {
+                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+            }
+            Ok(RegionalService::Available(browsers)) => {
                 let mut failures = Vec::new();
                 let mut gaps = Vec::new();
                 for summary in &browsers {
@@ -635,12 +681,15 @@ pub(crate) async fn bedrock_agentcore_code_interpreter_private<S: Source>(
     for region in regions {
         let verdict = match by(
             deadline,
-            all_pages(|token| source.agent_code_interpreters(region, token)),
+            all_regional_service_pages(|token| source.agent_code_interpreters(region, token)),
         )
         .await
         {
             Err(error) => RegionVerdict::Unread(error, AGENT_CODE_INTERPRETERS_CALL.to_owned()),
-            Ok(interpreters) => {
+            Ok(RegionalService::NotAvailableInRegion) => {
+                RegionVerdict::Pass(AGENTCORE_NOT_AVAILABLE_IN_REGION.to_owned())
+            }
+            Ok(RegionalService::Available(interpreters)) => {
                 let mut failures = Vec::new();
                 let mut gaps = Vec::new();
                 for summary in &interpreters {
@@ -824,33 +873,44 @@ pub(crate) async fn dms_replication_instance_not_public<S: Source>(
             Err(error) => RegionVerdict::Unread(error, DMS_INSTANCES_CALL.to_owned()),
             Ok(instances) => {
                 let mut failures = Vec::new();
+                let mut gaps = Vec::new();
                 for inst in &instances {
-                    if inst.publicly_accessible {
-                        let mut details = Vec::new();
-                        if let Some(class) = inst.class.as_deref() {
-                            details.push(format!("class {class}"));
-                        }
-                        if let Some(status) = inst.status.as_deref() {
-                            details.push(format!("status {status}"));
-                        }
-                        if let Some(vpc) = inst.vpc_id.as_deref() {
-                            details.push(format!("VPC {vpc}"));
-                        }
-                        if !inst.security_groups.is_empty() {
-                            details.push(format!(
-                                "security groups {}",
-                                inst.security_groups.join(", ")
+                    match inst.publicly_accessible {
+                        Some(false) => {}
+                        Some(true) => {
+                            let mut details = Vec::new();
+                            if let Some(class) = inst.class.as_deref() {
+                                details.push(format!("class {class}"));
+                            }
+                            if let Some(status) = inst.status.as_deref() {
+                                details.push(format!("status {status}"));
+                            }
+                            if let Some(vpc) = inst.vpc_id.as_deref() {
+                                details.push(format!("VPC {vpc}"));
+                            }
+                            if !inst.security_groups.is_empty() {
+                                details.push(format!(
+                                    "security groups {}",
+                                    inst.security_groups.join(", ")
+                                ));
+                            }
+                            let suffix = if details.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({})", details.join(", "))
+                            };
+                            failures.push(format!(
+                                "DMS replication instance {}{suffix} is publicly accessible.",
+                                inst.id
                             ));
                         }
-                        let suffix = if details.is_empty() {
-                            String::new()
-                        } else {
-                            format!(" ({})", details.join(", "))
-                        };
-                        failures.push(format!(
-                            "DMS replication instance {}{suffix} is publicly accessible.",
-                            inst.id
-                        ));
+                        None => gaps.push(Gap::unreadable_for(
+                            DMS_INSTANCES_CALL,
+                            format!(
+                                "{DMS_INSTANCES_CALL} omitted PubliclyAccessible for DMS replication instance {}.",
+                                inst.id
+                            ),
+                        )),
                     }
                 }
                 let passes = if instances.is_empty() {
@@ -861,7 +921,7 @@ pub(crate) async fn dms_replication_instance_not_public<S: Source>(
                         counted(instances.len(), "DMS replication instance")
                     )
                 };
-                findings_verdict(failures, Vec::new(), Vec::new(), true, passes)
+                findings_verdict(failures, Vec::new(), gaps, true, passes)
             }
         };
         verdicts.push((region.clone(), verdict));

@@ -2409,7 +2409,7 @@ pub const CATALOG_DMS_REPLICATION_INSTANCE_NOT_PUBLIC: CatalogRule = catalog(
         checks: "PubliclyAccessible of every AWS DMS replication instance in every selected Region (Security Hub CSPM DMS.1).",
         passes_when: "Every replication instance has PubliclyAccessible false, or no replication instances exist.",
         fails_when: "Any replication instance has PubliclyAccessible true.",
-        insufficient_when: READ_FAILURE,
+        insufficient_when: "Any replication instance omits PubliclyAccessible, or DescribeReplicationInstances could not be read to its last page.",
     }],
 );
 

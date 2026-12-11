@@ -2,7 +2,7 @@
 //! run assumed. Only read calls are made.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Mutex, PoisonError},
 };
 
@@ -54,7 +54,8 @@ use super::{
         LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
         ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page, PasswordPolicy,
         PolicyRead, PolicyResource, Principal, ProtectedResource, PublicAccessBlock,
-        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket,
+        RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService, ReplicationGroup,
+        RestoreJob, S3Bucket,
         S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
         S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead,
         SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
@@ -218,6 +219,7 @@ pub struct Session {
     home_region: String,
     http: reqwest::Client,
     identity_center_probe_targets: ProbeTargetCache,
+    agentcore_unavailable_regions: Mutex<HashSet<String>>,
 }
 
 impl Session {
@@ -295,6 +297,7 @@ impl Session {
             home_region,
             http,
             identity_center_probe_targets: ProbeTargetCache::default(),
+            agentcore_unavailable_regions: Mutex::new(HashSet::new()),
         })
     }
 
@@ -308,6 +311,33 @@ impl Session {
 
     fn identity_center_probe_cache(&self) -> &ProbeTargetCache {
         &self.identity_center_probe_targets
+    }
+
+    pub(super) fn is_agentcore_unavailable_in(&self, region: &str) -> bool {
+        self.agentcore_unavailable_regions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(region)
+    }
+
+    pub(super) fn mark_agentcore_unavailable_in(&self, region: &str) {
+        self.agentcore_unavailable_regions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(region.to_owned());
+    }
+
+    /// Probes one `bedrock-agentcore:*` action in `region`, distinguishing Regions where Bedrock
+    /// AgentCore is not deployed (`NotAvailableInRegion`) from real auth/availability failures.
+    pub(crate) async fn probe_bedrock_agentcore(
+        &self,
+        action: &str,
+        region: &str,
+    ) -> Result<RegionalService<()>, CallError> {
+        let Some(probe) = critical::CriticalProbe::of(action) else {
+            return Err(CallError::Unavailable);
+        };
+        critical::probe_bedrock_agentcore(self, probe, region).await
     }
 
     /// Discovers IAM Identity Center instances across all Regions (`RegionScope: "ALL_REGIONS"`).
@@ -2651,15 +2681,15 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<LaunchConfiguration>, CallError> {
-        critical::launch_configurations(&self.regional(region), token).await
+        critical::launch_configurations(self, region, token).await
     }
 
     async fn agent_runtimes(
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Result<Page<AgentRuntimeSummary>, CallError> {
-        critical::agent_runtimes(&self.regional(region), token).await
+    ) -> Result<RegionalService<Page<AgentRuntimeSummary>>, CallError> {
+        critical::agent_runtimes(self, region, token).await
     }
 
     async fn agent_runtime(
@@ -2667,15 +2697,15 @@ impl Source for Session {
         region: &str,
         runtime_id: &str,
     ) -> Result<AgentRuntimeDetails, CallError> {
-        critical::agent_runtime(&self.regional(region), runtime_id).await
+        critical::agent_runtime(self, region, runtime_id).await
     }
 
     async fn agent_gateways(
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Result<Page<AgentGatewaySummary>, CallError> {
-        critical::agent_gateways(&self.regional(region), token).await
+    ) -> Result<RegionalService<Page<AgentGatewaySummary>>, CallError> {
+        critical::agent_gateways(self, region, token).await
     }
 
     async fn agent_gateway(
@@ -2683,15 +2713,15 @@ impl Source for Session {
         region: &str,
         gateway_id: &str,
     ) -> Result<AgentGatewayDetails, CallError> {
-        critical::agent_gateway(&self.regional(region), gateway_id).await
+        critical::agent_gateway(self, region, gateway_id).await
     }
 
     async fn agent_browsers(
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Result<Page<AgentBrowserSummary>, CallError> {
-        critical::agent_browsers(&self.regional(region), token).await
+    ) -> Result<RegionalService<Page<AgentBrowserSummary>>, CallError> {
+        critical::agent_browsers(self, region, token).await
     }
 
     async fn agent_browser(
@@ -2699,15 +2729,15 @@ impl Source for Session {
         region: &str,
         browser_id: &str,
     ) -> Result<AgentBrowserDetails, CallError> {
-        critical::agent_browser(&self.regional(region), browser_id).await
+        critical::agent_browser(self, region, browser_id).await
     }
 
     async fn agent_code_interpreters(
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Result<Page<AgentCodeInterpreterSummary>, CallError> {
-        critical::agent_code_interpreters(&self.regional(region), token).await
+    ) -> Result<RegionalService<Page<AgentCodeInterpreterSummary>>, CallError> {
+        critical::agent_code_interpreters(self, region, token).await
     }
 
     async fn agent_code_interpreter(
@@ -2715,7 +2745,7 @@ impl Source for Session {
         region: &str,
         code_interpreter_id: &str,
     ) -> Result<AgentCodeInterpreterDetails, CallError> {
-        critical::agent_code_interpreter(&self.regional(region), code_interpreter_id).await
+        critical::agent_code_interpreter(self, region, code_interpreter_id).await
     }
 
     async fn codebuild_project_names(
@@ -2723,7 +2753,7 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<String>, CallError> {
-        critical::codebuild_project_names(&self.regional(region), token).await
+        critical::codebuild_project_names(self, region, token).await
     }
 
     async fn codebuild_projects(
@@ -2731,7 +2761,7 @@ impl Source for Session {
         region: &str,
         names: &[String],
     ) -> Result<CodeBuildBatch, CallError> {
-        critical::codebuild_projects(&self.regional(region), names).await
+        critical::codebuild_projects(self, region, names).await
     }
 
     async fn dms_replication_instances(
@@ -2739,7 +2769,7 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<DmsReplicationInstance>, CallError> {
-        critical::dms_replication_instances(&self.regional(region), token).await
+        critical::dms_replication_instances(self, region, token).await
     }
 
     async fn emr_clusters(
@@ -2747,7 +2777,7 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<EmrClusterSummary>, CallError> {
-        critical::emr_clusters(&self.regional(region), token).await
+        critical::emr_clusters(self, region, token).await
     }
 
     async fn emr_cluster(
@@ -2755,7 +2785,7 @@ impl Source for Session {
         region: &str,
         cluster_id: &str,
     ) -> Result<EmrClusterDetails, CallError> {
-        critical::emr_cluster(&self.regional(region), cluster_id).await
+        critical::emr_cluster(self, region, cluster_id).await
     }
 
     async fn emr_primary_instances(
@@ -2765,14 +2795,14 @@ impl Source for Session {
         collection: EmrInstanceCollection,
         token: Option<String>,
     ) -> Result<Page<EmrInstance>, CallError> {
-        critical::emr_primary_instances(&self.regional(region), cluster_id, collection, token).await
+        critical::emr_primary_instances(self, region, cluster_id, collection, token).await
     }
 
     async fn emr_block_public_access(
         &self,
         region: &str,
     ) -> Result<EmrBlockPublicAccess, CallError> {
-        critical::emr_block_public_access(&self.regional(region)).await
+        critical::emr_block_public_access(self, region).await
     }
 
     async fn msk_clusters(
@@ -2780,7 +2810,7 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<MskCluster>, CallError> {
-        critical::msk_clusters(&self.regional(region), token).await
+        critical::msk_clusters(self, region, token).await
     }
 
     async fn sagemaker_notebook_names(
@@ -2788,7 +2818,7 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<String>, CallError> {
-        critical::sagemaker_notebook_names(&self.regional(region), token).await
+        critical::sagemaker_notebook_names(self, region, token).await
     }
 
     async fn sagemaker_notebook(
@@ -2796,7 +2826,7 @@ impl Source for Session {
         region: &str,
         name: &str,
     ) -> Result<SageMakerNotebookDetails, CallError> {
-        critical::sagemaker_notebook(&self.regional(region), name).await
+        critical::sagemaker_notebook(self, region, name).await
     }
 
     fn account_id(&self) -> &str {

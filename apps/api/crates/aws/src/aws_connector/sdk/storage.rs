@@ -280,42 +280,26 @@ fn domain_status_details(output: &DescribeDomainOutput) -> DomainDetails {
             encrypted_at_rest: None,
             has_vpc_options: false,
             vpc_id: None,
-            subnet_ids: Vec::new(),
-            security_group_ids: Vec::new(),
         };
     };
     let encrypted_at_rest = status
         .encryption_at_rest_options()
         .and_then(|options| options.enabled());
-    let (has_vpc_options, vpc_id, subnet_ids, security_group_ids) = match status.vpc_options() {
+    let (has_vpc_options, vpc_id) = match status.vpc_options() {
         Some(vpc) => (
             true,
             vpc.vpc_id()
                 .map(str::trim)
                 .filter(|id| !id.is_empty())
                 .map(str::to_owned),
-            vpc.subnet_ids()
-                .iter()
-                .map(|id| id.trim())
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned)
-                .collect(),
-            vpc.security_group_ids()
-                .iter()
-                .map(|id| id.trim())
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned)
-                .collect(),
         ),
-        None => (false, None, Vec::new(), Vec::new()),
+        None => (false, None),
     };
     DomainDetails {
         has_status: true,
         encrypted_at_rest,
         has_vpc_options,
         vpc_id,
-        subnet_ids,
-        security_group_ids,
     }
 }
 
@@ -980,8 +964,6 @@ mod tests {
                 encrypted_at_rest: Some(true),
                 has_vpc_options: false,
                 vpc_id: None,
-                subnet_ids: Vec::new(),
-                security_group_ids: Vec::new(),
             }
         );
         assert_eq!(
@@ -1007,8 +989,6 @@ mod tests {
                 encrypted_at_rest: None,
                 has_vpc_options: false,
                 vpc_id: None,
-                subnet_ids: Vec::new(),
-                security_group_ids: Vec::new(),
             }
         );
         let in_vpc = DescribeDomainOutput::builder()
@@ -1020,13 +1000,7 @@ mod tests {
                     .encryption_at_rest_options(
                         EncryptionAtRestOptions::builder().enabled(true).build(),
                     )
-                    .vpc_options(
-                        VpcDerivedInfo::builder()
-                            .vpc_id("vpc-12345678")
-                            .subnet_ids("subnet-aaa")
-                            .security_group_ids("sg-bbb")
-                            .build(),
-                    )
+                    .vpc_options(VpcDerivedInfo::builder().vpc_id("vpc-12345678").build())
                     .build()
                     .unwrap(),
             )
@@ -1038,8 +1012,6 @@ mod tests {
                 encrypted_at_rest: Some(true),
                 has_vpc_options: true,
                 vpc_id: Some("vpc-12345678".to_owned()),
-                subnet_ids: vec!["subnet-aaa".to_owned()],
-                security_group_ids: vec!["sg-bbb".to_owned()],
             }
         );
     }

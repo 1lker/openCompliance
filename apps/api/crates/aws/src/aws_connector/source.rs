@@ -45,6 +45,16 @@ pub(crate) struct Page<T> {
     pub(crate) next: Option<String>,
 }
 
+/// Result of reading a regional AWS service that is not deployed in every AWS Region.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RegionalService<T> {
+    /// The service endpoint exists in this Region and answered with `T`.
+    Available(T),
+    /// The service is not deployed in this Region (endpoint does not resolve or AWS explicitly
+    /// reports the Region as unsupported).
+    NotAvailableInRegion,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PublicAccessBlock {
     pub(crate) block_public_acls: bool,
@@ -269,10 +279,6 @@ pub(crate) struct DomainDetails {
     pub(crate) has_vpc_options: bool,
     /// `DomainStatus.VPCOptions.VPCId`.
     pub(crate) vpc_id: Option<String>,
-    /// `DomainStatus.VPCOptions.SubnetIds`.
-    pub(crate) subnet_ids: Vec<String>,
-    /// `DomainStatus.VPCOptions.SecurityGroupIds`.
-    pub(crate) security_group_ids: Vec<String>,
 }
 
 /// A provisioned Redshift cluster as DescribeClusters lists it.
@@ -848,7 +854,6 @@ pub(crate) struct LaunchConfiguration {
 pub(crate) struct AgentRuntimeSummary {
     pub(crate) id: String,
     pub(crate) name: String,
-    pub(crate) version: String,
 }
 
 /// Details of an Amazon Bedrock AgentCore runtime (`bedrock-agentcore:GetAgentRuntime`).
@@ -859,8 +864,6 @@ pub(crate) struct AgentRuntimeDetails {
     pub(crate) version: String,
     /// `networkConfiguration.networkMode` (`PUBLIC` or `VPC`).
     pub(crate) network_mode: Option<String>,
-    pub(crate) subnets: Vec<String>,
-    pub(crate) security_groups: Vec<String>,
     /// True when `capacityProviderConfiguration` is present (out of scope per BedrockAgentCore.1).
     pub(crate) has_capacity_provider: bool,
 }
@@ -870,8 +873,6 @@ pub(crate) struct AgentRuntimeDetails {
 pub(crate) struct AgentGatewaySummary {
     pub(crate) id: String,
     pub(crate) name: String,
-    pub(crate) authorizer_type: String,
-    pub(crate) protocol_type: String,
 }
 
 /// Details of an Amazon Bedrock AgentCore gateway (`bedrock-agentcore:GetGateway`).
@@ -900,8 +901,6 @@ pub(crate) struct AgentBrowserDetails {
     pub(crate) name: String,
     /// `networkConfiguration.networkMode` (`PUBLIC` or `VPC`).
     pub(crate) network_mode: Option<String>,
-    pub(crate) subnets: Vec<String>,
-    pub(crate) security_groups: Vec<String>,
 }
 
 /// Summary of a custom Amazon Bedrock AgentCore code interpreter
@@ -920,8 +919,6 @@ pub(crate) struct AgentCodeInterpreterDetails {
     pub(crate) name: String,
     /// `networkConfiguration.networkMode` (`PUBLIC`, `SANDBOX`, or `VPC`).
     pub(crate) network_mode: Option<String>,
-    pub(crate) subnets: Vec<String>,
-    pub(crate) security_groups: Vec<String>,
 }
 
 /// Name and storage type of one CodeBuild project environment variable. The value is
@@ -954,8 +951,8 @@ pub(crate) struct DmsReplicationInstance {
     pub(crate) id: String,
     pub(crate) class: Option<String>,
     pub(crate) status: Option<String>,
-    /// `PubliclyAccessible`. Plain boolean in the SDK (omitted reads as false).
-    pub(crate) publicly_accessible: bool,
+    /// `PubliclyAccessible`; `None` when omitted by DMS (fails closed as insufficient evidence).
+    pub(crate) publicly_accessible: Option<bool>,
     pub(crate) vpc_id: Option<String>,
     pub(crate) security_groups: Vec<String>,
 }
@@ -965,7 +962,6 @@ pub(crate) struct DmsReplicationInstance {
 pub(crate) struct EmrClusterSummary {
     pub(crate) id: String,
     pub(crate) name: Option<String>,
-    pub(crate) state: Option<String>,
 }
 
 /// How an Amazon EMR cluster organizes its instances (`DescribeCluster.InstanceCollectionType`).
@@ -978,8 +974,6 @@ pub(crate) enum EmrInstanceCollection {
 /// Details of an Amazon EMR cluster (`elasticmapreduce:DescribeCluster`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct EmrClusterDetails {
-    pub(crate) id: String,
-    pub(crate) name: Option<String>,
     /// `INSTANCE_GROUP`, `INSTANCE_FLEET`, or another/missing value.
     pub(crate) instance_collection_type: Option<String>,
 }
@@ -1008,7 +1002,6 @@ pub(crate) struct EmrBlockPublicAccess {
     pub(crate) has_configuration: bool,
     pub(crate) block_public_security_group_rules: Option<bool>,
     pub(crate) permitted_ranges: Vec<EmrPortRange>,
-    pub(crate) created_at: Option<DateTime<Utc>>,
 }
 
 /// An Amazon MSK cluster (`kafka:ListClustersV2`).
@@ -1935,7 +1928,7 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> impl Future<Output = Result<Page<AgentRuntimeSummary>, CallError>> + Send;
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentRuntimeSummary>>, CallError>> + Send;
     /// Details of one Bedrock AgentCore runtime (`bedrock-agentcore:GetAgentRuntime`).
     fn agent_runtime(
         &self,
@@ -1947,7 +1940,7 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> impl Future<Output = Result<Page<AgentGatewaySummary>, CallError>> + Send;
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentGatewaySummary>>, CallError>> + Send;
     /// Details of one Bedrock AgentCore gateway (`bedrock-agentcore:GetGateway`).
     fn agent_gateway(
         &self,
@@ -1960,7 +1953,7 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> impl Future<Output = Result<Page<AgentBrowserSummary>, CallError>> + Send;
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentBrowserSummary>>, CallError>> + Send;
     /// Details of one custom Bedrock AgentCore browser (`bedrock-agentcore:GetBrowser`).
     fn agent_browser(
         &self,
@@ -1973,7 +1966,7 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> impl Future<Output = Result<Page<AgentCodeInterpreterSummary>, CallError>> + Send;
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentCodeInterpreterSummary>>, CallError>> + Send;
     /// Details of one custom Bedrock AgentCore code interpreter
     /// (`bedrock-agentcore:GetCodeInterpreter`).
     fn agent_code_interpreter(

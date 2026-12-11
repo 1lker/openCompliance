@@ -37,7 +37,7 @@ use super::{
         ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, MskCluster,
         NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
         ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant, S3BucketAclRead,
+        RegionalService, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant, S3BucketAclRead,
         S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
         S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead,
         SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
@@ -244,14 +244,19 @@ struct Fake {
     domain_details: HashMap<(String, String), Answer<DomainDetails>>,
     s3_bucket_acl: HashMap<String, Answer<S3BucketAclRead>>,
     launch_configurations: HashMap<(String, Option<String>), Answer<Page<LaunchConfiguration>>>,
-    agent_runtimes: HashMap<(String, Option<String>), Answer<Page<AgentRuntimeSummary>>>,
+    agent_runtimes:
+        HashMap<(String, Option<String>), Answer<RegionalService<Page<AgentRuntimeSummary>>>>,
     agent_runtime: HashMap<(String, String), Answer<AgentRuntimeDetails>>,
-    agent_gateways: HashMap<(String, Option<String>), Answer<Page<AgentGatewaySummary>>>,
+    agent_gateways:
+        HashMap<(String, Option<String>), Answer<RegionalService<Page<AgentGatewaySummary>>>>,
     agent_gateway: HashMap<(String, String), Answer<AgentGatewayDetails>>,
-    agent_browsers: HashMap<(String, Option<String>), Answer<Page<AgentBrowserSummary>>>,
+    agent_browsers:
+        HashMap<(String, Option<String>), Answer<RegionalService<Page<AgentBrowserSummary>>>>,
     agent_browser: HashMap<(String, String), Answer<AgentBrowserDetails>>,
-    agent_code_interpreters:
-        HashMap<(String, Option<String>), Answer<Page<AgentCodeInterpreterSummary>>>,
+    agent_code_interpreters: HashMap<
+        (String, Option<String>),
+        Answer<RegionalService<Page<AgentCodeInterpreterSummary>>>,
+    >,
     agent_code_interpreter: HashMap<(String, String), Answer<AgentCodeInterpreterDetails>>,
     codebuild_project_names: HashMap<(String, Option<String>), Answer<Page<String>>>,
     codebuild_projects: HashMap<(String, Vec<String>), Answer<CodeBuildBatch>>,
@@ -274,6 +279,10 @@ fn regions() -> Vec<String> {
 
 fn page<T>(items: Vec<T>) -> Answer<Page<T>> {
     Ok(Page { items, next: None })
+}
+
+fn available_page<T>(items: Vec<T>) -> Answer<RegionalService<Page<T>>> {
+    Ok(RegionalService::Available(Page { items, next: None }))
 }
 
 const CLOUDTRAIL_BUCKET: &str = "northwind-cloudtrail-logs";
@@ -1162,8 +1171,6 @@ impl Source for Fake {
             encrypted_at_rest,
             has_vpc_options: true,
             vpc_id: Some("vpc-0123456789abcdef0".to_owned()),
-            subnet_ids: vec!["subnet-0123456789abcdef0".to_owned()],
-            security_group_ids: vec![WEB_GROUP.to_owned()],
         })
     }
     async fn ec2_instances(
@@ -1734,7 +1741,7 @@ impl Source for Fake {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentRuntimeSummary>> {
+    ) -> Answer<RegionalService<Page<AgentRuntimeSummary>>> {
         get(&self.agent_runtimes, &(region.to_owned(), token))
     }
     async fn agent_runtime(&self, region: &str, runtime_id: &str) -> Answer<AgentRuntimeDetails> {
@@ -1747,7 +1754,7 @@ impl Source for Fake {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentGatewaySummary>> {
+    ) -> Answer<RegionalService<Page<AgentGatewaySummary>>> {
         get(&self.agent_gateways, &(region.to_owned(), token))
     }
     async fn agent_gateway(&self, region: &str, gateway_id: &str) -> Answer<AgentGatewayDetails> {
@@ -1760,7 +1767,7 @@ impl Source for Fake {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentBrowserSummary>> {
+    ) -> Answer<RegionalService<Page<AgentBrowserSummary>>> {
         get(&self.agent_browsers, &(region.to_owned(), token))
     }
     async fn agent_browser(&self, region: &str, browser_id: &str) -> Answer<AgentBrowserDetails> {
@@ -1773,7 +1780,7 @@ impl Source for Fake {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentCodeInterpreterSummary>> {
+    ) -> Answer<RegionalService<Page<AgentCodeInterpreterSummary>>> {
         get(&self.agent_code_interpreters, &(region.to_owned(), token))
     }
     async fn agent_code_interpreter(
@@ -6139,7 +6146,7 @@ impl Source for Hanging {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentRuntimeSummary>> {
+    ) -> Answer<RegionalService<Page<AgentRuntimeSummary>>> {
         self.0.agent_runtimes(region, token).await
     }
     async fn agent_runtime(&self, region: &str, runtime_id: &str) -> Answer<AgentRuntimeDetails> {
@@ -6149,7 +6156,7 @@ impl Source for Hanging {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentGatewaySummary>> {
+    ) -> Answer<RegionalService<Page<AgentGatewaySummary>>> {
         self.0.agent_gateways(region, token).await
     }
     async fn agent_gateway(&self, region: &str, gateway_id: &str) -> Answer<AgentGatewayDetails> {
@@ -6159,7 +6166,7 @@ impl Source for Hanging {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentBrowserSummary>> {
+    ) -> Answer<RegionalService<Page<AgentBrowserSummary>>> {
         self.0.agent_browsers(region, token).await
     }
     async fn agent_browser(&self, region: &str, browser_id: &str) -> Answer<AgentBrowserDetails> {
@@ -6169,7 +6176,7 @@ impl Source for Hanging {
         &self,
         region: &str,
         token: Option<String>,
-    ) -> Answer<Page<AgentCodeInterpreterSummary>> {
+    ) -> Answer<RegionalService<Page<AgentCodeInterpreterSummary>>> {
         self.0.agent_code_interpreters(region, token).await
     }
     async fn agent_code_interpreter(

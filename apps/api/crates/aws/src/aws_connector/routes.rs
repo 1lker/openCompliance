@@ -22,7 +22,7 @@ use super::{
     sdk::{Session, SessionError},
     source::{
         CallError, IdentityCenterInstance, IdentityCenterInstanceDetails,
-        IdentityCenterInstanceStatus,
+        IdentityCenterInstanceStatus, RegionalService,
     },
 };
 use crate::{
@@ -384,6 +384,22 @@ fn is_identity_center_action(action: &str) -> bool {
         || IDENTITY_STORE_ACTIONS.contains(&action)
 }
 
+const BEDROCK_AGENTCORE_LIST_RUNTIMES_ACTION: &str = "bedrock-agentcore:ListAgentRuntimes";
+const BEDROCK_AGENTCORE_REMAINING_ACTIONS: &[&str] = &[
+    "bedrock-agentcore:GetAgentRuntime",
+    "bedrock-agentcore:GetBrowser",
+    "bedrock-agentcore:GetCodeInterpreter",
+    "bedrock-agentcore:GetGateway",
+    "bedrock-agentcore:ListBrowsers",
+    "bedrock-agentcore:ListCodeInterpreters",
+    "bedrock-agentcore:ListGateways",
+];
+
+fn is_bedrock_agentcore_action(action: &str) -> bool {
+    action == BEDROCK_AGENTCORE_LIST_RUNTIMES_ACTION
+        || BEDROCK_AGENTCORE_REMAINING_ACTIONS.contains(&action)
+}
+
 /// Non-opt-in actions Verify always probes. Opt-in log-reading actions (`ssm:GetParameter` and
 /// `logs:FilterLogEvents`) are probed only against the workspace's configured SSM parameter and
 /// CloudWatch log group(s), never against a synthetic placeholder name.
@@ -428,7 +444,23 @@ pub(crate) trait PermissionProbe: Sync {
     fn home_region(&self) -> &str {
         "us-east-1"
     }
+    /// Selected or enabled Regions for this verification (defaults to `[home_region()]`).
+    fn regions(&self) -> Vec<String> {
+        vec![self.home_region().to_owned()]
+    }
     fn probe(&self, action: &str) -> impl Future<Output = Option<CallError>> + Send;
+    fn probe_bedrock_agentcore(
+        &self,
+        action: &str,
+        _region: &str,
+    ) -> impl Future<Output = Result<RegionalService<()>, CallError>> + Send {
+        async move {
+            match self.probe(action).await {
+                None => Ok(RegionalService::Available(())),
+                Some(error) => Err(error),
+            }
+        }
+    }
     fn probe_ssm_parameter(
         &self,
         parameter: &str,
@@ -456,32 +488,46 @@ pub(crate) trait PermissionProbe: Sync {
 
 struct SessionProbe<'a> {
     session: &'a Session,
-    region: &'a str,
+    regions: &'a [String],
 }
 
 impl PermissionProbe for SessionProbe<'_> {
     fn home_region(&self) -> &str {
-        self.region
+        &self.regions[0]
+    }
+
+    fn regions(&self) -> Vec<String> {
+        self.regions.to_vec()
     }
 
     async fn probe(&self, action: &str) -> Option<CallError> {
-        self.session.probe(action, self.region).await
+        self.session.probe(action, self.home_region()).await
+    }
+
+    async fn probe_bedrock_agentcore(
+        &self,
+        action: &str,
+        region: &str,
+    ) -> Result<RegionalService<()>, CallError> {
+        self.session.probe_bedrock_agentcore(action, region).await
     }
 
     async fn probe_ssm_parameter(&self, parameter: &str) -> Result<Option<String>, CallError> {
         self.session
-            .probe_ssm_parameter(self.region, parameter)
+            .probe_ssm_parameter(self.home_region(), parameter)
             .await
     }
 
     async fn probe_filter_log_events(&self, log_group: &str) -> Option<CallError> {
         self.session
-            .probe_filter_log_events(self.region, log_group)
+            .probe_filter_log_events(self.home_region(), log_group)
             .await
     }
 
     async fn probe_sso_list_instances(&self) -> Result<Vec<IdentityCenterInstance>, CallError> {
-        self.session.probe_sso_list_instances(self.region).await
+        self.session
+            .probe_sso_list_instances(self.home_region())
+            .await
     }
 
     async fn probe_sso_describe_instance(
@@ -671,13 +717,81 @@ async fn verify_identity_center(
     }
 }
 
+async fn verify_bedrock_agentcore(
+    probe: &impl PermissionProbe,
+    permissions: &mut Vec<Permission>,
+    not_checked: &mut Vec<NotCheckedPermission>,
+) {
+    let mut candidate_regions = probe.regions();
+    if candidate_regions.is_empty() {
+        candidate_regions.push(probe.home_region().to_owned());
+    }
+    let mut supported_region: Option<(String, bool)> = None;
+    for region in &candidate_regions {
+        match probe
+            .probe_bedrock_agentcore(BEDROCK_AGENTCORE_LIST_RUNTIMES_ACTION, region)
+            .await
+        {
+            Ok(RegionalService::NotAvailableInRegion) => continue,
+            Ok(RegionalService::Available(())) => {
+                supported_region = Some((region.clone(), true));
+                break;
+            }
+            Err(_) => {
+                supported_region = Some((region.clone(), false));
+                break;
+            }
+        }
+    }
+
+    let Some((target_region, list_granted)) = supported_region else {
+        let reason =
+            "Not checked: Amazon Bedrock AgentCore is not available in any selected Region."
+                .to_owned();
+        not_checked.push(NotCheckedPermission {
+            action: BEDROCK_AGENTCORE_LIST_RUNTIMES_ACTION,
+            reason: reason.clone(),
+        });
+        for &action in BEDROCK_AGENTCORE_REMAINING_ACTIONS {
+            not_checked.push(NotCheckedPermission {
+                action,
+                reason: reason.clone(),
+            });
+        }
+        return;
+    };
+
+    permissions.push(Permission {
+        action: BEDROCK_AGENTCORE_LIST_RUNTIMES_ACTION,
+        granted: list_granted,
+    });
+    for &action in BEDROCK_AGENTCORE_REMAINING_ACTIONS {
+        match probe.probe_bedrock_agentcore(action, &target_region).await {
+            Ok(RegionalService::Available(())) => permissions.push(Permission {
+                action,
+                granted: true,
+            }),
+            Ok(RegionalService::NotAvailableInRegion) => not_checked.push(NotCheckedPermission {
+                action,
+                reason: format!(
+                    "Not checked: Amazon Bedrock AgentCore is not available in {target_region}."
+                ),
+            }),
+            Err(_) => permissions.push(Permission {
+                action,
+                granted: false,
+            }),
+        }
+    }
+}
+
 pub(crate) async fn verify_with(
     probe: &impl PermissionProbe,
     cw_settings: &Settings,
 ) -> VerifyOutcome {
     let mut permissions = Vec::new();
     for action in required_verify_actions() {
-        if is_identity_center_action(action) {
+        if is_identity_center_action(action) || is_bedrock_agentcore_action(action) {
             continue;
         }
         let granted = probe.probe(action).await.is_none();
@@ -686,6 +800,7 @@ pub(crate) async fn verify_with(
 
     let mut not_checked = Vec::new();
     verify_identity_center(probe, &mut permissions, &mut not_checked).await;
+    verify_bedrock_agentcore(probe, &mut permissions, &mut not_checked).await;
     let cw_rule_id = rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id;
     let param_name = cw_settings
         .label(CW_APP_CONTROL_PARAMETER.key)
@@ -867,14 +982,13 @@ pub async fn verify(
             .await
             .map_err(|_| AppError::bad_gateway(ErrorCode::AwsRegionsUnreadable))?,
     };
-    let home = regions
-        .first()
-        .cloned()
-        .ok_or_else(|| AppError::bad_gateway(ErrorCode::AwsRegionMissing))?;
+    if regions.is_empty() {
+        return Err(AppError::bad_gateway(ErrorCode::AwsRegionMissing));
+    }
     let outcome = verify_with(
         &SessionProbe {
             session: &session,
-            region: &home,
+            regions: &regions,
         },
         &cw_settings,
     )
