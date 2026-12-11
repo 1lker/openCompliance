@@ -179,6 +179,11 @@ function typeMayOmitDescription(type: ts.Type, checker: ts.TypeChecker, seen = n
   return false;
 }
 
+/**
+ * Whether a description can be null, undefined, false or an empty literal. It reads types, not
+ * run-time text, so it lets through a `string` that happens to be empty, also on the left of `??`
+ * (`maybeImported() ?? "Fallback."`), where only `||` would show the fallback.
+ */
 function mayOmitDescription(expr: ts.Expression, checker?: ts.TypeChecker): boolean {
   const inner = unwrapExpr(expr);
   if (inner.kind === ts.SyntaxKind.NullKeyword || inner.kind === ts.SyntaxKind.FalseKeyword) {
@@ -192,13 +197,10 @@ function mayOmitDescription(expr: ts.Expression, checker?: ts.TypeChecker): bool
   if (ts.isBinaryExpression(inner)) {
     const operator = inner.operatorToken.kind;
     if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return true;
-    if (operator === ts.SyntaxKind.BarBarToken) {
-      return mayOmitDescription(inner.right, checker);
-    }
-    if (operator === ts.SyntaxKind.QuestionQuestionToken) {
+    if (operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken) {
       const left = unwrapExpr(inner.left);
-      if (ts.isStringLiteralLike(left) && left.text.trim().length === 0) return true;
-      return mayOmitDescription(inner.right, checker);
+      if (operator === ts.SyntaxKind.QuestionQuestionToken && ts.isStringLiteralLike(left) && left.text.trim().length === 0) return true;
+      if (mayOmitDescription(inner.right, checker)) return true;
     }
   }
   if (ts.isTemplateExpression(inner)) {
@@ -252,7 +254,7 @@ function createVirtualProgram(files: Record<string, string>): { program: ts.Prog
     types: [],
   };
   const virtualRoot = join(webRoot, "__virtual__");
-  const norm = (filePath: string) => filePath.replace(/[\\/]+$/, "");
+  const norm = (filePath: string) => filePath.replaceAll("\\", "/").replace(/\/+$/, "");
   const pathFor = (rel: string) => norm(join(virtualRoot, rel));
   const byPath = new Map<string, string>();
   const virtualDirs = new Set<string>([norm(virtualRoot)]);
@@ -947,13 +949,17 @@ test("the EmptyState guard flags an aliased tag and a description that can resol
     'export const namedFallback = <EmptyState title="J" description={maybeText || "Clear the search."} />;',
     'export const coalescedFallback = <EmptyState title="K" description={maybeImported() ?? "Fallback."} />;',
     'export const strictImportedCall = <EmptyState title="L" description={alwaysImported()} />;',
+    'export const emptyLeft = <EmptyState title="M" description={EMPTY ?? "Fallback."} />;',
+    'export const blankLeft = <EmptyState title="N" description={"   " || "Fallback."} />;',
+    'export const falseLeft = <EmptyState title="O" description={maybeFalse ?? "Fallback."} />;',
+    'declare const maybeFalse: false | undefined;',
   ].join("\n");
   const { count, violations } = emptyStateViolations(
     { "src/helper.ts": helper, "src/sample.tsx": sample },
     "src/sample.tsx",
   );
-  expect(count).toBe(12);
-  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  expect(count).toBe(15);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22]);
 });
 
 test("askedDescription falls back to a non-empty description when no work kinds apply", () => {
