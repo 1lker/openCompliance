@@ -3,6 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, ItemLines, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
@@ -54,16 +55,33 @@ export function RetentionRulesTab({
   onRecentlySavedEnd?: () => void;
   onConfigure: (rule: RetentionRuleSummary) => void;
 }) {
+  const compact = useIsCompact();
   const configuredCount = overview.rules.filter((rule) => rule.retentionDays !== null).length;
 
   const columns: TableColumn<RetentionRuleSummary>[] = [
     {
       key: "class",
       header: "Evidence class",
-      width: proportional(2.2),
+      width: proportional(2.2, { minWidth: 0 }),
       renderCell: (rule) => (
         <ItemLines
           lead={<Text weight="semibold">{EVIDENCE_CLASS_LABELS[rule.evidenceClass]}</Text>}
+          supporting={compact && rule.updatedAt ? (
+            <InlineFacts
+              items={[
+                <>Updated <DateText value={rule.updatedAt} withTime /></>,
+                rule.updatedBy ? (
+                  <Person
+                    key="updatedBy"
+                    person={rule.updatedBy}
+                    markers={rule.updatedBy.id === access.memberId ? "You" : undefined}
+                    size="supporting"
+                    inline
+                  />
+                ) : false,
+              ]}
+            />
+          ) : undefined}
           body={<Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>}
         />
       ),
@@ -71,7 +89,7 @@ export function RetentionRulesTab({
     {
       key: "period",
       header: "Retention period",
-      width: proportional(1.1),
+      width: proportional(1.1, { minWidth: 0 }),
       renderCell: (rule) => (
         <TightStack>
           <RetentionPeriodCell days={rule.retentionDays} />
@@ -84,22 +102,24 @@ export function RetentionRulesTab({
     {
       key: "nextDue",
       header: "Next due deletion",
-      width: proportional(1.1),
+      width: proportional(1.1, { minWidth: 0 }),
       renderCell: (rule) => rule.nextDueAt
         ? <Text hasTabularNumbers><DateText value={rule.nextDueAt} /></Text>
         : <Text color="secondary">None scheduled</Text>,
     },
-    {
-      key: "updated",
-      header: "Last updated",
-      width: proportional(1.4),
-      renderCell: (rule) => <LastUpdatedCell rule={rule} selfMemberId={access.memberId} />,
-    },
+    ...(!compact
+      ? [{
+        key: "updated",
+        header: "Last updated",
+        width: proportional(1.4, { minWidth: 0 }),
+        renderCell: (rule: RetentionRuleSummary) => <LastUpdatedCell rule={rule} selfMemberId={access.memberId} />,
+      }]
+      : []),
     ...(overview.canConfigureRetention
       ? [{
         key: "actions",
         header: "Action",
-        width: pixel(140),
+        width: compact ? pixel(136) : pixel(140),
         renderCell: (rule: RetentionRuleSummary) => (
           <Button
             label="Configure"
@@ -119,7 +139,7 @@ export function RetentionRulesTab({
     {
       key: "rule",
       header: "Evidence class",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (rule) => (
         <ItemLines
           lead={<Text weight="semibold">{EVIDENCE_CLASS_LABELS[rule.evidenceClass]}</Text>}

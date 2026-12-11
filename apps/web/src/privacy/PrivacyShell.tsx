@@ -1,8 +1,8 @@
-import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProcessingActivityRecordPath, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { AreaNav } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -19,7 +19,9 @@ const PRIVACY_LABELS: Record<PrivacyView, string> = {
   "processing-activities": "Processing activities",
 };
 
-const PRIVACY_HREF = "/privacy";
+const PRIVACY_AREA_DESCRIPTION = "Data subject requests and GDPR Article 30 processing activities.";
+const REVIEWER_DSR_DESCRIPTION = "Pseudonymized data subject requests selected for your open audit engagements.";
+const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Privacy" }];
 
 export function isPrivacyView(view: WorkspaceView | undefined): view is PrivacyView {
   return view === "data-subject-requests" || view === "processing-activities";
@@ -44,21 +46,26 @@ function PrivacyTabs({
   tabs: readonly { view: PrivacyView; label: string }[];
   hasDivider?: boolean;
 }) {
-  if (tabs.length <= 1) return null;
   return (
-    <TabList value={current} onChange={() => undefined} hasDivider={hasDivider} aria-label="Privacy sections">
-      {tabs.map((tab) => (
-        <Tab key={tab.view} value={tab.view} label={tab.label} href={workspaceHref(tab.view)} />
-      ))}
-    </TabList>
+    <AreaNav
+      label="Privacy sections"
+      currentId={current}
+      hasDivider={hasDivider}
+      items={tabs.map((tab) => ({
+        id: tab.view,
+        label: tab.label,
+        href: workspaceHref(tab.view),
+      }))}
+    />
   );
 }
 
 /**
  * Area host for Privacy views (`Data subject requests` and `Processing activities`).
- * On multi-tab list views, uses `"Privacy"` as the page title, omits breadcrumbs, and lets the
- * active area tab name the list; single-tab roles keep their list title and `Privacy / <List>`
- * breadcrumb, and record details keep their own title with a `Privacy` ancestor breadcrumb.
+ * On multi-tab list views, uses `"Privacy"` with a Privacy-wide description, `Privacy / <List>`
+ * linkless ancestor breadcrumbs, and plain `AreaNav` section links. Single-tab roles keep their
+ * list title (with a read-only description for Reviewer) and linkless `Privacy / <List>`
+ * breadcrumbs; record details keep their own title with a linkless `Privacy` ancestor breadcrumb.
  */
 export default function PrivacyShell({
   view,
@@ -90,16 +97,21 @@ export default function PrivacyShell({
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
     () => (isDetail
-      ? [{ label: "Privacy", href: PRIVACY_HREF }]
-      : isMultiTabList
-        ? []
-        : [{ label: "Privacy", href: PRIVACY_HREF }, { label: PRIVACY_LABELS[view] }]),
-    [isDetail, isMultiTabList, view],
+      ? DETAIL_BREADCRUMBS
+      : [{ label: "Privacy" }, { label: PRIVACY_LABELS[view] }]),
+    [isDetail, view],
   );
+
+  const descriptionOverride = isMultiTabList
+    ? PRIVACY_AREA_DESCRIPTION
+    : !isDetail && access?.role === "reviewer" && view === "data-subject-requests"
+      ? REVIEWER_DSR_DESCRIPTION
+      : undefined;
 
   return (
     <PageHostProvider
       title={isMultiTabList ? "Privacy" : undefined}
+      description={descriptionOverride}
       areaTabs={areaTabs}
       areaBreadcrumbs={areaBreadcrumbs}
     >

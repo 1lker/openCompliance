@@ -1,3 +1,4 @@
+import { policyRecordHref } from "../policies/policyRoute";
 import { viewPaths, vulnerabilityRecordHref, workspaceHref } from "../routes/paths";
 import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
 import type { ActivityEvent } from "./transport";
@@ -97,7 +98,9 @@ export function recordLinkFor(
         ? { href: `${viewPaths.controls}/${encodeURIComponent(recordId)}`, recordType, recordId }
         : null;
     case "policy":
-      return { href: workspaceHref("policies"), recordType, recordId };
+      return recordId
+        ? { href: policyRecordHref(recordId), recordType, recordId }
+        : { href: workspaceHref("policies"), recordType, recordId: null };
     case "document":
       return recordId
         ? { href: workspaceHref("evidence", { section: "documents", document: recordId }), recordType, recordId }

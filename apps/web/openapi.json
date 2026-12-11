@@ -58645,7 +58645,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested.",
+            "description": "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested; example-workspace role switches (`example_role_switched`) are excluded from default changes unless `recordType=member`, `reads=include`, or an explicit `kind` is requested.",
             "content": {
               "application/json": {
                 "schema": {
@@ -60150,6 +60150,13 @@
               "null"
             ],
             "description": "Title of the audit engagement the event is about."
+          },
+          "auditFeedbackItemTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Label of the reviewed item an audit feedback event is about, formatted the same way the\nengagement screens name it."
           },
           "auditItemId": {
             "type": [

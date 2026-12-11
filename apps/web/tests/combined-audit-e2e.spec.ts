@@ -101,7 +101,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 1. Operator creates a new External Finding in alpha assigned to alpha-tester
     await signInUi(opPage, "/?view=findings", "alpha", "alpha-operator", "operator");
-    await expect(opPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+    const compact = (viewport?.width ?? 1440) < 1024;
+    await expect(opPage.getByRole("heading", { name: compact ? "Audits" : "External findings", exact: true, level: 1 })).toBeVisible();
 
     await opPage.getByRole("button", { name: "New finding", exact: true }).click();
     await opPage.getByRole("textbox", { name: /^Title/ }).fill(findingTitle);
@@ -167,7 +168,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     const opNav = await openNavigation(opPage);
     await opNav.getByRole("link", { name: "Audits", exact: true }).click();
     await expect(opPage).toHaveURL("/audits/engagements");
-    await expect(opPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+    await expect(opPage.getByRole("heading", { name: compact ? "Audits" : "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
     await opPage.getByRole("button", { name: "New engagement", exact: true }).click();
     const drawer = opPage.getByRole("dialog", { name: "Create audit engagement" });
