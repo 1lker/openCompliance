@@ -95,6 +95,7 @@ type IdentityStoreMembershipAnswers =
     HashMap<(String, String, String, Option<String>), Answer<Page<IdentityCenterGroupMembership>>>;
 type EmrPrimaryInstanceAnswers =
     HashMap<(String, String, EmrInstanceCollection, Option<String>), Answer<Page<EmrInstance>>>;
+type RegionalPageAnswers<T> = HashMap<(String, Option<String>), Answer<RegionalService<Page<T>>>>;
 
 #[derive(Clone)]
 struct Fake {
@@ -244,19 +245,13 @@ struct Fake {
     domain_details: HashMap<(String, String), Answer<DomainDetails>>,
     s3_bucket_acl: HashMap<String, Answer<S3BucketAclRead>>,
     launch_configurations: HashMap<(String, Option<String>), Answer<Page<LaunchConfiguration>>>,
-    agent_runtimes:
-        HashMap<(String, Option<String>), Answer<RegionalService<Page<AgentRuntimeSummary>>>>,
+    agent_runtimes: RegionalPageAnswers<AgentRuntimeSummary>,
     agent_runtime: HashMap<(String, String), Answer<AgentRuntimeDetails>>,
-    agent_gateways:
-        HashMap<(String, Option<String>), Answer<RegionalService<Page<AgentGatewaySummary>>>>,
+    agent_gateways: RegionalPageAnswers<AgentGatewaySummary>,
     agent_gateway: HashMap<(String, String), Answer<AgentGatewayDetails>>,
-    agent_browsers:
-        HashMap<(String, Option<String>), Answer<RegionalService<Page<AgentBrowserSummary>>>>,
+    agent_browsers: RegionalPageAnswers<AgentBrowserSummary>,
     agent_browser: HashMap<(String, String), Answer<AgentBrowserDetails>>,
-    agent_code_interpreters: HashMap<
-        (String, Option<String>),
-        Answer<RegionalService<Page<AgentCodeInterpreterSummary>>>,
-    >,
+    agent_code_interpreters: RegionalPageAnswers<AgentCodeInterpreterSummary>,
     agent_code_interpreter: HashMap<(String, String), Answer<AgentCodeInterpreterDetails>>,
     codebuild_project_names: HashMap<(String, Option<String>), Answer<Page<String>>>,
     codebuild_projects: HashMap<(String, Vec<String>), Answer<CodeBuildBatch>>,
