@@ -456,59 +456,74 @@ mod tests {
             }
         }
 
-        let cases: &[(
-            &str,
-            StatusCode,
-            &'static [u8],
-            bool,
-            bool,
-            Classified,
-        )] = &[
-            ("200 within limit", StatusCode::OK, b"{\"ok\":true}", true, false, Classified::Ok),
-            (
-                "200 over limit",
-                StatusCode::OK,
-                b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                true,
-                false,
-                Classified::TooLarge,
-            ),
-            (
-                "403 within limit passes diagnostic body to classifier",
-                StatusCode::FORBIDDEN,
-                b"{\"error\":\"missing_scope\"}",
-                true,
-                false,
-                Classified::MissingScopeFromBody,
-            ),
-            (
-                "403 over limit falls back to status classifier",
-                StatusCode::FORBIDDEN,
-                b"{\"error\":\"missing_scope\",\"padding\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
-                true,
-                false,
-                Classified::PermissionDenied,
-            ),
-            (
-                "429 over limit skips body",
-                StatusCode::TOO_MANY_REQUESTS,
-                b"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-                false,
-                false,
-                Classified::RateLimited,
-            ),
-            (
-                "404 over limit skips body when allowed",
-                StatusCode::NOT_FOUND,
-                b"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-                false,
-                true,
-                Classified::AllowedNotFound,
-            ),
+        struct Case {
+            name: &'static str,
+            status: StatusCode,
+            body: &'static [u8],
+            inspect_error_body: bool,
+            allow_not_found: bool,
+            expected: Classified,
+        }
+
+        let cases = [
+            Case {
+                name: "200 within limit",
+                status: StatusCode::OK,
+                body: b"{\"ok\":true}",
+                inspect_error_body: true,
+                allow_not_found: false,
+                expected: Classified::Ok,
+            },
+            Case {
+                name: "200 over limit",
+                status: StatusCode::OK,
+                body: b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                inspect_error_body: true,
+                allow_not_found: false,
+                expected: Classified::TooLarge,
+            },
+            Case {
+                name: "403 within limit passes diagnostic body to classifier",
+                status: StatusCode::FORBIDDEN,
+                body: b"{\"error\":\"missing_scope\"}",
+                inspect_error_body: true,
+                allow_not_found: false,
+                expected: Classified::MissingScopeFromBody,
+            },
+            Case {
+                name: "403 over limit falls back to status classifier",
+                status: StatusCode::FORBIDDEN,
+                body: concat!(
+                    "{\"error\":\"missing_scope\",",
+                    "\"padding\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+                )
+                .as_bytes(),
+                inspect_error_body: true,
+                allow_not_found: false,
+                expected: Classified::PermissionDenied,
+            },
+            Case {
+                name: "429 over limit skips body",
+                status: StatusCode::TOO_MANY_REQUESTS,
+                body: b"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                inspect_error_body: false,
+                allow_not_found: false,
+                expected: Classified::RateLimited,
+            },
+            Case {
+                name: "404 over limit skips body when allowed",
+                status: StatusCode::NOT_FOUND,
+                body: b"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                inspect_error_body: false,
+                allow_not_found: true,
+                expected: Classified::AllowedNotFound,
+            },
         ];
 
         let client = reqwest::Client::new();
-        for &(name, status, body, inspect_error_body, allow_not_found, expected) in cases {
+        for case in cases {
+            let status = case.status;
+            let body = case.body;
             let app = Router::new().route(
                 "/case",
                 get(move || async move { (status, body).into_response() }),
@@ -523,14 +538,14 @@ mod tests {
                     .send()
                     .await
                     .unwrap();
-                let outcome = read_response_status_first(response, None, None, |_| {
-                    inspect_error_body
-                })
-                .await;
+                let outcome =
+                    read_response_status_first(response, None, None, |_| case.inspect_error_body)
+                        .await;
                 assert_eq!(
-                    classify(outcome, allow_not_found),
-                    expected,
-                    "table case failed: {name}"
+                    classify(outcome, case.allow_not_found),
+                    case.expected,
+                    "table case failed: {}",
+                    case.name
                 );
             })
             .await;
@@ -554,7 +569,9 @@ mod tests {
                     let mut req = [0u8; 512];
                     let _ = stream.read(&mut req);
                     let headers = format!(
-                        "HTTP/1.1 {status_line}\r\nContent-Length: 100000\r\nConnection: close\r\n\r\n"
+                        "HTTP/1.1 {status_line}\r\n\
+                         Content-Length: 100000\r\n\
+                         Connection: close\r\n\r\n"
                     );
                     let _ = stream.write_all(headers.as_bytes());
                     let _ = stream.flush();
@@ -570,14 +587,9 @@ mod tests {
                     .await
                     .unwrap();
                 let deadline = Instant::now() + Duration::from_secs(2);
-                let result = read_response_status_first(
-                    response,
-                    Some(deadline),
-                    None,
-                    |_| false,
-                )
-                .await
-                .unwrap();
+                let result = read_response_status_first(response, Some(deadline), None, |_| false)
+                    .await
+                    .unwrap();
                 assert_eq!(
                     result,
                     CheckedResponseBody::Error {

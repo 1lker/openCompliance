@@ -1488,6 +1488,7 @@ impl Heroku {
                     return Err(FetchError::Source(SourceError::PlanNotIncluded));
                 }
                 StatusCode::FORBIDDEN => {
+                    use open_compliance_core::connector_response_limit::BodyReadError;
                     let bytes =
                         match open_compliance_core::connector_response_limit::read_error_body(
                             response,
@@ -1497,18 +1498,13 @@ impl Heroku {
                         .await
                         {
                             Ok(bytes) => bytes.unwrap_or_default(),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::Transport,
-                            ) => Vec::new(),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
-                            ) if rate_limited => {
+                            Err(BodyReadError::Transport) => Vec::new(),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
                                 return Err(FetchError::Source(SourceError::RateLimited));
                             }
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
-                                | open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
-                            ) => return Err(FetchError::Source(SourceError::Unavailable)),
+                            Err(BodyReadError::TimedOut | BodyReadError::TooLarge) => {
+                                return Err(FetchError::Source(SourceError::Unavailable));
+                            }
                         };
                     return Err(FetchError::Source(classify_forbidden(&bytes)));
                 }

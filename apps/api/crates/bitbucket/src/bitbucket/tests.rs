@@ -3597,7 +3597,7 @@ async fn oversized_forbidden_body_preserves_scope_classification() {
             .await;
         let failure = listing.failure.expect("expected 403 classification");
         assert_eq!(failure.error, SourceError::ScopeDenied);
-        assert_eq!(failure.missing_scope, Some(SCOPE_REPOSITORY_READ));
+        assert_eq!(failure.missing_scope.as_deref(), Some(SCOPE_REPOSITORY_READ));
     })
     .await;
 }

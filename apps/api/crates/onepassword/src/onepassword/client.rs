@@ -736,6 +736,7 @@ impl OnePassword {
             match status {
                 StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
                 StatusCode::BAD_REQUEST => {
+                    use open_compliance_core::connector_response_limit::BodyReadError;
                     let bytes =
                         match open_compliance_core::connector_response_limit::read_error_body(
                             response,
@@ -745,9 +746,9 @@ impl OnePassword {
                         .await
                         {
                             Ok(bytes) => bytes.unwrap_or_default(),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
-                            ) if rate_limited => return Err(TokenFailure::RateLimited),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(TokenFailure::RateLimited);
+                            }
                             Err(_) => return Err(TokenFailure::Unavailable),
                         };
                     return Err(classify_token_bad_request(&bytes));
@@ -793,6 +794,7 @@ impl OnePassword {
                 StatusCode::OK => return read_source_body(response, deadline, rate_limited).await,
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
+                    use open_compliance_core::connector_response_limit::BodyReadError;
                     let bytes =
                         match open_compliance_core::connector_response_limit::read_error_body(
                             response,
@@ -802,14 +804,15 @@ impl OnePassword {
                         .await
                         {
                             Ok(bytes) => bytes.unwrap_or_default(),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
-                            ) if rate_limited => return Err(SourceError::RateLimited),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(SourceError::RateLimited);
+                            }
                             Err(_) => return Err(SourceError::Unavailable),
                         };
                     return Err(classify_users_forbidden(&bytes));
                 }
                 StatusCode::BAD_REQUEST | StatusCode::NOT_IMPLEMENTED => {
+                    use open_compliance_core::connector_response_limit::BodyReadError;
                     let bytes =
                         match open_compliance_core::connector_response_limit::read_error_body(
                             response,
@@ -819,9 +822,9 @@ impl OnePassword {
                         .await
                         {
                             Ok(bytes) => bytes.unwrap_or_default(),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
-                            ) if rate_limited => return Err(SourceError::RateLimited),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(SourceError::RateLimited);
+                            }
                             Err(_) => return Err(SourceError::Unavailable),
                         };
                     return Err(classify_users_bad_request_or_unimplemented(&bytes));
@@ -995,6 +998,7 @@ impl OnePassword {
                 StatusCode::OK => return read_source_body(response, deadline, rate_limited).await,
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
+                    use open_compliance_core::connector_response_limit::BodyReadError;
                     let bytes =
                         match open_compliance_core::connector_response_limit::read_error_body(
                             response,
@@ -1004,9 +1008,9 @@ impl OnePassword {
                         .await
                         {
                             Ok(bytes) => bytes,
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
-                            ) if rate_limited => return Err(SourceError::RateLimited),
+                            Err(BodyReadError::TimedOut) if rate_limited => {
+                                return Err(SourceError::RateLimited);
+                            }
                             Err(_) => return Err(SourceError::Unavailable),
                         };
                     return Err(match bytes {

@@ -273,7 +273,9 @@ impl DigitaloceanClient {
                 .await
                 {
                     Ok(bytes) => bytes,
-                    Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                    ) => {
                         return Err(Refusal::from(SourceError::ResponseTooLarge));
                     }
                     Err(

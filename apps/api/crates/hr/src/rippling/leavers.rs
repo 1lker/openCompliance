@@ -5,7 +5,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 
 use super::rules::{
-    COLLECTOR_VERSION, Inputs, SOURCE, TARGET, WORKERS_SCOPE, Worker, coverage_reason, latest_by_id,
+    COLLECTOR_VERSION, Inputs, SOURCE, SourceError, TARGET, WORKERS_SCOPE, Worker, coverage_reason,
+    latest_by_id,
 };
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider, RuleIdentity,

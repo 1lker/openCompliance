@@ -880,7 +880,7 @@ impl BitbucketClient {
             StatusCode::UNAUTHORIZED => Err(CallFailure::of(SourceError::Authentication)),
             StatusCode::FORBIDDEN => {
                 // Bound and deadline-cap the 403 error body so a stalled or oversized response
-                // falls back to status/header classification instead of failing as ResponseTooLarge.
+                // falls back to status/header classification instead of ResponseTooLarge.
                 let body = open_compliance_core::connector_response_limit::read_error_body(
                     response,
                     Some(deadline),

@@ -624,18 +624,13 @@ pub async fn execute(
                 None,
             ),
             Err(error) => {
+                use open_compliance_connectors::microsoft_graph::auth::AuthError as GraphAuthError;
                 let source_error = match error {
-                    open_compliance_connectors::microsoft_graph::auth::AuthError::Refused => {
-                        SourceError::NoToken
-                    }
-                    open_compliance_connectors::microsoft_graph::auth::AuthError::ResponseTooLarge => {
-                        SourceError::ResponseTooLarge
-                    }
-                    open_compliance_connectors::microsoft_graph::auth::AuthError::Unreadable
-                    | open_compliance_connectors::microsoft_graph::auth::AuthError::NotRsaKey
-                    | open_compliance_connectors::microsoft_graph::auth::AuthError::Unavailable => {
-                        SourceError::Unavailable
-                    }
+                    GraphAuthError::Refused => SourceError::NoToken,
+                    GraphAuthError::ResponseTooLarge => SourceError::ResponseTooLarge,
+                    GraphAuthError::Unreadable
+                    | GraphAuthError::NotRsaKey
+                    | GraphAuthError::Unavailable => SourceError::Unavailable,
                 };
                 (
                     unread_all_rules_with_source_error(
