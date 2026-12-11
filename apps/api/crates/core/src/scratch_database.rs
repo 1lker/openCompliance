@@ -910,13 +910,13 @@ mod tests {
 
     #[test]
     fn template_key_distinguishes_unix_sockets() {
-        let socket_a: PgConnectOptions = "postgres://postgres@/postgres?host=/tmp/pg-a"
+        let socket_a: PgConnectOptions = "postgres:///postgres?user=postgres&host=/tmp/pg-a"
             .parse()
             .unwrap();
-        let socket_a_same: PgConnectOptions = "postgres://postgres@/postgres?host=/tmp/pg-a"
+        let socket_a_percent: PgConnectOptions = "postgres://postgres@%2Ftmp%2Fpg-a/postgres"
             .parse()
             .unwrap();
-        let socket_b: PgConnectOptions = "postgres://postgres@/postgres?host=/tmp/pg-b"
+        let socket_b: PgConnectOptions = "postgres:///postgres?user=postgres&host=/tmp/pg-b"
             .parse()
             .unwrap();
         let tcp_same_host = PgConnectOptions::new()
@@ -932,11 +932,11 @@ mod tests {
         assert!(tcp_same_host.get_socket().is_none());
 
         let key_a = TemplateKey::from_parts(&socket_a, migrator);
-        let key_a_same = TemplateKey::from_parts(&socket_a_same, migrator);
+        let key_a_percent = TemplateKey::from_parts(&socket_a_percent, migrator);
         let key_b = TemplateKey::from_parts(&socket_b, migrator);
         let key_tcp = TemplateKey::from_parts(&tcp_same_host, migrator);
 
-        assert_eq!(key_a, key_a_same);
+        assert_eq!(key_a, key_a_percent);
         assert_ne!(key_a, key_b);
         assert_ne!(key_a, key_tcp);
         assert_ne!(key_b, key_tcp);
