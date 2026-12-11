@@ -379,6 +379,20 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   await expectAccessible(page);
 });
 
+test("in a stacked row, the reason that wraps below a broken connection's badge does not begin with a separator", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openInventory(page, [{ ...github, health: "failing", healthReason: "missing_permission" }, google]);
+  const status = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" })
+    .locator('[data-status-form="badge"]');
+  await expect(status).toHaveAttribute("data-status-tone", "error");
+  const lines = await status.evaluate((element) => {
+    const [badge, detail] = [...element.children].map((child) => child.getBoundingClientRect());
+    return { wrapped: detail.top >= badge.bottom, text: element.children[1].textContent ?? "" };
+  });
+  expect(lines.wrapped).toBe(true);
+  expect(lines.text.trimStart()).not.toMatch(/^·/);
+});
+
 test("names the Google Workspace customer account instead of printing Directory IDs, and shortens only the secret directory", { tag: "@tablet" }, async ({ page }) => {
   await openInventory(page, [github, google]);
   const row = page.getByRole("row").filter({ hasText: "Google Workspace" });
