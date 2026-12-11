@@ -655,12 +655,12 @@ export default function TestRecord({
         label="Runs"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{runsTabCount}</Text> : undefined}
       />
-      <Tab value="details" label="Details" />
-      {!narrow && settings.length > 0 && (
+      {!(narrow && settings.length > 0) && <Tab value="details" label="Details" />}
+      {settings.length > 0 && (
         <Tab
           value="settings"
           label="Settings"
-          endContent={<Text type="supporting" hasTabularNumbers>{settings.length}</Text>}
+          endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{settings.length}</Text> : undefined}
         />
       )}
       <Tab
@@ -672,7 +672,7 @@ export default function TestRecord({
         <TabMenu
           label="More"
           options={[
-            { value: "settings", label: "Settings" },
+            { value: "details", label: "Details" },
             { value: "versions", label: "Versions" },
           ]}
         />
