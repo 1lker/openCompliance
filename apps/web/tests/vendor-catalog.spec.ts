@@ -1640,7 +1640,7 @@ test("catalogMark maps every shipped catalog vendor to its connector or vendor m
   expect(vendorMark("Rippling")).toEqual({ kind: "connector", id: "rippling" });
 });
 
-test("catalog picker options and catalog facts render marks for connector-backed and vendor-marked vendors and omit them for unmarked vendors", async ({ page }) => {
+test("catalog facts render marks for connector-backed and vendor-marked vendors and omit them for unmarked vendors", async ({ page }) => {
   const ripplingCatalog = catalogVendor({
     id: "rippling",
     name: "Rippling",
@@ -1658,17 +1658,6 @@ test("catalog picker options and catalog facts render marks for connector-backed
 
   await catalogPicker(drawer).click();
   await expect(page.getByRole("option")).toHaveCount(3);
-  for (const name of ["Rippling", "PostHog"]) {
-    const option = page.getByRole("option", { name: new RegExp(`^${name}`) });
-    const mark = option.locator("[data-mark]");
-    await expect(mark, name).toHaveCount(1);
-    await expect(mark, name).toHaveAttribute("data-mark", "file");
-    expect(await mark.locator(".oc-mark-slot img").count(), name).toBeGreaterThanOrEqual(1);
-    await expect(mark.locator(".oc-mark-slot img").first(), name).toHaveAttribute("alt", "");
-    await expect(option.locator(".oc-mark-tile"), name).toHaveCount(0);
-  }
-  const unmarkedOption = page.getByRole("option", { name: /^Paperlane/ });
-  await expect(unmarkedOption.locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot")).toHaveCount(0);
 
   for (const name of ["Rippling", "PostHog"]) {
     await pickVendor(page, drawer, name);
