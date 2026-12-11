@@ -141,7 +141,10 @@ async function openFindingRecord(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title, level: 1, exact: true })).toBeVisible();
 }
 
-async function returnToFindingsList(page: Page, expectedHeading: "Audits" | "External findings" = "Audits") {
+async function returnToFindingsList(
+  page: Page,
+  expectedHeading: "Audits" | "External findings" = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "External findings",
+) {
   await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
   await expect(page.getByRole("heading", { name: expectedHeading, level: 1, exact: true })).toBeVisible();
 }
@@ -263,7 +266,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.goto("/?view=findings");
 
-  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+  const findingsHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "External findings";
+  await expect(page.getByRole("heading", { name: findingsHeading, exact: true, level: 1 })).toBeVisible();
   const list = page.getByRole("table", { name: "Findings", exact: true });
   await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
   // No inline detail panel or peek opens automatically on load.
@@ -772,21 +776,62 @@ test("settles operator Browser Back from a finding peek and restores tester focu
 
   // When the opening finding remains assigned after post-close refresh, focus returns to it.
   await testerFirstLink.click();
-  await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
+  const finding1Peek = page.getByRole("dialog", { name: sampleFinding1.title });
+  const finding3Peek = page.getByRole("dialog", { name: sampleFinding3.title });
+  await expect(finding1Peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(testerFirstLink).toBeVisible();
   await expect(testerFirstLink).toBeFocused();
 
+  // Stepping via J (and Previous/Next) updates the last-shown finding so post-close verification
+  // returns focus to the last-shown row rather than snapping back to row 1.
+  await testerFirstLink.click();
+  await expect(finding1Peek).toBeVisible();
+  await expect(finding1Peek.getByRole("heading", { level: 2, name: sampleFinding1.title })).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(finding3Peek).toBeVisible();
+  await expect(finding3Peek.getByRole("heading", { level: 2, name: sampleFinding3.title })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(testerSecondLink).toBeVisible();
+  await expect(testerSecondLink).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(finding3Peek).toBeVisible();
+  await expect(finding3Peek.getByRole("heading", { level: 2, name: sampleFinding3.title })).toBeFocused();
+  await finding3Peek.getByRole("button", { name: "Previous", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await expect(finding1Peek).toBeVisible();
+  await expect(finding1Peek.getByRole("heading", { level: 2, name: sampleFinding1.title })).toBeFocused();
+  await finding1Peek.getByRole("button", { name: "Next", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await expect(finding3Peek).toBeVisible();
+  await expect(finding3Peek.getByRole("heading", { level: 2, name: sampleFinding3.title })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(testerSecondLink).toBeVisible();
+  await expect(testerSecondLink).toBeFocused();
+
   // When the opening finding was revoked before close, post-close refresh drops it and focuses the first remaining row.
   await testerFirstLink.click();
-  await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
+  await expect(finding1Peek).toBeVisible();
   testerFindings = [sampleFinding3];
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(testerFirstLink).toHaveCount(0);
   await expect(testerSecondLink).toBeVisible();
   await expect(testerSecondLink).toBeFocused();
+
+  // When all remaining assignments are revoked before close, post-close refresh renders the empty
+  // state and moves focus to the page heading instead of leaving it on `document.body`.
+  await testerSecondLink.click();
+  await expect(finding3Peek).toBeVisible();
+  testerFindings = [];
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "No assigned findings" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
 test("supports narrow-viewport focus flow, dark/accent accessibility, and 320px 200% text scaling reflow", { tag: "@matrix" }, async ({ page }) => {
@@ -892,12 +937,21 @@ test("closing a retest whose outcome was changed asks first, and an untouched re
 test("register opens without an inline detail panel, shows finding statuses, and persists search and status filters in the URL", async ({ page }) => {
   await setupCommonRoutes(page, operatorAccess);
   await page.route(/\/api\/external-findings(\?|$)/, (route) => {
-    const after = new URL(route.request().url()).searchParams.get("after");
+    const params = new URL(route.request().url()).searchParams;
+    const after = params.get("after");
     if (after === "stale-cursor") {
-      return route.fulfill({ json: { findings: [], nextAfter: null } });
+      return route.fulfill({ json: { findings: [], total: 3, nextAfter: null } });
     }
+    const q = (params.get("q") ?? "").trim().toLowerCase();
+    const statuses = (params.get("status") ?? "").split(",").filter(Boolean);
+    const matched = [sampleFinding1, sampleFinding2, sampleFinding3].filter((finding) => {
+      const effectiveStatus = finding.latestOutcome ?? "awaiting_report";
+      if (statuses.length > 0 && !statuses.includes(effectiveStatus)) return false;
+      if (q.length > 0 && !`${finding.title}\n${finding.scope}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
     return route.fulfill({
-      json: { findings: [sampleFinding1, sampleFinding2, sampleFinding3], nextAfter: null },
+      json: { findings: matched, total: matched.length, nextAfter: null },
     });
   });
 

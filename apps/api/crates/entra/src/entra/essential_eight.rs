@@ -610,6 +610,10 @@ fn read_error_text(error: SourceError, permission: &str, licence: Option<&str>) 
         SourceError::Unavailable => {
             "Not observed: Microsoft Graph could not be read in full.".to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Not observed: {}",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        ),
     }
 }
 

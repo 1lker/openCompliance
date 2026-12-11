@@ -11,6 +11,8 @@ import { prowlerScanRecordHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, MachineText, Page, PageFailure, TightStack } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -122,6 +124,7 @@ export function ProwlerScanRecordPage({
   onNavigateSearch,
   onAccessChange,
 }: ProwlerScanRecordPageProps) {
+  const host = usePageHostContext();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const route = useMemo(() => parseScanRecordSearch(search), [search]);
   const record = useProwlerScanRecord(access, scanId);
@@ -261,49 +264,40 @@ export function ProwlerScanRecordPage({
 
   if (record.state.kind === "unauthorized") {
     return (
-      <Page type="record" hideHeader id="prowler-scan-record">
-        <ContentStack>
-          {breadcrumbs}
-          <PageFailure
-            kind="load"
-            headingLevel={2}
-            title="Sign-in required"
-            description="Your session could not be verified for this Prowler scan."
-            action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-          />
-        </ContentStack>
+      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Sign-in required"
+          description="Your session could not be verified for this Prowler scan."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
       </Page>
     );
   }
 
   if (record.state.kind === "denied") {
     return (
-      <Page type="record" hideHeader id="prowler-scan-record">
-        <ContentStack>
-          {breadcrumbs}
-          <PageFailure
-            kind="denied"
-            headingLevel={2}
-            title="Prowler scan unavailable"
-            description="Your workspace role is not permitted to view imported Prowler scans."
-          />
-        </ContentStack>
+      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Prowler scan unavailable"
+          description="Your workspace role is not permitted to view imported Prowler scans."
+        />
       </Page>
     );
   }
 
   if (record.state.kind === "not_found") {
     return (
-      <Page type="record" hideHeader id="prowler-scan-record">
-        <ContentStack>
-          {breadcrumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Prowler scan not found"
-            description="This scan does not exist in the current workspace or is no longer available."
-            actions={<Link href={registerHref} hasUnderline>Back to Prowler scans</Link>}
-          />
-        </ContentStack>
+      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
+        <EmptyState
+          headingLevel={2}
+          title="Prowler scan not found"
+          description="This scan does not exist in the current workspace or is no longer available."
+          actions={<Link href={registerHref} hasUnderline>Back to Prowler scans</Link>}
+        />
       </Page>
     );
   }
@@ -312,7 +306,10 @@ export function ProwlerScanRecordPage({
     return (
       <Page type="record" hideHeader id="prowler-scan-record">
         <ContentStack>
-          {breadcrumbs}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={breadcrumbs}
+          />
           <PageSkeleton kind="record" label="Loading Prowler scan record" />
         </ContentStack>
       </Page>
@@ -321,18 +318,15 @@ export function ProwlerScanRecordPage({
 
   if (record.state.kind === "conflict" || record.state.kind === "error") {
     return (
-      <Page type="record" hideHeader id="prowler-scan-record">
-        <ContentStack>
-          {breadcrumbs}
-          <PageFailure
-            kind={record.state.kind === "conflict" ? "refresh" : "load"}
-            headingLevel={2}
-            announcement="alert"
-            title="Could not load Prowler scan"
-            description={record.state.message}
-            onRetry={record.retry}
-          />
-        </ContentStack>
+      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
+        <PageFailure
+          kind={record.state.kind === "conflict" ? "refresh" : "load"}
+          headingLevel={2}
+          announcement="alert"
+          title="Could not load Prowler scan"
+          description={record.state.message}
+          onRetry={record.retry}
+        />
       </Page>
     );
   }

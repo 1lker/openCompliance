@@ -1332,3 +1332,210 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
         )
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn listing_members_searches_display_name_and_email_across_pages_ignoring_case() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    store::lock_workspace(&mut tx, &workspace).await.unwrap();
+    for index in 1..=30 {
+        store::add(
+            &mut tx,
+            &NewMember {
+                workspace_id: workspace.clone(),
+                member_id: format!("a-{index:02}"),
+                display_name: format!("Alpha Member {index:02}"),
+                contact_email: Some(format!("alpha{index:02}@example.test")),
+                role: Role::Participant,
+                presets: vec![],
+            },
+            "owner",
+            SignInSetup::AccessCode,
+        )
+        .await
+        .unwrap();
+    }
+    for (member_id, display_name, contact_email) in [
+        ("z-alpha-extra", "Alpha Extra", Some("extra@example.test")),
+        ("z-literal", "100% Ready", Some("literal_user@example.test")),
+        ("z-mail", "Other Person", Some("Target-Mail@Example.Test")),
+        ("z-zoe", "Zoe Zimmerman", Some("zoe@example.test")),
+    ] {
+        store::add(
+            &mut tx,
+            &NewMember {
+                workspace_id: workspace.clone(),
+                member_id: member_id.to_owned(),
+                display_name: display_name.to_owned(),
+                contact_email: contact_email.map(str::to_owned),
+                role: Role::Participant,
+                presets: vec![],
+            },
+            "owner",
+            SignInSetup::AccessCode,
+        )
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    // Unfiltered page 1 returns the first 30 IDs; z-zoe and z-mail sit beyond page 1.
+    let (status, first_page) = call(&app, "GET", "/api/members", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{first_page}");
+    let first_ids: Vec<&str> = first_page["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(first_ids.len(), 30);
+    assert_eq!(first_page["nextAfter"], "a-30");
+    assert!(!first_ids.contains(&"z-zoe"));
+    assert!(!first_ids.contains(&"z-mail"));
+
+    // Whitespace-only search behaves like no filter.
+    let (status, blank_search) =
+        call(&app, "GET", "/api/members?search=%20%20", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{blank_search}");
+    assert_eq!(blank_search["members"].as_array().unwrap().len(), 30);
+    assert_eq!(blank_search["nextAfter"], "a-30");
+
+    // Trimmed, case-insensitive display-name search finds a member past page 1.
+    let (status, by_name) = call(
+        &app,
+        "GET",
+        "/api/members?search=%20ZIMMERMAN%20",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_name}");
+    let name_ids: Vec<&str> = by_name["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(name_ids, ["z-zoe"]);
+    assert!(by_name["nextAfter"].is_null());
+
+    // Case-insensitive contact-email search finds a member past page 1.
+    let (status, by_email) = call(
+        &app,
+        "GET",
+        "/api/members?search=target-mail%40example",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_email}");
+    let email_ids: Vec<&str> = by_email["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(email_ids, ["z-mail"]);
+    assert!(by_email["nextAfter"].is_null());
+
+    // Paging with `after` works inside search results.
+    let (status, alpha_page_1) =
+        call(&app, "GET", "/api/members?search=ALPHA", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{alpha_page_1}");
+    assert_eq!(alpha_page_1["members"].as_array().unwrap().len(), 30);
+    assert_eq!(alpha_page_1["nextAfter"], "a-30");
+
+    let (status, alpha_page_2) = call(
+        &app,
+        "GET",
+        "/api/members?search=ALPHA&after=a-30",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{alpha_page_2}");
+    let alpha_page_2_ids: Vec<&str> = alpha_page_2["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(alpha_page_2_ids, ["z-alpha-extra"]);
+    assert!(alpha_page_2["nextAfter"].is_null());
+
+    // Cross-workspace isolation holds under `?search=`.
+    let other_workspace = access::random_token().unwrap();
+    let foreign = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
+    for term in ["ZIMMERMAN", "ALPHA"] {
+        let path = format!("/api/members?search={term}");
+        let (status, foreign_search) = call(&app, "GET", &path, &foreign, None).await;
+        assert_eq!(status, StatusCode::OK, "{term}: {foreign_search}");
+        assert_eq!(
+            foreign_search["members"].as_array().unwrap().len(),
+            0,
+            "{term}"
+        );
+        assert!(foreign_search["nextAfter"].is_null(), "{term}");
+    }
+
+    // Raw member IDs never match when absent from display name and contact email.
+    for raw_id in ["z-mail", "a-01"] {
+        let path = format!("/api/members?search={raw_id}");
+        let (status, by_id) = call(&app, "GET", &path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{raw_id}: {by_id}");
+        assert_eq!(by_id["members"].as_array().unwrap().len(), 0, "{raw_id}");
+        assert!(by_id["nextAfter"].is_null(), "{raw_id}");
+    }
+
+    // `%` and `_` are matched literally, never as SQL LIKE wildcards.
+    for (encoded, expected) in [
+        ("%25", vec!["z-literal"]),
+        ("_", vec!["z-literal"]),
+        ("%25_", vec![]),
+    ] {
+        let path = format!("/api/members?search={encoded}");
+        let (status, literal) = call(&app, "GET", &path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{encoded}: {literal}");
+        let ids: Vec<&str> = literal["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["memberId"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, expected, "{encoded}");
+        assert!(literal["nextAfter"].is_null(), "{encoded}");
+    }
+
+    // NUL bytes and trimmed searches longer than EMAIL_MAX are rejected with 400 invalid_request;
+    // a trimmed search right at EMAIL_MAX is accepted.
+    for invalid_path in [
+        "/api/members?search=a%00b".to_owned(),
+        "/api/members?search=%00".to_owned(),
+        format!(
+            "/api/members?search={}",
+            "a".repeat(crate::limits::EMAIL_MAX + 1)
+        ),
+    ] {
+        assert_eq!(
+            call(&app, "GET", &invalid_path, &operator, None).await,
+            (
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "invalid_request" })
+            ),
+            "{invalid_path}"
+        );
+    }
+    let at_limit_path = format!(
+        "/api/members?search=%20{}%20",
+        "a".repeat(crate::limits::EMAIL_MAX)
+    );
+    let (status, at_limit) = call(&app, "GET", &at_limit_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{at_limit}");
+    assert_eq!(at_limit["members"].as_array().unwrap().len(), 0);
+    assert!(at_limit["nextAfter"].is_null());
+}

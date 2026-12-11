@@ -189,7 +189,9 @@ async fn map_requirements(
          SELECT r.workspace_id, r.id, $3, $4, $5, $6 || ':' || r.identifier
          FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = ANY($7)
-         ON CONFLICT (workspace_id, requirement_id, control_id) DO NOTHING",
+         ON CONFLICT (workspace_id, requirement_id, control_id)
+         DO UPDATE SET unmapped_at = NULL, unmapped_by_member_id = NULL
+         WHERE framework_requirement_mappings.unmapped_at IS NOT NULL",
     )
     .bind(&member.workspace_id)
     .bind(pack.id)

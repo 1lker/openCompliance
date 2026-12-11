@@ -195,6 +195,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
+    (
+        "framework_requirement_mapped",
+        "Framework requirement mapped to a control",
+    ),
+    (
+        "framework_requirement_unmapped",
+        "Framework requirement unmapped from a control",
+    ),
     ("document_uploaded", "Document uploaded"),
     ("document_downloaded", "Document downloaded"),
     ("document_access_denied", "Document access refused"),

@@ -172,6 +172,7 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
     ],
   }]);
   await page.goto("/?view=engagements");
+  await page.getByRole("link", { name: engagement!.title, exact: true }).click();
   await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const continuity = page.getByRole("region", { name: "GitHub collection continuity" });
@@ -273,6 +274,7 @@ test("the engagement shows each scope entry's in-scope dates, and its audit team
   });
   await mockReviewerWorld(page, [engagement!]);
   await page.goto("/?view=engagements");
+  await page.getByRole("link", { name: engagement!.title, exact: true }).click();
   await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
@@ -461,6 +463,7 @@ test("the engagement names a scope entry that never held a day, and leaves out s
   });
   await mockReviewerWorld(page, [engagement!]);
   await page.goto("/?view=engagements");
+  await page.getByRole("link", { name: engagement!.title, exact: true }).click();
   await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
@@ -489,6 +492,7 @@ test("the engagement names an entry that never held a day once, with its newest 
   });
   await mockReviewerWorld(page, [engagement!]);
   await page.goto("/?view=engagements");
+  await page.getByRole("link", { name: engagement!.title, exact: true }).click();
   await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
 
   const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
@@ -597,7 +601,7 @@ test("the review summary counts change when the reviewer accepts an item", async
     });
   });
   await page.goto("/?view=engagements&engagement=eng-1&section=evidence");
-  const review = page.getByLabel("Review of checks and reports");
+  const review = page.getByRole("region", { name: "Review summary", exact: true });
   await expect(review).toContainText(/Accepted\s*0/);
   await expect(review).toContainText(/Waiting for review\s*1/);
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();

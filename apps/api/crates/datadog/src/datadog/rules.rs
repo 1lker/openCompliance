@@ -145,8 +145,10 @@ pub enum SourceError {
     PaginationGap,
     /// Network failure, timeout, redirect, or 5xx from Datadog.
     Unavailable,
-    /// Malformed JSON, missing expected array, blank identifier, negative count, or oversized body.
+    /// Malformed JSON, missing expected array, blank identifier, or negative count.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a Datadog API error to a contract [`CoverageReason`]. Expired or invalid credentials
@@ -160,7 +162,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::Authentication
         | SourceError::ForbiddenAmbiguous
         | SourceError::Unavailable
-        | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -227,6 +230,7 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             Some(
                 SourceError::Unavailable
                     | SourceError::InvalidResponse
+                    | SourceError::ResponseTooLarge
                     | SourceError::ForbiddenAmbiguous
             )
         )
@@ -1151,6 +1155,10 @@ fn source_error_detail(endpoint: &str, permission: &str, error: SourceError) -> 
         SourceError::InvalidResponse => {
             format!("Datadog returned an unreadable or malformed response for {endpoint}.")
         }
+        SourceError::ResponseTooLarge => format!(
+            "Datadog returned a response for {endpoint}, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

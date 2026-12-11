@@ -15,7 +15,7 @@ ALTER TABLE program_risk_acceptances
         CHECK (withdrawn_by_member_id IS NULL OR withdrawn_by_member_id = proposed_by_member_id);
 
 -- Restate access_events_kind_check with the exact union of every kind on main
--- (0192_change_record_return_to_draft.sql) plus 'risk_acceptance_withdrawn'.
+-- (0198_framework_requirement_mapping_unmap.sql) plus 'risk_acceptance_withdrawn'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -141,7 +141,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'snyk_collected', 'snyk_schedule_configured',
     'people_joins_screening_imported',
     'people_joins_training_imported',
-    'people_joins_collected'
+    'people_joins_collected',
+    'framework_requirement_mapped', 'framework_requirement_unmapped'
 ));
 
 -- Restate access_events_risk_acceptance_target_check from 0140_risk_acceptance_approval.sql

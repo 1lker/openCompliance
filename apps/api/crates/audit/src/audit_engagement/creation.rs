@@ -7,10 +7,11 @@ use sha2::{Digest, Sha256};
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, CreateAuditEngagement, MAX_SELECTIONS,
-    applicability_statement, assurance, attach, document_versions, engagement_in_scope, event,
-    export_restrictions, github_window_sample, governance_records, iso27001_soa, manual_evidence,
+    applicability_statement, assurance, attach, controls, document_versions, engagement_in_scope,
+    event, export_restrictions, github_window_sample, governance_records, iso27001_soa,
+    manual_evidence,
     period::{self, PeriodRecord},
-    policies, policy_rosters, prelock_checks_for_share, prowler, risk_snapshots,
+    policies, policy_rosters, prelock_checks_for_share, prowler, risk_snapshots, risks,
     selection_unavailable, team, validate,
 };
 use crate::{
@@ -148,6 +149,12 @@ pub async fn create(
         )
         .chain(
             input
+                .evidence_request_upload_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
+        .chain(
+            input
                 .policy_ids
                 .iter()
                 .map(|policy_id| PeriodRecord::Policy {
@@ -188,6 +195,11 @@ pub async fn create(
         .document_version_selections
         .iter()
         .map(|selection| positive_id(&selection.pin_id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let upload_request_ids = input
+        .evidence_request_upload_selections
+        .iter()
+        .map(|selection| positive_id(&selection.evidence_request_id))
         .collect::<Result<Vec<_>, _>>()?;
     let vendor_ids = input
         .vendor_ids
@@ -259,7 +271,11 @@ pub async fn create(
         .await
         .map_err(errors::database_unavailable)?;
     }
-    if !doc_pin_ids.is_empty() || !vendor_ids.is_empty() || !nonconformity_ids.is_empty() {
+    if !doc_pin_ids.is_empty()
+        || !upload_request_ids.is_empty()
+        || !vendor_ids.is_empty()
+        || !nonconformity_ids.is_empty()
+    {
         sqlx::query(
             "SELECT v.document_id, v.version
              FROM evidence_document_versions v
@@ -269,26 +285,31 @@ pub async fn create(
                    FROM control_document_pins p
                    WHERE p.workspace_id = $1 AND p.id = ANY($2::bigint[])
                    UNION
+                   SELECT s.document_id, s.document_version
+                   FROM control_evidence_request_submissions s
+                   WHERE s.workspace_id = $1 AND s.evidence_request_id = ANY($3::bigint[])
+                     AND s.document_id IS NOT NULL AND s.document_version IS NOT NULL
+                   UNION
                    SELECT vr.report_document_id, vr.report_version
                    FROM vendor_reviews vr
-                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($3::bigint[])
+                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($4::bigint[])
                      AND vr.report_document_id IS NOT NULL AND vr.report_version IS NOT NULL
                    UNION
                    SELECT vr.questionnaire_document_id, vr.questionnaire_version
                    FROM vendor_reviews vr
-                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($3::bigint[])
+                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($4::bigint[])
                      AND vr.questionnaire_document_id IS NOT NULL
                      AND vr.questionnaire_version IS NOT NULL
                    UNION
                    SELECT vr.certificate_document_id, vr.certificate_version
                    FROM vendor_reviews vr
-                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($3::bigint[])
+                   WHERE vr.workspace_id = $1 AND vr.vendor_id = ANY($4::bigint[])
                      AND vr.certificate_document_id IS NOT NULL
                      AND vr.certificate_version IS NOT NULL
                    UNION
                    SELECT ner.evidence_document_id, ner.evidence_document_version
                    FROM nonconformity_effectiveness_reviews ner
-                   WHERE ner.workspace_id = $1 AND ner.nonconformity_id = ANY($4::bigint[])
+                   WHERE ner.workspace_id = $1 AND ner.nonconformity_id = ANY($5::bigint[])
                      AND ner.evidence_document_id IS NOT NULL
                      AND ner.evidence_document_version IS NOT NULL
                )
@@ -297,6 +318,7 @@ pub async fn create(
         )
         .bind(&member.workspace_id)
         .bind(&doc_pin_ids)
+        .bind(&upload_request_ids)
         .bind(&vendor_ids)
         .bind(&nonconformity_ids)
         .execute(&mut *tx)
@@ -336,6 +358,25 @@ pub async fn create(
     }
     for selection in &input.document_version_selections {
         document_versions::attach(&mut tx, &engagement, selection).await?;
+    }
+    for selection in &input.evidence_request_upload_selections {
+        document_versions::attach_request_upload(&mut tx, &engagement, selection).await?;
+    }
+    let control_ids = input
+        .control_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !controls::attach(&mut tx, &member, &engagement, &control_ids).await? {
+        return Err(selection_unavailable());
+    }
+    let risk_ids = input
+        .risk_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !risks::attach(&mut tx, &engagement, &risk_ids).await? {
+        return Err(selection_unavailable());
     }
     for policy_id in &input.policy_ids {
         policies::attach(&mut tx, &engagement, policy_id).await?;

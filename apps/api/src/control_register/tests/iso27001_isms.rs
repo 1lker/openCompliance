@@ -3756,3 +3756,445 @@ async fn iso27001_security_concurrency_and_isolation() {
     }));
     assert!(events.iter().any(|e| e["kind"] == "risk_method_updated"));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn iso27001_soa_live_readiness_and_traceability_agree_on_covering_checks() {
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    // Activate ISO 27001:2022 pack.
+    let (status, act) = req_json(
+        &app,
+        Method::POST,
+        &format!("{ISO_PACK}/activation"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "iso-cov-activate",
+            "active": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{act}");
+
+    // Create two applicable controls:
+    // - ctrl_covered: has a rule-matched automated required item + an explicitly linked required item.
+    // - ctrl_na: has a rule-matched automated required item with only a not_applicable check.
+    let create_control = |req: &'static str, title: &'static str| {
+        let app = app.clone();
+        let ws = workspace.clone();
+        let op = operator.clone();
+        async move {
+            let (status, created) = req_json(
+                &app,
+                Method::POST,
+                CONTROLS,
+                &op,
+                Some(json!({
+                    "workspaceId": ws,
+                    "memberId": "operator",
+                    "requestId": req,
+                    "title": title,
+                    "objective": "Verify ISO 27001 covering-check agreement.",
+                    "scope": "Production",
+                    "ownerMemberId": "operator",
+                    "applicability": "applicable",
+                    "nextReviewOn": "2028-01-01"
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            created["control"]["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let ctrl_covered = create_control("iso-cov-ctrl-1", "Check-covered ISO control").await;
+    let ctrl_na = create_control("iso-cov-ctrl-2", "NA-only ISO control").await;
+
+    let add_item = |control_id: &str, req: &str, name: &str, rule: Option<&str>| {
+        let app = app.clone();
+        let ws = workspace.clone();
+        let op = operator.clone();
+        let path = format!("{CONTROLS}/{control_id}/evidence-items");
+        let req = req.to_owned();
+        let name = name.to_owned();
+        let rule = rule.map(str::to_owned);
+        async move {
+            let (status, created) = req_json(
+                &app,
+                Method::POST,
+                &path,
+                &op,
+                Some(json!({
+                    "workspaceId": ws,
+                    "memberId": "operator",
+                    "requestId": req,
+                    "name": name,
+                    "description": "Required automated evidence item.",
+                    "type": "automated",
+                    "cadence": "continuous",
+                    "interval": null,
+                    "providingRole": "Engineering",
+                    "need": "required",
+                    "requiredWhen": null,
+                    "rule": rule
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            created["item"]["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let rule_item_id = add_item(
+        &ctrl_covered,
+        "iso-item-rule",
+        "Rule-matched approval check",
+        Some("github.change-approval@1"),
+    )
+    .await;
+    let explicit_item_id = add_item(
+        &ctrl_covered,
+        "iso-item-explicit",
+        "Explicit branch protection check",
+        None,
+    )
+    .await;
+    let na_item_id = add_item(
+        &ctrl_na,
+        "iso-item-na",
+        "Not-applicable approval check",
+        Some("github.change-approval@1"),
+    )
+    .await;
+
+    // Seed passing and not_applicable checks.
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'iso-rule-pass','ISO approval pass','Synthetic','org/app',statement_timestamp(),'passed','github.change-approval@1'),
+                ($1,'iso-exp-pass','ISO branch pass','Synthetic','org/app',statement_timestamp(),'passed','github.branch-protection@1'),
+                ($1,'iso-na-chk','ISO approval NA','Synthetic','org/app',statement_timestamp(),'not_applicable','github.change-approval@1')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let digest_of = |check_id: &'static str| {
+        let app = app.clone();
+        let op = operator.clone();
+        async move {
+            let (status, review) = req_json(
+                &app,
+                Method::GET,
+                &format!("/api/checks/{check_id}/review"),
+                &op,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{review}");
+            review["evidenceRevisionDigest"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let rule_digest = digest_of("iso-rule-pass").await;
+    let exp_digest = digest_of("iso-exp-pass").await;
+    let na_digest = digest_of("iso-na-chk").await;
+
+    // Attach rule-matched check and explicitly link check to ctrl_covered; attach NA check to ctrl_na.
+    let (status, _) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{ctrl_covered}/evidence-links"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "checkId": "iso-rule-pass",
+            "evidenceRevisionDigest": rule_digest
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{ctrl_covered}/evidence-items/{explicit_item_id}/checks"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "iso-link-explicit",
+            "checkId": "iso-exp-pass",
+            "evidenceRevisionDigest": exp_digest
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{ctrl_na}/evidence-links"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "checkId": "iso-na-chk",
+            "evidenceRevisionDigest": na_digest
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Link both controls to a draft ISO 27001 SoA version and to separate risks for traceability.
+    let (status, soa_draft) = req_json(
+        &app,
+        Method::POST,
+        ISO_SOA,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "iso-cov-soa",
+            "title": "Covering-check SoA"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{soa_draft}");
+    let soa_id = soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = req_json(
+        &app,
+        Method::PUT,
+        &format!("{ISO_SOA}/{soa_id}"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "entries": [
+                {
+                    "annexACode": "A.8.32",
+                    "applicable": true,
+                    "linkedControlIds": [ctrl_covered]
+                },
+                {
+                    "annexACode": "A.8.9",
+                    "applicable": true,
+                    "linkedControlIds": [ctrl_na]
+                }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let create_risk_for = |req: &'static str, title: &'static str, control_id: &str| {
+        let app = app.clone();
+        let ws = workspace.clone();
+        let op = operator.clone();
+        let ctrl = control_id.to_owned();
+        async move {
+            let (status, created) = req_json(
+                &app,
+                Method::POST,
+                RISKS,
+                &op,
+                Some(json!({
+                    "workspaceId": ws,
+                    "memberId": "operator",
+                    "requestId": req,
+                    "title": title,
+                    "riskStatement": "Synthetic ISMS risk.",
+                    "ownerMemberId": "operator",
+                    "likelihood": "medium",
+                    "impact": "medium",
+                    "treatment": { "strategy": "mitigate", "rationale": "Mitigate." }
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            let risk_id = created["risk"]["id"].as_str().unwrap().to_owned();
+            let (status, linked) = req_json(
+                &app,
+                Method::POST,
+                &format!("{RISKS}/{risk_id}/treatment-controls"),
+                &op,
+                Some(json!({
+                    "workspaceId": ws,
+                    "memberId": "operator",
+                    "expectedRiskRevision": 1,
+                    "controlId": ctrl,
+                    "controlRevision": 1
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{linked}");
+            risk_id
+        }
+    };
+    let risk_covered = create_risk_for("iso-risk-cov", "Covered risk", &ctrl_covered).await;
+    let risk_na = create_risk_for("iso-risk-na", "NA risk", &ctrl_na).await;
+
+    // 1. SoA live readiness agrees with the control page: ctrl_covered is "current", ctrl_na is "lacking".
+    let (status, soa_view) = req_json(
+        &app,
+        Method::GET,
+        &format!("{ISO_SOA}/{soa_id}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_view}");
+    let soa_state = |view: &Value, code: &str, ctrl_id: &str| -> String {
+        view["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["annexACode"] == code)
+            .unwrap()["linkedControls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["controlId"] == ctrl_id)
+            .unwrap()["readinessState"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(soa_state(&soa_view, "A.8.32", &ctrl_covered), "current");
+    assert_eq!(soa_state(&soa_view, "A.8.9", &ctrl_na), "lacking");
+
+    // 2. ISMS traceability agrees: ctrl_covered items are both "current" with no missing_evidence gap,
+    //    while ctrl_na's item is "missing" and reports missing_evidence.
+    let (status, trace_view) = req_json(&app, Method::GET, ISO_READINESS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{trace_view}");
+    let find_risk = |view: &Value, rid: &str| -> Value {
+        view["traceability"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["riskId"] == rid)
+            .unwrap()
+            .clone()
+    };
+    let covered_trace = find_risk(&trace_view, &risk_covered);
+    let covered_items = covered_trace["controls"][0]["evidence"]["requiredItems"]
+        .as_array()
+        .unwrap();
+    for expected_id in [&rule_item_id, &explicit_item_id] {
+        let row = covered_items
+            .iter()
+            .find(|item| item["id"] == expected_id.as_str())
+            .unwrap();
+        assert_eq!(row["state"], "current", "{covered_trace}");
+    }
+    assert!(
+        !covered_trace["traceGaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g == "missing_evidence"),
+        "{covered_trace}"
+    );
+    let na_trace = find_risk(&trace_view, &risk_na);
+    let na_items = na_trace["controls"][0]["evidence"]["requiredItems"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        na_items
+            .iter()
+            .find(|item| item["id"] == na_item_id.as_str())
+            .unwrap()["state"],
+        "missing"
+    );
+    assert!(
+        na_trace["traceGaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g == "missing_evidence"),
+        "{na_trace}"
+    );
+
+    // 3. Revise ctrl_covered to revision 2 (and add current manual evidence so only item coverage
+    //    decides): both SoA live readiness and ISMS traceability flip to lacking / missing because
+    //    rev-1 check links do not cover revision 2.
+    let (status, revised) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{ctrl_covered}/revisions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "iso-revise-2",
+            "expectedRevision": 1,
+            "title": "Check-covered ISO control",
+            "objective": "Updated objective on rev 2.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2028-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    let today_utc: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let (status, me) = req_json(
+        &app,
+        Method::POST,
+        &format!("{CONTROLS}/{ctrl_covered}/manual-evidence"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "iso-rev2-manual",
+            "expectedRevision": 2,
+            "title": "Rev 2 manual evidence",
+            "documentReference": "REV2-MANUAL",
+            "documentDigest": format!("sha256:{}", "a".repeat(64)),
+            "evidenceOn": today_utc
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{me}");
+
+    let (status, soa_rev2) = req_json(
+        &app,
+        Method::GET,
+        &format!("{ISO_SOA}/{soa_id}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_rev2}");
+    assert_eq!(soa_state(&soa_rev2, "A.8.32", &ctrl_covered), "lacking");
+
+    let (status, trace_rev2) = req_json(&app, Method::GET, ISO_READINESS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{trace_rev2}");
+    let covered_trace_rev2 = find_risk(&trace_rev2, &risk_covered);
+    for item in covered_trace_rev2["controls"][0]["evidence"]["requiredItems"]
+        .as_array()
+        .unwrap()
+    {
+        assert_eq!(item["state"], "missing", "{covered_trace_rev2}");
+    }
+    assert!(
+        covered_trace_rev2["traceGaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g == "missing_evidence"),
+        "{covered_trace_rev2}"
+    );
+}

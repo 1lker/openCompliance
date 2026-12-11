@@ -406,6 +406,11 @@ export const LIFECYCLES = {
     not_set: plain("Not set"),
     restricted_export: on("Restricted export"),
   },
+  trust_center_subprocessors: { shown: on("Shown"), hidden: plain("Hidden") },
+  restore_drill: {
+    passed: done("Passed"),
+    failed: failure("Failed"),
+  },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;

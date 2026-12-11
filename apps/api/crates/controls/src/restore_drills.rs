@@ -1,11 +1,11 @@
 //! Restore-drill records stored as workspace activity and attachable as evidence on a control.
 //!
-//! Administrators record restore drills (who ran the drill, when, source backup digest,
-//! `verify-recovery` output, duration, and optional notes). Each recorded drill writes a
-//! `restore_drill_recorded` event into `access_events` (Workspace Activity). Control owners and
-//! compliance managers can read drills and attach them to controls as evidence; passing attached
-//! drills count toward control evidence freshness and readiness. External reviewers are refused
-//! on every restore-drill route.
+//! Administrators list, read, and record restore drills (who ran the drill, when, source backup
+//! digest, `verify-recovery` output, duration, and optional notes). Each recorded drill writes a
+//! `restore_drill_recorded` event into `access_events` (Workspace Activity). Administrators who
+//! also hold control-evidence contribution capability can attach drills to controls they may
+//! change; passing attached drills count toward control evidence freshness and readiness. External
+//! reviewers are refused on every restore-drill route.
 
 use axum::{
     Json,
@@ -300,7 +300,7 @@ async fn existing_control_link(
         (status = 200, description = "Up to 30 restore-drill records in this workspace, newest first", body = RestoreDrillPage),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Role not allowed (reviewers cannot read restore drills)", body = ApiError),
+        (status = 403, description = "Workspace administrator required", body = ApiError),
         (status = 500, description = "Restore drills could not be read", body = ApiError)
     )
 )]
@@ -346,7 +346,7 @@ pub async fn list(
         (status = 200, description = "Recorded restore drill", body = RestoreDrillResponse),
         (status = 400, description = "Invalid restore drill ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Role not allowed (reviewers cannot read restore drills)", body = ApiError),
+        (status = 403, description = "Workspace administrator required", body = ApiError),
         (status = 404, description = "Restore drill unavailable in this scope", body = ApiError),
         (status = 500, description = "Restore drill could not be read", body = ApiError)
     )
@@ -559,7 +559,7 @@ pub async fn list_for_control(
         (status = 201, description = "Restore drill attached as evidence to the current control revision", body = ControlRestoreDrillResponse),
         (status = 400, description = "Invalid control or restore drill ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin, session binding, or control ownership refused", body = ApiError),
+        (status = 403, description = "Workspace administrator, control ownership, origin, or session binding refused", body = ApiError),
         (status = 404, description = "Control or restore drill unavailable in this scope", body = ApiError),
         (status = 500, description = "Restore drill link could not be stored", body = ApiError)
     )

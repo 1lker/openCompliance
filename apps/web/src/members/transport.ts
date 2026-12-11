@@ -41,8 +41,8 @@ export const memberPresets: Record<MemberPreset, { label: string; description: s
   },
 };
 
-/** What an operator added without a choice holds, as the API gives it. */
-export const DEFAULT_OPERATOR_PRESETS: readonly MemberPreset[] = ["administrator", "compliance_manager"];
+/** Least-privilege permission checked by default when adding an operator on the web (no admin permissions). */
+export const DEFAULT_OPERATOR_PRESETS: readonly MemberPreset[] = ["contributor"];
 
 export function presetLabels(presets: readonly MemberPreset[] | undefined): string {
   return (presets ?? []).map((preset) => memberPresets[preset].label).join(", ");
@@ -83,8 +83,18 @@ function decodeChange(payload: Record<string, unknown>, memberId?: string | null
   return { member, accessCode: { code: accessCode.code, expiresAt: accessCode.expiresAt } };
 }
 
-export async function listMembers(access: WorkspaceAccess, after: string | null, signal: AbortSignal): Promise<MemberDirectory> {
-  const path = after ? `${membersPath}?${new URLSearchParams({ after })}` : membersPath;
+export async function listMembers(
+  access: WorkspaceAccess,
+  after: string | null,
+  signal: AbortSignal,
+  search?: string,
+): Promise<MemberDirectory> {
+  const params = new URLSearchParams();
+  if (after) params.set("after", after);
+  const trimmed = search?.trim();
+  if (trimmed) params.set("search", trimmed);
+  const query = params.toString();
+  const path = query ? `${membersPath}?${query}` : membersPath;
   const payload = await requestControlPayload(path, access, { signal });
   const { signInMethod, members, nextAfter } = payload;
   if ((signInMethod !== "accessCode" && signInMethod !== "oidc") || !Array.isArray(members) || !members.every(isMemberRow)

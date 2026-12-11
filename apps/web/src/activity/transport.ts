@@ -1,5 +1,6 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
+import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import {
   isEvidenceRetentionClass,
   SYSTEM_RETENTION_ACTOR,
@@ -74,6 +75,11 @@ export type RestoreDrillDetail = {
   notes: string | null;
 };
 
+export type DisclosureAcknowledgementDetail = {
+  confirmedBy: PersonRef;
+  classification: Classification;
+};
+
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
   | "member"
@@ -99,6 +105,7 @@ export type ActivityEvent = Omit<
   | "lifecycleEvent"
   | "restoreDrill"
   | "signInThrottle"
+  | "disclosureAcknowledgement"
   | "incidentId"
   | "incidentTitle"
   | "vulnerabilityId"
@@ -200,6 +207,8 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
+  /** Explicit non-public disclosure acknowledgement for `trust_center_document_published`. */
+  disclosureAcknowledgement: DisclosureAcknowledgementDetail | null;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -530,6 +539,27 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
   };
 }
 
+function decodeDisclosureAcknowledgement(
+  kind: string,
+  { disclosureAcknowledgement }: Record<string, unknown>,
+): DisclosureAcknowledgementDetail | null {
+  if (disclosureAcknowledgement === undefined || disclosureAcknowledgement === null) return null;
+  if (kind !== "trust_center_document_published" || !isRecord(disclosureAcknowledgement)) {
+    throw new Error("Invalid activity disclosure acknowledgement");
+  }
+  const { confirmedBy, classification } = disclosureAcknowledgement;
+  const confirmer = isRecord(confirmedBy) && isValidId(confirmedBy.id)
+    ? personOf(confirmedBy, confirmedBy.id)
+    : undefined;
+  if (!confirmer || typeof classification !== "string" || !Object.hasOwn(classificationLabels, classification)) {
+    throw new Error("Invalid activity disclosure acknowledgement");
+  }
+  return {
+    confirmedBy: confirmer,
+    classification: classification as Classification,
+  };
+}
+
 function decodeExtendedTargets(value: Record<string, unknown>) {
   return {
     incidentId: optionalPositiveId(value.incidentId),
@@ -655,6 +685,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
+    disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     ...decodeExtendedTargets(value),
   };
 }

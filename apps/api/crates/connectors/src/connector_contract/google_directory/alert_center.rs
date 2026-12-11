@@ -772,7 +772,8 @@ fn error_coverage_and_detail(reading: &AlertCenterReading) -> Option<(Coverage, 
                 ),
                 AlertCenterError::Configuration
                 | AlertCenterError::Unavailable
-                | AlertCenterError::InvalidResponse => (
+                | AlertCenterError::InvalidResponse
+                | AlertCenterError::ResponseTooLarge => (
                     false,
                     CoverageReason::SourceUnavailable,
                     format!("Google Workspace Alert Center could not be read in full: {error}."),

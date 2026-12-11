@@ -160,6 +160,7 @@ function ConfirmSuggestionDialog({
           label="Control"
           placeholder="Choose a control"
           hasSearch
+          presentation="adaptive"
           options={controlOptions}
           value={selectedControlId}
           isDisabled={isSubmitting}

@@ -12,9 +12,9 @@ use futures_util::{Stream, stream};
 
 use super::{
     format::{
-        ALGORITHM, DOCUMENTS_FOLDER, FALLBACK_DOCUMENT_NAME, FORMAT, FORMAT_VERSION, HANDOFF_FILE,
-        MANIFEST_FILE, NOT_AVAILABLE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER,
-        REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
+        ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FALLBACK_DOCUMENT_NAME, FORMAT,
+        FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE, NOT_AVAILABLE, POLICIES_FOLDER,
+        POLICY_ROSTERS_FOLDER, REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
     },
     manifest::{
         EngagementHeader, Exporter, FileEntry, Manifest, Section, SectionStatus, SigningKeyHeader,
@@ -43,6 +43,11 @@ pub struct PackageDocument {
 /// The package path of a pinned policy Markdown document.
 pub fn policy_path(policy_id: &str, revision: i32) -> String {
     format!("{POLICIES_FOLDER}/{policy_id}/r{revision}/policy.md")
+}
+
+/// The package path of a pinned control revision JSON record.
+pub fn control_path(control_id: &str, revision: i32) -> String {
+    format!("{CONTROLS_FOLDER}/{control_id}/r{revision}/control.json")
 }
 
 /// The package path of a frozen dated policy acknowledgement roster (`csv` or `json`).

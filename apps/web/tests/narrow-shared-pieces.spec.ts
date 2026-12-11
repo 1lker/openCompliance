@@ -336,6 +336,10 @@ function actionDomLabels(container: Locator) {
     .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? "")));
 }
 
+function controlDomLabel(control: Locator): Promise<string> {
+  return control.evaluate((el) => el.textContent?.trim() || (el.getAttribute("aria-label") ?? ""));
+}
+
 async function expectActionsResponsive(
   container: Locator,
   buttons: Locator[],
@@ -422,31 +426,67 @@ async function expectRowWithMoreMenu(
   expect(await actionDomLabels(container), `${label} DOM order at ${viewportWidth} px`).toEqual(expectedLabels);
 
   if (viewportWidth < 640) {
-    if (buttons.length === 1) {
-      const btnBox = buttonBoxes[0]!;
-      expect(
-        Math.abs(btnBox.y - menuBox!.y),
-        `${label} single button and More menu share one row at 360 px`,
-      ).toBeLessThanOrEqual(6);
-      expect(
-        btnBox.width,
-        `${label} single button fills space beside compact More menu (${Math.round(btnBox.width)} vs ${Math.round(containerBox!.width)})`,
-      ).toBeGreaterThanOrEqual(containerBox!.width - menuBox!.width - 24);
-    } else {
-      for (const [index, box] of buttonBoxes.entries()) {
+    const [menuLabel, buttonLabels] = await Promise.all([
+      controlDomLabel(menu),
+      Promise.all(buttons.map((button) => controlDomLabel(button))),
+    ]);
+    const menuIndex = expectedLabels.indexOf(menuLabel);
+    expect(menuIndex, `${label} menu label (${menuLabel}) in expectedLabels`).toBeGreaterThanOrEqual(0);
+    const pairedIndex = menuIndex > 0 ? menuIndex - 1 : menuIndex + 1;
+    const pairedLabel = expectedLabels[pairedIndex];
+
+    const suppliedControls = [
+      ...buttonLabels.map((name, index) => ({ name, box: buttonBoxes[index]! })),
+      { name: menuLabel, box: menuBox! },
+    ];
+    const orderedControls = expectedLabels.map((name) => {
+      const matchIndex = suppliedControls.findIndex((control) => control.name === name);
+      expect(matchIndex, `${label} caller locator for control ${name}`).toBeGreaterThanOrEqual(0);
+      return suppliedControls.splice(matchIndex, 1)[0]!;
+    });
+    expect(suppliedControls, `${label} extra caller locators not in expectedLabels`).toEqual([]);
+
+    for (const control of orderedControls) {
+      if (control.name === menuLabel) continue;
+      if (control.name === pairedLabel) {
         expect(
-          box!.width,
-          `${label} button[${index}] fills narrow width (${Math.round(box!.width)} vs ${Math.round(containerBox!.width)})`,
+          Math.abs(control.box.y - menuBox!.y),
+          `${label} paired action (${control.name}) and More menu share one row at 360 px`,
+        ).toBeLessThanOrEqual(6);
+        expect(
+          control.box.width,
+          `${label} paired action (${control.name}) fills space beside compact More menu (${Math.round(control.box.width)} vs ${Math.round(containerBox!.width)})`,
+        ).toBeGreaterThanOrEqual(containerBox!.width - menuBox!.width - 24);
+      } else {
+        expect(
+          control.box.width,
+          `${label} action (${control.name}) fills narrow width (${Math.round(control.box.width)} vs ${Math.round(containerBox!.width)})`,
         ).toBeGreaterThanOrEqual(containerBox!.width - 2);
       }
-      const orderedControls = await Promise.all(
-        expectedLabels.map((name) => container.getByRole("button", { name, exact: true }).boundingBox()),
-      );
-      for (let index = 1; index < orderedControls.length; index += 1) {
+    }
+
+    let prevRowBottom = -Infinity;
+    for (let index = 0; index < orderedControls.length; index += 1) {
+      const current = orderedControls[index]!;
+      const prev = orderedControls[index - 1];
+      const sharesPrevRow =
+        prev !== undefined
+        && ((prev.name === pairedLabel && current.name === menuLabel)
+          || (prev.name === menuLabel && current.name === pairedLabel));
+      if (sharesPrevRow) {
         expect(
-          orderedControls[index]!.y,
-          `${label} control[${index}] (${expectedLabels[index]}) stacks below control[${index - 1}]`,
-        ).toBeGreaterThanOrEqual(orderedControls[index - 1]!.y + orderedControls[index - 1]!.height - 1);
+          current.box.x,
+          `${label} control ${current.name} sits beside ${prev.name} at 360 px`,
+        ).toBeGreaterThan(prev.box.x);
+        prevRowBottom = Math.max(prevRowBottom, current.box.y + current.box.height);
+      } else {
+        if (prev !== undefined) {
+          expect(
+            current.box.y,
+            `${label} control (${current.name}) stacks below previous row`,
+          ).toBeGreaterThanOrEqual(prevRowBottom - 1);
+        }
+        prevRowBottom = current.box.y + current.box.height;
       }
     }
   } else {
@@ -836,12 +876,12 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
     }),
   );
 
-  // 1. EvidenceRequestPeek on Home: primary Upload evidence + OriginScope-wrapped secondary Open.
+  // 1. EvidenceRequestPeek on Home: primary Upload evidence + OriginScope-wrapped secondary Open full record.
   await page.goto("/?peek=evidence_request%3A301");
   const requestPeek = page.getByRole("dialog", { name: "Export quarterly access review log", exact: true });
   await expect(requestPeek).toBeVisible();
   await waitForFiniteAnimations(page);
-  const requestOpen = requestPeek.getByRole("link", { name: "Open", exact: true });
+  const requestOpen = requestPeek.getByRole("link", { name: "Open full record", exact: true });
   const requestUpload = requestPeek.getByRole("button", { name: "Upload evidence", exact: true });
   await expect(requestOpen).toBeVisible();
   await expect(requestUpload).toBeVisible();
@@ -849,16 +889,16 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
   await expectOverlayFooterOrdered(
     requestPeek.locator(".oc-actions").last(),
     [requestOpen, requestUpload],
-    ["Open", "Upload evidence"],
+    ["Open full record", "Upload evidence"],
     [requestUpload, requestOpen],
-    ["Upload evidence", "Open"],
+    ["Upload evidence", "Open full record"],
     viewportWidth,
     "EvidenceRequestPeek with OriginScope",
   );
   await page.keyboard.press("Escape");
   await expect(requestPeek).toBeHidden();
 
-  // 2. ControlPeek on Home: OriginScope-wrapped primary Open full record fills width below 640 px.
+  // 2. ControlPeek on Home: OriginScope-wrapped secondary Open full record fills width below 640 px.
   await page.goto(`/?peek=control_review%3A${control.id}`);
   const homeControlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(homeControlPeek).toBeVisible();
@@ -877,7 +917,7 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("stretched action rows keep one button beside a More menu on one row and stack two or more buttons full width with a compact menu trigger", { tag: "@matrix" }, async ({ page }) => {
+test("stretched action rows keep a More menu beside its adjacent button at 360 px and stack other buttons full width", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const complianceManager: WorkspaceAccess = {
     workspaceId: "northwind",
@@ -1029,7 +1069,7 @@ test("stretched action rows keep one button beside a More menu on one row and st
   await closeFooterBtn.click();
   await expect(drawer).toBeHidden();
 
-  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks both buttons full width and keeps menu compact.
+  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks Import CSV full width and pairs New change beside the compact menu.
   await mockOperatorWorkspace(page);
   await page.goto("/changes");
   const changesHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Changes" }) });
@@ -1550,7 +1590,7 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
   await page.goto(`/?view=vendors&vendor=${currentVendor.id}`);
   const vendorHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: currentVendor.name }) });
   await expect(vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true })).toBeVisible();
-  await expect(vendorHeader.getByRole("button", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+  await expect(vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true })).toHaveCount(0);
 
   await vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true }).click();
   const tierDrawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
@@ -1589,7 +1629,7 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
   }
   releaseReload();
 
-  const reviewQuestionnaireBtn = vendorHeader.getByRole("button", { name: "Review questionnaire", exact: true });
+  const reviewQuestionnaireBtn = vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true });
   const vendorMoreBtn = vendorHeader.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true });
   await expect(reviewQuestionnaireBtn).toBeVisible();
   await expect(vendorMoreBtn).toBeVisible();

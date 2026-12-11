@@ -445,10 +445,10 @@ test("on the control page section forms open in drawers from level-2 sections", 
   await expect(manualDrawer).toHaveCount(0);
 
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
-  const references = page.getByRole("region", { name: "Framework references", exact: true });
-  await expect(references.getByRole("heading", { level: 2, name: "Framework references" })).toBeVisible();
-  await references.getByRole("button", { name: "Add framework reference", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Add framework reference", exact: true })).toBeVisible();
+  const references = page.getByRole("region", { name: "Framework requirements", exact: true });
+  await expect(references.getByRole("heading", { level: 2, name: "Framework requirements" })).toBeVisible();
+  await references.getByRole("button", { name: "Add external reference", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Add external reference", exact: true })).toBeVisible();
 });
 
 test("an unknown check keeps the Evidence sections and offers no upload", async ({ page }) => {
@@ -457,7 +457,7 @@ test("an unknown check keeps the Evidence sections and offers no upload", async 
 
   await page.goto("/evidence?check=not-a-check");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 });

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
+import { TITLE_MAX } from "../src/shared/limits";
 import { routeChecks } from "./support/checkRoutes";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -682,24 +683,24 @@ test("finding record page suppresses the list PageHeader during loading, 500 err
   // Loading state: record breadcrumbs are mounted and the list PageHeader is NOT rendered above them.
   await page.goto("/external-findings?finding=finding-loading");
   await expect(page.getByRole("navigation", { name: "Finding navigation" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Audits", level: 1 })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "External findings", level: 1 })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
   // 500 error state: still no list PageHeader above record breadcrumbs.
   releaseLoadingDetail();
   await expect(page.getByRole("heading", { name: "Could not load finding details", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Audits", level: 1 })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "External findings", level: 1 })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
   // 404 unavailable state: still no list PageHeader above record breadcrumbs.
   await page.goto("/external-findings?finding=finding-missing");
   await expect(page.getByRole("heading", { name: "Finding unavailable", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Audits", level: 1 })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "External findings", level: 1 })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
-  // Returning to the list restores the Audits PageHeader cleanly.
+  // Returning to the list restores the External findings PageHeader cleanly.
   await page.getByRole("link", { name: "Back to findings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Audits", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "External findings", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeVisible();
 });
 
@@ -754,4 +755,136 @@ test("list pagination keeps page number and hrefs anchored on ?after= 503 and re
   await listPages.getByRole("link", { name: /next/i }).click();
   await expect(table.getByRole("link", { name: findingGamma.title, exact: true })).toBeVisible();
   await expect(listPages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", /after=cursor-1/);
+});
+
+test("search and status filters query the server across pages so a page-2 match is found (IAN-686)", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+
+  const page2Finding: Finding = {
+    ...findingPaged,
+    id: "finding-page-2",
+    title: "Critical SSRF in webhook relay",
+    scope: "Verify outbound webhook egress allow-listing.",
+    latestOutcome: "resolved",
+  };
+  const allFindings = [findingBeta, findingGamma, page2Finding];
+  const requestedParams: Array<{ after: string | null; q: string | null; status: string | null }> = [];
+  let holdUnfiltered = false;
+  let releaseUnfiltered!: () => void;
+  const unfilteredGate = new Promise<void>((resolve) => {
+    releaseUnfiltered = resolve;
+  });
+  let markUnfilteredSeen!: () => void;
+  const unfilteredSeen = new Promise<void>((resolve) => {
+    markUnfilteredSeen = resolve;
+  });
+  let failUnfilteredOnce = false;
+
+  await page.route(/\/api\/external-findings(\?|$)/, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const after = params.get("after");
+    const q = params.get("q");
+    const status = params.get("status");
+    requestedParams.push({ after, q, status });
+
+    if (q !== null && (q.includes("\0") || [...q.trim()].length > TITLE_MAX)) {
+      await route.fulfill({
+        status: 400,
+        json: { error: "invalid_request", message: "Invalid request" },
+      });
+      return;
+    }
+
+    const needle = (q ?? "").trim().toLowerCase();
+    const statuses = (status ?? "").split(",").filter(Boolean);
+    const filtered = allFindings.filter((finding) => {
+      const effectiveStatus = finding.latestOutcome ?? "awaiting_report";
+      if (statuses.length > 0 && !statuses.includes(effectiveStatus)) return false;
+      if (needle.length > 0 && !`${finding.title}\n${finding.scope}`.toLowerCase().includes(needle)) return false;
+      return true;
+    });
+
+    if (!needle && statuses.length === 0) {
+      if (after === "cursor-page-2") {
+        await route.fulfill({ json: { findings: [page2Finding], total: allFindings.length, nextAfter: null } });
+        return;
+      }
+      if (holdUnfiltered) {
+        markUnfilteredSeen();
+        await unfilteredGate;
+      }
+      if (failUnfilteredOnce) {
+        failUnfilteredOnce = false;
+        await route.fulfill({
+          status: 503,
+          json: { error: "database_unavailable", message: "Unavailable" },
+        });
+        return;
+      }
+      await route.fulfill({
+        json: { findings: [findingBeta, findingGamma], total: allFindings.length, nextAfter: "cursor-page-2" },
+      });
+      return;
+    }
+
+    await route.fulfill({ json: { findings: filtered, total: filtered.length, nextAfter: null } });
+  });
+
+  await page.goto("/audits/findings");
+  const table = page.getByRole("table", { name: "Findings", exact: true });
+  const listPages = page.getByRole("navigation", { name: "External findings pages" });
+  const searchBox = page.getByRole("searchbox", { name: "Search findings" });
+  await expect(table.getByRole("link", { name: findingBeta.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toHaveCount(0);
+  await expect(listPages.getByRole("link", { name: /next/i })).toBeVisible();
+
+  // Searching from page 1 queries the server with ?q= and returns the page-2 match directly.
+  await searchBox.fill("SSRF");
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: findingBeta.title, exact: true })).toHaveCount(0);
+  await expect(listPages).toHaveCount(0);
+  expect(requestedParams.at(-1)).toEqual({ after: null, q: "SSRF", status: null });
+
+  // Clearing a zero-match search keeps the filter bar mounted and search focus in place
+  // while the unfiltered response is in-flight or fails with 503.
+  await searchBox.fill("zzz");
+  await expect(page.getByRole("heading", { name: "No findings match", exact: true })).toBeVisible();
+  holdUnfiltered = true;
+  failUnfilteredOnce = true;
+  await searchBox.focus();
+  await searchBox.press("ControlOrMeta+a");
+  await searchBox.press("Backspace");
+  await unfilteredSeen;
+  await expect(searchBox).toBeVisible();
+  await expect(searchBox).toBeFocused();
+  await expect(page.getByRole("heading", { name: "No external findings yet", exact: true })).toHaveCount(0);
+
+  holdUnfiltered = false;
+  releaseUnfiltered();
+  const retryButton = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+  await expect(searchBox).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No external findings yet", exact: true })).toHaveCount(0);
+
+  await retryButton.click();
+  await expect(retryButton).toHaveCount(0);
+  await expect(listPages.getByRole("link", { name: /next/i })).toBeVisible();
+  await listPages.getByRole("link", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Resolved", exact: true }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toBeVisible();
+  await expect(listPages).toHaveCount(0);
+  expect(requestedParams.at(-1)).toEqual({ after: null, q: null, status: "resolved" });
+
+  // Over-long or NUL-bearing ?q= URLs are normalized to TITLE_MAX without NUL instead of looping on 400.
+  const rawUrlQuery = `a\0${"b".repeat(TITLE_MAX + 5)}`;
+  const expectedNormalized = `a${"b".repeat(TITLE_MAX - 1)}`;
+  await page.goto(`/audits/findings?q=${encodeURIComponent(rawUrlQuery)}`);
+  await expect(searchBox).toBeVisible();
+  await expect(searchBox).toHaveValue(expectedNormalized);
+  expect(requestedParams.at(-1)).toEqual({ after: null, q: expectedNormalized, status: null });
 });

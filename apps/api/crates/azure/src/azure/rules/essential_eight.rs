@@ -3854,6 +3854,9 @@ pub(super) fn describe_entra_group_error(error: SourceError) -> &'static str {
         SourceError::ProviderNotRegistered => {
             "Microsoft Entra ID group member reads are not available for this tenant"
         }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        }
     }
 }
 

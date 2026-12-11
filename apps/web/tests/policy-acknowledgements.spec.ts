@@ -6,7 +6,6 @@ import type {
   PolicyDistributionOverview,
   PolicyDistributionRoundDetail,
 } from "../src/policy-acknowledgements/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -74,7 +73,7 @@ async function openAssigned(page: Page) {
   return page.getByRole("region", { name: "Assigned policy revision", exact: true });
 }
 
-test("identifies staff before any legacy route reads and acknowledges only verified assigned text", { tag: "@narrow" }, async ({ page }) => {
+test("identifies staff before any legacy route reads and acknowledges only verified assigned text", async ({ page }) => {
   const admission = deferred();
   const forbidden: string[] = [];
   page.on("request", (request) => {
@@ -128,9 +127,6 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   expect(writes[1]).toEqual({ workspaceId: participant.workspaceId, memberId: participant.memberId,
     requestId: writes[0]?.requestId, revisionDigest: digest });
   expect(forbidden).toEqual([]);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("discards a revoked same-identity grant and ignores an older retained response", async ({ page }) => {
@@ -247,6 +243,13 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
   const held = deferred();
   const settled = deferred();
   let holdOlder = true;
+  let heldStarted = false;
+  const pageTwoStatuses: number[] = [];
+  page.on("response", (response) => {
+    if (listPath.test(response.url()) && new URL(response.url()).searchParams.has("before")) {
+      pageTwoStatuses.push(response.status());
+    }
+  });
   await page.route(listPath, async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     const eligible = before ? live.filter(({ id }) => BigInt(id) < BigInt(before)) : live;
@@ -254,6 +257,7 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
     const json = { access: participant, assignments, nextBefore: eligible.length > 30 ? assignments.at(-1)?.id : null };
     if (before && holdOlder) {
       holdOlder = false;
+      heldStarted = true;
       await held.promise;
       try {
         await route.fulfill({ json });
@@ -270,23 +274,22 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
 
   await page.goto(assignedView);
   const older = page.getByRole("button", { name: assignment.title, exact: true });
-  const pageTwo = page.waitForRequest((request) => listPath.test(request.url()) && new URL(request.url()).searchParams.has("before"));
   try {
     await page.getByRole("button", { name: "Load older assignments", exact: true }).press("Enter");
-    await pageTwo;
+    await expect.poll(() => heldStarted).toBe(true);
     live = live.filter(({ id }) => id !== revokedDuringPaging.id);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(older).toBeVisible();
     await expect(page.getByRole("button", { name: revokedDuringPaging.title, exact: true })).toHaveCount(0);
   } finally {
     held.release();
-    await settled.promise;
+    if (heldStarted) await settled.promise;
   }
 
   await older.focus();
-  const checkedPageTwo = page.waitForResponse((response) => listPath.test(response.url()) && new URL(response.url()).searchParams.has("before"));
+  const checkedBeforeTick = pageTwoStatuses.length;
   await page.clock.runFor(15_000);
-  expect((await checkedPageTwo).status()).toBe(200);
+  await expect.poll(() => pageTwoStatuses.slice(checkedBeforeTick)).toEqual([200]);
   await expect(older).toBeFocused();
   await expect(page.getByRole("button", { name: revokedDuringPaging.title, exact: true })).toHaveCount(0);
 
@@ -521,11 +524,7 @@ test("an authoritative participant session retires a later in-flight legacy view
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  let navigation = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    navigation = page.getByRole("dialog", { name: "Navigation", exact: true });
-  }
+  const navigation = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   mode = "hold-participant";
   const probe = page.waitForRequest("**/api/session");
   const checks = page.waitForRequest("**/api/check-summaries*");

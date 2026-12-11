@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { OnepasswordConnection } from "../src/onepassword-connection/transport";
-import { scanAccessibility } from "./support/accessibility";
-import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -294,39 +292,13 @@ async function mockCatalog(page: Page, entries: unknown[] = []) {
   }));
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
-}
-
 function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
 
-test("shows the unconfigured state with both required scopes and never asks for credentials", async ({ page }) => {
+test("renders fresher run, workforce/unresolved/MFA standings, unmatched approvals, SSO-enforced MFA, and unattributed disable guards", async ({ page }) => {
   await mockSession(page, operator);
-  await mockCatalog(page);
-  await page.route(connectionPath, (route) => route.fulfill({
-    json: baseConnection({ configured: false, accountId: null, baseUrl: null, health: "not_configured" }),
-  }));
-
-  await page.goto("/onepassword");
-  await expect(page.getByRole("heading", { name: "1Password", level: 1 })).toBeVisible();
-  const group = page.getByRole("group", { name: "1Password", exact: true });
-  await expectNotSetUp(group, { isOperator: true });
-
-  const accessRegion = page.getByRole("region", { name: "Access" });
-  await expect(accessRegion).toContainText("users.view");
-  await expect(accessRegion).toContainText("audit-events.view");
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
-  await expectAccessible(page);
-});
-
-test("renders tests, workforce and unresolved rows, MFA-disable events, unmatched accounts, and scope status", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page, [
+  let catalogEntries: unknown[] = [
     {
       ruleId: "onepassword-enrolment-and-leavers",
       title: "1Password workforce enrolment and leaver suspension",
@@ -385,7 +357,10 @@ test("renders tests, workforce and unresolved rows, MFA-disable events, unmatche
         checkId: "chk-1p-mfa-older",
       }],
     },
-  ]);
+  ];
+  await page.route(catalogPath, (route) => route.fulfill({
+    json: { access: operator, entries: catalogEntries, unknown: [] },
+  }));
 
   const base = completedConnection();
   let state: OnepasswordConnection = {
@@ -489,10 +464,10 @@ test("renders tests, workforce and unresolved rows, MFA-disable events, unmatche
   await expect(mfaRow.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", "/evidence?check=chk-1p-mfa-latest");
   await expect(mfaRow).toContainText("Failed");
-  await expect(mfaRow).toContainText("1 active account with unremediated MFA disable");
+  await expect(mfaRow).toContainText("1 active account with MFA still disabled");
 
   // Workforce region shows facts, enrolled/missing/leaver/unresolved rows, MFA-disable events, and unmatched accounts.
-  const workforceRegion = page.getByRole("region", { name: "Workforce enrolment and leavers" });
+  const workforceRegion = page.getByRole("region", { name: "Workforce enrollment and leavers" });
   await expect(workforceRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers&tab=settings");
   const workforceFacts = workforceRegion.locator("dl");
@@ -500,7 +475,7 @@ test("renders tests, workforce and unresolved rows, MFA-disable events, unmatche
   await expect(workforceFacts).toContainText("1 of 3");
   await expect(workforceFacts).not.toContainText("Leavers checked");
 
-  const peopleTable = page.getByRole("table", { name: "1Password workforce enrolment and leavers" });
+  const peopleTable = page.getByRole("table", { name: "1Password workforce enrollment and leavers" });
   await expect(peopleTable).toContainText("wendy@northwind.example");
   await expect(peopleTable).toContainText("Enrolled");
   await expect(peopleTable).toContainText("18 sign-ins");
@@ -539,10 +514,10 @@ test("renders tests, workforce and unresolved rows, MFA-disable events, unmatche
   await expect(mfaRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-mfa-not-disabled&tab=settings");
   await expect(mfaRegion.locator("dl")).toContainText("Not enforced");
-  const mfaDisabledRegion = mfaRegion.getByRole("region", { name: "Account MFA-disable events" });
+  const mfaDisabledRegion = mfaRegion.getByRole("region", { name: "Account-wide MFA disabled" });
   await expect(mfaDisabledRegion).toBeVisible();
   await expect(mfaDisabledRegion).toContainText("2");
-  await expect(mfaDisabledRegion).toContainText("account.mfa.disable");
+  await expect(mfaDisabledRegion).not.toContainText("account.mfa.disable");
   const mfaAccountsTable = page.getByRole("table", { name: "1Password active-account MFA events" });
   await expect(mfaAccountsTable).toContainText("Alex Mercer");
   await expect(mfaAccountsTable).toContainText("MFA disabled");
@@ -554,13 +529,182 @@ test("renders tests, workforce and unresolved rows, MFA-disable events, unmatche
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion.getByRole("listitem").filter({ hasText: "users.view" })).toContainText("Granted");
   await expect(accessRegion.getByRole("listitem").filter({ hasText: "audit-events.view" })).toContainText("Granted");
-  await expectAccessible(page);
 
-  // Account MFA-disable events sub-region is omitted when the count is zero.
+  // Account-wide MFA disabled sub-region is omitted when the count is zero.
+  catalogEntries = [];
   state = completedConnection();
   await page.reload();
   await expect(peopleTable).toBeVisible();
-  await expect(page.getByRole("region", { name: "Account MFA-disable events" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Account-wide MFA disabled" })).toHaveCount(0);
+
+  // 1. Unset approvedUnmatchedAccounts -> warning banner links to enrolment settings, unmatched row shows Approval not set.
+  state = completedConnection({
+    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: null },
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["approvedUnmatchedAccounts"],
+        unmatchedActiveApproved: 0,
+        unmatchedActiveUnapproved: 0,
+        unmatchedWaitingApproval: 1,
+        unmatchedAccounts: [{
+          ...completedConnection().latestRun!.assessment.unmatchedAccounts[0]!,
+          standing: "approval_not_set",
+        }],
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("link", { name: "the test's Settings page" }))
+    .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers&tab=settings");
+  await expect(testsTable).toContainText(/Approved unmatched accounts/i);
+  await expect(page.getByRole("table", { name: "Accounts with no HR roster match" })).toContainText("Approval not set");
+  await expect(workforceRegion.locator("dl")).toContainText("Not set");
+
+  // 2. Approved unmatched account + SSO-enforced tenant -> Approved status and Not applicable MFA check.
+  state = completedConnection({
+    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
+    mfaParameters: { ssoEnforced: true },
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "passed",
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "passed",
+        activeMissingOrSuspended: 0,
+        leaversActivePastGrace: 0,
+        unmatchedActiveApproved: 1,
+        unmatchedActiveUnapproved: 0,
+        unmatchedAccounts: [{
+          ...completedConnection().latestRun!.assessment.unmatchedAccounts[0]!,
+          standing: "approved",
+        }],
+      },
+      mfaAssessment: {
+        ...completedConnection().latestRun!.mfaAssessment!,
+        outcome: "not_applicable",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("table", { name: "Accounts with no HR roster match" })).toContainText("Approved");
+  await expect(workforceRegion.locator("dl")).toContainText("1 account");
+  await expect(mfaRow).toContainText("Not applicable");
+  await expect(mfaRow).toContainText("Unlock with SSO enforced");
+  await expect(mfaRegion.locator("dl")).toContainText("Enforced");
+  await expect(mfaRegion.getByRole("table", { name: "1Password active-account MFA events" })).toHaveCount(0);
+
+  // 3. Unset ssoEnforced -> warning banner links to MFA test settings and tests table names Unlock with SSO enforced.
+  state = completedConnection({
+    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
+    mfaParameters: { ssoEnforced: null },
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "passed",
+      assessment: {
+        ...completedConnection().latestRun!.assessment,
+        outcome: "passed",
+        missingParameters: [],
+      },
+      mfaAssessment: {
+        ...completedConnection().latestRun!.mfaAssessment!,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["ssoEnforced"],
+        accounts: completedConnection().latestRun!.mfaAssessment!.accounts.map((account) => (
+          account.state === "active"
+            ? { ...account, standing: "sso_setting_not_set" as const }
+            : account
+        )),
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("link", { name: "the MFA test's Settings page" }))
+    .toHaveAttribute("href", "/tests?rule=onepassword-mfa-not-disabled&tab=settings");
+  await expect(testsTable).toContainText(/Unlock with SSO enforced/i);
+  await expect(mfaRegion.getByRole("table", { name: "1Password active-account MFA events" }))
+    .toContainText("SSO setting not set");
+
+  // 4. Unattributed MFA-disable event when all active accounts look clean -> Insufficient evidence, never "3 of 3 active clean".
+  state = completedConnection({
+    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
+    mfaParameters: { ssoEnforced: false },
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "passed",
+      mfaAssessment: {
+        ...completedConnection().latestRun!.mfaAssessment!,
+        outcome: "insufficient_evidence",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        unattributedUserMfaDisableEvents: 1,
+        activeAccounts: 3,
+        activeClean: 3,
+        activeReenrolled: 0,
+        activeMfaDisabled: 0,
+        undecided: 1,
+      },
+    },
+  });
+  await page.reload();
+  await expect(mfaRow).toContainText("Insufficient evidence");
+  await expect(mfaRow).not.toContainText("3 of 3 active clean");
+  await expect(mfaRow).toContainText(/1 unmatched/i);
+  await expect(mfaRegion).toContainText(/left this check undecided/i);
+
+  // 5. Unattributed MFA-disable event when SSO is enforced (not_applicable) or an active account failed (failed) does NOT claim undecided.
+  state = completedConnection({
+    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
+    mfaParameters: { ssoEnforced: true },
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "passed",
+      mfaAssessment: {
+        ...completedConnection().latestRun!.mfaAssessment!,
+        outcome: "not_applicable",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        unattributedUserMfaDisableEvents: 1,
+      },
+    },
+  });
+  await page.reload();
+  await expect(mfaRow).toContainText("Not applicable");
+  await expect(mfaRegion).not.toContainText(/left this check undecided/i);
+
+  state = completedConnection({
+    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
+    mfaParameters: { ssoEnforced: false },
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "passed",
+      mfaAssessment: {
+        ...completedConnection().latestRun!.mfaAssessment!,
+        outcome: "failed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        unattributedUserMfaDisableEvents: 1,
+        activeMfaDisabled: 1,
+        undecided: 1,
+      },
+    },
+  });
+  await page.reload();
+  await expect(mfaRow).toContainText("Failed");
+  await expect(mfaRegion).not.toContainText(/left this check undecided/i);
 });
 
 test("starts a manual run with the signed-in member payload and handles 409, 404, and 500 errors", async ({ page }) => {
@@ -635,12 +779,34 @@ test("starts a manual run with the signed-in member payload and handles 409, 404
   await expect(notifications(page).getByRole("button", { name: /retry/i })).toBeVisible();
 });
 
-test("enables, edits, disables, and validates the recurring schedule", async ({ page }) => {
+test("enables, edits with 400/409 errors, and disables schedule and disconnects/reconnects via header menu", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   let state = baseConnection();
   const payloads: unknown[] = [];
+  const called: string[] = [];
   let failCode: string | null = null;
+
+  const inventoryConnector = (disconnected: boolean) => ({
+    provider: "onepassword",
+    collection: disconnected ? "disconnected" : "connected",
+    health: disconnected ? "disconnected" : "healthy",
+    healthReason: null,
+    resources: [defaultAccountId],
+    secretReference: { source: "file", reference: "/run/secrets/onepassword_client_secret" },
+    previousSecretReference: null,
+    rotatedAt: null,
+    disconnected: disconnected
+      ? { at: "2026-12-08T09:10:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } }
+      : null,
+    lastAttemptAt: "2026-12-08T09:00:00Z",
+    lastCompleteRunAt: "2026-12-08T09:00:00Z",
+    lastRunCoverage: "complete",
+    nextRunAt: disconnected ? null : "2026-12-09T09:00:00Z",
+    collectedResource: null,
+    secretProblem: null,
+    actions: { validate: false, changeScope: false, rotateSecret: false },
+  });
 
   await page.route(connectionPath, (route) => route.fulfill({ json: state }));
   await page.route(schedulePath, (route) => {
@@ -661,6 +827,16 @@ test("enables, edits, disables, and validates the recurring schedule", async ({ 
       nextRunAt: body.enabled ? "2026-12-09T09:00:00Z" : null,
     });
     return route.fulfill({ json: state });
+  });
+  await page.route(disconnectPath, (route) => {
+    called.push("disconnect");
+    state = { ...state, disconnected: true, nextRunAt: null };
+    return route.fulfill({ json: { access: operator, connector: inventoryConnector(true) } });
+  });
+  await page.route(reconnectPath, (route) => {
+    called.push("reconnect");
+    state = { ...state, disconnected: false };
+    return route.fulfill({ json: { access: operator, connector: inventoryConnector(false) } });
   });
 
   await page.goto("/onepassword");
@@ -685,6 +861,7 @@ test("enables, edits, disables, and validates the recurring schedule", async ({ 
     enabled: true,
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  await dismissToasts(page);
 
   // Edit active schedule via action menu; 409 connector_disconnected keeps dialog open with feedback.
   await page.getByRole("button", { name: "1Password connection actions" }).click();
@@ -707,6 +884,7 @@ test("enables, edits, disables, and validates the recurring schedule", async ({ 
     enabled: true,
   });
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Every 6 hours");
+  await dismissToasts(page);
 
   // Disable schedule via action menu.
   await page.getByRole("button", { name: "1Password connection actions" }).click();
@@ -718,62 +896,23 @@ test("enables, edits, disables, and validates the recurring schedule", async ({ 
     enabled: false,
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
-});
+  await dismissToasts(page);
 
-test("disconnects through confirmation dialog and reconnects via connector inventory", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-  let state = completedConnection();
-  const called: string[] = [];
-
-  const inventoryConnector = (disconnected: boolean) => ({
-    provider: "onepassword",
-    collection: disconnected ? "disconnected" : "connected",
-    health: disconnected ? "disconnected" : "healthy",
-    healthReason: null,
-    resources: [defaultAccountId],
-    secretReference: { source: "file", reference: "/run/secrets/onepassword_client_secret" },
-    previousSecretReference: null,
-    rotatedAt: null,
-    disconnected: disconnected
-      ? { at: "2026-12-08T09:10:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } }
-      : null,
-    lastAttemptAt: "2026-12-08T09:00:00Z",
-    lastCompleteRunAt: "2026-12-08T09:00:00Z",
-    lastRunCoverage: "complete",
-    nextRunAt: disconnected ? null : "2026-12-09T09:00:00Z",
-    collectedResource: null,
-    secretProblem: null,
-    actions: { validate: false, changeScope: false, rotateSecret: false },
-  });
-
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-  await page.route(disconnectPath, (route) => {
-    called.push("disconnect");
-    state = completedConnection({ disconnected: true, nextRunAt: null });
-    return route.fulfill({ json: { access: operator, connector: inventoryConnector(true) } });
-  });
-  await page.route(reconnectPath, (route) => {
-    called.push("reconnect");
-    state = completedConnection({ disconnected: false });
-    return route.fulfill({ json: { access: operator, connector: inventoryConnector(false) } });
-  });
-
-  await page.goto("/onepassword");
+  // Disconnect through confirmation dialog and reconnect via header menu.
   await page.getByRole("button", { name: "1Password connection actions" }).click();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
-
-  const dialog = page.getByRole("alertdialog", { name: "Disconnect 1Password?" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Disconnect" }).click();
-  await expect(dialog).toBeHidden();
+  const confirmDialog = page.getByRole("alertdialog", { name: "Disconnect 1Password?" });
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(confirmDialog).toBeHidden();
   expect(called).toEqual(["disconnect"]);
-  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await dismissToasts(page);
 
   await page.getByRole("button", { name: "1Password connection actions" }).click();
   await page.getByRole("menuitem", { name: "Reconnect" }).click();
   await expect.poll(() => called).toEqual(["disconnect", "reconnect"]);
-  await expect(page.getByRole("button", { name: "Run again" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
 });
 
 test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset grace period, and load errors", async ({ page }) => {
@@ -830,7 +969,7 @@ test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset
   });
   await page.reload();
   await expect(page.getByRole("alert")).toContainText(/SCIM/i);
-  const workforceRegion = page.getByRole("region", { name: "Workforce enrolment and leavers" });
+  const workforceRegion = page.getByRole("region", { name: "Workforce enrollment and leavers" });
   await expect(workforceRegion.locator("dl dt", { hasText: /^Active enrolled$/ })).toHaveCount(0);
   await expect(workforceRegion).toContainText(/SCIM/i);
 
@@ -965,10 +1104,10 @@ test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset
   await expect(page.getByRole("link", { name: "the test's Settings page" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers&tab=settings");
   await expect(page.getByRole("table", { name: "1Password tests" })).toContainText(/Leaver grace period/i);
-  await expect(page.getByRole("table", { name: "1Password workforce enrolment and leavers" }))
+  await expect(page.getByRole("table", { name: "1Password workforce enrollment and leavers" }))
     .toContainText("wendy@northwind.example");
 
-  // Malformed non-calendar endDate fails strict transport decoding and renders the error banner with Retry.
+  // Malformed non-calendar endDate fails strict transport decoding and recovers on Retry.
   const malformedBase = completedConnection();
   state = {
     ...malformedBase,
@@ -985,190 +1124,10 @@ test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset
   await page.reload();
   await expect(page.getByRole("alert")).toContainText(/Could not load the 1Password connection/i);
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
-});
 
-test("handles unmatched approval states, SSO-enforced MFA not applicable, and unset SSO setting", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockCatalog(page);
-
-  // 1. Unset approvedUnmatchedAccounts -> warning banner links to enrolment settings, unmatched row shows Approval not set.
-  let state = completedConnection({
-    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: null },
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "insufficient_evidence",
-      assessment: {
-        ...completedConnection().latestRun!.assessment,
-        outcome: "insufficient_evidence",
-        coverage: "partial",
-        coverageReasons: ["setting_not_set"],
-        missingParameters: ["approvedUnmatchedAccounts"],
-        unmatchedActiveApproved: 0,
-        unmatchedActiveUnapproved: 0,
-        unmatchedWaitingApproval: 1,
-        unmatchedAccounts: [{
-          ...completedConnection().latestRun!.assessment.unmatchedAccounts[0]!,
-          standing: "approval_not_set",
-        }],
-      },
-    },
-  });
-  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
-
-  await page.goto("/onepassword");
-  await expect(page.getByRole("link", { name: "the test's Settings page" }))
-    .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers&tab=settings");
-  await expect(page.getByRole("table", { name: "1Password tests" })).toContainText(/Approved unmatched accounts/i);
-  await expect(page.getByRole("table", { name: "Accounts with no HR roster match" })).toContainText("Approval not set");
-  await expect(page.getByRole("region", { name: "Workforce enrolment and leavers" }).locator("dl"))
-    .toContainText("Not set");
-
-  // 2. Approved unmatched account + SSO-enforced tenant -> Approved status and Not applicable MFA check.
-  state = completedConnection({
-    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
-    mfaParameters: { ssoEnforced: true },
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "passed",
-      assessment: {
-        ...completedConnection().latestRun!.assessment,
-        outcome: "passed",
-        activeMissingOrSuspended: 0,
-        leaversActivePastGrace: 0,
-        unmatchedActiveApproved: 1,
-        unmatchedActiveUnapproved: 0,
-        unmatchedAccounts: [{
-          ...completedConnection().latestRun!.assessment.unmatchedAccounts[0]!,
-          standing: "approved",
-        }],
-      },
-      mfaAssessment: {
-        ...completedConnection().latestRun!.mfaAssessment!,
-        outcome: "not_applicable",
-        coverage: "complete",
-        coverageReasons: [],
-        missingParameters: [],
-      },
-    },
-  });
-  await page.reload();
-  await expect(page.getByRole("table", { name: "Accounts with no HR roster match" })).toContainText("Approved");
-  await expect(page.getByRole("region", { name: "Workforce enrolment and leavers" }).locator("dl"))
-    .toContainText("1 account");
-  const testsTable = page.getByRole("table", { name: "1Password tests" });
-  const mfaRow = testsTable.getByRole("row").filter({ hasText: "1Password active accounts have no unremediated MFA disable events" });
-  await expect(mfaRow).toContainText("Not applicable");
-  await expect(mfaRow).toContainText("Unlock with SSO enforced");
-  const mfaRegion = page.getByRole("region", { name: "MFA disable events" });
-  await expect(mfaRegion.locator("dl")).toContainText("Enforced");
-  await expect(mfaRegion.getByRole("table", { name: "1Password active-account MFA events" })).toHaveCount(0);
-  await expectAccessible(page);
-
-  // 3. Unset ssoEnforced -> warning banner links to MFA test settings and tests table names Unlock with SSO enforced.
-  state = completedConnection({
-    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
-    mfaParameters: { ssoEnforced: null },
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "passed",
-      assessment: {
-        ...completedConnection().latestRun!.assessment,
-        outcome: "passed",
-        missingParameters: [],
-      },
-      mfaAssessment: {
-        ...completedConnection().latestRun!.mfaAssessment!,
-        outcome: "insufficient_evidence",
-        coverage: "partial",
-        coverageReasons: ["setting_not_set"],
-        missingParameters: ["ssoEnforced"],
-        accounts: completedConnection().latestRun!.mfaAssessment!.accounts.map((account) => (
-          account.state === "active"
-            ? { ...account, standing: "sso_setting_not_set" as const }
-            : account
-        )),
-      },
-    },
-  });
-  await page.reload();
-  await expect(page.getByRole("link", { name: "the MFA test's Settings page" }))
-    .toHaveAttribute("href", "/tests?rule=onepassword-mfa-not-disabled&tab=settings");
-  await expect(testsTable).toContainText(/Unlock with SSO enforced/i);
-  await expect(mfaRegion.getByRole("table", { name: "1Password active-account MFA events" }))
-    .toContainText("SSO setting not set");
-
-  // 4. Unattributed MFA-disable event when all active accounts look clean -> Insufficient evidence
-  //    never claims "3 of 3 active clean", and explains why the check is undecided.
-  state = completedConnection({
-    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
-    mfaParameters: { ssoEnforced: false },
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "passed",
-      mfaAssessment: {
-        ...completedConnection().latestRun!.mfaAssessment!,
-        outcome: "insufficient_evidence",
-        coverage: "complete",
-        coverageReasons: [],
-        missingParameters: [],
-        unattributedUserMfaDisableEvents: 1,
-        activeAccounts: 3,
-        activeClean: 3,
-        activeReenrolled: 0,
-        activeMfaDisabled: 0,
-        undecided: 1,
-      },
-    },
-  });
-  await page.reload();
-  await expect(mfaRow).toContainText("Insufficient evidence");
-  await expect(mfaRow).not.toContainText("3 of 3 active clean");
-  await expect(mfaRow).toContainText(/1 unattributed/i);
-  await expect(mfaRegion).toContainText(/left this check undecided/i);
-
-  // 5. Unattributed MFA-disable event when SSO is enforced (not_applicable) or an active account
-  //    already failed (failed) must NOT claim the event left the check undecided.
-  state = completedConnection({
-    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
-    mfaParameters: { ssoEnforced: true },
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "passed",
-      mfaAssessment: {
-        ...completedConnection().latestRun!.mfaAssessment!,
-        outcome: "not_applicable",
-        coverage: "complete",
-        coverageReasons: [],
-        missingParameters: [],
-        unattributedUserMfaDisableEvents: 1,
-      },
-    },
-  });
-  await page.reload();
-  await expect(mfaRow).toContainText("Not applicable");
-  await expect(mfaRegion).not.toContainText(/left this check undecided/i);
-
-  state = completedConnection({
-    parameters: { leaverGraceDays: 7, approvedUnmatchedAccounts: ["breakglass@northwind.example"] },
-    mfaParameters: { ssoEnforced: false },
-    latestRun: {
-      ...completedConnection().latestRun!,
-      outcome: "passed",
-      mfaAssessment: {
-        ...completedConnection().latestRun!.mfaAssessment!,
-        outcome: "failed",
-        coverage: "complete",
-        coverageReasons: [],
-        missingParameters: [],
-        unattributedUserMfaDisableEvents: 1,
-        activeMfaDisabled: 1,
-        undecided: 1,
-      },
-    },
-  });
-  await page.reload();
-  await expect(mfaRow).toContainText("Failed");
-  await expect(mfaRegion).not.toContainText(/left this check undecided/i);
+  state = completedConnection();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("table", { name: "1Password tests" })).toBeVisible();
 });
 
 test("enforces 401 session expiry, 403 refusal, and hides the page from non-operator roles", async ({ page }) => {

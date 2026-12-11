@@ -8,8 +8,9 @@ import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import {
-  ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES, lacksViewCapability,
-  MANAGE_CONTROL_REQUIRES, meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
+  ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES,
+  DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
+  READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
@@ -35,9 +36,12 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("POST /api/controls")).toBe(CREATE_CONTROL_REQUIRES);
   expect(contractRequirement("POST /api/starter-controls/adoptions")).toBe(ADOPT_STARTER_CONTROLS_REQUIRES);
   expect(contractRequirement("GET /api/vendors/catalog")).toBe(READ_VENDOR_CATALOG_REQUIRES);
+  expect(contractRequirement("POST /api/processing-activities/{id}/dpia/screenings")).toBe(DPIA_APPROVAL_REQUIRES);
+  expect(contractRequirement("POST /api/processing-activities/{id}/dpia/records")).toBe(DPIA_APPROVAL_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
-    "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents", "reviews",
+    "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",
+    "evidence-items/{item}/checks", "reviews",
     "evidence-requests", "evidence-requests/{evidence_request_id}/review",
   ]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(CHANGE_CONTROL_REQUIRES);
@@ -375,7 +379,7 @@ test("a control owner changes only their own controls and sees no workspace admi
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Reviews", exact: true }).getByText("Review interval")).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More review actions", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Set review interval", exact: true })).toHaveCount(0);
 
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: ownControl.title }).click();
@@ -385,7 +389,7 @@ test("a control owner changes only their own controls and sees no workspace admi
   await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "More review actions", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set review interval", exact: true })).toBeVisible();
 
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
@@ -1237,9 +1241,6 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
   await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: "Review policy", exact: true }).click();
-  const policyPeek = page.getByRole("dialog", { name: policySummary.title, exact: true });
-  await expect(policyPeek).toBeVisible();
-  await policyPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
@@ -1275,9 +1276,6 @@ test("an Approver opens each approval queue item from My work and approves polic
   // 3. Check exception decision from My work -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: "Decide", exact: true }).click();
-  const checkPeek = page.getByRole("dialog", { name: failedCheck.title, exact: true });
-  await expect(checkPeek).toBeVisible();
-  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence\?check=chk-exc-1/);
   await expect(page.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
@@ -1293,9 +1291,6 @@ test("an Approver opens each approval queue item from My work and approves polic
   // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
-  const riskPeek = page.getByRole("dialog", { name: riskRecord.title, exact: true });
-  await expect(riskPeek).toBeVisible();
-  await riskPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
   await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();

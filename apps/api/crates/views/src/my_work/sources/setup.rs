@@ -11,7 +11,10 @@ use crate::{
         ConnectorState,
         routes::{Configs, connector_states},
     },
-    control_register::{CONTROL_OWNERS, TODAY_UTC, current_control_definitions},
+    control_register::{
+        CONTROL_OWNERS, TODAY_UTC, current_control_definitions,
+        evidence_items::latest_covering_evidence_on_sql,
+    },
     errors,
     framework_packs::{
         Origin,
@@ -140,13 +143,9 @@ fn evidence_items_where(owner_clause: &str) -> String {
              WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
              ORDER BY r.revision DESC LIMIT 1
          ) latest
-         LEFT JOIN LATERAL (
-             SELECT max(p.evidence_on) AS latest_on
-             FROM control_evidence_item_documents l
-             JOIN control_document_pins p
-               ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
-             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
-         ) doc ON TRUE
+         CROSS JOIN LATERAL (
+             SELECT {latest_on} AS latest_on
+         ) doc
          WHERE c.definition->>'applicability' = 'applicable'{owner_clause}
            AND latest.status = 'active'
            AND latest.definition->>'need' = 'required'
@@ -158,6 +157,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                JOIN framework_packs p
                  ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
                WHERE (m.workspace_id, m.control_id) = ($1, c.id)
+                 AND m.unmapped_at IS NULL
                  AND {PACK_ACTIVE}
            )
            AND (
@@ -175,6 +175,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                )
            )",
         controls = current_control_definitions(),
+        latest_on = latest_covering_evidence_on_sql("i", "latest.definition", "c.revision", None),
     )
 }
 

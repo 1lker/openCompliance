@@ -45,8 +45,10 @@ pub enum SourceError {
     PaginationGap,
     /// Network error, timeout, 404 on listing, or 5xx from Atlassian.
     Unavailable,
-    /// Malformed JSON, oversized body, missing required fields, or unknown `finalDecision`.
+    /// Malformed JSON, missing required fields, or unknown `finalDecision`.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a Jira API error to a contract [`CoverageReason`]. HTTP 401 (`Authentication`) maps to
@@ -56,9 +58,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::Authentication
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 

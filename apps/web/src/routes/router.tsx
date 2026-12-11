@@ -184,7 +184,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "afterDueOn", "afterControlId", "followUp", "result"),
+      "state", "owner", "framework", "control", "afterDueOn", "afterControlId", "followUp", "result", "q", "provider", "repository"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -277,7 +277,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const membersRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.members,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("q"),
     ...screenOptions("members", () => import("./screens/MembersScreen")),
   });
   const apiTokensRoute = createRoute({
@@ -563,7 +563,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("peek"),
     ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
   });
   const migrationsRoute = createRoute({

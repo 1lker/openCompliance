@@ -326,6 +326,21 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_first_day_reason: Option<String>,
+    /// Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`
+    /// when publishing a non-public evidence document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) disclosure_acknowledgement: Option<ActivityDisclosureAcknowledgement>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityDisclosureAcknowledgement {
+    /// The operator who explicitly confirmed publishing the non-public document.
+    pub(crate) confirmed_by: PersonRef,
+    /// The evidence document's classification at the time it was published.
+    pub(crate) classification: crate::evidence_documents::Classification,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -545,7 +560,8 @@ fn select_prefix() -> String {
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,
-                scope_correction.reason AS scope_first_day_reason
+                scope_correction.reason AS scope_first_day_reason,
+                {disclosure_acknowledgement}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -795,12 +811,65 @@ fn select_prefix() -> String {
                                   WHERE (soa.workspace_id, soa.id) = (f.workspace_id, f.iso27001_soa_version_id)),
                                  'ISO 27001 Statement of Applicability'
                                )
-                               ELSE COALESCE(
+                               WHEN f.risk_snapshot_id IS NOT NULL THEN COALESCE(
                                  (SELECT 'Risk assessment snapshot · ' || snap.title
                                   FROM program_risk_assessment_snapshots snap
                                   WHERE (snap.workspace_id, snap.id) = (f.workspace_id, f.risk_snapshot_id)),
                                  'Risk assessment snapshot'
                                )
+                               WHEN f.document_id IS NOT NULL THEN COALESCE(
+                                 (SELECT CASE WHEN dv.evidence_request_id IS NOT NULL
+                                              THEN 'Evidence upload · '
+                                              ELSE 'Document · '
+                                         END || doc.title || ', version ' || f.document_version::text
+                                  FROM audit_engagement_document_versions dv
+                                  JOIN evidence_documents doc
+                                    ON (doc.workspace_id, doc.id) = (dv.workspace_id, dv.document_id)
+                                  WHERE (dv.workspace_id, dv.engagement_id, dv.document_id, dv.document_version)
+                                      = (f.workspace_id, f.engagement_id, f.document_id, f.document_version)),
+                                 'Document version ' || f.document_version::text
+                               )
+                               WHEN f.pinned_control_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Control · ' || COALESCE(rev.definition->>'title', ctl.title)
+                                         || ', revision ' || f.pinned_control_revision::text
+                                  FROM program_controls ctl
+                                  LEFT JOIN program_control_revisions rev
+                                    ON (rev.workspace_id, rev.control_id, rev.revision)
+                                     = (ctl.workspace_id, ctl.id, f.pinned_control_revision)
+                                  WHERE (ctl.workspace_id, ctl.id)
+                                      = (f.workspace_id, f.pinned_control_id)),
+                                 'Control revision ' || f.pinned_control_revision::text
+                               )
+                               WHEN f.risk_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Risk · ' || snap.title || ', revision ' || f.risk_revision::text
+                                  FROM program_risk_snapshots snap
+                                  WHERE (snap.workspace_id, snap.risk_id, snap.revision)
+                                      = (f.workspace_id, f.risk_id, f.risk_revision)),
+                                 'Risk revision ' || f.risk_revision::text
+                               )
+                               WHEN f.applicability_statement_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Applicability statement · ' || st.title
+                                  FROM program_applicability_statements st
+                                  WHERE (st.workspace_id, st.id)
+                                      = (f.workspace_id, f.applicability_statement_id)),
+                                 'Applicability statement'
+                               )
+                               WHEN f.prowler_evidence_id IS NOT NULL THEN COALESCE(
+                                 (SELECT 'Prowler · ' || COALESCE(
+                                           NULLIF(btrim(ape.evidence->>'checkId'), ''),
+                                           cpe.check_id
+                                         )
+                                  FROM audit_engagement_prowler_evidence ape
+                                  LEFT JOIN control_prowler_evidence cpe
+                                    ON (cpe.workspace_id, cpe.control_id, cpe.id)
+                                     = (ape.workspace_id, ape.control_id, ape.prowler_evidence_id)
+                                  WHERE (ape.workspace_id, ape.engagement_id, ape.control_id,
+                                         ape.prowler_evidence_id, ape.control_revision)
+                                      = (f.workspace_id, f.engagement_id, f.prowler_control_id,
+                                         f.prowler_evidence_id, f.prowler_control_revision)),
+                                 'Prowler result'
+                               )
+                               ELSE NULL
                              END
                            FROM audit_engagement_feedback f
                            WHERE (f.workspace_id, f.engagement_id, f.id)
@@ -853,6 +922,16 @@ fn select_prefix() -> String {
             "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
                   THEN {} END AS reviewer",
             person_json("a.workspace_id", "a.audit_item_id")
+        ),
+        disclosure_acknowledgement = format_args!(
+            "CASE WHEN a.kind = 'trust_center_document_published'
+                       AND a.disclosure_confirmed_by_member_id IS NOT NULL
+                       AND a.disclosure_document_classification IS NOT NULL
+                  THEN jsonb_build_object(
+                        'confirmedBy', {},
+                        'classification', a.disclosure_document_classification)
+             END AS disclosure_acknowledgement",
+            person_json("a.workspace_id", "a.disclosure_confirmed_by_member_id")
         ),
     )
 }
@@ -1115,6 +1194,7 @@ mod tests {
             previous_in_scope_from: None,
             in_scope_from: None,
             scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
         }
     }
 

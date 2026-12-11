@@ -798,16 +798,37 @@ impl Vercel {
             let status = response.status();
             match status {
                 StatusCode::OK => {
-                    return response
-                        .bytes()
-                        .await
-                        .map(|bytes| bytes.to_vec())
-                        .map_err(|_| SourceError::Unavailable);
+                    return open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .map_err(|err| match err {
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                            SourceError::ResponseTooLarge
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                            if rate_limited =>
+                        {
+                            SourceError::RateLimited
+                        }
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                            SourceError::Unavailable
+                        }
+                    });
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::PAYMENT_REQUIRED => return Err(SourceError::PlanGated),
                 StatusCode::FORBIDDEN => {
-                    let bytes = response.bytes().await.unwrap_or_default();
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .unwrap_or_default();
                     return if is_invalid_token_response(&bytes) {
                         Err(SourceError::Authentication)
                     } else if is_plan_gate_code(&bytes) {
@@ -817,7 +838,13 @@ impl Vercel {
                     };
                 }
                 StatusCode::BAD_REQUEST => {
-                    let bytes = response.bytes().await.unwrap_or_default();
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .unwrap_or_default();
                     return if is_plan_gate_code(&bytes) {
                         Err(SourceError::PlanGated)
                     } else {
@@ -825,7 +852,13 @@ impl Vercel {
                     };
                 }
                 StatusCode::NOT_FOUND => {
-                    let bytes = response.bytes().await.unwrap_or_default();
+                    let bytes = open_compliance_core::connector_response_limit::read_response_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .unwrap_or_default();
                     return if is_plan_gate_code(&bytes) {
                         Err(SourceError::PlanGated)
                     } else {
@@ -961,6 +994,7 @@ impl Vercel {
                 Err(error) if first => error,
                 Err(SourceError::Authentication) => SourceError::Authentication,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
+                Err(SourceError::ResponseTooLarge) => SourceError::ResponseTooLarge,
                 Err(_) => SourceError::PaginationGap,
             };
             return MembersListing {
@@ -1099,6 +1133,7 @@ impl Vercel {
                 Err(error) if first => error,
                 Err(SourceError::Authentication) => SourceError::Authentication,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
+                Err(SourceError::ResponseTooLarge) => SourceError::ResponseTooLarge,
                 Err(_) => SourceError::PaginationGap,
             };
             return Listing {
@@ -1241,6 +1276,7 @@ impl Vercel {
                 Err(error) if first => error,
                 Err(SourceError::Authentication) => SourceError::Authentication,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,
+                Err(SourceError::ResponseTooLarge) => SourceError::ResponseTooLarge,
                 Err(_) => SourceError::PaginationGap,
             };
             return Listing {

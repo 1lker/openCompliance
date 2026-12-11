@@ -156,6 +156,8 @@ pub enum SourceError {
     PaginationGap,
     Unavailable,
     InvalidResponse,
+    /// A Rippling response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -165,7 +167,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         }
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
             CoverageReason::SourceUnavailable
         }
     }
@@ -975,6 +977,16 @@ pub fn result(
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }));
+    if [inputs.workers_error, inputs.devices_error].contains(&Some(SourceError::ResponseTooLarge)) {
+        facts.push(Observation {
+            key: "response-too-large".to_owned(),
+            label: "Response exceeded size limit".to_owned(),
+            detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                .to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
     let judged = serde_json::to_value(DeviceInputs::of(inputs)).unwrap_or_default();
     let blocking_settings = inputs.parameters.missing_keys();
     let mut listed: Vec<&DeviceResult> = assessment

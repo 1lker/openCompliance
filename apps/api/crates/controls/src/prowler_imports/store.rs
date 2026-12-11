@@ -387,7 +387,8 @@ pub async fn update_settings(
     read_settings(connection, &member.workspace_id, aws_config).await
 }
 
-/// Resolves a versioned or unversioned catalog rule reference to its shipped catalog rule ID.
+/// Resolves a versioned or unversioned catalog rule reference to its shipped catalog rule ID,
+/// keeping only rules mapped to Prowler AWS scanner checks.
 fn resolve_catalog_rule_id(raw: &str) -> Option<&'static str> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -402,6 +403,7 @@ fn resolve_catalog_rule_id(raw: &str) -> Option<&'static str> {
                 .and_then(|id| test_catalog::find(test_catalog::SHIPPED, id))
                 .map(|rule| rule.rule.id)
         })
+        .filter(|rule_id| !catalog::checks_for_catalog_rule(rule_id).is_empty())
 }
 
 /// Live-resolves all shipped catalog rule IDs linked to one control across:
@@ -2896,7 +2898,9 @@ pub async fn decide_framework_suggestion(
                      (workspace_id, requirement_id, control_id, control_revision,
                       mapped_by_member_id, request_id)
                  VALUES ($1, $2, $3, $4, $5, $6)
-                 ON CONFLICT (workspace_id, requirement_id, control_id) DO NOTHING",
+                 ON CONFLICT (workspace_id, requirement_id, control_id)
+                 DO UPDATE SET unmapped_at = NULL, unmapped_by_member_id = NULL
+                 WHERE framework_requirement_mappings.unmapped_at IS NOT NULL",
             )
             .bind(&member.workspace_id)
             .bind(requirement_id)

@@ -464,9 +464,6 @@ test("Decide on an exception waiting in My Work opens the live check, where the 
   });
   await page.goto("/?view=my-work");
   await page.getByRole("region", { name: "Waiting for you" }).getByRole("link", { name: "Decide", exact: true }).click();
-  const checkPeek = page.getByRole("dialog");
-  await expect(checkPeek).toBeVisible();
-  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   const form = await enterDecision(page);
   await form.getByRole("button", { name: "Save exception decision" }).click();
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
@@ -505,6 +502,7 @@ test("an engagement auditor reads the pinned check's exception with its mark, de
     } });
   });
   await page.goto("/?view=engagements");
+  await page.getByRole("region", { name: "Your engagements" }).getByRole("link").first().click();
   await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
   const exception = page.getByRole("region", { name: "Exception", exact: true });
   await expect(exception).toContainText("Priya Shah");
