@@ -2145,3 +2145,21 @@ async fn a_rule_record_pages_its_results_and_refuses_a_cursor_the_viewer_cannot_
         unselected.text
     );
 }
+
+#[test]
+fn serde_json_value_rejects_deeply_nested_raw_value_key() {
+    // RUSTSEC-2026-0650 (serde-rs/json#1383): multi-layer escaped-string
+    // `$serde_json::private::RawValue` payloads reset the 128-level recursion counter per layer
+    // in serde_json < 1.0.157 when `raw_value` is enabled transitively by `sqlx-postgres`.
+    let mut payload = "1".to_owned();
+    for _ in 0..3 {
+        let text = format!("{}{payload}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        payload = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    assert!(
+        serde_json::from_str::<Value>(&payload).is_err(),
+        "nested escaped-string $serde_json::private::RawValue must be rejected"
+    );
+}
