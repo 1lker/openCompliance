@@ -224,7 +224,7 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
     let operator = switch_to(&app, Some(&previous), roster::OPERATOR).await;
     let operator = session_cookie(&operator);
-    let activity = json_body(
+    let default_activity = json_body(
         send(
             &app,
             "GET",
@@ -235,11 +235,29 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
         .await,
     )
     .await;
-    assert!(activity["events"].as_array().unwrap().iter().any(|event| {
-        event["kind"] == "example_role_switched"
-            && event["memberId"] == roster::OPERATOR
-            && event["previousMemberId"] == roster::PARTICIPANT
-    }));
+    assert!(
+        !default_activity["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| event["kind"] == "example_role_switched"),
+        "default Changes activity must exclude example_role_switched: {default_activity}"
+    );
+
+    for path in [
+        "/api/workspace/activity?recordType=member",
+        "/api/workspace/activity?reads=include",
+    ] {
+        let activity = json_body(send(&app, "GET", path, Some(&operator), None).await).await;
+        assert!(
+            activity["events"].as_array().unwrap().iter().any(|event| {
+                event["kind"] == "example_role_switched"
+                    && event["memberId"] == roster::OPERATOR
+                    && event["previousMemberId"] == roster::PARTICIPANT
+            }),
+            "{path} must include example_role_switched: {activity}"
+        );
+    }
 
     let anonymous = switch_to(&app, None, roster::TESTER).await;
     assert_eq!(anonymous.status(), StatusCode::NO_CONTENT);
