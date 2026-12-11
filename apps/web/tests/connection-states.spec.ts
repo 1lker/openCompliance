@@ -176,7 +176,7 @@ test("GitHub that is not configured reads as not connected and offers to create 
     json: { workspaceId: githubAccess.workspaceId, memberId: githubAccess.memberId, configured: false },
   }));
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
   await expect(page.locator("dt", { hasText: /^Connection$/ })).toHaveCount(0);
 });

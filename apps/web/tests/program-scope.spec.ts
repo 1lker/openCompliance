@@ -409,7 +409,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
 });
 

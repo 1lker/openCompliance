@@ -15,7 +15,7 @@ export type PageFailureProps = {
    * - `"load"`: initial load failed and nothing is on screen (`status="error"`, shows `Retry`).
    */
   kind: PageFailureKind;
-  /** Short plain-language heading or banner title. */
+  /** Short plain-language heading or banner title (no trailing period; normalized by `PageFailure`). */
   title: string;
   /** Optional supporting copy; when omitted on `denied`, defaults to `Ask ${grantedBy} for access.` */
   description?: ReactNode;
@@ -70,6 +70,19 @@ function normalizeLoadedAt(value: string | number | Date | undefined): string | 
 }
 
 /**
+ * PageFailure titles are short headings and omit a trailing period (matching the majority of call
+ * sites). Strip a single trailing period on single-sentence titles while leaving ellipses (`...`)
+ * and multi-sentence strings intact so callers never render a half-punctuated title.
+ */
+function normalizePageFailureTitle(title: string): string {
+  const trimmed = title.trim();
+  if (!trimmed.endsWith(".") || trimmed.endsWith("..")) return trimmed;
+  const withoutTrailing = trimmed.slice(0, -1);
+  if (/[.!?]\s/.test(withoutTrailing)) return trimmed;
+  return withoutTrailing;
+}
+
+/**
  * Shared lasting-condition failure banner (DESIGN.md §4.5 & §5.1):
  * - `"denied"`: warning banner naming who grants access (replaces "unavailable" empty states).
  * - `"refresh"`: warning banner keeping visible data with its load time and `Retry`.
@@ -91,11 +104,12 @@ export function PageFailure({
 }: PageFailureProps) {
   const status = kind === "load" ? "error" : "warning";
   const role = announcement ?? (kind === "refresh" ? "status" : "alert");
+  const normalizedTitle = normalizePageFailureTitle(title);
   const bannerTitle = headingLevel ? (
     <Heading level={headingLevel} accessibilityLevel={accessibilityLevel}>
-      {title}
+      {normalizedTitle}
     </Heading>
-  ) : title;
+  ) : normalizedTitle;
 
   const loadedAtIso = kind === "refresh" ? normalizeLoadedAt(loadedAt) : null;
   const loadedAtLine = loadedAtIso !== null ? (

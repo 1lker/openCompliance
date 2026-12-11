@@ -755,8 +755,14 @@ export default function WorkspaceActivity({
         onPrevious={previousPeekEvent ? () => openPeek(previousPeekEvent.id, true) : undefined}
         onNext={nextPeekEvent ? () => openPeek(nextPeekEvent.id, true) : undefined}
         renderPerson={renderPerson}
-        onFilterActor={(actorId) => updateFilters({ actors: [actorId], before: null, peekId: null })}
-        onFilterRecord={(recordType, recordId) => updateFilters({ recordType, recordId, before: null, peekId: null })}
+        onFilterActor={(actorId) => updateFilters(
+          { actors: [actorId], before: null, peekId: null },
+          { unwindPeek: true, settled: true },
+        )}
+        onFilterRecord={(recordType, recordId) => updateFilters(
+          { recordType, recordId, before: null, peekId: null },
+          { unwindPeek: true, settled: true },
+        )}
       />
       <ActivityExportDialog
         isOpen={exportOpen}

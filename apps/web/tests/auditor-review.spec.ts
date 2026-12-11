@@ -998,7 +998,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
     revokedGetPhase = "refresh_error";
     await reviewRegion.getByRole("button", { name: "Reload latest revision", exact: true }).click();
-    await expect(reviewRegion.getByText("Could not refresh independent review records.", { exact: true })).toBeVisible();
+    await expect(reviewRegion.getByText("Could not refresh independent review records", { exact: true })).toBeVisible();
 
     grantRevoked = true;
     revokedGetPhase = "revoked";

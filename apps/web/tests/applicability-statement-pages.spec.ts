@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
+import { settleReads } from "./support/settledReads";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -151,9 +152,13 @@ test("opens a dedicated statement page from the peek with Export statement in th
 test("pages statements and statement controls with Pagination, keeps rows on Retry, and shows not found for a missing statement", async ({ page }) => {
   await mockSession(page);
   let failListPage2 = true;
+  let page2Missing = false;
+  let reads: Array<string | null> = [];
   await page.route(statementsPath, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
     if (before === "48") {
+      if (page2Missing) return route.fulfill({ status: 404, json: { error: "not_found" } });
       if (failListPage2) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       return route.fulfill({ json: { access: operator, statements: [statement47], nextBefore: null } });
     }
@@ -208,6 +213,15 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   await page.goto("/applicability-statements?statement=999");
   await expect(page.getByRole("heading", { name: "Statement not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Statement of Applicability" }).first()).toHaveAttribute("href", "/applicability-statements");
+
+  // A later page out of the member's scope withdraws the list, and no page is read again.
+  page2Missing = true;
+  reads = [];
+  await page.goto("/applicability-statements");
+  await page.getByRole("button", { name: "Go to next page" }).click();
+  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await settleReads(page);
+  expect(reads).toEqual([null, "48"]);
 });
 
 test("names New statement in the empty list and blocks restricted roles from statement record URLs", async ({ page }) => {
@@ -314,7 +328,7 @@ test("keeps paging and export verification working when opening a peek-cached st
   await expect(alert).toBeVisible();
   await expect(alert.locator("time")).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await expect(alert).not.toContainText("Could not load older statement controls.");
+  await expect(alert).not.toContainText("Could not load older statement controls");
   await expect(alert).toContainText(/refresh/i);
 
   const controlsTable = page.getByRole("table", { name: "Statement controls" });

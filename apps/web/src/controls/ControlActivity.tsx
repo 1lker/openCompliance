@@ -172,7 +172,14 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
       title="Activity"
       level={sectionLevel}
       headingId="control-activity-heading"
-      actions={<Link href={workspaceHref("activity")} hasUnderline>All workspace activity</Link>}
+      actions={(
+        <Link
+          href={workspaceHref("activity", new URLSearchParams({ recordType: "control", recordId: controlId }))}
+          hasUnderline
+        >
+          All workspace activity
+        </Link>
+      )}
     >
       {state.kind === "loading" && (
         <RegionSkeleton label="Loading control activity" rows={3} />
