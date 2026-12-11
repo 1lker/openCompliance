@@ -230,7 +230,7 @@ pub(crate) const SCOPE_PURPOSES: [(&str, &str); 8] = [
     ),
     (
         PERM_VIEW_AUDIT_LOG,
-        "Azure DevOps permission paired with vso.auditlog to read audit log entries and configured audit streams (PCA, Manage audit streams, and Delete audit streams are not requested).",
+        "Azure DevOps permission paired with vso.auditlog to read audit log entries and audit streams (PCA and Manage audit streams are not requested).",
     ),
     (
         SCOPE_ADVSEC,

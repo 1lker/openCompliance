@@ -27,7 +27,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider,
         RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        portable::{self, Judge, Judged},
+        portable::{Judge, Judged},
     },
     test_settings::{
         Control, Kind, Parameter, ParameterInput, RuleParameterInput, RuleParameters, Settings,
