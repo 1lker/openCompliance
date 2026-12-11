@@ -54,6 +54,9 @@ function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocum
 
 function publishFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError) {
+    if (error.code === "disclosure_confirmation_required") {
+      return { message: "Confirm public disclosure of this non-public evidence document before publishing." };
+    }
     if (error.code === "document_already_published") {
       return { message: "This document is already published on the Trust Center." };
     }

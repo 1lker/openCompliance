@@ -16,8 +16,10 @@ import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
 import { workspaceHref } from "./routes/paths";
+import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { withRequestTimeout } from "./shared/timeouts";
+import { parseTestsRoute } from "./test-catalog/route";
 import { AccountMenu } from "./ui/AccountMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { ShellPageContext } from "./ui/layout/PageContext";
@@ -213,6 +215,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
+  const { search } = useWorkspaceRoute();
 
   const shouldCheckPrivacyPacks = Boolean(
     access
@@ -222,7 +225,17 @@ export default function WorkspaceShell({
     && !isRoleRestricted(access, "privacy"),
   );
 
-  const viewLoadsPacks = view === "overview" || view === "frameworks" || view === "applicability-statements";
+  // Only `/tests` (`catalog`) and `/tests?rule=<id>` (`record`) call `useActiveFrameworks`;
+  // `/tests?custom=<id>` (`custom`) does not, so the shell keeps its background read there.
+  const testsLoadsPacks =
+    view === "tests"
+    && !isRoleRestricted(access, "tests")
+    && parseTestsRoute(search).kind !== "custom";
+  const viewLoadsPacks =
+    view === "overview"
+    || view === "frameworks"
+    || view === "applicability-statements"
+    || testsLoadsPacks;
 
   const queryClient = useQueryClient();
   const subscribeToQueryCache = useCallback(

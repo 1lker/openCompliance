@@ -2,7 +2,7 @@ import { DropdownMenuGroup, useDropdownMenuContext } from "@astryxdesign/core/Dr
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { AccentSwatch } from "./layout";
 import "./ui.css";
 
@@ -22,9 +22,11 @@ type PointerFocusOptions = FocusOptions & { focusVisible?: boolean };
 
 /**
  * Compact 4x2 accent swatch grid inside the Appearance menu.
- * Keeps standard `role="menuitemradio"` items in DOM order so Astryx's menu keyboard navigation,
+ * Keeps standard `role="menuitemradio"` items in DOM order so Astryx's menu Up/Down navigation,
  * typeahead, single-focus hover highlight, press handling and screen-reader announcements work
- * unchanged while fitting all modes and all eight accents without clipping at every viewport size.
+ * unchanged while Left/Right Arrow move across each row (wrapping at the row's trailing edge to
+ * match the menu's wrap behaviour, and letting Left Arrow from the first column bubble to close
+ * the submenu).
  */
 export function AppearanceAccentGrid({
   options,
@@ -36,12 +38,57 @@ export function AppearanceAccentGrid({
   onChange: (value: string) => void;
 }) {
   const headingId = useId();
+  const gridRef = useRef<HTMLDivElement>(null);
   const menuCtx = useDropdownMenuContext();
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const activeOption =
     options.find((option) => option.value === highlighted)
     ?? options.find((option) => option.value === value)
     ?? options[0];
+
+  function handleGridKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+
+    const grid = gridRef.current;
+    if (!grid) return;
+
+    const active = event.target instanceof HTMLElement
+      ? event.target.closest<HTMLElement>('[role="menuitemradio"]')
+      : null;
+    if (!active || !grid.contains(active)) return;
+
+    const activeRect = active.getBoundingClientRect();
+    if (activeRect.height <= 0) return;
+    const activeMidY = (activeRect.top + activeRect.bottom) / 2;
+    const rowSwatches = Array.from(grid.querySelectorAll<HTMLElement>('[role="menuitemradio"]')).filter((swatch) => {
+      const rect = swatch.getBoundingClientRect();
+      return rect.height > 0 && rect.top <= activeMidY && rect.bottom >= activeMidY;
+    });
+
+    const colIndex = rowSwatches.indexOf(active);
+    if (colIndex === -1 || rowSwatches.length <= 1) return;
+
+    const isRtl = typeof window !== "undefined" && window.getComputedStyle(grid).direction === "rtl";
+    const isForward = event.key === (isRtl ? "ArrowLeft" : "ArrowRight");
+
+    if (!isForward) {
+      // Let the submenu handle Left Arrow (Right in RTL) from the first column so it closes cleanly.
+      if (colIndex === 0) return;
+      const previous = rowSwatches[colIndex - 1];
+      if (!previous) return;
+      event.preventDefault();
+      event.stopPropagation();
+      previous.focus();
+      return;
+    }
+
+    const next = rowSwatches[(colIndex + 1) % rowSwatches.length];
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    next.focus();
+  }
 
   return (
     <DropdownMenuGroup aria-labelledby={headingId}>
@@ -56,9 +103,11 @@ export function AppearanceAccentGrid({
         )}
       </div>
       <div
+        ref={gridRef}
         role="group"
         aria-label="Accent"
         className="oc-appearance-swatch-grid"
+        onKeyDown={handleGridKeyDown}
       >
         {options.map((option) => {
           const isChecked = option.value === value;

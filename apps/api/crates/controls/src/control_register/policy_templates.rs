@@ -421,8 +421,26 @@ pub async fn list(
 mod tests {
     use super::*;
 
-    fn shipped_set() -> PolicyTemplateLibrary {
-        parse(SHIPPED).unwrap()
+    fn shipped_set() -> &'static PolicyTemplateLibrary {
+        require_valid().unwrap()
+    }
+
+    fn template_slice(count: usize) -> PolicyTemplateLibrary {
+        let full = shipped_set();
+        PolicyTemplateLibrary {
+            format_version: full.format_version,
+            source_note: full.source_note.clone(),
+            licence_note: full.licence_note.clone(),
+            templates: full.templates[..count].to_vec(),
+        }
+    }
+
+    fn single_template_set() -> PolicyTemplateLibrary {
+        template_slice(1)
+    }
+
+    fn two_template_set() -> PolicyTemplateLibrary {
+        template_slice(2)
     }
 
     #[test]
@@ -767,7 +785,7 @@ mod tests {
 
     #[test]
     fn format_version_mismatch_stops_startup() {
-        let mut broken = shipped_set();
+        let mut broken = single_template_set();
         broken.format_version = FORMAT_VERSION + 1;
         let error = startup_check(&validate(
             broken,
@@ -780,7 +798,7 @@ mod tests {
 
     #[test]
     fn unknown_field_stops_startup() {
-        let mut broken: serde_json::Value = serde_json::from_str(SHIPPED).unwrap();
+        let mut broken = serde_json::to_value(single_template_set()).unwrap();
         broken["templates"][0]["extraField"] = serde_json::json!("unexpected");
         assert!(startup_check(&parse(&broken.to_string())).is_err());
         assert!(startup_check(&parse("{}")).is_err());
@@ -789,13 +807,13 @@ mod tests {
     #[test]
     fn duplicate_or_invalid_id_stops_startup() {
         let library = library::require_valid().unwrap();
-        let mut duplicate = shipped_set();
+        let mut duplicate = two_template_set();
         let existing = duplicate.templates[0].id.clone();
         duplicate.templates[1].id = existing.clone();
         let error = startup_check(&validate(duplicate, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains(&existing));
 
-        let mut bad_shape = shipped_set();
+        let mut bad_shape = single_template_set();
         bad_shape.templates[0].id = "Bad_Slug".to_owned();
         assert!(startup_check(&validate(bad_shape, library, catalogue::all())).is_err());
     }
@@ -803,12 +821,12 @@ mod tests {
     #[test]
     fn title_over_limit_or_with_control_char_stops_startup() {
         let library = library::require_valid().unwrap();
-        let mut too_long = shipped_set();
+        let mut too_long = single_template_set();
         too_long.templates[0].title = "a".repeat(policies::TITLE_MAX + 1);
         let error = startup_check(&validate(too_long, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("invalid title"));
 
-        let mut control_char = shipped_set();
+        let mut control_char = single_template_set();
         control_char.templates[0].title = "Policy\nTitle".to_owned();
         let error = startup_check(&validate(control_char, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("invalid title"));
@@ -817,13 +835,13 @@ mod tests {
     #[test]
     fn content_over_limit_or_empty_stops_startup() {
         let library = library::require_valid().unwrap();
-        let mut too_long = shipped_set();
+        let mut too_long = single_template_set();
         too_long.templates[0].placeholders.clear();
         too_long.templates[0].content = "a".repeat(policies::CONTENT_MAX + 1);
         let error = startup_check(&validate(too_long, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("content is empty or exceeds"));
 
-        let mut empty = shipped_set();
+        let mut empty = single_template_set();
         empty.templates[0].placeholders.clear();
         empty.templates[0].content = "   \n\t ".to_owned();
         let error = startup_check(&validate(empty, library, catalogue::all())).unwrap_err();
@@ -834,7 +852,7 @@ mod tests {
     fn content_with_disallowed_control_character_stops_startup() {
         let library = library::require_valid().unwrap();
         for ch in ['\0', '\x07', '\r'] {
-            let mut broken = shipped_set();
+            let mut broken = single_template_set();
             broken.templates[0].content.push(ch);
             let error = startup_check(&validate(broken, library, catalogue::all())).unwrap_err();
             assert!(
@@ -843,7 +861,7 @@ mod tests {
             );
         }
 
-        let mut allowed = shipped_set();
+        let mut allowed = single_template_set();
         allowed.templates[0].content.push_str("\n\tAllowed tab.");
         assert!(validate(allowed, library, catalogue::all()).is_ok());
     }
@@ -856,7 +874,7 @@ mod tests {
             "Intro\n## 1. Purpose",
             "Intro\n  ### Sub",
         ] {
-            let mut broken = shipped_set();
+            let mut broken = single_template_set();
             broken.templates[0].placeholders.clear();
             broken.templates[0].content = heading.to_owned();
             let error = startup_check(&validate(broken, library, catalogue::all())).unwrap_err();
@@ -866,7 +884,7 @@ mod tests {
             );
         }
 
-        let mut bold = shipped_set();
+        let mut bold = single_template_set();
         bold.templates[0].content.push_str("\nKeep **bold** out.");
         let error = startup_check(&validate(bold, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("Markdown bold markers"));
@@ -884,7 +902,7 @@ mod tests {
     #[test]
     fn unknown_starter_control_stops_startup_and_names_the_template() {
         let library = library::require_valid().unwrap();
-        let mut broken = shipped_set();
+        let mut broken = single_template_set();
         let template_id = broken.templates[0].id.clone();
         broken.templates[0]
             .starter_controls
@@ -898,14 +916,14 @@ mod tests {
     #[test]
     fn unknown_framework_pack_or_requirement_stops_startup() {
         let library = library::require_valid().unwrap();
-        let mut unknown_code = shipped_set();
+        let mut unknown_code = single_template_set();
         unknown_code.templates[0].framework_mappings[0]
             .requirements
             .push("UNKNOWN-99".to_owned());
         let error = startup_check(&validate(unknown_code, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("not a mappable requirement"));
 
-        let mut unknown_pack = shipped_set();
+        let mut unknown_pack = single_template_set();
         unknown_pack.templates[0].framework_mappings[0].edition = "1999".to_owned();
         let error = startup_check(&validate(unknown_pack, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("unknown pack"));
@@ -914,7 +932,7 @@ mod tests {
     #[test]
     fn missing_placeholder_stops_startup() {
         let library = library::require_valid().unwrap();
-        let mut broken = shipped_set();
+        let mut broken = single_template_set();
         broken.templates[0]
             .placeholders
             .push("[Placeholder Not In Body]".to_owned());
@@ -924,7 +942,7 @@ mod tests {
 
     /// What startup says about the shipped templates after `change` has broken one rule.
     fn startup_says_after(change: impl FnOnce(&mut PolicyTemplateLibrary)) -> String {
-        let mut broken = shipped_set();
+        let mut broken = single_template_set();
         change(&mut broken);
         match startup_check(&validate(
             broken,

@@ -2060,8 +2060,8 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await table.locator('a[href*="peek=512"]').click();
   const createdPeek = page.getByRole("dialog", { name: "Processing activity created" });
   await expect(createdPeek).toBeVisible();
-  await expect(createdPeek.getByRole("link", { name: "Processing activities", exact: true }))
-    .toHaveAttribute("href", "/privacy/processing-activities");
+  await expect(createdPeek).toContainText("Processing activities");
+  await expect(createdPeek.getByRole("link", { name: "Processing activities", exact: true })).toHaveCount(0);
   await expect(createdPeek.getByRole("link", { name: "Open processing activities", exact: true }))
     .toHaveAttribute("href", "/privacy/processing-activities");
   await expect(createdPeek.locator('a[href="/privacy/processing-activities/11"]')).toHaveCount(0);
@@ -2074,8 +2074,8 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await table.locator('a[href*="peek=511"]').click();
   const revisedPeek = page.getByRole("dialog", { name: "Processing activity revised" });
   await expect(revisedPeek).toBeVisible();
-  await expect(revisedPeek.getByRole("link", { name: "Processing activities", exact: true }))
-    .toHaveAttribute("href", "/privacy/processing-activities");
+  await expect(revisedPeek).toContainText("Processing activities");
+  await expect(revisedPeek.getByRole("link", { name: "Processing activities", exact: true })).toHaveCount(0);
   await expect(revisedPeek.getByRole("link", { name: "Open processing activities", exact: true }))
     .toHaveAttribute("href", "/privacy/processing-activities");
   await expect(revisedPeek.locator('a[href="/privacy/processing-activities/999"]')).toHaveCount(0);
@@ -2088,8 +2088,8 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await table.locator('a[href*="peek=507"]').click();
   const changePeek = page.getByRole("dialog", { name: "Change record implemented" });
   await expect(changePeek).toBeVisible();
-  await expect(changePeek.getByRole("link", { name: "Change records", exact: true }))
-    .toHaveAttribute("href", "/changes");
+  await expect(changePeek).toContainText("Change records");
+  await expect(changePeek.getByRole("link", { name: "Change records", exact: true })).toHaveCount(0);
   await expect(changePeek.getByRole("link", { name: "Open change records", exact: true }))
     .toHaveAttribute("href", "/changes");
   await page.keyboard.press("Escape");

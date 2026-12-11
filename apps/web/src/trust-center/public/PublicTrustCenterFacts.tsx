@@ -11,7 +11,7 @@ export function PublicTrustCenterFacts({ data }: { data: PublicTrustCenter }) {
       <MetadataListItem label="Published documents">
         <Text hasTabularNumbers>{data.documents.length}</Text>
       </MetadataListItem>
-      {data.subprocessorsEnabled && (
+      {data.subprocessorsEnabled && data.subprocessors.length > 0 && (
         <MetadataListItem label="Subprocessors">
           <Text hasTabularNumbers>{data.subprocessors.length}</Text>
         </MetadataListItem>

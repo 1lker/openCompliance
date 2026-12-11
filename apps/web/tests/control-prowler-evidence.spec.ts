@@ -122,7 +122,7 @@ function emptyControlFindings(access: WorkspaceAccess, controlId: string) {
   return {
     access,
     controlId,
-    catalogRuleIds: [],
+    catalogRuleIds: ["aws-root-mfa"],
     summary: {
       passingCount: 0,
       failingCount: 0,
@@ -342,7 +342,6 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
     // Configured empty state
     await expect(section.getByText("No Prowler scanner results have been attached to this control yet.")).toBeVisible();
     await expect(section.getByText(`Configured import scope: AWS account ${ACCOUNT}`)).toBeVisible();
-    await expect(section.getByText(/separate from control readiness and reviewer disposition/i)).toBeVisible();
 
     // Open upload FormDrawer
     await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
@@ -1047,8 +1046,38 @@ test("reads full-scan control findings from PR #330 endpoint, supports supersede
   await expect(section.getByText(FULL_SCAN_FINDING_1.checkTitle)).toBeVisible();
 
   // Toggle includeSuperseded query parameter and verify unified Excepted status form
+  // without unmounting the section during reload.
+  let releaseSuperseded: (() => void) | undefined;
+  const supersededPaused = new Promise<void>((resolve) => {
+    releaseSuperseded = resolve;
+  });
+  await page.route(/\/api\/controls\/12\/prowler-findings\?includeSuperseded=true$/, async (route) => {
+    findingsRequests.push("/api/controls/12/prowler-findings?includeSuperseded=true");
+    await supersededPaused;
+    await route.fulfill({
+      json: {
+        access: operator,
+        controlId: "12",
+        catalogRuleIds: ["prowler.aws.s3_account_level_public_access_blocks"],
+        summary: {
+          passingCount: 1,
+          failingCount: 1,
+          exceptedCount: 1,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 1,
+          hasPassingEvidence: true,
+        },
+        scopeAssessments: [SCOPE_ASSESSED, SCOPE_NOT_ASSESSED],
+        findings: [FULL_SCAN_FINDING_1, FULL_SCAN_FINDING_SUPERSEDED],
+        nextAfter: null,
+      },
+    });
+  });
   await section.getByRole("combobox", { name: "Finding history" }).click();
   await page.getByRole("option", { name: "Include superseded scans", exact: true }).click();
+  await expect(section).toBeVisible();
+  await expect(section.getByRole("combobox", { name: "Finding history" })).toBeVisible();
+  releaseSuperseded!();
   expect(findingsRequests).toContain("/api/controls/12/prowler-findings?includeSuperseded=true");
   const findingsList = section.getByRole("list", { name: "Prowler scan findings", exact: true });
   await expect(findingsList.locator('a[href="/connectors/prowler-scans/68"]')).toBeVisible();

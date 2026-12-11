@@ -96,8 +96,8 @@ async function fillForm(page: Page, reference = metadata.documentReference) {
   await expect(form).toBeVisible();
   await form.getByLabel("Evidence title").fill(metadata.title);
   await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
-  await form.getByLabel("Custodian document reference").fill(reference);
-  await form.getByLabel("SHA-256 checksum").fill(metadata.documentDigest.slice("sha256:".length));
+  await form.getByLabel("Document reference").fill(reference);
+  await form.getByLabel("File checksum").fill(metadata.documentDigest.slice("sha256:".length));
   return form;
 }
 
@@ -129,14 +129,14 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   const submit = form.getByRole("button", { name: "Save manual evidence" });
   await submit.click();
   await expect(fieldError(form, "Enter a document reference")).toBeVisible();
-  await expect(form.getByLabel("Custodian document reference")).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByLabel("Document reference")).toHaveAttribute("aria-invalid", "true");
   // The date input keeps an empty live region of its own; no alert says anything.
   await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(writes).toHaveLength(0);
-  await form.getByLabel("Custodian document reference").fill(metadata.documentReference);
+  await form.getByLabel("Document reference").fill(metadata.documentReference);
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not record manual evidence." })).toBeVisible();
-  await form.getByLabel("SHA-256 checksum").fill(metadata.documentDigest.toUpperCase());
+  await form.getByLabel("File checksum").fill(metadata.documentDigest.toUpperCase());
   await submit.click();
   await expect(notifications(page).getByText("Manual evidence recorded.")).toBeVisible();
   await expect(form).toHaveCount(0);
@@ -224,11 +224,11 @@ test("requires an explicit reload and fresh entry when the control revision chan
   await section.getByRole("button", { name: "Record manual evidence", exact: true }).click();
   form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
   await expect(form.getByLabel("Evidence title")).toHaveValue("");
-  await expect(form.getByLabel("Custodian document reference")).toHaveValue("");
+  await expect(form.getByLabel("Document reference")).toHaveValue("");
   await form.getByLabel("Evidence title").fill(metadata.title);
   await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
-  await form.getByLabel("Custodian document reference").fill(metadata.documentReference);
-  await form.getByLabel("SHA-256 checksum").fill(metadata.documentDigest);
+  await form.getByLabel("Document reference").fill(metadata.documentReference);
+  await form.getByLabel("File checksum").fill(metadata.documentDigest);
   await form.getByRole("button", { name: "Save manual evidence" }).click();
   await expect(section.getByRole("listitem").filter({ hasText: metadata.title }).getByText("Control revision 3")).toBeVisible();
   expect(writes.map(({ expectedRevision }) => expectedRevision)).toEqual([2, 3]);

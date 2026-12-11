@@ -1015,6 +1015,7 @@ async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publi
             "documentId": doc_id,
             "version": 1,
             "publicTitle": "Should Not Publish",
+            "confirmNonPublicDisclosure": true,
         })),
     )
     .await;
@@ -1032,6 +1033,7 @@ async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publi
             "requestId": "p13-tc-latest",
             "documentId": doc_id,
             "publicTitle": "Should Not Publish Latest",
+            "confirmNonPublicDisclosure": true,
         })),
     )
     .await;

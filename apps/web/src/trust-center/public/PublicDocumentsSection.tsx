@@ -9,19 +9,10 @@ import { RowWithAction } from "../../ui/RowWithAction";
 import { WrittenText } from "../../ui/WrittenText";
 import type { PublicTrustCenterDocument } from "./types";
 
-function documentCountText(count: number): string {
-  return count === 1 ? "1 document" : `${count} documents`;
-}
-
 /** Public list of currently published documents with direct anonymous download links. */
 export function PublicDocumentsSection({ documents }: { documents: readonly PublicTrustCenterDocument[] }) {
   return (
-    <Region
-      title="Published documents"
-      level={2}
-      meta={documents.length > 0 ? documentCountText(documents.length) : undefined}
-      description="Approved security documents available for download."
-    >
+    <Region title="Published documents" level={2}>
       {documents.length === 0 ? (
         <EmptyState
           isCompact

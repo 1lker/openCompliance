@@ -949,12 +949,14 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * DESIGN.md pattern 10: at 640 px and up a bulk selection toolbar takes the filter row's slot on the page
- * content line without changing header height or shifting the table; below 640 px it sits after its table
- * and sticks to the bottom edge across the full width so scrolling rows never show at its side. Astryx's
- * TableSelectionToolbar renders a Section that escapes parent --container-padding-* via negative margins;
- * resetting those tokens on the inner wrapper stops left-margin bleed, upward overlap with PageHeader
- * subtitles or dividers, and downward bottom-edge clipping at < 640 px.
+ * DESIGN.md pattern 10: while Page pins its header (>= 40rem wide and >= 40rem tall), a bulk selection
+ * toolbar takes the filter row's slot on the page content line without changing header height or shifting
+ * the table; whenever Page unpins its header (useIsAutoHeightViewport: < 40rem wide or < 40rem tall /
+ * root text-zoomed), it sits after its table and sticks to the bottom edge across the full width so
+ * scrolling rows never show at its side. Astryx's TableSelectionToolbar renders a Section that escapes
+ * parent --container-padding-* via negative margins; resetting those tokens on the inner wrapper stops
+ * left-margin bleed, upward overlap with PageHeader subtitles or dividers, and downward bottom-edge
+ * clipping when sticky.
  */
 .oc-selection-toolbar-slot {
   display: grid;
@@ -994,22 +996,22 @@ a:has(.oc-break-at-separators) {
   overflow: clip;
 }
 
+.oc-selection-toolbar-sticky {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin-inline-start: calc(-1 * var(--container-padding-inline-start, 0px));
+  margin-inline-end: calc(-1 * var(--container-padding-inline-end, 0px));
+  inline-size: calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px));
+  background-color: var(--color-background-surface);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
+  border-radius: var(--radius-none);
+}
+
 @media (width < 40rem) {
-  .oc-selection-toolbar {
-    position: sticky;
-    inset-block-end: 0;
-    z-index: 1;
-    margin-inline-start: calc(-1 * var(--container-padding-inline-start, 0px));
-    margin-inline-end: calc(-1 * var(--container-padding-inline-end, 0px));
-    inline-size: calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px));
-    background-color: var(--color-background-surface);
-    border-block-start: 1px solid var(--color-border);
-  }
-
-  .oc-selection-toolbar-inner {
-    border-radius: var(--radius-none);
-  }
-
   .oc-sign-in-content .oc-actions,
   .oc-sign-in-content .oc-actions > button[type="submit"] {
     flex: 1 1 100%;
