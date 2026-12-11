@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { peekFooterAction } from "./support/peekFooter";
+import { waitForFiniteAnimations } from "./support/animations";
+import { PEEK_FOOTER_MORE, peekFooterAction } from "./support/peekFooter";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -261,6 +262,8 @@ test("vendor title links open a side peek with Open full record, survive reload,
   if (openFullRecord.menuOpened) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(peek.getByRole("button", { name: PEEK_FOOTER_MORE, exact: true })).toBeFocused();
+    await waitForFiniteAnimations(page);
   }
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);

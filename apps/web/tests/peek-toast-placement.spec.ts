@@ -66,7 +66,7 @@ test("a toast raised by a save from a peek stays clear of the peek's footer butt
   await expect(peek.getByText(saved.objective, { exact: true })).toBeVisible();
   await waitForFiniteAnimations(page);
 
-  const footerControls = await peek.locator(".oc-actions").last().locator("button, a[href]").all();
+  const footerControls = await peek.locator(".oc-actions").last().locator("button:visible, a[href]:visible").all();
   expect(footerControls.length, "the peek footer shows its actions").toBeGreaterThan(0);
   const toastBox = await box(toast, "toast");
   for (const control of footerControls) {
