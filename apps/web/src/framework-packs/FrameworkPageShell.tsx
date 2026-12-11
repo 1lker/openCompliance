@@ -2,7 +2,6 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
@@ -19,7 +18,7 @@ import { starterKeys } from "../starter-controls/queries";
 import { useIsCompact } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, NavigationRoot, Page, PageFailure } from "../ui/layout";
+import { AreaNav, ContentStack, Facts, NavigationRoot, Page, PageFailure } from "../ui/layout";
 import { InnerNavLayout } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -545,15 +544,15 @@ export default function FrameworkPageShell({
     params.get("tab") === "applicability" ? "applicability" : "requirements";
   const viewingStatement = activeTab === "applicability" && params.has("statement");
   const frameworkTabs = (
-    <TabList
-      value={activeTab}
-      onChange={() => undefined}
+    <AreaNav
+      label={`${packSummary.name} sections`}
+      currentId={activeTab}
       hasDivider={false}
-      aria-label={`${packSummary.name} sections`}
-    >
-      <Tab value="requirements" label="Requirements" href={packHref(pack)} />
-      <Tab value="applicability" label="Applicability" href={frameworkApplicabilityHref(pack)} />
-    </TabList>
+      items={[
+        { id: "requirements", label: "Requirements", href: packHref(pack) },
+        { id: "applicability", label: "Applicability", href: frameworkApplicabilityHref(pack) },
+      ]}
+    />
   );
 
   return (

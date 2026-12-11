@@ -1634,3 +1634,55 @@ async fn marks_scan_findings_superseded_by_scope_when_latest_scan_not_assessed()
     assert_eq!(t2_row["superseded"], false, "{t2_row}");
     assert!(t2_row["supersededByScanId"].is_null(), "{t2_row}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_catalog_rule_ids_excludes_non_prowler_connector_rules() {
+    let f = Fixture::new(None).await;
+    let github_ctrl = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "gh-approval",
+        "Independent approval of production changes",
+        "operator",
+        Some("github.change-approval@1"),
+    )
+    .await;
+    let aws_ctrl = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "aws-mfa",
+        "Root MFA enabled",
+        "operator",
+        Some("aws-root-mfa@1"),
+    )
+    .await;
+
+    let (status, gh_body) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{github_ctrl}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gh_body}");
+    assert_eq!(gh_body["catalogRuleIds"], json!([]), "{gh_body}");
+
+    let (status, aws_body) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{aws_ctrl}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{aws_body}");
+    assert_eq!(
+        aws_body["catalogRuleIds"],
+        json!(["aws-root-mfa"]),
+        "{aws_body}"
+    );
+}
