@@ -312,7 +312,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   const runLabel = latestRun ? "Run again" : "Run now";
   const anyBusy = connecting || verifying || starting || savingSchedule || disconnecting;
 
-
   const headerActions = !active ? (
     <>
       <Button

@@ -545,7 +545,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const runLabel = run ? "Run again" : "Run now";
   const regionText = connection.region ? REGION_LABELS[connection.region] : "Not available";
 
-
   const headerActions = !details ? (
     <>
       <Button

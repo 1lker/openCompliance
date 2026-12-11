@@ -168,7 +168,6 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   const runLabel = latestRun ? "Run again" : "Run now";
   const busy = vm.busy;
 
-
   const headerActions = !connected ? (
     <>
       <Button

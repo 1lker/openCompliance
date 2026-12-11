@@ -206,7 +206,6 @@ export default function DigitalOceanConnection({ access }: {
   const runLabel = latestRun ? "Run again" : "Run now";
   const busy = state.connecting || state.verifying || state.runningNow || state.savingSchedule || state.disconnecting;
 
-
   const headerActions = !isConnected ? (
     <>
       <Button

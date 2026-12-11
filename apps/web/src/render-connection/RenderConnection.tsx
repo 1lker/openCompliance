@@ -244,7 +244,6 @@ export default function RenderConnection({ access }: {
     else setDisconnectError(renderOverlayError(result));
   }
 
-
   const headerActions = !isConnected ? (
     <>
       <Button

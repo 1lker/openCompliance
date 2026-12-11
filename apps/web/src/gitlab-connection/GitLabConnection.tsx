@@ -540,7 +540,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       }
       : null;
 
-
   const headerActions = !canAdminister ? null : !connected ? (
     <>
       <Button
