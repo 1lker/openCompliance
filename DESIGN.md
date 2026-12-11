@@ -65,7 +65,7 @@ Findings, Program scope, Documents and the Engagements list lose their splits an
 
 **Links between records** (a mapped control inside a requirement, a treatment control on a risk, a check on a queue row) open that record's peek over the current screen. They never navigate away. Only one peek is open at a time; a link inside a peek replaces its content.
 
-Below 640 px the peek fills the width. There a heavy record's title links straight to its page, so the user does not pass through two full screens.
+Below 1024 px the peek fills the width, because beside it only a strip of the list would remain. Below 640 px a heavy record's title links straight to its page, so the user does not pass through two full screens.
 
 Public guidance agrees on the split of duties, with one difference we accept on purpose:
 - Primer: a right side sheet suits "quick previews in full-width pages"; it prefers a full page for create and edit forms. We keep forms in a drawer (approved pattern 2) because our forms are short and the list behind them is the context. https://primer.style/product/components/dialog/guidelines
@@ -73,13 +73,13 @@ Public guidance agrees on the split of duties, with one difference we accept on 
 
 ### 1.3 Peek anatomy
 
-One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6), filling the width below 640 px.
+One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6). `PeekPanel` fills the width below 1024 px, `InfoDrawer` below 640 px.
 
 | Region | Content |
 | --- | --- |
 | Header (`DrawerHeader`) | Title (`<h2>` focus target, optional `mark`); optional subtitle (`<reference> · <kind>`); end content: `Previous` (`K`) and `Next` (`J`) ghost `IconButton`s with tooltips, optional `MoreMenu` (`headerEndContent`), and the single close control (`isBusy` blocks dismissal and stepping) |
 | Body | Stacked `PeekBlock`s (`gap={4}` with hairline dividers; optional `wholeTimes`): lifecycle mark, vertical `Facts placement="peek"` (`placement="stack"` for wide or multi-line values), description as body-size `<Text color="secondary">`, then sections or tab summaries |
-| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button |
+| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button. Below 640 px two actions stay on one row; three or more keep the primary and move the other buttons into a `MoreMenu` (`More footer actions`) |
 
 No `Section` or `Card` inside a peek: the panel is the frame. Use headings and `Divider`.
 
@@ -113,7 +113,7 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 | `Esc` | Closes the topmost thing: dialog, then form drawer, then peek. Focus returns to the control that opened it (`PeekPanel` owns opener capture and safe focus return on close or unmount across Chromium and WebKit, without stealing focus from newly opened modal drawers or sibling panels; do not add per-screen focus return) |
 | `J` / `K` | With a peek open, not busy, and focus outside editable controls, open modal dialogs, and open menus/listboxes: next / previous record in the list. The same as the `Next` and `Previous` buttons, whose tooltips name the keys; changing `focusKey` moves focus to the updated heading without remounting `PeekPanel` |
 | Arrow keys | Move between tabs, tree nodes and menu items as Astryx provides |
-| `Tab` | A peek does not trap focus, the list behind stays usable. A form drawer and a dialog trap focus |
+| `Tab` | From 1024 px up a peek does not trap focus, the list beside it stays usable. Below 1024 px the peek covers the list, so Tab and Shift+Tab stay inside it. A form drawer and a dialog trap focus |
 
 The opened row's title link carries `aria-current="true"`; `RegisterTable` (`.oc-register-table`) draws the shared current-row highlight (`--oc-row-current-bg` from `appearance.tsx`, using the calmer 95 light stop distinct from checkbox selection and the 20 dark stop across all accents, plus a start-edge inset bar using `var(--spacing-0-5)` and `var(--color-accent)` on `td:first-child`, excluding split-view `.oc-row-trigger` buttons) with no per-register CSS or table plugin. After an action removes a row (queue item done, record retired), focus moves to the next row's title.
 
@@ -134,7 +134,7 @@ In short:
 - **Open `wide`:** `PeekPanel`, `InfoDrawer`, and any `FormDrawer` holding a table, picker or checkbox list, timeline, long text, stepped flow, or more than a few short fields.
 - **Stay `default`:** `FormDrawer`s with only a few short fields (such as adding a domain, editing a schedule, or rotating a secret).
 
-No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40`. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix).
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40`. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
 
 **Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
@@ -531,7 +531,8 @@ Existing lines are kept; missing ones are written here. The navigation label equ
   | Capped column (record, connection, settings) | `contentWidth` holds the line length | Fills | Fills | `Layout contentWidth` in `Page` |
   | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
   | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor) | Stacked with `Divider` | Stacked with `Divider` | `useIsCompact` (`useMediaQuery`) in `SplitView` |
-  | Peek, drawer form | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
+  | Peek | 400 / wide | Full width | Full width | `useIsCompact` in `PeekPanel` |
+  | Drawer form, info drawer | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
 - Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports `useIsNarrow` and `useIsCompact` for wrappers. Module CSS does not exist.
 - **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: Astryx's "Extra rounded" scale (`{ base: 4, multiplier: 1.5 }`) set once in `appearance.tsx`, read through components and `--radius-*` tokens only (see "Motion"). Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
