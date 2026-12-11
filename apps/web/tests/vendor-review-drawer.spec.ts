@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -211,6 +212,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(reportPicker).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(reviewDrawer.getByRole("group", { name: "Report received" })).toContainText(`${reportDocument.title}, version 1`);
+  await expect(reviewDrawer.getByRole("button", { name: "Change report received" })).toBeFocused();
 
   // Every previously entered review field stays intact.
   await expect(reviewDrawer.getByRole("textbox", { name: /^Certificate(?! expires)/ })).toHaveValue("ISO/IEC 27001");
@@ -263,4 +265,114 @@ test("picking review documents keeps one drawer open, disables Use this version 
     notes: "Reviewed annual assurance report.",
     findings: [{ title: "Missing subprocessor notice", riskId: null }],
   });
+});
+
+test("cancelling the document picker preserves review form state and keeps discard prompts working in both views", async ({ page }) => {
+  await openVendorRecord(page);
+  await routeStandardDocuments(page);
+
+  const openReview = async () => {
+    await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Record review", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+  const discard = discardDialog(page);
+
+  // An untouched Record review drawer closes at once; changing only the decision asks first.
+  const untouched = await openReview();
+  await untouched.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(untouched).toHaveCount(0);
+  await expect(discard).toHaveCount(0);
+
+  const decisionDrawer = await openReview();
+  await decisionDrawer.getByRole("radio", { name: "End the relationship", exact: true }).check();
+  await decisionDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toBeHidden();
+  await expect(decisionDrawer.getByRole("radio", { name: "End the relationship", exact: true })).toBeChecked();
+  await decisionDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(decisionDrawer).toHaveCount(0);
+
+  const reviewDrawer = await openReview();
+  const notes = reviewDrawer.getByRole("textbox", { name: /^Notes/ });
+  await notes.fill("Draft notes before picking");
+
+  // Leaving an untouched picker returns immediately to Record review without a discard prompt.
+  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discard).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(notes).toHaveValue("Draft notes before picking");
+
+  // Leaving a picker with a chosen document asks before discarding only the picker selection.
+  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await picker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
+  await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toBeHidden();
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
+
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(discard).toBeHidden();
+  await expect(picker).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(reviewDrawer.getByRole("group", { name: "Report received" })).not.toContainText(reportDocument.title);
+  await expect(notes).toHaveValue("Draft notes before picking");
+
+  // Closing the dirty Record review drawer still prompts before discarding the review.
+  await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(reviewDrawer).toBeVisible();
+  await expect(notes).toHaveValue("Draft notes before picking");
+
+  await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+});
+
+test("the in-drawer document picker retries a failed document load and restores focus on Escape", async ({ page }) => {
+  await openVendorRecord(page);
+  let failDocuments = true;
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => {
+    if (failDocuments) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({
+      json: { access: operator, documents: [reportDocument], total: 1, nextBefore: null, limits: documentLimits },
+    });
+  });
+  await page.route(/\/api\/documents\/4(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, document: reportDocument, versions: reportVersions, nextBefore: null, limits: documentLimits },
+  }));
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  const chooseReport = reviewDrawer.getByRole("button", { name: "Choose report received" });
+  await chooseReport.focus();
+  await page.keyboard.press("Enter");
+
+  const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("alert")).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeDisabled();
+
+  failDocuments = false;
+  await picker.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(picker.getByRole("alert")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(chooseReport).toBeFocused();
 });
