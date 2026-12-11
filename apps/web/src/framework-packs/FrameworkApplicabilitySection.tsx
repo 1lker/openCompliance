@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import ApplicabilityStatements, {
   type ApplicabilityStatementsHost,
+  type ApplicabilityStatementsRoutes,
 } from "../applicability-statements/ApplicabilityStatements";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
@@ -10,54 +11,31 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
 const PEEK_PREFIX = "statement:";
+const WORKSPACE_APPLICABILITY_DESCRIPTION =
+  "Workspace-wide applicability statements shared across your active frameworks.";
+const APPLICABILITY_EMPTY_DESCRIPTION =
+  "Document which controls apply to your program and why others are excluded.";
 
-export function frameworkApplicabilityHref(pack: PackKey): string {
-  return workspaceHref("frameworks", {
-    pack: packKey(pack),
-    tab: "applicability",
-  });
+/** Applicability statements routes: one framework's Applicability tab with `pack`, the Frameworks tab without it. */
+function applicabilityRoutes(pack?: PackKey): ApplicabilityStatementsRoutes {
+  const params = (extra: Record<string, string> = {}): Record<string, string> => (
+    pack ? { pack: packKey(pack), tab: "applicability", ...extra } : { tab: "applicability", ...extra }
+  );
+  const href = (extra?: Record<string, string>) => workspaceHref("frameworks", params(extra));
+  const search = (extra?: Record<string, string>) => `?${new URLSearchParams({ view: "frameworks", ...params(extra) })}`;
+  return {
+    listHref: () => href(),
+    listSearch: () => search(),
+    peekHref: (id) => href({ peek: `${PEEK_PREFIX}${id}` }),
+    peekSearch: (id) => search({ peek: `${PEEK_PREFIX}${id}` }),
+    pageHref: (id) => href({ statement: id }),
+    pageSearch: (id) => search({ statement: id }),
+  };
 }
 
-function frameworkApplicabilitySearch(pack: PackKey): string {
-  return `?${new URLSearchParams({
-    view: "frameworks",
-    pack: packKey(pack),
-    tab: "applicability",
-  })}`;
-}
-
-function frameworkStatementPeekHref(pack: PackKey, id: string): string {
-  return workspaceHref("frameworks", {
-    pack: packKey(pack),
-    tab: "applicability",
-    peek: `${PEEK_PREFIX}${id}`,
-  });
-}
-
-function frameworkStatementPeekSearch(pack: PackKey, id: string): string {
-  return `?${new URLSearchParams({
-    view: "frameworks",
-    pack: packKey(pack),
-    tab: "applicability",
-    peek: `${PEEK_PREFIX}${id}`,
-  })}`;
-}
-
-function frameworkStatementPageHref(pack: PackKey, id: string): string {
-  return workspaceHref("frameworks", {
-    pack: packKey(pack),
-    tab: "applicability",
-    statement: id,
-  });
-}
-
-function frameworkStatementPageSearch(pack: PackKey, id: string): string {
-  return `?${new URLSearchParams({
-    view: "frameworks",
-    pack: packKey(pack),
-    tab: "applicability",
-    statement: id,
-  })}`;
+/** Link to the applicability statements list: one framework's Applicability tab with `pack`, the Frameworks tab without it. */
+export function frameworkApplicabilityHref(pack?: PackKey): string {
+  return applicabilityRoutes(pack).listHref();
 }
 
 /**
@@ -81,8 +59,8 @@ export default function FrameworkApplicabilitySection({
     () => ({
       title: pack.name,
       mark: { kind: "framework", id: pack.framework },
-      description: "Applicability statements cover the whole workspace and are shared across non-ISO frameworks.",
-      emptyDescription: "Create a workspace-wide applicability statement to document which controls apply and why others are excluded.",
+      description: "",
+      emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
       breadcrumbs: (
         <Breadcrumbs label="Framework navigation">
           <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
@@ -91,16 +69,47 @@ export default function FrameworkApplicabilitySection({
       ),
       listDocumentTitle: `Applicability · ${pack.name}`,
       detailListLabel: "Applicability",
-      routes: {
-        listHref: () => frameworkApplicabilityHref(pack),
-        listSearch: () => frameworkApplicabilitySearch(pack),
-        peekHref: (id) => frameworkStatementPeekHref(pack, id),
-        peekSearch: (id) => frameworkStatementPeekSearch(pack, id),
-        pageHref: (id) => frameworkStatementPageHref(pack, id),
-        pageSearch: (id) => frameworkStatementPageSearch(pack, id),
-      },
+      routes: applicabilityRoutes(pack),
     }),
     [pack],
+  );
+
+  return (
+    <ApplicabilityStatements
+      access={access}
+      search={search}
+      onNavigateSearch={onNavigateSearch}
+      onAccessChange={onAccessChange}
+      host={host}
+    />
+  );
+}
+
+/**
+ * Top-level Frameworks tab for workspace-wide Applicability statements (`/frameworks?tab=applicability`).
+ * Always reachable regardless of which frameworks are active (UX audit 2 Decision 8).
+ */
+export function WorkspaceApplicabilitySection({
+  access,
+  search,
+  onNavigateSearch,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const host = useMemo<ApplicabilityStatementsHost>(
+    () => ({
+      title: "Frameworks",
+      description: WORKSPACE_APPLICABILITY_DESCRIPTION,
+      emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
+      listDocumentTitle: "Applicability statements · Frameworks",
+      detailListLabel: "Applicability statements",
+      routes: applicabilityRoutes(),
+    }),
+    [],
   );
 
   return (

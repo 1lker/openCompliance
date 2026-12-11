@@ -282,6 +282,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-block-size: 0;
 }
 
+.oc-split-pane-hidden {
+  display: none;
+}
+
 /* Keep Chromium scroll anchoring from shifting a restored desktop list scrollTop when the split pane
  * settles across 1024 px and wrapped filter controls above the list change row count. */
 .oc-split-list-pane > * {
@@ -1365,7 +1369,7 @@ a:has(.oc-break-at-separators) {
 
 /*
  * Match Astryx BaseTypeahead's defaultItem sizing (minWidth: 0; width: 100%) on custom renderItem
- * content and UnavailablePerson wrappers so TypeaheadItem truncates cleanly inside option slots.
+ * content and UnavailableOption wrappers so TypeaheadItem truncates cleanly inside option slots.
  */
 .oc-person-picker-option {
   min-inline-size: 0;

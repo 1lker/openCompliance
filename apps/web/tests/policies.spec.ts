@@ -80,8 +80,13 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   const revisions: components["schemas"]["RevisePolicy"][] = [];
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, policies, nextBefore: null } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    const matching = q
+      ? policies.filter((policy) => policy.title.toLowerCase().includes(q.toLowerCase()))
+      : policies;
+    return route.fulfill({ json: { access: actor, policies: matching, nextBefore: null } });
+  });
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: actor, required: [], nextAfter: null } }));
   await page.route("**/api/program/policies/49", (route) => route.fulfill({
@@ -140,7 +145,7 @@ test("the register hides search when empty and shows state, owner display name, 
   await expect(table).toContainText("Overdue · due 1 Oct 2026");
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
   await page.getByRole("searchbox", { name: "Search policies" }).fill("acceptable");
-  await expect(page.getByText("1 of 2 policies", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 policy", { exact: true })).toBeVisible();
   await expect(table.getByRole("button", { name: draft.title, exact: true })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search policies" }).fill("nothing like this");
   await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();

@@ -1,5 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { recordLinkFor } from "../activity/recordLinks";
 import type { WorkspaceAccess } from "../api";
 import { retentionKeys } from "../evidence-retention/queries";
 import { sessionScopeKey } from "../shared/access";
@@ -40,16 +41,24 @@ export function invalidateAfterDocumentPin(queryClient: QueryClient, access: Wor
   void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
 }
 
+/** A control named on a `pin` call, with the title the confirmation names it by. */
+export type DocumentPinTarget = Pick<Control, "id" | "revision" | "title">;
+
 /**
  * The one way to pin a document version to a control. A retry of the same pin keeps its request
  * ID, so the server answers it with the pin it already made. When the control changed, it reads
  * the current revision so a retry pins to that. A 404 is reported as the document version that is
  * gone, unless reading the control again shows the control is the one missing.
+ *
+ * Without `control`, each `pin` names its controls and pins to them in turn. A refusal stops there,
+ * and a retry of the same choice goes on from that control, so no control is pinned twice.
  */
 export function useDocumentPinAction({ access, control, onAccessError, onPinned }: {
   access: WorkspaceAccess;
-  control: Pick<Control, "id" | "revision">;
+  /** The control every pin goes to; leave it out where each `pin` names its controls. */
+  control?: Pick<Control, "id" | "revision">;
   onAccessError: (failure: unknown) => boolean;
+  /** Called once every control has the pin, with the last pin made. */
   onPinned: (pin: DocumentPin) => void;
 }) {
   const queryClient = useQueryClient();
@@ -58,7 +67,8 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const requestId = useRef<{ key: string; id: string } | null>(null);
-  const currentRevision = useRef<number | null>(null);
+  const currentRevision = useRef<{ controlId: string; revision: number } | null>(null);
+  const made = useRef<{ key: string; pins: Map<string, DocumentPin> } | null>(null);
   const onAccessErrorRef = useRef(onAccessError);
   onAccessErrorRef.current = onAccessError;
   const onPinnedRef = useRef(onPinned);
@@ -68,54 +78,87 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
 
   const clear = useCallback(() => {
     controller.current?.abort();
+    made.current = null;
     setBusy(false);
     setError("");
   }, []);
 
   /** Reads the control again: the revision a retry pins to, or that the control itself is gone. */
-  async function recheckControl(signal: AbortSignal): Promise<boolean> {
+  async function recheckControl(target: Pick<Control, "id" | "revision">, signal: AbortSignal): Promise<boolean> {
     try {
-      const { revisions } = await listControlRevisions(access, control.id, null, withRequestTimeout(signal));
+      const { revisions } = await listControlRevisions(access, target.id, null, withRequestTimeout(signal));
       const latest = revisions[0]?.revision;
-      if (latest !== undefined && latest > control.revision) currentRevision.current = latest;
+      if (latest !== undefined && latest > target.revision) currentRevision.current = { controlId: target.id, revision: latest };
       return false;
     } catch (failure) {
       return !signal.aborted && onAccessErrorRef.current(failure);
     }
   }
 
-  async function pin(choice: PinChoice, { afterUpload = false }: { afterUpload?: boolean } = {}) {
-    if (busy) return;
+  function confirmPinned(pinned: DocumentPin, controls: readonly DocumentPinTarget[] | undefined) {
+    const named = `${pinned.documentTitle}, version ${pinned.version}, pinned`;
+    if (!controls) {
+      toast.done(`${named}.`);
+      return;
+    }
+    const only = controls.length === 1 ? controls[0] : undefined;
+    const href = only ? recordLinkFor("control", only.id)?.href : undefined;
+    toast.done(only ? `${named} to ${only.title}.` : `${named} to ${controls.length} controls.`, href ? { href } : undefined);
+  }
+
+  async function pin(choice: PinChoice, { afterUpload = false, controls }: {
+    afterUpload?: boolean;
+    /** Pins to each of these controls in turn, instead of the hook's `control`. */
+    controls?: readonly DocumentPinTarget[];
+  } = {}) {
+    const targets = controls ?? (control ? [control] : []);
+    if (busy || targets.length === 0) return;
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
-    const revision = Math.max(currentRevision.current ?? 0, control.revision);
-    const key = JSON.stringify([control.id, revision, choice.documentId, choice.version, choice.evidenceOn]);
-    if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId("pin") };
+    const choiceKey = JSON.stringify([choice.documentId, choice.version, choice.evidenceOn]);
+    if (made.current?.key !== choiceKey) made.current = { key: choiceKey, pins: new Map() };
+    const pins = made.current.pins;
     setBusy(true);
     setError("");
     try {
-      const pinned = await pinDocumentVersion(access, control.id, revision, choice, requestId.current.id,
-        withRequestTimeout(current.signal));
-      if (current.signal.aborted) return;
-      requestId.current = null;
-      currentRevision.current = null;
-      invalidateAfterDocumentPin(queryClient, access, pinned);
-      toast.done(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
-      onPinnedRef.current(pinned);
-    } catch (failure) {
-      if (current.signal.aborted) return;
-      if (failure instanceof ApiError && failure.status === 401) {
-        onAccessErrorRef.current(failure);
-        return;
+      let pinned: DocumentPin | undefined;
+      for (const target of targets) {
+        pinned = pins.get(target.id);
+        if (pinned) continue;
+        const known = currentRevision.current;
+        const revision = Math.max(known?.controlId === target.id ? known.revision : 0, target.revision);
+        const key = JSON.stringify([target.id, revision, choice.documentId, choice.version, choice.evidenceOn]);
+        if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId("pin") };
+        try {
+          pinned = await pinDocumentVersion(access, target.id, revision, choice, requestId.current.id,
+            withRequestTimeout(current.signal));
+        } catch (failure) {
+          if (current.signal.aborted) return;
+          if (pins.size > 0) invalidateAfterDocumentPin(queryClient, access, choice);
+          if (failure instanceof ApiError && failure.status === 401) {
+            onAccessErrorRef.current(failure);
+            return;
+          }
+          if (!(failure instanceof ApiError) && onAccessErrorRef.current(failure)) return;
+          const code = apiErrorCode(failure);
+          if (code === "request_id_reused") requestId.current = null;
+          const recheck = code === "revision_changed" || (failure instanceof ApiError && failure.status === 404);
+          if (recheck && await recheckControl(target, current.signal)) return;
+          if (current.signal.aborted) return;
+          setError(pinFailureMessage(failure, afterUpload));
+          return;
+        }
+        if (current.signal.aborted) return;
+        pins.set(target.id, pinned);
+        requestId.current = null;
+        if (currentRevision.current?.controlId === target.id) currentRevision.current = null;
       }
-      if (!(failure instanceof ApiError) && onAccessErrorRef.current(failure)) return;
-      const code = apiErrorCode(failure);
-      if (code === "request_id_reused") requestId.current = null;
-      const recheck = code === "revision_changed" || (failure instanceof ApiError && failure.status === 404);
-      if (recheck && await recheckControl(current.signal)) return;
-      if (current.signal.aborted) return;
-      setError(pinFailureMessage(failure, afterUpload));
+      if (!pinned) return;
+      made.current = null;
+      invalidateAfterDocumentPin(queryClient, access, pinned);
+      confirmPinned(pinned, controls);
+      onPinnedRef.current(pinned);
     } finally {
       if (!current.signal.aborted) setBusy(false);
     }

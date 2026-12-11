@@ -252,9 +252,9 @@ test("StatementDetail keeps navigation breadcrumbs mounted while loading", async
     await expect(page.getByRole("status", { name: "Loading applicability statement" })).toBeVisible();
     const crumbs = page.getByRole("navigation", { name: "Statement navigation" });
     await expect(crumbs).toBeVisible();
-    await expect(crumbs.getByRole("link", { name: "Statement of Applicability" })).toHaveAttribute(
+    await expect(crumbs.getByRole("link", { name: "Applicability statements" })).toHaveAttribute(
       "href",
-      "/applicability-statements",
+      "/frameworks?tab=applicability",
     );
   } finally {
     releaseDetail();

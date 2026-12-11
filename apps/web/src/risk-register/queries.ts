@@ -10,11 +10,13 @@ import {
 /** Query keys of the risk register, all scoped to the signed-in session. */
 export const riskRegisterKeys = {
   all: (access: WorkspaceAccess) => ["risk-register", ...sessionScopeKey(access)] as const,
-  risks: (access: WorkspaceAccess) => [...riskRegisterKeys.all(access), "risks"] as const,
-  detail: (access: WorkspaceAccess, riskId: string) => [...riskRegisterKeys.risks(access), riskId, "detail"] as const,
-  revisions: (access: WorkspaceAccess, riskId: string) => [...riskRegisterKeys.risks(access), riskId, "revisions"] as const,
+  risksAll: (access: WorkspaceAccess) => [...riskRegisterKeys.all(access), "risks"] as const,
+  riskLists: (access: WorkspaceAccess) => [...riskRegisterKeys.risksAll(access), "list"] as const,
+  risks: (access: WorkspaceAccess, q = "") => [...riskRegisterKeys.riskLists(access), q.trim()] as const,
+  detail: (access: WorkspaceAccess, riskId: string) => [...riskRegisterKeys.risksAll(access), riskId, "detail"] as const,
+  revisions: (access: WorkspaceAccess, riskId: string) => [...riskRegisterKeys.risksAll(access), riskId, "revisions"] as const,
   treatmentControls: (access: WorkspaceAccess, riskId: string) =>
-    [...riskRegisterKeys.risks(access), riskId, "treatment-controls"] as const,
+    [...riskRegisterKeys.risksAll(access), riskId, "treatment-controls"] as const,
   treatmentItems: (access: WorkspaceAccess, riskId: string) =>
     [...riskRegisterKeys.all(access), "treatment-items", riskId] as const,
   controlChoices: (access: WorkspaceAccess) =>
@@ -28,7 +30,7 @@ export function invalidateIso27001Readiness(queryClient: QueryClient, access: Wo
 
 function invalidateRiskAndReadiness(queryClient: QueryClient, access: WorkspaceAccess, riskId: string) {
   void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.treatmentItems(access, riskId) });
-  void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.risks(access), exact: true });
+  void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
   void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.detail(access, riskId), exact: true });
   void invalidateIso27001Readiness(queryClient, access);
 }

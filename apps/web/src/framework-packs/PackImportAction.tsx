@@ -27,8 +27,9 @@ function PackImportAction({ onImportPack, onAddStarter }: Props) {
   );
 }
 
-/** The Frameworks page header's actions: only on the catalogue, never inside a framework. */
+/** The Frameworks page header's actions: only on the catalogue, never inside a framework or the Applicability statements tab. */
 export function frameworkHeaderAction(search: string, props: Props): ReactNode | undefined {
-  if (new URLSearchParams(search).has("pack")) return undefined;
+  const params = new URLSearchParams(search);
+  if (params.has("pack") || params.get("tab") === "applicability") return undefined;
   return <PackImportAction {...props} />;
 }

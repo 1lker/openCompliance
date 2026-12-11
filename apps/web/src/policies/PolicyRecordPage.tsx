@@ -7,7 +7,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { viewForPath, workspaceHref } from "../routes/paths";
+import { hrefForViewSearch, viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Page, PageFailure, Rows, TightStack } from "../ui/layout";
@@ -18,6 +18,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import {
   clearOpenedPolicy,
   clearPolicyRecordHandoff,
+  peekOpenedPolicyQuery,
   peekPolicyRecordHandoff,
   rememberOpenedPolicy,
 } from "./policyHandoff";
@@ -46,6 +47,7 @@ export default function PolicyRecordPage({
 }) {
   const host = usePageHostContext();
   const [initialHandoff] = useState(() => peekPolicyRecordHandoff(sessionKey, target.policyId));
+  const [listQuery] = useState(() => peekOpenedPolicyQuery(sessionKey, target.policyId));
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft | undefined>(() => initialHandoff?.templateDraft);
   const vm = usePolicyRecord(access, sessionKey, target.policyId, initialHandoff, onAccessChange);
   const { state } = vm;
@@ -63,7 +65,7 @@ export default function PolicyRecordPage({
     };
   }, [sessionKey, target.policyId]);
 
-  const backHref = workspaceHref("policies");
+  const backHref = hrefForViewSearch(policyListSearch(listQuery));
   const title = recordTitle ?? "Policy";
   const crumbs = (current: string) => (
     <Breadcrumbs label="Policy navigation">
@@ -75,8 +77,8 @@ export default function PolicyRecordPage({
           if (vm.writing) return;
           setTemplateDraft(undefined);
           clearPolicyRecordHandoff(sessionKey, target.policyId ?? undefined);
-          if (target.policyId) rememberOpenedPolicy(sessionKey, target.policyId);
-          onNavigateSearch(policyListSearch(), { replace: false, settled: true });
+          if (target.policyId) rememberOpenedPolicy(sessionKey, target.policyId, listQuery);
+          onNavigateSearch(policyListSearch(listQuery), { replace: false, settled: true });
         }}
       >
         Policies

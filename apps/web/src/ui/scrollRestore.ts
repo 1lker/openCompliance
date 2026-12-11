@@ -24,3 +24,14 @@ export const USER_SCROLL_KEYS: ReadonlySet<string> = new Set([
   "End",
   " ",
 ]);
+
+/** Moves an element's scroll position at once (no smooth scrolling), leaving it alone when it is already there. */
+export function setElementScrollTop(element: HTMLElement | null, top: number): void {
+  if (!element) return;
+  if (Math.abs(element.scrollTop - top) <= 0.5) return;
+  if (typeof element.scrollTo === "function") {
+    element.scrollTo({ top, behavior: "instant" });
+  } else {
+    element.scrollTop = top;
+  }
+}

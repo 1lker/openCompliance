@@ -162,6 +162,19 @@ export async function unlinkPolicyControl(
   return payload.link;
 }
 
+/** Undoes the member's own unlink: the server makes the same link current again, with its original date, linker and revisions. */
+export async function restorePolicyControl(
+  access: WorkspaceAccess, link: PolicyControlLink, unlinkRequestId: string, signal: AbortSignal,
+): Promise<PolicyControlLink> {
+  const path = `${policiesPath}/${encodeURIComponent(link.policy.policyId)}/controls/${encodeURIComponent(link.id)}/restore`;
+  const { payload } = await requestControlResponse(path, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, unlinkRequestId }),
+  });
+  if (!isLink(payload.link) || payload.link.id !== link.id || payload.link.unlinkedAt !== null) throw new ControlScopeError();
+  return payload.link;
+}
+
 /** Every policy of the workspace, newest first, for choosing one by title with search. */
 export async function listPolicyChoices(access: WorkspaceAccess, signal: AbortSignal): Promise<Policy[]> {
   const policies: Policy[] = [];
