@@ -116,8 +116,8 @@ export const dsrReasonMessages: Record<string, string> = {
   invalid_response_date: "The response date cannot be earlier than the received date.",
   clock_paused: "Resume the identity-verification pause before continuing.",
   request_already_closed: "This request is already closed.",
-  request_not_closed: "Only closed requests can be anonymised.",
-  already_anonymised: "This request's identifying details have already been anonymised.",
+  request_not_closed: "Only closed requests can be anonymized.",
+  already_anonymised: "This request's identifying details have already been anonymized.",
   clock_already_paused: "The statutory clock is already paused for identity verification.",
   clock_not_paused: "The statutory clock is not currently paused.",
   identity_already_verified:
@@ -428,10 +428,10 @@ function decodeAuditDetail(kind: DsrEventKind, value: unknown): string | null {
         const days = isNonNegativeSafeInteger(value.retentionDays) ? `${value.retentionDays}-day ` : "";
         const cutoff = formatDateField(value.cutoffDate);
         return cutoff
-          ? `Anonymised under ${days}retention policy (cutoff ${cutoff}).`
-          : `Anonymised under ${days}retention policy.`;
+          ? `Anonymized under ${days}retention policy (cutoff ${cutoff}).`
+          : `Anonymized under ${days}retention policy.`;
       }
-      return "Anonymised manually; deadline audit trail retained.";
+      return "Anonymized manually; deadline audit trail retained.";
     }
   }
 }

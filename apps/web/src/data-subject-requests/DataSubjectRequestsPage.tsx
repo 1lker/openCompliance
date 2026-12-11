@@ -44,6 +44,7 @@ import {
   DSR_VERIFICATION_STATUSES,
   DSR_VIEW_DESCRIPTION,
   dsrDisplayTitle,
+  dsrFullTitle,
   intakeChannelLabel,
   outcomeLabel,
   processingRoleLabel,
@@ -136,22 +137,30 @@ function DsrFactsStrip({
 
   return (
     <Facts placement="page" aria-label="Request deadline summary">
-      {items.map(({ state, label, count }) => (
-        <MetadataListItem key={state} label={label}>
-          <Link
-            href={dsrListHref({ ...filters, queueState: state })}
-            aria-label={`${label}: ${requestCountLabel(count)}`}
-            aria-current={filters.queueState === state ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              onSelectQueueState(state);
-            }}
-          >
-            <Text as="span" hasTabularNumbers>{count}</Text>
-          </Link>
-        </MetadataListItem>
-      ))}
+      {items.map(({ state, label, count }) => {
+        const active = filters.queueState === state;
+        return (
+          <MetadataListItem key={state} label={label}>
+            <Link
+              href={dsrListHref({ ...filters, queueState: active ? "" : state })}
+              aria-label={`${label}: ${requestCountLabel(count)}`}
+              aria-current={active ? "true" : undefined}
+              hasUnderline={!active}
+              color={active ? "primary" : undefined}
+              weight={active ? "semibold" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                onSelectQueueState(state);
+              }}
+            >
+              <Text as="span" color="inherit" hasTabularNumbers weight={active ? "semibold" : undefined}>
+                {count}
+              </Text>
+            </Link>
+          </MetadataListItem>
+        );
+      })}
     </Facts>
   );
 }
@@ -302,7 +311,7 @@ export function DataSubjectRequestsPage({
 
   const roleScopeDescription = page
     ? access.role === "reviewer"
-      ? "Showing pseudonymised requests selected for your open audit engagements."
+      ? "Showing pseudonymized requests selected for your open audit engagements."
       : !canReadRequesterDetails
         ? "Showing counts, deadlines, and pseudonymous references. Identifying requester details require privacy access."
         : undefined
@@ -345,6 +354,7 @@ export function DataSubjectRequestsPage({
         <ItemLines>
           <Link
             href={dsrDetailHref(row.id, route)}
+            label={row.requestTypes.length > 1 ? dsrFullTitle(row) : undefined}
             aria-current={route.peekId === row.id ? "true" : undefined}
             hasUnderline
             onClick={(event) => {
@@ -375,6 +385,7 @@ export function DataSubjectRequestsPage({
         <ItemLines>
           <Link
             href={dsrPeekHref(row.id, route)}
+            label={row.requestTypes.length > 1 ? dsrFullTitle(row) : undefined}
             aria-current={route.peekId === row.id ? "true" : undefined}
             hasUnderline
             onClick={(event) => {
@@ -689,7 +700,7 @@ export function DataSubjectRequestsPage({
                   canManage
                     ? "Log a request to compute the one-month statutory deadline and build your audit trail."
                     : access.role === "reviewer"
-                      ? "Pseudonymised requests selected for your active audit engagements appear here."
+                      ? "Pseudonymized requests selected for your active audit engagements appear here."
                       : "Requests logged by privacy operators appear here with their deadline status."
                 }
                 actions={
