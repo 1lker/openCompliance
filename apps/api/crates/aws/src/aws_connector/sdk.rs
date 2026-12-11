@@ -37,30 +37,37 @@ use super::{
     Config,
     essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
-        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
-        DbResource, Domain, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup,
-        FileSystem, FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
-        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
+        AccountSummary, AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
+        AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
+        AgentRuntimeSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
+        BackupJob, BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
+        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        DbInstance, DbResource, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance,
+        ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
+        EmrClusterSummary, EmrInstance, EmrInstanceCollection, FileSystem, FunctionUrl,
+        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding, IdentityCenterAssignment,
+        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
         IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
         IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
-        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
-        PolicyResource, Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus,
-        RecoveryPoint, RedshiftCluster, ReplicationGroup, RestoreJob, S3Bucket, S3BucketPolicyRead,
-        S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioningRead,
-        S3ObjectLockRead, SecurityAlternateContact, SecurityGroupRule, SecurityHubControlStatus,
-        SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots, Source, SsmAssociation,
-        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
+        ManagedInstance, ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
+        RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+        S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead,
+        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
+        SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
+        Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
+        UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
 mod account;
 mod cloudwatch_server_logs;
+mod critical;
 mod elb;
 mod essential_eight;
 mod identity_center;
@@ -93,6 +100,11 @@ const DENIED: &[&str] = &[
     // https://docs.aws.amazon.com/sns/latest/api/CommonErrors.html
     "InvalidSecurity",
     "NotAuthorized",
+    // Amazon MSK (kafka:ListClustersV2) refuses unauthorized callers with ForbiddenException or
+    // UnauthorizedException.
+    // https://docs.aws.amazon.com/msk/1.0/apireference/api-v2-clusters.html
+    "ForbiddenException",
+    "UnauthorizedException",
 ];
 const THROTTLED: &[&str] = &[
     "Throttling",
@@ -533,6 +545,7 @@ impl Session {
                 log_protection::probe_s3_bucket_policy_status(self, region).await
             }
             Probe::S3BucketPolicy => log_protection::probe_s3_bucket_policy(self, region).await,
+            Probe::S3BucketAcl => log_protection::probe_s3_bucket_acl(self, region).await,
             Probe::LogMetricFilters => {
                 cloudwatch_server_logs::probe_log_metric_filters(self, region).await
             }
@@ -553,6 +566,7 @@ impl Session {
             Probe::ElbDescribeTargetGroups => elb::probe_elb_target_groups(self, region).await,
             Probe::ElbDescribeTargetHealth => elb::probe_elb_target_health(self, region).await,
             Probe::IdentityCenter(probe) => identity_center::probe(self, probe, region).await,
+            Probe::Critical(probe) => critical::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -629,6 +643,7 @@ enum Probe {
     S3BucketPublicAccessBlock,
     S3BucketPolicyStatus,
     S3BucketPolicy,
+    S3BucketAcl,
     LogMetricFilters,
     LogSubscriptionFilters,
     CloudWatchAlarms,
@@ -640,6 +655,8 @@ enum Probe {
     ElbDescribeTargetHealth,
     /// A read of the IAM Identity Center tests.
     IdentityCenter(identity_center::IdentityCenterProbe),
+    /// A read of the remaining critical AWS tests.
+    Critical(critical::CriticalProbe),
 }
 
 impl Probe {
@@ -684,6 +701,7 @@ impl Probe {
             "s3:GetBucketPublicAccessBlock" => Self::S3BucketPublicAccessBlock,
             "s3:GetBucketPolicyStatus" => Self::S3BucketPolicyStatus,
             "s3:GetBucketPolicy" => Self::S3BucketPolicy,
+            "s3:GetBucketAcl" => Self::S3BucketAcl,
             "logs:DescribeMetricFilters" => Self::LogMetricFilters,
             "logs:DescribeSubscriptionFilters" => Self::LogSubscriptionFilters,
             "cloudwatch:DescribeAlarms" => Self::CloudWatchAlarms,
@@ -702,7 +720,8 @@ impl Probe {
                     })
                     .or_else(|| {
                         identity_center::IdentityCenterProbe::of(action).map(Self::IdentityCenter)
-                    });
+                    })
+                    .or_else(|| critical::CriticalProbe::of(action).map(Self::Critical));
             }
         })
     }
@@ -2047,12 +2066,12 @@ impl Source for Session {
         storage::domains(&self.regional(region)).await
     }
 
-    async fn domain_encrypted(
+    async fn domain_details(
         &self,
         region: &str,
         domain: &str,
-    ) -> Result<Option<bool>, CallError> {
-        storage::domain_encrypted(&self.regional(region), domain).await
+    ) -> Result<DomainDetails, CallError> {
+        storage::domain_details(&self.regional(region), domain).await
     }
 
     async fn redshift_clusters(
@@ -2621,6 +2640,167 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<ClassicLoadBalancer>, CallError> {
         elb::classic_load_balancers(self, region, token).await
+    }
+
+    async fn s3_bucket_acl(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3BucketAclRead, CallError> {
+        log_protection::s3_bucket_acl(self, bucket, bucket_region).await
+    }
+
+    async fn launch_configurations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<LaunchConfiguration>, CallError> {
+        critical::launch_configurations(&self.regional(region), token).await
+    }
+
+    async fn agent_runtimes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<AgentRuntimeSummary>, CallError> {
+        critical::agent_runtimes(&self.regional(region), token).await
+    }
+
+    async fn agent_runtime(
+        &self,
+        region: &str,
+        runtime_id: &str,
+    ) -> Result<AgentRuntimeDetails, CallError> {
+        critical::agent_runtime(&self.regional(region), runtime_id).await
+    }
+
+    async fn agent_gateways(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<AgentGatewaySummary>, CallError> {
+        critical::agent_gateways(&self.regional(region), token).await
+    }
+
+    async fn agent_gateway(
+        &self,
+        region: &str,
+        gateway_id: &str,
+    ) -> Result<AgentGatewayDetails, CallError> {
+        critical::agent_gateway(&self.regional(region), gateway_id).await
+    }
+
+    async fn agent_browsers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<AgentBrowserSummary>, CallError> {
+        critical::agent_browsers(&self.regional(region), token).await
+    }
+
+    async fn agent_browser(
+        &self,
+        region: &str,
+        browser_id: &str,
+    ) -> Result<AgentBrowserDetails, CallError> {
+        critical::agent_browser(&self.regional(region), browser_id).await
+    }
+
+    async fn agent_code_interpreters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<AgentCodeInterpreterSummary>, CallError> {
+        critical::agent_code_interpreters(&self.regional(region), token).await
+    }
+
+    async fn agent_code_interpreter(
+        &self,
+        region: &str,
+        code_interpreter_id: &str,
+    ) -> Result<AgentCodeInterpreterDetails, CallError> {
+        critical::agent_code_interpreter(&self.regional(region), code_interpreter_id).await
+    }
+
+    async fn codebuild_project_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        critical::codebuild_project_names(&self.regional(region), token).await
+    }
+
+    async fn codebuild_projects(
+        &self,
+        region: &str,
+        names: &[String],
+    ) -> Result<CodeBuildBatch, CallError> {
+        critical::codebuild_projects(&self.regional(region), names).await
+    }
+
+    async fn dms_replication_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<DmsReplicationInstance>, CallError> {
+        critical::dms_replication_instances(&self.regional(region), token).await
+    }
+
+    async fn emr_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<EmrClusterSummary>, CallError> {
+        critical::emr_clusters(&self.regional(region), token).await
+    }
+
+    async fn emr_cluster(
+        &self,
+        region: &str,
+        cluster_id: &str,
+    ) -> Result<EmrClusterDetails, CallError> {
+        critical::emr_cluster(&self.regional(region), cluster_id).await
+    }
+
+    async fn emr_primary_instances(
+        &self,
+        region: &str,
+        cluster_id: &str,
+        collection: EmrInstanceCollection,
+        token: Option<String>,
+    ) -> Result<Page<EmrInstance>, CallError> {
+        critical::emr_primary_instances(&self.regional(region), cluster_id, collection, token).await
+    }
+
+    async fn emr_block_public_access(
+        &self,
+        region: &str,
+    ) -> Result<EmrBlockPublicAccess, CallError> {
+        critical::emr_block_public_access(&self.regional(region)).await
+    }
+
+    async fn msk_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<MskCluster>, CallError> {
+        critical::msk_clusters(&self.regional(region), token).await
+    }
+
+    async fn sagemaker_notebook_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        critical::sagemaker_notebook_names(&self.regional(region), token).await
+    }
+
+    async fn sagemaker_notebook(
+        &self,
+        region: &str,
+        name: &str,
+    ) -> Result<SageMakerNotebookDetails, CallError> {
+        critical::sagemaker_notebook(&self.regional(region), name).await
     }
 
     fn account_id(&self) -> &str {

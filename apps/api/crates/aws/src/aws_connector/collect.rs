@@ -25,7 +25,8 @@ use super::{
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
         CredentialReport, Ec2Instance, GuardDutyDetector, LogGroup, Page, PasswordPolicy,
-        RecorderLastStatus, S3Bucket, Source, SsmAssociation, StandardStatus, Trail, TrailStatus,
+        PublicAccessBlock, RecorderLastStatus, S3Bucket, Source, SsmAssociation, StandardStatus,
+        Trail, TrailStatus,
     },
 };
 use crate::{
@@ -41,6 +42,7 @@ mod account_security_contact;
 mod cloudtrail_log_protection;
 mod cloudwatch_log_group_protection;
 mod cloudwatch_server_logs;
+mod critical;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
@@ -945,10 +947,58 @@ where
     }
 }
 
-pub(crate) async fn s3_public_access<S: Source>(source: &S) -> Evaluation {
+/// Account-scoped evaluation built from prioritized sentences so [`recorded`] can trim large
+/// finding lists to fit within the portable export limit while preserving every distinct gap call.
+#[allow(clippy::too_many_arguments)]
+fn account_findings(
+    key: &str,
+    label: &str,
+    source: &str,
+    read_any: bool,
+    failures: Vec<String>,
+    unproven: Vec<String>,
+    gaps: Vec<Gap>,
+    passes: String,
+) -> Evaluation {
+    if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
+        return Evaluation::account(Outcome::Passed, vec![fact(key, label, passes, source)]);
+    }
+    let listed = Listed::new(failures, unproven, gaps);
+    let outcome = if listed.failed {
+        Outcome::Failed
+    } else {
+        Outcome::InsufficientEvidence
+    };
+    let mut coverage = Coverage::complete();
+    for reason in &listed.gaps {
+        coverage = coverage.and(read_any, *reason);
+    }
+    let detail = listed
+        .sentences
+        .iter()
+        .map(|sentence| sentence.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    Evaluation {
+        outcome,
+        coverage,
+        facts: vec![Fact {
+            sentences: listed.sentences,
+            ..fact(key, label, detail, source)
+        }],
+        unread: Vec::new(),
+        settings: None,
+        blocking_settings: Vec::new(),
+        judged: None,
+    }
+}
+
+pub(crate) fn s3_public_access_from_read(
+    read: &Result<Option<PublicAccessBlock>, CallError>,
+) -> Evaluation {
     const CALL: &str = "S3 Control GetPublicAccessBlock";
-    match source.public_access_block().await {
-        Err(error) => Evaluation::unreadable(CALL, error),
+    match read {
+        Err(error) => Evaluation::unreadable(CALL, *error),
         Ok(None) => Evaluation::account(
             Outcome::Failed,
             vec![fact(
@@ -986,6 +1036,12 @@ pub(crate) async fn s3_public_access<S: Source>(source: &S) -> Evaluation {
             )
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) async fn s3_public_access<S: Source>(source: &S) -> Evaluation {
+    let read = source.public_access_block().await;
+    s3_public_access_from_read(&read)
 }
 
 /// The status and selectors of one trail, read once however many Regions list it.
@@ -1622,7 +1678,8 @@ pub(crate) async fn run_all<S: Source>(
     deadline: Instant,
 ) -> (Vec<(RuleIdentity, Evaluation)>, DateTime<Utc>) {
     let requested = by(deadline, source.request_credential_report()).await;
-    let s3 = test_by(deadline, s3_public_access(source)).await;
+    let account_bpa = by(deadline, source.public_access_block()).await;
+    let s3 = s3_public_access_from_read(&account_bpa);
     let regional_trails = read_trails(source, regions, deadline).await;
     let trail_statuses = read_trail_statuses(source, &regional_trails, deadline).await;
     let trails = cloudtrail_from_reads(source, &regional_trails, &trail_statuses, deadline).await;
@@ -1659,7 +1716,9 @@ pub(crate) async fn run_all<S: Source>(
     let documents = test_by(deadline, public::documents(source, regions)).await;
     let file_systems = storage::file_systems_encrypted(source, regions, deadline).await;
     let replication_groups = storage::replication_groups_encrypted(source, regions, deadline).await;
-    let domains = storage::domains_encrypted(source, regions, deadline).await;
+    let opensearch_domains = storage::read_domains(source, regions, deadline).await;
+    let domains = storage::domains_encrypted_from_reads(&opensearch_domains);
+    let domains_in_vpc = critical::opensearch_in_vpc(&opensearch_domains);
     let redshift_clusters = redshift::clusters(source, regions, deadline).await;
     let redshift = storage::redshift_clusters_encrypted(&redshift_clusters);
     let redshift_public = redshift::not_public(&redshift_clusters);
@@ -1828,6 +1887,29 @@ pub(crate) async fn run_all<S: Source>(
     )
     .await;
     let identity_center_reads = identity_center::read(source, regions, deadline).await;
+    let s3_buckets_public =
+        critical::s3_buckets_not_public(source, &account_bpa, &mut s3_buckets_cache, deadline)
+            .await;
+    let autoscaling_public_ip =
+        critical::autoscaling_launchconfig_no_public_ip(source, regions, deadline).await;
+    let agentcore_runtime_vpc =
+        critical::bedrock_agentcore_runtime_vpc(source, regions, deadline).await;
+    let agentcore_gateway_auth =
+        critical::bedrock_agentcore_gateway_authorizer(source, regions, deadline).await;
+    let agentcore_browser_vpc =
+        critical::bedrock_agentcore_browser_vpc(source, regions, deadline).await;
+    let agentcore_code_interpreter_private =
+        critical::bedrock_agentcore_code_interpreter_private(source, regions, deadline).await;
+    let codebuild_plaintext_creds =
+        critical::codebuild_no_plaintext_aws_credentials(source, regions, deadline).await;
+    let dms_not_public =
+        critical::dms_replication_instance_not_public(source, regions, deadline).await;
+    let emr_primary_public_ip =
+        critical::emr_primary_node_no_public_ip(source, regions, deadline).await;
+    let emr_block_public = critical::emr_block_public_access(source, regions, deadline).await;
+    let msk_public = critical::msk_not_public(source, regions, deadline).await;
+    let sagemaker_direct_internet =
+        critical::sagemaker_notebook_no_direct_internet(source, regions, deadline).await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
@@ -2012,6 +2094,34 @@ pub(crate) async fn run_all<S: Source>(
             (
                 rules::IDENTITY_CENTER_SESSION_DURATION,
                 identity_center_session_duration,
+            ),
+            (rules::S3_BUCKETS_NOT_PUBLIC, s3_buckets_public),
+            (
+                rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP,
+                autoscaling_public_ip,
+            ),
+            (rules::BEDROCK_AGENTCORE_RUNTIME_VPC, agentcore_runtime_vpc),
+            (
+                rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
+                agentcore_gateway_auth,
+            ),
+            (rules::BEDROCK_AGENTCORE_BROWSER_VPC, agentcore_browser_vpc),
+            (
+                rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
+                agentcore_code_interpreter_private,
+            ),
+            (
+                rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS,
+                codebuild_plaintext_creds,
+            ),
+            (rules::DMS_REPLICATION_INSTANCE_NOT_PUBLIC, dms_not_public),
+            (rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP, emr_primary_public_ip),
+            (rules::EMR_BLOCK_PUBLIC_ACCESS, emr_block_public),
+            (rules::OPENSEARCH_IN_VPC, domains_in_vpc),
+            (rules::MSK_NOT_PUBLIC, msk_public),
+            (
+                rules::SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
+                sagemaker_direct_internet,
             ),
         ],
         finished_at,
