@@ -1049,7 +1049,7 @@ test("disconnects after confirmation and reconnects through the header actions m
   const menu = page.getByRole("button", { name: "PagerDuty connection actions", exact: true });
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Refresh" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
 

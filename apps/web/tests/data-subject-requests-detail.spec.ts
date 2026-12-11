@@ -414,7 +414,7 @@ test(
       page
         .getByRole("navigation", { name: "Data subject request navigation" })
         .getByRole("link", { name: "Data subject requests", exact: true }),
-    ).toHaveAttribute("href", /\/data-subject-requests/);
+    ).toHaveAttribute("href", /\/privacy\/requests/);
     await expect(page.getByText("Nadia Kowalski")).toBeVisible();
     await expect(page.getByText("nadia.kowalski@example.test")).toBeVisible();
     expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
@@ -631,8 +631,8 @@ test(
     await page.getByRole("menuitem", { name: "Anonymise requester details" }).click();
     await confirm.getByRole("button", { name: "Anonymise request", exact: true }).click();
 
-    expect(anonymiseCalls).toBe(1);
     await expect(notifications(page).getByText("DSR-2026-003 anonymised.")).toBeVisible();
+    await expect.poll(() => anonymiseCalls).toBe(1);
     await expect(page.getByText("Nadia Kowalski")).toHaveCount(0);
     await expect(page.getByText("nadia.kowalski@example.test")).toHaveCount(0);
     // Late marker and statutory deadline audit trail permanently stay
@@ -825,7 +825,7 @@ test(
     await expect(page.getByRole("heading", { level: 1, name: "Request not found" })).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Back to data subject requests", exact: true }),
-    ).toHaveAttribute("href", "/data-subject-requests");
+    ).toHaveAttribute("href", "/privacy/requests");
     expect(malformedFetched).toBe(false);
 
     // Server 500 shows error banner with Retry that recovers when retried

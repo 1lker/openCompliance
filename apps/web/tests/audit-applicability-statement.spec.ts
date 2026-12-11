@@ -110,6 +110,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
   const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
   await expect(pinned).toContainText(statement.title);
   expect(writes).toHaveLength(2);
@@ -123,6 +124,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["17"]);
   expect(pinnedReads).toBe(0);
   // Nothing else is selected: the section holds only the operator's action to add evidence.
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ }).click();
   const selectedEvidence = page.getByRole("region", { name: "Selected evidence (0)", exact: true });
   await expect(selectedEvidence.getByRole("button", { name: "Add evidence", exact: true })).toBeVisible();
   await expect(selectedEvidence.getByRole("button")).toHaveCount(1);
@@ -153,7 +155,7 @@ test("assigned reviewer reads only the pinned statement and loses it on a later 
     } });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-statement-1&applicabilityStatementId=999");
+  await page.goto("/?view=engagements&engagement=audit-statement-1&applicabilityStatementId=999&section=governance");
   const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
   await expect(pinned).toBeVisible();
   expect(cursors).toEqual([]);
@@ -196,7 +198,7 @@ test("rechecks a missing statement once and waits for an explicit retry", async 
     return reads === 1 ? route.fulfill({ status: 404, json: { error: "not_found" } })
       : route.fulfill({ json: { access: reviewer, statement: single, entries: [entry], nextBefore: null } });
   });
-  await page.goto("/?view=engagements&engagement=audit-statement-1");
+  await page.goto("/?view=engagements&engagement=audit-statement-1&section=governance");
   const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
   const view = pinned.getByRole("button", { name: "View pinned statement" });
   await expect(view).toBeVisible();
@@ -233,22 +235,22 @@ test("rechecks engagement access on a second missing response after the first re
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  await page.goto("/?view=engagements&engagement=audit-statement-1");
+  await page.goto("/?view=engagements&engagement=audit-statement-1&section=governance");
   const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
-  const sibling = page.getByRole("region", { name: "Pinned manual evidence" });
-  await expect(sibling).toBeVisible();
+  const engagementHeading = page.getByRole("heading", { level: 1, name: engagement.title, exact: true });
+  await expect(engagementHeading).toBeVisible();
   const initialEngagementReads = engagementReads;
   const refresh = page.waitForResponse(detailPath);
   await pinned.getByRole("button", { name: "View pinned statement" }).click();
   expect((await refresh).status()).toBe(503);
   await expect(pinned.getByRole("alert").filter({ hasText: "Pinned statement unavailable" })).toBeVisible();
   expect(statementReads).toBe(1);
-  await expect(sibling).toBeVisible();
+  await expect(engagementHeading).toBeVisible();
   revoked = true;
   await pinned.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(pinned).toHaveCount(0);
-  await expect(sibling).toHaveCount(0);
+  await expect(engagementHeading).toHaveCount(0);
   expect(statementReads).toBe(2);
   expect(engagementReads).toBe(initialEngagementReads + 2);
 });

@@ -14,10 +14,11 @@ use url::Url;
 use super::{
     PROBE_NAME, Session,
     sigv4::{self, AwsHttpError, JsonPost},
+    xml,
 };
 use crate::aws_connector::source::{
-    AlarmMetricRef, CallError, CloudWatchMetricAlarm, LogMetricFilter, LogSubscriptionFilter,
-    MetricTransformation, Page,
+    AlarmMetricRef, CallError, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, LogMetricFilter,
+    LogSubscriptionFilter, MetricTransformation, Page,
 };
 
 /// Largest page size CloudWatch Logs `DescribeMetricFilters` and `DescribeSubscriptionFilters`
@@ -191,6 +192,7 @@ fn parse_subscription_filters_page(
 }
 
 fn build_describe_alarms_form(
+    alarm_type: &str,
     max_records: u32,
     alarm_name_prefix: Option<&str>,
     next_token: Option<&str>,
@@ -198,7 +200,7 @@ fn build_describe_alarms_form(
     let mut parts = vec![
         "Action=DescribeAlarms".to_owned(),
         format!("Version={CLOUDWATCH_API_VERSION}"),
-        "AlarmTypes.member.1=MetricAlarm".to_owned(),
+        format!("AlarmTypes.member.1={alarm_type}"),
         format!("MaxRecords={max_records}"),
     ];
     if let Some(prefix) = alarm_name_prefix {
@@ -213,230 +215,20 @@ fn build_describe_alarms_form(
     parts.join("&")
 }
 
-/// Single-pass XML entity decoder supporting the five standard named entities and decimal/hex
-/// numeric character references without double-unescaping.
-fn xml_unescape(text: &str) -> Result<String, ()> {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        let after_amp = &rest[amp + 1..];
-        let Some(semi) = after_amp.find(';') else {
-            return Err(());
-        };
-        let entity = &after_amp[..semi];
-        match entity {
-            "amp" => out.push('&'),
-            "lt" => out.push('<'),
-            "gt" => out.push('>'),
-            "quot" => out.push('"'),
-            "apos" => out.push('\''),
-            other => {
-                let Some(rest) = other.strip_prefix('#') else {
-                    return Err(());
-                };
-                let code =
-                    if let Some(hex) = rest.strip_prefix('x').or_else(|| rest.strip_prefix('X')) {
-                        u32::from_str_radix(hex, 16).map_err(|_| ())?
-                    } else {
-                        rest.parse::<u32>().map_err(|_| ())?
-                    };
-                let ch = char::from_u32(code).ok_or(())?;
-                out.push(ch);
-            }
-        }
-        rest = &after_amp[semi + 1..];
-    }
-    out.push_str(rest);
-    Ok(out)
-}
-
-fn local_xml_name(raw: &str) -> &str {
-    raw.rsplit(':').next().unwrap_or(raw)
-}
-
-/// Finds the closing `>` of a tag starting at `start` (pointing just past `<`), ignoring `>`
-/// inside quoted attribute values.
-fn find_tag_end(xml: &str, start: usize) -> Option<usize> {
-    let mut quote: Option<u8> = None;
-    for (offset, byte) in xml[start..].bytes().enumerate() {
-        match quote {
-            Some(q) if byte == q => quote = None,
-            Some(_) => {}
-            None if byte == b'"' || byte == b'\'' => quote = Some(byte),
-            None if byte == b'>' => return Some(start + offset),
-            None => {}
-        }
-    }
-    None
-}
-
-/// Extracts all direct child elements of `xml` whose local tag name equals `target_tag`, using a
-/// tag stack so nested elements sharing the same name (such as `<member>` inside `<AlarmActions>`
-/// or `<Metrics>` inside `<MetricAlarms><member>`) never prematurely close an outer element.
-///
-/// Each matched child returns `Some(inner)` for `<tag>inner</tag>` or `None` for `<tag/>`.
-/// Returns `Err(())` if any tag is unclosed, malformed, or mismatched.
-fn xml_direct_children<'a>(xml: &'a str, target_tag: &str) -> Result<Vec<Option<&'a str>>, ()> {
-    let mut results = Vec::new();
-    let mut stack: Vec<&'a str> = Vec::new();
-    let mut capture_start: Option<usize> = None;
-    let mut cursor = 0_usize;
-
-    while cursor < xml.len() {
-        let Some(rel_lt) = xml[cursor..].find('<') else {
-            break;
-        };
-        let open_start = cursor + rel_lt;
-        let tail = &xml[open_start..];
-
-        if let Some(rest) = tail.strip_prefix("<!--") {
-            let rel_end = rest.find("-->").ok_or(())?;
-            cursor = open_start + 4 + rel_end + 3;
-            continue;
-        }
-        if let Some(rest) = tail.strip_prefix("<![CDATA[") {
-            let rel_end = rest.find("]]>").ok_or(())?;
-            cursor = open_start + 9 + rel_end + 3;
-            continue;
-        }
-        if let Some(rest) = tail.strip_prefix("<?") {
-            let rel_end = rest.find("?>").ok_or(())?;
-            cursor = open_start + 2 + rel_end + 2;
-            continue;
-        }
-        if tail.starts_with("<!") {
-            let end = find_tag_end(xml, open_start + 2).ok_or(())?;
-            cursor = end + 1;
-            continue;
-        }
-
-        let open_end = find_tag_end(xml, open_start + 1).ok_or(())?;
-        let raw_tag = xml[open_start + 1..open_end].trim();
-        if raw_tag.is_empty() {
-            return Err(());
-        }
-
-        if let Some(close_rest) = raw_tag.strip_prefix('/') {
-            let close_token = close_rest.split_whitespace().next().unwrap_or("");
-            if close_token.is_empty() {
-                return Err(());
-            }
-            let close_name = local_xml_name(close_token);
-            if stack.pop() != Some(close_name) {
-                return Err(());
-            }
-            if stack.is_empty()
-                && let Some(content_start) = capture_start.take()
-            {
-                results.push(Some(&xml[content_start..open_start]));
-            }
-        } else if let Some(self_closing_rest) = raw_tag.strip_suffix('/') {
-            let name_token = self_closing_rest.split_whitespace().next().unwrap_or("");
-            if name_token.is_empty() {
-                return Err(());
-            }
-            let local_name = local_xml_name(name_token);
-            if stack.is_empty() && local_name == target_tag {
-                results.push(None);
-            }
-        } else {
-            let name_token = raw_tag.split_whitespace().next().unwrap_or("");
-            if name_token.is_empty() {
-                return Err(());
-            }
-            let local_name = local_xml_name(name_token);
-            if stack.is_empty() && local_name == target_tag {
-                capture_start = Some(open_end + 1);
-            }
-            stack.push(local_name);
-        }
-
-        cursor = open_end + 1;
-    }
-
-    if !stack.is_empty() {
-        return Err(());
-    }
-    Ok(results)
-}
-
-/// Decodes text inside a leaf XML element, supporting comments and CDATA sections while rejecting
-/// unexpected nested child tags.
-fn xml_leaf_text(inner: &str) -> Result<String, ()> {
-    let mut out = String::with_capacity(inner.len());
-    let mut cursor = 0_usize;
-    while cursor < inner.len() {
-        let Some(rel_lt) = inner[cursor..].find('<') else {
-            out.push_str(&xml_unescape(&inner[cursor..])?);
-            break;
-        };
-        let pos = cursor + rel_lt;
-        if pos > cursor {
-            out.push_str(&xml_unescape(&inner[cursor..pos])?);
-        }
-        let tail = &inner[pos..];
-        if let Some(rest) = tail.strip_prefix("<![CDATA[") {
-            let rel_end = rest.find("]]>").ok_or(())?;
-            out.push_str(&rest[..rel_end]);
-            cursor = pos + 9 + rel_end + 3;
-        } else if let Some(rest) = tail.strip_prefix("<!--") {
-            let rel_end = rest.find("-->").ok_or(())?;
-            cursor = pos + 4 + rel_end + 3;
-        } else {
-            return Err(());
-        }
-    }
-    Ok(out)
-}
-
-fn xml_direct_text(xml: &str, tag: &str) -> Result<Option<String>, ()> {
-    let children = xml_direct_children(xml, tag)?;
-    let Some(first) = children.first() else {
-        return Ok(None);
-    };
-    let Some(inner) = first else {
-        return Ok(None);
-    };
-    let decoded = xml_leaf_text(inner)?;
-    let trimmed = decoded.trim();
-    if trimmed.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(trimmed.to_owned()))
-    }
-}
-
-fn xml_direct_raw_token(xml: &str, tag: &str) -> Result<Option<String>, ()> {
-    let children = xml_direct_children(xml, tag)?;
-    let Some(first) = children.first() else {
-        return Ok(None);
-    };
-    let Some(inner) = first else {
-        return Ok(None);
-    };
-    let decoded = xml_leaf_text(inner)?;
-    if decoded.trim().is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(decoded))
-    }
-}
-
 fn parse_xml_dimension_names(parent_xml: &str) -> Result<Vec<String>, CallError> {
     let mut names = Vec::new();
-    for dims_xml in xml_direct_children(parent_xml, "Dimensions")
+    for dims_xml in xml::direct_children(parent_xml, "Dimensions")
         .map_err(|()| CallError::Unavailable)?
         .into_iter()
         .flatten()
     {
         for member_opt in
-            xml_direct_children(dims_xml, "member").map_err(|()| CallError::Unavailable)?
+            xml::direct_children(dims_xml, "member").map_err(|()| CallError::Unavailable)?
         {
             let Some(member_xml) = member_opt else {
                 return Err(CallError::Unavailable);
             };
-            let name = xml_direct_text(member_xml, "Name")
+            let name = xml::direct_text(member_xml, "Name")
                 .map_err(|()| CallError::Unavailable)?
                 .ok_or(CallError::Unavailable)?;
             names.push(name);
@@ -447,45 +239,46 @@ fn parse_xml_dimension_names(parent_xml: &str) -> Result<Vec<String>, CallError>
     Ok(names)
 }
 
-fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallError> {
-    let alarm_name = xml_direct_text(alarm_xml, "AlarmName")
-        .map_err(|()| CallError::Unavailable)?
-        .ok_or(CallError::Unavailable)?;
-
-    let actions_enabled = match xml_direct_text(alarm_xml, "ActionsEnabled")
-        .map_err(|()| CallError::Unavailable)?
-        .as_deref()
-    {
-        None => None,
-        Some("true") => Some(true),
-        Some("false") => Some(false),
-        Some(_) => return Err(CallError::Unavailable),
-    };
-
+fn parse_alarm_actions(alarm_xml: &str) -> Result<Vec<String>, CallError> {
     let mut alarm_actions = Vec::new();
-    for actions_xml in xml_direct_children(alarm_xml, "AlarmActions")
+    for actions_xml in xml::direct_children(alarm_xml, "AlarmActions")
         .map_err(|()| CallError::Unavailable)?
         .into_iter()
         .flatten()
     {
-        for member_xml in xml_direct_children(actions_xml, "member")
+        for member_xml in xml::direct_children(actions_xml, "member")
             .map_err(|()| CallError::Unavailable)?
             .into_iter()
             .flatten()
         {
-            let decoded = xml_leaf_text(member_xml).map_err(|()| CallError::Unavailable)?;
+            let decoded = xml::leaf_text(member_xml).map_err(|()| CallError::Unavailable)?;
             let trimmed = decoded.trim();
             if !trimmed.is_empty() {
                 alarm_actions.push(trimmed.to_owned());
             }
         }
     }
+    Ok(alarm_actions)
+}
+
+fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallError> {
+    let alarm_name = xml::direct_text(alarm_xml, "AlarmName")
+        .map_err(|()| CallError::Unavailable)?
+        .ok_or(CallError::Unavailable)?;
+
+    let actions_enabled =
+        match xml::direct_text(alarm_xml, "ActionsEnabled").map_err(|()| CallError::Unavailable)? {
+            None => None,
+            Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
+        };
+
+    let alarm_actions = parse_alarm_actions(alarm_xml)?;
 
     let mut metrics = Vec::new();
     let top_metric_name =
-        xml_direct_text(alarm_xml, "MetricName").map_err(|()| CallError::Unavailable)?;
+        xml::direct_text(alarm_xml, "MetricName").map_err(|()| CallError::Unavailable)?;
     let top_namespace =
-        xml_direct_text(alarm_xml, "Namespace").map_err(|()| CallError::Unavailable)?;
+        xml::direct_text(alarm_xml, "Namespace").map_err(|()| CallError::Unavailable)?;
     let top_dimensions = parse_xml_dimension_names(alarm_xml)?;
     if let (Some(metric_name), Some(namespace)) = (top_metric_name, top_namespace) {
         metrics.push(AlarmMetricRef {
@@ -495,29 +288,29 @@ fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallErro
         });
     }
 
-    for metrics_xml in xml_direct_children(alarm_xml, "Metrics")
+    for metrics_xml in xml::direct_children(alarm_xml, "Metrics")
         .map_err(|()| CallError::Unavailable)?
         .into_iter()
         .flatten()
     {
-        for member_xml in xml_direct_children(metrics_xml, "member")
+        for member_xml in xml::direct_children(metrics_xml, "member")
             .map_err(|()| CallError::Unavailable)?
             .into_iter()
             .flatten()
         {
-            for stat_xml in xml_direct_children(member_xml, "MetricStat")
+            for stat_xml in xml::direct_children(member_xml, "MetricStat")
                 .map_err(|()| CallError::Unavailable)?
                 .into_iter()
                 .flatten()
             {
-                for metric_xml in xml_direct_children(stat_xml, "Metric")
+                for metric_xml in xml::direct_children(stat_xml, "Metric")
                     .map_err(|()| CallError::Unavailable)?
                     .into_iter()
                     .flatten()
                 {
-                    let metric_name = xml_direct_text(metric_xml, "MetricName")
+                    let metric_name = xml::direct_text(metric_xml, "MetricName")
                         .map_err(|()| CallError::Unavailable)?;
-                    let namespace = xml_direct_text(metric_xml, "Namespace")
+                    let namespace = xml::direct_text(metric_xml, "Namespace")
                         .map_err(|()| CallError::Unavailable)?;
                     let dimension_names = parse_xml_dimension_names(metric_xml)?;
                     if let (Some(metric_name), Some(namespace)) = (metric_name, namespace) {
@@ -543,22 +336,16 @@ fn parse_alarm_member(alarm_xml: &str) -> Result<CloudWatchMetricAlarm, CallErro
     })
 }
 
-fn parse_describe_alarms_xml(xml: &str) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
-    let responses =
-        xml_direct_children(xml, "DescribeAlarmsResponse").map_err(|()| CallError::Unavailable)?;
-    if responses.len() != 1 {
-        return Err(CallError::Unavailable);
-    }
-    let Some(response_inner) = responses[0] else {
+fn parse_describe_alarms_xml(xml_body: &str) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
+    let Some(response_inner) = xml::single_direct_child(xml_body, "DescribeAlarmsResponse")
+        .map_err(|()| CallError::Unavailable)?
+    else {
         return Err(CallError::Unavailable);
     };
 
-    let results = xml_direct_children(response_inner, "DescribeAlarmsResult")
-        .map_err(|()| CallError::Unavailable)?;
-    if results.len() != 1 {
-        return Err(CallError::Unavailable);
-    }
-    let Some(result_inner) = results[0] else {
+    let Some(result_inner) = xml::single_direct_child(response_inner, "DescribeAlarmsResult")
+        .map_err(|()| CallError::Unavailable)?
+    else {
         return Ok(Page {
             items: Vec::new(),
             next: None,
@@ -566,20 +353,78 @@ fn parse_describe_alarms_xml(xml: &str) -> Result<Page<CloudWatchMetricAlarm>, C
     };
 
     let next =
-        xml_direct_raw_token(result_inner, "NextToken").map_err(|()| CallError::Unavailable)?;
+        xml::direct_raw_token(result_inner, "NextToken").map_err(|()| CallError::Unavailable)?;
     let mut items = Vec::new();
-    for alarms_xml in xml_direct_children(result_inner, "MetricAlarms")
+    for alarms_xml in xml::direct_children(result_inner, "MetricAlarms")
         .map_err(|()| CallError::Unavailable)?
         .into_iter()
         .flatten()
     {
         for member_opt in
-            xml_direct_children(alarms_xml, "member").map_err(|()| CallError::Unavailable)?
+            xml::direct_children(alarms_xml, "member").map_err(|()| CallError::Unavailable)?
         {
             let Some(alarm_xml) = member_opt else {
                 return Err(CallError::Unavailable);
             };
             items.push(parse_alarm_member(alarm_xml)?);
+        }
+    }
+
+    Ok(Page { items, next })
+}
+
+fn parse_composite_alarm_member(alarm_xml: &str) -> Result<CloudWatchCompositeAlarm, CallError> {
+    let alarm_name = xml::direct_text(alarm_xml, "AlarmName")
+        .map_err(|()| CallError::Unavailable)?
+        .ok_or(CallError::Unavailable)?;
+    let actions_enabled =
+        match xml::direct_text(alarm_xml, "ActionsEnabled").map_err(|()| CallError::Unavailable)? {
+            None => None,
+            Some(raw) => Some(xml::parse_bool_strict(&raw).map_err(|()| CallError::Unavailable)?),
+        };
+    let alarm_actions = parse_alarm_actions(alarm_xml)?;
+    let alarm_rule =
+        xml::direct_text(alarm_xml, "AlarmRule").map_err(|()| CallError::Unavailable)?;
+    Ok(CloudWatchCompositeAlarm {
+        alarm_name,
+        actions_enabled,
+        alarm_actions,
+        alarm_rule,
+    })
+}
+
+fn parse_describe_composite_alarms_xml(
+    xml_body: &str,
+) -> Result<Page<CloudWatchCompositeAlarm>, CallError> {
+    let Some(response_inner) = xml::single_direct_child(xml_body, "DescribeAlarmsResponse")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Err(CallError::Unavailable);
+    };
+    let Some(result_inner) = xml::single_direct_child(response_inner, "DescribeAlarmsResult")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Ok(Page {
+            items: Vec::new(),
+            next: None,
+        });
+    };
+
+    let next =
+        xml::direct_raw_token(result_inner, "NextToken").map_err(|()| CallError::Unavailable)?;
+    let mut items = Vec::new();
+    for alarms_xml in xml::direct_children(result_inner, "CompositeAlarms")
+        .map_err(|()| CallError::Unavailable)?
+        .into_iter()
+        .flatten()
+    {
+        for member_opt in
+            xml::direct_children(alarms_xml, "member").map_err(|()| CallError::Unavailable)?
+        {
+            let Some(alarm_xml) = member_opt else {
+                return Err(CallError::Unavailable);
+            };
+            items.push(parse_composite_alarm_member(alarm_xml)?);
         }
     }
 
@@ -643,18 +488,48 @@ pub(super) async fn log_subscription_filters(
     parse_subscription_filters_page(&body, log_group)
 }
 
-/// Lists one page of CloudWatch metric alarms in a Region (`cloudwatch:DescribeAlarms`).
+/// Lists one page of CloudWatch metric alarms in a Region (`cloudwatch:DescribeAlarms`,
+/// `AlarmTypes=MetricAlarm`).
 pub(super) async fn cloudwatch_metric_alarms(
     session: &Session,
     region: &str,
     token: Option<String>,
 ) -> Result<Page<CloudWatchMetricAlarm>, CallError> {
     let url = monitoring_url(region)?;
-    let form_body = build_describe_alarms_form(CLOUDWATCH_ALARMS_PAGE, None, token.as_deref());
+    let form_body = build_describe_alarms_form(
+        "MetricAlarm",
+        CLOUDWATCH_ALARMS_PAGE,
+        None,
+        token.as_deref(),
+    );
     let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
         .await
         .map_err(|err| err.classify())?;
     parse_describe_alarms_xml(&xml)
+}
+
+/// Lists one page of CloudWatch composite alarms in a Region (`cloudwatch:DescribeAlarms`,
+/// `AlarmTypes=CompositeAlarm`).
+///
+/// Sources:
+/// - https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_DescribeAlarms.html
+/// - https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_CompositeAlarm.html
+pub(super) async fn cloudwatch_composite_alarms(
+    session: &Session,
+    region: &str,
+    token: Option<String>,
+) -> Result<Page<CloudWatchCompositeAlarm>, CallError> {
+    let url = monitoring_url(region)?;
+    let form_body = build_describe_alarms_form(
+        "CompositeAlarm",
+        CLOUDWATCH_ALARMS_PAGE,
+        None,
+        token.as_deref(),
+    );
+    let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
+        .await
+        .map_err(|err| err.classify())?;
+    parse_describe_composite_alarms_xml(&xml)
 }
 
 fn log_metric_filters_probe_payload() -> Value {
@@ -719,7 +594,7 @@ pub(super) async fn probe_cloudwatch_metric_alarms(
     region: &str,
 ) -> Result<(), CallError> {
     let url = monitoring_url(region)?;
-    let form_body = build_describe_alarms_form(1, Some(PROBE_NAME), None);
+    let form_body = build_describe_alarms_form("MetricAlarm", 1, Some(PROBE_NAME), None);
     let xml = sigv4::post_form_with_retry(session, &url, region, "monitoring", &form_body)
         .await
         .map_err(|err| err.classify())?;
@@ -1236,12 +1111,17 @@ mod tests {
 
     #[test]
     fn describe_alarms_form_encoding_and_retry_and_probe_classification() {
-        let form = build_describe_alarms_form(100, None, Some("a+b/c=="));
+        let form = build_describe_alarms_form("MetricAlarm", 100, None, Some("a+b/c=="));
         assert_eq!(
             form,
             "Action=DescribeAlarms&Version=2010-08-01&AlarmTypes.member.1=MetricAlarm&MaxRecords=100&NextToken=a%2Bb%2Fc%3D%3D"
         );
-        let probe_form = build_describe_alarms_form(1, Some(PROBE_NAME), None);
+        let composite_form = build_describe_alarms_form("CompositeAlarm", 100, None, Some("tok"));
+        assert_eq!(
+            composite_form,
+            "Action=DescribeAlarms&Version=2010-08-01&AlarmTypes.member.1=CompositeAlarm&MaxRecords=100&NextToken=tok"
+        );
+        let probe_form = build_describe_alarms_form("MetricAlarm", 1, Some(PROBE_NAME), None);
         assert_eq!(
             probe_form,
             "Action=DescribeAlarms&Version=2010-08-01&AlarmTypes.member.1=MetricAlarm&MaxRecords=1&AlarmNamePrefix=open-compliance-permission-probe"
@@ -1318,9 +1198,63 @@ mod tests {
     }
 
     #[test]
+    fn describe_composite_alarms_xml_parses_rule_actions_and_next_token() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<DescribeAlarmsResponse xmlns="http://monitoring.amazonaws.com/doc/2010-08-01/">
+  <DescribeAlarmsResult>
+    <CompositeAlarms>
+      <member>
+        <AlarmName>ServerSecurityComposite</AlarmName>
+        <AlarmArn>arn:aws:cloudwatch:us-east-1:111122223333:alarm:ServerSecurityComposite</AlarmArn>
+        <ActionsEnabled>true</ActionsEnabled>
+        <AlarmActions>
+          <member>arn:aws:sns:us-east-1:111122223333:soc-alerts</member>
+        </AlarmActions>
+        <AlarmRule>ALARM("ServerSecurityEventAlert") AND NOT ALARM("MaintenanceMode")</AlarmRule>
+      </member>
+      <member>
+        <AlarmName>DisabledComposite</AlarmName>
+        <ActionsEnabled>false</ActionsEnabled>
+        <AlarmActions/>
+        <AlarmRule>ALARM(ServerSecurityEventAlert)</AlarmRule>
+      </member>
+    </CompositeAlarms>
+    <NextToken>comp-page-2</NextToken>
+  </DescribeAlarmsResult>
+</DescribeAlarmsResponse>"#;
+        let page = parse_describe_composite_alarms_xml(xml).unwrap();
+        assert_eq!(page.next.as_deref(), Some("comp-page-2"));
+        assert_eq!(page.items.len(), 2);
+        assert_eq!(page.items[0].alarm_name, "ServerSecurityComposite");
+        assert_eq!(page.items[0].actions_enabled, Some(true));
+        assert_eq!(
+            page.items[0].alarm_actions,
+            vec!["arn:aws:sns:us-east-1:111122223333:soc-alerts".to_owned()]
+        );
+        assert_eq!(
+            page.items[0].alarm_rule.as_deref(),
+            Some(r#"ALARM("ServerSecurityEventAlert") AND NOT ALARM("MaintenanceMode")"#)
+        );
+        assert_eq!(page.items[1].actions_enabled, Some(false));
+        assert!(page.items[1].alarm_actions.is_empty());
+
+        let empty = r#"<DescribeAlarmsResponse><DescribeAlarmsResult><CompositeAlarms/></DescribeAlarmsResult></DescribeAlarmsResponse>"#;
+        let empty_page = parse_describe_composite_alarms_xml(empty).unwrap();
+        assert!(empty_page.items.is_empty());
+        assert_eq!(empty_page.next, None);
+
+        assert_eq!(
+            parse_describe_composite_alarms_xml(
+                "<DescribeAlarmsResponse><DescribeAlarmsResult><CompositeAlarms><member><AlarmName>X</AlarmName><ActionsEnabled>nope</ActionsEnabled></member></CompositeAlarms></DescribeAlarmsResult></DescribeAlarmsResponse>"
+            ),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    #[test]
     fn xml_unescape_does_not_double_decode() {
-        assert_eq!(xml_unescape("&amp;lt;tag&amp;gt;").unwrap(), "&lt;tag&gt;");
-        assert_eq!(xml_unescape("a&#x2F;b&#38;c").unwrap(), "a/b&c");
-        assert!(xml_unescape("dangling&amp").is_err());
+        assert_eq!(xml::unescape("&amp;lt;tag&amp;gt;").unwrap(), "&lt;tag&gt;");
+        assert_eq!(xml::unescape("a&#x2F;b&#38;c").unwrap(), "a/b&c");
+        assert!(xml::unescape("dangling&amp").is_err());
     }
 }

@@ -220,6 +220,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   await expect(listTable).toContainText(statement48.title);
   await page.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert").locator("time")).toHaveCount(1);
   await expect(listTable).toContainText(statement48.title);
 
   failListPage2 = false;
@@ -366,6 +367,7 @@ test("keeps paging and export verification working when opening a peek-cached st
   const main = page.getByRole("main");
   const alert = main.getByRole("alert");
   await expect(alert).toBeVisible();
+  await expect(alert.locator("time")).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(alert).not.toContainText("Could not load older statement controls.");
   await expect(alert).toContainText(/refresh/i);
@@ -586,4 +588,46 @@ test("keeps pinned control scope visible alongside rationale in narrow statement
   await expect(controls).toContainText(entries48[1]!.controlApplicabilityRationale!);
   await expect(controls).toContainText(entryWithoutRationale.controlScope);
   await expect(controls).toContainText("Not recorded");
+});
+
+test("StatementPeek shows a refresh notice with load time instead of a load failure when a refetch fails over loaded controls", async ({ page }) => {
+  await mockSession(page);
+  let failDetail = false;
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: operator, statements: [statement48], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
+    failDetail
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } }),
+  );
+
+  await page.goto("/applicability-statements?peek=statement%3A48");
+  const peek = page.getByRole("dialog", { name: statement48.title });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Production change approval");
+  await expect(peek.getByRole("link", { name: "Open full record" })).toBeVisible();
+
+  failDetail = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/program/applicability-statements/48") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+
+  const refreshNotice = peek.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshNotice).toBeVisible();
+  await expect(refreshNotice.locator("time")).toHaveCount(1);
+  const refreshRetry = peek.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeVisible();
+  await expect(peek.getByRole("alert")).toHaveCount(0);
+  await expect(peek).toContainText("Production change approval");
+  await expect(peek.getByRole("link", { name: "Open full record" })).toBeVisible();
+
+  failDetail = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/program/applicability-statements/48") && res.status() === 200),
+    refreshRetry.click(),
+  ]);
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(peek).toContainText("Production change approval");
 });

@@ -44,9 +44,9 @@ export function useWorkspaceRoute(): WorkspaceRouteSession {
 }
 
 /**
- * Tracks the last committed Activity session scope while the workspace stays on `/activity` across
+ * Tracks the last committed Activity session scope while the workspace stays on `/settings/activity` across
  * loading unmount/remount cycles, cleared by the always-mounted session provider as soon as the
- * workspace leaves `/activity`.
+ * workspace leaves `/settings/activity`.
  */
 export function useActivitySession(): ActivitySessionState {
   const activitySession = useContext(ActivitySessionContext);

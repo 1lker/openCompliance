@@ -589,7 +589,7 @@ test("renders full incident record tabs, persists tab in URL, hides breach tab f
   // Switch to Details tab -> links with href + indented follow-up item completion.
   await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
-  await expect(page.getByRole("link", { name: "Customer exports storage" })).toHaveAttribute("href", "/program-scope?entry=sys-1");
+  await expect(page.getByRole("link", { name: "Customer exports storage" })).toHaveAttribute("href", "/settings/program-scope?entry=sys-1");
   await expect(page.getByRole("link", { name: "Restrict public storage access" })).toHaveAttribute("href", "/controls?control=ctl-12");
   await expect(page.getByRole("link", { name: "Misconfigured cloud bucket" })).toHaveAttribute("href", "/risk-register?risk=risk-4");
 
@@ -671,10 +671,10 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   await expect(detailsPanel.getByText("Misconfigured cloud bucket")).toBeVisible();
   await expect(detailsPanel.getByText("Bucket access log export")).toBeVisible();
   await expect(
-    detailsPanel.locator('a[href^="/program-scope"], a[href^="/controls"], a[href^="/risk-register"], a[href^="/evidence"]'),
+    detailsPanel.locator('a[href^="/settings/program-scope"], a[href^="/controls"], a[href^="/risk-register"], a[href^="/evidence"]'),
   ).toHaveCount(0);
   await expect(detailsPanel.getByRole("link", { name: "SOC 2 Type II 2026" }))
-    .toHaveAttribute("href", "/audit-engagements?engagement=eng-9");
+    .toHaveAttribute("href", "/audits/engagements?engagement=eng-9");
 
   // Session expiry (401) withdraws rows and returns to sign-in.
   let signedIn: WorkspaceAccess | undefined = operator;

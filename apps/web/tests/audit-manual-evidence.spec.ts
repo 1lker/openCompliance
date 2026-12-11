@@ -6,6 +6,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { chooseSectionPicker } from "./support/sectionPicker";
 import { truncateMiddle } from "../src/ui/truncate";
 import { chooseEvidenceTypes, manualEvidenceCandidate, routeEvidenceCandidates, trayCount } from "./support/engagementPicker";
 
@@ -177,10 +178,18 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await page.route("**/api/audit-engagements/audit-1/feedback/71*", (route) => route.fulfill({
     json: { access: reviewer, entries: [], nextBefore: null, followUp, resolved: false },
   }));
-  await page.goto("/?view=engagements&engagement=audit-1&manualEvidenceId=999");
+  await page.goto("/?view=engagements&engagement=audit-1&manualEvidenceId=999&section=evidence");
   const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
   await expect(pinned).toBeVisible();
   expect(reads).toEqual([]);
+  const openFeedback = async () => {
+    if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
+    } else {
+      await chooseSectionPicker(page, "Audit engagement sections", "Reviewer feedback");
+    }
+  };
+  await openFeedback();
   const ledger = page.getByRole("region", { name: "Feedback ledger" });
   await expect(ledger.getByText(followUp.message)).toBeVisible();
   // The entry's author arrives as a member ID with no person: the ledger says so, never the ID.
@@ -196,7 +205,6 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(pinned.getByText(truncateMiddle(evidence.documentDigest), { exact: true })).toBeVisible();
   await expect(pinned.getByText("Priya Shah", { exact: true })).toBeVisible();
   await expect(pinned).not.toContainText(evidence.submittedByMemberId);
-  await expect(ledger).not.toContainText("for control 12");
   await expect(pinned.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
   expect(feedbackRequests).toBeGreaterThan(0);
@@ -211,6 +219,8 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(pinned.getByText("Unselected private reference", { exact: true })).toHaveCount(0);
   expect(reads).toEqual(["23", "24"]);
   changedDigest = true;
+  await openFeedback();
+  await expect(ledger).not.toContainText("for control 12");
   await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: `Inspect ${ledgerLabel}` }).click();
   const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback." });
@@ -281,7 +291,7 @@ for (const access of [operator, reviewer]) {
       route.fulfill({ json: { access, entries: [], nextBefore: null } }));
     await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/23", (route) =>
       route.fulfill({ json: { access, evidence: { ...evidence, document: stored } } }));
-    await page.goto("/?view=engagements&engagement=audit-1");
+    await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
     const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
     await pinned.getByRole("button", { name: `Inspect ${ledgerLabel}` }).click();
     await expect(pinned.getByText(stored.fileName, { exact: true })).toBeVisible();

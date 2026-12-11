@@ -531,11 +531,11 @@ export function DsrDetailRetentionSection({
               {request.anonymisedAt ? (
                 <StatusMark
                   form="done"
-                  label="Anonymised"
+                  label="Anonymized"
                   detail={<DateText value={request.anonymisedAt} />}
                 />
               ) : closed ? (
-                <StatusMark form="progress" label="Retained until anonymised" />
+                <StatusMark form="progress" label="Retained until anonymized" />
               ) : (
                 <StatusMark form="plain" label="Active request" />
               )}
@@ -543,7 +543,7 @@ export function DsrDetailRetentionSection({
             <MetadataListItem label="Deadline audit trail">
               Kept permanently
             </MetadataListItem>
-            <MetadataListItem label={request.anonymisedAt ? "Anonymised by" : "Logged by"}>
+            <MetadataListItem label={request.anonymisedAt ? "Anonymized by" : "Logged by"}>
               <Person person={request.anonymisedAt ? request.anonymisedBy : request.createdBy} />
             </MetadataListItem>
           </Facts>
