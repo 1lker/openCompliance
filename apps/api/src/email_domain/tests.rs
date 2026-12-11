@@ -1049,10 +1049,7 @@ async fn fixture(resolver: Recorded) -> Fixture {
 
 /// A fixture whose lookups wait for the returned gate, so a run stays in progress while the test acts.
 async fn held_fixture(inner: Recorded) -> (Fixture, Arc<Gated>) {
-    let gate = Arc::new(Gated {
-        inner,
-        open: tokio::sync::Semaphore::new(0),
-    });
+    let gate = Arc::new(Gated::new(inner));
     (fixture_with(gate.clone()).await, gate)
 }
 
@@ -1728,6 +1725,17 @@ struct Gated {
     entered: tokio::sync::watch::Sender<bool>,
 }
 
+impl Gated {
+    fn new(inner: Recorded) -> Self {
+        let (entered, _rx) = tokio::sync::watch::channel(false);
+        Self {
+            inner,
+            open: tokio::sync::Semaphore::new(0),
+            entered,
+        }
+    }
+}
+
 impl DnsResolver for Gated {
     fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
         Box::pin(async move {
@@ -1757,12 +1765,7 @@ struct GatedFixture {
 async fn gated_fixture(inner: Recorded) -> GatedFixture {
     let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
-    let (entered, _rx) = tokio::sync::watch::channel(false);
-    let gate = Arc::new(Gated {
-        inner,
-        open: tokio::sync::Semaphore::new(0),
-        entered,
-    });
+    let gate = Arc::new(Gated::new(inner));
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,
