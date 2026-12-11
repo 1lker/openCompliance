@@ -109,7 +109,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
   const narrow = useIsNarrow();
   const route = useWorkspaceRoute();
   const access = props.access ?? route.access;
-  const canUpload = Boolean(access) && access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
+  const canUpload = access !== undefined && access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
   const resolvedInitialMode: DocumentPinMode = canUpload ? initialMode : "existing";
 
   const [mode, setMode] = useState<DocumentPinMode>(resolvedInitialMode);

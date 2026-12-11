@@ -648,6 +648,9 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
     overdue: true,
     submission: null,
     period: { start: "2026-11-01", end: "2026-11-30", reassignedFromMemberId: null },
+    history: [],
+    reassignments: [],
+    dueDateChanges: [],
   };
   await page.route("**/api/controls/12/evidence-requests/904", (route) =>
     route.fulfill({ json: { access: operator, request: openPeriodRequest } }),

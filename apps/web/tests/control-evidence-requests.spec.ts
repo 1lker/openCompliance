@@ -518,6 +518,7 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await expect(review.getByRole("alert").filter({ hasText: "Could not record the review. Try again." })).toBeVisible();
   await expect(panel.getByText("Follow-up request sent.", { exact: true })).toHaveCount(0);
   await send.press("Enter");
+  await expect(review).toHaveCount(0);
   await expect(panel.getByRole("region", { name: "Internal review", exact: true })).toContainText("Follow-up requested");
   expect(detailIds).toEqual([open.id, child.id, child.id]);
   expect(reviews[2]).toEqual(reviews[1]);
@@ -533,6 +534,7 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await expect(linked).toContainText("Revision 1");
   const form = await chooseNewSubmission(linked);
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
+  await expect(form).toHaveCount(0);
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(linked).toContainText("Control revision 1");
   expect(childWrite?.submission.kind).toBe("record");
