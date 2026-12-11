@@ -30,6 +30,11 @@ use super::{
 };
 use crate::evidence_retention::types::canonical_sha256_prefixed;
 
+/// Largest manifest, signature or `handoff.json` the verifier reads into memory: the exporter's
+/// 8 MiB download budget for `handoff.json` and its generated artifacts
+/// (`audit_engagement::handoff::MAX_DOWNLOAD_BYTES`).
+const MAX_BUFFERED_ENTRY_BYTES: u64 = crate::audit_engagement::handoff::MAX_DOWNLOAD_BYTES as u64;
+
 /// What the verifier found. The package verified only when `problems` is empty.
 #[derive(Debug, Default)]
 pub struct Report {
@@ -177,6 +182,14 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
                 "{}: the archive holds this name more than once",
                 entry.name
             ));
+        }
+    }
+    for name in [MANIFEST_FILE, SIGNATURE_FILE, HANDOFF_FILE] {
+        if by_name
+            .get(name)
+            .is_some_and(|entry| entry.size > MAX_BUFFERED_ENTRY_BYTES)
+        {
+            report.problem(format!("{name}: exceeds the verifier's size limit"));
         }
     }
     if !report.passed() {
