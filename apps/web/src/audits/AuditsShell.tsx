@@ -33,6 +33,7 @@ const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
 ];
 
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
+const EMPTY_GROUPS: readonly InnerNavGroup[] = [];
 const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Audits" }];
 
 export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
@@ -198,32 +199,26 @@ export default function AuditsShell({
 
   const compactTopLevel = !isDetail && isCompact && visibleSections.length > 1;
 
-  const listBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
-    () => (compactTopLevel
-      ? EMPTY_BREADCRUMBS
-      : [{ label: "Audits" }, { label: activeLabel }]),
-    [activeLabel, compactTopLevel],
+  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
+    () => (isDetail
+      ? DETAIL_BREADCRUMBS
+      : compactTopLevel
+        ? EMPTY_BREADCRUMBS
+        : [{ label: "Audits" }, { label: activeLabel }]),
+    [activeLabel, compactTopLevel, isDetail],
   );
-
-  if (isDetail) {
-    return (
-      <PageHostProvider areaBreadcrumbs={DETAIL_BREADCRUMBS}>
-        {children}
-      </PageHostProvider>
-    );
-  }
 
   return (
     <InnerNavLayout
       label="Audits sections"
       heading="Audits"
-      groups={navGroups}
+      groups={isDetail ? EMPTY_GROUPS : navGroups}
       activeId={activeId}
       onSelect={handleSelect}
     >
       <PageHostProvider
         title={compactTopLevel ? "Audits" : undefined}
-        areaBreadcrumbs={listBreadcrumbs}
+        areaBreadcrumbs={areaBreadcrumbs}
       >
         {children}
       </PageHostProvider>
