@@ -6,6 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { reasonText } from "../test-catalog/display";
@@ -29,7 +30,6 @@ import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import { runFailureDetails, runFailureToast } from "./copy";
 import {
   GitlabConnectDrawer,
@@ -540,10 +540,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       }
       : null;
 
-  const linksOut = [
-    { label: "Open Setup check", href: views["setup-check"].href },
-    { label: "Manage connectors", href: views.connectors.href },
-  ];
 
   const headerActions = !canAdminister ? null : !connected ? (
     <>
@@ -553,7 +549,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         isDisabled={anyMutating}
         onClick={() => openConnectDrawer(connection ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label="GitLab connection actions" items={linksOut} />
+      <PageHeaderMenu label="GitLab connection actions" items={connectionHeaderLinks} />
     </>
   ) : (
     <>
@@ -594,7 +590,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
             onClick: openWarningDialog,
           },
           { type: "divider" as const },
-          ...linksOut,
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           {
             label: "Disconnect",

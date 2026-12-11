@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -29,7 +30,6 @@ import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import { renderOverlayError, shouldCloseRenderOverlay } from "./actionResult";
 import { ConnectRenderDrawer } from "./ConnectRenderDrawer";
 import { RenderTestsTable } from "./RenderTestsTable";
@@ -244,10 +244,6 @@ export default function RenderConnection({ access }: {
     else setDisconnectError(renderOverlayError(result));
   }
 
-  const linksOut = [
-    { label: "Open Setup check", href: views["setup-check"].href },
-    { label: "Manage connectors", href: views.connectors.href },
-  ];
 
   const headerActions = !isConnected ? (
     <>
@@ -257,7 +253,7 @@ export default function RenderConnection({ access }: {
         isDisabled={busy !== ""}
         onClick={openConnect}
       />
-      <PageHeaderMenu label="Render connection actions" items={linksOut} />
+      <PageHeaderMenu label="Render connection actions" items={connectionHeaderLinks} />
     </>
   ) : (
     <>
@@ -289,7 +285,7 @@ export default function RenderConnection({ access }: {
             },
           ] : []),
           { type: "divider" as const },
-          ...linksOut,
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           {
             label: "Disconnect",

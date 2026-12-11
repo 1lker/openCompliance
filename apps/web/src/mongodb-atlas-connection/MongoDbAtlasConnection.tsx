@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -31,7 +32,6 @@ import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import {
   buildTestRows,
   connectErrorMessage,
@@ -312,10 +312,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   const runLabel = latestRun ? "Run again" : "Run now";
   const anyBusy = connecting || verifying || starting || savingSchedule || disconnecting;
 
-  const linksOut = [
-    { label: "Open Setup check", href: views["setup-check"].href },
-    { label: "Manage connectors", href: views.connectors.href },
-  ];
 
   const headerActions = !active ? (
     <>
@@ -325,7 +321,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
         isDisabled={anyBusy}
         onClick={() => openConnect(disconnected ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label="MongoDB Atlas connection actions" items={linksOut} />
+      <PageHeaderMenu label="MongoDB Atlas connection actions" items={connectionHeaderLinks} />
     </>
   ) : (
     <>
@@ -357,7 +353,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             { type: "divider" as const },
           ] : []),
           { label: "Update connection", isDisabled: anyBusy, onClick: () => openConnect("update") },
-          ...linksOut,
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           {
             label: "Disconnect",

@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import type { Connector } from "../connectors/transport";
@@ -317,8 +318,7 @@ export default function GoogleWorkspaceConnector({
           ...(canEditSchedule ? [{ label: "Edit schedule", isDisabled: busy, onClick: openSchedule }] : []),
           ...(canDisableSchedule ? [{ label: "Disable schedule", isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
           ...((canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           ...(canDisconnect ? [
             { type: "divider" as const },
             { label: "Disconnect", variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
