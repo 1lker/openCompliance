@@ -29,7 +29,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { DividerRows, ItemLines, MachineText, Region } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
@@ -391,7 +391,6 @@ export default function HomeRecentActivity({
   if (withdrawn) return null;
 
   const remembered = rememberedActivityRows(access);
-  const skeletonRows = remembered === 0 ? 3 : (remembered ?? HOME_PREVIEW_LIMIT);
   const recent = data ? data.events.slice(0, HOME_PREVIEW_LIMIT) : [];
   const roster = new Map<string, string>(
     rosterState.kind === "ready" && rosterState.roster.workspaceId === access.workspaceId
@@ -410,7 +409,11 @@ export default function HomeRecentActivity({
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <RegionSkeleton as="ul" label="Loading recent activity" rows={skeletonRows} />
+          remembered === 0 ? (
+            <RegionSkeleton as="ul" label="Loading recent activity" rows={3} />
+          ) : (
+            <DividerRowsSkeleton kind="log" label="Loading recent activity" rows={remembered ?? HOME_PREVIEW_LIMIT} />
+          )
         )
       ) : recent.length === 0 ? (
         <EmptyState
