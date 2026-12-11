@@ -138,8 +138,9 @@ export function firstAllowedConnectorsAreaHref(access: WorkspaceAccess | undefin
 /**
  * Area host for Connectors, Connector coverage, Prowler scans, and all 36 individual connector screens (Decision 7, IAN-731).
  * - Renders the Connectors inner sidebar (`All connectors`, `Connector coverage`, `Prowler scans` filtered by role
- *   access, plus connected standalone-screen providers under `Connections` for workspace administrators) without a
- *   duplicate tab bar, and supplies Evidence-down breadcrumbs via `PageHostProvider`.
+ *   access, plus only the connected standalone-screen providers under `Connections` for workspace administrators)
+ *   without a duplicate tab bar, and supplies Evidence-down breadcrumbs via `PageHostProvider`. A connector page that
+ *   is not connected keeps the three views and lists no entry of its own.
  * - Limited-role / demo mode issues zero inventory or individual-connector API calls while still showing allowed
  *   overview items when `>= 2` are permitted (`InnerNavLayout` omits both sidebar and compact picker when `<= 1`).
  * - Omits the inner sidebar on Prowler scan record pages (`/connectors/prowler-scans/:id`).
@@ -354,7 +355,6 @@ export default function ConnectorsShell({
     }
 
     return SCREEN_PROVIDER_ORDER.filter((provider) => {
-      if (provider === activeProvider) return true;
       if (isInventoryProvider(provider)) {
         return inventoryByProvider.get(provider)?.collection === "connected";
       }
@@ -367,7 +367,7 @@ export default function ConnectorsShell({
           return Boolean(emailDomainsData && emailDomainsHealth(emailDomainsData) !== "not_configured");
       }
     });
-  }, [activeProvider, canReadConnectors, effectiveInventory, emailDomainsData, googleCloudData, slackData]);
+  }, [canReadConnectors, effectiveInventory, emailDomainsData, googleCloudData, slackData]);
 
   const groups = useMemo<readonly InnerNavGroup[]>(() => {
     const result: InnerNavGroup[] = [];
@@ -409,6 +409,9 @@ export default function ConnectorsShell({
     return result;
   }, [allowedOverview, canReadConnectors, connectedProviders]);
 
+  // A connector that is not connected has no entry, so below 1024 px its page has no picker value; the breadcrumb leads back.
+  const isUnlistedProvider = activeProvider !== undefined && !connectedProviders.includes(activeProvider);
+
   const selectInner = useCallback(
     (id: string) => {
       if (CONNECTOR_TAB_VIEWS.has(id)) {
@@ -434,6 +437,7 @@ export default function ConnectorsShell({
           groups={groups}
           activeId={activeInnerId}
           onSelect={selectInner}
+          hideCompactPicker={isUnlistedProvider}
           hideCompactPickerLabel
         >
           {children}

@@ -283,7 +283,7 @@ test("compliance manager on /connectors/coverage sees only allowed overview link
   expect(inventoryRequests).toBe(0);
 });
 
-test("cold-loading an unconfigured GitHub connector still lists other connected connectors in the inner sidebar", async ({ page }) => {
+test("cold-loading an unconfigured GitHub connector lists only the connected connectors, not GitHub, in the inner sidebar", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.route(connections.github.path, (route) =>
     route.fulfill({ json: connections.github.notSetUp }),
@@ -298,7 +298,8 @@ test("cold-loading an unconfigured GitHub connector still lists other connected 
   await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toBeVisible();
   await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
   await expect(innerNav.getByRole("link", { name: "Snyk", exact: true })).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveCount(0);
+  await expect(innerNav.locator('[aria-current="page"]')).toHaveCount(0);
   expect(reads()).toBe(1);
 
   await innerNav.getByRole("link", { name: "Snyk", exact: true }).click();
