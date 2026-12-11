@@ -260,10 +260,13 @@ test("vendor title links open a side peek with Open full record, survive reload,
   const openFullRecord = await peekFooterAction(peek, "Open full record");
   await expect(openFullRecord.action).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
   if (openFullRecord.menuOpened) {
+    // Escape closes the menu and returns focus to its trigger, whose tooltip takes the next Escape;
+    // move focus back to the peek heading, where the peek opened it, before closing the peek.
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(peek.getByRole("button", { name: PEEK_FOOTER_MORE, exact: true })).toBeFocused();
     await waitForFiniteAnimations(page);
+    await peek.getByRole("heading", { level: 2, name: "Courier Mail" }).focus();
   }
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
