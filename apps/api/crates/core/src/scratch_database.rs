@@ -1299,7 +1299,9 @@ mod tests {
             |(), _stmt| async {
                 (
                     (),
-                    Err(sqlx::Error::Protocol("simulated blank protocol error".into())),
+                    Err(sqlx::Error::Protocol(
+                        "simulated blank protocol error".into(),
+                    )),
                 )
             },
             move |_opts, _name| {
