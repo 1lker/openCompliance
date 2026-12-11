@@ -305,8 +305,7 @@ test("Add evidence counts held risks toward the 50-record limit across policies 
   expect(writes[0]!.riskIds).toHaveLength(2);
 });
 
-// Folded both fail-closed contradicting-acceptance decoder checks (decision null + ownerAcceptance riskRevision mismatch).
-test("an engagement whose risk contradicts its acceptance is not shown", async ({ page }) => {
+test("an engagement whose risk contradicts its acceptance or owner acceptance revision is not shown", async ({ page }) => {
   await mockSession(page, operator);
   const contradicting = { ...independent, acceptance: { ...independent.acceptance, decision: null } };
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
@@ -318,7 +317,6 @@ test("an engagement whose risk contradicts its acceptance is not shown", async (
   await expect(page.getByRole("heading", { name: independent.title })).toHaveCount(0);
   await expect(page.getByText(independent.acceptance.reason.split("\n")[0]!)).toHaveCount(0);
 
-  // Folded: an engagement whose risk contradicts its owner acceptance revision is not shown.
   await page.unrouteAll({ behavior: "wait" });
   await mockSession(page, operator);
   const contradictingOwner = {

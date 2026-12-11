@@ -223,9 +223,12 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
 
   // Below 640 px, Supports and Last complete run remain visible and a row link opens the record page directly.
   await page.setViewportSize({ width: 360, height: 800 });
+  await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
+  const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
+  await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
   await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
-  await testsTable.getByRole("link", { name: "Change approval" }).click();
+  await narrowChangeApprovalLink.click();
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeFocused();
@@ -496,7 +499,6 @@ test("pages the catalog with Pagination, keeps the page in the URL across reload
 });
 
 test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.goto("/tests");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
@@ -565,7 +567,6 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
 
 test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", async ({ page }) => {
   test.setTimeout(120_000);
-  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   const awsEntries: Entry[] = Array.from({ length: 32 }, (_, index) => {
     const number = String(index + 1).padStart(2, "0");
     return {
@@ -672,7 +673,6 @@ test("browser Back closes a switched test peek directly to the filtered page and
 });
 
 test("shows Test unavailable without stale summary facts when opening a peek returns 404", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px a test row opens the record page instead of a side peek.");
   await mockCatalog(page, operator, [github, google]);
   await page.route("**/api/test-catalog/github.change-approval*", (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));

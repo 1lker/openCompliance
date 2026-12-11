@@ -111,7 +111,6 @@ test("a connector opens its tests, controls and requirements in a side panel the
 
 test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", async ({ page }) => {
   test.setTimeout(120_000);
-  test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px the peek fills the width instead of sitting beside the list.");
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
@@ -239,7 +238,6 @@ test("a compliance manager reads each connector's tests and is offered no connec
   await page.keyboard.press("Escape");
   await expect(heading(page)).toBeVisible();
   await expect(connectorRow(page, "GitHub")).toContainText("Connected");
-  if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(page.getByRole("link", { name: "Connectors", exact: true }).first()).toHaveAttribute("href", "/connectors/coverage");
 });
 
@@ -453,7 +451,6 @@ test("the operator's navigation lists the view", async ({ page }) => {
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
   await expect(page.getByRole("main").getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("href", "/connectors/coverage");
-  if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(page.getByRole("link", { name: "Connectors", exact: true }).first())
     .toHaveAttribute("href", "/connectors");
 });

@@ -109,15 +109,12 @@ async function setupCommonRoutes(page: Page, access: WorkspaceAccess) {
   });
 }
 
-/** Opens a finding's full record page from the register (via peek on desktop, directly below 640 px). */
+/** Opens a finding's full record page from the register via its peek dialog. */
 async function openFindingRecord(page: Page, title: string) {
-  const width = page.viewportSize()?.width ?? 1440;
   await page.getByRole("table", { name: "Findings", exact: true }).getByRole("link", { name: title, exact: true }).click();
-  if (width >= 640) {
-    const peek = page.getByRole("dialog", { name: title });
-    await expect(peek).toBeVisible();
-    await peek.getByRole("link", { name: "Open full record", exact: true }).click();
-  }
+  const peek = page.getByRole("dialog", { name: title });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page.getByRole("heading", { name: title, level: 1, exact: true })).toBeVisible();
 }
 
@@ -246,8 +243,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.goto("/?view=findings");
 
-  const findingsHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "External findings";
-  await expect(page.getByRole("heading", { name: findingsHeading, exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
   const list = page.getByRole("table", { name: "Findings", exact: true });
   await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
   // No inline detail panel or peek opens automatically on load.
@@ -313,19 +309,12 @@ test("operator lists findings with cursor pagination, creates with stable reques
   expect(createRequests).toHaveLength(3);
   expect(createRequests[2]?.requestId).not.toBe(createRequests[1]?.requestId);
 
-  const width = page.viewportSize()?.width ?? 1440;
-  if (width >= 640) {
-    const peek = page.getByRole("dialog", { name: createdFinding.title });
-    await expect(peek).toBeVisible();
-    // Let transient GET refresh fail; created finding and stale banner remain visible.
-    releasePostCreateList();
-    await page.keyboard.press("Escape");
-    await expect(peek).toBeHidden();
-  } else {
-    await expect(page.getByRole("heading", { name: createdFinding.title, level: 1, exact: true })).toBeVisible();
-    await returnToFindingsList(page);
-    releasePostCreateList();
-  }
+  const peek = page.getByRole("dialog", { name: createdFinding.title });
+  await expect(peek).toBeVisible();
+  // Let transient GET refresh fail; created finding and stale banner remain visible.
+  releasePostCreateList();
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
 
   await expect(page.getByText("Findings could not be refreshed")).toBeVisible();
   await expect(list.getByRole("link", { name: createdFinding.title, exact: true })).toBeVisible();
@@ -440,17 +429,8 @@ test("tester records original report then retest with validation, requestId stab
 
   await page.goto("/?view=findings");
 
-  // Tester badge visible in shell (or mobile drawer); tester cannot create findings.
-  const viewportWidth = page.viewportSize()?.width ?? 1440;
-  if (viewportWidth >= 1024) {
-    await expect(page.getByText("Tester", { exact: true })).toBeVisible();
-  } else {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-    await expect(drawer.getByText("Tester", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
-  }
+  // Tester badge visible in shell; tester cannot create findings.
+  await expect(page.getByText("Tester", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
   await openFindingRecord(page, sampleFinding1.title);
@@ -864,7 +844,9 @@ test("opens a finding peek on wide screens and navigates directly to the full re
 
   // Below 640 px, row titles link straight to the full record page and move focus to the heading.
   await page.setViewportSize({ width: 360, height: 800 });
+  await expect(table.getByRole("columnheader")).toHaveCount(1);
   const secondLink = table.getByRole("link", { name: sampleFinding2.title, exact: true });
+  await expect(secondLink).toHaveAttribute("href", /finding=finding-102/);
   await secondLink.click();
   const detailHeading = page.getByRole("heading", { name: sampleFinding2.title, level: 1, exact: true });
   await expect(detailHeading).toBeVisible();
