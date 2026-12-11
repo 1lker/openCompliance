@@ -474,7 +474,9 @@ test("retires an entry from its detail with a required reason and lists open req
   await retiredOnField.fill("31 Feb 2026");
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
   await dialog.getByRole("button", { name: "Retire entry" }).click();
+  await expect(retiredOnField).toBeFocused();
   await expect(retiredOnField).toHaveAttribute("aria-invalid", "true");
+  await expect(retiredOnField).toHaveValue("31 Feb 2026");
   await expect(dialog.getByRole("button", { name: "Retire entry" })).toBeEnabled();
   expect(retirements).toHaveLength(0);
   await retiredOnField.fill(retiredOn);
