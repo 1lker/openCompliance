@@ -306,6 +306,8 @@ test("creating a penetration-test finding sets its due date from policy and late
   await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "High");
   await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("8.2");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
+  await drawer.getByRole("button", { name: "Clear selection" }).click();
   await pickPerson(page, drawer, /^Owner/, "Marco Alvarez");
   await drawer.getByRole("textbox", { name: /^References/ }).fill("CVE-2026-9001\nhttps://example.test/advisory/9001");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
@@ -364,7 +366,7 @@ test("creating a penetration-test finding sets its due date from policy and late
   const secondDrawer = page.getByRole("dialog", { name: "Add vulnerability" });
   await secondDrawer.getByRole("textbox", { name: /^Title/ }).fill("Weak JWT signing key");
   await secondDrawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, secondDrawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(secondDrawer, "Owner")).toHaveText("Priya Shah");
   await secondDrawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
   await expect(secondDrawer).toHaveCount(0);
 
@@ -1103,7 +1105,7 @@ test("Add vulnerability form accepts a full 178-character CVSS v4.0 vector", asy
   await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("9.3");
   await drawer.getByRole("textbox", { name: /^Score breakdown/ }).fill(fullVector);
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -1466,7 +1468,7 @@ test("Add vulnerability form loads older Program scope entries across cursor pag
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Outdated TLS on legacy billing database");
   await selectAstryxOption(page, drawer, /^Affected scope entry/, "Legacy Billing DB");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -1544,7 +1546,7 @@ test("Add vulnerability form handles very long deadline policies without crashin
 
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Calendar overflow test finding");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
-  await pickPerson(page, drawer, /^Owner/, "Priya Shah");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
 
   expect(createBodies).toHaveLength(1);
