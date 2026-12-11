@@ -647,7 +647,7 @@ Four areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built fro
 3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, `Connector coverage` and `Prowler scans` (each for the roles that may open it), then a `Connections` group listing each connected provider. A connector that is not connected is not listed, so its page marks no item. A Prowler scan record shows no inner sidebar. There are no area tabs.
 4. **Audit engagement** (`/audits/engagements?engagement=<id>`) — `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
 
-**One width:** every host's sidebar has the same width, the Settings sidebar's natural `settings-sidebar` width with its longest section open (170 px), so the page's content line does not move between sections or connectors. A longer label wraps.
+**One width:** every host's sidebar is 200 px wide (`INNER_NAV_WIDTH` in `InnerNavLayout.tsx`), so the page's content line does not move between sections or connectors. The width comes from the widest inner menu on main, the ISO/IEC 27001 framework workspace menu (199.8 px), and the product owner approved it. A longer label wraps.
 
 **Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow. A connector's page shows the picker only while another connector is connected; when the page is not one of the picker's items, the picker shows the area's name.
 

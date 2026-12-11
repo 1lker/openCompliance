@@ -61,10 +61,10 @@ export type InnerNavLayoutProps = {
 type SelectorOptions = ComponentProps<typeof Selector>["options"];
 
 /**
- * The one desktop width every host shares, in CSS px: the Settings sidebar's natural Astryx
- * `settings-sidebar` width with its longest section (`Evidence retention`) open, so no Settings label wraps.
+ * The one desktop width every host shares, in CSS px: the width of the widest inner menu on main, the
+ * ISO/IEC 27001 framework workspace menu (199.8 px).
  */
-const INNER_NAV_WIDTH = 170;
+const INNER_NAV_WIDTH = 200;
 
 /**
  * Nested area navigation frame (`[T:settings-sidebar:270-343]`):
