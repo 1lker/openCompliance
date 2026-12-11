@@ -175,7 +175,7 @@ const SCOPE_KINDS: ReadonlySet<FrozenScopeEntry["kind"]> = new Set([
   "system", "entity", "environment",
 ]);
 const ACCEPTANCE_STATES: ReadonlySet<RiskAcceptanceState> = new Set([
-  "pending", "approved", "review_due", "rejected", "lapsed", "superseded",
+  "pending", "approved", "review_due", "rejected", "withdrawn", "lapsed", "superseded",
 ]);
 const ACCEPTANCE_REASONS: ReadonlySet<RiskAcceptanceReason> = new Set([
   "RESIDUAL_RISK_WITHIN_APPETITE",

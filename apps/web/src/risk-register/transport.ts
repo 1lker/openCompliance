@@ -496,6 +496,32 @@ export async function decideRiskAcceptance(
   return risk;
 }
 
+/** The server refused this member because they are not the acceptance proposal's proposer. */
+export class NotAcceptanceProposerError extends Error {
+  constructor() {
+    super("not_acceptance_proposer");
+  }
+}
+
+/** Withdraws a pending acceptance proposal as its proposer. */
+export async function withdrawRiskAcceptance(
+  access: WorkspaceAccess, current: Risk, acceptanceId: string, requestId: string, signal: AbortSignal,
+): Promise<Risk> {
+  const body = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
+  const path = `${acceptancesPath(current.id)}/${encodeURIComponent(acceptanceId)}/withdraw`;
+  const { risk, acceptance } = await writeAcceptance(path, access, current, body, signal).catch((failure: unknown) => {
+    if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_acceptance_proposer") {
+      throw new NotAcceptanceProposerError();
+    }
+    throw failure;
+  });
+  if (acceptance.id !== acceptanceId || acceptance.state !== "withdrawn" || acceptance.decision !== null
+    || !acceptance.withdrawal || acceptance.withdrawal.withdrawnByMemberId !== access.memberId) {
+    throw new ControlScopeError();
+  }
+  return risk;
+}
+
 /** The server refused this member because they are not the risk's current owner. */
 export class NotRiskOwnerError extends Error {
   constructor() {
