@@ -781,7 +781,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 191);
+        assert_eq!(count, 197);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -871,7 +871,9 @@ mod tests {
             rules_with("uk-cyber-essentials", "CE-2.5"),
             rule_set(&[
                 "ado-public-projects-approved",
+                "aws-bedrockagentcore-gateway-authorizer",
                 "aws-s3-account-public-access-block",
+                "aws-s3-buckets-not-public",
                 "azure-storage-no-public-blob-access",
                 "bitbucket-repository-visibility-approved",
                 "google-cloud.bq-dataset-not-public",
@@ -2997,5 +2999,75 @@ mod tests {
             atlas_review.contains("CC7.3"),
             "{atlas_alerts} review note must cite CC7.3: {atlas_review}"
         );
+    }
+
+    #[test]
+    fn ian_212_aws_remaining_critical_tests_have_calibrated_direct_mappings() {
+        let new_rules = [
+            "aws-s3-buckets-not-public",
+            "aws-autoscaling-launchconfig-no-public-ip",
+            "aws-bedrockagentcore-runtime-vpc",
+            "aws-bedrockagentcore-gateway-authorizer",
+            "aws-bedrockagentcore-browser-vpc",
+            "aws-bedrockagentcore-code-interpreter-private",
+            "aws-codebuild-no-plaintext-aws-credentials",
+            "aws-dms-replication-instance-not-public",
+            "aws-emr-primary-node-no-public-ip",
+            "aws-emr-block-public-access",
+            "aws-opensearch-in-vpc",
+            "aws-msk-not-public",
+            "aws-sagemaker-notebook-no-direct-internet",
+        ];
+        for rule in new_rules {
+            assert!(
+                find(SHIPPED, rule).is_some(),
+                "{rule} is missing from SHIPPED"
+            );
+            assert!(
+                !direct_codes(rule).is_empty(),
+                "{rule} must carry calibrated direct mappings"
+            );
+        }
+        assert_eq!(
+            direct_codes("aws-s3-buckets-not-public"),
+            direct_codes("aws-s3-account-public-access-block")
+        );
+        assert_eq!(
+            direct_codes("aws-bedrockagentcore-gateway-authorizer"),
+            direct_codes("aws-lambda-function-url-auth")
+        );
+        assert_eq!(
+            direct_codes("aws-opensearch-in-vpc"),
+            direct_codes("aws-redshift-not-public")
+        );
+        for network_rule in [
+            "aws-autoscaling-launchconfig-no-public-ip",
+            "aws-bedrockagentcore-runtime-vpc",
+            "aws-bedrockagentcore-browser-vpc",
+            "aws-bedrockagentcore-code-interpreter-private",
+            "aws-emr-primary-node-no-public-ip",
+            "aws-emr-block-public-access",
+            "aws-sagemaker-notebook-no-direct-internet",
+        ] {
+            assert_eq!(
+                direct_codes(network_rule),
+                direct_codes("aws-ec2-no-admin-ports-open"),
+                "{network_rule} must match network-boundary peer aws-ec2-no-admin-ports-open"
+            );
+        }
+        assert!(
+            direct_codes("aws-codebuild-no-plaintext-aws-credentials")
+                .contains(&("iso-iec-27001".to_owned(), "A.5.17".to_owned()))
+        );
+        assert!(
+            direct_codes("aws-codebuild-no-plaintext-aws-credentials")
+                .contains(&("tr-big-rehberi".to_owned(), "3.2.1.4".to_owned()))
+        );
+        for data_exposure in ["aws-dms-replication-instance-not-public", "aws-msk-not-public"] {
+            let mapped = direct_codes(data_exposure);
+            assert!(mapped.contains(&("eu-gdpr".to_owned(), "ART-32".to_owned())));
+            assert!(mapped.contains(&("uk-gdpr".to_owned(), "ART-32".to_owned())));
+            assert!(mapped.contains(&("tr-kvkk".to_owned(), "MADDE-12-1".to_owned())));
+        }
     }
 }
