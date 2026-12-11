@@ -3,7 +3,7 @@ import type { Page, Route } from "@playwright/test";
 type MockCheck = {
   id: string;
   checkedAt: string;
-  source?: { provider?: string; ruleId?: string; targetName?: string } | null;
+  source?: { provider?: string; ruleId?: string | null; targetName?: string | null } | null;
 } & Record<string, unknown>;
 type ChecksBody = { access?: unknown; checks: MockCheck[] };
 type RouteHandler = (route: Route) => unknown;

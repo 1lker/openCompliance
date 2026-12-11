@@ -183,7 +183,6 @@ export function CheckTable({
             isLabelHidden
             placeholder="All results"
             hasClear
-            isOptional
             options={RESULT_OPTIONS}
             value={filters.result}
             onChange={(value) => onFiltersChange({ ...filters, result: isCheckStatus(value) ? value : null })}
@@ -194,7 +193,6 @@ export function CheckTable({
             placeholder="All connectors"
             hasSearch
             hasClear
-            isOptional
             options={CONNECTOR_OPTIONS}
             value={filters.provider}
             onChange={(value) => onFiltersChange({ ...filters, provider: isConnectorProvider(value) ? value : null })}
