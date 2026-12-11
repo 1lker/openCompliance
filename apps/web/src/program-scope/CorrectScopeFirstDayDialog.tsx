@@ -34,15 +34,21 @@ export default function CorrectScopeFirstDayDialog({
   close: () => void;
 }) {
   const [inScopeFrom, setInScopeFrom] = useState(firstPeriod.inScopeFrom);
+  const [dateRejected, setDateRejected] = useState(false);
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const [wasOpen, setWasOpen] = useState(isOpen);
   const formRef = useRef<HTMLFormElement>(null);
+  const committedDate = useRef<{ value: string; rejected: boolean }>({
+    value: firstPeriod.inScopeFrom,
+    rejected: false,
+  });
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen);
     if (isOpen) {
       setInScopeFrom(firstPeriod.inScopeFrom);
+      setDateRejected(false);
       setReason("");
       setSubmitted(false);
       setFocusInvalid(0);
@@ -50,17 +56,29 @@ export default function CorrectScopeFirstDayDialog({
   }
 
   useEffect(() => {
+    if (isOpen) {
+      committedDate.current = { value: firstPeriod.inScopeFrom, rejected: false };
+    }
+  }, [isOpen, firstPeriod.inScopeFrom]);
+
+  useEffect(() => {
     if (focusInvalid > 0) focusFirstInvalid(formRef.current);
   }, [focusInvalid]);
 
   const trimmed = trimProgramText(reason);
-  const dayError = !isScopeDay(inScopeFrom)
-    ? "Choose the first day in scope."
-    : inScopeFrom === firstPeriod.inScopeFrom
-      ? "Choose a different day from the current first day in scope."
-      : firstPeriod.retiredOn !== null && inScopeFrom > firstPeriod.retiredOn
-        ? "Choose a day on or before the first period's retirement day."
-        : "";
+  function validateDay(value: string, rejected: boolean): string {
+    if (rejected || !isScopeDay(value)) {
+      return "Choose the first day in scope.";
+    }
+    if (value === firstPeriod.inScopeFrom) {
+      return "Choose a different day from the current first day in scope.";
+    }
+    if (firstPeriod.retiredOn !== null && value > firstPeriod.retiredOn) {
+      return "Choose a day on or before the first period's retirement day.";
+    }
+    return "";
+  }
+  const dayError = validateDay(inScopeFrom, dateRejected);
   const reasonError = trimmed === ""
     ? "Enter the reason for correcting the first day in scope."
     : codePointLength(trimmed) > TEXT_MAX
@@ -74,11 +92,13 @@ export default function CorrectScopeFirstDayDialog({
   function submit() {
     setSubmitted(true);
     if (busy) return;
-    if (dayError || reasonError) {
+    const currentDay = committedDate.current.value;
+    const currentDayError = validateDay(currentDay, committedDate.current.rejected || dateRejected);
+    if (currentDayError || reasonError) {
       setFocusInvalid((count) => count + 1);
       return;
     }
-    confirm({ inScopeFrom, reason: trimmed });
+    confirm({ inScopeFrom: currentDay, reason: trimmed });
   }
 
   return (
@@ -96,11 +116,20 @@ export default function CorrectScopeFirstDayDialog({
     >
       <DateField
         label="First day in scope (UTC)"
-        presentation="native"
         isRequired
         isDisabled={busy}
         value={(inScopeFrom || undefined) as DateInputProps["value"]}
-        onChange={(value) => setInScopeFrom(value ?? "")}
+        onChange={(value) => {
+          const next = value ?? "";
+          committedDate.current = { value: next, rejected: false };
+          setDateRejected(false);
+          setInScopeFrom(next);
+        }}
+        onEntryErrorChange={(entryError) => {
+          const rejected = entryError !== null;
+          committedDate.current.rejected = rejected;
+          setDateRejected(rejected);
+        }}
         description={dateDescription}
         status={submitted && dayError ? { type: "error", message: dayError } : undefined}
       />
