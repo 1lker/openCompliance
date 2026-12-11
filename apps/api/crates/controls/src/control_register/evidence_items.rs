@@ -351,7 +351,7 @@ pub fn current_control_revision_join_sql(item_alias: &str, before: Option<&str>)
 /// (`connector_check_records` or `checks.rule`) on the current control revision only, excludes
 /// `not_applicable` outcomes, and never counts a tombstoned check or receipt. When `before` is
 /// supplied, only links recorded before that timestamp count.
-pub fn covering_check_sql(
+fn covering_check_sql(
     item_alias: &str,
     definition_expr: &str,
     control_revision_expr: &str,

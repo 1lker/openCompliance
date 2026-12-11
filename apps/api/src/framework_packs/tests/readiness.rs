@@ -3392,10 +3392,17 @@ async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cut
     )
     .await;
 
-    // Backdate controls, mappings, and items to 20 days ago so they exist before the closed period.
+    // Give R3 control-level manual evidence before the closed period so its control freshness is
+    // Current at as_of = last_day; R3's standing in the closed period then depends strictly on
+    // whether its two required automated items have covering checks recorded before the cut-off.
+    f.evidence(ctrl_later, 1).await;
+
+    // Backdate controls, mappings, manual evidence, and items to 20 days ago so they exist before the closed period.
     for (table, column) in [
         ("program_controls", "created_at"),
+        ("program_control_revisions", "revised_at"),
         ("framework_requirement_mappings", "mapped_at"),
+        ("control_manual_evidence", "recorded_at"),
         ("control_evidence_items", "created_at"),
         ("control_evidence_item_revisions", "revised_at"),
     ] {
@@ -3529,7 +3536,8 @@ async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cut
     assert_eq!(live["readiness"]["figure"]["met"], 2, "{live}");
 
     // 2. Closed period (as_of = last_day): R1 is met; R2 and R3 are unmet because R3's checks
-    //    were linked after the cut-off.
+    //    were linked after the cut-off (even though R3's control-level freshness is Current from
+    //    its backdated manual evidence, both of R3's required items are still uncollected).
     let (status, then) = f.read_period(&closed).await;
     assert_eq!(status, StatusCode::OK, "{then}");
     let then_unmet: Vec<&str> = then["readiness"]["requirements"]
@@ -3540,6 +3548,14 @@ async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cut
         .collect();
     assert_eq!(then_unmet, ["R2", "R3"], "{then}");
     assert_eq!(then["readiness"]["figure"]["met"], 1, "{then}");
+    let ctrl_later_id = ctrl_later.to_string();
+    let r3_then_missing = then["readiness"]["controls"]["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["controlId"] == ctrl_later_id.as_str())
+        .unwrap();
+    assert_eq!(r3_then_missing["documentsNotCollected"], 2, "{r3_then_missing}");
 
     // 3. Revise R1 to revision 2 (without re-linking checks) -> R1's revision-1 explicit and
     //    rule-matched checks no longer cover revision 2, so live readiness flips R1 back to unmet
@@ -3568,6 +3584,19 @@ async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cut
         .find(|row| row["controlId"] == ctrl_covered_id.as_str())
         .unwrap();
     assert_eq!(r1_missing["documentsNotCollected"], 2, "{r1_missing}");
+
+    // Revising R1 after the closed period leaves R1 met in the closed period (its revision as of
+    // last_day is still 1, so its revision-1 checks continue to cover its required items then).
+    let (status, then_after_rev2) = f.read_period(&closed).await;
+    assert_eq!(status, StatusCode::OK, "{then_after_rev2}");
+    let then_after_rev2_unmet: Vec<&str> = then_after_rev2["readiness"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|gap| gap["identifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(then_after_rev2_unmet, ["R2", "R3"], "{then_after_rev2}");
+    assert_eq!(then_after_rev2["readiness"]["figure"]["met"], 1, "{then_after_rev2}");
 
     // 4. Tombstone R3's explicitly linked check -> R3 drops out of live readiness too.
     sqlx::query(
