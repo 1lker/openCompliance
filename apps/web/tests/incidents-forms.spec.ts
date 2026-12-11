@@ -374,7 +374,7 @@ test("creates a security incident without breach fields and closes it without re
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Rotated leaked runner token; no customer data accessible.");
   // First submit hits a 500 server failure: error Banner appears and typed Title stays intact for retry.
   await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
-  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /could not be saved/i })).toBeVisible();
   await expect(titleInput).toHaveValue("Compromised CI deploy token");
 
   await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
