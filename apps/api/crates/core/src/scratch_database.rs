@@ -1020,7 +1020,7 @@ mod tests {
         assert_ne!(key_b, key_tcp);
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn create_database_from_template_retries_53300_on_connect_without_guarding_connect() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let closed_port = listener.local_addr().unwrap().port();
@@ -1160,7 +1160,7 @@ mod tests {
         );
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn create_database_guards_in_flight_cancel_and_io_error_without_dropping_pg_errors() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let closed_port = listener.local_addr().unwrap().port();
