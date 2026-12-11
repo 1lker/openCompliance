@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
+import { formatDate, formatDateTime, formatTime, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
 
 /**
  * A date or time in the product's one format, inside a `<time>` that keeps the
@@ -6,10 +6,18 @@ import { formatDate, formatDateTime, parseInstant, UNAVAILABLE_DATE_TEXT } from 
  * time marks the one place it may break, between the day and the time, so a narrow
  * status can wrap it without cutting either (`ui.css`).
  */
-export function DateText({ value, withTime = false }: { value: string; withTime?: boolean }) {
+export function DateText({
+  value,
+  withTime = false,
+  timeOnly = false,
+}: {
+  value: string;
+  withTime?: boolean;
+  timeOnly?: boolean;
+}) {
   if (!parseInstant(value)) return <>{UNAVAILABLE_DATE_TEXT}</>;
-  const text = withTime ? formatDateTime(value) : formatDate(value);
-  const day = withTime ? text.indexOf(", ") : -1;
+  const text = timeOnly ? formatTime(value) : withTime ? formatDateTime(value) : formatDate(value);
+  const day = withTime && !timeOnly ? text.indexOf(", ") : -1;
   return (
     <time dateTime={value}>
       {day === -1

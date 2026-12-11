@@ -262,7 +262,7 @@ test("replaces Recent checks with five Recent activity sentences starting with a
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(0)).toContainText(/^Priya Shah /);
   await expect(rows.nth(0).getByRole("link", { name: "Access control policy, revision 4", exact: true }))
-    .toHaveAttribute("href", "/policies");
+    .toHaveAttribute("href", "/policies/42");
   await expect(rows.nth(1)).toContainText(/^Daniel Okafor /);
   await expect(rows.nth(1).getByRole("link", { name: sampleCheck.title, exact: true }))
     .toHaveAttribute("href", `/evidence?check=${sampleCheck.id}`);

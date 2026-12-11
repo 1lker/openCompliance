@@ -18,6 +18,7 @@ import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
   ContentStack,
@@ -144,6 +145,7 @@ function NarrowActivityRow({
     <ItemLines>
       <Link
         href={peekHref}
+        hasUnderline
         aria-current={isSelected ? "true" : undefined}
         onClick={(ev) => {
           if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
@@ -157,7 +159,7 @@ function NarrowActivityRow({
         {renderActivityActor(event, renderPerson)}
         <Tooltip content={event.recordedAt}>
           <Text type="supporting" color="secondary" hasTabularNumbers>
-            <CheckTimestamp value={event.recordedAt} />
+            <DateText value={event.recordedAt} timeOnly />
           </Text>
         </Tooltip>
       </InlineRow>
@@ -480,18 +482,22 @@ export default function WorkspaceActivity({
         onOpenChange={setEventTypeMenuOpen}
         onChange={(values) => updateFilters({ kinds: values, peekId: null })}
       />
-      <InlineRow vAlign="end">
-        <DateField
-          label="From (UTC)"
-          value={toDateFieldValue(parsed.from)}
-          onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
-        />
-        <DateField
-          label="To (UTC)"
-          value={toDateFieldValue(parsed.to)}
-          onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
-        />
-      </InlineRow>
+      <DateField
+        label="From (UTC)"
+        isLabelHidden
+        placeholder="From (UTC)"
+        hasClear
+        value={toDateFieldValue(parsed.from)}
+        onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
+      />
+      <DateField
+        label="To (UTC)"
+        isLabelHidden
+        placeholder="To (UTC)"
+        hasClear
+        value={toDateFieldValue(parsed.to)}
+        onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
+      />
     </>
   );
 
@@ -531,6 +537,10 @@ export default function WorkspaceActivity({
     />
   );
 
+  const showFilteredEmpty = Boolean(
+    activity.data && filtered && events.length === 0 && page === 1 && !activity.failure,
+  );
+
   const toolbar = (
     <FilterBar
       label="Filter activity"
@@ -540,7 +550,7 @@ export default function WorkspaceActivity({
       {searchInput}
       {narrow ? (
         <Collapsible
-          defaultIsOpen={secondaryCount > 0}
+          defaultIsOpen={false}
           trigger={(
             <Text as="span" type="label">
               {secondaryCount > 0 ? `Filters (${secondaryCount})` : "Filters"}
@@ -552,7 +562,7 @@ export default function WorkspaceActivity({
           </FilterBar>
         </Collapsible>
       ) : secondaryFilterControls}
-      {filtered && (
+      {filtered && !showFilteredEmpty && (
         <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
       )}
     </FilterBar>
@@ -594,11 +604,11 @@ export default function WorkspaceActivity({
     {
       key: "time",
       header: "Time",
-      width: proportional(2),
+      width: proportional(1.3),
       renderCell: (event) => (
         <Tooltip content={event.recordedAt}>
           <Text hasTabularNumbers>
-            <CheckTimestamp value={event.recordedAt} />
+            <DateText value={event.recordedAt} timeOnly />
           </Text>
         </Tooltip>
       ),
@@ -616,6 +626,7 @@ export default function WorkspaceActivity({
       renderCell: (event) => (
         <Link
           href={activityHref({ ...parsed, peekId: event.id })}
+          hasUnderline
           aria-current={parsed.peekId === event.id ? "true" : undefined}
           onClick={(ev) => {
             if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
@@ -722,7 +733,8 @@ export default function WorkspaceActivity({
   } else if (parsed.to) {
     activeFilterSummaryParts.push(`until ${formatDate(parsed.to)} UTC`);
   }
-  if (parsed.q.trim() !== "") activeFilterSummaryParts.push(`matching "${parsed.q.trim()}"`);
+  const trimmedSearch = parsed.q.trim();
+  if (trimmedSearch !== "") activeFilterSummaryParts.push(`search "${trimmedSearch}"`);
 
   const dayGroups = groupEventsByUtcDay(events);
 
@@ -768,7 +780,9 @@ export default function WorkspaceActivity({
           <EmptyState
             title={filtered ? "No matching activity" : "No activity yet"}
             description={filtered
-              ? `No recorded events match ${activeFilterSummaryParts.join(" · ")}.`
+              ? trimmedSearch !== "" && activeFilterSummaryParts.length === 1
+                ? `No recorded events match "${trimmedSearch}".`
+                : `No recorded events match these filters (${activeFilterSummaryParts.join(" · ")}).`
               : "Recorded workspace changes will appear here. Switch to Viewed or All to inspect read events."}
             headingLevel={2}
             actions={filtered ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
