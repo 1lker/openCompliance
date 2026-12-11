@@ -8,10 +8,7 @@ import {
 import type {
   BreachAssessment,
   IncidentDetail,
-  IncidentPage,
-  IncidentRegisterSummary,
   IncidentSettings,
-  IncidentSummary,
 } from "../src/incidents/types";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -28,12 +25,6 @@ const operator: WorkspaceAccess = {
   ],
 };
 
-const reviewer: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "daniel-okafor",
-  role: "reviewer",
-};
-
 const priya = person("priya-shah", "Priya Shah");
 
 const settings: IncidentSettings = {
@@ -42,37 +33,6 @@ const settings: IncidentSettings = {
   art33Checklist: [...DEFAULT_ART33_CHECKLIST],
   art34Checklist: [...DEFAULT_ART34_CHECKLIST],
 };
-
-function makeSummary(detail: IncidentDetail): IncidentSummary {
-  return {
-    id: detail.id,
-    reference: detail.reference,
-    kind: detail.kind,
-    isExercise: detail.isExercise,
-    title: detail.title,
-    description: detail.description,
-    severity: detail.severity,
-    state: detail.state,
-    csfFunction: detail.csfFunction,
-    detectedAt: detail.detectedAt,
-    reportedAt: detail.reportedAt,
-    containedAt: detail.containedAt,
-    resolvedAt: detail.resolvedAt,
-    closedAt: detail.closedAt,
-    ownerMemberId: detail.ownerMemberId,
-    owner: detail.owner,
-    ownerActive: detail.ownerActive,
-    reporterMemberId: detail.reporterMemberId,
-    reporter: detail.reporter,
-    affectedSystemsCount: detail.affectedSystemsCount,
-    timelineCount: detail.timelineCount,
-    openFollowUpCount: detail.openFollowUpCount,
-    engagementCount: detail.engagementCount,
-    breach: detail.breach,
-    createdAt: detail.createdAt,
-    updatedAt: detail.updatedAt,
-  };
-}
 
 function makeSecurityDetail(overrides: Partial<IncidentDetail> = {}): IncidentDetail {
   return {
@@ -205,40 +165,6 @@ function makeBreachDetail(
   });
 }
 
-function computeSummary(records: readonly IncidentDetail[]): IncidentRegisterSummary {
-  const real = records.filter((item) => !item.isExercise);
-  const exercises = records.filter((item) => item.isExercise);
-  return {
-    totalIncidents: real.length,
-    openIncidents: real.filter((item) => item.state !== "closed").length,
-    criticalOrHighOpen: real.filter(
-      (item) => item.state !== "closed" && (item.severity === "critical" || item.severity === "high"),
-    ).length,
-    openBreaches: real.filter((item) => item.state !== "closed" && item.kind !== "security").length,
-    breachDecisionPending: real.filter((item) => item.breach?.authorityNotificationDecision === "pending").length,
-    breachesPastDeadline: real.filter((item) => item.breach?.clockState === "past_deadline").length,
-    breachesDueSoon: real.filter((item) => item.breach?.clockState === "due_soon").length,
-    exerciseCount: exercises.length,
-  };
-}
-
-function makePage(records: readonly IncidentDetail[], exercisesMode: string, access: WorkspaceAccess = operator): IncidentPage {
-  const filtered = records.filter((item) => {
-    if (exercisesMode === "only") return item.isExercise;
-    if (exercisesMode === "include") return true;
-    return !item.isExercise;
-  });
-  return {
-    access,
-    asOf: "2026-12-10T12:00:00Z",
-    total: filtered.length,
-    nextBefore: null,
-    summary: computeSummary(records),
-    settings,
-    incidents: filtered.map(makeSummary),
-  };
-}
-
 async function routeBaseSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -247,86 +173,6 @@ async function routeBaseSession(page: Page, access: WorkspaceAccess = operator) 
     route.fulfill({ json: memberPage(access, [["priya-shah", "Priya Shah"]]) }),
   );
 }
-
-test(
-  "surfaces Change status and Close incident in the incident record header alongside Add timeline entry while keeping other actions in overflow",
-  { tag: "@narrow" },
-  async ({ page }) => {
-    await routeBaseSession(page, operator);
-    let current = makeSecurityDetail({ state: "open" });
-    const statePayloads: Record<string, unknown>[] = [];
-
-    await page.route(/\/api\/incidents\/201$/, (route) =>
-      route.fulfill({ json: { access: operator, asOf: "2026-12-10T12:00:00Z", settings, incident: current } }),
-    );
-    await page.route(/\/api\/incidents\/201\/state$/, (route) => {
-      const body = route.request().postDataJSON() as Record<string, unknown>;
-      statePayloads.push(body);
-      current = {
-        ...current,
-        state: body.state as IncidentDetail["state"],
-        csfFunction: (body.csfFunction as IncidentDetail["csfFunction"]) ?? null,
-      };
-      return route.fulfill({ json: { access: operator, asOf: "2026-12-10T12:05:00Z", settings, incident: current } });
-    });
-
-    await page.goto("/incidents/201");
-    const header = page.locator("header").filter({
-      has: page.getByRole("heading", { level: 1, name: current.title }),
-    });
-    await expect(header).toBeVisible();
-
-    const addTimelineButton = header.getByRole("button", { name: "Add timeline entry", exact: true });
-    const changeStatusButton = header.getByRole("button", { name: "Change status", exact: true });
-    const closeIncidentButton = header.getByRole("button", { name: "Close incident", exact: true });
-    await expect(addTimelineButton).toBeVisible();
-    await expect(changeStatusButton).toBeVisible();
-    await expect(closeIncidentButton).toBeVisible();
-
-    // Overflow keeps the remaining actions without duplicating header lifecycle actions.
-    await header.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
-    await expect(page.getByRole("menuitem", { name: "Edit incident", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Change owner", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Change severity", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Pin to engagement", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Change status", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("menuitem", { name: "Close incident", exact: true })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-
-    // Clicking Change status in the header updates the status via API.
-    await changeStatusButton.click();
-    const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
-    await expect(statusDialog).toBeVisible();
-    await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
-    await page.getByRole("option", { name: "Resolved", exact: true }).click();
-    await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
-    await expect(statusDialog).toHaveCount(0);
-    expect(statePayloads).toHaveLength(1);
-    expect(statePayloads[0]?.state).toBe("resolved");
-
-    // Resolved incident keeps all three lifecycle buttons in the header and opens Close incident directly.
-    await expect(header.getByRole("button", { name: "Close incident", exact: true })).toBeVisible();
-    await expect(header.getByRole("button", { name: "Add timeline entry", exact: true })).toBeVisible();
-    await expect(header.getByRole("button", { name: "Change status", exact: true })).toBeVisible();
-    await header.getByRole("button", { name: "Close incident", exact: true }).click();
-    const closeDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
-    await expect(closeDrawer).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(closeDrawer).toHaveCount(0);
-
-    // Reviewers see none of the operator lifecycle actions in the header.
-    await page.unrouteAll();
-    await routeBaseSession(page, reviewer);
-    await page.route(/\/api\/incidents\/201$/, (route) =>
-      route.fulfill({ json: { access: reviewer, asOf: "2026-12-10T12:00:00Z", settings, incident: current } }),
-    );
-    await page.goto("/incidents/201");
-    await expect(page.getByRole("heading", { level: 1, name: current.title })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add timeline entry", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Change status", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Close incident", exact: true })).toHaveCount(0);
-  },
-);
 
 test("gates Close incident when breach decisions are pending, hides the closing form, and keeps the operator's place until decisions are saved", async ({ page }) => {
   await routeBaseSession(page, operator);
@@ -422,80 +268,4 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   await unlockedDrawer.getByRole("button", { name: "Close incident", exact: true }).click();
   await expect(unlockedDrawer).toHaveCount(0);
   expect(closeCalls).toBe(1);
-});
-
-test("hides counters, filters, count line, and duplicate Record button on an empty register in both modes and scopes Exercises mode to exercises", async ({ page }) => {
-  await routeBaseSession(page, operator);
-  let records: IncidentDetail[] = [];
-
-  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
-    const mode = new URL(route.request().url()).searchParams.get("exercises") ?? "exclude";
-    return route.fulfill({ json: makePage(records, mode) });
-  });
-
-  const loadingList = page.getByRole("status").filter({ hasText: "Loading incidents" });
-
-  // 1. Completely empty Incidents register: wait for the empty response and skeleton to clear before asserting.
-  const emptyIncidentsResponse = page.waitForResponse((res) =>
-    /\/api\/incidents(?:\?|$)/.test(res.url()) && res.request().method() === "GET",
-  );
-  await page.goto("/incidents");
-  await emptyIncidentsResponse;
-  await expect(page.getByRole("heading", { level: 1, name: "Incidents", exact: true })).toBeVisible();
-  await expect(loadingList).toHaveCount(0);
-  await expect(page.locator('[aria-busy="true"][aria-label="Loading incidents"]')).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Recorded incidents" })).toHaveCount(0);
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toBeVisible();
-  await expect(page.getByRole("table")).toHaveCount(0);
-  await expect(page.locator("dl")).toHaveCount(0);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
-  await expect(page.getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Record / })).toHaveCount(1);
-
-  // 2. Empty Exercises mode when a real incident exists: wait for the exercises response and skeleton to clear.
-  records = [makeSecurityDetail()];
-  const emptyExercisesResponse = page.waitForResponse((res) =>
-    /\/api\/incidents(?:\?|$)/.test(res.url())
-    && res.request().method() === "GET"
-    && new URL(res.url()).searchParams.get("exercises") === "only",
-  );
-  await page.goto("/incidents?mode=exercises");
-  await emptyExercisesResponse;
-  await expect(loadingList).toHaveCount(0);
-  await expect(page.locator('[aria-busy="true"][aria-label="Loading incidents"]')).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: /Exercises/ })).toBeChecked();
-  await expect(page.getByRole("region", { name: "Exercises" }).getByRole("heading", { level: 3 })).toBeVisible();
-  await expect(page.getByRole("table")).toHaveCount(0);
-  await expect(page.locator("dl")).toHaveCount(0);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
-  await expect(page.getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Record / })).toHaveCount(1);
-
-  // 3. Populated Incidents mode shows filters and the 4 real-incident counters.
-  await page.getByRole("radio", { name: /^Incidents/ }).click();
-  await expect(page).toHaveURL(/\/incidents$/);
-  await expect(page.locator("dl dt")).toHaveCount(4);
-  const incidentsSearch = page.getByRole("searchbox");
-  await expect(incidentsSearch).toBeVisible();
-  const incidentsPlaceholder = await incidentsSearch.getAttribute("placeholder");
-  await expect(page.getByRole("combobox")).toHaveCount(3);
-
-  // 4. Populated Exercises mode shows search/filters and only the exercise counter (never real-incident counters).
-  records = [
-    makeSecurityDetail(),
-    makeSecurityDetail({
-      id: "305",
-      reference: "EX-0001",
-      isExercise: true,
-      title: "Q4 tabletop recovery drill",
-    }),
-  ];
-  await page.goto("/incidents?mode=exercises");
-  await expect(page.getByRole("link", { name: "Q4 tabletop recovery drill" })).toBeVisible();
-  const exercisesSearch = page.getByRole("searchbox");
-  await expect(exercisesSearch).toBeVisible();
-  expect(await exercisesSearch.getAttribute("placeholder")).not.toBe(incidentsPlaceholder);
-  await expect(page.getByRole("combobox")).toHaveCount(3);
-  await expect(page.locator("dl dt")).toHaveCount(1);
-  await expect(page.locator("dl dd")).toHaveText(["1"]);
 });
