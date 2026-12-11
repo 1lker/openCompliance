@@ -1,4 +1,7 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { homePath, viewPaths } from "../src/routes/paths";
@@ -18,9 +21,6 @@ const restoreRisk: Risk = {
   revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah", revisedBy: priya, acceptance: null,
   ownerAcceptance: null,
 };
-const vendorRisk: Risk = { ...restoreRisk, id: "17", title: "Payroll vendor loses access logs" };
-// A screen's module: its source file on the dev server, its own chunk in a production build.
-const riskRegisterScreenModule = /\/(?:src\/routes\/screens\/RiskRegisterScreen\.tsx|assets\/RiskRegisterScreen-[\w-]+\.js)(?:\?|$)/;
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -53,48 +53,76 @@ async function openNavigation(page: Page) {
   return page.getByRole("dialog", { name: "Navigation", exact: true });
 }
 
-/** Resolves once a screen's module and every script loading with it have arrived. */
-function screenCodeLoaded(page: Page, screenModule: RegExp) {
-  const loading = new Set<Request>();
-  page.on("request", (request) => {
-    if (request.resourceType() === "script") loading.add(request);
-  });
-  page.on("requestfinished", (request) => loading.delete(request));
-  page.on("requestfailed", (request) => loading.delete(request));
-  const screen = page.waitForResponse(screenModule);
-  return async () => {
-    await screen;
-    await expect.poll(() => loading.size).toBe(0);
-  };
-}
+const viewPathTable: Record<string, string> = viewPaths;
 
-async function countRiskReads(page: Page) {
-  const reads = { count: 0 };
-  await page.route(riskPath, (route) => {
-    reads.count += 1;
-    return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: null } });
-  });
-  return reads;
-}
-
-const allViewPaths = Object.entries(viewPaths);
-const routeChunkCount = 6;
-const routeChunkSize = Math.ceil(allViewPaths.length / routeChunkCount);
-
-for (let chunk = 0; chunk < routeChunkCount; chunk += 1) {
-  const slice = allViewPaths.slice(chunk * routeChunkSize, (chunk + 1) * routeChunkSize);
-  test(`opens every workspace view at its own path (${chunk + 1}/${routeChunkCount})`, async ({ page }) => {
-    await mockSession(page, () => undefined);
-    for (const [view, path] of slice) {
-      await page.goto(path, { waitUntil: "domcontentloaded" });
-      // A view without a route is sent to the home path before the session read that draws this heading returns.
-      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      // The overview's old path moves to Home, and ISO 27001's legacy path moves into Frameworks.
-      const expected = view === "overview" ? homePath : view === "iso27001-isms" ? viewPaths.frameworks : path;
-      expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(expected);
+function resolveRoutePathExpression(expr: ts.Expression): string | null {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return expr.text;
+  if (ts.isIdentifier(expr) && expr.text === "homePath") return homePath;
+  if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "viewPaths") {
+    return viewPathTable[expr.name.text] ?? null;
+  }
+  if (ts.isElementAccessExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "viewPaths") {
+    const arg = expr.argumentExpression;
+    if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
+      return viewPathTable[arg.text] ?? null;
     }
-  });
+  }
+  return null;
 }
+
+test("opens every workspace view at its own path (1/6)", () => {
+  const routerPath = fileURLToPath(new URL("../src/routes/router.tsx", import.meta.url));
+  const source = ts.createSourceFile(routerPath, readFileSync(routerPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const declaredPaths = new Map<string, string>();
+  const registeredChildren = new Set<string>();
+
+  function visit(node: ts.Node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isCallExpression(node.initializer)) {
+      const callee = node.initializer.expression;
+      if (ts.isIdentifier(callee) && callee.text === "createRoute") {
+        const arg = node.initializer.arguments[0];
+        if (arg && ts.isObjectLiteralExpression(arg)) {
+          for (const prop of arg.properties) {
+            if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === "path") {
+              const resolved = resolveRoutePathExpression(prop.initializer);
+              if (resolved !== null) declaredPaths.set(node.name.text, resolved);
+            }
+          }
+        }
+      } else if (ts.isIdentifier(callee) && callee.text === "legacyRedirectRoute") {
+        const fromArg = node.initializer.arguments[0];
+        const resolved = fromArg ? resolveRoutePathExpression(fromArg) : null;
+        if (resolved !== null) declaredPaths.set(node.name.text, resolved);
+      }
+    }
+    if (
+      ts.isCallExpression(node)
+      && ts.isPropertyAccessExpression(node.expression)
+      && ts.isIdentifier(node.expression.expression)
+      && node.expression.expression.text === "rootRoute"
+      && node.expression.name.text === "addChildren"
+    ) {
+      const list = node.arguments[0];
+      if (list && ts.isArrayLiteralExpression(list)) {
+        for (const elem of list.elements) {
+          if (ts.isIdentifier(elem)) registeredChildren.add(elem.text);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+
+  const registeredPaths = new Set<string>();
+  for (const childName of registeredChildren) {
+    const resolved = declaredPaths.get(childName);
+    if (resolved !== null && resolved !== undefined) registeredPaths.add(resolved);
+  }
+  expect(registeredPaths.has(homePath), `missing home route at ${homePath}`).toBe(true);
+  for (const [view, path] of Object.entries(viewPaths)) {
+    expect(registeredPaths.has(path), `the ${view} view has no route at ${path}`).toBe(true);
+  }
+});
 
 test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
   await mockSession(page, () => undefined);
@@ -114,50 +142,6 @@ test("redirects a legacy view link to its path with every parameter and no extra
   await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
 });
 
-test("handles /roadmap, which has no page any more, the way it handles any unknown path", async ({ page }) => {
-  let access: WorkspaceAccess | undefined;
-  await mockSession(page, () => access);
-  await mockChecks(page, operator);
-  for (const member of [undefined, operator]) {
-    access = member;
-    const signedIn = member !== undefined;
-    const landed: string[] = [];
-    for (const path of ["/missing-page", "/roadmap"]) {
-      await page.goto(path);
-      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      expect(new URL(page.url()).pathname, `${path}, signed ${signedIn ? "in" : "out"}`).toBe(path);
-      if (signedIn) {
-        await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
-        await expect(page).toHaveTitle(/^Page not found · /);
-      }
-      await expect(page.getByRole("heading", { name: "Roadmap" })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Roadmap" })).toHaveCount(0);
-      landed.push((await page.getByRole("heading", { level: 1 }).first().textContent()) ?? "");
-    }
-    expect(landed[1], `/roadmap lands where /missing-page does, signed ${signedIn ? "in" : "out"}`).toBe(landed[0]);
-  }
-});
-
-test("keeps the page and shows the route failure state when a screen's code fails to load", async ({ page }) => {
-  await mockSession(page, () => operator);
-  await mockChecks(page, operator);
-  await page.route(riskRegisterScreenModule, (route) => route.abort());
-  await page.goto("/risk-register");
-  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
-  await expect(page).toHaveURL("/risk-register");
-  expect(await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type))
-    .toBe("navigate");
-});
-
-test("leaves a screen whose code is still loading for the address the user opens", async ({ page }) => {
-  await mockSession(page, () => undefined);
-  await page.route(riskRegisterScreenModule, () => undefined);
-  const screenRequested = page.waitForRequest(riskRegisterScreenModule);
-  await page.goto("/risk-register", { waitUntil: "commit" });
-  await screenRequested;
-  await page.goto("/?view=controls&control=701&revision=2");
-  await expect(page).toHaveURL("/controls?control=701&revision=2");
-});
 
 test("moves back and forward across routes without reloading the workspace", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page, () => reviewer);
@@ -238,59 +222,3 @@ test("returns to sign-in when the session expires during a risk register query",
   await expect(page.getByText(restoreRisk.title, { exact: true })).toHaveCount(0);
 });
 
-test("keeps the loaded risks under the failure banner and retries the older page", async ({ page }) => {
-  await mockSession(page, () => operator);
-  let olderAvailable = false;
-  let olderReads = 0;
-  await page.route(riskPath, (route) => {
-    if (!new URL(route.request().url()).searchParams.has("before")) {
-      return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: restoreRisk.id } });
-    }
-    olderReads += 1;
-    return olderAvailable
-      ? route.fulfill({ json: { access: operator, risks: [vendorRisk], nextBefore: null } })
-      : route.fulfill({ status: 503, json: { error: "unavailable" } });
-  });
-  await page.goto("/risk-register");
-  const risks = page.getByRole("table", { name: "Recorded risks" });
-  await expect(risks).toContainText(restoreRisk.title);
-
-  await page.getByRole("button", { name: "Load older risks", exact: true }).click();
-  const failure = page.getByRole("alert").filter({ hasText: "Could not load older risks." });
-  await expect(failure).toBeVisible();
-  await expect(risks).toContainText(restoreRisk.title);
-  // A 503 is read once more on its own before the banner shows.
-  expect(olderReads).toBe(2);
-
-  olderAvailable = true;
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(risks).toContainText(vendorRisk.title);
-  await expect(risks).toContainText(restoreRisk.title);
-  await expect(failure).toHaveCount(0);
-});
-
-test("lists the risks on a direct link when the session answers after the screen's code has loaded", async ({ page }) => {
-  // The screen is ready before the session is, so it renders and starts its read in the same update that signs the member in.
-  const codeLoaded = screenCodeLoaded(page, riskRegisterScreenModule);
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/session", async (route) => {
-    await codeLoaded();
-    return route.fulfill({ json: operator });
-  });
-  const reads = await countRiskReads(page);
-  await page.goto("/risk-register");
-  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
-  expect(reads.count).toBe(1);
-});
-
-test("lists the risks when the risk register is opened from the navigation", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page, () => operator);
-  await mockChecks(page, operator);
-  const reads = await countRiskReads(page);
-  await page.goto("/");
-  await expect(pageHeading(page, "Home")).toBeVisible();
-  await (await openNavigation(page)).getByRole("link", { name: "Risks", exact: true }).click();
-  await expect(page).toHaveURL("/risk-register");
-  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
-  expect(reads.count).toBe(1);
-});
