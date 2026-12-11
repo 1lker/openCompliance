@@ -176,8 +176,8 @@ pub(crate) async fn execute(
     if !store::lock_claim(&mut tx, claim).await? {
         return Ok(());
     }
-    let still_listed = store::listed_names(&mut tx, workspace).await?;
-    runs.retain(|run| still_listed.contains(&run.domain.name));
+    let still_listed = store::listed_domains(&mut tx, workspace).await?;
+    runs.retain(|run| still_listed.contains(&run.domain));
     for run in &runs {
         for result in &run.results {
             record(&mut tx, workspace, result).await?;

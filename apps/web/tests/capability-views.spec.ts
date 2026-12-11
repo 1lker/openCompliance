@@ -1303,7 +1303,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   await riskDrawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
   await expect(riskDrawer).toHaveCount(0);
   expect(riskDecisions).toHaveLength(1);
-  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }).click();
+  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register$/);
   await expect(page.getByRole("table", { name: "Recorded risks" }).getByText(riskRecord.title)).toBeVisible();
   await expect(page.getByRole("button", { name: "Add risk" })).toHaveCount(0);

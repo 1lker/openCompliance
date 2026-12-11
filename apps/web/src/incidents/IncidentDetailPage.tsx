@@ -35,6 +35,8 @@ import {
   TabPanel,
   TightStack,
 } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -961,6 +963,7 @@ export default function IncidentDetailPage({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseIncidentDetailRoute(search), [search]);
+  const host = usePageHostContext();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -998,59 +1001,59 @@ export default function IncidentDetailPage({
   });
 
   const backHref = incidentsBreadcrumbHref(route.from);
-  const crumbs = (
+  const crumbs = (current: string) => (
     <Breadcrumbs label="Incident navigation">
       <BreadcrumbItem href={backHref}>Incidents</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{incident?.reference ?? "Incident"}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (detail.unavailable) {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Incident unavailable"
-            description="Your workspace access changed while reading this incident."
-            actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Incident" breadcrumbs={crumbs("Unavailable")}>
+        <EmptyState
+          headingLevel={2}
+          title="Incident unavailable"
+          description="Your workspace access changed while reading this incident."
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
       </Page>
     );
   }
 
   if (detail.notFound) {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Incident not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<Button label="Back to incidents" variant="secondary" href={backHref} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Incident" breadcrumbs={crumbs("Not found")}>
+        <EmptyState
+          headingLevel={2}
+          title="Incident not found"
+          description="It may not exist, or it may not be shared with you."
+          actions={<Link href={backHref} hasUnderline>Back to incidents</Link>}
+        />
       </Page>
     );
   }
 
   if (!incident) {
+    if (detail.isError) {
+      return (
+        <Page type="record" title="Incident" breadcrumbs={crumbs("Load error")}>
+          <PageFailure
+            kind="load"
+            title="Could not load incident."
+            onRetry={detail.retry}
+          />
+        </Page>
+      );
+    }
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          {crumbs}
-          {detail.isError ? (
-            <PageFailure
-              kind="load"
-              title="Could not load incident."
-              onRetry={detail.retry}
-            />
-          ) : (
-            <PageSkeleton kind="record" label="Loading incident" />
-          )}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs("Loading")}
+          />
+          <PageSkeleton kind="record" label="Loading incident" />
         </ContentStack>
       </Page>
     );
@@ -1274,7 +1277,7 @@ export default function IncidentDetailPage({
   return (
     <Page
       type="record"
-      breadcrumbs={crumbs}
+      breadcrumbs={crumbs(incident.reference)}
       title={incident.title}
       description={summaryLine}
       headingRef={headingRef}

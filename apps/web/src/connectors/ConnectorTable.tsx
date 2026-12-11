@@ -329,10 +329,11 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
 }
 
 /** Every connector the release ships: its name opens its own page, and an enabled one carries its actions here. */
-export default function ConnectorTable({ rows, layout, onAction }: {
+export default function ConnectorTable({ rows, layout, onAction, emptyState }: {
   rows: ConnectorRow[];
   layout: ConnectorLayout;
   onAction: (connector: Connector, action: ConnectorAction) => void;
+  emptyState?: ReactNode;
 }) {
   const identity: TableColumn<ConnectorRow> = {
     key: "connector",
@@ -384,6 +385,7 @@ export default function ConnectorTable({ rows, layout, onAction }: {
       idKey="provider"
       verticalAlign="top"
       columns={columns}
+      emptyState={emptyState}
     />
   );
 }
