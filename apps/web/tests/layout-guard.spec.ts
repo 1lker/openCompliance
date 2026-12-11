@@ -4,6 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Check } from "../src/api";
+import type { components } from "../src/generated/schema";
+import type { WorkItem } from "../src/my-work/transport";
 import { activityEvent, activityPath, operator, priya } from "./support/activityMocks";
 import { routeChecks } from "./support/checkRoutes";
 import { mockOperatorWorkspace, routeOpenedCheck } from "./support/headerViews";
@@ -87,46 +89,100 @@ async function measurePageScrollOwnership(page: Page) {
         ) ?? null
       : null;
     const splitPanes = main?.querySelector<HTMLElement>(".oc-split-panes") ?? null;
-    const isScrollable = (el: HTMLElement | null) => {
+    const detailPane = splitPanes?.querySelector<HTMLElement>(':scope > [role="complementary"]') ?? null;
+    const allowsScroll = (el: HTMLElement | null) => {
       if (!el) return false;
       const style = window.getComputedStyle(el);
-      return (style.overflowY === "auto" || style.overflowY === "scroll") && el.scrollHeight > el.clientHeight + 2;
+      return style.overflowY === "auto" || style.overflowY === "scroll";
     };
+    const isScrollable = (el: HTMLElement | null) =>
+      allowsScroll(el) && el !== null && el.scrollHeight > el.clientHeight + 2;
 
     const mainScrollable = isScrollable(main);
+    const innerAllowsScroll = allowsScroll(inner);
     const innerScrollable = isScrollable(inner);
+    const detailAllowsScroll = allowsScroll(detailPane);
+    const detailScrollable = isScrollable(detailPane);
     const splitPanesScrollable = isScrollable(splitPanes);
     const headingTopBefore = heading?.getBoundingClientRect().top ?? 0;
 
     let headingScrolledWithMain = false;
     if (main && mainScrollable) {
-      const target = Math.min(240, main.scrollHeight - main.clientHeight);
-      main.scrollTop = target;
+      const previousTop = main.scrollTop;
+      const maxTop = main.scrollHeight - main.clientHeight;
+      main.scrollTop = previousTop > 20 ? 0 : Math.min(240, maxTop);
       const after = heading?.getBoundingClientRect().top ?? headingTopBefore;
-      headingScrolledWithMain = after < headingTopBefore - 10;
-      main.scrollTop = 0;
+      headingScrolledWithMain = Math.abs(after - headingTopBefore) > 10;
+      main.scrollTop = previousTop;
     }
 
     let headingStayedPinnedOnInnerScroll = false;
     if (inner && innerScrollable) {
-      const target = Math.min(240, inner.scrollHeight - inner.clientHeight);
-      inner.scrollTop = target;
+      const previousTop = inner.scrollTop;
+      const maxTop = inner.scrollHeight - inner.clientHeight;
+      inner.scrollTop = previousTop > 20 ? 0 : Math.min(240, maxTop);
       const after = heading?.getBoundingClientRect().top ?? headingTopBefore;
       headingStayedPinnedOnInnerScroll = Math.abs(after - headingTopBefore) <= 1;
-      inner.scrollTop = 0;
+      inner.scrollTop = previousTop;
     }
+
+    const mainHeight = main ? main.getBoundingClientRect().height : 0;
+    const viewportHeight = window.innerHeight;
 
     return {
       mainScrollable,
+      innerAllowsScroll,
       innerScrollable,
+      detailAllowsScroll,
+      detailScrollable,
       splitPanesScrollable,
-      mainHeight: main ? main.getBoundingClientRect().height : 0,
-      viewportHeight: window.innerHeight,
+      mainMeetsHeightFloor: mainHeight > viewportHeight * 0.6,
       headingScrolledWithMain,
       headingStayedPinnedOnInnerScroll,
       horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
   });
+}
+
+async function measureScrolledSelectionToolbar(page: Page, toolbarName: string) {
+  return page.evaluate((name) => {
+    const main = document.querySelector<HTMLElement>('.astryx-layout-content[role="main"]');
+    const heading = document.querySelector<HTMLElement>("h1");
+    const toolbar = document.querySelector<HTMLElement>(`[role="toolbar"][aria-label="${name}"]`);
+    const frame = toolbar?.closest<HTMLElement>(".oc-selection-toolbar") ?? null;
+    if (!main || !heading || !toolbar || !frame) {
+      return {
+        found: false,
+        headingScrolledOff: false,
+        inViewport: false,
+        stuckToBottom: false,
+        sticky: false,
+        horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    }
+
+    const previousTop = main.scrollTop;
+    main.scrollTop = 0;
+    const mainRect = main.getBoundingClientRect();
+    const headingRectBefore = heading.getBoundingClientRect();
+    const maxScroll = Math.max(0, main.scrollHeight - main.clientHeight);
+    const minOffscreenScroll = Math.max(320, Math.ceil(headingRectBefore.bottom - mainRect.top + 40));
+    main.scrollTop = Math.min(minOffscreenScroll, Math.floor(maxScroll / 2));
+
+    const headingRect = heading.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    const position = window.getComputedStyle(frame).position;
+    main.scrollTop = previousTop;
+
+    return {
+      found: true,
+      headingScrolledOff: headingRect.bottom <= mainRect.top + 1,
+      inViewport: frameRect.height > 0 && frameRect.top >= mainRect.top - 1 && frameRect.bottom <= mainRect.bottom + 1,
+      stuckToBottom: Math.abs(frameRect.bottom - mainRect.bottom) <= 2,
+      sticky: position === "sticky",
+      horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  }, toolbarName);
 }
 
 test("Page unpins its header on short and text-zoomed viewports and keeps it pinned at desktop height", async ({ page }) => {
@@ -143,6 +199,13 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
   await page.route(activityPath, (route) =>
     route.fulfill({ json: { access: operator, events, nextBefore: null } }),
   );
+  const observations = Array.from({ length: 18 }, (_, index) => ({
+    id: `obs-${index + 1}`,
+    label: `Observation ${index + 1}`,
+    detail: `Verified deployment review artifact ${index + 1} with independent approver sign-off.`,
+    recordedAt: `2026-12-07T08:${String(59 - index).padStart(2, "0")}:00Z`,
+    source: "github:pull_request_review",
+  }));
   const makeCheck = (index: number): Check => ({
     id: `check-${index + 1}`,
     title: `Automated check ${index + 1}`,
@@ -151,12 +214,71 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
     checkedAt: `2026-12-07T09:${String(59 - index).padStart(2, "0")}:00Z`,
     status: "passed",
     rule: "Production repositories must retain verified change records.",
-    observations: [],
+    observations: index === 0 ? observations : [],
   });
   const firstCheck = makeCheck(0);
   const checks = Array.from({ length: 25 }, (_, index) => (index === 0 ? firstCheck : makeCheck(index)));
   await routeOpenedCheck(page, firstCheck);
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks } }));
+
+  const controls: components["schemas"]["Control"][] = Array.from({ length: 25 }, (_, index) => ({
+    id: String(index + 1),
+    title: `Control ${index + 1}`,
+    objective: `Verify requirement ${index + 1}.`,
+    scope: "Production",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: priya,
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-01-12",
+    createdByMemberId: operator.memberId,
+    createdAt: "2026-12-01T09:00:00Z",
+    revision: 2,
+    revisedByMemberId: operator.memberId,
+    revisedBy: priya,
+    revisedAt: "2026-12-01T12:00:00Z",
+  }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls, nextBefore: null } }),
+  );
+
+  const overdueItems: WorkItem[] = Array.from({ length: 25 }, (_, index) => ({
+    kind: "control_review",
+    id: String(800 + index),
+    title: `Quarterly control review ${index + 1}`,
+    primaryAction: "review_control",
+    parentId: null,
+    revision: 1,
+    checkId: null,
+    evidenceRevisionDigest: null,
+    detail: null,
+    dueOn: "2026-11-28",
+    waitingSince: null,
+    count: 1,
+    owner: priya,
+    ownerActive: true,
+    canAssignOwner: true,
+    canMoveDueDate: true,
+  }));
+  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        asOf: "2026-12-03T09:00:00Z",
+        dueSoonDays: 7,
+        asked: ["control_review"],
+        groups: {
+          overdue: { total: overdueItems.length, items: overdueItems, nextCursor: null },
+          dueSoon: emptyGroup,
+          upcoming: emptyGroup,
+          waiting: emptyGroup,
+          noDate: emptyGroup,
+        },
+      },
+    }),
+  );
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/settings/activity");
@@ -174,11 +296,10 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
   await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
     mainScrollable: true,
     innerScrollable: false,
+    mainMeetsHeightFloor: true,
     headingScrolledWithMain: true,
     horizontalOverflow: 0,
   });
-  const zoomedActivity = await measurePageScrollOwnership(page);
-  expect(zoomedActivity.mainHeight).toBeGreaterThan(zoomedActivity.viewportHeight * 0.6);
 
   // 200% root text resize at desktop height also unpins the header, then restores pinning at default scale.
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -188,6 +309,7 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
   await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
     mainScrollable: true,
     innerScrollable: false,
+    mainMeetsHeightFloor: true,
     headingScrolledWithMain: true,
   });
   await page.evaluate(() => {
@@ -199,14 +321,126 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
     headingStayedPinnedOnInnerScroll: true,
   });
 
-  // Split-view Page (/evidence) also unpins its header at 200% zoom so split panes do not trap scroll.
-  await page.setViewportSize({ width: 720, height: 450 });
+  // Split-view Page (/evidence) keeps pinned header + pane scroll at 1440x900, unpins cleanly on wide
+  // text-zoomed (!isCompact && isAutoHeight) and 200%-zoomed viewports, and restores desktop pinning.
   await page.goto("/evidence");
   await expect(page.getByRole("link", { name: /Automated check 1\b/ }).first()).toBeVisible();
+  await expect(page.getByText("Observation 18", { exact: true })).toBeVisible();
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: false,
+    innerScrollable: true,
+    detailScrollable: true,
+    headingStayedPinnedOnInnerScroll: true,
+    horizontalOverflow: 0,
+  });
+
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const list = document.querySelector<HTMLElement>('.astryx-layout-content[role="main"] .astryx-layout-content');
+        if (list) list.scrollTop = 120;
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
   await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
     mainScrollable: true,
+    innerAllowsScroll: false,
+    innerScrollable: false,
+    detailAllowsScroll: false,
+    detailScrollable: false,
     splitPanesScrollable: false,
+    mainMeetsHeightFloor: true,
     headingScrolledWithMain: true,
+    horizontalOverflow: 0,
+  });
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: false,
+    innerScrollable: true,
+    detailScrollable: true,
+    headingStayedPinnedOnInnerScroll: true,
+    horizontalOverflow: 0,
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.querySelector<HTMLElement>('.astryx-layout-content[role="main"] .astryx-layout-content')?.scrollTop ?? 0,
+      ),
+    )
+    .toBeGreaterThanOrEqual(80);
+
+  await page.setViewportSize({ width: 720, height: 450 });
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: true,
+    innerAllowsScroll: false,
+    innerScrollable: false,
+    detailAllowsScroll: false,
+    detailScrollable: false,
+    splitPanesScrollable: false,
+    mainMeetsHeightFloor: true,
+    headingScrolledWithMain: true,
+    horizontalOverflow: 0,
+  });
+
+  // Bulk-selection toolbars follow the same rule as Page header pinning: pinned header slot at desktop
+  // height, bottom-sticky bar below the table whenever Page unpins its header (720x450 and 200% text).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/controls");
+  const controlsTable = page.getByRole("table", { name: "Control definitions", exact: true });
+  await controlsTable.getByRole("checkbox", { name: "Select Control 1", exact: true }).check();
+  await expect(page.getByRole("toolbar", { name: "Selected controls", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search controls", exact: true })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 720, height: 450 });
+  await expect(page.getByRole("searchbox", { name: "Search controls", exact: true })).toBeVisible();
+  await expect.poll(() => measureScrolledSelectionToolbar(page, "Selected controls")).toEqual({
+    found: true,
+    headingScrolledOff: true,
+    inViewport: true,
+    stuckToBottom: true,
+    sticky: true,
+    horizontalOverflow: 0,
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect.poll(() => measureScrolledSelectionToolbar(page, "Selected controls")).toEqual({
+    found: true,
+    headingScrolledOff: true,
+    inViewport: true,
+    stuckToBottom: true,
+    sticky: true,
+    horizontalOverflow: 0,
+  });
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await expect(page.getByRole("toolbar", { name: "Selected controls", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search controls", exact: true })).toHaveCount(0);
+
+  // My work uses the same bottom-sticky placement at 200% zoom while keeping both actions side-by-side (>= 640 px).
+  await page.setViewportSize({ width: 720, height: 450 });
+  await page.goto("/my-work");
+  await page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Quarterly control review 1" }).check();
+  const myWorkToolbar = page.getByRole("toolbar", { name: "Selected work items", exact: true });
+  await expect(myWorkToolbar.getByRole("button", { name: "Assign owner", exact: true })).toBeVisible();
+  await expect(myWorkToolbar.getByRole("button", { name: "Move due date", exact: true })).toBeVisible();
+  await expect.poll(() => measureScrolledSelectionToolbar(page, "Selected work items")).toEqual({
+    found: true,
+    headingScrolledOff: true,
+    inViewport: true,
+    stuckToBottom: true,
+    sticky: true,
     horizontalOverflow: 0,
   });
 });
