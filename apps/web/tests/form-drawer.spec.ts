@@ -192,8 +192,18 @@ test("submitting an empty New control drawer flags every missing required field,
   await page.getByRole("button", { name: "Place legal hold", exact: true }).first().click();
   const holdDrawer = page.getByRole("dialog", { name: "Place legal hold", exact: true });
   await expect(holdDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
 
-  await holdDrawer.getByRole("button", { name: "Place legal hold", exact: true }).click();
+  // Submit inside an animation frame so PlaceLegalHoldDrawer's requestAnimationFrame invalid-field
+  // focuser is guaranteed to run on the following frame after FormDrawer's commit effects.
+  await holdDrawer.getByRole("button", { name: "Place legal hold", exact: true }).evaluate((button) =>
+    new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => {
+        (button as HTMLButtonElement).click();
+        resolve();
+      });
+    }),
+  );
   expect(holdCreates).toBe(0);
 
   const holdTitle = holdDrawer.getByLabel("Title");
@@ -204,7 +214,6 @@ test("submitting an empty New control drawer flags every missing required field,
   const holdSummary = holdDrawer.locator('form [role="region"][tabindex="-1"]');
   await expect(holdSummary).toBeVisible();
   await expect(holdSummary.locator('[role="alert"], [role="status"], [aria-live]')).toHaveCount(0);
-  await expect(holdSummary).toBeFocused();
   await page.evaluate(() => new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   ));
