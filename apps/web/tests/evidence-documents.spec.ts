@@ -490,6 +490,10 @@ test("a 403 on Documents isolates the refusal to the tab and leaves Checks and R
 
 test("a Load more answer for a search that is no longer current is dropped, and its refusal leaves the current list", async ({ page }) => {
   await sessions(page, operator);
+  // Reads in this test never time out, so only the page itself can end the older read it no longer needs.
+  await page.addInitScript(() => {
+    AbortSignal.timeout = () => new AbortController().signal;
+  });
   const version: DocumentVersion = {
     version: 1, digest: `sha256:${"1".repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf", fileName: "register.pdf",
     uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"), uploadedAt: "2026-12-02T09:00:00Z",
@@ -500,13 +504,15 @@ test("a Load more answer for a search that is no longer current is dropped, and 
     versionCount: 1, currentVersion: version,
   });
   const olderPages: Route[] = [];
-  await page.route(documentsPath, (route) => {
+  let searchAnswered: Promise<void> = Promise.resolve();
+  await page.route(documentsPath, async (route) => {
     const params = new URL(route.request().url()).searchParams;
     if (params.has("before")) {
       olderPages.push(route);
       return;
     }
     const searched = params.has("search");
+    if (searched) await searchAnswered;
     const documents = [searched ? document("2", "Access review") : document("1", "Backup policy")];
     return route.fulfill({ json: { access: operator, limits, documents, total: documents.length, nextBefore: searched ? null : "1" } });
   });
@@ -515,6 +521,7 @@ test("a Load more answer for a search that is no longer current is dropped, and 
   await page.goto("/?view=evidence&section=documents");
   const table = page.getByRole("table", { name: "Documents" });
   const search = page.getByRole("searchbox", { name: "Search documents" });
+  const loadMore = page.getByRole("button", { name: "Load more", exact: true });
   const staleAnswers = [
     { json: { access: operator, limits, documents: [document("3", "Change approval log")], total: 1, nextBefore: null } },
     { status: 403, json: { error: "document_access_denied" } },
@@ -523,7 +530,7 @@ test("a Load more answer for a search that is no longer current is dropped, and 
     await search.fill("");
     await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
     const olderPage = page.waitForRequest(isOlderPage);
-    await page.getByRole("button", { name: "Load more", exact: true }).click();
+    await loadMore.click();
     await olderPage;
     // A search typed while the older page loads replaces the list, so that page is dropped.
     const dropped = page.waitForEvent("requestfailed", isOlderPage);
@@ -534,6 +541,19 @@ test("a Load more answer for a search that is no longer current is dropped, and 
     await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Documents unavailable" })).toHaveCount(0);
   }
+
+  // Load more pressed while the list for a new search is still loading pages nothing: the old list is on its way out.
+  await search.fill("");
+  await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
+  let answerSearch = () => {};
+  searchAnswered = new Promise((resolve) => { answerSearch = resolve; });
+  const searchRead = page.waitForRequest((request) => new URL(request.url()).searchParams.get("search") === "acc");
+  await search.fill("acc");
+  await searchRead;
+  await loadMore.click();
+  answerSearch();
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+  expect(olderPages).toHaveLength(0);
 });
 
 test("operators reach documents from Evidence and upload there when the workspace has no checks", async ({ page }) => {

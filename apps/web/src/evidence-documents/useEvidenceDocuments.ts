@@ -61,6 +61,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   const moreVersionsController = useRef<AbortController | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadMoreController = useRef<AbortController | null>(null);
+  const firstPageRead = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const lastCommittedQRef = useRef(parsed.q);
   const pendingSelfSearchRef = useRef<string | null>(null);
@@ -159,11 +160,13 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   }, [cancelPendingSearch]);
 
   useEffect(() => {
-    // A first page for new filters, or a reload, drops any older page still loading for the list it replaces.
+    // A first page for new filters, or a reload, replaces the list: an older page still loading for the
+    // list it replaces is dropped, and Load more waits until the new first page is in.
     loadMoreController.current?.abort();
     loadMoreController.current = null;
     setLoadingMore(false);
     const controller = new AbortController();
+    firstPageRead.current = controller;
     listDocuments(filters, null, controller.signal).then((value) => {
       setList({ kind: "ready", value, loadedAt: new Date().toISOString(), stale: false });
     }, (error: unknown) => {
@@ -177,6 +180,8 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         return;
       }
       setList((current) => current.kind === "ready" ? { ...current, stale: true } : { kind: "error" });
+    }).finally(() => {
+      if (firstPageRead.current === controller) firstPageRead.current = null;
     });
     return () => controller.abort();
   }, [filters, listRevision]);
@@ -251,7 +256,8 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   }, [onNavigateSearch, requestedId]);
 
   const loadMore = useCallback(async () => {
-    if (list.kind !== "ready" || list.value.nextBefore === null || loadMoreController.current !== null) return;
+    if (list.kind !== "ready" || list.value.nextBefore === null
+      || firstPageRead.current !== null || loadMoreController.current !== null) return;
     const controller = new AbortController();
     loadMoreController.current = controller;
     setLoadingMore(true);
