@@ -23,7 +23,7 @@ export function accountSourceLabel(source: ProwlerAccountSource): string {
     case "prowler_settings":
       return "Prowler settings";
     case "unconfigured":
-      return "Not configured";
+      return "Not set";
   }
 }
 
@@ -86,4 +86,53 @@ export function formatVerifyProwlerEvidenceCommand(
   scanFileName: string,
 ): string {
   return `open-compliance-api verify-prowler-evidence ${shellQuote(receiptFileName)} ${shellQuote(scanFileName)}`;
+}
+
+/** Command to compact whitespace in a large Prowler JSON-OCSF export with `jq`. */
+export const PROWLER_COMPACT_COMMAND =
+  "jq -c . prowler-output.ocsf.json > prowler-compact.ocsf.json";
+
+function servicePrefixOfCheck(checkId: string): string | null {
+  const trimmed = checkId.trim();
+  if (trimmed.length === 0) return null;
+  const separator = trimmed.indexOf("_");
+  const prefix = separator === -1 ? trimmed : trimmed.slice(0, separator);
+  return prefix.length > 0 ? prefix : null;
+}
+
+/**
+ * Formats a ready-to-copy Prowler AWS JSON-OCSF export command matching any configured expected scope.
+ *
+ * Prowler `5.51.0..=5.54.0` places `--checks` and `--services` in one mutually exclusive CLI group.
+ * When both expected checks and expected services are configured, emit one `--services` command
+ * covering the expected services plus each expected check's service prefix so the export covers
+ * every expected check and service without combining mutually exclusive flags.
+ */
+export function formatProwlerExportCommand(scope?: {
+  expectedChecks?: readonly string[];
+  expectedServices?: readonly string[];
+  expectedRegions?: readonly string[];
+} | null): string {
+  const parts = ["prowler aws -M json-ocsf"];
+  const checks = Array.from(new Set((scope?.expectedChecks ?? []).map((item) => item.trim()).filter(Boolean)));
+  const services = Array.from(new Set((scope?.expectedServices ?? []).map((item) => item.trim()).filter(Boolean)));
+  const regions = Array.from(new Set((scope?.expectedRegions ?? []).map((item) => item.trim()).filter(Boolean)));
+
+  if (checks.length > 0 && services.length > 0) {
+    const combinedServices = new Set(services);
+    for (const checkId of checks) {
+      const service = servicePrefixOfCheck(checkId);
+      if (service) combinedServices.add(service);
+    }
+    parts.push(`--services ${Array.from(combinedServices, shellQuote).join(" ")}`);
+  } else if (checks.length > 0) {
+    parts.push(`--checks ${checks.map(shellQuote).join(" ")}`);
+  } else if (services.length > 0) {
+    parts.push(`--services ${services.map(shellQuote).join(" ")}`);
+  }
+
+  if (regions.length > 0) {
+    parts.push(`--region ${regions.map(shellQuote).join(" ")}`);
+  }
+  return parts.join(" ");
 }
