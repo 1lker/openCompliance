@@ -1294,6 +1294,8 @@ test("handles replay_acknowledged refresh and failure recovery, and closes dispo
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
 
   await expect(reviewHeader(page, reviewRegion).getByText("Exception noted", { exact: true })).toBeVisible();
+  // An exception the auditor noted is a plain word, never the done form an accepted disposition takes.
+  await expect(reviewHeader(page, reviewRegion).locator('[data-status-form="plain"]', { hasText: "Exception noted" })).toBeVisible();
   expect(dispositionAttempts).toHaveLength(3);
   expect(dispositionAttempts[2]?.evidenceRevisionDigest).toBe(digestV2);
   expect(dispositionAttempts[2]?.requestId).toEqual(expect.stringMatching(validIdPattern));

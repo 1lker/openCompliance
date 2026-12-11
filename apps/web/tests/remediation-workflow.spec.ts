@@ -2470,6 +2470,8 @@ test("owner membership history distinguishes rejoined, departed, and unowned tas
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   await expect(ownership.getByRole("button", { name: "Assign new owner" })).toBeVisible();
   await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  // No owner asks someone to act, so it is drawn in the Attention form like Overdue.
+  await expect(ownership.locator('.oc-person [data-status-form="attention"]', { hasText: "No owner" })).toHaveCount(1);
   await expect(ownership.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(0);
   await expect(ownership).not.toContainText("no longer a workspace member");
   await expect(ownership).not.toContainText("Left the workspace");
