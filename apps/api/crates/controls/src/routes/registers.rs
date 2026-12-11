@@ -197,6 +197,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/changes/{id}/return-to-draft",
+            route_guard::post(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant])),
+                change_records::routes::return_to_draft,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
             "/changes/{id}/approve",
             route_guard::post(Members(APPROVE), change_records::routes::approve)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
