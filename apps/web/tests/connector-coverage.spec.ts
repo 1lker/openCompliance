@@ -86,7 +86,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect.poll(() => {
     const url = new URL(page.url());
     return `${url.pathname}?peek=${url.searchParams.get("peek")}`;
-  }).toBe("/connector-coverage?peek=connector:github");
+  }).toBe("/connectors/coverage?peek=connector:github");
 
   const panel = page.getByRole("dialog", { name: "GitHub" });
   await expect(panel).not.toHaveAttribute("aria-modal", "true");
@@ -100,7 +100,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
     .toHaveAttribute("href", "/controls?control=15");
   const manual = panel.getByRole("region", { name: "Stays manual without this connector" });
   await expect(manual.getByText("CC5.2", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(panel.getByRole("link", { name: "Setup guide" }))
     .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#github-app-setup");
   await expect(panel.getByRole("link", { name: "Open connection" })).toHaveAttribute("href", "/github");
@@ -111,7 +111,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "GitHub" })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
 });
 
 test("opening a connector in a peek leaves the list usable, supports stepping and browser Back, and restores focus on Escape", { tag: ["@tablet", "@webkit"] }, async ({ page }) => {
@@ -149,7 +149,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await expect(githubLink).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
   await expect.poll(readTableMountToken).toBe("connector-list-initial");
   await expect(githubLink).toBeFocused();
 
@@ -180,7 +180,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   // Browser Back closes the peek directly to the list instead of stepping back through switched rows.
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
 
   // Switching rows behind an open peek and closing with Escape keeps the list mounted, restores focus,
   // and leaves no extra history entry: one Back leaves /connector-coverage for /controls.
@@ -192,7 +192,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await expect(switchedGoogle.getByRole("heading", { name: "Google Workspace", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
   await expect.poll(readTableMountToken).toBe("connector-list-initial");
   await expect(githubLink).toBeFocused();
   await page.goBack();
@@ -209,7 +209,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await githubPanel.getByRole("button", { name: "Close", exact: true }).click();
   await page.mouse.move(0, 0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
   await expect.poll(readTableMountToken).toBe("connector-list-close");
   await expect(githubLink).toBeFocused();
   await page.goBack();
@@ -220,7 +220,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await expect(page.getByRole("dialog", { name: "GitHub" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
   await expect(githubLink).toBeVisible();
 
   await page.goto("/connector-coverage?peek=connector:github");
@@ -228,7 +228,7 @@ test("opening a connector in a peek leaves the list usable, supports stepping an
   await expect(deepLinkedPanel).toBeVisible();
   await deepLinkedPanel.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/connector-coverage$/);
+  await expect(page).toHaveURL(/\/connectors\/coverage$/);
   await expect(githubLink).toBeVisible();
 });
 
@@ -245,7 +245,7 @@ test("a compliance manager reads each connector's tests and is offered no connec
   await expect(heading(page)).toBeVisible();
   await expect(connectorRow(page, "GitHub")).toContainText("Connected");
   if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("link", { name: "Connector coverage", exact: true }).first()).toHaveAttribute("href", "/connector-coverage");
+  await expect(page.getByRole("link", { name: "Connectors", exact: true }).first()).toHaveAttribute("href", "/connectors/coverage");
 });
 
 test("a connector that is not set up lists what it would test and says none of its tests has run yet", async ({ page }) => {
@@ -480,7 +480,8 @@ test("the operator's navigation lists the view", { tag: "@narrow" }, async ({ pa
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
+  await expect(page.getByRole("main").getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("href", "/connectors/coverage");
   if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("link", { name: "Connector coverage", exact: true }).first())
-    .toHaveAttribute("href", "/connector-coverage");
+  await expect(page.getByRole("link", { name: "Connectors", exact: true }).first())
+    .toHaveAttribute("href", "/connectors");
 });

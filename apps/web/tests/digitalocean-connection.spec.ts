@@ -599,7 +599,7 @@ test("Disconnect lives only in the header menu, confirms, posts to /disconnect, 
   await expect(page.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "DigitalOcean connection actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 

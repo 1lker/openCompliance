@@ -294,7 +294,7 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
 
   releaseList();
 
-  const expectedHref = `/audit-engagements?engagement=eng-1&item=check&check=${pinnedCheck.id}&revision=${encodeURIComponent(digestPinned)}`;
+  const expectedHref = `/audits/engagements?engagement=eng-1&item=check&check=${pinnedCheck.id}&revision=${encodeURIComponent(digestPinned)}`;
   const pinnedLink = page.getByRole("link", { name: "Pull request #184" });
   await expect(pinnedLink).toHaveAttribute("href", expectedHref);
 
@@ -307,7 +307,7 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
   // Following the link lands directly on the engagement record with the pinned check at its pinned revision.
   await pinnedLink.click();
   await expect(page).toHaveURL((url) =>
-    url.pathname === "/audit-engagements"
+    url.pathname === "/audits/engagements"
     && url.searchParams.get("engagement") === "eng-1"
     && url.searchParams.get("item") === "check"
     && url.searchParams.get("check") === pinnedCheck.id
@@ -326,7 +326,7 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
   await expect(testPeek.getByRole("link", { name: "Pull request #181" })).toHaveCount(0);
   await testPeek.getByRole("link", { name: "Pull request #184" }).click();
   await expect(page).toHaveURL((url) =>
-    url.pathname === "/audit-engagements"
+    url.pathname === "/audits/engagements"
     && url.searchParams.get("engagement") === "eng-1"
     && url.searchParams.get("item") === "check"
     && url.searchParams.get("check") === pinnedCheck.id
@@ -375,7 +375,7 @@ test("a reviewer's custom rule result links to its pinned item inside their enga
   const pinnedRow = results.getByRole("row").filter({ hasText: "orders-db" });
   const unpinnedRow = results.getByRole("row").filter({ hasText: "billing-db" });
 
-  const expectedHref = `/audit-engagements?engagement=eng-1&item=check&check=${pinnedCustomCheck.id}&revision=${encodeURIComponent(digestCustom)}`;
+  const expectedHref = `/audits/engagements?engagement=eng-1&item=check&check=${pinnedCustomCheck.id}&revision=${encodeURIComponent(digestCustom)}`;
   await expect(pinnedRow.getByRole("link")).toHaveAttribute("href", expectedHref);
   await expect(unpinnedRow).toContainText("6 Dec 2026, 03:00 UTC");
   await expect(unpinnedRow.getByRole("link")).toHaveCount(0);

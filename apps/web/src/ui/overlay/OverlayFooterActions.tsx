@@ -4,6 +4,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Children, Fragment, isValidElement, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
+import { OriginScope } from "../layout/OriginScope";
 import { NavigationRoot } from "../layout/TextHelpers";
 
 type ActionInspection = {
@@ -58,7 +59,7 @@ function inspectActionElement(node: ReactNode): ActionInspection {
     return { isButton: false, isLink: false, isMenu: false };
   }
   const props = node.props as Record<string, unknown>;
-  if (node.type === NavigationRoot) {
+  if (node.type === NavigationRoot || node.type === OriginScope) {
     return inspectActionElement(props.children as ReactNode);
   }
   const isMenu = node.type === MoreMenu || Array.isArray(props.items);

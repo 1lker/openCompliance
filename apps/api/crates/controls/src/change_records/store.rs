@@ -127,7 +127,15 @@ const CHANGE_SELECT_PREFIX: &str = concat!(
         c.testing_note,
         c.rollback_plan,
         c.linked_ticket_ref,
-        c.checklist_steps AS checklist,
+        ARRAY[
+            COALESCE(c.checklist_steps[1], false),
+            COALESCE(c.checklist_steps[2], false),
+            COALESCE(c.checklist_steps[3], false),
+            (c.approved_at IS NOT NULL
+                OR (c.change_type = 'standard' AND c.state IN ('approved', 'implemented', 'closed'))),
+            (c.implemented_at IS NOT NULL),
+            (c.closed_at IS NOT NULL OR c.state = 'closed')
+        ] AS checklist,
         c.source,
         c.source_name,
         c.imported_at,

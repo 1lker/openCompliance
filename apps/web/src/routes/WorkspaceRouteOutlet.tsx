@@ -1,15 +1,18 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import type { WorkspaceAccess } from "../api";
+import AuditsShell, { isAuditsView } from "../audits/AuditsShell";
 import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
-import { Page, useIsInsidePage } from "../ui/layout";
-import { WorkspacePending } from "../WorkspaceFeedback";
+import ConnectorsShell, { isConnectorAreaView } from "../connectors/ConnectorsShell";
+import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
+import { isSettingsView } from "../settings/sections";
+import SettingsShell from "../settings/SettingsShell";
+import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
+import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
+import { meets } from "../workspace-session/capabilities";
 import { roleStartView } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { GuardedReloadButton } from "./GuardedReloadButton";
@@ -43,20 +46,20 @@ export function ViewUnavailable({ access, view, refused }: {
   const content = refused ? (
     <ConnectorRefusedBanner returned={refused} back={back} />
   ) : (
-    <Banner
-      status="warning"
-      role="alert"
-      title={<Heading level={2}>View unavailable</Heading>}
+    <PageFailure
+      kind="denied"
+      headingLevel={2}
+      title="View unavailable"
       description={(
         <Text>
           Your role in this workspace does not include this view.
-          {access.role !== "operator" && " An operator of this workspace can change your role."}
+          {!meets(access, "workspace_administration:workspace") && " An administrator of this workspace can change your role."}
           {back && <>{" "}{back}</>}
         </Text>
       )}
     />
   );
-  return insidePage ? content : <Page type="register">{content}</Page>;
+  return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;
 }
 
 export function WorkspaceRouteError({ error }: ErrorComponentProps) {
@@ -64,24 +67,38 @@ export function WorkspaceRouteError({ error }: ErrorComponentProps) {
   const router = useRouter();
   const { access } = useWorkspaceRoute();
   if (error instanceof ViewRestrictedError && access) return <ViewUnavailable access={access} view={error.view} />;
-  const retryAction = error instanceof ScreenLoadError
-    ? <GuardedReloadButton />
-    : <Button label="Retry" onClick={() => void router.invalidate()} />;
+  const retryProps = error instanceof ScreenLoadError
+    ? { action: <GuardedReloadButton /> }
+    : { onRetry: () => void router.invalidate() };
   const content = (
-    <Banner
-      status="error"
-      role="alert"
-      title={<Heading level={2}>Could not load this view</Heading>}
+    <PageFailure
+      kind="load"
+      headingLevel={2}
+      title="Could not load this view"
       description="The page could not be loaded. Try again."
-      endContent={retryAction}
+      {...retryProps}
     />
   );
-  return insidePage ? content : <Page type="register">{content}</Page>;
+  return insidePage ? content : <Page type={error instanceof ScreenLoadError ? pageTypeForView(error.view) : "register"}>{content}</Page>;
 }
 
 export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {
   const matchedView = useRouterState({
     select: (state) => viewForPath(state.matches[state.matches.length - 1]?.routeId ?? ""),
   });
-  return matchedView === view ? <Outlet /> : <WorkspacePending view={view} />;
+  if (matchedView !== view) return <WorkspacePending view={view} />;
+  const outlet = <Outlet />;
+  if (isSettingsView(view)) {
+    return <SettingsShell view={view}>{outlet}</SettingsShell>;
+  }
+  if (isConnectorAreaView(view)) {
+    return <ConnectorsShell view={view}>{outlet}</ConnectorsShell>;
+  }
+  if (isPrivacyView(view)) {
+    return <PrivacyShell view={view}>{outlet}</PrivacyShell>;
+  }
+  if (isAuditsView(view)) {
+    return <AuditsShell view={view}>{outlet}</AuditsShell>;
+  }
+  return outlet;
 }

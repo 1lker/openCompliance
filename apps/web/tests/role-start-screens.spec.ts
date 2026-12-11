@@ -10,8 +10,8 @@ const participant = { workspaceId: "northwind", memberId: "jonas-weber", role: "
 const externalRoles = [reviewer, tester, participant] as const;
 const roleLabels = { operator: "Operator", reviewer: "Reviewer", tester: "Tester", participant: "Participant" } as const;
 /** The list each external role's empty queue leads to. */
-const roleLists = { reviewer: "/audit-engagements", tester: "/external-findings", participant: "/assigned-policies" } as const;
-const roleListLabels = { reviewer: "Audit engagements", tester: "External findings", participant: "Assigned policies" } as const;
+const roleLists = { reviewer: "/audits/engagements", tester: "/audits/findings", participant: "/assigned-policies" } as const;
+const roleListLabels = { reviewer: "Audits", tester: "Audits", participant: "Assigned policies" } as const;
 
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
 /** The kinds of work the API asks each role for; an internal member here holds every preset. */
@@ -174,7 +174,8 @@ test.describe("each role starts on its own work", () => {
   test("a link to a specific view keeps that view", async ({ page }) => {
     await routeWorkspace(page, reviewer);
     for (const [path, expectedUrl, heading] of [
-      ["/audit-engagements", "/audit-engagements", "Audit engagements"],
+      ["/audits/engagements", "/audits/engagements", "Audits"],
+      ["/audit-engagements", "/audits/engagements", "Audits"],
       ["/evidence", "/evidence", "Evidence"],
       ["/?view=evidence", "/evidence", "Evidence"],
     ] as const) {
@@ -185,8 +186,8 @@ test.describe("each role starts on its own work", () => {
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await routeWorkspace(page, tester);
-    await page.goto("/external-findings");
-    await expect(page).toHaveURL("/external-findings");
+    await page.goto("/audits/findings");
+    await expect(page).toHaveURL("/audits/findings");
     await expect(page.getByRole("heading", { level: 1, name: "External findings" })).toBeVisible();
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -207,7 +208,7 @@ test.describe("each role starts on its own work", () => {
     const navigation = await openNavigation(page);
     await expect(navigation.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
     await expect(navigation.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
-    for (const label of ["My work", "Audit engagements", "Evidence", "Vendors", "Tests"]) {
+    for (const label of ["My work", "Audits", "Evidence", "Vendors", "Tests"]) {
       await expect(navigation.getByRole("link", { name: label, exact: true })).toBeVisible();
     }
     await closeNavigation(page);
@@ -295,7 +296,7 @@ test.describe("navigation per role", () => {
 
   test("a role opening another role's view by URL gets the denied state naming its start screen", async ({ page }) => {
     await routeWorkspace(page, participant);
-    for (const path of ["/controls", "/evidence", "/audit-engagements", "/external-findings"]) {
+    for (const path of ["/controls", "/evidence", "/audits/engagements", "/audits/findings"]) {
       await page.goto(path);
       const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
       await expect(denied).toBeVisible();
@@ -311,7 +312,9 @@ test.describe("navigation per role", () => {
       await page.goto(outsideViews[access.role]);
       const denied = deniedState(page);
       await expect(denied).toBeVisible();
-      if (access.role === "operator") await expect(denied).not.toContainText(/operator/i);
+      if (access.role === "operator") {
+        await expect(denied).not.toContainText(/operator|administrator/i);
+      }
       const link = denied.getByRole("link");
       const named = await link.innerText();
       await link.click();
@@ -320,6 +323,34 @@ test.describe("navigation per role", () => {
       await expect.poll(async () => named.includes(await title.innerText())).toBe(true);
     });
   }
+
+  test("non-admin preset operators blocked from a settings view see the denied state with a link to their start screen", async ({ page }) => {
+    const controlOwner: WorkspaceAccess = {
+      workspaceId: "northwind",
+      memberId: "omar-owner",
+      role: "operator",
+      presets: ["control_owner"],
+      capabilities: [{ capability: "contribution", reach: "own_controls" }],
+    };
+    await routeWorkspace(page, controlOwner);
+    await page.goto("/settings/members");
+    await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+    const denied = deniedState(page);
+    await expect(denied).toBeVisible();
+    await expect(denied.getByRole("link", { name: "Go to Home", exact: true })).toHaveAttribute("href", "/");
+
+    const contributor: WorkspaceAccess = {
+      workspaceId: "northwind",
+      memberId: "nina-contributor",
+      role: "operator",
+      presets: ["contributor"],
+      capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+    };
+    await routeWorkspace(page, contributor);
+    await page.goto("/settings/members");
+    await expect(denied).toBeVisible();
+    await expect(denied.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
+  });
 });
 
 test.describe("the denied state waits for the session", () => {

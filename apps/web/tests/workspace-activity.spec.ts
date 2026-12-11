@@ -112,7 +112,7 @@ test("reads activity only after authorization and retries history by exact curso
   }
   await expect(activityAlert(page)).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/activity");
+  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
@@ -549,7 +549,7 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
     await expect(rows.nth(index)).not.toContainText("Audit item");
     await expect(rows.nth(index).getByRole("link", { name: "2026 SOC 2 audit" })).toHaveAttribute(
       "href",
-      "/audit-engagements?engagement=engagement-fixture",
+      "/audits/engagements?engagement=engagement-fixture",
     );
     await expect(rows.nth(index).getByRole("link", { name: "Payments processor" })).toHaveAttribute(
       "href",
@@ -600,7 +600,7 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
 
   await page.goto("/?view=activity");
   await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
 
   const restricted: WorkspaceAccess[] = [
     { ...operator, role: "reviewer" },
@@ -611,7 +611,7 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
     access = current;
     await page.goto("/?view=activity");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
+    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
   }
   expect(activityReads).toBe(0);
 });
@@ -811,8 +811,14 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
   expect(olderReads).toBe(0);
-  await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
-  await expect(page).toHaveURL("/activity");
+  await (await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true }).click();
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.getByRole("combobox", { name: "Settings sections" }).click();
+    await page.getByRole("option", { name: "Activity log", exact: true }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Activity log", exact: true }).click();
+  }
+  await expect(page).toHaveURL("/settings/activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await nextActivityPage(page).click();
@@ -1586,7 +1592,7 @@ test("a scope first-day correction names the entry, both dates, the reason, and 
   await expect(rows.getByText("Priya Shah")).toBeVisible();
   await expect(rows.getByRole("link", { name: "Payments API", exact: true })).toHaveAttribute(
     "href",
-    "/program-scope?entry=22",
+    "/settings/program-scope?entry=22",
   );
   await expect(rows.locator('time[datetime="2026-12-01"]')).toHaveCount(1);
   await expect(rows.locator('time[datetime="2025-01-01"]')).toHaveCount(1);
@@ -1599,7 +1605,7 @@ test("a scope first-day correction names the entry, both dates, the reason, and 
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open scope entry", exact: true })).toHaveAttribute(
     "href",
-    "/program-scope?entry=22",
+    "/settings/program-scope?entry=22",
   );
   await peek.getByRole("button", { name: "Filter by this scope entry", exact: true }).click();
   await expect(page).toHaveURL(/recordType=scope_entry/);
@@ -2001,36 +2007,36 @@ test("names events from all six registers without raw IDs or dead links, and hid
   ]) {
     await expect(table).not.toContainText(rawIdText);
   }
-  await expect(table.locator('a[href="/processing-activities/11"]')).toHaveCount(0);
-  await expect(table.locator('a[href="/processing-activities/999"]')).toHaveCount(0);
+  await expect(table.locator('a[href="/privacy/processing-activities/11"]')).toHaveCount(0);
+  await expect(table.locator('a[href="/privacy/processing-activities/999"]')).toHaveCount(0);
 
   const rowById = (id: string) => rows.filter({ has: page.locator(`a[href*="peek=${id}"]`) });
 
-  // Processing activities and exports link to /processing-activities (including with retentionDueAt set).
+  // Processing activities and exports link to /privacy/processing-activities (including with retentionDueAt set).
   for (const id of ["512", "511", "510"] as const) {
     await expect(rowById(id).getByRole("link", { name: "Processing activities", exact: true }))
-      .toHaveAttribute("href", "/processing-activities");
+      .toHaveAttribute("href", "/privacy/processing-activities");
   }
   await expect(rowById("511").locator('time[datetime="2027-12-03T09:10:00Z"]')).toBeVisible();
 
   // Change records link to /changes, and live named records link to their exact routes.
   await expect(rowById("507").getByRole("link", { name: "Change records", exact: true }))
     .toHaveAttribute("href", "/changes");
-  await expect(rowById("509").locator('a[href="/data-subject-requests?request=22"]')).toBeVisible();
+  await expect(rowById("509").locator('a[href="/privacy/requests?request=22"]')).toBeVisible();
   await expect(rowById("508").locator('a[href="/vulnerabilities/33"]')).toBeVisible();
   await expect(rowById("506").locator('a[href="/incidents/55"]')).toBeVisible();
   await expect(rowById("505").locator('a[href="/incidents/55"]')).toBeVisible();
-  await expect(rowById("505").locator('a[href="/audit-engagements?engagement=eng-1"]')).toBeVisible();
+  await expect(rowById("505").locator('a[href="/audits/engagements?engagement=eng-1"]')).toBeVisible();
   await expect(rowById("505")).not.toContainText("Audit item");
-  await expect(rowById("503").locator('a[href="/internal-audits?section=audits&audit=61"]')).toBeVisible();
-  await expect(rowById("502").locator('a[href="/internal-audits?section=reviews&review=62"]')).toBeVisible();
-  await expect(rowById("501").locator('a[href="/internal-audits?section=corrective-actions&nonconformity=63"]'))
+  await expect(rowById("503").locator('a[href="/audits/internal?section=audits&audit=61"]')).toBeVisible();
+  await expect(rowById("502").locator('a[href="/audits/internal?section=reviews&review=62"]')).toBeVisible();
+  await expect(rowById("501").locator('a[href="/audits/internal?section=corrective-actions&nonconformity=63"]'))
     .toBeVisible();
 
   // Gone-incident audit_incident_read renders unlinked Incident ID + No longer exists, zero Audit item, zero dead link.
   const goneIncidentRow = rowById("504");
   await expect(goneIncidentRow).toContainText("Audit engagement: 2026 SOC 2");
-  await expect(goneIncidentRow.locator('a[href="/audit-engagements?engagement=eng-1"]')).toBeVisible();
+  await expect(goneIncidentRow.locator('a[href="/audits/engagements?engagement=eng-1"]')).toBeVisible();
   await expect(goneIncidentRow).toContainText("Incident");
   await expect(goneIncidentRow).toContainText("55");
   await expect(goneIncidentRow).toContainText("No longer exists");
@@ -2045,34 +2051,34 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(goneExportRow).toContainText("eng-gone");
   await expect(goneExportRow).toContainText("No longer exists");
   await expect(goneExportRow.getByRole("button", { name: "Copy audit engagement", exact: true })).toBeVisible();
-  await expect(goneExportRow.locator('a[href="/audit-engagements?engagement=eng-gone"]')).toHaveCount(0);
+  await expect(goneExportRow.locator('a[href="/audits/engagements?engagement=eng-gone"]')).toHaveCount(0);
   await expect(goneExportRow.getByRole("link", { name: "Processing activities" })).toHaveCount(0);
   await expect(goneExportRow).not.toContainText("Audit item");
   await expect(goneExportRow).not.toContainText("Processing register export 7");
 
-  // Peek on processing_activity_created opens /processing-activities with zero raw ID or unverified record link.
+  // Peek on processing_activity_created opens /privacy/processing-activities with zero raw ID or unverified record link.
   await table.locator('a[href*="peek=512"]').click();
   const createdPeek = page.getByRole("dialog", { name: "Processing activity created" });
   await expect(createdPeek).toBeVisible();
   await expect(createdPeek.getByRole("link", { name: "Processing activities", exact: true }))
-    .toHaveAttribute("href", "/processing-activities");
+    .toHaveAttribute("href", "/privacy/processing-activities");
   await expect(createdPeek.getByRole("link", { name: "Open processing activities", exact: true }))
-    .toHaveAttribute("href", "/processing-activities");
-  await expect(createdPeek.locator('a[href="/processing-activities/11"]')).toHaveCount(0);
+    .toHaveAttribute("href", "/privacy/processing-activities");
+  await expect(createdPeek.locator('a[href="/privacy/processing-activities/11"]')).toHaveCount(0);
   await expect(createdPeek).not.toContainText("Processing activity 11");
   await expect(createdPeek).not.toContainText("Audit item");
   await page.keyboard.press("Escape");
   await expect(createdPeek).toHaveCount(0);
 
-  // Peek on processing_activity_revised (missing/unverified ID 999 + retentionDueAt) opens /processing-activities only.
+  // Peek on processing_activity_revised (missing/unverified ID 999 + retentionDueAt) opens /privacy/processing-activities only.
   await table.locator('a[href*="peek=511"]').click();
   const revisedPeek = page.getByRole("dialog", { name: "Processing activity revised" });
   await expect(revisedPeek).toBeVisible();
   await expect(revisedPeek.getByRole("link", { name: "Processing activities", exact: true }))
-    .toHaveAttribute("href", "/processing-activities");
+    .toHaveAttribute("href", "/privacy/processing-activities");
   await expect(revisedPeek.getByRole("link", { name: "Open processing activities", exact: true }))
-    .toHaveAttribute("href", "/processing-activities");
-  await expect(revisedPeek.locator('a[href="/processing-activities/999"]')).toHaveCount(0);
+    .toHaveAttribute("href", "/privacy/processing-activities");
+  await expect(revisedPeek.locator('a[href="/privacy/processing-activities/999"]')).toHaveCount(0);
   await expect(revisedPeek).not.toContainText("Processing activity 999");
   await expect(revisedPeek).not.toContainText("Audit item");
   await page.keyboard.press("Escape");

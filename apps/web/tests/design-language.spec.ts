@@ -42,7 +42,8 @@ test("every custom property a stylesheet reads is defined, so no declaration is 
     json: { access: operator, settings: null, channels: [], deliveries: [], nextAfter: null } satisfies Notifications,
   }));
   await page.goto("/?view=notifications");
-  await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Notifications";
+  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
 
   const undefinedTokens = await page.evaluate(() => {
     const declared = new Set<string>();
@@ -118,7 +119,8 @@ async function openNotificationsAsOperator(page: Page, access: WorkspaceAccess =
     json: { access, settings: null, channels: [], deliveries: [], nextAfter: null } satisfies Notifications,
   }));
   await page.goto("/?view=notifications");
-  await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Notifications";
+  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
 }
 
 /**

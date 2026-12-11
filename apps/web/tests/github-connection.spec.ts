@@ -685,3 +685,61 @@ test("reloads settings tests immediately after selecting the first repository", 
   await expect(testsRegion.getByText("example/sandbox")).toBeVisible();
   await expect(testsRegion.getByRole("heading", { name: "No repository selected" })).toHaveCount(0);
 });
+
+test("keeps the loaded page and typed capture input with a refresh notice when background revalidation fails, and recovers on Retry", async ({ page }) => {
+  let failConnection = true;
+  await page.route(connectionPath, (route) =>
+    failConnection
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({ json: configuredConnection }),
+  );
+
+  // Initial load failure renders PageFailure kind="load" with Retry and recovers when Retry succeeds.
+  await page.goto("/?view=github");
+  const main = page.getByRole("main");
+  const loadAlert = main.getByRole("alert");
+  await expect(loadAlert).toBeVisible();
+  const loadRetry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(loadRetry).toBeVisible();
+
+  failConnection = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/connectors/github") && res.status() === 200),
+    loadRetry.click(),
+  ]);
+  await expect(loadAlert).toHaveCount(0);
+  await expect(page.getByText("example/dispatch")).toBeVisible();
+
+  // Type into Single pull request, then fail a background revalidation on window focus.
+  const number = page.getByLabel("Pull request number");
+  await number.fill("42");
+  await expect(number).toBeFocused();
+
+  failConnection = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/connectors/github") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("focus"))),
+  ]);
+
+  const refreshNotice = main.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshNotice).toBeVisible();
+  await expect(refreshNotice.locator("time")).toHaveCount(1);
+  const refreshRetry = refreshNotice.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeVisible();
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(main.getByRole("heading", { level: 2, name: "Could not load GitHub connection" })).toHaveCount(0);
+  await expect(page.getByText("example/dispatch")).toBeVisible();
+  await expect(number).toBeVisible();
+  await expect(number).toHaveValue("42");
+  await expect(number).toBeFocused();
+
+  // Retry clears the refresh notice without resetting the mounted view or typed input.
+  failConnection = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/connectors/github") && res.status() === 200),
+    refreshRetry.click(),
+  ]);
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(page.getByText("example/dispatch")).toBeVisible();
+  await expect(number).toHaveValue("42");
+});

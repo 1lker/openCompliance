@@ -27,7 +27,7 @@ export async function expectNotSetUp(
     await expect(setupCheck).toHaveCount(0);
     await expect(group).not.toContainText(/ask an operator/i);
   } else if (isOperator && !onSetupCheck && probedInSetupCheck) {
-    await expect(setupCheck).toHaveAttribute("href", "/setup-check");
+    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace");
   } else {
     await expect(setupCheck).toHaveCount(0);
     if (!isOperator) {
