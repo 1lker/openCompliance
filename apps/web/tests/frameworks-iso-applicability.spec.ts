@@ -329,7 +329,7 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
 
   // SOC 2 /requirements 500: heading, breadcrumbs, and Applicability tab stay visible and usable.
   await page.goto(`/frameworks?pack=${encodeURIComponent(SOC2_PACK_KEY)}`);
-  await expect(page.getByRole("alert")).toContainText("Could not load requirements.");
+  await expect(page.getByRole("alert")).toContainText("Could not load requirements");
   await expect(page.getByRole("heading", { level: 1, name: "SOC 2 Security", exact: true })).toBeVisible();
   const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
   await expect(breadcrumb).toBeVisible();
@@ -347,7 +347,7 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
   // Active ISO below 1024 px with /requirements 500: compact section picker stays visible and switches back to Overview.
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}&section=requirements`);
-  await expect(page.getByRole("alert")).toContainText("Could not load requirements.");
+  await expect(page.getByRole("alert")).toContainText("Could not load requirements");
   await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true })).toHaveCount(0);
 

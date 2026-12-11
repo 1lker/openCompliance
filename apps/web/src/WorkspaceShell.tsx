@@ -3,7 +3,7 @@ import { useCallback, useId, useMemo, useState, useSyncExternalStore, type Mouse
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
-import { providerOfScreen } from "./connectors/providerDisplay";
+import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
@@ -358,7 +358,7 @@ export default function WorkspaceShell({
     : undefined;
   const headingHref = access ? startHref(access) : "/";
 
-  const title = view === undefined ? "Page not found" : view === "github" ? "GitHub connection" : viewLabel(view, access);
+  const title = view === undefined ? "Page not found" : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
 
   const provider = view === undefined ? undefined : providerOfScreen(workspaceHref(view));

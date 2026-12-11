@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,7 +19,6 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import GoogleConnectionSection from "./GoogleConnectionSection";
 import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
 import GoogleRosterSection from "./GoogleRosterSection";
@@ -31,12 +29,6 @@ import type { GoogleWorkspaceStatus } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 
 const GWS_MARK = { kind: "connector", id: "google_workspace" } as const;
-const GOOGLE_WORKSPACE_BREADCRUMBS = (
-  <Breadcrumbs label="Connector navigation">
-    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
-    <BreadcrumbItem isCurrent>Google Workspace</BreadcrumbItem>
-  </Breadcrumbs>
-);
 const SCHEDULE_SUBTITLE = "Scheduled runs collect with the stored refresh token, without a browser.";
 
 /** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
@@ -175,7 +167,6 @@ export default function GoogleWorkspaceConnector({
       <Page
         type="connection"
         mark={GWS_MARK}
-        breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS}
         headingId={headingId}
         actions={null}
       >
@@ -191,7 +182,7 @@ export default function GoogleWorkspaceConnector({
 
   if (viewState.kind === "scope_unavailable") {
     return (
-      <Page type="connection" mark={GWS_MARK} breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS} actions={null}>
+      <Page type="connection" mark={GWS_MARK} actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -210,7 +201,7 @@ export default function GoogleWorkspaceConnector({
 
   if (viewState.kind === "error") {
     return (
-      <Page type="connection" mark={GWS_MARK} breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS} actions={null}>
+      <Page type="connection" mark={GWS_MARK} actions={null}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -237,7 +228,6 @@ export default function GoogleWorkspaceConnector({
       <Page
         type="connection"
         mark={GWS_MARK}
-        breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS}
         headingId={headingId}
         actions={null}
         notice={viewState.refreshFailed ? (
@@ -440,7 +430,6 @@ export default function GoogleWorkspaceConnector({
     <Page
       type="connection"
       mark={GWS_MARK}
-      breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS}
       status={viewState.connector
         ? <ConnectionStateText connector={viewState.connector} />
         : <ConnectorHealthText state={status === null || consentState.kind === "unconfigured" ? "not_configured" : viewState.health} />}

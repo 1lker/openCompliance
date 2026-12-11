@@ -102,6 +102,30 @@ export function OverviewRemediationSection({
 
   if (state.kind === "unavailable") return null;
 
+  const showRefresh = !readFailed;
+  const showAssign = Boolean(ready && readsRuns);
+  const regionActions = showRefresh || showAssign ? (
+    <>
+      {showRefresh && (
+        <Button
+          label="Refresh"
+          variant="secondary"
+          isLoading={reloading}
+          isDisabled={state.kind === "loading" || reloading || busyAction !== undefined}
+          onClick={reload}
+        />
+      )}
+      {showAssign && (
+        <Button
+          label={showAssignForm ? "Close assignment" : "Assign failed run"}
+          variant="secondary"
+          isDisabled={busyAction !== undefined || reloading}
+          onClick={toggleAssignForm}
+        />
+      )}
+    </>
+  ) : undefined;
+
   return (
     <Region
       title="GitHub remediations"
@@ -109,25 +133,7 @@ export function OverviewRemediationSection({
       headingId="github-remediations-heading"
       isFocusTarget
       meta={ready && metaLine([refreshFailed && loadedAt && <LoadedAt value={loadedAt} />])}
-      actions={(
-        <>
-          <Button
-            label="Refresh"
-            variant="secondary"
-            isLoading={reloading}
-            isDisabled={state.kind === "loading" || reloading || busyAction !== undefined}
-            onClick={reload}
-          />
-          {ready && readsRuns && (
-            <Button
-              label={showAssignForm ? "Close assignment" : "Assign failed run"}
-              variant="secondary"
-              isDisabled={busyAction !== undefined || reloading}
-              onClick={toggleAssignForm}
-            />
-          )}
-        </>
-      )}
+      actions={regionActions}
     >
       {state.kind === "loading" && (
         <RegionSkeleton label="Loading GitHub remediations" rows={2} />

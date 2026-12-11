@@ -16,9 +16,10 @@ import { Region } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
-import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-queue-heading";
+/** Rows reserved while loading until this device has seen the member's queue once. */
 const DEFAULT_QUEUE_ROWS = 3;
 const MAX_SKELETON_ROWS_WIDE = 35;
 const MAX_SKELETON_ROWS_NARROW = 16;
@@ -27,13 +28,13 @@ function queueRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-queue-rows:${sessionScopeKey(access).join("|")}`;
 }
 
-/** Last row count rendered for this member on this device, so returning to Home avoids a layout jump. */
+/** Last row count rendered for this member on this device, so returning to Home avoids a layout jump. Counts stored before the preview was capped are clamped. */
 function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
   try {
     const raw = window.localStorage.getItem(queueRowsKey(access));
     if (raw === null || !/^\d+$/.test(raw)) return undefined;
     const parsed = Number(raw);
-    return Number.isSafeInteger(parsed) ? parsed : undefined;
+    return Number.isSafeInteger(parsed) ? Math.min(HOME_PREVIEW_LIMIT, parsed) : undefined;
   } catch {
     return undefined;
   }
@@ -43,7 +44,7 @@ function rememberQueueRows(access: WorkspaceAccess, count: number) {
   try {
     window.localStorage.setItem(queueRowsKey(access), String(count));
   } catch {
-    // Without storage, Home falls back to the default skeleton height.
+    // Without storage, Home falls back to the preview skeleton height.
   }
 }
 
@@ -98,8 +99,10 @@ function queueMeta(shown: number, total: number, exact: boolean) {
 }
 
 /**
- * What needs the operator: the first page of the same query My work reads, so Home and My work
- * list the same work. Each row carries its own action.
+ * What needs the operator: the most urgent rows of the same query My work reads, so Home and My work
+ * list the same work in the same order. Home previews the first `HOME_PREVIEW_LIMIT` rows with the open
+ * total and `View all`; each row carries its own action. A `?peek=` link to an open item further down the same
+ * first page still opens its peek, without stepping to rows the preview does not list.
  */
 export default function HomeQueue({
   access,
@@ -141,7 +144,8 @@ export default function HomeQueue({
   const failed = status === "error";
   useHomeRead("queue", { failed, hasResult: Boolean(data), retry });
   const omitSetup = reachesSection(access, "setupChecklist");
-  const rows = data ? firstPage(data, omitSetup) : [];
+  const firstRows = data ? firstPage(data, omitSetup) : [];
+  const rows = firstRows.slice(0, HOME_PREVIEW_LIMIT);
   const shown = rows.length;
   useEffect(() => {
     if (data) rememberQueueRows(access, shown);
@@ -188,6 +192,7 @@ export default function HomeQueue({
       <WorkItemPeek
         access={access}
         rows={rows}
+        unlistedRows={firstRows.slice(HOME_PREVIEW_LIMIT)}
         ready={Boolean(data)}
         peekKey={peekKey}
         actionItem={actionItem}
