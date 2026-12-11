@@ -1,10 +1,10 @@
 //! Default HTTP security headers applied by the API router on every response.
 //!
 //! Handlers that set a stricter or route-specific header (such as `Content-Security-Policy:
-//! sandbox; default-src 'none'` on downloads and exports, `Referrer-Policy: no-referrer` on the
-//! OIDC callback redirect, or `Referrer-Policy: origin` on OAuth callback confirmation pages) keep
-//! their own value; every other response receives these defaults so direct deployments without a
-//! reverse proxy remain protected.
+//! sandbox; default-src 'none'` on downloads and exports, `Referrer-Policy: no-referrer` on
+//! `/api/oidc/callback` responses, or `Referrer-Policy: origin` on OAuth callback confirmation
+//! pages) keep their own value; every other response receives these defaults so direct deployments
+//! without a reverse proxy remain protected.
 
 use axum::{
     http::{HeaderName, HeaderValue, header},

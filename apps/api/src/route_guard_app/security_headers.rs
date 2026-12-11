@@ -434,6 +434,63 @@ async fn oidc_sign_in_headers_preserve_origin_and_allow_only_configured_issuer_i
     let parsed: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(parsed["error"], "origin_not_allowed");
 
+    // /api/oidc/callback refusals keep Referrer-Policy: no-referrer so callback query parameters
+    // (`state`, `code`) are never echoed in same-origin Referer headers.
+    let callback_401 = send(
+        &app,
+        Method::GET,
+        "/api/oidc/callback?state=invalid&code=invalid",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(callback_401.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        callback_401
+            .headers()
+            .get(header::REFERRER_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some("no-referrer"),
+        "/api/oidc/callback 401 refusal must keep Referrer-Policy: no-referrer"
+    );
+    assert_eq!(
+        callback_401
+            .headers()
+            .get(header::X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff"),
+        "/api/oidc/callback (401)"
+    );
+    assert_eq!(
+        callback_401
+            .headers()
+            .get(header::X_FRAME_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("DENY"),
+        "/api/oidc/callback (401)"
+    );
+    assert!(
+        callback_401.headers().contains_key(&PERMISSIONS_POLICY),
+        "/api/oidc/callback (401)"
+    );
+    assert_eq!(
+        callback_401
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some(expected_csp.as_str()),
+        "/api/oidc/callback (401)"
+    );
+    assert!(
+        !callback_401
+            .headers()
+            .contains_key(header::STRICT_TRANSPORT_SECURITY),
+        "/api/oidc/callback (401): plain-HTTP API must not emit Strict-Transport-Security"
+    );
+    let callback_401_body = to_bytes(callback_401.into_body(), 16 * 1024).await.unwrap();
+    let callback_401_json: Value = serde_json::from_slice(&callback_401_body).unwrap();
+    assert_eq!(callback_401_json["error"], "identity_sign_in_failed");
+
     // Without OIDC configured, form-action stays strictly restricted to 'self' and GitHub.
     let no_oidc_state = AppState {
         pool: lazy_pool(),
@@ -453,6 +510,25 @@ async fn oidc_sign_in_headers_preserve_origin_and_allow_only_configured_issuer_i
         Some(
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com"
         ),
+    );
+
+    // Even when OIDC is disabled (404), /api/oidc/callback keeps Referrer-Policy: no-referrer.
+    let callback_404 = send(
+        &no_oidc_app,
+        Method::GET,
+        "/api/oidc/callback?state=invalid&code=invalid",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(callback_404.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        callback_404
+            .headers()
+            .get(header::REFERRER_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some("no-referrer"),
+        "/api/oidc/callback 404 refusal must keep Referrer-Policy: no-referrer"
     );
 }
 
