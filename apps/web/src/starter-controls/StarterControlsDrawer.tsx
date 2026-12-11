@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { registerEvidenceLabel } from "../controls/evidenceType";
+import { evidenceLabel } from "../controls/evidenceType";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
 import { packKeys, packsQuery } from "../framework-packs/queries";
 import { activatePacks, packKey, parsePackKey, type PackSummary } from "../framework-packs/transport";
@@ -22,7 +22,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -106,6 +106,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   onAccessChange: (error?: ApiError) => void;
 }) {
   const isOpen = openOn !== undefined;
+  const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const initialMode: Mode = openOn === "import" ? "import" : "starter";
   const initialStep: StarterStep = openOn && openOn !== "import" ? openOn : FIRST_STEP;
   const [current, setCurrent] = useState<StarterStep>(initialStep);
@@ -138,9 +139,9 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   /** The step whose heading has had focus, so only a move to another step takes it. */
   const announcedStep = useRef<StarterStep>(initialStep);
 
-  const libraryRead = useQuery({ ...libraryQuery(access), enabled: isOpen && mode === "starter" });
+  const libraryRead = useQuery({ ...libraryQuery(access), enabled: effectiveOpen && mode === "starter" });
   const library = libraryRead.data;
-  const ownerRead = useQuery({ ...ownerQuery(access, owner), enabled: isOpen && owner !== "" });
+  const ownerRead = useQuery({ ...ownerQuery(access, owner), enabled: effectiveOpen && owner !== "" });
 
   /** A workspace that no longer allows this view hands the person to the shared access path. Returns whether it did. */
   function rejectScope(failure: unknown) {
@@ -232,7 +233,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         ? "controls"
         : current;
   const stepIndex = STARTER_STEPS.indexOf(step);
-  const coverageRead = useQuery({ ...packsQuery(access), enabled: isOpen && step === "review" });
+  const coverageRead = useQuery({ ...packsQuery(access), enabled: effectiveOpen && step === "review" });
 
   // Once seeded, store any fallback to an earlier step so checking a framework or control never jumps ahead.
   useEffect(() => {
@@ -538,7 +539,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                       <TightStack>
                         <Text color="secondary">{entry.objective}</Text>
                         <Text type="supporting">
-                          {[intervalText[entry.reviewInterval], registerEvidenceLabel(entry.evidence),
+                          {[intervalText[entry.reviewInterval], evidenceLabel(entry.evidence),
                             entry.status === "not_adopted" ? "Not adopted before" : ""].filter(Boolean).join(" · ")}
                         </Text>
                         <CodeGroups groups={codesFor(entry)} />

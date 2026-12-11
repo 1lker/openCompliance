@@ -15,14 +15,12 @@ type EvidenceFields = {
 
 export const NOT_SET = "not_set";
 export const NOT_SET_LABEL = "Not set";
-/** Matches `ITEM_TYPE_LABELS.record` in `evidence-items/transport.ts` for event-driven controls shown without a field label. */
-const EVENT_DRIVEN_ROW_LABEL = "Record kept as work happens";
 
 /** Every evidence type with its label and one line of help, in the order they are offered. */
 export const EVIDENCE_TYPES: { value: EvidenceType; label: string; description: string }[] = [
   { value: "continuous_automated", label: "Automated test", description: "A connected source checks this control. Its results are the evidence." },
   { value: "periodic_manual", label: "Recurring evidence", description: "Someone provides evidence every period." },
-  { value: "event_driven", label: "Record", description: "Evidence is recorded each time the activity happens." },
+  { value: "event_driven", label: "Record kept as work happens", description: "Evidence is recorded each time the activity happens." },
   { value: "policy", label: "Policy", description: "An approved policy is the evidence." },
   { value: "one_time_design", label: "Design evidence", description: "Recorded once. Stays current until the control changes." },
 ];
@@ -55,11 +53,10 @@ export function evidenceTypeLabel(type: EvidenceType | null | undefined) {
 
 /**
  * Evidence type text for register rows where no "Evidence type" field label stands beside it:
- * uses "Record kept as work happens" for event-driven controls and names the field when unset.
+ * names the field when unset so a bare "Not set" never appears without context.
  */
 export function registerEvidenceTypeLabel(type: EvidenceType | null | undefined): string {
   if (!type) return `Evidence type: ${NOT_SET_LABEL}`;
-  if (type === "event_driven") return EVENT_DRIVEN_ROW_LABEL;
   return evidenceTypeLabel(type);
 }
 
@@ -71,16 +68,6 @@ export function matchesEvidenceTypeFilter(control: EvidenceFields, filter: Evide
 /** "Recurring evidence · Every quarter · 10 days of grace", "Automated test" or "Not set". */
 export function evidenceLabel(evidence: EvidenceFields) {
   const parts = [evidenceTypeLabel(evidence.evidenceCadence)];
-  if (evidence.evidenceInterval) parts.push(INTERVAL_LABELS[evidence.evidenceInterval]);
-  if (evidence.evidenceGraceDays) {
-    parts.push(`${evidence.evidenceGraceDays} ${evidence.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
-  }
-  return parts.join(" · ");
-}
-
-/** Register/list form of `evidenceLabel` where no "Evidence type" field label stands beside it. */
-export function registerEvidenceLabel(evidence: EvidenceFields) {
-  const parts = [registerEvidenceTypeLabel(evidence.evidenceCadence)];
   if (evidence.evidenceInterval) parts.push(INTERVAL_LABELS[evidence.evidenceInterval]);
   if (evidence.evidenceGraceDays) {
     parts.push(`${evidence.evidenceGraceDays} ${evidence.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
