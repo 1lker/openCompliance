@@ -66,6 +66,16 @@ impl Gap {
             detail: Some("GitHub refused the credentials"),
         }
     }
+
+    /// A GitHub response exceeded the deployment's allowed response size limit.
+    pub fn response_too_large() -> Self {
+        Self {
+            reason: CoverageReason::SourceUnavailable,
+            permission: None,
+            answer: None,
+            detail: Some(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON),
+        }
+    }
 }
 
 pub type Source<T> = Result<T, Gap>;

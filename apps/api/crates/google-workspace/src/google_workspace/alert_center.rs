@@ -164,8 +164,10 @@ pub enum AlertCenterError {
     PaginationGap,
     /// Alert Center API or Google token endpoint could not be reached or answered unexpectedly.
     Unavailable,
-    /// Malformed response, oversized page, missing/duplicate `alertId`, or cross-customer mismatch.
+    /// Malformed response, missing/duplicate `alertId`, or cross-customer mismatch.
     InvalidResponse,
+    /// Provider response exceeded the deployment's configured size limit.
+    ResponseTooLarge,
 }
 
 impl fmt::Display for AlertCenterError {
@@ -188,6 +190,9 @@ impl fmt::Display for AlertCenterError {
             Self::Unavailable => "Google Workspace Alert Center is unavailable",
             Self::InvalidResponse => {
                 "Google Workspace Alert Center returned invalid or out-of-scope alert data"
+            }
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
             }
         })
     }
@@ -432,6 +437,7 @@ fn map_source_error(error: super::SourceError) -> AlertCenterError {
         super::SourceError::RateLimited => AlertCenterError::RateLimited,
         super::SourceError::Unavailable => AlertCenterError::Unavailable,
         super::SourceError::InvalidResponse => AlertCenterError::InvalidResponse,
+        super::SourceError::ResponseTooLarge => AlertCenterError::ResponseTooLarge,
     }
 }
 

@@ -3,12 +3,12 @@
 //! later collections run without a browser. Without it, consent stays online and yields one
 //! collection.
 
-use std::fmt;
+use std::{fmt, future::Future, pin::Pin};
 
 use oauth2::{
-    AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointNotSet,
-    EndpointSet, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RequestTokenError,
-    Scope as OAuthScope, TokenResponse, TokenUrl,
+    AsyncHttpClient, AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken,
+    EndpointNotSet, EndpointSet, HttpRequest, HttpResponse, PkceCodeChallenge, PkceCodeVerifier,
+    RedirectUrl, RequestTokenError, Scope as OAuthScope, TokenResponse, TokenUrl,
     basic::{BasicClient, BasicErrorResponseType, BasicTokenType},
 };
 use url::Url;
@@ -138,12 +138,13 @@ impl OAuth {
         Ok(request.url().0)
     }
 
-    fn http() -> Result<reqwest::Client, Error> {
-        reqwest::Client::builder()
+    fn http() -> Result<BoundedOAuthHttp, Error> {
+        let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(REQUEST_TIMEOUT)
             .build()
-            .map_err(|_| Error::Configuration)
+            .map_err(|_| Error::Configuration)?;
+        Ok(BoundedOAuthHttp { client })
     }
 
     /// Redeems a placeholder code to learn whether Google recognises the client ID and secret.
@@ -255,6 +256,7 @@ impl OAuth {
     pub async fn revoke(&self, token: &RefreshToken) -> Result<(), RefreshError> {
         let http = Self::http().map_err(|_| RefreshError::Unavailable)?;
         let response = http
+            .client
             .post(self.revoke.clone())
             .form(&[("token", token.0.secret())])
             .send()
@@ -265,6 +267,52 @@ impl OAuth {
             400 => Err(RefreshError::Refused),
             _ => Err(RefreshError::Unavailable),
         }
+    }
+}
+
+#[derive(Debug)]
+struct OAuthTransportError;
+
+impl fmt::Display for OAuthTransportError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Google OAuth HTTP request failed")
+    }
+}
+
+impl std::error::Error for OAuthTransportError {}
+
+struct BoundedOAuthHttp {
+    client: reqwest::Client,
+}
+
+impl BoundedOAuthHttp {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, OAuthTransportError> {
+        let request = reqwest::Request::try_from(request).map_err(|_| OAuthTransportError)?;
+        let response = self
+            .client
+            .execute(request)
+            .await
+            .map_err(|_| OAuthTransportError)?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = open_compliance_core::connector_response_limit::read_response_body(
+            response, None, None,
+        )
+        .await
+        .map_err(|_| OAuthTransportError)?;
+        let mut bounded = HttpResponse::new(body);
+        *bounded.status_mut() = status;
+        *bounded.headers_mut() = headers;
+        Ok(bounded)
+    }
+}
+
+impl<'a> AsyncHttpClient<'a> for BoundedOAuthHttp {
+    type Error = OAuthTransportError;
+    type Future = Pin<Box<dyn Future<Output = Result<HttpResponse, OAuthTransportError>> + Send + 'a>>;
+
+    fn call(&'a self, request: HttpRequest) -> Self::Future {
+        Box::pin(self.send(request))
     }
 }
 

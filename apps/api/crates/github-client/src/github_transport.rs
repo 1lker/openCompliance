@@ -42,6 +42,7 @@ pub enum SourceError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    ResponseTooLarge,
     PageLimit,
     WindowLimit,
 }
@@ -55,6 +56,9 @@ impl fmt::Display for SourceError {
             Self::RateLimited => "GitHub API rate limit reached",
             Self::Unavailable => "GitHub API is unavailable",
             Self::InvalidResponse => "GitHub returned an invalid source response",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
             Self::PageLimit => "GitHub source pagination exceeded the capture limit",
             Self::WindowLimit => "GitHub window contains more than 50 merged pull requests",
         })
@@ -619,18 +623,15 @@ fn next_page(
     Ok(next)
 }
 
-async fn decode<T: DeserializeOwned>(mut response: Response) -> Result<T, SourceError> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+async fn decode<T: DeserializeOwned>(response: Response) -> Result<T, SourceError> {
+    use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
+
+    let bytes = read_response_body(response, None, Some(MAX_BODY))
         .await
-        .map_err(|_| SourceError::Unavailable)?
-    {
-        if chunk.len() > MAX_BODY.saturating_sub(bytes.len()) {
-            return Err(SourceError::InvalidResponse);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+        .map_err(|err| match err {
+            BodyReadError::TooLarge => SourceError::ResponseTooLarge,
+            BodyReadError::TimedOut | BodyReadError::Transport => SourceError::Unavailable,
+        })?;
     serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
 }
 

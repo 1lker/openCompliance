@@ -38,6 +38,7 @@ pub(super) struct StartupConfig {
 impl StartupConfig {
     pub(super) fn load() -> Result<Self, Box<dyn Error>> {
         let prowler = control_register::prowler::configure()?;
+        let _connector_response_limit = open_compliance_core::connector_response_limit::configure()?;
         let due_soon = my_work::configure()?;
         let control_import = control_register::starter_controls::configure()?;
         let audit_access_window = audit_engagement::team::configure()?;

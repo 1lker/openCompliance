@@ -47,6 +47,7 @@ fn map_entra_error(error: EntraSourceError) -> AzureSourceError {
         EntraSourceError::RateLimited => AzureSourceError::RateLimited,
         EntraSourceError::PaginationGap => AzureSourceError::PaginationGap,
         EntraSourceError::Unavailable => AzureSourceError::Unavailable,
+        EntraSourceError::ResponseTooLarge => AzureSourceError::ResponseTooLarge,
     }
 }
 

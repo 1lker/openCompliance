@@ -228,15 +228,17 @@ async fn client_credentials(
         .await
         .map_err(|_| AuthError::Unavailable)?;
     let status = response.status();
+    let bytes = crate::http_support::read_response_body(response, None, None).await;
     if !status.is_success() {
-        let error_body = response.json::<Value>().await.ok();
+        let error_body = bytes
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
         return Err(token_error_status(status, error_body.as_ref())
             .err()
             .unwrap_or(AuthError::Unavailable));
     }
-    response
-        .json::<TokenResponse>()
-        .await
+    let bytes = bytes.map_err(|_| AuthError::Unavailable)?;
+    serde_json::from_slice::<TokenResponse>(&bytes)
         .map(|token| token.access_token)
         .map_err(|_| AuthError::Unavailable)
 }

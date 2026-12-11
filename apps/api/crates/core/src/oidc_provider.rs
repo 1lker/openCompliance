@@ -398,26 +398,22 @@ impl BoundedHttp {
         if !self.allows(request.url()) {
             return Err(Error::Transport);
         }
-        let mut response = self
+        let response = self
             .client
             .execute(request)
             .await
             .map_err(|_| Error::Transport)?;
-        if response.status().is_redirection()
-            || response
-                .content_length()
-                .is_some_and(|size| size > MAX_RESPONSE_BYTES as u64)
-        {
+        if response.status().is_redirection() {
             return Err(Error::Transport);
         }
 
-        let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| Error::Transport)? {
-            if chunk.len() > MAX_RESPONSE_BYTES - body.len() {
-                return Err(Error::Transport);
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let body = crate::connector_response_limit::read_response_body(
+            response,
+            None,
+            Some(MAX_RESPONSE_BYTES),
+        )
+        .await
+        .map_err(|_| Error::Transport)?;
 
         let mut bounded = HttpResponse::new(body);
         *bounded.status_mut() = response.status();
