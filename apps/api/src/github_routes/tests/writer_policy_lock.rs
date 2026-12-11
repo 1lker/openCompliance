@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 150] {
+fn writers() -> [Writer; 153] {
     [
         Writer {
             name: "record a remediation fix",
@@ -150,6 +150,49 @@ fn writers() -> [Writer; 150] {
                 })
             },
             event: Some("control_revised"),
+        },
+        Writer {
+            name: "reassign policy owners in bulk",
+            method: Method::POST,
+            path: "/api/program/policies/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-owner-lock-1",
+                    "policyIds": ["1"],
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("policy_owner_changed"),
+        },
+        Writer {
+            name: "restore an unlinked policy control",
+            method: Method::POST,
+            path: "/api/program/policies/1/controls/1/restore",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "unlinkRequestId": "unlink-lock-1",
+                })
+            },
+            event: Some("policy_control_linked"),
+        },
+        Writer {
+            name: "reassign risk owners in bulk",
+            method: Method::POST,
+            path: "/api/program/risks/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "risk-owner-lock-1",
+                    "riskIds": ["1"],
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("risk_revised"),
         },
         Writer {
             name: "add a member",

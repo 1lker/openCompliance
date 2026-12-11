@@ -9,7 +9,7 @@ import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, ItemLines, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { dsrKeys, getDataSubjectRequest } from "./api";
@@ -28,6 +28,7 @@ import {
   isDsrClosed,
   processingRoleLabel,
 } from "./format";
+import { useDsrOwnerSave } from "./ownerSave";
 import type { DataSubjectRequestSummary, DsrWorkflowSteps } from "./types";
 
 function countCompletedSteps(steps: DsrWorkflowSteps): number {
@@ -54,6 +55,7 @@ export function DsrPeekDrawer({
   onPrevious,
   onNext,
   onClose,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   requestId: string;
@@ -63,7 +65,9 @@ export function DsrPeekDrawer({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
+  const ownerSave = useDsrOwnerSave(access);
   const detailQuery = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
     queryFn: ({ signal }) => getDataSubjectRequest(requestId, signal),
@@ -146,7 +150,14 @@ export function DsrPeekDrawer({
                 <DsrVerificationText status={record.identityVerificationStatus} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                <Person person={record.owner} inline />
+                <OwnerField
+                  access={access}
+                  owner={record.owner}
+                  canChange={Boolean(detailQuery.data?.canManage) && !isDsrClosed(record)}
+                  onSave={(memberId) => ownerSave.save(record.id, memberId)}
+                  onReload={() => ownerSave.reload(record.id)}
+                  onAuthFailure={onAccessChange}
+                />
               </MetadataListItem>
               {isDsrClosed(record) && record.outcome ? (
                 <MetadataListItem label="Outcome">

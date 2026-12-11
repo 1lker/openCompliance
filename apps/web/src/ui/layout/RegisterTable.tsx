@@ -13,6 +13,7 @@ import {
   type Ref,
 } from "react";
 import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
+import { usePageHostContext } from "./PageHostContext";
 import "../ui.css";
 
 const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -212,6 +213,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
 }: RegisterTableProps<T>) {
   const canStack = Boolean(narrowColumns);
   const viewportNarrow = useIsNarrow();
+  const narrowPane = Boolean(usePageHostContext()?.isNarrowPane);
   const [boxNarrow, setBoxNarrow] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const overflowWidthRef = useRef(0);
@@ -224,7 +226,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
   onRecentlySavedEndRef.current = onRecentlySavedEnd;
 
-  const narrow = viewportNarrow || (canStack && (boxNarrow || overflowing));
+  const narrow = viewportNarrow || narrowPane || (canStack && (boxNarrow || overflowing));
   const keepsWholeWords = canStack && !narrow && textOverflow !== "truncate";
 
   // Runs after every commit, so it reads the table the user sees. While the wide table is on
@@ -236,7 +238,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
     columnKeysRef.current = columnKeys;
     relayoutRef.current = () => {
       const container = containerRef.current;
-      if (!container || !canStack || viewportNarrow) return;
+      if (!container || !canStack || viewportNarrow || narrowPane) return;
       const width = boxWidth(container);
       if (width <= 0) return;
       const nextBoxNarrow = width < NARROW_BREAKPOINT_PX;

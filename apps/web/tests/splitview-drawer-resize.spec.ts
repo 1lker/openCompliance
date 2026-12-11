@@ -732,9 +732,23 @@ test(
     await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
     await expect(mapButton).toBeFocused();
 
-    // Verify SplitView embedded kept the list pane mounted (TreeList collapsed state + list focus) and toggled ResizeHandle.
+    // Verify SplitView embedded kept the list pane mounted (TreeList collapsed state survives 1440 -> 768 -> 1440
+    // even while detail replaces the tree below 1024 px) and toggled ResizeHandle.
     await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
     await expect(screeningItem).toHaveCount(0);
+
+    await setViewportAndWait(page, COMPACT);
+    await expect(page.getByRole("link", { name: "Back to requirements", exact: true })).toBeVisible();
+    await expectSplitResizeControl(page, "Resize selected requirement", COMPACT.width);
+
+    await setViewportAndWait(page, DESKTOP);
+    await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
+    await expect(screeningItem).toHaveCount(0);
+    await expectSplitResizeControl(page, "Resize selected requirement", DESKTOP.width);
+
+    // Without a selected requirement, the tree stays visible and keeps search focus across 1024 px.
+    await page.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toHaveCount(0);
 
     const requirementsSearch = page.getByRole("textbox", { name: "Search requirements", exact: true });
     await resizeAcrossSplit1024(
@@ -743,12 +757,83 @@ test(
         await requirementsSearch.focus();
         await expect(requirementsSearch).toBeFocused();
       },
-      async ({ width }) => {
+      async () => {
         await expect(requirementsSearch).toBeFocused();
         await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
         await expect(screeningItem).toHaveCount(0);
-        await expectSplitResizeControl(page, "Resize selected requirement", width);
       },
     );
+  },
+);
+
+test(
+  "SplitView beside an inner sidebar at 1024 px collapses out of side-by-side mode so the requirement tree keeps a readable width (IAN-723)",
+  async ({ page }) => {
+    await mockFrameworksWorkspace(page);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&requirement=A.5.15");
+
+    const isoNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
+    await expect(isoNav).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeVisible();
+
+    // With outer rail + inner sidebar at 1024 px, surface width is below LIST_MIN_WIDTH + PANE_MIN_WIDTH (640 px),
+    // so SplitView collapses out of side-by-side mode instead of crushing the tree beside the detail pane.
+    await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tree")).toHaveCount(0);
+    const backLink = page.getByRole("link", { name: "Back to requirements", exact: true });
+    await expect(backLink).toBeVisible();
+    const detailBox = await page.getByRole("complementary", { name: "Selected requirement" }).boundingBox();
+    expect(detailBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+
+    // Returning to the requirement list shows the tree across the full available surface (>= 320 px).
+    await backLink.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("requirement")).toBeNull();
+    const tree = page.getByRole("tree");
+    await expect(tree).toBeVisible();
+    const treeBox = await tree.boundingBox();
+    expect(treeBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+
+    // At 1440 px, the split widens back into side-by-side mode with both panes at readable widths.
+    await page.setViewportSize(DESKTOP);
+    await page.getByRole("treeitem", { name: /A\.5\.15 Access control/ }).click();
+    await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toBeVisible();
+    const wideTreeBox = await tree.boundingBox();
+    const wideDetailBox = await page.getByRole("complementary", { name: "Selected requirement" }).boundingBox();
+    expect(wideTreeBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+    expect(wideDetailBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+  },
+);
+
+test(
+  "an open requirement replaces the whole requirement list at 360 px, and Back brings the list back with focus on its node (IAN-723)",
+  async ({ page }) => {
+    await mockFrameworksWorkspace(page);
+    await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) =>
+      route.fulfill({
+        json: {
+          ...isoGaps,
+          requirements: isoGaps.requirements.map((item) =>
+            item.identifier === "A.5.15" ? { ...item, readiness: "not_met" } : item),
+        },
+      }),
+    );
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
+
+    const search = page.getByRole("textbox", { name: "Search requirements", exact: true });
+    const node = page.getByRole("treeitem", { name: /A\.5\.15 Access control/ });
+    await expect(search).toBeVisible();
+    await node.click();
+
+    // The requirement takes the list's place: its heading and status are on screen, and the list's search is gone.
+    const detail = page.getByRole("complementary", { name: "Selected requirement" });
+    await expect(detail.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeInViewport({ ratio: 1 });
+    await expect(detail.getByText("Not met", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeHidden();
+
+    await detail.getByRole("link", { name: "Back to requirements", exact: true }).click();
+    await expect(search).toBeVisible();
+    await expect(node).toBeFocused();
   },
 );

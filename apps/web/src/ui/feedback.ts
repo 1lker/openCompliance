@@ -14,6 +14,8 @@ export interface DoneOptions {
 export interface FailedOptions {
   /** Runs the same action again with the input the person already gave. */
   retry?: () => void;
+  /** Loads the record again, when it changed since it was opened and the same action cannot succeed. Ignored when `retry` is given. */
+  reload?: () => void;
 }
 
 /** A form check that one field owns. Its message shows under that field, never as text elsewhere in the form. */
@@ -177,7 +179,11 @@ export function useActionToast(): ActionToast {
       failed(message, options = {}) {
         const uniqueID = `failed:${message}`;
         const dismiss = { current: () => {} };
-        const endContent = options.retry ? action("Retry", options.retry, dismiss) : undefined;
+        const endContent = options.retry
+          ? action("Retry", options.retry, dismiss)
+          : options.reload
+            ? action("Reload", options.reload, dismiss)
+            : undefined;
         const hide = showToast({
           body: message,
           type: "error",

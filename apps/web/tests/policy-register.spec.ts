@@ -232,3 +232,70 @@ test("policy row triggers disable while older policies are loading", async ({ pa
   await expect(trigger).toBeEnabled();
   await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toBeVisible();
 });
+
+test("a policy search survives opening a policy, going Back and a reload", async ({ page }) => {
+  await fixture(page);
+  const searches: string[] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    searches.push(q);
+    const policies = q ? [draftPolicy] : [draftPolicy, inReviewPolicy, inForcePolicy];
+    return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
+  });
+  const table = policiesTable(page);
+  await expect(table).toContainText(inForcePolicy.title);
+
+  await page.getByRole("searchbox", { name: "Search policies" }).fill("incident");
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await table.getByRole("button", { name: draftPolicy.title, exact: true }).click();
+  await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
+
+  const beforeBack = searches.length;
+  await page.goBack();
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("button", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await expect.poll(() => searches.slice(beforeBack)).toContain("incident");
+
+  await page.reload();
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("button", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
+
+  // The record page's own way back shows the same list as the browser's Back does.
+  const way = page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true });
+  await table.getByRole("button", { name: draftPolicy.title, exact: true }).click();
+  await expect(way).toHaveAttribute("href", "/policies?q=incident");
+  await way.click();
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("button", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+
+  // A policy that is gone says so and offers the same way back.
+  await page.route(`**/api/program/policies/${draftPolicy.id}`, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await table.getByRole("button", { name: draftPolicy.title, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies?q=incident");
+});
+
+test("a member without policy management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
+  const approver: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "elena-rossi",
+    role: "operator",
+    capabilities: [{ capability: "approval", reach: "workspace" }],
+  };
+  await page.route("**/api/session", (route) => route.fulfill({ json: approver }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: approver, policies: [draftPolicy, inForcePolicy], nextBefore: null } }));
+
+  await page.goto("/?view=policies");
+  const table = policiesTable(page);
+  await expect(table).toContainText(inForcePolicy.title);
+  await expect(table.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
+});

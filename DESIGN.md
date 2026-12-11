@@ -65,7 +65,7 @@ Findings, Program scope, Documents and the Engagements list lose their splits an
 
 **Links between records** (a mapped control inside a requirement, a treatment control on a risk, a check on a queue row) open that record's peek over the current screen. They never navigate away. Only one peek is open at a time; a link inside a peek replaces its content.
 
-Below 640 px the peek fills the width. There a heavy record's title links straight to its page, so the user does not pass through two full screens.
+Below 1024 px the peek fills the width, because beside it only a strip of the list would remain. Below 640 px a heavy record's title links straight to its page, so the user does not pass through two full screens.
 
 Public guidance agrees on the split of duties, with one difference we accept on purpose:
 - Primer: a right side sheet suits "quick previews in full-width pages"; it prefers a full page for create and edit forms. We keep forms in a drawer (approved pattern 2) because our forms are short and the list behind them is the context. https://primer.style/product/components/dialog/guidelines
@@ -73,13 +73,13 @@ Public guidance agrees on the split of duties, with one difference we accept on 
 
 ### 1.3 Peek anatomy
 
-One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6), filling the width below 640 px.
+One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6). `PeekPanel` fills the width below 1024 px, `InfoDrawer` below 640 px.
 
 | Region | Content |
 | --- | --- |
 | Header (`DrawerHeader`) | Title (`<h2>` focus target, optional `mark`); optional subtitle (`<reference> · <kind>`); end content: `Previous` (`K`) and `Next` (`J`) ghost `IconButton`s with tooltips, optional `MoreMenu` (`headerEndContent`), and the single close control (`isBusy` blocks dismissal and stepping) |
 | Body | Stacked `PeekBlock`s (`gap={4}` with hairline dividers; optional `wholeTimes`): lifecycle mark, vertical `Facts placement="peek"` (`placement="stack"` for wide or multi-line values), description as body-size `<Text color="secondary">`, then sections or tab summaries |
-| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button |
+| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button. Below 640 px two actions stay side by side where they fit, otherwise the row wraps; three or more keep the primary and move the other buttons into a `MoreMenu` (`More footer actions`) |
 
 No `Section` or `Card` inside a peek: the panel is the frame. Use headings and `Divider`.
 
@@ -113,7 +113,7 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 | `Esc` | Closes the topmost thing: dialog, then form drawer, then peek. Focus returns to the control that opened it (`PeekPanel` owns opener capture and safe focus return on close or unmount across Chromium and WebKit, without stealing focus from newly opened modal drawers or sibling panels; do not add per-screen focus return) |
 | `J` / `K` | With a peek open, not busy, and focus outside editable controls, open modal dialogs, and open menus/listboxes: next / previous record in the list. The same as the `Next` and `Previous` buttons, whose tooltips name the keys; changing `focusKey` moves focus to the updated heading without remounting `PeekPanel` |
 | Arrow keys | Move between tabs, tree nodes and menu items as Astryx provides |
-| `Tab` | A peek does not trap focus, the list behind stays usable. A form drawer and a dialog trap focus |
+| `Tab` | From 1024 px up a peek does not trap focus, the list beside it stays usable. Below 1024 px the peek covers the list, so Tab and Shift+Tab stay inside it. A form drawer and a dialog trap focus |
 
 The opened row's title link carries `aria-current="true"`; `RegisterTable` (`.oc-register-table`) draws the shared current-row highlight (`--oc-row-current-bg` from `appearance.tsx`, using the calmer 95 light stop distinct from checkbox selection and the 20 dark stop across all accents, plus a start-edge inset bar using `var(--spacing-0-5)` and `var(--color-accent)` on `td:first-child`, excluding split-view `.oc-row-trigger` buttons) with no per-register CSS or table plugin. After an action removes a row (queue item done, record retired), focus moves to the next row's title.
 
@@ -134,7 +134,7 @@ In short:
 - **Open `wide`:** `PeekPanel`, `InfoDrawer`, and any `FormDrawer` holding a table, picker or checkbox list, timeline, long text, stepped flow, or more than a few short fields.
 - **Stay `default`:** `FormDrawer`s with only a few short fields (such as adding a domain, editing a schedule, or rotating a secret).
 
-No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40`. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix).
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40`. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
 
 **Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
@@ -150,7 +150,7 @@ No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px
 
 **After save.** The drawer closes, a toast confirms, and the saved record is open in the peek (create) or refreshed in place (edit). Denied and conflict (`The record changed since you opened it`) keep the input.
 
-**Single facts.** Changing only the owner, a due date or a role is a `MoreMenu` item that opens a `Dialog` with that one field. There is no click-to-edit text in v1: every edit writes a revision and should look like one.
+**Single facts.** The owner is changed in place: it shows through the shared owner field (`ui/people/OwnerField.tsx`), clicking it opens the person picker, and choosing a person saves at once through the record's own owner write. That write records the change as the record's other edits do: a privacy request event, a vulnerability history entry, a processing activity revision. A policy's governance write records no history entry. While a save runs the field is disabled, so a second choice is never dropped silently. A failed save offers Retry, which does nothing once the record has a newer owner. When the record changed or closed since it was opened, the field says so and offers to reload the record, not a retry. Read-only viewers see the owner as text. Changing only a due date or a role is a `MoreMenu` item that opens a `Dialog` with that one field. There is no other click-to-edit text in v1: every other edit writes a revision and should look like one.
 
 ### 1.7 Multi-step flows
 
@@ -463,7 +463,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.
-- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
+- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that their server administrator sets it up, with an `Open Workspace settings` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
 ### 4.6 Primary action per view
 
@@ -516,7 +516,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | Program scope | The systems, entities and environments the program covers. |
 | Activity | Who did what in this workspace, newest first. |
 | Notifications | Email and webhook messages about due, overdue and failed work. |
-| Setup check | Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live. |
+| Workspace | Workspace name, sign-in method, and connection status. |
 
 ### 4.8 Breakpoints and sizes
 
@@ -530,13 +530,14 @@ Existing lines are kept; missing ones are written here. The navigation label equ
   | Register table | Columns | Columns | Stacked rows | `RegisterTable` (`narrowColumns`) |
   | Capped column (record, connection, settings) | `contentWidth` holds the line length | Fills | Fills | `Layout contentWidth` in `Page` |
   | `Facts`, `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `MetadataList columns="multi"`, `Grid columns={{ minWidth, max }}` |
-  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor) | Stacked with `Divider` | Stacked with `Divider` | `useIsCompact` (`useMediaQuery`) in `SplitView` |
-  | Peek, drawer form | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
+  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not (beside an inner sidebar at 1024 px) | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
+  | Peek | 400 / wide | Full width | Full width | `useIsCompact` in `PeekPanel` |
+  | Drawer form, info drawer | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
 - Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports `useIsNarrow` and `useIsCompact` for wrappers. Module CSS does not exist.
 - **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: Astryx's "Extra rounded" scale (`{ base: 4, multiplier: 1.5 }`) set once in `appearance.tsx`, read through components and `--radius-*` tokens only (see "Motion"). Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
 - Page inset is owned by `Page` (`LayoutHeader padding={6}`, `LayoutContent padding={6}`); `AppShell` keeps `contentPadding` at `0`. No selector reaches into Astryx internals (`.astryx-*`, `[data-testid]`, `> div:first-child`), except the documented shell exceptions in `ui/shell.css` (`astryx-app-shell-sidenav`, `astryx-layout-content`, `astryx-mobile-nav-drawer`) until the shell work removes them (`tests/design-language.spec.ts` guards `ui/ui.css` and pins those shell exceptions).
-- The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px.
+- The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px while its own width holds both 320 px pane floors, and stacked otherwise. A pane narrower than 640 px shows registers as stacked rows. With `compactLayout="replace"` the stacked detail replaces the whole list pane (pattern 14).
 
 ### 4.9 Page frames and rhythm
 
@@ -640,14 +641,16 @@ Opening `/settings` redirects (`replace: true`) to the first section the signed-
 
 ### Areas with inner sidebars
 
-Four areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built from `settings-sidebar` / `LayoutPanel` `role="navigation"` at Astryx's natural `settings-sidebar` width, with no custom width) beside the outer rail at `>= 1024 px` whenever more than one section is available (omitted when `<= 1` item):
+Four areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built from `settings-sidebar` / `LayoutPanel` `role="navigation"`) beside the outer rail at `>= 1024 px` whenever more than one section is available (omitted when `<= 1` item):
 
 1. **Settings** (`/settings/*`) — the 8 workspace settings sections above (`kind="settings"`).
 2. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`. While inactive, the framework page shows no ISMS inner sidebar and explains how to activate the pack.
-3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, then a `Connections` group listing each connected provider (plus the active connector page during setup). `Connectors`, `Connector coverage`, and `Prowler scans` share top area tabs on their list views.
+3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, `Connector coverage` and `Prowler scans` (each for the roles that may open it), then a `Connections` group listing each connected provider. A connector that is not connected is not listed, so its page marks no item. A Prowler scan record shows no inner sidebar. There are no area tabs.
 4. **Audit engagement** (`/audits/engagements?engagement=<id>`) — `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
 
-**Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow.
+**One width:** every host's sidebar is 200 px wide (`INNER_NAV_WIDTH` in `InnerNavLayout.tsx`), so the page's content line does not move between sections or connectors. The width comes from the widest inner menu on main, the ISO/IEC 27001 framework workspace menu (199.8 px), and the product owner approved it. A longer label wraps.
+
+**Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow. A connector's page shows the picker only while another connector is connected; when the page is not one of the picker's items, the picker shows the area's name.
 
 ### Wayfinding rules
 
@@ -698,6 +701,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
 | `record/NestedWorkItemRow` | `HStack`, `Link`, `Person`, `DueText`, `MoreMenu`, the status kit | The item's name, a link that opens its peek; its state (dot plus text); `Person` with its relationship label; `DueText`; a row `MoreMenu` for its actions, where a missing fact (`Assign owner`) may be a visible step. The indent is one spacing token, set once in the wrapper; no screen sets its own. At 360 px the row stacks: state, then the person, then the due text, and the `MoreMenu` stays at the end of the first line | Each screen's own indented row |
 | `pickers/PersonPicker` | `Typeahead` (`searchSource`, `hasEntriesOnFocus`), `Person` | `label`, `value`, `onChange`, `eligible?`, `status?` | `AssignmentMemberSelector` (13 sites) |
+| `people/OwnerField` | `ComplexSelector` (ghost), `PersonPicker`, `Person`, `useActionToast` | `access`, `owner`, `operator?`, `canChange`, `onSave`, `onReload`, `role?`, `size?`, `onAuthFailure?`; one save per record type, each next to its record's own code (`ownerSave.ts` in `data-subject-requests`, `policies`, `processing-activities`, `vulnerabilities`), so a screen loads only its own | Owner text and the per-screen "Change owner" dialogs on the screens that use it |
 | `pickers/PeoplePicker` | `Tokenizer`, `Person` | as above, many | One-at-a-time acknowledgement assignment |
 | `pickers/RecordSelect` | `Typeahead` | `kind`, `value`, `onChange` | `Selector` over unbounded lists |
 | `pickers/RecordPicker` | `FormDrawer size="wide"`, `FilterBar`, `Table` selection, `Token` tray, infinite scroll | `kind`, `limit`, `selected`, `onSubmit`, `submitLabel` | 13 picker variants, per-row Select buttons |
@@ -706,7 +710,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `marks/Mark` | `HStack`, `Icon`, `Text` | `kind`, `id`, `size?: "md" \| "lg"`, `inline?`, `lazy?` (the browser loads the file when the row scrolls near; only long pickers pass it), `children` (the name) | Logos drawn per screen; see "Marks" |
 | `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3`, `labelledBy?` (the page heading, when the name is not drawn) | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
 | `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
-| `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?})` | Inline success text, success banners |
+| `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?, reload?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
 | `breakpoints.ts`, `shell.css`, `ui.css`, `motion.css` | `useMediaQuery`, tokens | breakpoints (`640` / `1024`), shell rail & top bar, touch target, structural primitives, shared motion & reduced-motion rules | All module CSS, per-screen media queries, ad-hoc animations |
@@ -1184,7 +1188,7 @@ Use for the workspace activity, a record's Activity tab and sign-in and export t
 Use for one connector's own page once it is connected. Setup before that is pattern 3. A connector the server is not set up for shows `NotSetUp` (4.5).
 
 - Components: `PageHeader`, `Mark`, `ConnectorHealthText`, `MetadataList`, `Region`, `Table`, `CheckResultBadge`, `DateText`, `MoreMenu`, `Dialog`, `Banner`, `EmptyState`.
-- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; one description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Setup check`, `Manage connectors`) and `Disconnect` (pattern 11).
+- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; one description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Workspace settings`, `Manage connectors`) and `Disconnect` (pattern 11).
 - Facts: one horizontal `MetadataList` of at most five facts, in this order: what is connected, by the provider's own noun (organization, account, tenant, workspace, or a count of projects, subscriptions or domains); `Schedule`; `Latest run`; `Next run`; then at most one fact of the connector's own.
 - Schedule is a fact, not a section. While it is off, `Enable schedule` is a visible secondary action in the header. Once it is on, `Edit schedule` is a `MoreMenu` item that opens a `Dialog` with the interval field alone, and `Disable schedule` is a `MoreMenu` item.
 - Sections, each a `Region` whose own action sits at the end of its heading row:

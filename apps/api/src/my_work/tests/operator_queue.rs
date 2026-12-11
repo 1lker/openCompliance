@@ -1023,3 +1023,227 @@ async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again
     let (_, body) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(rows(&body, "waiting"), []);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_failed_pull_request_approval_stays_in_my_work_when_a_later_pull_request_is_checked() {
+    use std::num::NonZeroU64;
+
+    use crate::{
+        github_approval::ApprovalSnapshot,
+        github_store,
+        github_tests::rules::BRANCH_PROTECTED,
+        github_transport::{Capture, Repository},
+    };
+
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+
+    let snapshot = |approved_sha: &str, dismissal_complete: bool| -> ApprovalSnapshot {
+        serde_json::from_value(json!({
+            "authorId": 1,
+            "mergedAt": "2026-11-28T09:00:00Z",
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reviewsComplete": true,
+            "dismissalHistoryComplete": dismissal_complete,
+            "reviews": [{
+                "id": 11,
+                "reviewerId": 2,
+                "reviewerLogin": "octocat",
+                "submittedAt": "2026-11-28T08:30:00Z",
+                "state": "approved",
+                "commitSha": approved_sha
+            }],
+            "dismissals": if dismissal_complete { json!([]) } else { Value::Null }
+        }))
+        .unwrap()
+    };
+    let failed_snapshot = || snapshot("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", true);
+    let insufficient_snapshot = || snapshot("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false);
+    let passed_snapshot = || snapshot("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true);
+
+    let capture_pr = |repo_owner: &'static str,
+                      repo_name: &'static str,
+                      repo_id: Option<u64>,
+                      number: u64,
+                      snap: ApprovalSnapshot,
+                      checked_at: &'static str| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            let stored = github_store::store_capture(
+                &mut tx,
+                None,
+                &workspace,
+                &Repository {
+                    owner: repo_owner,
+                    name: repo_name,
+                },
+                NonZeroU64::new(number).unwrap(),
+                Capture {
+                    repository_id: repo_id.and_then(NonZeroU64::new),
+                    snapshot: snap,
+                    review_failure: None,
+                    dismissal_failure: None,
+                },
+            )
+            .await
+            .unwrap();
+            sqlx::query(
+                "UPDATE checks SET checked_at = $3::timestamptz
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&workspace)
+            .bind(&stored.check_id)
+            .bind(checked_at)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            stored.check_id
+        }
+    };
+
+    // PR #102 fails, then PR #103 on the same repository records insufficient evidence.
+    let pr_102 = capture_pr(
+        "northwind",
+        "payments-api",
+        Some(77),
+        102,
+        failed_snapshot(),
+        "2026-11-28T10:00:00Z",
+    )
+    .await;
+    let pr_103 = capture_pr(
+        "northwind",
+        "payments-api",
+        Some(77),
+        103,
+        insufficient_snapshot(),
+        "2026-11-28T11:00:00Z",
+    )
+    .await;
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [
+            row("failed_check", &pr_102, 1),
+            row("insufficient_evidence", &pr_103, 1),
+        ]
+    );
+
+    // A later passing PR #104 on the same repository keeps both PR #102 and PR #103 in My work.
+    capture_pr(
+        "northwind",
+        "payments-api",
+        Some(77),
+        104,
+        passed_snapshot(),
+        "2026-11-28T12:00:00Z",
+    )
+    .await;
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [
+            row("failed_check", &pr_102, 1),
+            row("insufficient_evidence", &pr_103, 1),
+        ]
+    );
+
+    // A later passing capture of PR #103 itself (even after a repository rename keeping the same
+    // repository ID) clears PR #103 from My work while leaving PR #102 listed.
+    capture_pr(
+        "northwind",
+        "payments-core",
+        Some(77),
+        103,
+        passed_snapshot(),
+        "2026-11-28T13:00:00Z",
+    )
+    .await;
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(rows(&body, "waiting"), [row("failed_check", &pr_102, 1)]);
+
+    // Captures without a numeric repository ID (such as the approval example) also stay separate
+    // per pull request on the same repository slug.
+    let example_102 = capture_pr(
+        "example",
+        "approval-demo",
+        None,
+        102,
+        failed_snapshot(),
+        "2026-11-29T10:00:00Z",
+    )
+    .await;
+    let example_103 = capture_pr(
+        "example",
+        "approval-demo",
+        None,
+        103,
+        insufficient_snapshot(),
+        "2026-11-29T11:00:00Z",
+    )
+    .await;
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [
+            row("failed_check", &pr_102, 1),
+            row("failed_check", &example_102, 1),
+            row("insufficient_evidence", &example_103, 1),
+        ]
+    );
+
+    // Per-repository GitHub rules keep newest-result-per-target grouping: a later passing run on
+    // the same repository clears the earlier failed run.
+    super::github_installation::record_github_check(
+        &pool,
+        &workspace,
+        "branch-protected-fail",
+        BRANCH_PROTECTED,
+        "77",
+        "northwind/payments-core",
+        "failed",
+        "2026-11-28T10:00:00Z",
+        None,
+    )
+    .await;
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        rows(&body, "waiting").contains(&row("failed_check", "branch-protected-fail", 1)),
+        "{body}"
+    );
+
+    super::github_installation::record_github_check(
+        &pool,
+        &workspace,
+        "branch-protected-pass",
+        BRANCH_PROTECTED,
+        "77",
+        "northwind/payments-core",
+        "passed",
+        "2026-11-28T14:00:00Z",
+        None,
+    )
+    .await;
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [
+            row("failed_check", &pr_102, 1),
+            row("failed_check", &example_102, 1),
+            row("insufficient_evidence", &example_103, 1),
+        ]
+    );
+}

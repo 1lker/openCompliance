@@ -164,7 +164,7 @@ test("handles unconfigured drafting, generation failure retry, and on-screen evi
   const group = followUp.getByRole("group", { name: "Follow-up drafting" });
   await expectNotSetUp(group, { isOperator: true, hasSetupCheck: false });
   await expect(group.getByRole("link")).toHaveCount(0);
-  await expect(group).not.toContainText(/Setup check/i);
+  await expect(group).not.toContainText(/Workspace settings|Setup check/i);
   expect(calls).toEqual(["GET"]);
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
 

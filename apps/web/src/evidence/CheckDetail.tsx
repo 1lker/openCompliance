@@ -2,6 +2,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -11,6 +12,7 @@ import type { Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
+import { retentionHolderHref } from "../evidence-documents/holderLinks";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { sessionScopeKey } from "../shared/access";
@@ -263,11 +265,18 @@ export function CheckDetail({
         )}
         {blockers.length > 0 && (
           <MetadataListItem label="Active holders">
-            <Text hasTabularNumbers>
-              {blockers.length === 1
-                ? blockers[0]!.label
-                : `${blockers.length.toLocaleString()} active holders`}
-            </Text>
+            {blockers.length === 1 ? (
+              (() => {
+                const href = retentionHolderHref(blockers[0]!, access);
+                return href ? (
+                  <Link href={href} hasUnderline>{blockers[0]!.label}</Link>
+                ) : (
+                  <Text>{blockers[0]!.label}</Text>
+                );
+              })()
+            ) : (
+              <Text hasTabularNumbers>{`${blockers.length.toLocaleString()} active holders`}</Text>
+            )}
           </MetadataListItem>
         )}
       </Facts>
@@ -318,12 +327,15 @@ export function CheckDetail({
           {blockers.length > 0 && (
             <MetadataListItem label="Active holders">
               <TightStack>
-                {blockers.map((blocker) => (
-                  <Text key={`${blocker.kind}:${blocker.id}`} type="supporting" color="secondary">
-                    {blocker.label}
-                    {blocker.reason ? ` — ${blocker.reason}` : ""}
-                  </Text>
-                ))}
+                {blockers.map((blocker) => {
+                  const href = retentionHolderHref(blocker, access);
+                  return (
+                    <Text key={`${blocker.kind}:${blocker.id}`} type="supporting" color="secondary">
+                      {href ? <Link href={href} hasUnderline>{blocker.label}</Link> : blocker.label}
+                      {blocker.reason ? ` — ${blocker.reason}` : ""}
+                    </Text>
+                  );
+                })}
               </TightStack>
             </MetadataListItem>
           )}

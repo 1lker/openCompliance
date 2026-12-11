@@ -4,6 +4,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
+import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
@@ -240,7 +241,7 @@ async function openRecord(page: Page, title: string) {
   const peekDialog = page.getByRole("dialog", { name: title, exact: true });
   await expect(fullHeading.or(peekDialog)).toBeVisible();
   if (await peekDialog.isVisible()) {
-    await peekDialog.getByRole("link", { name: "Open full record", exact: true }).click();
+    await (await peekFooterLink(peekDialog, "Open full record")).click();
   }
   await expect(fullHeading).toBeVisible();
 }
@@ -395,7 +396,7 @@ test(
         page,
         "Frameworks and scope",
         /\/applicability-statements$/,
-        /\/frameworks\?pack=custom%2Finternal-ops%2F2026&tab=applicability$/,
+        /\/frameworks\?tab=applicability$/,
       );
       await page.getByRole("button", { name: "New statement", exact: true }).click();
       const soaDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
@@ -426,7 +427,6 @@ test(
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
       await selectOption(page, linkControlsDrawer, /^Controls/, controlTitle);
-      await page.keyboard.press("Escape");
       await linkControlsDrawer.getByRole("button", { name: "Link policy", exact: true }).click();
       await expect(linkControlsDrawer).toBeHidden();
 

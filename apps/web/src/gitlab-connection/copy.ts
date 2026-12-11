@@ -70,7 +70,7 @@ const MACHINE_TOKEN_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
 
 const DEFAULT_RUN_FAILURE: RunFailureCopy = {
   title: "The latest GitLab run failed",
-  description: "Collection did not complete. Check Setup check and run again.",
+  description: "Collection did not complete. Check Workspace settings and run again.",
 };
 
 /** Translates a `latestRun.failure` value into plain-English banner copy. */

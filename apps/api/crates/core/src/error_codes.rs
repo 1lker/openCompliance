@@ -419,6 +419,7 @@ define_error_codes! {
     LibraryChanged => "library_changed",
     LinearRunInProgress => "linear_run_in_progress",
     LinkAlreadyEnded => "link_already_ended",
+    LinkChanged => "link_changed",
     MalformedCsv => "malformed_csv",
     ManagedIdentityConfigIsOperatorOnly => "managed_identity_config_is_operator_only",
     ManagementReviewAttendeesRequired => "management_review_attendees_required",

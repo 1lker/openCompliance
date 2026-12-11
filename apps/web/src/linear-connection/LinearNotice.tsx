@@ -90,13 +90,13 @@ function failureNotice(
         return {
           status: "error",
           title: "Linear OAuth app credentials could not be read",
-          description: "Nothing was read from Linear. Ask the server administrator to verify the Linear OAuth app credentials in Setup check, then run again.",
+          description: "Nothing was read from Linear. Ask the server administrator to verify the Linear OAuth app credentials in Workspace settings, then run again.",
         };
       }
       return {
         status: "error",
         title: "Linear credentials could not be read",
-        description: "Nothing was read from Linear. Ask the server administrator to verify the Linear OAuth credentials in Setup check, then run again.",
+        description: "Nothing was read from Linear. Ask the server administrator to verify the Linear OAuth credentials in Workspace settings, then run again.",
       };
     case "token_refused":
       if (authMode === "oauth_app") {
