@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { settleReads } from "./support/settledReads";
 
 type Row = components["schemas"]["ApiTokenRow"];
 type Create = components["schemas"]["CreateApiToken"];
@@ -145,12 +146,14 @@ test("failed page-1 and page-2 reads of custom rules keep shown rules and recove
 test("custom rules the member can no longer read are withdrawn from the form, and no token is sent for them", async ({ page }) => {
   await signIn(page);
   const writes = await mockTokens(page, [backups, rotation]);
-  await mockRules(page, (after) => after ? { status: 404 } : { rules: [backups], nextAfter: backups.id });
+  const reads = await mockRules(page, (after) => after ? { status: 404 } : { rules: [backups], nextAfter: backups.id });
   const drawer = await openPushForm(page, "Backup script");
   await ruleBox(drawer, backups).check();
   await drawer.getByRole("button", { name: "Load more custom rules" }).click();
   await expect(ruleBox(drawer, backups)).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await settleReads(page);
+  expect(reads).toEqual([null, backups.id]);
   await drawer.getByRole("textbox", { name: /Name/ }).press("Enter");
   await expect(drawer).toBeVisible();
   expect(writes).toHaveLength(0);

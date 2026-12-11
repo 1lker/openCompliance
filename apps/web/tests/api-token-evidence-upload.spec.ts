@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { discardDialog } from "./support/discard";
 import { fieldError } from "./support/fields";
+import { settleReads } from "./support/settledReads";
 
 type Row = components["schemas"]["ApiTokenRow"];
 type Create = components["schemas"]["CreateApiToken"];
@@ -394,7 +395,7 @@ test("a list of requests the server answers in the wrong shape is a failed read,
 test("targets the member can no longer read are withdrawn from the form, and none of them is sent", async ({ page }) => {
   await signIn(page);
   const writes = await mockTokens(page, { controls: [access], requests: [accessRequest, keysRequest] });
-  await mockRequests(page, (after) => after
+  const requestReads = await mockRequests(page, (after) => after
     ? { status: 404 } : { items: [accessRequest], nextAfter: accessRequest.id });
   await mockControls(page, () => ({ items: [access], nextAfter: null }));
   const drawer = await openUploadForm(page, "Evidence uploader");
@@ -403,6 +404,8 @@ test("targets the member can no longer read are withdrawn from the form, and non
   await drawer.getByRole("button", { name: "Load more evidence requests" }).click();
   await expect(requestBox(drawer, accessRequest)).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await settleReads(page);
+  expect(requestReads).toEqual([null, accessRequest.id]);
   await expect(controlBox(drawer, access)).toBeChecked();
 
   await createButton(drawer).click();
