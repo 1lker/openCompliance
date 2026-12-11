@@ -116,6 +116,7 @@ const labels = new Map<string, string>([
   ["connector_disconnected", "Connector disconnected"],
   ["connector_reconnected", "Connector reconnected"],
   ["email_domain_added", "Email domain added"],
+  ["email_domain_updated", "Email domain updated"],
   ["email_domain_removed", "Email domain removed"],
   ["email_domain_schedule_changed", "Email domain schedule updated"],
   ["github_evidence_captured", "GitHub evidence captured"],

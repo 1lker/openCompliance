@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -544,11 +545,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const runLabel = run ? "Run again" : "Run now";
   const regionText = connection.region ? REGION_LABELS[connection.region] : "Not available";
 
-  const linksOut = [
-    { label: "Open Setup check", href: views["setup-check"].href },
-    { label: "Manage connectors", href: views.connectors.href },
-  ];
-
   const headerActions = !details ? (
     <>
       <Button
@@ -560,7 +556,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       <PageHeaderMenu
         label="JumpCloud connection actions"
         items={[
-          ...linksOut,
+          ...connectionHeaderLinks,
           ...(disconnected ? [
             { type: "divider" as const },
             { label: "Reconnect", isDisabled: busy, onClick: reconnect },
@@ -600,7 +596,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
             },
           ] : []),
           { type: "divider" as const },
-          ...linksOut,
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", isDisabled: busy, onClick: reconnect }]

@@ -30243,6 +30243,96 @@
       }
     },
     "/api/email-domains/{name}": {
+      "put": {
+        "tags": [
+          "email_domain::routes"
+        ],
+        "operationId": "updateEmailDomain",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The listed domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The domain settings are updated; the next run reads them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomains"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A selector is not a valid DNS name, or a parked domain lists selectors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The domain is not listed, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The domain could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
       "delete": {
         "tags": [
           "email_domain::routes"
@@ -136840,6 +136930,27 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateEmailDomain": {
+        "type": "object",
+        "required": [
+          "sendsMail",
+          "selectors"
+        ],
+        "properties": {
+          "selectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "DKIM selectors the domain signs with; none for a parked domain."
+          },
+          "sendsMail": {
+            "type": "boolean",
+            "description": "False for a parked domain that never sends mail."
           }
         },
         "additionalProperties": false

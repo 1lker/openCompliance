@@ -11,6 +11,8 @@ import { viewForPath, workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Page, PageFailure, Rows, TightStack } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
@@ -42,6 +44,7 @@ export default function PolicyRecordPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const host = usePageHostContext();
   const [initialHandoff] = useState(() => peekPolicyRecordHandoff(sessionKey, target.policyId));
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft | undefined>(() => initialHandoff?.templateDraft);
   const vm = usePolicyRecord(access, sessionKey, target.policyId, initialHandoff, onAccessChange);
@@ -62,7 +65,7 @@ export default function PolicyRecordPage({
 
   const backHref = workspaceHref("policies");
   const title = recordTitle ?? "Policy";
-  const crumbs = (
+  const crumbs = (current: string) => (
     <Breadcrumbs label="Policy navigation">
       <BreadcrumbItem
         href={backHref}
@@ -78,22 +81,19 @@ export default function PolicyRecordPage({
       >
         Policies
       </BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (state.kind === "missing") {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Policy not found"
-            description="It may not exist in this workspace, or you may not have access to it."
-            actions={<Link href={backHref} hasUnderline>Back to policies</Link>}
-          />
-        </ContentStack>
+      <Page type="record" title="Policy" breadcrumbs={crumbs("Not found")}>
+        <EmptyState
+          headingLevel={2}
+          title="Policy not found"
+          description="It may not exist in this workspace, or you may not have access to it."
+          actions={<Link href={backHref} hasUnderline>Back to policies</Link>}
+        />
       </Page>
     );
   }
@@ -102,7 +102,10 @@ export default function PolicyRecordPage({
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          {crumbs}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs(recordTitle ?? "Loading")}
+          />
           <PageSkeleton kind="record" label="Loading policy" />
         </ContentStack>
       </Page>
@@ -112,7 +115,7 @@ export default function PolicyRecordPage({
   if (state.kind === "error") {
     const receipt = state.receipt;
     return (
-      <Page type="record" title={title} breadcrumbs={crumbs}>
+      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? "Load error")}>
         <PageFailure
           kind={receipt ? "refresh" : "load"}
           announcement="alert"
@@ -126,7 +129,7 @@ export default function PolicyRecordPage({
 
   if (state.kind === "stale") {
     return (
-      <Page type="record" title={title} breadcrumbs={crumbs}>
+      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? "Revision changed")}>
         <Banner
           status="warning"
           role="alert"
@@ -146,7 +149,7 @@ export default function PolicyRecordPage({
       detail={state.detail}
       access={access}
       vm={vm}
-      breadcrumbs={crumbs}
+      breadcrumbs={crumbs(state.detail.policy.title)}
       initialTab={target.tab}
       initialStatus={target.status}
       onRouteChange={({ tab, status }) => {

@@ -1,6 +1,7 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +16,8 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -108,6 +111,7 @@ export function DataSubjectRequestDetailPage({
   onChanged,
 }: DataSubjectRequestDetailPageProps) {
   const validId = isProgramRecordId(requestId);
+  const host = usePageHostContext();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -137,7 +141,7 @@ export function DataSubjectRequestDetailPage({
     if (loadedId) headingRef.current?.focus();
   }, [loadedId]);
 
-  const crumbs = (
+  const crumbs = (current: string) => (
     <Breadcrumbs label="Data subject request navigation">
       <BreadcrumbItem
         href={backHref}
@@ -149,7 +153,7 @@ export function DataSubjectRequestDetailPage({
       >
         Data subject requests
       </BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{request?.requesterRef ?? "Request"}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
@@ -158,46 +162,49 @@ export function DataSubjectRequestDetailPage({
 
   if (isMissing) {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Request not found"
-            description="It may not exist in this workspace, or it may not be shared with your engagement."
-            actions={(
-              <Button
-                label="Back to data subject requests"
-                variant="secondary"
-                href={backHref}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onBack();
-                }}
-              />
-            )}
-          />
-        </ContentStack>
+      <Page type="record" title="Data subject request" breadcrumbs={crumbs("Not found")}>
+        <EmptyState
+          headingLevel={2}
+          title="Request not found"
+          description="It may not exist in this workspace, or it may not be shared with your engagement."
+          actions={(
+            <Link
+              href={backHref}
+              hasUnderline
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                onBack();
+              }}
+            >
+              Back to data subject requests
+            </Link>
+          )}
+        />
       </Page>
     );
   }
 
   if (!detailResponse || !request) {
+    if (query.isError) {
+      return (
+        <Page type="record" title="Data subject request" breadcrumbs={crumbs("Load error")}>
+          <PageFailure
+            kind="load"
+            title="This data subject request could not be loaded."
+            onRetry={() => void query.refetch()}
+          />
+        </Page>
+      );
+    }
     return (
       <Page type="record" hideHeader>
         <ContentStack aria-busy={query.isLoading || undefined}>
-          {crumbs}
-          {query.isError ? (
-            <PageFailure
-              kind="load"
-              headingLevel={2}
-              title="This data subject request could not be loaded."
-              onRetry={() => void query.refetch()}
-            />
-          ) : (
-            <PageSkeleton kind="record" label="Loading data subject request" />
-          )}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs("Loading")}
+          />
+          <PageSkeleton kind="record" label="Loading data subject request" />
         </ContentStack>
       </Page>
     );
@@ -377,7 +384,7 @@ export function DataSubjectRequestDetailPage({
   return (
     <Page
       type="record"
-      breadcrumbs={crumbs}
+      breadcrumbs={crumbs(request.requesterRef)}
       title={dsrFullTitle(request)}
       description={description}
       headingRef={headingRef}

@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { isControlDate } from "../controls/transport";
@@ -798,8 +799,7 @@ export default function RipplingConnection({ access }: {
           },
           { type: "divider" as const },
         ] : []),
-        { label: "Open Setup check", href: views["setup-check"].href },
-        { label: "Manage connectors", href: views.connectors.href },
+        ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
           ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]

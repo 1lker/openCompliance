@@ -66,6 +66,12 @@ export async function addEmailDomain(
   return decode(await write(access, EMAIL_DOMAINS_PATH, "POST", domain));
 }
 
+export async function updateEmailDomain(
+  access: WorkspaceAccess, name: string, update: { sendsMail: boolean; selectors: string[] },
+): Promise<EmailDomains> {
+  return decode(await write(access, `${EMAIL_DOMAINS_PATH}/${encodeURIComponent(name)}`, "PUT", update));
+}
+
 export async function removeEmailDomain(access: WorkspaceAccess, name: string): Promise<EmailDomains> {
   return decode(await write(access, `${EMAIL_DOMAINS_PATH}/${encodeURIComponent(name)}`, "DELETE"));
 }

@@ -14,6 +14,7 @@ import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   FilterBar,
@@ -196,11 +197,27 @@ export default function ChangeRegisterView({
   const canManage = canManageChanges(access);
   const filtered = hasActiveChangeFilters(route);
 
+  const searchBox = useDebouncedSearch(route.q, (committed) => {
+    onNavigateSearch(
+      buildChangeRegisterSearch({
+        ...route,
+        q: committed,
+        after: null,
+        page: 1,
+        peekId: null,
+      }),
+      { replace: true, settled: true },
+    );
+  });
+
   function updateFilters(patch: Partial<ChangeRegisterRoute>) {
+    const q = "q" in patch ? (patch.q ?? "") : searchBox.takeCommittedDraft();
+    if ("q" in patch) searchBox.reset(q);
     onNavigateSearch(
       buildChangeRegisterSearch({
         ...route,
         ...patch,
+        q,
         after: null,
         page: 1,
         peekId: null,
@@ -210,6 +227,7 @@ export default function ChangeRegisterView({
   }
 
   function clearFilters() {
+    searchBox.reset("");
     onNavigateSearch(
       buildChangeRegisterSearch({
         q: "",
@@ -228,6 +246,7 @@ export default function ChangeRegisterView({
   }
 
   function openPeek(changeId: string, replace = route.peekId !== null) {
+    searchBox.discardPending();
     onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: changeId }), { replace, settled: true });
   }
 
@@ -247,6 +266,7 @@ export default function ChangeRegisterView({
   }
 
   function goToPage(targetPage: number) {
+    searchBox.discardPending();
     if (targetPage > route.page && list.nextAfter) {
       const nextStack = [...pageCursorsRef.current.cursors.slice(0, route.page), list.nextAfter];
       pageCursorsRef.current = { filterSig, cursors: nextStack };
@@ -471,10 +491,12 @@ export default function ChangeRegisterView({
       isLabelHidden
       placeholder="Title, ticket or system"
       type="search"
+      enterKeyHint="search"
       startIcon="search"
       hasClear
-      value={route.q}
-      onChange={(value) => updateFilters({ q: value })}
+      value={searchBox.draft}
+      onChange={searchBox.onChange}
+      onKeyDown={searchBox.onKeyDown}
     />
   );
 

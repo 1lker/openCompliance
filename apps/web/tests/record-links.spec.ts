@@ -113,6 +113,32 @@ test("a control link with a revision that is not a revision number still says th
   expect(reads).toEqual([]);
 });
 
+test("a control that does not exist says so with the way back, and a refused first load does not say it", async ({ page }) => {
+  await signedIn(page);
+  let status = 404;
+  await page.route("**/api/controls/999999/revisions*", (route) =>
+    route.fulfill({ status, json: { error: "refused" } }));
+  const notFound = page.getByRole("heading", { level: 2, name: "Control not found", exact: true });
+
+  for (const missing of [404, 400]) {
+    status = missing;
+    await page.goto("/controls/999999?from=q%3Drelease");
+    await expect(notFound, String(missing)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Control", exact: true }), String(missing)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to controls", exact: true }), String(missing))
+      .toHaveAttribute("href", "/controls?q=release");
+    await expect(page.getByText("Control unavailable."), String(missing)).toHaveCount(0);
+  }
+
+  // A refused first load goes to sign-in (401) or to the refusal (403); neither claims the control does not exist.
+  for (const [refused, heading] of [[401, "Sign in to view controls"], [403, "View unavailable"]] as const) {
+    status = refused;
+    await page.goto("/controls/999999");
+    await expect(page.getByRole("heading", { name: heading, exact: true }), String(refused)).toBeVisible();
+    await expect(notFound, String(refused)).toHaveCount(0);
+  }
+});
+
 test("the control page is titled by the control under a Controls breadcrumb, and its primary action edits it", async ({ page }) => {
   await signedIn(page);
   let current = control;
