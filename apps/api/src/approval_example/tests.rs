@@ -96,12 +96,12 @@ async fn signed_in(
 }
 
 /// Process-local one-time seed for the approval example workspace (roster, example snapshots,
-/// role content, program, and private evidence document). Keeps the temporary evidence directory
-/// alive for the process lifetime and runs once under the exclusive `WORKSPACE` advisory lock.
-static EXAMPLE_SEEDED: OnceCell<tempfile::TempDir> = OnceCell::const_new();
+/// role content, program, and private evidence document). Runs once under the exclusive
+/// `WORKSPACE` advisory lock and drops the temporary evidence directory once seeding finishes.
+static EXAMPLE_SEEDED: OnceCell<()> = OnceCell::const_new();
 
 async fn ensure_example_seeded(url: &str, pool: &PgPool) {
-    let _ = EXAMPLE_SEEDED
+    EXAMPLE_SEEDED
         .get_or_init(|| async {
             let _turn = crate::test_support::acquire_serialized_test_turn(url, WORKSPACE).await;
             super::seed(pool, None).await.unwrap();
@@ -112,7 +112,6 @@ async fn ensure_example_seeded(url: &str, pool: &PgPool) {
                     .unwrap(),
             );
             content::seed(&seeded_state).await.unwrap();
-            documents
         })
         .await;
 }

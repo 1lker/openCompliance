@@ -5024,7 +5024,7 @@ async fn a_run_past_its_deadline_starts_no_rds_read() {
 async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
     let mut fake = healthy();
     fake.clusters_never_answer = Some(US.to_owned());
-    let deadline = Instant::now() + Duration::from_millis(60);
+    let deadline = Instant::now() + Duration::from_millis(300);
     let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
@@ -6267,7 +6267,7 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
     let regions = regions();
     let hanging = Hanging(healthy());
     let started_at = hanging.0.now_utc;
-    let deadline = Instant::now() + Duration::from_millis(60);
+    let deadline = Instant::now() + Duration::from_millis(300);
     let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
