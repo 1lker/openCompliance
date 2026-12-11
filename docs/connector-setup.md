@@ -87,6 +87,14 @@ After you remove the GitHub App installation, the next validation or scheduled r
 
 A validation or run that reached only part of the provider reads **Needs attention** with what stopped the rest, for example **A permission is missing** when a selected repository is outside the App's installation or Google refused one administrator listing. A test whose own permission or scope is missing records insufficient evidence that names that permission or scope in its result, and the connection state stays as it was ([GitHub](#repository-and-organization-settings-tests), [Google Workspace](#tests-over-every-user-and-the-enforcement-policy)).
 
+### Connector response size limit
+
+Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes greater than zero to cap how much of any connector HTTP response body the server will read (including OIDC discovery and token responses).
+
+- **Unset (default):** Nothing changes. Connector readers that already enforce a built-in size limit keep that limit, and readers without a built-in limit stay uncapped.
+- **Set:** Applies to every HTTP connector reader and replaces any built-in reader limit with the configured byte count. An invalid value (`0`, negative, non-numeric, or whitespace-padded) stops the server at startup.
+- **Over the limit:** The server stops reading that response, ends that read as incomplete (`insufficient_evidence`, `source_unavailable`) with a reason stating that the response was larger than the deployment allows, and continues the remaining reads in the run. Never recorded as a pass.
+
 ## GitHub App setup
 
 Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) before connecting a real repository. Create a GitHub App for the installation [from its manifest](#create-the-github-app-in-one-step) or [by hand](#create-the-github-app-by-hand), with read-only permissions only, and install it on the repositories in scope. Configure the app with the workspace, numeric App ID, numeric installation ID, and one server-side private key source, then [select the repositories it collects](#select-repositories) in the app.

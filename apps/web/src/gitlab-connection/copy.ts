@@ -60,6 +60,10 @@ export const RUN_FAILURES: Record<string, RunFailureCopy> = {
     title: "GitLab returned an unreadable response",
     description: "The response from GitLab could not be parsed. Run again to retry.",
   },
+  response_too_large: {
+    title: "GitLab response exceeded the deployment size limit",
+    description: "The provider response was larger than the deployment allows.",
+  },
 };
 
 const MACHINE_TOKEN_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
