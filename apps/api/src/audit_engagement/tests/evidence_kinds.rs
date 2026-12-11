@@ -201,9 +201,9 @@ async fn review_request_upload(
     control_id: &str,
     req_id: &str,
     tag: &str,
-    decision: &str,
-    reason: &str,
+    review: (&str, &str),
 ) {
+    let (decision, reason) = review;
     let (status, body) = call(
         app,
         &format!("/api/controls/{control_id}/evidence-requests/{req_id}/review"),
@@ -569,8 +569,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         &control_id,
         &returned_req_id,
         "returned",
-        "returned",
-        "Missing database administrators.",
+        ("returned", "Missing database administrators."),
     )
     .await;
 
@@ -596,8 +595,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         &control_id,
         &rejected_req_id,
         "rejected",
-        "rejected",
-        "Wrong environment captured.",
+        ("rejected", "Wrong environment captured."),
     )
     .await;
 
@@ -746,7 +744,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     // Search branch of candidates also excludes pending, returned, and rejected uploads.
     let (status, search_uploads) = call(
         &app,
-        &format!("{CANDIDATES}?kind=evidence_request_upload&q=Export"),
+        &format!("{CANDIDATES}?kind=evidence_request_upload&search=Export"),
         &operator,
         None,
     )
@@ -1626,8 +1624,7 @@ async fn items_to_review_matches_review_summary_waiting_for_review_under_redacti
         &control_id,
         &req_id,
         "parity-accepted",
-        "accepted",
-        "Verified upload.",
+        ("accepted", "Verified upload."),
     )
     .await;
 
@@ -1940,8 +1937,7 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
         &foreign_control_id,
         &foreign_req_id,
         "ws-b-upload",
-        "accepted",
-        "Accepted in workspace B.",
+        ("accepted", "Accepted in workspace B."),
     )
     .await;
 
@@ -1982,7 +1978,7 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
     // 1. Workspace A never sees workspace B's control or accepted upload in candidates (both branches).
     for path in [
         format!("{CANDIDATES}?kind=control"),
-        format!("{CANDIDATES}?kind=control&q=Foreign"),
+        format!("{CANDIDATES}?kind=control&search=Foreign"),
     ] {
         let (status, resp) = call(&app, &path, &operator_a, None).await;
         assert_eq!(status, StatusCode::OK, "{path}: {resp}");
@@ -1997,7 +1993,7 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
     }
     for path in [
         format!("{CANDIDATES}?kind=evidence_request_upload"),
-        format!("{CANDIDATES}?kind=evidence_request_upload&q=Foreign"),
+        format!("{CANDIDATES}?kind=evidence_request_upload&search=Foreign"),
     ] {
         let (status, resp) = call(&app, &path, &operator_a, None).await;
         assert_eq!(status, StatusCode::OK, "{path}: {resp}");
