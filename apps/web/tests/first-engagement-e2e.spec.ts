@@ -4,6 +4,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
+import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
@@ -240,7 +241,7 @@ async function openRecord(page: Page, title: string) {
   const peekDialog = page.getByRole("dialog", { name: title, exact: true });
   await expect(fullHeading.or(peekDialog)).toBeVisible();
   if (await peekDialog.isVisible()) {
-    await peekDialog.getByRole("link", { name: "Open full record", exact: true }).click();
+    await (await peekFooterLink(peekDialog, "Open full record")).click();
   }
   await expect(fullHeading).toBeVisible();
 }
