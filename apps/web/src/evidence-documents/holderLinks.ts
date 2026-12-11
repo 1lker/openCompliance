@@ -1,7 +1,14 @@
+import { recordLinkFor } from "../activity/recordLinks";
 import type { WorkspaceAccess } from "../api";
 import type { RetentionBlocker } from "../evidence-retention/types";
-import { viewPaths, workspaceHref } from "../routes/paths";
+import { workspaceHref } from "../routes/paths";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import type { WorkspaceView } from "../workspace-session/types";
+
+/** Whether the member opens every record of `view`, so a holder link never lands on a refusal. */
+function opensEvery(view: WorkspaceView, access?: WorkspaceAccess): boolean {
+  return !access || (access.role === "operator" && !lacksViewCapability(access, view));
+}
 
 /**
  * Resolves a retention active-holder blocker to the workspace record URL the signed-in member
@@ -13,31 +20,14 @@ export function retentionHolderHref(
 ): string | null {
   switch (blocker.kind) {
     case "control_pin":
-      if (!blocker.id) return null;
-      if (access && (access.role !== "operator" || lacksViewCapability(access, "controls"))) {
-        return null;
-      }
-      return `${viewPaths.controls}/${encodeURIComponent(blocker.id)}`;
+      return blocker.id && opensEvery("controls", access) ? recordLinkFor("control", blocker.id)?.href ?? null : null;
     case "open_engagement":
-      if (!blocker.id) return null;
-      if (
-        access
-        && ((access.role !== "operator" && access.role !== "reviewer")
-          || lacksViewCapability(access, "engagements"))
-      ) {
-        return null;
-      }
-      return workspaceHref("engagements", { engagement: blocker.id });
+      return blocker.id && opensEvery("engagements", access) ? recordLinkFor("engagement", blocker.id)?.href ?? null : null;
     case "trust_center_publication":
-      if (access && (access.role !== "operator" || lacksViewCapability(access, "trust-center"))) {
-        return null;
-      }
-      return workspaceHref("trust-center");
+      return opensEvery("trust-center", access) ? recordLinkFor("trust_center", null)?.href ?? null : null;
     case "legal_hold":
-      if (access && (access.role !== "operator" || lacksViewCapability(access, "evidence-retention"))) {
-        return null;
-      }
-      return workspaceHref("evidence-retention", { tab: "holds" });
+      // Legal holds have no record link of their own; they are listed on the retention page's Holds tab.
+      return opensEvery("evidence-retention", access) ? workspaceHref("evidence-retention", { tab: "holds" }) : null;
     case "open_remediation":
     case "active_member":
     default:
