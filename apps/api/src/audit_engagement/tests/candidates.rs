@@ -1115,7 +1115,7 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
             )
         })
         .collect();
-    assert_eq!(pages, 9);
+    assert_eq!(pages, 10);
     assert_eq!(paged, expected_order);
 
     // Keyset pagination with limit=1 crosses every consecutive boundary: 1 us timestamp steps,

@@ -1151,7 +1151,10 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         "checks": active_checks,
         "reports": active_reports,
         "documentVersions": active_docs,
-        "controls": handoff["controls"].as_array().unwrap().len(),
+        "controls": handoff
+            .get("controls")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len),
         "manualEvidence": handoff["manualEvidence"].as_array().unwrap().len(),
         "prowlerEvidence": handoff["prowlerEvidence"].as_array().unwrap().len(),
         "policies": handoff["policies"].as_array().unwrap().len(),

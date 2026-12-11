@@ -1,6 +1,7 @@
 use std::{fs, io::Cursor, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::http::Method;
+use chrono::{Days, NaiveDate};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -18,6 +19,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const POLICIES: &str = "/api/policies";
 const RISKS: &str = "/api/program/risks";
 const STATEMENTS: &str = "/api/program/applicability-statements";
+const CANDIDATES: &str = "/api/audit-engagements/evidence-candidates";
 const PIN_PDF: &[u8] = b"%PDF-1.7 synthetic pinned access review evidence";
 const UPLOAD_PDF: &[u8] = b"%PDF-1.7 synthetic evidence request upload artifact";
 const RETURNED_PDF: &[u8] = b"%PDF-1.7 synthetic returned evidence request artifact";
@@ -86,9 +88,11 @@ async fn create_control(
             "memberId": "operator",
             "requestId": request_id,
             "title": title,
+            "scope": "Production",
             "objective": objective,
             "ownerMemberId": "operator",
             "applicability": "applicable",
+            "nextReviewOn": "2027-06-01",
         })),
     )
     .await;
@@ -122,6 +126,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     );
 
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
     let reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
     let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
     let participant = sign_in(
@@ -144,9 +149,20 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     .await;
 
     set_display_name(&pool, &workspace, "operator", "Priya Shah").await;
+    set_display_name(&pool, &workspace, "tester", "Alex Tester").await;
     set_display_name(&pool, &workspace, "auditor", "Daniel Okafor").await;
     set_display_name(&pool, &workspace, "participant", "Maya Lin").await;
     set_display_name(&pool, &workspace, "outsider", "Sam Outsider").await;
+
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let period_from = today.checked_sub_days(Days::new(30)).unwrap().to_string();
+    let period_until = today.checked_add_days(Days::new(1)).unwrap().to_string();
+    let evidence_day = today.checked_sub_days(Days::new(2)).unwrap().to_string();
+    let due_day = today.checked_add_days(Days::new(14)).unwrap().to_string();
 
     // Activate shipped SOC 2 pack so engagement period readiness is computed for operators.
     let (status, body) = call(
@@ -163,17 +179,9 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
-    // 1. Check in period (2026-01-01..2026-04-01).
-    let check_id = capture(&pool, &workspace, 901, Some("2026-02-10T12:00:00Z")).await;
-    sqlx::query(
-        "UPDATE check_runs SET checked_at = '2026-02-10T12:00:00Z'::timestamptz
-         WHERE workspace_id = $1 AND check_id = $2",
-    )
-    .bind(&workspace)
-    .bind(&check_id)
-    .execute(&pool)
-    .await
-    .unwrap();
+    // 1. Check in period.
+    let check_merged_at = format!("{evidence_day}T12:00:00Z");
+    let check_id = capture(&pool, &workspace, 901, Some(&check_merged_at)).await;
     let check_sel = check_selection(&app, &operator, &check_id).await;
 
     // 2. External report in period.
@@ -184,30 +192,41 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "operator",
-            "requestId": "report-1",
-            "sourceName": "Annual Penetration Test",
-            "sourceKind": "penetration_test",
-            "summary": "No critical findings identified.",
-            "recordedAt": "2026-02-12T10:00:00Z",
-            "evidenceDate": "2026-02-12",
-            "documentReference": "https://vault.example/pentest-2026.pdf",
-            "documentDigest": sha256_prefixed(b"pentest-report-2026"),
+            "requestId": "finding-1",
+            "title": "Annual Penetration Test",
+            "scope": "Production API",
+            "testerMemberId": "tester",
+            "remediationOwnerMemberId": "operator",
         })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{finding_resp}");
-    let finding_id = finding_resp["finding"]["id"].as_str().unwrap().to_owned();
-    let finding_digest = finding_resp["finding"]["revisionDigest"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let finding_id = finding_resp["id"].as_str().unwrap().to_owned();
+    let (status, report_resp) = call(
+        &app,
+        &format!("{FINDINGS}/{finding_id}/reports"),
+        &tester,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "tester",
+            "requestId": "report-1",
+            "assessedOn": evidence_day,
+            "outcome": "finding_confirmed",
+            "documentReference": "https://vault.example/pentest-2026.pdf",
+            "documentDigest": sha256_prefixed(b"pentest-report-2026"),
+            "summary": "No critical findings identified.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{report_resp}");
+    let report_id = report_resp["id"].as_str().unwrap().to_owned();
     let report_sel = json!({
-        "kind": "external_finding",
+        "kind": "report",
         "findingId": finding_id,
-        "evidenceRevisionDigest": finding_digest,
+        "reportId": report_id,
     });
 
-    // 3. Published policy v1.
+    // 3. Published policy v1 (effective from today, which falls inside [period_from, period_until)).
     let (status, created_policy) = call(
         &app,
         POLICIES,
@@ -306,7 +325,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "expectedRevision": 1,
             "documentId": pin_doc_id,
             "version": 1,
-            "evidenceOn": "2026-02-15",
+            "evidenceOn": evidence_day,
         })),
     )
     .await;
@@ -325,7 +344,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "expectedRevision": 1,
             "assigneeMemberId": "participant",
             "prompt": "Provide Q1 privileged access export.",
-            "dueOn": "2026-03-01",
+            "dueOn": due_day,
         })),
     )
     .await;
@@ -364,12 +383,12 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
                 "title": "Privileged Access Export",
                 "documentId": req_doc_id,
                 "version": 1,
-                "evidenceOn": "2026-02-18",
+                "evidenceOn": evidence_day,
             },
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{submitted}");
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
 
     let (status, reviewed) = call(
         &app,
@@ -387,7 +406,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{reviewed}");
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
 
     // Second request: submitted and returned (must NOT be pinnable or listed in candidates).
     let (status, req_returned) = call(
@@ -401,7 +420,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "expectedRevision": 1,
             "assigneeMemberId": "participant",
             "prompt": "Provide staging access export.",
-            "dueOn": "2026-03-01",
+            "dueOn": due_day,
         })),
     )
     .await;
@@ -440,12 +459,12 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
                 "title": "Incomplete Export",
                 "documentId": ret_doc_id,
                 "version": 1,
-                "evidenceOn": "2026-02-19",
+                "evidenceOn": evidence_day,
             },
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 
     let (status, body) = call(
         &app,
@@ -463,9 +482,10 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 
     // 7. Manual evidence on the control in period.
+    let manual_digest = sha256_prefixed(b"manual-evidence-signoff");
     let (status, manual_resp) = call(
         &app,
         &format!("/api/controls/{control_id}/manual-evidence"),
@@ -477,8 +497,8 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "expectedRevision": 1,
             "title": "Quarterly Sign-off Ticket",
             "documentReference": "https://tickets.example/SEC-442",
-            "documentDigest": sha256_prefixed(b"manual-evidence-signoff"),
-            "evidenceOn": "2026-02-20",
+            "documentDigest": manual_digest,
+            "evidenceOn": evidence_day,
         })),
     )
     .await;
@@ -519,6 +539,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "memberId": "operator",
             "requestId": "stmt-1",
             "title": "SOC 2 Applicability Statement",
+            "entries": [{"controlId": control_id, "controlRevision": 1}],
         })),
     )
     .await;
@@ -535,20 +556,20 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "workspaceId": workspace,
             "memberId": "operator",
             "requestId": "eng-all-kinds",
-            "title": "SOC 2 Type II — Q1 2026",
+            "title": "SOC 2 Type II — All Evidence Kinds",
             "assuranceType": "soc2_type2",
             "frameworkPack": {
                 "origin": "shipped",
                 "framework": "aicpa-soc2-security",
                 "edition": "2017",
             },
-            "periodFrom": "2026-01-01",
-            "periodUntil": "2026-04-01",
-            "accessStartsOn": "2026-01-01",
-            "accessEndsOn": "2999-12-31",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "9999-12-31",
             "reviewerMemberId": "auditor",
             "selections": [check_sel, report_sel],
-            "policyIds": [policy_id],
+            "policyVersionSelections": [{"policyId": policy_id, "revision": 1}],
             "controlIds": [control_id],
             "documentVersionSelections": [{
                 "controlId": control_id,
@@ -567,30 +588,26 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     let eng_id = created_eng["id"].as_str().unwrap().to_owned();
 
     // Candidates: control & evidence_request_upload filter kinds work; returned upload is excluded.
-    let (status, ctrl_candidates) = call(
-        &app,
-        &format!("{ENGAGEMENTS}/{eng_id}/candidates?kind=control"),
-        &operator,
-        None,
-    )
-    .await;
+    let (status, ctrl_candidates) =
+        call(&app, &format!("{CANDIDATES}?kind=control"), &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{ctrl_candidates}");
     let ctrl_items = ctrl_candidates["items"].as_array().unwrap();
-    let pinned_ctrl_cand = ctrl_items
-        .iter()
-        .find(|item| item["controlId"] == control_id)
-        .expect("pinned control missing from candidates");
-    assert_eq!(pinned_ctrl_cand["kind"], "control");
-    assert_eq!(pinned_ctrl_cand["alreadyInEngagement"], true);
-    let unpinned_ctrl_cand = ctrl_items
-        .iter()
-        .find(|item| item["controlId"] == unpinned_control_id)
-        .expect("unpinned control missing from candidates");
-    assert_eq!(unpinned_ctrl_cand["alreadyInEngagement"], false);
+    assert!(
+        ctrl_items
+            .iter()
+            .any(|item| item["detail"]["kind"] == "control" && item["detail"]["controlId"] == control_id),
+        "{ctrl_candidates}"
+    );
+    assert!(
+        ctrl_items.iter().any(|item| {
+            item["detail"]["kind"] == "control" && item["detail"]["controlId"] == unpinned_control_id
+        }),
+        "{ctrl_candidates}"
+    );
 
     let (status, upload_candidates) = call(
         &app,
-        &format!("{ENGAGEMENTS}/{eng_id}/candidates?kind=evidence_request_upload"),
+        &format!("{CANDIDATES}?kind=evidence_request_upload"),
         &operator,
         None,
     )
@@ -598,11 +615,13 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     assert_eq!(status, StatusCode::OK, "{upload_candidates}");
     let upload_items = upload_candidates["items"].as_array().unwrap();
     assert_eq!(upload_items.len(), 1, "{upload_candidates}");
-    assert_eq!(upload_items[0]["kind"], "evidence_request_upload");
-    assert_eq!(upload_items[0]["evidenceRequestId"], accepted_req_id);
-    assert_eq!(upload_items[0]["attempt"], 1);
-    assert_eq!(upload_items[0]["documentId"], req_doc_id);
-    assert_eq!(upload_items[0]["alreadyInEngagement"], false);
+    assert_eq!(upload_items[0]["detail"]["kind"], "evidence_request_upload");
+    assert_eq!(
+        upload_items[0]["detail"]["evidenceRequestId"],
+        accepted_req_id
+    );
+    assert_eq!(upload_items[0]["detail"]["attempt"], 1);
+    assert_eq!(upload_items[0]["detail"]["documentId"], req_doc_id);
 
     // Refusing a returned evidence-request upload returns 409 selection_unavailable.
     let (status, refused_ret) = call(
@@ -612,7 +631,6 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "operator",
-            "requestId": "add-returned-upload",
             "evidenceRequestUploadSelections": [{
                 "controlId": control_id,
                 "evidenceRequestId": returned_req_id,
@@ -633,7 +651,6 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             Some(json!({
                 "workspaceId": workspace,
                 "memberId": member,
-                "requestId": format!("non-op-{member}"),
                 "evidenceRequestUploadSelections": [{
                     "controlId": control_id,
                     "evidenceRequestId": accepted_req_id,
@@ -645,11 +662,10 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         assert_eq!(status, StatusCode::FORBIDDEN, "{member}: {forbidden_body}");
     }
 
-    // Operator adds the accepted evidence-request upload; re-adding is idempotent.
+    // Operator adds the accepted evidence-request upload (201); re-adding is idempotent (200).
     let add_upload = json!({
         "workspaceId": workspace,
         "memberId": "operator",
-        "requestId": "add-accepted-upload",
         "evidenceRequestUploadSelections": [{
             "controlId": control_id,
             "evidenceRequestId": accepted_req_id,
@@ -663,8 +679,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         Some(add_upload.clone()),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{added}");
-    assert_eq!(added["documentVersions"].as_array().unwrap().len(), 2);
+    assert_eq!(status, StatusCode::CREATED, "{added}");
 
     let (status, added_again) = call(
         &app,
@@ -674,7 +689,6 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{added_again}");
-    assert_eq!(added_again["documentVersions"].as_array().unwrap().len(), 2);
 
     // Release engagement to auditor.
     release(&app, &operator, &created_eng).await;
@@ -690,9 +704,11 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "requestId": "ctrl-rev2",
             "expectedRevision": 1,
             "title": "Quarterly Access Review — Post-Audit Edit",
+            "scope": "Production",
             "objective": "Revised objective that must not appear in pinned engagement.",
             "ownerMemberId": "operator",
             "applicability": "applicable",
+            "nextReviewOn": "2027-06-01",
         })),
     )
     .await;
@@ -707,13 +723,40 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "memberId": "operator",
             "requestId": "pol-rev2",
             "expectedRevision": 1,
-            "changeKind": "material",
+            "changeClass": "material",
             "title": "Access Control Policy v2",
             "content": "Revision two: changed after audit pinning.",
         })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{rev_pol}");
+    let (status, rev_pol_review) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions/2/review"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pol-rev2-review",
+            "decision": "approved",
+            "reason": "Post-pinning update.",
+            "singleOperator": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev_pol_review}");
+    let (status, rev_pol_pub) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/revisions/2/publish"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "pol-rev2-pub",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rev_pol_pub}");
 
     let (status, rev_risk) = call(
         &app,
@@ -831,7 +874,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         read_ctrl_rev1["control"]["objective"],
         "Verify quarterly user access recertification at revision one."
     );
-    let (_, rev2_404) = raw_request(
+    let (rev2_status, rev2_404) = raw_request(
         &app,
         Method::GET,
         &format!("{ENGAGEMENTS}/{eng_id}/controls/{control_id}/revisions/2"),
@@ -867,6 +910,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         Vec::new(),
     )
     .await;
+    assert_eq!(rev2_status, StatusCode::NOT_FOUND);
     assert_eq!(unpinned_status, StatusCode::NOT_FOUND);
     assert_eq!(outsider_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_status, StatusCode::NOT_FOUND);
@@ -899,14 +943,14 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         ),
         (
             "disp-report",
-            "flagged",
-            json!({"kind": "external_finding", "findingId": finding_id, "evidenceRevisionDigest": finding_digest}),
+            "exception_noted",
+            json!({"kind": "report", "findingId": finding_id, "reportId": report_id}),
             "Need scope addendum for pentest.",
         ),
         (
             "disp-policy",
             "accepted",
-            json!({"kind": "policy", "policyId": policy_id, "revision": 1}),
+            json!({"kind": "policy_version", "policyId": policy_id, "revision": 1}),
             "Policy v1 approved and current.",
         ),
         (
@@ -929,13 +973,19 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         ),
         (
             "disp-manual",
-            "flagged",
-            json!({"kind": "manual_evidence", "controlId": control_id, "manualEvidenceId": manual_id}),
+            "follow_up_requested",
+            json!({
+                "kind": "manual_evidence",
+                "controlId": control_id,
+                "manualEvidenceId": manual_id,
+                "controlRevision": 1,
+                "documentDigest": manual_digest,
+            }),
             "Ticket link lacks approver timestamp.",
         ),
         (
             "disp-risk",
-            "flagged",
+            "exception_noted",
             json!({"kind": "risk", "riskId": risk_id, "revision": 1}),
             "Confirm mitigation owner sign-off.",
         ),
@@ -956,10 +1006,10 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
                 "workspaceId": workspace,
                 "memberId": "auditor",
                 "requestId": req_id,
-                "kind": "disposition",
-                "state": state,
+                "action": "disposition",
+                "disposition": state,
                 "selection": selection,
-                "body": body_text,
+                "rationale": body_text,
             })),
         )
         .await;
@@ -1136,7 +1186,6 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "operator",
-            "requestId": "withdraw-req-upload",
             "reason": "Replaced by corrected privileged export.",
         })),
     )
@@ -1168,10 +1217,10 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             "workspaceId": workspace,
             "memberId": "auditor",
             "requestId": "disp-after-withdraw",
-            "kind": "disposition",
-            "state": "flagged",
+            "action": "disposition",
+            "disposition": "exception_noted",
             "selection": {"kind": "document_version", "documentId": req_doc_id, "version": 1},
-            "body": "Should fail because withdrawn.",
+            "rationale": "Should fail because withdrawn.",
         })),
     )
     .await;

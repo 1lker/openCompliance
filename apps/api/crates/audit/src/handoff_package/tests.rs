@@ -1965,7 +1965,7 @@ async fn resigned_package_rejects_mismatched_control_or_document_artifact_links(
         ctrl_report
             .problems
             .iter()
-            .any(|line| line.contains("controls[0]") && line.contains("missing from manifest")),
+            .any(|line| line.contains("controls[0]") && line.contains("not listed in manifest.json")),
         "{}",
         ctrl_report.render()
     );
