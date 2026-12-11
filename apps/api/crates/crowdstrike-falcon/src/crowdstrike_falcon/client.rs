@@ -894,43 +894,27 @@ impl Falcon {
             match status {
                 StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
                 StatusCode::BAD_REQUEST => {
-                    let bytes =
-                        match open_compliance_core::connector_response_limit::read_response_body(
-                            response,
-                            Some(deadline),
-                            None,
-                        )
-                        .await
-                        {
-                            Ok(bytes) => bytes,
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
-                            ) => return Err(TokenFailure::ResponseTooLarge),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
-                                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
-                            ) => Vec::new(),
-                        };
+                    let bytes = open_compliance_core::connector_response_limit::read_error_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
                     return Err(classify_token_bad_request(&bytes));
                 }
                 StatusCode::FORBIDDEN => {
-                    let bytes =
-                        match open_compliance_core::connector_response_limit::read_response_body(
-                            response,
-                            Some(deadline),
-                            None,
-                        )
-                        .await
-                        {
-                            Ok(bytes) => bytes,
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
-                            ) => return Err(TokenFailure::ResponseTooLarge),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
-                                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
-                            ) => Vec::new(),
-                        };
+                    let bytes = open_compliance_core::connector_response_limit::read_error_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
                     return Err(classify_token_forbidden(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {

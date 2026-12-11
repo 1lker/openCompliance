@@ -71,6 +71,8 @@ pub enum AuthError {
     Refused,
     /// Google could not be reached or answered unexpectedly.
     Unavailable,
+    /// Google returned a `2xx` token response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 /// The two tokens one run reads with.
@@ -174,7 +176,15 @@ async fn exchange(
     let bytes =
         open_compliance_core::connector_response_limit::read_response_body(response, None, None)
             .await
-            .map_err(|_| AuthError::Unavailable)?;
+            .map_err(|error| match error {
+                open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                    AuthError::ResponseTooLarge
+                }
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                    AuthError::Unavailable
+                }
+            })?;
     serde_json::from_slice::<OAuthToken>(&bytes)
         .map(|token| token.access_token)
         .map_err(|_| AuthError::Unavailable)
@@ -286,7 +296,15 @@ async fn source_token(client: &reqwest::Client) -> Result<(String, Option<String
     let bytes =
         open_compliance_core::connector_response_limit::read_response_body(response, None, None)
             .await
-            .map_err(|_| AuthError::Unavailable)?;
+            .map_err(|error| match error {
+                open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                    AuthError::ResponseTooLarge
+                }
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                    AuthError::Unavailable
+                }
+            })?;
     serde_json::from_slice::<OAuthToken>(&bytes)
         .map(|token| (token.access_token, None))
         .map_err(|_| AuthError::Unavailable)
@@ -314,7 +332,15 @@ async fn impersonate(
     let bytes =
         open_compliance_core::connector_response_limit::read_response_body(response, None, None)
             .await
-            .map_err(|_| AuthError::Unavailable)?;
+            .map_err(|error| match error {
+                open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                    AuthError::ResponseTooLarge
+                }
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                    AuthError::Unavailable
+                }
+            })?;
     serde_json::from_slice::<GeneratedToken>(&bytes)
         .map(|token| token.access_token)
         .map_err(|_| AuthError::Unavailable)

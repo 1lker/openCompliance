@@ -53,6 +53,8 @@ pub enum RefreshError {
     /// Google refused the token: it was revoked or expired.
     Refused,
     Unavailable,
+    /// Google returned a `2xx` token response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 /// What Google's token endpoint says about the configured client credentials.
@@ -232,6 +234,9 @@ impl OAuth {
                 {
                     RefreshError::Refused
                 }
+                RequestTokenError::Request(OAuthTransportError::ResponseTooLarge) => {
+                    RefreshError::ResponseTooLarge
+                }
                 _ => RefreshError::Unavailable,
             })?;
         if response.token_type() != &BasicTokenType::Bearer
@@ -271,11 +276,19 @@ impl OAuth {
 }
 
 #[derive(Debug)]
-struct OAuthTransportError;
+enum OAuthTransportError {
+    ResponseTooLarge,
+    Transport,
+}
 
 impl fmt::Display for OAuthTransportError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("Google OAuth HTTP request failed")
+        formatter.write_str(match self {
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+            }
+            Self::Transport => "Google OAuth HTTP request failed",
+        })
     }
 }
 
@@ -287,19 +300,38 @@ struct BoundedOAuthHttp {
 
 impl BoundedOAuthHttp {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, OAuthTransportError> {
-        let request = reqwest::Request::try_from(request).map_err(|_| OAuthTransportError)?;
+        let request =
+            reqwest::Request::try_from(request).map_err(|_| OAuthTransportError::Transport)?;
         let response = self
             .client
             .execute(request)
             .await
-            .map_err(|_| OAuthTransportError)?;
+            .map_err(|_| OAuthTransportError::Transport)?;
         let status = response.status();
         let headers = response.headers().clone();
-        let body = open_compliance_core::connector_response_limit::read_response_body(
-            response, None, None,
+        let body = match open_compliance_core::connector_response_limit::read_response_status_first(
+            response,
+            None,
+            None,
+            |_| true,
         )
         .await
-        .map_err(|_| OAuthTransportError)?;
+        {
+            Ok(
+                open_compliance_core::connector_response_limit::CheckedResponseBody::Success(body),
+            ) => body,
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+                body,
+                ..
+            }) => body.unwrap_or_default(),
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                return Err(OAuthTransportError::ResponseTooLarge);
+            }
+            Err(
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+            ) => return Err(OAuthTransportError::Transport),
+        };
         let mut bounded = HttpResponse::new(body);
         *bounded.status_mut() = status;
         *bounded.headers_mut() = headers;
@@ -781,6 +813,14 @@ mod tests {
                     .await
                     .unwrap_err(),
                 Error::Exchange
+            );
+            let refresh_token = RefreshToken::from_opened(b"1//fixture-refresh").unwrap();
+            assert_eq!(
+                oauth
+                    .refresh(&refresh_token, &ClientSecret::new("fixture-secret".into()))
+                    .await
+                    .unwrap_err(),
+                RefreshError::ResponseTooLarge
             );
         })
         .await;

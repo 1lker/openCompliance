@@ -666,22 +666,21 @@ impl PagerdutyClient {
                 retries += 1;
                 continue;
             }
-            let body = match open_compliance_core::connector_response_limit::read_response_body(
+            if status == StatusCode::UNAUTHORIZED {
+                return Err(SourceError::Authentication);
+            }
+            if status == StatusCode::PAYMENT_REQUIRED {
+                return Err(SourceError::PlanNotIncluded);
+            }
+            let body = open_compliance_core::connector_response_limit::read_error_body(
                 response,
                 Some(deadline),
                 None,
             )
             .await
-            {
-                Ok(bytes) => bytes,
-                Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
-                    return Err(SourceError::ResponseTooLarge);
-                }
-                Err(
-                    open_compliance_core::connector_response_limit::BodyReadError::TimedOut
-                    | open_compliance_core::connector_response_limit::BodyReadError::Transport,
-                ) => Vec::new(),
-            };
+            .ok()
+            .flatten()
+            .unwrap_or_default();
             return Err(classify_http_error(status, &body));
         }
     }

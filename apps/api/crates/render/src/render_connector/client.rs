@@ -308,17 +308,14 @@ impl Render {
                 StatusCode::PAYMENT_REQUIRED => return Err(SourceError::PlanNotIncluded),
                 StatusCode::FORBIDDEN => {
                     let body =
-                        match open_compliance_core::connector_response_limit::read_response_body(
+                        match open_compliance_core::connector_response_limit::read_error_body(
                             response,
                             Some(deadline),
                             None,
                         )
                         .await
                         {
-                            Ok(bytes) => bytes,
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
-                            ) => return Err(SourceError::ResponseTooLarge),
+                            Ok(bytes) => bytes.unwrap_or_default(),
                             Err(
                                 open_compliance_core::connector_response_limit::BodyReadError::Transport,
                             ) => Vec::new(),
@@ -326,7 +323,8 @@ impl Render {
                                 open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
                             ) if rate_limited => return Err(SourceError::RateLimited),
                             Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                                | open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
                             ) => return Err(SourceError::Unavailable),
                         };
                     return Err(classify_forbidden(&body));
@@ -334,17 +332,14 @@ impl Render {
                 StatusCode::NOT_FOUND if allow_not_found => return Ok(None),
                 StatusCode::NOT_FOUND => {
                     let body =
-                        match open_compliance_core::connector_response_limit::read_response_body(
+                        match open_compliance_core::connector_response_limit::read_error_body(
                             response,
                             Some(deadline),
                             None,
                         )
                         .await
                         {
-                            Ok(bytes) => bytes,
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
-                            ) => return Err(SourceError::ResponseTooLarge),
+                            Ok(bytes) => bytes.unwrap_or_default(),
                             Err(
                                 open_compliance_core::connector_response_limit::BodyReadError::Transport,
                             ) => Vec::new(),
@@ -352,7 +347,8 @@ impl Render {
                                 open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
                             ) if rate_limited => return Err(SourceError::RateLimited),
                             Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                                | open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
                             ) => return Err(SourceError::Unavailable),
                         };
                     if looks_plan_gated(&body) {

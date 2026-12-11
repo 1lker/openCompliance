@@ -70,6 +70,8 @@ pub enum AuthError {
     Refused,
     /// The token endpoint could not be reached or answered unexpectedly.
     Unavailable,
+    /// The token endpoint returned a `2xx` response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 #[derive(Deserialize)]
@@ -228,16 +230,23 @@ async fn client_credentials(
         .await
         .map_err(|_| AuthError::Unavailable)?;
     let status = response.status();
-    let bytes = crate::http_support::read_response_body(response, None, None).await;
     if !status.is_success() {
-        let error_body = bytes
+        let error_body = crate::http_support::read_error_body(response, None, None)
+            .await
             .ok()
+            .flatten()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
         return Err(token_error_status(status, error_body.as_ref())
             .err()
             .unwrap_or(AuthError::Unavailable));
     }
-    let bytes = bytes.map_err(|_| AuthError::Unavailable)?;
+    let bytes = crate::http_support::read_response_body(response, None, None)
+        .await
+        .map_err(|error| match error {
+            crate::http_support::BodyReadError::TooLarge => AuthError::ResponseTooLarge,
+            crate::http_support::BodyReadError::TimedOut
+            | crate::http_support::BodyReadError::Transport => AuthError::Unavailable,
+        })?;
     serde_json::from_slice::<TokenResponse>(&bytes)
         .map(|token| token.access_token)
         .map_err(|_| AuthError::Unavailable)

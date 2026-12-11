@@ -115,6 +115,16 @@ pub fn end_date_result(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
                 observed_at: finished_at,
             });
         }
+        if error == SourceError::ResponseTooLarge {
+            facts.push(Observation {
+                key: "response-too-large".to_owned(),
+                label: "Response exceeded size limit".to_owned(),
+                detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                    .to_owned(),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
         return CheckResult::new(
             collection(Coverage::interrupted(
                 !inputs.workers.is_empty(),

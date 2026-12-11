@@ -76,11 +76,18 @@ pub(super) fn judge_access_tickets(judged: &Judged<'_>) -> Option<ContractOutcom
     inputs.outcome(&parameters)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RemoteLinksNote {
+    None,
+    IssueLinkingDisabled,
+    ResponseTooLarge,
+}
+
 fn ticket_observation(
     domain: ApprovalDomain,
     ticket: &TicketResult,
     observed_at: DateTime<Utc>,
-    remote_links_disabled: bool,
+    remote_links_note: RemoteLinksNote,
 ) -> Observation {
     let rule_text = match ticket.approval_rule {
         Some(ApprovalRule::JsmApprovalRecord) => "Rule: JSM approval record",
@@ -107,8 +114,13 @@ fn ticket_observation(
                     .map(|pr| pr.url.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
-            } else if remote_links_disabled {
+            } else if remote_links_note == RemoteLinksNote::IssueLinkingDisabled {
                 "unavailable (Jira Issue Linking is disabled)".to_owned()
+            } else if remote_links_note == RemoteLinksNote::ResponseTooLarge {
+                format!(
+                    "unavailable ({})",
+                    open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+                )
             } else {
                 "none".to_owned()
             };
@@ -400,15 +412,46 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
         Vec::new()
     };
 
-    let disabled_tickets: BTreeSet<(&str, &str)> = if domain == ApprovalDomain::Change {
-        deduplicated_tickets(&spec.inputs.tickets)
-            .into_iter()
+    let (disabled_tickets, oversized_remotelink_tickets): (
+        BTreeSet<(&str, &str)>,
+        BTreeSet<(&str, &str)>,
+    ) = if domain == ApprovalDomain::Change {
+        let deduped = deduplicated_tickets(&spec.inputs.tickets);
+        let disabled = deduped
+            .iter()
             .filter(|ticket| matches!(ticket.remote_links, RemoteLinksFetch::IssueLinkingDisabled))
             .map(|ticket| (ticket.key.as_str(), ticket.issue_id.as_str()))
-            .collect()
+            .collect();
+        let oversized = deduped
+            .iter()
+            .filter(|ticket| {
+                matches!(
+                    ticket.remote_links,
+                    RemoteLinksFetch::Error {
+                        error: SourceError::ResponseTooLarge
+                    }
+                )
+            })
+            .map(|ticket| (ticket.key.as_str(), ticket.issue_id.as_str()))
+            .collect();
+        (disabled, oversized)
     } else {
-        BTreeSet::new()
+        (BTreeSet::new(), BTreeSet::new())
     };
+
+    if (spec.inputs.listing_error == Some(SourceError::ResponseTooLarge)
+        && assessment.sampled_tickets > 0)
+        || !oversized_remotelink_tickets.is_empty()
+    {
+        facts.push(Observation {
+            key: "response-too-large".to_owned(),
+            label: "Response exceeded size limit".to_owned(),
+            detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                .to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
 
     let requested_jsm = spec
         .inputs
@@ -501,9 +544,15 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
             });
         }
         observations.extend(listed[..kept].iter().map(|ticket| {
-            let remote_links_disabled =
-                disabled_tickets.contains(&(ticket.key.as_str(), ticket.issue_id.as_str()));
-            ticket_observation(domain, ticket, finished_at, remote_links_disabled)
+            let key = (ticket.key.as_str(), ticket.issue_id.as_str());
+            let remote_links_note = if disabled_tickets.contains(&key) {
+                RemoteLinksNote::IssueLinkingDisabled
+            } else if oversized_remotelink_tickets.contains(&key) {
+                RemoteLinksNote::ResponseTooLarge
+            } else {
+                RemoteLinksNote::None
+            };
+            ticket_observation(domain, ticket, finished_at, remote_links_note)
         }));
         if kept < listed.len() {
             observations.push(Observation {

@@ -3569,3 +3569,35 @@ async fn observe_looks_up_conflicting_hr_emails_and_classifies_unmatched_members
     run.evaluated.receipt.replay().unwrap();
     assert_portable_replays(std::slice::from_ref(check));
 }
+
+#[tokio::test]
+async fn oversized_forbidden_body_preserves_scope_classification() {
+    let fake = FakeBitbucket::start().await;
+    fake.set(
+        &format!("/2.0/repositories/{TEST_BB_WORKSPACE}?pagelen=100"),
+        Page::status(
+            StatusCode::FORBIDDEN,
+            json!({
+                "type": "error",
+                "error": { "message": "x".repeat(256) }
+            }),
+        )
+        .header(HEADER_OAUTH_SCOPES, "workspace"),
+    );
+
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(32), async {
+        let listing = fake
+            .client()
+            .repositories(
+                &fake.token(),
+                None,
+                TEST_BB_WORKSPACE,
+                Instant::now() + budget(),
+            )
+            .await;
+        let failure = listing.failure.expect("expected 403 classification");
+        assert_eq!(failure.error, SourceError::ScopeDenied);
+        assert_eq!(failure.missing_scope, Some(SCOPE_REPOSITORY_READ));
+    })
+    .await;
+}

@@ -519,25 +519,50 @@ impl Fetch for Graph {
             if self.allow_no_content && status == StatusCode::NO_CONTENT {
                 return Ok(Value::Object(serde_json::Map::new()));
             }
-            let bytes =
-                match crate::http_support::read_response_body(response, Some(deadline), None).await
-                {
-                    Ok(bytes) => bytes,
-                    Err(crate::http_support::BodyReadError::TooLarge) => {
-                        return Err(SourceError::ResponseTooLarge);
-                    }
-                    Err(crate::http_support::BodyReadError::Transport) => {
-                        return Err(SourceError::Unavailable);
-                    }
-                    Err(crate::http_support::BodyReadError::TimedOut) => {
-                        return Err(if rate_limited {
-                            SourceError::RateLimited
-                        } else {
-                            SourceError::Unavailable
-                        });
-                    }
-                };
-            return decode_response(status, &bytes, self.allow_no_content, self.refusal_policy);
+            match crate::http_support::read_response_status_first(
+                response,
+                Some(deadline),
+                None,
+                |_| true,
+            )
+            .await
+            {
+                Ok(crate::http_support::CheckedResponseBody::Success(bytes)) => {
+                    return decode_response(
+                        status,
+                        &bytes,
+                        self.allow_no_content,
+                        self.refusal_policy,
+                    );
+                }
+                Ok(crate::http_support::CheckedResponseBody::Error {
+                    status,
+                    body: Some(bytes),
+                }) => {
+                    return decode_response(
+                        status,
+                        &bytes,
+                        self.allow_no_content,
+                        self.refusal_policy,
+                    );
+                }
+                Ok(crate::http_support::CheckedResponseBody::Error { status, body: None }) => {
+                    return Err(classify_response_with(status, None, self.refusal_policy));
+                }
+                Err(crate::http_support::BodyReadError::TooLarge) => {
+                    return Err(SourceError::ResponseTooLarge);
+                }
+                Err(crate::http_support::BodyReadError::Transport) => {
+                    return Err(SourceError::Unavailable);
+                }
+                Err(crate::http_support::BodyReadError::TimedOut) => {
+                    return Err(if rate_limited {
+                        SourceError::RateLimited
+                    } else {
+                        SourceError::Unavailable
+                    });
+                }
+            }
         }
     }
 

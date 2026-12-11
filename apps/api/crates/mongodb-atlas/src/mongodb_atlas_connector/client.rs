@@ -285,24 +285,15 @@ impl MongodbAtlas {
                 return Err(SourceError::PermissionDenied);
             }
             if status == StatusCode::BAD_REQUEST {
-                let body = match open_compliance_core::connector_response_limit::read_response_body(
+                let body = open_compliance_core::connector_response_limit::read_error_body(
                     response,
                     Some(deadline),
                     None,
                 )
                 .await
-                {
-                    Ok(bytes) => bytes,
-                    Err(
-                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
-                    ) => {
-                        return Err(SourceError::ResponseTooLarge);
-                    }
-                    Err(
-                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
-                        | open_compliance_core::connector_response_limit::BodyReadError::Transport,
-                    ) => Vec::new(),
-                };
+                .ok()
+                .flatten()
+                .unwrap_or_default();
                 let parsed: Option<OAuthErrorBody> = serde_json::from_slice(&body).ok();
                 return Err(match parsed.as_ref().and_then(|e| e.error.as_deref()) {
                     Some("invalid_scope") => SourceError::PermissionDenied,
@@ -393,14 +384,28 @@ impl MongodbAtlas {
                 attempts = attempts.saturating_add(1);
                 continue;
             }
-            let body = match open_compliance_core::connector_response_limit::read_response_body(
+            if allow_not_found && status == StatusCode::NOT_FOUND {
+                return Ok(None);
+            }
+            match open_compliance_core::connector_response_limit::read_response_status_first(
                 response,
                 Some(deadline),
                 None,
+                |status| matches!(status, StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND),
             )
             .await
             {
-                Ok(bytes) => bytes,
+                Ok(
+                    open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                        body,
+                    ),
+                ) => return Ok(Some(body)),
+                Ok(
+                    open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+                        status,
+                        body,
+                    },
+                ) => return Err(classify_http_error(status, body.as_deref().unwrap_or_default())),
                 Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
                     return Err(SourceError::ResponseTooLarge);
                 }
@@ -410,14 +415,7 @@ impl MongodbAtlas {
                 Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
                     return Err(SourceError::Unavailable);
                 }
-            };
-            if status.is_success() {
-                return Ok(Some(body));
             }
-            if allow_not_found && status == StatusCode::NOT_FOUND {
-                return Ok(None);
-            }
-            return Err(classify_http_error(status, &body));
         }
     }
 
@@ -437,7 +435,7 @@ impl MongodbAtlas {
     /// Reads a JSON resource where HTTP 404 is an expected empty state (for example Atlas Infinite
     /// backup schedule/snapshots when Additional Backup Retention `backupEnabled` is `false`),
     /// while still propagating HTTP 401/403/429/5xx and invalid responses.
-    async fn get_json_optional<T: DeserializeOwned>(
+    pub(crate) async fn get_json_optional<T: DeserializeOwned>(
         &self,
         token: &BearerToken,
         segments: &[&str],

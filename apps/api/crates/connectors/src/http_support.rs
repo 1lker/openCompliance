@@ -5,8 +5,8 @@ use std::{fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
 pub use open_compliance_core::connector_response_limit::{
-    BodyReadError, RESPONSE_TOO_LARGE_PHRASE, RESPONSE_TOO_LARGE_REASON, read_response_body,
-    read_response_prefix,
+    BodyReadError, CheckedResponseBody, RESPONSE_TOO_LARGE_PHRASE, RESPONSE_TOO_LARGE_REASON,
+    read_error_body, read_response_body, read_response_prefix, read_response_status_first,
 };
 pub use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{

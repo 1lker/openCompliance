@@ -139,6 +139,68 @@ pub async fn read_response_body_with_limit(
     }
 }
 
+/// Outcome of reading a connector HTTP response status-first under the deployment limit.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CheckedResponseBody {
+    /// A `2xx` response whose body fit within the effective deployment limit.
+    Success(Vec<u8>),
+    /// A non-`2xx` response. `body` is `Some(bytes)` when the caller asked to inspect the
+    /// diagnostic body and it fit within the effective limit, or `None` when the body was skipped
+    /// or exceeded the limit — so the caller's existing classifier still runs on `status`.
+    Error {
+        status: reqwest::StatusCode,
+        body: Option<Vec<u8>>,
+    },
+}
+
+/// Reads a non-2xx diagnostic response body bounded by `effective_limit(built_in_limit)` and an
+/// optional `deadline`.
+///
+/// - Returns `Ok(Some(bytes))` when the body fits within the effective limit.
+/// - Returns `Ok(None)` when the body exceeds the effective limit (by `Content-Length` or while
+///   streaming), so the caller's status classifier still runs instead of overwriting the HTTP
+///   error with `ResponseTooLarge`.
+/// - Propagates `Err(BodyReadError::TimedOut)` and `Err(BodyReadError::Transport)` so callers
+///   that distinguish stalled or truncated error streams keep their existing behaviour.
+pub async fn read_error_body(
+    response: reqwest::Response,
+    deadline: Option<Instant>,
+    built_in_limit: Option<usize>,
+) -> Result<Option<Vec<u8>>, BodyReadError> {
+    match read_response_body(response, deadline, built_in_limit).await {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(BodyReadError::TooLarge) => Ok(None),
+        Err(error @ (BodyReadError::TimedOut | BodyReadError::Transport)) => Err(error),
+    }
+}
+
+/// Reads an HTTP response status-first under `effective_limit(built_in_limit)` and an optional
+/// `deadline`:
+/// - On `2xx`: enforces the effective limit strictly, returning `Err(BodyReadError::TooLarge)` if
+///   the body exceeds the limit.
+/// - On non-`2xx`: if `inspect_error_body(status)` is `false` (for example `429` retry handling or
+///   an allowed `404`), skips reading the body entirely. Otherwise reads the diagnostic body via
+///   [`read_error_body`], returning `body: None` when over the limit so the caller's classifier
+///   still runs on `status`.
+pub async fn read_response_status_first(
+    response: reqwest::Response,
+    deadline: Option<Instant>,
+    built_in_limit: Option<usize>,
+    inspect_error_body: impl FnOnce(reqwest::StatusCode) -> bool,
+) -> Result<CheckedResponseBody, BodyReadError> {
+    let status = response.status();
+    if status.is_success() {
+        read_response_body(response, deadline, built_in_limit)
+            .await
+            .map(CheckedResponseBody::Success)
+    } else if inspect_error_body(status) {
+        let body = read_error_body(response, deadline, built_in_limit).await?;
+        Ok(CheckedResponseBody::Error { status, body })
+    } else {
+        Ok(CheckedResponseBody::Error { status, body: None })
+    }
+}
+
 /// Streams at most `max_prefix_bytes` (capped further by the deployment limit when set) of a
 /// non-2xx diagnostic response body, stopping once the cap is reached instead of returning
 /// [`BodyReadError::TooLarge`].
@@ -339,5 +401,196 @@ mod tests {
         })
         .await;
         handle.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn read_response_status_first_enforces_status_first_table() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+            mpsc,
+        };
+
+        use axum::{http::StatusCode, response::IntoResponse};
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        enum Classified {
+            Ok,
+            TooLarge,
+            PermissionDenied,
+            MissingScopeFromBody,
+            RateLimited,
+            AllowedNotFound,
+        }
+
+        fn classify(
+            result: Result<CheckedResponseBody, BodyReadError>,
+            allow_not_found: bool,
+        ) -> Classified {
+            match result {
+                Ok(CheckedResponseBody::Success(_)) => Classified::Ok,
+                Err(BodyReadError::TooLarge) => Classified::TooLarge,
+                Err(_) => panic!("unexpected non-limit read error"),
+                Ok(CheckedResponseBody::Error {
+                    status: StatusCode::TOO_MANY_REQUESTS,
+                    ..
+                }) => Classified::RateLimited,
+                Ok(CheckedResponseBody::Error {
+                    status: StatusCode::NOT_FOUND,
+                    ..
+                }) if allow_not_found => Classified::AllowedNotFound,
+                Ok(CheckedResponseBody::Error {
+                    status: StatusCode::FORBIDDEN,
+                    body,
+                }) => {
+                    if body
+                        .as_deref()
+                        .is_some_and(|b| b.windows(5).any(|w| w == b"scope"))
+                    {
+                        Classified::MissingScopeFromBody
+                    } else {
+                        Classified::PermissionDenied
+                    }
+                }
+                Ok(other) => panic!("unexpected response outcome: {other:?}"),
+            }
+        }
+
+        let cases: &[(
+            &str,
+            StatusCode,
+            &'static [u8],
+            bool,
+            bool,
+            Classified,
+        )] = &[
+            ("200 within limit", StatusCode::OK, b"{\"ok\":true}", true, false, Classified::Ok),
+            (
+                "200 over limit",
+                StatusCode::OK,
+                b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                true,
+                false,
+                Classified::TooLarge,
+            ),
+            (
+                "403 within limit passes diagnostic body to classifier",
+                StatusCode::FORBIDDEN,
+                b"{\"error\":\"missing_scope\"}",
+                true,
+                false,
+                Classified::MissingScopeFromBody,
+            ),
+            (
+                "403 over limit falls back to status classifier",
+                StatusCode::FORBIDDEN,
+                b"{\"error\":\"missing_scope\",\"padding\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+                true,
+                false,
+                Classified::PermissionDenied,
+            ),
+            (
+                "429 over limit skips body",
+                StatusCode::TOO_MANY_REQUESTS,
+                b"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                false,
+                false,
+                Classified::RateLimited,
+            ),
+            (
+                "404 over limit skips body when allowed",
+                StatusCode::NOT_FOUND,
+                b"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                false,
+                true,
+                Classified::AllowedNotFound,
+            ),
+        ];
+
+        let client = reqwest::Client::new();
+        for &(name, status, body, inspect_error_body, allow_not_found, expected) in cases {
+            let app = Router::new().route(
+                "/case",
+                get(move || async move { (status, body).into_response() }),
+            );
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+            with_limit_for_tests(Some(32), async {
+                let response = client
+                    .get(format!("http://{addr}/case"))
+                    .send()
+                    .await
+                    .unwrap();
+                let outcome = read_response_status_first(response, None, None, |_| {
+                    inspect_error_body
+                })
+                .await;
+                assert_eq!(
+                    classify(outcome, allow_not_found),
+                    expected,
+                    "table case failed: {name}"
+                );
+            })
+            .await;
+            server.abort();
+        }
+
+        // Prove skipped non-2xx statuses (429 and allowed 404) do not read the body at all:
+        // the server writes headers with an oversized Content-Length and withholds the body until
+        // signaled after `read_response_status_first` has already returned.
+        for (status_line, expected_status) in [
+            ("429 Too Many Requests", StatusCode::TOO_MANY_REQUESTS),
+            ("404 Not Found", StatusCode::NOT_FOUND),
+        ] {
+            let raw_listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = raw_listener.local_addr().unwrap();
+            let (tx, rx) = mpsc::channel::<()>();
+            let body_writes = Arc::new(AtomicUsize::new(0));
+            let body_writes_server = Arc::clone(&body_writes);
+            let server = std::thread::spawn(move || {
+                if let Ok((mut stream, _)) = raw_listener.accept() {
+                    let mut req = [0u8; 512];
+                    let _ = stream.read(&mut req);
+                    let headers = format!(
+                        "HTTP/1.1 {status_line}\r\nContent-Length: 100000\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = stream.write_all(headers.as_bytes());
+                    let _ = stream.flush();
+                    let _ = rx.recv();
+                    body_writes_server.fetch_add(1, Ordering::SeqCst);
+                }
+            });
+
+            with_limit_for_tests(Some(32), async {
+                let response = client
+                    .get(format!("http://{addr}/unread"))
+                    .send()
+                    .await
+                    .unwrap();
+                let deadline = Instant::now() + Duration::from_secs(2);
+                let result = read_response_status_first(
+                    response,
+                    Some(deadline),
+                    None,
+                    |_| false,
+                )
+                .await
+                .unwrap();
+                assert_eq!(
+                    result,
+                    CheckedResponseBody::Error {
+                        status: expected_status,
+                        body: None,
+                    }
+                );
+                assert_eq!(body_writes.load(Ordering::SeqCst), 0);
+            })
+            .await;
+
+            let _ = tx.send(());
+            server.join().unwrap();
+        }
     }
 }

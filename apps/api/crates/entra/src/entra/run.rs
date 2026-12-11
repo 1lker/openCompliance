@@ -468,18 +468,31 @@ pub fn unread_all_rules(
     )
 }
 
+fn source_error_for_auth(error: AuthError) -> SourceError {
+    match error {
+        AuthError::Refused => SourceError::NoToken,
+        AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
+            SourceError::Unavailable
+        }
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
 fn unread_snapshot_with_roster(
     config: &Config,
     decisions: &roster::Decisions,
     error: AuthError,
     now: chrono::DateTime<Utc>,
 ) -> Snapshot {
-    let error = match error {
-        AuthError::Refused => SourceError::NoToken,
-        AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
-            SourceError::Unavailable
-        }
-    };
+    unread_snapshot_with_source_error(config, decisions, source_error_for_auth(error), now)
+}
+
+fn unread_snapshot_with_source_error(
+    config: &Config,
+    decisions: &roster::Decisions,
+    error: SourceError,
+    now: chrono::DateTime<Utc>,
+) -> Snapshot {
     let expected = decisions.expected();
     Snapshot {
         tenant_id: config.tenant_id.clone(),
@@ -524,8 +537,32 @@ pub fn unread_all_rules_with_roster(
     identity_protection_settings: &IdentityProtectionSettings,
     error: AuthError,
 ) -> RunResults {
+    let source_error = match error {
+        AuthError::Refused => SourceError::NoToken,
+        AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
+            SourceError::Unavailable
+        }
+    };
+    unread_all_rules_with_source_error(
+        config,
+        decisions,
+        settings,
+        m365_settings,
+        identity_protection_settings,
+        source_error,
+    )
+}
+
+fn unread_all_rules_with_source_error(
+    config: &Config,
+    decisions: &roster::Decisions,
+    settings: &EssentialEightSettings,
+    m365_settings: &M365Settings,
+    identity_protection_settings: &IdentityProtectionSettings,
+    error: SourceError,
+) -> RunResults {
     let now = Utc::now();
-    let snapshot = unread_snapshot_with_roster(config, decisions, error, now);
+    let snapshot = unread_snapshot_with_source_error(config, decisions, error, now);
     RunResults {
         primary: rules::result_with_roster(&snapshot, config, decisions, now, now),
         additional: rules::essential_eight_results(&snapshot, config, settings, now, now)
@@ -571,33 +608,48 @@ pub async fn execute(
     let decisions = roster::read(&mut connection, &config.workspace).await?;
     drop(connection);
     let lease = Lease { pool, claim };
-    let (results, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await
-    {
-        Ok(token) => (
-            collect_all_rules_with_roster(
-                &Graph::new(client.clone(), token),
-                config,
-                &decisions,
-                &settings,
-                &m365_settings,
-                &identity_protection_settings,
-                Some(lease),
-            )
-            .await?,
-            None,
-        ),
-        Err(error) => (
-            unread_all_rules_with_roster(
-                config,
-                &decisions,
-                &settings,
-                &m365_settings,
-                &identity_protection_settings,
-                error,
+    let (results, sign_in) =
+        match auth::token_raw(client, &config.tenant_id, &config.credentials).await {
+            Ok(token) => (
+                collect_all_rules_with_roster(
+                    &Graph::new(client.clone(), token),
+                    config,
+                    &decisions,
+                    &settings,
+                    &m365_settings,
+                    &identity_protection_settings,
+                    Some(lease),
+                )
+                .await?,
+                None,
             ),
-            Some(error),
-        ),
-    };
+            Err(error) => {
+                let source_error = match error {
+                    open_compliance_connectors::microsoft_graph::auth::AuthError::Refused => {
+                        SourceError::NoToken
+                    }
+                    open_compliance_connectors::microsoft_graph::auth::AuthError::ResponseTooLarge => {
+                        SourceError::ResponseTooLarge
+                    }
+                    open_compliance_connectors::microsoft_graph::auth::AuthError::Unreadable
+                    | open_compliance_connectors::microsoft_graph::auth::AuthError::NotRsaKey
+                    | open_compliance_connectors::microsoft_graph::auth::AuthError::Unavailable => {
+                        SourceError::Unavailable
+                    }
+                };
+                (
+                    unread_all_rules_with_source_error(
+                        config,
+                        &decisions,
+                        &settings,
+                        &m365_settings,
+                        &identity_protection_settings,
+                        source_error,
+                    ),
+                    Some(AuthError::from(error)),
+                )
+            }
+        };
     record_run_all(pool, config, claim, &results, sign_in).await
 }
 

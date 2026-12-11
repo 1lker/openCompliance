@@ -837,23 +837,15 @@ impl KnowBe4 {
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => {
-                    let bytes =
-                        match open_compliance_core::connector_response_limit::read_response_body(
-                            response,
-                            Some(deadline),
-                            None,
-                        )
-                        .await
-                        {
-                            Ok(bytes) => bytes,
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
-                            ) => return Err(SourceError::ResponseTooLarge),
-                            Err(
-                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
-                                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
-                            ) => Vec::new(),
-                        };
+                    let bytes = open_compliance_core::connector_response_limit::read_error_body(
+                        response,
+                        Some(deadline),
+                        None,
+                    )
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
                     return Err(classify_forbidden(&bytes));
                 }
                 StatusCode::TOO_MANY_REQUESTS => {

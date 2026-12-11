@@ -126,6 +126,8 @@ pub enum TokenFailure {
     /// The app is not granted every requested scope.
     Scope,
     Unavailable,
+    /// The token endpoint returned a `2xx` response larger than the deployment limit allows.
+    ResponseTooLarge,
 }
 
 impl Okta {
@@ -212,11 +214,12 @@ impl Okta {
             return Err(TokenFailure::Unavailable);
         }
         if status == StatusCode::BAD_REQUEST {
-            let error = open_compliance_core::connector_response_limit::read_response_body(
+            let error = open_compliance_core::connector_response_limit::read_error_body(
                 response, None, None,
             )
             .await
             .ok()
+            .flatten()
             .and_then(|bytes| serde_json::from_slice::<TokenError>(&bytes).ok());
             return Err(match error.as_ref().map(|error| error.error.as_str()) {
                 Some("invalid_scope") => TokenFailure::Scope,
@@ -233,7 +236,15 @@ impl Okta {
             response, None, None,
         )
         .await
-        .map_err(|_| TokenFailure::Unavailable)?;
+        .map_err(|error| match error {
+            open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                TokenFailure::ResponseTooLarge
+            }
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+            | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                TokenFailure::Unavailable
+            }
+        })?;
         let token: TokenResponse =
             serde_json::from_slice(&token_bytes).map_err(|_| TokenFailure::Unavailable)?;
         let mut value = header::HeaderValue::from_str(&format!("Bearer {}", token.access_token))

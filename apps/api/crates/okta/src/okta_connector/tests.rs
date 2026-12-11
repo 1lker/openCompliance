@@ -1667,3 +1667,48 @@ async fn oversized_response_ends_that_read_as_incomplete_and_keeps_other_reads_g
     })
     .await;
 }
+
+#[tokio::test]
+async fn oversized_token_response_records_response_too_large_with_valid_run_failure() {
+    let (_dir, key, _) = private_key();
+    let fake = FakeOkta::start().await;
+    fake.grant_scope(log_streams::SCOPE);
+
+    open_compliance_core::connector_response_limit::with_limit_for_tests(Some(32), async {
+        let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+        assert_eq!(collected.failure, Some(Failure::Unavailable));
+        assert_eq!(
+            collected.receipt.inputs.discovery_error,
+            Some(SourceError::ResponseTooLarge)
+        );
+        let admin_check = super::rules::result(
+            &collected.receipt.inputs,
+            &collected.receipt.assessment,
+            collected.started_at,
+        );
+        for check in [&admin_check, &collected.log_streams_check] {
+            assert_eq!(check.outcome(), ContractOutcome::InsufficientEvidence);
+            assert_eq!(
+                check.collection().coverage.reasons(),
+                &[CoverageReason::SourceUnavailable]
+            );
+            let stored = format!(
+                "{} {}",
+                check.description(),
+                check
+                    .observations()
+                    .iter()
+                    .map(|obs| obs.detail.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            assert!(
+                stored.to_ascii_lowercase().contains(
+                    open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+                ),
+                "expected deployment-limit reason in stored evidence, got: {stored}"
+            );
+        }
+    })
+    .await;
+}

@@ -614,15 +614,35 @@ impl AlertCenterClient {
             .await;
         drop(assertion);
         let response = response_result.map_err(|_| AlertCenterError::Unavailable)?;
-        let status = response.status();
-        let body = WipedBytes(
-            read_body(response, MAX_BODY)
-                .await
-                .map_err(map_source_error)?,
-        );
-        if !status.is_success() {
-            return Err(classify_token_error(status.as_u16(), Some(&body.0)));
-        }
+        let body = match open_compliance_core::connector_response_limit::read_response_status_first(
+            response,
+            None,
+            Some(MAX_BODY),
+            |_| true,
+        )
+        .await
+        {
+            Ok(
+                open_compliance_core::connector_response_limit::CheckedResponseBody::Success(bytes),
+            ) => WipedBytes(bytes),
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+                status,
+                body,
+            }) => {
+                let body = body.map(WipedBytes);
+                return Err(classify_token_error(
+                    status.as_u16(),
+                    body.as_ref().map(|bytes| bytes.0.as_slice()),
+                ));
+            }
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                return Err(AlertCenterError::ResponseTooLarge);
+            }
+            Err(
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+            ) => return Err(AlertCenterError::Unavailable),
+        };
         let mut token = serde_json::from_slice::<TokenSuccess>(&body.0)
             .map_err(|_| AlertCenterError::InvalidResponse)?;
         drop(body);
@@ -772,16 +792,30 @@ impl AlertCenterClient {
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.parse::<u64>().ok())
                 .map(Duration::from_secs);
-            let body = read_body(response, MAX_PAGE_BYTES)
-                .await
-                .map_err(map_source_error);
             match status.as_u16() {
-                200 => return body,
+                200 => {
+                    return read_body(response, MAX_PAGE_BYTES)
+                        .await
+                        .map_err(map_source_error);
+                }
                 404 => return Err(AlertCenterError::ScopeDenied),
-                code => match classify_alert_center_http_error(code, body.as_deref().ok()) {
-                    HttpFailure::RetryableQuota => {}
-                    HttpFailure::Error(error) => return Err(map_source_error(error)),
-                },
+                401 => return Err(AlertCenterError::Authentication),
+                429 | 503 => {}
+                code @ (400 | 403) => {
+                    let body = open_compliance_core::connector_response_limit::read_error_body(
+                        response,
+                        Some(deadline),
+                        Some(MAX_PAGE_BYTES),
+                    )
+                    .await
+                    .ok()
+                    .flatten();
+                    match classify_alert_center_http_error(code, body.as_deref()) {
+                        HttpFailure::RetryableQuota => {}
+                        HttpFailure::Error(error) => return Err(map_source_error(error)),
+                    }
+                }
+                _ => return Err(AlertCenterError::Unavailable),
             }
             if doublings > BACKOFF_DOUBLINGS {
                 return Err(AlertCenterError::RateLimited);

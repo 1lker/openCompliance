@@ -494,37 +494,27 @@ pub async fn request_oauth_token(
         match status {
             StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
             StatusCode::BAD_REQUEST => {
-                let bytes = match read_bounded_body(
+                let bytes = open_compliance_core::connector_response_limit::read_error_body(
                     response,
-                    deadline,
-                    MAX_RESPONSE_BODY_BYTES,
-                    rate_limited,
+                    Some(deadline),
+                    Some(MAX_RESPONSE_BODY_BYTES),
                 )
                 .await
-                {
-                    Ok(bytes) => bytes,
-                    Err(FetchError::ResponseTooLarge) => {
-                        return Err(TokenFailure::ResponseTooLarge);
-                    }
-                    Err(_) => Vec::new(),
-                };
+                .ok()
+                .flatten()
+                .unwrap_or_default();
                 return Err(classify_token_bad_request(&bytes));
             }
             StatusCode::FORBIDDEN => {
-                let bytes = match read_bounded_body(
+                let bytes = open_compliance_core::connector_response_limit::read_error_body(
                     response,
-                    deadline,
-                    MAX_RESPONSE_BODY_BYTES,
-                    rate_limited,
+                    Some(deadline),
+                    Some(MAX_RESPONSE_BODY_BYTES),
                 )
                 .await
-                {
-                    Ok(bytes) => bytes,
-                    Err(FetchError::ResponseTooLarge) => {
-                        return Err(TokenFailure::ResponseTooLarge);
-                    }
-                    Err(_) => Vec::new(),
-                };
+                .ok()
+                .flatten()
+                .unwrap_or_default();
                 return Err(classify_token_forbidden(&bytes));
             }
             StatusCode::TOO_MANY_REQUESTS => {

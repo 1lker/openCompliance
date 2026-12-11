@@ -353,14 +353,32 @@ async fn post_client_credentials(
             retries += 1;
             continue;
         }
-        let payload = match open_compliance_core::connector_response_limit::read_response_body(
+        match open_compliance_core::connector_response_limit::read_response_status_first(
             response,
             Some(deadline),
             None,
+            |_| true,
         )
         .await
         {
-            Ok(bytes) => bytes,
+            Ok(
+                open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                    payload,
+                ),
+            ) => {
+                let parsed: TokenResponse =
+                    serde_json::from_slice(&payload).map_err(|_| AuthError::Unavailable)?;
+                return AccessToken::new(&parsed.access_token).ok_or(AuthError::Unavailable);
+            }
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+                status,
+                body,
+            }) => {
+                let error_body = body
+                    .as_deref()
+                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok());
+                return Err(classify_token_error(status, error_body.as_ref()));
+            }
             Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
                 return Err(AuthError::ResponseTooLarge);
             }
@@ -375,14 +393,7 @@ async fn post_client_credentials(
             Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
                 return Err(AuthError::Unavailable);
             }
-        };
-        if !status.is_success() {
-            let error_body = serde_json::from_slice::<serde_json::Value>(&payload).ok();
-            return Err(classify_token_error(status, error_body.as_ref()));
         }
-        let parsed: TokenResponse =
-            serde_json::from_slice(&payload).map_err(|_| AuthError::Unavailable)?;
-        return AccessToken::new(&parsed.access_token).ok_or(AuthError::Unavailable);
     }
 }
 
