@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { peekFooterAction } from "./support/peekFooter";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -255,7 +256,12 @@ test("vendor title links open a side peek with Open full record, survive reload,
 
   await page.goto("/vendors?status=proposed&peek=vendor%3A12");
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Open full record" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
+  const openFullRecord = await peekFooterAction(peek, "Open full record");
+  await expect(openFullRecord.action).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
+  if (openFullRecord.menuOpened) {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
   await expect(page).toHaveURL(/\/vendors\?status=proposed$/);

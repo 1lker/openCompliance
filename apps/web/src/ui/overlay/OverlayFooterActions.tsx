@@ -1,7 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
+import type { DropdownMenuItemData } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Children, Fragment, isValidElement, useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
 import { OriginScope } from "../layout/OriginScope";
@@ -133,6 +142,66 @@ function orderFooterNodes(children: ReactNode, narrow: boolean): KeyedActionNode
     .sort((a, b) => a.tier - b.tier || a.originalIndex - b.originalIndex);
 }
 
+type ClickHandler = (event: MouseEvent) => void;
+
+/**
+ * The More menu row for a footer `Button`, or `null` when the node is not a plain labelled `Button`
+ * (a `Link`, a menu or a custom action component stays a visible control). `NavigationRoot` wrappers
+ * keep their click handler, and an `OriginScope` origin goes onto the clicked row, because the menu
+ * renders outside the wrapper and the back link reads the origin from the link's ancestors.
+ */
+function foldedMenuItem(
+  node: ReactNode,
+  wrapperClicks: readonly ClickHandler[] = [],
+  origin?: string,
+): DropdownMenuItemData | null {
+  if (!isValidElement(node)) return null;
+  const props = node.props as Record<string, unknown>;
+  if (node.type === NavigationRoot) {
+    const onClick = props.onClick as ClickHandler | undefined;
+    return foldedMenuItem(props.children as ReactNode, onClick ? [...wrapperClicks, onClick] : wrapperClicks, origin);
+  }
+  if (node.type === OriginScope) {
+    const scopeOrigin = typeof props.origin === "string" && props.origin !== "" ? props.origin : origin;
+    return foldedMenuItem(props.children as ReactNode, wrapperClicks, scopeOrigin);
+  }
+  if (node.type !== Button || typeof props.label !== "string") return null;
+  const onClick = props.onClick as ClickHandler | undefined;
+  return {
+    label: props.label,
+    href: typeof props.href === "string" ? props.href : undefined,
+    isDisabled: props.isDisabled === true,
+    onClick: (event) => {
+      if (origin && event.target instanceof Element) {
+        event.target.closest('[role="menuitem"]')?.setAttribute("data-oc-origin", origin);
+      }
+      onClick?.(event);
+      for (const wrapperClick of wrapperClicks) wrapperClick(event);
+    },
+  };
+}
+
+/**
+ * Below 640 px a peek footer keeps its lead action (the primary, after `orderFooterNodes`) and folds the
+ * other plain buttons into one More menu, so the footer is one row instead of a stack of full-width buttons.
+ * Returns `null` when nothing folds, or when the footer already holds its own menu.
+ */
+function foldFooterNodes(ordered: KeyedActionNode[]): { kept: KeyedActionNode[]; folded: DropdownMenuItemData[] } | null {
+  if (ordered.length <= 1) return null;
+  if (ordered.some((item) => inspectActionElement(item.node).isMenu)) return null;
+  const [lead, ...rest] = ordered;
+  const kept: KeyedActionNode[] = [lead!];
+  const folded: DropdownMenuItemData[] = [];
+  for (const item of rest) {
+    const menuItem = foldedMenuItem(item.node);
+    if (menuItem) folded.push({ ...menuItem, id: item.key });
+    else kept.push(item);
+  }
+  return folded.length > 0 ? { kept, folded } : null;
+}
+
+const FOOTER_MORE_KEY = "oc-footer-more";
+
 export type OverlayFooterActionsProps =
   | {
       cancelAction?: ReactNode;
@@ -145,6 +214,8 @@ export type OverlayFooterActionsProps =
       secondaryActions?: never;
       primaryAction?: never;
       children: ReactNode;
+      /** Below 640 px, keep the lead action and fold the other buttons into a More menu (peek footers). */
+      foldBelowNarrow?: boolean;
     };
 
 /**
@@ -154,6 +225,7 @@ export type OverlayFooterActionsProps =
  * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`).
  * - Below 640 px: full-width stacked actions in DOM and Tab order matching `ConfirmDialog`
  *   (`AlertDialog`): primary or destructive action on top, secondary actions below it, Cancel last.
+ *   With `foldBelowNarrow` (peek footers), the primary stays and the other buttons fold into a More menu.
  * - Uses one keyed array structure at every width so crossing 640 px never unmounts stateful
  *   footer actions or swaps button DOM nodes between actions, and restores focus if DOM reordering
  *   blurs a focused footer control.
@@ -165,14 +237,18 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   const focusBeforeReorderRef = useRef<HTMLElement | null>(null);
 
   const isChildrenMode = "children" in props && props.children !== undefined;
-  const keyedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow) : null;
+  const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow) : null;
+  const fold = orderedChildren && narrow && "foldBelowNarrow" in props && props.foldBelowNarrow
+    ? foldFooterNodes(orderedChildren)
+    : null;
+  const keyedChildren = fold ? fold.kept : orderedChildren;
   const hasPrimary = !isChildrenMode && collectKeyedActionNodes(props.primaryAction).length > 0;
   const keepCancelBeforeCompactMenu =
     !isChildrenMode && narrow && !hasPrimary && Boolean(props.cancelAction) && isCompactOnlyNode(props.secondaryActions);
   const structuredPrimaryFirst = !isChildrenMode && narrow && !keepCancelBeforeCompactMenu;
 
   const orderSignature = keyedChildren
-    ? `children:${keyedChildren.map((item) => item.key).join("\0")}`
+    ? `children:${keyedChildren.map((item) => item.key).join("\0")}${fold ? `\0${FOOTER_MORE_KEY}` : ""}`
     : `structured:${structuredPrimaryFirst ? "primary-first" : "cancel-first"}`;
 
   // Capture any focused footer control before React commits a DOM reorder so we can restore focus
@@ -210,11 +286,16 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
 
   return (
     <Actions ref={rowRef} align="end" stretchBelow="narrow">
-      {keyedChildren ? (
-        keyedChildren.map((item) => (
+      {keyedChildren ? [
+        ...keyedChildren.map((item) => (
           <Fragment key={item.key}>{item.node}</Fragment>
-        ))
-      ) : structuredPrimaryFirst ? [
+        )),
+        fold ? (
+          <Fragment key={FOOTER_MORE_KEY}>
+            <MoreMenu label="More actions" alignment="end" placement="above" items={fold.folded} />
+          </Fragment>
+        ) : null,
+      ] : structuredPrimaryFirst ? [
         <Fragment key="primary">{props.primaryAction}</Fragment>,
         <Fragment key="secondary">{props.secondaryActions}</Fragment>,
         <Fragment key="cancel">{props.cancelAction}</Fragment>,

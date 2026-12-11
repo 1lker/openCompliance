@@ -8,6 +8,7 @@ import { waitForFiniteAnimations } from "./support/animations";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
+import { PEEK_FOOTER_MORE } from "./support/peekFooter";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -499,6 +500,26 @@ async function expectRowWithMoreMenu(
   }
 }
 
+/**
+ * Below 640 px a peek footer keeps its lead action on one row beside a More menu that holds the other
+ * buttons. Checks that row, opens the menu, checks its items in order, and returns the open menu.
+ */
+async function openFoldedPeekFooter(
+  container: Locator,
+  lead: Locator,
+  leadLabel: string,
+  foldedLabels: string[],
+  viewportWidth: number,
+  label: string,
+): Promise<Locator> {
+  const more = container.getByRole("button", { name: PEEK_FOOTER_MORE, exact: true });
+  await expectRowWithMoreMenu(container, [lead], more, [leadLabel, PEEK_FOOTER_MORE], viewportWidth, label);
+  await more.click();
+  const menu = container.page().getByRole("menu");
+  await expect(menu.getByRole("menuitem"), `${label} More menu items`).toHaveText(foldedLabels);
+  return menu;
+}
+
 async function openAccountArea(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -601,15 +622,28 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
   const controlOpenFull = controlPeek.getByRole("link", { name: "Open full record", exact: true });
   const controlRequestEvidence = controlPeek.getByRole("button", { name: "Request evidence", exact: true });
   const controlEdit = controlPeek.getByRole("button", { name: "Edit control", exact: true });
-  await expectOverlayFooterOrdered(
-    controlPeek.locator(".oc-actions").last(),
-    [controlOpenFull, controlRequestEvidence, controlEdit],
-    ["Open full record", "Request evidence", "Edit control"],
-    [controlEdit, controlOpenFull, controlRequestEvidence],
-    ["Edit control", "Open full record", "Request evidence"],
-    viewportWidth,
-    "ControlPeek",
-  );
+  const controlFooter = controlPeek.locator(".oc-actions").last();
+  if (viewportWidth < 640) {
+    await openFoldedPeekFooter(
+      controlFooter,
+      controlEdit,
+      "Edit control",
+      ["Open full record", "Request evidence"],
+      viewportWidth,
+      "ControlPeek",
+    );
+    await page.keyboard.press("Escape");
+  } else {
+    await expectOverlayFooterOrdered(
+      controlFooter,
+      [controlOpenFull, controlRequestEvidence, controlEdit],
+      ["Open full record", "Request evidence", "Edit control"],
+      [],
+      [],
+      viewportWidth,
+      "ControlPeek",
+    );
+  }
 
   // 3. FormDrawer footer (Add scope entry: Save scope entry on top, Cancel last at < 640 px).
   await page.goto("/program-scope");
@@ -773,15 +807,36 @@ test("VendorPeek NavigationRoot footer link stretches full width below 640 px in
 
   const openFullRecord = peek.getByRole("link", { name: "Open full record", exact: true });
   const recordReview = peek.getByRole("button", { name: "Record review", exact: true });
-  await expect(openFullRecord).toBeVisible();
   await expect(recordReview).toBeVisible();
 
+  if (viewportWidth < 640) {
+    const menu = await openFoldedPeekFooter(
+      peek.locator(".oc-actions"),
+      recordReview,
+      "Record review",
+      ["Open full record"],
+      viewportWidth,
+      "VendorPeek",
+    );
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    // The folded link keeps the NavigationRoot click: it opens the record inside the app.
+    const menuLink = menu.getByRole("menuitem", { name: "Open full record", exact: true });
+    const href = await menuLink.getAttribute("href");
+    expect(href).toBeTruthy();
+    await menuLink.click();
+    await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === href);
+    await expect(page.getByRole("heading", { level: 1, name: payrollVendor.name, exact: true })).toBeVisible();
+    return;
+  }
+
+  await expect(openFullRecord).toBeVisible();
   await expectOverlayFooterOrdered(
     peek.locator(".oc-actions"),
     [openFullRecord, recordReview],
     ["Open full record", "Record review"],
-    [recordReview, openFullRecord],
-    ["Record review", "Open full record"],
+    [],
+    [],
     viewportWidth,
     "VendorPeek",
   );
@@ -883,20 +938,42 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
   await waitForFiniteAnimations(page);
   const requestOpen = requestPeek.getByRole("link", { name: "Open full record", exact: true });
   const requestUpload = requestPeek.getByRole("button", { name: "Upload evidence", exact: true });
-  await expect(requestOpen).toBeVisible();
   await expect(requestUpload).toBeVisible();
-  expect(await requestOpen.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin"))).toBe("Home · Needs attention");
-  await expectOverlayFooterOrdered(
-    requestPeek.locator(".oc-actions").last(),
-    [requestOpen, requestUpload],
-    ["Open full record", "Upload evidence"],
-    [requestUpload, requestOpen],
-    ["Upload evidence", "Open full record"],
-    viewportWidth,
-    "EvidenceRequestPeek with OriginScope",
-  );
-  await page.keyboard.press("Escape");
-  await expect(requestPeek).toBeHidden();
+  if (viewportWidth < 640) {
+    const menu = await openFoldedPeekFooter(
+      requestPeek.locator(".oc-actions").last(),
+      requestUpload,
+      "Upload evidence",
+      ["Open full record"],
+      viewportWidth,
+      "EvidenceRequestPeek with OriginScope",
+    );
+    // The folded link still names its origin to the navigation that reads it on click.
+    await page.evaluate(() => {
+      document.addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+        (window as unknown as { ocOriginAtClick?: string | null }).ocOriginAtClick =
+          link?.closest("[data-oc-origin]")?.getAttribute("data-oc-origin") ?? null;
+      }, { once: true, capture: false });
+    });
+    await menu.getByRole("menuitem", { name: "Open full record", exact: true }).click();
+    expect(await page.evaluate(() => (window as unknown as { ocOriginAtClick?: string | null }).ocOriginAtClick))
+      .toBe("Home · Needs attention");
+  } else {
+    await expect(requestOpen).toBeVisible();
+    expect(await requestOpen.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin"))).toBe("Home · Needs attention");
+    await expectOverlayFooterOrdered(
+      requestPeek.locator(".oc-actions").last(),
+      [requestOpen, requestUpload],
+      ["Open full record", "Upload evidence"],
+      [],
+      [],
+      viewportWidth,
+      "EvidenceRequestPeek with OriginScope",
+    );
+    await page.keyboard.press("Escape");
+    await expect(requestPeek).toBeHidden();
+  }
 
   // 2. ControlPeek on Home: OriginScope-wrapped secondary Open full record fills width below 640 px.
   await page.goto(`/?peek=control_review%3A${control.id}`);
@@ -1373,7 +1450,7 @@ test("StatementPeek Export statement dialog, running export, and ready file surv
 
   await page.setViewportSize({ width: 360, height: 800 });
   await expect.poll(() => actionDomLabels(exportFooter)).toEqual(["Download JSON", "Cancel"]);
-  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Export statement", "Open full record"]);
+  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Export statement", PEEK_FOOTER_MORE]);
   await expect(exportDialog).toBeVisible();
 
   await page.setViewportSize({ width: 768, height: 800 });

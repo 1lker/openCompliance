@@ -216,7 +216,10 @@ export type PeekPanelProps = {
   hasNavigation?: boolean;
   /** Additional controls placed before the close button (such as a `MoreMenu`). */
   headerEndContent?: ReactNode;
-  /** End-aligned footer actions (such as `Open full record` or `Open connection`). No footer shows when absent. */
+  /**
+   * End-aligned footer actions (such as `Open full record` or `Open connection`). No footer shows when absent.
+   * Below 640 px the primary action stays and the other buttons move into a More menu.
+   */
   footer?: ReactNode;
   /** Optional record identifier; when it changes while the peek stays open, focus moves back to the drawer heading. */
   focusKey?: string | number | null;
@@ -777,7 +780,7 @@ export function PeekPanel({
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider>
-              <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
+              <OverlayFooterActions foldBelowNarrow>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}
         />
