@@ -320,7 +320,7 @@ async fn oauth_token_exchange_supports_us_eu_audit_isolation_and_error_modes() {
     let fake = FakePagerduty::start().await;
     let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let secret = SecretValue::new(CLIENT_SECRET).unwrap();
 
     // US core scopes (6 scopes, without incident_reviews.read).
@@ -415,7 +415,7 @@ async fn classic_pagination_enforces_multi_page_ceiling_truncation_and_empty_mor
     let fake = FakePagerduty::start().await;
     let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
 
     // Multi-page with overlapping duplicate across page boundary still completes when all 3 unique
@@ -1225,7 +1225,7 @@ async fn observe_handles_revoked_api_key_oauth_scope_denial_and_rate_limit_backo
         Some("northwind"),
         fake.origin.clone(),
         key_path,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let revoked = observe(&key_config, &settings, deadline_in(10)).await;
     assert_eq!(revoked.failure, None);
@@ -1264,7 +1264,7 @@ async fn observe_handles_revoked_api_key_oauth_scope_denial_and_rate_limit_backo
         fake_oauth.origin.clone(),
         CLIENT_ID,
         sec_path,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let scope_denied = observe(&oauth_config, &settings, deadline_in(10)).await;
     assert_eq!(scope_denied.failure, None);
@@ -2282,7 +2282,7 @@ async fn client_incident_log_fanout_fallback_alias_query_params_and_deadline_exp
                 false,
                 Some(1),
             ))
-            .with_delay(Duration::from_millis(1200)),
+            .with_delay(Duration::from_millis(400)),
         ],
     );
     let (_key_dir, key_path) = api_key_file();
@@ -2293,7 +2293,7 @@ async fn client_incident_log_fanout_fallback_alias_query_params_and_deadline_exp
         fake_timeout.origin.clone(),
         key_path,
     );
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(600);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(120);
     let timed_out = observe(&timeout_config, &RuleSettings::defaults(), short_deadline).await;
     assert_eq!(timed_out.receipt.inputs.incidents_error, None);
     assert_eq!(
@@ -2455,7 +2455,7 @@ async fn pagination_boundaries_and_path_segment_validation() {
     let fake = FakePagerduty::start().await;
     let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
 
     #[derive(serde::Deserialize)]
@@ -3615,7 +3615,7 @@ async fn classic_pagination_clamps_limit_to_remaining_ceiling() {
     let fake = FakePagerduty::start().await;
     let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
 
     #[derive(serde::Deserialize)]
@@ -3697,7 +3697,7 @@ async fn observe_anchors_observed_at_to_started_at_across_delayed_log_fanout() {
                 false,
                 Some(3),
             ))
-            .with_delay(Duration::from_millis(200)),
+            .with_delay(Duration::from_millis(50)),
         ],
     );
 
@@ -3716,7 +3716,7 @@ async fn observe_anchors_observed_at_to_started_at_across_delayed_log_fanout() {
     // the GET /oncalls observation instant), while collected.finished_at tracks wall completion.
     assert_eq!(collected.receipt.inputs.observed_at, collected.started_at);
     assert!(
-        collected.finished_at >= collected.started_at + ChronoDuration::milliseconds(150),
+        collected.finished_at >= collected.started_at + ChronoDuration::milliseconds(30),
         "expected delayed log_entries fan-out to advance finished_at past started_at"
     );
     let expected_window_from = collected.started_at - ChronoDuration::days(30);
@@ -4610,7 +4610,7 @@ async fn wait_for_retry_honors_ratelimit_reset_retry_after_and_http_dates() {
     ]);
     let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
     let url = fake
         .origin
@@ -4669,7 +4669,7 @@ async fn observe_surfaces_persistent_429_as_degraded_rate_limit() {
         Some("northwind"),
         fake_api.origin.clone(),
         key_path,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let api_run = observe(&key_config, &settings, deadline_in(10)).await;
     assert_eq!(api_run.failure, None);
@@ -4723,7 +4723,7 @@ async fn observe_surfaces_persistent_429_as_degraded_rate_limit() {
         fake_oauth.origin.clone(),
         CLIENT_ID,
         sec_path,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let oauth_run = observe(&oauth_config, &settings, deadline_in(10)).await;
     assert_eq!(oauth_run.failure, Some(Failure::RateLimited));

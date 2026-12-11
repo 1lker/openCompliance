@@ -1442,7 +1442,7 @@ mod tests {
     use crate::{connector_contract::portable, crowdstrike_falcon::test_support::CapturedLogs};
 
     const WORKSPACE: &str = "workspace-spotlight-test";
-    const FAST_BACKOFF: StdDuration = StdDuration::from_millis(5);
+    const FAST_BACKOFF: StdDuration = StdDuration::from_millis(1);
 
     fn settings_with(
         max_eval_days: Option<u16>,

@@ -200,7 +200,7 @@ async fn oauth_uses_basic_auth_only_and_classifies_token_failures() {
         ACCOUNT_ID,
         CLIENT_ID,
         secret_path,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let now = fixed_time();
     fake.serve_enrolled_and_suspended(now);
@@ -266,7 +266,7 @@ async fn oauth_uses_basic_auth_only_and_classifies_token_failures() {
     ]);
     let client = OnePassword::new(fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
     let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
     assert_eq!(token.grants_scope(USERS_SCOPE), Some(true));
@@ -303,7 +303,7 @@ async fn pagination_dedup_cursor_loop_empty_users_scim_and_events_v3_quirks() {
         ACCOUNT_ID,
         CLIENT_ID,
         secret_path,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let now = fixed_time();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
@@ -1192,19 +1192,19 @@ async fn truncated_and_timed_out_403_bodies_never_fabricate_empty_bytes() {
     .await;
     let stalled_client = OnePassword::new(stalled_origin).unwrap();
 
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(50);
     let users_timeout = stalled_client
         .users(ACCOUNT_ID, &token, short_deadline)
         .await;
     assert_eq!(users_timeout.error, Some(SourceError::Unavailable));
 
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(50);
     let events_timeout = stalled_client
         .audit_events(ACCOUNT_ID, &token, window_from, now, short_deadline)
         .await;
     assert_eq!(events_timeout.error, Some(SourceError::Unavailable));
 
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(200);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(70);
     let events_p2_timeout = stalled_client
         .audit_events(ACCOUNT_ID, &token, window_from, now, short_deadline)
         .await;
@@ -1671,7 +1671,7 @@ async fn rate_limit_retries_exhaustion_retry_after_and_token_scope_precheck() {
     );
     let client = OnePassword::new(users_retry_fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
     let recovered_users = client.users(ACCOUNT_ID, &token, deadline).await;
     assert_eq!(recovered_users.error, None);
@@ -1689,7 +1689,7 @@ async fn rate_limit_retries_exhaustion_retry_after_and_token_scope_precheck() {
     users_exhaust_fake.set_first_events_pages(vec![Page::ok(events_page(vec![], None))]);
     let client = OnePassword::new(users_exhaust_fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
     let exhausted_users = client.users(ACCOUNT_ID, &token, deadline).await;
     assert_eq!(exhausted_users.error, Some(SourceError::RateLimited));
@@ -1700,7 +1700,7 @@ async fn rate_limit_retries_exhaustion_retry_after_and_token_scope_precheck() {
         ACCOUNT_ID,
         CLIENT_ID,
         secret_path1,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let obs_users = observe(&config, Some(roster.clone()), &settings, deadline).await;
     assert_eq!(
@@ -1741,7 +1741,7 @@ async fn rate_limit_retries_exhaustion_retry_after_and_token_scope_precheck() {
     ]);
     let client = OnePassword::new(events_retry_fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
     let recovered_events = client
         .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
@@ -1769,7 +1769,7 @@ async fn rate_limit_retries_exhaustion_retry_after_and_token_scope_precheck() {
     )]);
     let client = OnePassword::new(events_exhaust_fake.origin.clone())
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let token = client.token(CLIENT_ID, &secret, deadline).await.unwrap();
     let exhausted_events = client
         .audit_events(ACCOUNT_ID, &token, window_from, now, deadline)
@@ -1782,7 +1782,7 @@ async fn rate_limit_retries_exhaustion_retry_after_and_token_scope_precheck() {
         ACCOUNT_ID,
         CLIENT_ID,
         secret_path2,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let obs_events = observe(&config, Some(roster), &settings, deadline).await;
     assert_eq!(
@@ -3731,7 +3731,7 @@ async fn mfa_audit_events_errors_yield_insufficient_evidence_never_pass_or_na() 
         ACCOUNT_ID,
         CLIENT_ID,
         secret_path,
-        Duration::from_millis(5),
+        Duration::from_millis(1),
     );
     let now = Utc::now();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
