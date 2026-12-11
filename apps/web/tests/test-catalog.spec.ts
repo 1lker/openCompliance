@@ -584,7 +584,7 @@ test("browser Back closes a switched test peek directly to the filtered page and
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
   await expect.poll(readTableMountToken).toBe("tests-list-initial");
-  await expect(row1Link).toBeFocused();
+  await expect(row2Link).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();

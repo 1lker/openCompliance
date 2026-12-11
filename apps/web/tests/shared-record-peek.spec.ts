@@ -651,11 +651,11 @@ test.describe("IAN-450 shared record peek contract", () => {
     await expect(secondPeek).toBeVisible();
     await expect(secondPeek.getByRole("heading", { level: 2, name: control2.title })).toBeFocused();
 
-    // Escape dismisses the peek, keeps the list mounted, and restores focus to the opening row link.
+    // Escape dismisses the peek, keeps the list mounted, and restores focus to the last-shown row link.
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect.poll(() => readMountToken(table)).toBe("controls-shared-peek");
-    await expect(firstLink).toBeFocused();
+    await expect(secondLink).toBeFocused();
 
     // Mouse open + Close button also keeps the list mounted and restores focus to the opening row link.
     await firstLink.click();

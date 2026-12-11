@@ -6,7 +6,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsNarrow } from "../breakpoints";
 import { Mark } from "../marks/Mark";
@@ -32,6 +32,59 @@ import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 const TRANSIENT_OPENER_SELECTOR = `dialog, [popover], ${MENU_OR_LISTBOX_SELECTOR}`;
+const INTERACTIVE_OPENER_SELECTOR =
+  'a[href], button, summary, input, select, textarea, [role="button"], [role="link"]';
+const CURRENT_ROW_OPENER_SELECTOR =
+  '.oc-register-table [aria-current="true"]:not(.oc-row-trigger)';
+
+function isInteractiveOpener(element: HTMLElement): boolean {
+  if (element.matches(INTERACTIVE_OPENER_SELECTOR)) return true;
+  const tabIndexAttr = element.getAttribute("tabindex");
+  return tabIndexAttr !== null && Number.parseInt(tabIndexAttr, 10) >= 0;
+}
+
+function findCurrentRowOpener(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  const candidate = document.querySelector<HTMLElement>(CURRENT_ROW_OPENER_SELECTOR);
+  if (!candidate || candidate.closest("dialog")) return null;
+  return candidate;
+}
+
+function isSameTableRow(a: HTMLElement | null, b: HTMLElement): boolean {
+  if (!a || !a.isConnected) return false;
+  if (a === b) return true;
+  const rowA = a.closest("tr");
+  const rowB = b.closest("tr");
+  return rowA !== null && rowA === rowB;
+}
+
+function isElementVisible(element: HTMLElement): boolean {
+  const rect = element.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return true;
+  if (rect.top < 0 || rect.bottom > window.innerHeight || rect.left < 0 || rect.right > window.innerWidth) {
+    return false;
+  }
+  let parent = element.parentElement;
+  while (parent) {
+    const style = getComputedStyle(parent);
+    const clipsY = /(auto|scroll|hidden|clip)/.test(style.overflowY);
+    const clipsX = /(auto|scroll|hidden|clip)/.test(style.overflowX);
+    if (clipsY || clipsX) {
+      const bounds = parent.getBoundingClientRect();
+      if (clipsY && (rect.top < bounds.top || rect.bottom > bounds.bottom)) return false;
+      if (clipsX && (rect.left < bounds.left || rect.right > bounds.right)) return false;
+    }
+    parent = parent.parentElement;
+  }
+  return true;
+}
+
+function focusRestoredTarget(target: HTMLElement): void {
+  target.focus({ preventScroll: true });
+  if (!isElementVisible(target)) {
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
 
 function isEditableTarget(target: EventTarget | null, isComposing = false) {
   if (isComposing) return true;
@@ -106,7 +159,7 @@ export function PeekPanel({
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
   const pendingRestoreRef = useRef(false);
-  const staleOpenerRef = useRef<HTMLElement | null>(null);
+  const astryxTriggerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const openerTableRef = useRef<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
@@ -139,50 +192,85 @@ export function PeekPanel({
   const showNav = retained.hasNavigation ?? (retained.hasPrevious || retained.hasNext);
   const stackHeaderControls = narrow && (showNav || retained.hasHeaderEndContent);
 
-  const captureCurrentRowOpener = useCallback(() => {
-    if (openerRef.current !== null || typeof document === "undefined") return;
-    const candidate = document.querySelector<HTMLElement>(
-      '.oc-register-table [aria-current="true"]:not(.oc-row-trigger)',
-    );
-    if (candidate && !candidate.closest("dialog")) {
-      openerRef.current = candidate;
-      openerTableRef.current = candidate.closest<HTMLElement>(".oc-register-table");
+  const syncCurrentRowOpener = useCallback(() => {
+    const candidate = findCurrentRowOpener();
+    if (!candidate) return;
+    if (openerRef.current !== null && isSameTableRow(openerRef.current, candidate)) {
+      openerTableRef.current ??= candidate.closest<HTMLElement>(".oc-register-table");
+      return;
     }
+    openerRef.current = candidate;
+    openerTableRef.current = candidate.closest<HTMLElement>(".oc-register-table");
   }, []);
 
-  // Capture the opening control synchronously before child `<Drawer>`'s layout effect runs
-  // `showPopover()` and moves focus to `<h2>`. Never mutate `wasOpenRef` during render; reject
-  // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`)
-  // or transient `[role="menu"]` / `[role="listbox"]` popups (e.g. a row `MoreMenu` item).
+  // Capture the opening control synchronously before child `<Drawer>`'s effect opens the native
+  // popover host and moves focus to `<h2>`. Never mutate `wasOpenRef` during render; reject
+  // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`),
+  // transient `[role="menu"]` / `[role="listbox"]` popups, and non-interactive containers such as
+  // `<table tabindex="-1">` (which WebKit focuses on mouse click instead of the clicked row link).
   if (effectiveOpen && !wasOpenRef.current && typeof document !== "undefined") {
     if (pendingRestoreRef.current) {
-      staleOpenerRef.current ??= openerRef.current;
+      astryxTriggerRef.current ??= openerRef.current;
       openerRef.current = null;
       openerTableRef.current = null;
     }
-    if (openerRef.current === null) {
-      const active = document.activeElement;
-      if (
-        active instanceof HTMLElement
-        && active !== document.body
-        && active !== document.documentElement
-        && !active.closest(TRANSIENT_OPENER_SELECTOR)
-      ) {
-        openerRef.current = active;
-        openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
-      }
+    const active = document.activeElement;
+    if (
+      !pendingRestoreRef.current
+      && astryxTriggerRef.current === null
+      && active instanceof HTMLElement
+      && active !== document.body
+      && active !== document.documentElement
+      && !dialogElRef.current?.contains(active)
+    ) {
+      astryxTriggerRef.current = active;
+    }
+    if (
+      openerRef.current === null
+      && active instanceof HTMLElement
+      && active !== document.body
+      && active !== document.documentElement
+      && !active.closest(TRANSIENT_OPENER_SELECTOR)
+      && isInteractiveOpener(active)
+    ) {
+      openerRef.current = active;
+      openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
     }
   }
+
+  // Record the exact `document.activeElement` right before child `<Drawer>`'s `useEffect` opens the
+  // native popover host and snapshots its internal `triggerElementRef` (after any closing menu's
+  // layout effect settles), while keeping the earlier trigger if the drawer reopened mid-exit.
+  useLayoutEffect(() => {
+    if (!effectiveOpen || pendingRestoreRef.current || typeof document === "undefined") return;
+    const dialog = dialogElRef.current;
+    if (isDialogElementOpen(dialog)) return;
+    const active = document.activeElement;
+    if (active === document.body || active === document.documentElement || !(active instanceof HTMLElement)) {
+      astryxTriggerRef.current = null;
+      return;
+    }
+    if (dialog?.contains(active)) return;
+    astryxTriggerRef.current = active;
+    if (
+      openerRef.current === null
+      && !active.closest(TRANSIENT_OPENER_SELECTOR)
+      && isInteractiveOpener(active)
+    ) {
+      openerRef.current = active;
+      openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
+    }
+  }, [effectiveOpen]);
 
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
     pendingRestoreRef.current = false;
     const opener = openerRef.current;
-    const staleOpener = staleOpenerRef.current;
+    const astryxTrigger = astryxTriggerRef.current;
     const openerTable = openerTableRef.current;
     const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
     openerRef.current = null;
-    staleOpenerRef.current = null;
+    astryxTriggerRef.current = null;
     openerTableRef.current = null;
     if (!mountedRef.current || !dialog?.isConnected) {
       dialogElRef.current = null;
@@ -198,14 +286,15 @@ export function PeekPanel({
       || active === document.documentElement
       || !active.isConnected
       || Boolean(dialog?.contains(active));
-    // When a kept-mounted peek reopens mid-exit, Astryx's internal trigger ref stays stuck on the
-    // earlier trigger (`staleOpener`) and focuses it synchronously on close; override only that
-    // exact stale trigger so programmatic caller focus is never stolen.
+    // Astryx's `Drawer` captures its internal trigger once when opening the native popover host and
+    // focuses it synchronously on close — even after stepping rows (`J`/`K`, Previous/Next, clicking
+    // another row), a mid-exit reopen, or a WebKit mouse click that focused `<table tabindex="-1">`.
+    // Override only that exact stale trigger so programmatic caller focus is never stolen.
     const focusIsStaleAstryxTrigger =
-      staleOpener !== null && active === staleOpener && staleOpener !== opener;
+      astryxTrigger !== null && active === astryxTrigger && astryxTrigger !== opener;
     if (!focusIsOrphaned && !focusIsStaleAstryxTrigger) return;
     if (opener.isConnected) {
-      opener.focus({ preventScroll: true });
+      focusRestoredTarget(opener);
       return;
     }
     // If the opened row was deleted, retired, or withdrawn while the peek was open, keep focus in
@@ -214,7 +303,7 @@ export function PeekPanel({
     if (openerTable?.isConnected) {
       const fallbackRowLink = openerTable.querySelector<HTMLElement>("tbody a[href]");
       if (fallbackRowLink && !fallbackRowLink.closest("dialog")) {
-        fallbackRowLink.focus({ preventScroll: true });
+        focusRestoredTarget(fallbackRowLink);
       }
     }
   }, []);
@@ -342,12 +431,13 @@ export function PeekPanel({
     };
   }, [effectiveOpen]);
 
-  // WebKit mouse clicks leave `activeElement` on `document.body`, row `MoreMenu` items unmount on
-  // click, returning from a closing sibling drawer leaves focus inside that dialog, and a register
-  // may finish loading rows after `PeekPanel` mounted. Recover the active row link once available.
+  // Keep the return-focus target aligned with the register's current row (`aria-current="true"`):
+  // recovers from WebKit mouse clicks (which leave `activeElement` on `body` or `<table tabindex="-1">`),
+  // row `MoreMenu` opens, async register loads, and stepping to another row via `J`/`K`, Previous/Next,
+  // or clicking another row behind the non-modal peek.
   useEffect(() => {
-    if (!effectiveOpen || openerRef.current !== null) return;
-    captureCurrentRowOpener();
+    if (!effectiveOpen) return;
+    syncCurrentRowOpener();
   });
 
   useEffect(() => {
@@ -372,7 +462,7 @@ export function PeekPanel({
 
   const close = (open: boolean) => {
     if (!open && !isBusy && effectiveOpen) {
-      captureCurrentRowOpener();
+      syncCurrentRowOpener();
       onClose();
     }
   };
