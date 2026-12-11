@@ -40,7 +40,11 @@ import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityPeek, { type PeekAction } from "./ProcessingActivityPeek";
 import { ActivityReviewText, DpiaStatusText } from "./ProcessingActivityStatus";
-import { useChangeActivityStatusMutation, useProcessingActivitiesQuery } from "./queries";
+import {
+  useChangeActivityStatusMutation,
+  useHasRetiredProcessingActivitiesQuery,
+  useProcessingActivitiesQuery,
+} from "./queries";
 import {
   buildProcessingActivitiesSearch,
   buildRecordHref,
@@ -377,13 +381,25 @@ export default function ProcessingActivitiesPage({
     },
   ];
 
-  const isEmptyRegister =
+  const needsRetiredCheck =
     hasLoaded
     && !isFiltered
     && !route.before
     && activities.length === 0
     && (query.summary?.totalActive ?? 0) === 0;
-  const showToolbar = isFiltered || Boolean(route.before) || (hasLoaded && !isEmptyRegister);
+  const retiredCheck = useHasRetiredProcessingActivitiesQuery(
+    access,
+    needsRetiredCheck,
+    onAccessChange,
+  );
+  const checkingEmptyRegister = needsRetiredCheck && retiredCheck.isLoading;
+  const retiredCheckFailed = needsRetiredCheck && retiredCheck.isError;
+  const hasRetiredActivities = needsRetiredCheck && retiredCheck.hasRetired === true;
+  const isEmptyRegister = needsRetiredCheck && retiredCheck.hasRetired === false;
+  const showToolbar =
+    isFiltered
+    || Boolean(route.before)
+    || (hasLoaded && !checkingEmptyRegister && !retiredCheckFailed && !isEmptyRegister);
 
   const showPeek = route.peekId !== null && !isDrawerOverlay(overlay);
   const activePeek = useMemo(
@@ -659,18 +675,23 @@ export default function ProcessingActivitiesPage({
         </>
       )}
       toolbar={showToolbar ? toolbar : undefined}
-      notice={query.status === "error" ? (
+      notice={(query.status === "error" || retiredCheckFailed) ? (
         <PageFailure
-          kind={hasLoaded ? "refresh" : "load"}
+          kind={hasLoaded && !retiredCheckFailed ? "refresh" : "load"}
           announcement="alert"
-          title={hasLoaded ? "Processing activities could not be refreshed." : "Processing activities could not be loaded."}
-          description={hasLoaded ? "Showing the last loaded list." : undefined}
-          onRetry={query.reload}
+          title={hasLoaded && !retiredCheckFailed
+            ? "Processing activities could not be refreshed."
+            : "Processing activities could not be loaded."}
+          description={hasLoaded && !retiredCheckFailed ? "Showing the last loaded list." : undefined}
+          onRetry={() => {
+            if (query.status === "error") query.reload();
+            if (retiredCheckFailed) retiredCheck.refetch();
+          }}
         />
       ) : undefined}
       overlays={overlays}
     >
-      {!hasLoaded && query.status === "loading" ? (
+      {(!hasLoaded && query.status === "loading") || checkingEmptyRegister ? (
         <PageSkeleton kind="register" label="Loading processing activities" />
       ) : hasLoaded && activities.length > 0 ? (
         <RegisterTable
@@ -719,7 +740,13 @@ export default function ProcessingActivitiesPage({
           description="Change or clear the filters to see more processing activities."
           actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
         />
-      ) : hasLoaded ? (
+      ) : hasLoaded && hasRetiredActivities ? (
+        <EmptyState
+          headingLevel={2}
+          title="No active processing activities"
+          description="Switch Lifecycle status to Retired or All statuses to view retired activities."
+        />
+      ) : isEmptyRegister ? (
         <EmptyState
           headingLevel={2}
           title="No processing activities yet"

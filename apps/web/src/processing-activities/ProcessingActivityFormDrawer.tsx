@@ -2,7 +2,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -29,10 +29,11 @@ import {
   PROCESSING_ROLES,
   TEXT_MAX,
   TITLE_MAX,
+  legalBasisArticles,
   legalBasisLabels,
   processingActivityErrorMessage,
   processingActivityErrorMessages,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type CreateProcessingActivityInput,
   type LegalBasis,
   type ProcessingActivity,
@@ -89,7 +90,11 @@ const ROLE_DESCRIPTIONS: Record<ProcessingRole, string> = {
   processor: "You process personal data on behalf of another organization (GDPR Art. 30(2)).",
 };
 
-const LEGAL_BASIS_OPTIONS = LEGAL_BASES.map((value) => ({ value, label: legalBasisLabels[value] }));
+const LEGAL_BASIS_OPTIONS: SelectorOptionData[] = LEGAL_BASES.map((value) => ({
+  value,
+  label: legalBasisLabels[value],
+  description: legalBasisArticles[value],
+}));
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
@@ -584,7 +589,7 @@ export function ProcessingActivityFormDrawer({
           <RadioListItem
             key={roleOption}
             value={roleOption}
-            label={processingRoleArticleLabels[roleOption]}
+            label={processingRoleLabels[roleOption]}
             description={ROLE_DESCRIPTIONS[roleOption]}
             align="first-line"
           />
@@ -613,6 +618,9 @@ export function ProcessingActivityFormDrawer({
         placeholder="Not set"
         description="Controller activities without a legal basis are flagged for review."
         options={LEGAL_BASIS_OPTIONS}
+        renderOption={(option) => (
+          <SelectorOption label={option.label ?? option.value} description={option.description} />
+        )}
         value={draft.legalBasis}
         isDisabled={busy}
         onChange={(value) => {
@@ -666,8 +674,8 @@ export function ProcessingActivityFormDrawer({
       />
 
       <CheckboxInput
-        label="Sensitive personal data (Art. 9)"
-        description="Health, biometric, genetic, racial or ethnic origin, political opinions, religious beliefs, trade union membership, or sexual orientation data."
+        label="Sensitive personal data"
+        description="Health, biometric, genetic, racial or ethnic origin, political opinions, religious beliefs, trade union membership, or sexual orientation data (GDPR Art. 9)."
         value={draft.specialCategories}
         isDisabled={busy}
         onChange={(checked) => setDraft((prev) => ({ ...prev, specialCategories: checked }))}

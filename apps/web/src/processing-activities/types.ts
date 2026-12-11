@@ -225,23 +225,27 @@ export const processingRoleLabels: Record<ProcessingRole, string> = {
   processor: "Processor",
 };
 
-export const processingRoleArticleLabels: Record<ProcessingRole, string> = {
-  controller: "Controller (Art. 30(1))",
-  processor: "Processor (Art. 30(2))",
-};
-
 export const processingActivityStatusLabels: Record<ProcessingActivityStatus, string> = {
   active: "Active",
   retired: "Retired",
 };
 
 export const legalBasisLabels: Record<LegalBasis, string> = {
-  consent: "Consent (Art. 6(1)(a))",
-  contract: "Contract (Art. 6(1)(b))",
-  legal_obligation: "Legal obligation (Art. 6(1)(c))",
-  vital_interests: "Vital interests (Art. 6(1)(d))",
-  public_task: "Public task (Art. 6(1)(e))",
-  legitimate_interests: "Legitimate interests (Art. 6(1)(f))",
+  consent: "Consent",
+  contract: "Contract",
+  legal_obligation: "Legal obligation",
+  vital_interests: "Vital interests",
+  public_task: "Public task",
+  legitimate_interests: "Legitimate interests",
+};
+
+export const legalBasisArticles: Record<LegalBasis, string> = {
+  consent: "GDPR Art. 6(1)(a)",
+  contract: "GDPR Art. 6(1)(b)",
+  legal_obligation: "GDPR Art. 6(1)(c)",
+  vital_interests: "GDPR Art. 6(1)(d)",
+  public_task: "GDPR Art. 6(1)(e)",
+  legitimate_interests: "GDPR Art. 6(1)(f)",
 };
 
 export const reviewStateLabels: Record<ReviewState, string> = {

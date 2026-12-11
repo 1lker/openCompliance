@@ -10,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -68,6 +69,8 @@ export const processingActivityKeys = {
   lists: (access: WorkspaceAccess) => [...processingActivityKeys.all(access), "list"] as const,
   list: (access: WorkspaceAccess, filters: ProcessingActivitiesListFilters, before: string | null = null) =>
     [...processingActivityKeys.lists(access), filterKey(filters), before ?? ""] as const,
+  retiredPresence: (access: WorkspaceAccess) =>
+    [...processingActivityKeys.all(access), "retired-presence"] as const,
   summary: (access: WorkspaceAccess, filters: ProcessingActivitiesListFilters) =>
     [...processingActivityKeys.all(access), "summary", filterKey(filters)] as const,
   lastGood: (access: WorkspaceAccess) =>
@@ -126,8 +129,21 @@ export function useProcessingActivitiesQuery(
   );
 
   const read = useCallback(async (pageBefore: string | null, signal: AbortSignal): Promise<ScopePage<ProcessingActivity>> => {
-    const result = await listProcessingActivities(access, filters, pageBefore ?? before, signal);
+    const cursor = pageBefore ?? before;
+    const result = await listProcessingActivities(access, filters, cursor, signal);
     queryClient.setQueryData(processingActivityKeys.summary(access, filters), result.summary);
+    if (
+      !cursor
+      && filters.status === "retired"
+      && !filters.q?.trim()
+      && !filters.role
+      && !filters.reviewState
+      && !filters.dpiaStatus
+      && !filters.missingLegalBasis
+      && !filters.missingRetention
+    ) {
+      queryClient.setQueryData(processingActivityKeys.retiredPresence(access), result.activities.length > 0);
+    }
     queryClient.setQueryData<LastGoodRegisterSnapshot>(processingActivityKeys.lastGood(access), {
       items: result.activities,
       nextBefore: result.nextBefore,
@@ -169,6 +185,48 @@ export function useProcessingActivitiesQuery(
     reload: () => paged.load(null),
     remember: paged.remember,
     rejectScope: paged.rejectScope,
+  };
+}
+
+/**
+ * Checks once whether the workspace has any retired processing activity when the
+ * unfiltered active list comes back empty, so retired records stay reachable.
+ */
+export function useHasRetiredProcessingActivitiesQuery(
+  access: WorkspaceAccess,
+  enabled: boolean,
+  onAccessError: (error?: ApiError) => void,
+) {
+  const queryClient = useQueryClient();
+  const queryKey = useMemo(() => processingActivityKeys.retiredPresence(access), [access]);
+
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const page = await listProcessingActivities(
+        access,
+        { status: "retired" },
+        null,
+        withRequestTimeout(signal),
+      );
+      return page.activities.length > 0;
+    },
+    enabled,
+  });
+
+  const failure = query.error;
+  const scopeFailed = failure !== null && isScopeFailure(failure);
+  useLayoutEffect(() => {
+    if (!scopeFailed || !failure) return;
+    queryClient.removeQueries({ queryKey: processingActivityKeys.lastGood(access), exact: true });
+    if (!isAuthError(failure)) onAccessError(failure instanceof ApiError ? failure : undefined);
+  }, [access, failure, onAccessError, queryClient, scopeFailed]);
+
+  return {
+    hasRetired: scopeFailed ? undefined : query.data,
+    isLoading: enabled && !scopeFailed && query.data === undefined && !query.isError,
+    isError: enabled && !scopeFailed && query.isError,
+    refetch: () => void query.refetch(),
   };
 }
 
@@ -552,6 +610,11 @@ export function useChangeActivityStatusMutation(access: WorkspaceAccess) {
       signal?: AbortSignal;
     }) => changeActivityStatus(access, activityId, input, requestId, signal ?? new AbortController().signal),
     onSuccess: (saved) => {
+      if (saved.status === "retired") {
+        queryClient.setQueryData(processingActivityKeys.retiredPresence(access), true);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: processingActivityKeys.retiredPresence(access) });
+      }
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
   });

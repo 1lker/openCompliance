@@ -111,10 +111,10 @@ function validateScreening(
   }
   if (requiresOverride && draft.outcome === "not_required") {
     if (!trimmedReason) {
-      errors.reason = "Record the reason no DPIA is needed for large-scale special-category processing.";
+      errors.reason = "Record the reason no DPIA is needed for large-scale sensitive data processing.";
     }
     if (!approverId) {
-      errors.approverMemberId = "Choose an approver for marking no DPIA needed on large-scale special-category processing.";
+      errors.approverMemberId = "Choose an approver for marking no DPIA needed on large-scale sensitive data processing.";
     }
   }
   return errors;
@@ -325,7 +325,7 @@ export function DpiaScreeningDrawer({
       isSubmitDisabled={!detailReady || singleOperatorOverrideBlocked}
       disabledReason={
         singleOperatorOverrideBlocked
-          ? "Another active operator is required to approve marking no DPIA needed on large-scale special-category processing. Add an operator in Members or choose DPIA required."
+          ? "Another active operator is required to approve marking no DPIA needed on large-scale sensitive data processing. Add an operator in Members or choose DPIA required."
           : undefined
       }
       isDirty={dirty}
@@ -428,7 +428,7 @@ export function DpiaScreeningDrawer({
             isDisabled={busy}
             description={
               overrideNeededNow
-                ? "Required because this activity processes special-category data on a large scale."
+                ? "Required because this activity processes sensitive data on a large scale."
                 : "Basis for the screening decision."
             }
             onChange={(value) => {

@@ -18,7 +18,7 @@ import {
   formatReviewInterval,
   legalBasisLabels,
   processingActivityChangeLabel,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type ProcessingActivity,
 } from "./types";
 
@@ -72,7 +72,7 @@ const REVISION_FIELD_ROWS: readonly FieldRow[] = [
     key: "role",
     label: "Role",
     read: (activity) => activity.role,
-    show: (activity) => <Text>{processingRoleArticleLabels[activity.role]}</Text>,
+    show: (activity) => <Text>{processingRoleLabels[activity.role]}</Text>,
   },
   {
     key: "status",
@@ -96,7 +96,7 @@ const REVISION_FIELD_ROWS: readonly FieldRow[] = [
   textRow("Controller details", (activity) => activity.controllerDetails),
   listRow("Categories of data subjects", (activity) => activity.categoriesOfDataSubjects),
   listRow("Categories of personal data", (activity) => activity.categoriesOfPersonalData),
-  boolRow("Sensitive personal data (Art. 9)", (activity) => activity.specialCategories),
+  boolRow("Sensitive personal data", (activity) => activity.specialCategories),
   boolRow("Large-scale processing", (activity) => activity.largeScale),
   listRow("Recipients", (activity) => activity.recipients),
   listRow("Processors", (activity) => activity.processors.map((vendor) => vendor.name)),

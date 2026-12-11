@@ -20,7 +20,7 @@ import {
   formatReviewInterval,
   legalBasisLabels,
   matchingCurrentDpia,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type ProcessingActivity,
   type ProcessingActivityDetail,
 } from "./types";
@@ -96,7 +96,7 @@ export default function ProcessingActivityPeek({
   const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
   const title = activity?.name ?? (notFound ? "Processing activity not found" : "Processing activity");
   const subtitle = activity
-    ? `Revision ${activity.revision} · ${processingRoleArticleLabels[activity.role]}`
+    ? `Revision ${activity.revision} · ${processingRoleLabels[activity.role]}`
     : undefined;
 
   const footer = activity ? (

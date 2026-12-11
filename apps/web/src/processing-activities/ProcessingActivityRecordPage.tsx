@@ -78,7 +78,7 @@ import {
   matchingCurrentDpia,
   processingActivityChangeLabel,
   processingActivityErrorMessage,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type DpiaRecord,
   type DpiaScreening,
   type ProcessingActivity,
@@ -137,7 +137,7 @@ function DetailsTab({ activity }: { activity: ProcessingActivity }) {
               <Text color="secondary">Not set</Text>
             )}
           </MetadataListItem>
-          <MetadataListItem label="Sensitive personal data (Art. 9)">
+          <MetadataListItem label="Sensitive personal data">
             <Text>{activity.specialCategories ? "Yes" : "No"}</Text>
           </MetadataListItem>
           <MetadataListItem label="Large-scale processing">
@@ -1059,7 +1059,7 @@ export default function ProcessingActivityRecordPage({
             <ActivityLifecycleText status={activity.status} />
           </MetadataListItem>
           <MetadataListItem label="Role">
-            <Text>{processingRoleArticleLabels[activity.role]}</Text>
+            <Text>{processingRoleLabels[activity.role]}</Text>
           </MetadataListItem>
           <MetadataListItem label="Owner">
             <Person person={activity.ownerActive ? activity.owner : null} />

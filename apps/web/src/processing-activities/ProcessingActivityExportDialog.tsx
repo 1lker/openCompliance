@@ -23,7 +23,7 @@ import { useCreateProcessingExportMutation, useSelectEngagementExportMutation } 
 import { downloadSavedProcessingExport, exportProcessingActivitiesRegister } from "./transport";
 import {
   processingActivityErrorMessage,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type ExportFormat,
   type ProcessingActivityExportSummary,
   type ProcessingRole,
@@ -248,14 +248,14 @@ export default function ProcessingActivityExportDialog({
         >
           <RadioListItem
             value="controller"
-            label={processingRoleArticleLabels.controller}
-            description="Controller activities with legal basis, data categories, recipients, transfers, retention, and security measures."
+            label={processingRoleLabels.controller}
+            description="Legal basis, data categories, recipients, transfers, retention, and security measures (GDPR Art. 30(1))."
             align="first-line"
           />
           <RadioListItem
             value="processor"
-            label={processingRoleArticleLabels.processor}
-            description="Processor activities with Article 30(2) fields."
+            label={processingRoleLabels.processor}
+            description="Controller details, processing categories, transfers, and security measures (GDPR Art. 30(2))."
             align="first-line"
           />
         </RadioList>
