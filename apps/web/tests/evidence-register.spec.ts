@@ -197,6 +197,7 @@ test("a failed bulk action changes nothing and keeps the selection", async ({ pa
   await dialog.getByRole("button", { name: "Change due date", exact: true }).click();
   await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(list.getByRole("checkbox", { name: rows[1]!.prompt })).toBeChecked();
 });
 
