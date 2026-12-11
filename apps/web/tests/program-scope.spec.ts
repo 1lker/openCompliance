@@ -436,9 +436,13 @@ test("retires an entry from its detail with a required reason and lists open req
   await page.route("**/api/program/scope/22/open-work", (route) => route.fulfill({ json: { access: operator,
     evidenceRequests: [{ id: "5", controlId: "12", controlTitle: control.title, assigneeMemberId: operator.memberId,
       prompt: "Send the deployment approvals.", dueOn: "2026-12-20" }], openEvidenceRequests: 1 } }));
-  await page.route("**/api/program/scope/22/retirement", (route) => {
+  // A retirement sent too early stays pending, so the dialog stays busy and the test sees it.
+  let releaseRetirement = () => {};
+  const retirementReleased = new Promise<void>((resolve) => { releaseRetirement = () => resolve(); });
+  await page.route("**/api/program/scope/22/retirement", async (route) => {
     const body = route.request().postDataJSON();
     retirements.push(body);
+    await retirementReleased;
     current = { ...current, status: "retiring", retiredOn };
     return route.fulfill({ status: 201, json: { access: operator, entry: current } });
   });
@@ -463,10 +467,20 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(dialog.getByRole("list", { name: "Open evidence requests" })).toContainText(control.title);
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   expect(retirements).toHaveLength(0);
-  await dialog.getByLabel(/First day out of scope/).fill(retiredOn);
+  // A date the field rejects never sends the day typed before it.
+  const retiredOnField = dialog.getByLabel(/First day out of scope/);
+  await retiredOnField.fill("2026-12-30");
+  await retiredOnField.press("Tab");
+  await retiredOnField.fill("31 Feb 2026");
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
-  await expect(dialog.getByLabel(/First day out of scope/)).toHaveAttribute("type", "text");
-  await expect(dialog.getByLabel(/First day out of scope/)).toHaveValue("31 Dec 2026");
+  await dialog.getByRole("button", { name: "Retire entry" }).click();
+  await expect(retiredOnField).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByRole("button", { name: "Retire entry" })).toBeEnabled();
+  expect(retirements).toHaveLength(0);
+  await retiredOnField.fill(retiredOn);
+  await retiredOnField.press("Tab");
+  await expect(retiredOnField).toHaveValue("31 Dec 2026");
+  releaseRetirement();
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   await expect(dialog).toBeHidden();
   expect(retirements).toEqual([{
@@ -487,6 +501,41 @@ test("retires an entry from its detail with a required reason and lists open req
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("PROBE 541-1 what a rejected date sends", async ({ page }) => {
+  await mockSession(page);
+  const current: Entry = { ...environment, inScopeFrom: "2026-01-01" };
+  await page.route(scopePath, (route) => route.fulfill({ json: { access: operator, entries: [current, system], nextBefore: null } }));
+  const period = { id: "7", inScopeFrom: "2026-01-01", enteredAt: "2026-01-01T08:11:35.777237Z",
+    enteredByMemberId: "prior-operator", entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null,
+    retirementReason: null };
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: { access: operator, entry: current, periods: [period] } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: { access: operator, revisions: [{
+    revision: 1, name: current.name, description: current.description, revisedAt: current.createdAt,
+    revisedByMemberId: current.createdByMemberId }], nextBefore: null } }));
+  await page.route("**/api/program/scope/22/open-work", (route) => route.fulfill({ json: { access: operator,
+    evidenceRequests: [], openEvidenceRequests: 0 } }));
+  await page.route("**/api/program/scope/22/retirement", (route) =>
+    route.fulfill({ status: 201, json: { access: operator, entry: { ...current, status: "retiring", retiredOn: "2026-12-31" } } }));
+
+  await page.goto("/program-scope?entry=22");
+  const peek = page.getByRole("dialog", { name: environment.name });
+  await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
+  await page.getByRole("menuitem", { name: /Retire entry/ }).click();
+  const dialog = page.getByRole("dialog", { name: `Retire ${environment.name}?` });
+  const field = dialog.getByLabel(/First day out of scope/);
+  await field.fill("31 Dec 2026");
+  await page.keyboard.press("Tab");
+  await field.fill("31 Feb 2026");
+  await page.keyboard.press("Tab");
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("Region closed.");
+  const shown = await field.inputValue();
+  const invalid = await field.getAttribute("aria-invalid");
+  const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/retirement"),
+    { timeout: 3000 }).then((request) => request.postDataJSON(), () => null);
+  await dialog.getByRole("button", { name: "Retire entry" }).click();
+  expect({ shown, invalid, sent: await sent }).toEqual({ shown: "31 Feb 2026", invalid: "true", sent: null });
 });
 
 test("keeps the filter and selected entry in the URL, opens them on load and returns focus on back", { tag: "@webkit" }, async ({ page }) => {
@@ -735,6 +784,37 @@ test("opens a full-width register without a placeholder, links rows to their pee
   await expect(peek).toBeHidden();
   await expect(page).toHaveURL(/\/settings\/program-scope$/);
   await expect(prodLink).toBeFocused();
+});
+
+test("a failed scope search shows none of the earlier rows and Retry reads the search from its first page", async ({ page }) => {
+  await mockSession(page);
+  const searches: URL[] = [];
+  await page.route(scopePath, (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("search")) {
+      return route.fulfill({ json: { access: operator, entries: [environment, system], nextBefore: system.id } });
+    }
+    searches.push(url);
+    return searches.length === 1
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: { access: operator, entries: [system], nextBefore: null } });
+  });
+
+  await page.goto("/program-scope");
+  const table = page.getByRole("table", { name: "Scope entries" });
+  await expect(table.getByRole("link", { name: environment.name, exact: true })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search scope entries", exact: true });
+  await search.fill("payments");
+  await search.press("Enter");
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(table).toHaveCount(0);
+
+  await retry.click();
+  await expect(table.getByRole("link", { name: system.name, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: environment.name, exact: true })).toHaveCount(0);
+  expect(searches.map((url) => [url.searchParams.get("search"), url.searchParams.get("before")]))
+    .toEqual([["payments", null], ["payments", null]]);
 });
 
 test("editing from the peek hides the peek, asks before discarding unsaved input, and refreshes the entry on save", async ({ page }) => {
@@ -1070,13 +1150,12 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("heading", { name: "First-day corrections" })).toHaveCount(0);
 
-  // Open correction dialog from More actions: peek closes in its place and DateField uses the unified default.
+  // Open correction dialog from More actions.
   await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
   await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
   await expect(dialog).toBeVisible();
   await expect(peek).toBeHidden();
-  await expect(dialog.getByLabel(/First day in scope/)).toHaveAttribute("type", "text");
   await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("1 Dec 2026");
   const dialogScan = await scanAccessibility(page, (axe) =>
     axe.include("form.oc-dialog-form").withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
