@@ -380,9 +380,11 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
 
   /** Scrolls the drawer's form to its end, or only reads where it is scrolled. */
   const drawerScroll = (drawer: ReturnType<Page["getByRole"]>, toEnd = false) => drawer.locator("form").evaluate((form, end) => {
-    let node: HTMLElement | null = form;
-    while (node && !(node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY !== "visible")) {
-      node = node.parentElement;
+    const scrolls = (element: Element): element is HTMLElement => element instanceof HTMLElement
+      && element.scrollHeight > element.clientHeight && ["auto", "scroll"].includes(getComputedStyle(element).overflowY);
+    let node = [form, ...Array.from(form.querySelectorAll("*"))].find(scrolls);
+    for (let parent = form.parentElement; !node && parent; parent = parent.parentElement) {
+      if (scrolls(parent)) node = parent;
     }
     if (!node) return 0;
     if (end) node.scrollTop = node.scrollHeight;
