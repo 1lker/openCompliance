@@ -43,7 +43,7 @@ function TombstoneActor({ tombstone, selfMemberId }: { tombstone: RetentionTombs
   return (
     <Person
       person={tombstone.deletedBy}
-      secondary={tombstone.deletedBy.id === selfMemberId ? "You" : undefined}
+      markers={tombstone.deletedBy.id === selfMemberId ? "You" : undefined}
       size="supporting"
       inline
     />
