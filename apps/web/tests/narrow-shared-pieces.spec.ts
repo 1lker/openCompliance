@@ -336,6 +336,10 @@ function actionDomLabels(container: Locator) {
     .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? "")));
 }
 
+function controlDomLabel(control: Locator): Promise<string> {
+  return control.evaluate((el) => el.textContent?.trim() || (el.getAttribute("aria-label") ?? ""));
+}
+
 async function expectActionsResponsive(
   container: Locator,
   buttons: Locator[],
@@ -422,35 +426,41 @@ async function expectRowWithMoreMenu(
   expect(await actionDomLabels(container), `${label} DOM order at ${viewportWidth} px`).toEqual(expectedLabels);
 
   if (viewportWidth < 640) {
-    const menuLabel = (await menu.textContent())?.trim() || (await menu.getAttribute("aria-label")) || "";
+    const [menuLabel, buttonLabels] = await Promise.all([
+      controlDomLabel(menu),
+      Promise.all(buttons.map((button) => controlDomLabel(button))),
+    ]);
     const menuIndex = expectedLabels.indexOf(menuLabel);
+    expect(menuIndex, `${label} menu label (${menuLabel}) in expectedLabels`).toBeGreaterThanOrEqual(0);
     const pairedIndex = menuIndex > 0 ? menuIndex - 1 : menuIndex + 1;
     const pairedLabel = expectedLabels[pairedIndex];
-    const orderedControls = await Promise.all(
-      expectedLabels.map(async (name) => ({
-        name,
-        box: await container.getByRole("button", { name, exact: true }).boundingBox(),
-      })),
-    );
-    for (const control of orderedControls) {
-      expect(control.box, `${label} control ${control.name} box`).not.toBeNull();
-    }
+
+    const suppliedControls = [
+      ...buttonLabels.map((name, index) => ({ name, box: buttonBoxes[index]! })),
+      { name: menuLabel, box: menuBox! },
+    ];
+    const orderedControls = expectedLabels.map((name) => {
+      const matchIndex = suppliedControls.findIndex((control) => control.name === name);
+      expect(matchIndex, `${label} caller locator for control ${name}`).toBeGreaterThanOrEqual(0);
+      return suppliedControls.splice(matchIndex, 1)[0]!;
+    });
+    expect(suppliedControls, `${label} extra caller locators not in expectedLabels`).toEqual([]);
 
     for (const control of orderedControls) {
       if (control.name === menuLabel) continue;
       if (control.name === pairedLabel) {
         expect(
-          Math.abs(control.box!.y - menuBox!.y),
-          `${label} paired button (${control.name}) and More menu share one row at 360 px`,
+          Math.abs(control.box.y - menuBox!.y),
+          `${label} paired action (${control.name}) and More menu share one row at 360 px`,
         ).toBeLessThanOrEqual(6);
         expect(
-          control.box!.width,
-          `${label} paired button (${control.name}) fills space beside compact More menu (${Math.round(control.box!.width)} vs ${Math.round(containerBox!.width)})`,
+          control.box.width,
+          `${label} paired action (${control.name}) fills space beside compact More menu (${Math.round(control.box.width)} vs ${Math.round(containerBox!.width)})`,
         ).toBeGreaterThanOrEqual(containerBox!.width - menuBox!.width - 24);
       } else {
         expect(
-          control.box!.width,
-          `${label} button (${control.name}) fills narrow width (${Math.round(control.box!.width)} vs ${Math.round(containerBox!.width)})`,
+          control.box.width,
+          `${label} action (${control.name}) fills narrow width (${Math.round(control.box.width)} vs ${Math.round(containerBox!.width)})`,
         ).toBeGreaterThanOrEqual(containerBox!.width - 2);
       }
     }
@@ -465,18 +475,18 @@ async function expectRowWithMoreMenu(
           || (prev.name === menuLabel && current.name === pairedLabel));
       if (sharesPrevRow) {
         expect(
-          current.box!.x,
+          current.box.x,
           `${label} control ${current.name} sits beside ${prev.name} at 360 px`,
-        ).toBeGreaterThan(prev.box!.x);
-        prevRowBottom = Math.max(prevRowBottom, current.box!.y + current.box!.height);
+        ).toBeGreaterThan(prev.box.x);
+        prevRowBottom = Math.max(prevRowBottom, current.box.y + current.box.height);
       } else {
         if (prev !== undefined) {
           expect(
-            current.box!.y,
+            current.box.y,
             `${label} control (${current.name}) stacks below previous row`,
           ).toBeGreaterThanOrEqual(prevRowBottom - 1);
         }
-        prevRowBottom = current.box!.y + current.box!.height;
+        prevRowBottom = current.box.y + current.box.height;
       }
     }
   } else {
@@ -1059,7 +1069,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
   await closeFooterBtn.click();
   await expect(drawer).toBeHidden();
 
-  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks both buttons full width and keeps menu compact.
+  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks Import CSV full width and pairs New change beside the compact menu.
   await mockOperatorWorkspace(page);
   await page.goto("/changes");
   const changesHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Changes" }) });

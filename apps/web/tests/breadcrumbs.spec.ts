@@ -311,22 +311,27 @@ test.describe("narrow breadcrumbs", { tag: "@matrix" }, () => {
       }),
     );
     await page.goto("/tests?custom=backups.restore-tested");
-    await expect(page.getByRole("heading", { level: 1, name: longTitle })).toBeVisible();
-    const headerFit = await page.evaluate(() => {
-      const header = document.querySelector("header");
-      const h1 = header?.querySelector("h1");
-      const crumb = header?.querySelector("nav [aria-current='page']");
+    const longHeading = page.getByRole("heading", { level: 1, name: longTitle });
+    await expect(longHeading).toBeVisible();
+    const pageHeader = page.locator("header").filter({ has: longHeading });
+    const headerFit = await pageHeader.evaluate((header) => {
+      const h1 = header.querySelector("h1");
+      const crumb = header.querySelector("nav [aria-current='page']");
       const width = document.documentElement.clientWidth;
       return {
         scrollOverflow: document.documentElement.scrollWidth > width,
-        h1Right: h1 ? Math.round(h1.getBoundingClientRect().right) : 0,
-        crumbRight: crumb ? Math.round(crumb.getBoundingClientRect().right) : 0,
+        h1Right: h1 ? Math.round(h1.getBoundingClientRect().right) : null,
+        crumbRight: crumb ? Math.round(crumb.getBoundingClientRect().right) : null,
         width,
       };
     });
     expect(headerFit.scrollOverflow).toBe(false);
-    expect(headerFit.h1Right).toBeLessThanOrEqual(headerFit.width);
-    expect(headerFit.crumbRight).toBeLessThanOrEqual(headerFit.width);
+    expect(headerFit.h1Right).not.toBeNull();
+    expect(headerFit.h1Right!).toBeGreaterThan(0);
+    expect(headerFit.h1Right!).toBeLessThanOrEqual(headerFit.width);
+    expect(headerFit.crumbRight).not.toBeNull();
+    expect(headerFit.crumbRight!).toBeGreaterThan(0);
+    expect(headerFit.crumbRight!).toBeLessThanOrEqual(headerFit.width);
   });
 });
 
