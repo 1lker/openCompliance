@@ -403,9 +403,11 @@ impl BoundedHttp {
             .execute(request)
             .await
             .map_err(|_| Error::Transport)?;
-        if response.status().is_redirection() {
+        let status = response.status();
+        if status.is_redirection() {
             return Err(Error::Transport);
         }
+        let headers = response.headers().clone();
 
         let body = crate::connector_response_limit::read_response_body(
             response,
@@ -416,8 +418,8 @@ impl BoundedHttp {
         .map_err(|_| Error::Transport)?;
 
         let mut bounded = HttpResponse::new(body);
-        *bounded.status_mut() = response.status();
-        *bounded.headers_mut() = response.headers().clone();
+        *bounded.status_mut() = status;
+        *bounded.headers_mut() = headers;
         Ok(bounded)
     }
 }
