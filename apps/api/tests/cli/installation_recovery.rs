@@ -555,243 +555,177 @@ async fn verify_recovery_warns_when_encryption_secret_is_missing_invalid_or_wron
                 .await
                 .unwrap();
 
-        let temp = tempfile::tempdir().unwrap();
-        let good_secret_text = "ian631-good-encryption-secret-sentinel-0123456789abcdef";
-        let wrong_secret_text = "ian631-wrong-encryption-secret-sentinel-fedcba9876543210";
-        let short_secret_text = "too-short-secret-sentinel";
-        let slack_token_text = "xoxp-ian631-slack-token-sentinel-must-not-leak";
-        let render_ws_token_text = "rnd-ian631-render-workspace-sentinel-must-not-leak";
-        let render_org_token_text = "rnd-ian631-render-org-audit-sentinel-must-not-leak";
+            let temp = tempfile::tempdir().unwrap();
+            let good_secret_text = "ian631-good-encryption-secret-sentinel-0123456789abcdef";
+            let wrong_secret_text = "ian631-wrong-encryption-secret-sentinel-fedcba9876543210";
+            let short_secret_text = "too-short-secret-sentinel";
+            let slack_token_text = "xoxp-ian631-slack-token-sentinel-must-not-leak";
+            let render_ws_token_text = "rnd-ian631-render-workspace-sentinel-must-not-leak";
+            let render_org_token_text = "rnd-ian631-render-org-audit-sentinel-must-not-leak";
 
-        let good_secret_file = temp.path().join("good-secret");
-        let wrong_secret_file = temp.path().join("wrong-secret");
-        let short_secret_file = temp.path().join("short-secret");
-        write_private_file(&good_secret_file, &format!("{good_secret_text}\n"));
-        write_private_file(&wrong_secret_file, &format!("{wrong_secret_text}\n"));
-        write_private_file(&short_secret_file, &format!("{short_secret_text}\n"));
+            let good_secret_file = temp.path().join("good-secret");
+            let wrong_secret_file = temp.path().join("wrong-secret");
+            let short_secret_file = temp.path().join("short-secret");
+            write_private_file(&good_secret_file, &format!("{good_secret_text}\n"));
+            write_private_file(&wrong_secret_file, &format!("{wrong_secret_text}\n"));
+            write_private_file(&short_secret_file, &format!("{short_secret_text}\n"));
 
-        let sentinels = [
-            good_secret_text,
-            wrong_secret_text,
-            short_secret_text,
-            slack_token_text,
-            render_ws_token_text,
-            render_org_token_text,
-        ];
-        let assert_no_leak = |stdout: &str, stderr: &str| {
-            for sentinel in sentinels {
-                assert!(
-                    !stdout.contains(sentinel) && !stderr.contains(sentinel),
-                    "verify-recovery leaked secret material"
+            let sentinels = [
+                good_secret_text,
+                wrong_secret_text,
+                short_secret_text,
+                slack_token_text,
+                render_ws_token_text,
+                render_org_token_text,
+            ];
+            let check_verify = |secret_file: Option<&std::path::Path>,
+                                expected_status: &str,
+                                expect_warning: bool| {
+                let mut env_vars = Vec::new();
+                if let Some(path) = secret_file {
+                    env_vars.push((
+                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                        path.to_str().unwrap(),
+                    ));
+                }
+                let (code, stdout, stderr) = run_api_cli(&db_url, &["verify-recovery"], &env_vars);
+                assert_eq!(
+                    code, 0,
+                    "verify-recovery ({expected_status}) failed: {stdout} / {stderr}"
                 );
-            }
-        };
+                if expect_warning {
+                    assert!(
+                        stderr.contains("WARNING:")
+                            && stderr.contains("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"),
+                        "expected warning on stderr for {expected_status}, got: {stderr}"
+                    );
+                } else {
+                    assert!(
+                        stderr.is_empty(),
+                        "expected no warning on stderr for {expected_status}, got: {stderr}"
+                    );
+                }
+                let report: Value = serde_json::from_str(&stdout).unwrap();
+                assert_eq!(report["encryptionSecret"], expected_status);
+                for sentinel in sentinels {
+                    assert!(
+                        !stdout.contains(sentinel) && !stderr.contains(sentinel),
+                        "verify-recovery leaked secret material"
+                    );
+                }
+            };
 
-        // 1. Empty workspace with no signing keys or sealed credentials -> not_referenced, no warning.
-        let workspace = "ws-ian631";
-        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
-            .bind(workspace)
-            .execute(&pool)
-            .await
-            .unwrap();
-        // A disconnected connector with sealed_token = NULL does not require the encryption secret.
-        sqlx::query(
-            "INSERT INTO bitbucket_connections
-             (workspace_id, bb_workspace, sealed_token, disconnected_at, disconnected_by_member_id, connected_by_member_id)
-             VALUES ($1, 'disconnected-bb', NULL, now(), 'admin', 'admin')",
-        )
-        .bind(workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        let (code, stdout, stderr) = run_api_cli(&db_url, &["verify-recovery"], &[]);
-        assert_eq!(code, 0, "verify-recovery failed: {stdout} / {stderr}");
-        assert!(stderr.is_empty(), "unexpected warning on empty sealed set: {stderr}");
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "not_referenced");
-        assert_no_leak(&stdout, &stderr);
-
-        // 2. Insert an active handoff signing key sealed with good_secret_text.
-        let good_secret = EncryptionSecret::from_bytes(good_secret_text.as_bytes());
-        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-        let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
-        let public_key = pair.public_key().as_ref().to_vec();
-        let mut signing_aad = workspace.as_bytes().to_vec();
-        signing_aad.push(0);
-        signing_aad.extend_from_slice(&public_key);
-        let sealed_key = server_secret::seal(
-            &good_secret.key(Purpose::HandoffSigningKey),
-            &signing_aad,
-            pkcs8.as_ref(),
-        )
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO handoff_signing_keys
-             (workspace_id, public_key, fingerprint, sealed_private_key, created_by_member_id, request_id)
-             VALUES ($1, $2, 'fp-ian631', $3, 'admin', 'req-ian631')",
-        )
-        .bind(workspace)
-        .bind(&public_key)
-        .bind(&sealed_key)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        // Missing secret warns and reports secret_required.
-        let (code, stdout, stderr) = run_api_cli(&db_url, &["verify-recovery"], &[]);
-        assert_eq!(code, 0, "missing secret should warn, not fail: {stdout} / {stderr}");
-        assert!(
-            stderr.contains("WARNING:") && stderr.contains("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"),
-            "expected warning on stderr when secret is missing, got: {stderr}"
-        );
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "secret_required");
-        assert_no_leak(&stdout, &stderr);
-
-        // Invalid (too short) secret warns and reports invalid_secret.
-        let (code, stdout, stderr) = run_api_cli(
-            &db_url,
-            &["verify-recovery"],
-            &[(
-                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-                short_secret_file.to_str().unwrap(),
-            )],
-        );
-        assert_eq!(code, 0);
-        assert!(
-            stderr.contains("WARNING:") && stderr.contains("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"),
-            "expected warning on stderr when secret is invalid, got: {stderr}"
-        );
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "invalid_secret");
-        assert_no_leak(&stdout, &stderr);
-
-        // Wrong secret warns and reports unverified.
-        let (code, stdout, stderr) = run_api_cli(
-            &db_url,
-            &["verify-recovery"],
-            &[(
-                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-                wrong_secret_file.to_str().unwrap(),
-            )],
-        );
-        assert_eq!(code, 0);
-        assert!(
-            stderr.contains("WARNING:") && stderr.contains("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"),
-            "expected warning on stderr when secret is wrong, got: {stderr}"
-        );
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "unverified");
-        assert_no_leak(&stdout, &stderr);
-
-        // Matching secret passes cleanly with verified and no warning.
-        let (code, stdout, stderr) = run_api_cli(
-            &db_url,
-            &["verify-recovery"],
-            &[(
-                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-                good_secret_file.to_str().unwrap(),
-            )],
-        );
-        assert_eq!(code, 0);
-        assert!(
-            stderr.is_empty(),
-            "expected no warning when matching secret is supplied, got: {stderr}"
-        );
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "verified");
-        assert_no_leak(&stdout, &stderr);
-
-        // 3. Remove the signing key and test sealed connector credentials alone (Slack + Render
-        // workspace & org audit tokens).
-        sqlx::query("DELETE FROM handoff_signing_keys WHERE workspace_id = $1")
+            // 1. Empty workspace with no signing keys or sealed credentials -> not_referenced.
+            let workspace = "ws-ian631";
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            // A disconnected connector with sealed_token = NULL does not require the secret.
+            sqlx::query(
+                "INSERT INTO bitbucket_connections
+                 (workspace_id, bb_workspace, sealed_token, disconnected_at,
+                  disconnected_by_member_id, connected_by_member_id)
+                 VALUES ($1, 'disconnected-bb', NULL, now(), 'admin', 'admin')",
+            )
             .bind(workspace)
             .execute(&pool)
             .await
             .unwrap();
 
-        let sealed_slack = server_secret::seal(
-            &good_secret.key(Purpose::SlackUserToken),
-            format!("{workspace}\0T01234567").as_bytes(),
-            slack_token_text.as_bytes(),
-        )
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO slack_connections
-             (workspace_id, team_id, read_team_id, team_name, plan, sealed_token, granted_scopes,
-              interval_hours, enterprise_install, sso_enforces_mfa, next_due_at, connected_by_member_id)
-             VALUES ($1, 'T01234567', 'T01234567', 'Northwind', 'not_enterprise', $2, ARRAY['users:read'],
-                     24, false, false, now(), 'admin')",
-        )
-        .bind(workspace)
-        .bind(&sealed_slack)
-        .execute(&pool)
-        .await
-        .unwrap();
+            check_verify(None, "not_referenced", false);
 
-        let sealed_render_ws = server_secret::seal(
-            &good_secret.key(Purpose::RenderToken),
-            format!("{workspace}\0tea-123\0workspace").as_bytes(),
-            render_ws_token_text.as_bytes(),
-        )
-        .unwrap();
-        let sealed_render_org = server_secret::seal(
-            &good_secret.key(Purpose::RenderToken),
-            format!("{workspace}\0org-456\0org_audit").as_bytes(),
-            render_org_token_text.as_bytes(),
-        )
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO render_connections
-             (workspace_id, target_id, target_name, plan, sealed_token, org_id, sealed_org_audit_token,
-              connected_by_member_id)
-             VALUES ($1, 'tea-123', 'Northwind Render', 'enterprise', $2, 'org-456', $3, 'admin')",
-        )
-        .bind(workspace)
-        .bind(&sealed_render_ws)
-        .bind(&sealed_render_org)
-        .execute(&pool)
-        .await
-        .unwrap();
+            // 2. Insert an active handoff signing key sealed with good_secret_text.
+            let good_secret = EncryptionSecret::from_bytes(good_secret_text.as_bytes());
+            let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+            let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+            let public_key = pair.public_key().as_ref().to_vec();
+            let mut signing_aad = workspace.as_bytes().to_vec();
+            signing_aad.push(0);
+            signing_aad.extend_from_slice(&public_key);
+            let sealed_key = server_secret::seal(
+                &good_secret.key(Purpose::HandoffSigningKey),
+                &signing_aad,
+                pkcs8.as_ref(),
+            )
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO handoff_signing_keys
+                 (workspace_id, public_key, fingerprint, sealed_private_key,
+                  created_by_member_id, request_id)
+                 VALUES ($1, $2, 'fp-ian631', $3, 'admin', 'req-ian631')",
+            )
+            .bind(workspace)
+            .bind(&public_key)
+            .bind(&sealed_key)
+            .execute(&pool)
+            .await
+            .unwrap();
 
-        // Missing secret with sealed connector credentials -> secret_required + warning.
-        let (code, stdout, stderr) = run_api_cli(&db_url, &["verify-recovery"], &[]);
-        assert_eq!(code, 0);
-        assert!(stderr.contains("WARNING:"));
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "secret_required");
-        assert_no_leak(&stdout, &stderr);
+            check_verify(None, "secret_required", true);
+            check_verify(Some(&short_secret_file), "invalid_secret", true);
+            check_verify(Some(&wrong_secret_file), "unverified", true);
+            check_verify(Some(&good_secret_file), "verified", false);
 
-        // Wrong secret with sealed connector credentials -> unverified + warning.
-        let (code, stdout, stderr) = run_api_cli(
-            &db_url,
-            &["verify-recovery"],
-            &[(
-                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-                wrong_secret_file.to_str().unwrap(),
-            )],
-        );
-        assert_eq!(code, 0);
-        assert!(stderr.contains("WARNING:"));
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "unverified");
-        assert_no_leak(&stdout, &stderr);
+            // 3. Remove the signing key and test sealed connector credentials alone (Slack + Render
+            // workspace & org audit tokens).
+            sqlx::query("DELETE FROM handoff_signing_keys WHERE workspace_id = $1")
+                .bind(workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
 
-        // Matching secret with sealed connector credentials -> verified + no warning.
-        let (code, stdout, stderr) = run_api_cli(
-            &db_url,
-            &["verify-recovery"],
-            &[(
-                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
-                good_secret_file.to_str().unwrap(),
-            )],
-        );
-        assert_eq!(code, 0);
-        assert!(stderr.is_empty(), "expected no warning, got: {stderr}");
-        let report: Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(report["encryptionSecret"], "verified");
-        assert_no_leak(&stdout, &stderr);
-    })
+            let sealed_slack = server_secret::seal(
+                &good_secret.key(Purpose::SlackUserToken),
+                format!("{workspace}\0T01234567").as_bytes(),
+                slack_token_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO slack_connections
+                 (workspace_id, team_id, read_team_id, team_name, plan, sealed_token,
+                  granted_scopes, interval_hours, enterprise_install, sso_enforces_mfa,
+                  next_due_at, connected_by_member_id)
+                 VALUES ($1, 'T01234567', 'T01234567', 'Northwind', 'not_enterprise', $2,
+                         ARRAY['users:read'], 24, false, false, now(), 'admin')",
+            )
+            .bind(workspace)
+            .bind(&sealed_slack)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let sealed_render_ws = server_secret::seal(
+                &good_secret.key(Purpose::RenderToken),
+                format!("{workspace}\0tea-123\0workspace").as_bytes(),
+                render_ws_token_text.as_bytes(),
+            )
+            .unwrap();
+            let sealed_render_org = server_secret::seal(
+                &good_secret.key(Purpose::RenderToken),
+                format!("{workspace}\0org-456\0org_audit").as_bytes(),
+                render_org_token_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO render_connections
+                 (workspace_id, target_id, target_name, plan, sealed_token, org_id,
+                  sealed_org_audit_token, connected_by_member_id)
+                 VALUES ($1, 'tea-123', 'Northwind Render', 'enterprise', $2, 'org-456',
+                         $3, 'admin')",
+            )
+            .bind(workspace)
+            .bind(&sealed_render_ws)
+            .bind(&sealed_render_org)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            check_verify(None, "secret_required", true);
+            check_verify(Some(&wrong_secret_file), "unverified", true);
+            check_verify(Some(&good_secret_file), "verified", false);
+        },
+    )
     .await;
 }

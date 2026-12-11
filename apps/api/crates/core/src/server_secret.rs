@@ -229,5 +229,26 @@ mod tests {
         assert!(secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_key));
         assert!(!wrong_secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_key));
         assert!(!secret.can_open(Purpose::HandoffSigningKey, b"ws-1\0wrong-pk", &sealed_key));
+
+        // AEAD opens cleanly, but inner Ed25519 PKCS#8 public-key binding or parsing rejects it.
+        let wrong_pk_aad = b"ws-1\0wrong-pk";
+        let sealed_mismatched_pk = seal(
+            &secret.key(Purpose::HandoffSigningKey),
+            wrong_pk_aad,
+            doc.as_ref(),
+        )
+        .unwrap();
+        assert!(!secret.can_open(
+            Purpose::HandoffSigningKey,
+            wrong_pk_aad,
+            &sealed_mismatched_pk,
+        ));
+        let sealed_bad_pkcs8 = seal(
+            &secret.key(Purpose::HandoffSigningKey),
+            &signing_aad,
+            b"not-a-valid-pkcs8-key",
+        )
+        .unwrap();
+        assert!(!secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_bad_pkcs8));
     }
 }

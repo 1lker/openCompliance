@@ -46,21 +46,28 @@ fn collect_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn extract_postgres_16_pins(content: &str) -> Vec<String> {
-    const PREFIX: &str = "postgres:16-alpine";
+fn extract_prefixed_tokens(content: &str, prefix: &str) -> Vec<String> {
     let mut pins = Vec::new();
     let mut rest = content;
-    while let Some(idx) = rest.find(PREFIX) {
+    while let Some(idx) = rest.find(prefix) {
         let tail = &rest[idx..];
         let end = tail
             .find(|ch: char| {
-                ch.is_whitespace() || matches!(ch, '"' | '\'' | '`' | ',' | ')' | ']' | '}')
+                ch.is_whitespace() || matches!(ch, '"' | '\'' | '`' | ',' | ';' | ')' | ']' | '}')
             })
             .unwrap_or(tail.len());
         pins.push(tail[..end].to_owned());
-        rest = &tail[end.max(PREFIX.len())..];
+        rest = &tail[end.max(prefix.len())..];
     }
     pins
+}
+
+fn extract_postgres_16_pins(content: &str) -> Vec<String> {
+    extract_prefixed_tokens(content, "postgres:16-alpine")
+}
+
+fn extract_pnpm_pins(content: &str) -> Vec<String> {
+    extract_prefixed_tokens(content, "pnpm@")
 }
 
 fn is_hex(s: &str, len: usize) -> bool {
@@ -169,15 +176,25 @@ fn pnpm_version_and_hash_have_a_single_source_of_truth() {
         "Dockerfile must activate pnpm from apps/web/package.json via `corepack prepare --activate`"
     );
     assert!(
-        !dockerfile.contains("corepack prepare pnpm@"),
+        !dockerfile.contains("pnpm@"),
         "Dockerfile must not duplicate a second pnpm version or hash alongside apps/web/package.json"
     );
 
     let checks = fs::read_to_string(root.join(".github/workflows/checks.yml"))
         .expect("read .github/workflows/checks.yml");
     let expected_ci_pin = format!("pnpm@{version}");
+    let ci_pins = extract_pnpm_pins(&checks);
     assert!(
-        checks.contains(&expected_ci_pin),
-        ".github/workflows/checks.yml pnpm install does not match apps/web/package.json ({expected_ci_pin})"
+        !ci_pins.is_empty(),
+        ".github/workflows/checks.yml must pin pnpm ({expected_ci_pin})"
+    );
+    let ci_mismatches: Vec<&str> = ci_pins
+        .iter()
+        .map(String::as_str)
+        .filter(|pin| *pin != expected_ci_pin)
+        .collect();
+    assert!(
+        ci_mismatches.is_empty(),
+        ".github/workflows/checks.yml pnpm pins disagree with apps/web/package.json ({expected_ci_pin}): {ci_mismatches:?}"
     );
 }
