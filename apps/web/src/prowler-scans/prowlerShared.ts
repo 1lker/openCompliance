@@ -23,7 +23,7 @@ export function accountSourceLabel(source: ProwlerAccountSource): string {
     case "prowler_settings":
       return "Prowler settings";
     case "unconfigured":
-      return "Not configured";
+      return "Not set";
   }
 }
 
@@ -86,4 +86,30 @@ export function formatVerifyProwlerEvidenceCommand(
   scanFileName: string,
 ): string {
   return `open-compliance-api verify-prowler-evidence ${shellQuote(receiptFileName)} ${shellQuote(scanFileName)}`;
+}
+
+/** Command to compact whitespace in a large Prowler JSON-OCSF export with `jq`. */
+export const PROWLER_COMPACT_COMMAND =
+  "jq -c . prowler-output.ocsf.json > prowler-compact.ocsf.json";
+
+/** Formats a ready-to-copy Prowler AWS JSON-OCSF export command matching any configured expected scope. */
+export function formatProwlerExportCommand(scope?: {
+  expectedChecks?: readonly string[];
+  expectedServices?: readonly string[];
+  expectedRegions?: readonly string[];
+} | null): string {
+  const parts = ["prowler aws -M json-ocsf"];
+  const checks = scope?.expectedChecks ?? [];
+  const services = scope?.expectedServices ?? [];
+  const regions = scope?.expectedRegions ?? [];
+  if (checks.length > 0) {
+    parts.push(`--checks ${checks.map(shellQuote).join(" ")}`);
+  }
+  if (services.length > 0) {
+    parts.push(`--services ${services.map(shellQuote).join(" ")}`);
+  }
+  if (regions.length > 0) {
+    parts.push(`--region ${regions.map(shellQuote).join(" ")}`);
+  }
+  return parts.join(" ");
 }

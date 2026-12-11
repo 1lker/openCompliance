@@ -303,7 +303,7 @@ test("creating a penetration-test finding sets its due date from policy and late
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Sequential invoice IDs accessible across tenants.");
   await selectAstryxOption(page, drawer, /^Affected scope entry/, "Payments API");
   await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "High");
-  await drawer.getByRole("textbox", { name: /^CVSS score/ }).fill("8.2");
+  await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("8.2");
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
   await pickPerson(page, drawer, /^Owner/, "Marco Alvarez");
   await drawer.getByRole("textbox", { name: /^References/ }).fill("CVE-2026-9001\nhttps://example.test/advisory/9001");
@@ -1059,8 +1059,8 @@ test("Add vulnerability form accepts a full 178-character CVSS v4.0 vector", asy
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("CVSS v4.0 full vector finding");
   await selectAstryxOption(page, drawer, /^Severity(?! scale)/, "Critical");
   await selectAstryxOption(page, drawer, /^Severity scale/, "CVSS v4.0");
-  await drawer.getByRole("textbox", { name: /^CVSS score/ }).fill("9.3");
-  await drawer.getByRole("textbox", { name: /^CVSS vector/ }).fill(fullVector);
+  await drawer.getByRole("textbox", { name: /^Severity score/ }).fill("9.3");
+  await drawer.getByRole("textbox", { name: /^Score breakdown/ }).fill(fullVector);
   await drawer.getByLabel("Found date (UTC)").fill("2026-12-01");
   await pickPerson(page, drawer, /^Owner/, "Priya Shah");
   await drawer.getByRole("button", { name: "Add vulnerability", exact: true }).click();
