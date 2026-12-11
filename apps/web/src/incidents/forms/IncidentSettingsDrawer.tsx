@@ -301,9 +301,7 @@ export function IncidentSettingsDrawer({
               {
                 label: "Current status",
                 value: draft.breachDueSoonHours === undefined ? (
-                  <Text color="secondary">
-                    Not set — breaches show their 72-hour deadline and past-deadline state only.
-                  </Text>
+                  <Text color="secondary">Not set</Text>
                 ) : (
                   <Text>
                     Due soon starts {draft.breachDueSoonHours} {draft.breachDueSoonHours === 1 ? "hour" : "hours"} before the 72-hour deadline.
@@ -316,7 +314,7 @@ export function IncidentSettingsDrawer({
           <NumberInput
             label="Due-soon reminder window"
             units="hours"
-            description="Optional whole number from 1 to 71 hours. Leave empty to show only the 72-hour deadline and past-deadline state."
+            description="Whole number from 1 to 71. Leave blank to show only the 72-hour and past-deadline states."
             value={draft.breachDueSoonHours}
             hasClear
             isIntegerOnly
@@ -346,9 +344,6 @@ export function IncidentSettingsDrawer({
           <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
             Severity tiers
           </Heading>
-          <Text color="secondary">
-            Edit tier labels, triage criteria, and optional internal initial response times for this workspace.
-          </Text>
 
           {draft.tiers.map((tier, index) => {
             const labelField: SettingsField = `tier:${tier.severity}:label`;
@@ -389,9 +384,9 @@ export function IncidentSettingsDrawer({
                     status={fieldStatus(problem, criteriaField)}
                   />
                   <NumberInput
-                    label={`${tier.code.toUpperCase()} initial response time (minutes)`}
+                    label={`${tier.code.toUpperCase()} initial response time`}
                     units="minutes"
-                    description="Optional internal response SLA target in minutes. Leave empty for none."
+                    description="Internal response target. Leave blank for none."
                     value={tier.initialResponseSlaMinutes}
                     hasClear
                     isIntegerOnly

@@ -386,8 +386,7 @@ test("creates a security incident without breach fields and closes it without re
   await expect(page.getByRole("heading", { name: "Compromised CI deploy token", level: 1 })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Breach assessment" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "More actions for Compromised CI deploy token" }).click();
-  await page.getByRole("menuitem", { name: "Close incident" }).click();
+  await page.getByRole("button", { name: "Close incident", exact: true }).click();
 
   const closeDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await expect(closeDrawer).toBeVisible();
@@ -490,19 +489,15 @@ test("refuses closing a personal data breach without notification decision and r
   });
 
   await page.goto("/incidents/202");
-  await page.getByRole("button", { name: "More actions for Customer export bucket exposed" }).click();
-  await page.getByRole("menuitem", { name: "Close incident" }).click();
+  await page.getByRole("button", { name: "Close incident", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await expect(drawer).toBeVisible();
 
-  await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Misconfigured bucket ACL.");
-  await drawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Locked ACL and added policy test.");
-  await drawer.getByRole("button", { name: "Close incident", exact: true }).click();
-
-  // Refused with an error banner; drawer stays open and preserves typed root cause.
-  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
-  await expect(drawer.getByRole("textbox", { name: /^Root cause/ })).toHaveValue("Misconfigured bucket ACL.");
+  // Pending breach decisions hide the closing form and offer opening the breach assessment instead.
+  await expect(drawer.getByRole("textbox")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Close incident", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Open breach assessment", exact: true })).toBeVisible();
   expect(closeCalled).toBe(0);
 
   // Also verify server-side refusal renders error banner while keeping input when client thinks decisions are present.
@@ -518,8 +513,7 @@ test("refuses closing a personal data breach without notification decision and r
     route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: staleBreach } }),
   );
   await page.goto("/incidents/202");
-  await page.getByRole("button", { name: "More actions for Customer export bucket exposed" }).click();
-  await page.getByRole("menuitem", { name: "Close incident" }).click();
+  await page.getByRole("button", { name: "Close incident", exact: true }).click();
   const drawer2 = page.getByRole("dialog", { name: "Close incident", exact: true });
   await drawer2.getByRole("textbox", { name: /^Root cause/ }).fill("Server check test.");
   await drawer2.getByRole("textbox", { name: /^Corrective actions/ }).fill("Server check action.");
@@ -711,8 +705,7 @@ test("closing an incident with two follow-up actions submits and renders two own
   });
 
   await page.goto("/incidents/201?tab=details");
-  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
-  await page.getByRole("menuitem", { name: "Close incident" }).click();
+  await page.getByRole("button", { name: "Close incident", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await drawer.getByRole("textbox", { name: /^Root cause/ }).fill("Unmasked build output.");
@@ -791,8 +784,11 @@ test("records an exercise separately so real incident totals stay excluded", asy
   await expect(toast(page, "EX-0001 recorded.")).toBeVisible();
   expect(createBodies).toHaveLength(1);
   expect(createBodies[0]?.isExercise).toBe(true);
-  // Switches to Exercises view and keeps real Incidents total at 1 (excluding EX-0001).
+  // Switches to Exercises view showing exercise counters only, while real Incidents total stays at 1 (excluding EX-0001).
   await expect(page).toHaveURL(/mode=exercises/);
+  const exercisesTotal = page.getByRole("term").filter({ hasText: /^Exercises$/ }).locator("+ dd");
+  await expect(exercisesTotal).toHaveText("1");
+  await page.getByRole("radio", { name: /^Incidents/ }).click();
   const incidentsTotal = page.getByRole("term").filter({ hasText: /^Incidents$/ }).locator("+ dd");
   await expect(incidentsTotal).toHaveText("1");
 });
@@ -897,14 +893,13 @@ test("single-fact dialogs change severity, status, owner, and pin to engagement 
   expect(severityBodies).toHaveLength(1);
   expect(severityBodies[0]?.severity).toBe("critical");
 
-  // Single-fact dialog: Change status
-  await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
-  await page.getByRole("menuitem", { name: "Change status" }).click();
+  // Single-fact dialog: Change status (from header action)
+  await page.getByRole("button", { name: "Change status", exact: true }).click();
   const statusDialog = page.getByRole("dialog", { name: "Change status", exact: true });
   await expect(statusDialog).toBeVisible();
   await statusDialog.getByRole("combobox", { name: /^Status/ }).click();
   await page.getByRole("option", { name: "Contained", exact: true }).click();
-  await statusDialog.getByRole("combobox", { name: /^NIST CSF 2\.0 function/ }).click();
+  await statusDialog.getByRole("combobox", { name: /^Response phase/ }).click();
   await page.getByRole("option", { name: "Respond", exact: true }).click();
   await statusDialog.getByRole("textbox", { name: /^Reason/ }).fill("Revoked compromised deploy token.");
   await statusDialog.getByRole("button", { name: "Save status", exact: true }).click();
@@ -1114,8 +1109,7 @@ test("closing a past-deadline breach without authority notification recorded is 
   });
 
   await page.goto("/incidents/202");
-  await page.getByRole("button", { name: "More actions for Customer export bucket exposed" }).click();
-  await page.getByRole("menuitem", { name: "Close incident" }).click();
+  await page.getByRole("button", { name: "Close incident", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Close incident", exact: true });
   await expect(drawer).toBeVisible();
