@@ -5,7 +5,6 @@ import { ApiError } from "../shared/apiError";
 import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
-  classificationLabels,
   listDocuments,
   loadDocument,
   type Classification,
@@ -29,24 +28,9 @@ function sanitizeSearch(value: string): string {
   return value.replace(/\0/g, "").slice(0, TITLE_MAX);
 }
 
-function parseClassification(value: string | null): Classification | null {
-  return value !== null && Object.hasOwn(classificationLabels, value)
-    ? (value as Classification)
-    : null;
-}
-
-function parseDocumentsSearch(search: string): {
-  q: string;
-  classification: Classification | null;
-  requestedId: string | null;
-} {
+function parseDocumentsSearch(search: string): { q: string; requestedId: string | null } {
   const params = new URLSearchParams(search);
-  const q = sanitizeSearch(params.get("q") ?? "").trim();
-  return {
-    q,
-    classification: parseClassification(params.get("classification")),
-    requestedId: params.get("document"),
-  };
+  return { q: sanitizeSearch(params.get("q") ?? "").trim(), requestedId: params.get("document") };
 }
 
 /** Builds the Evidence Documents view search preserving active search query and optional open peek. */
@@ -67,7 +51,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
 }) {
   const parsed = useMemo(() => parseDocumentsSearch(search), [search]);
   const [searchDraft, setSearchDraft] = useState(parsed.q);
-  const [localClassification, setLocalClassification] = useState<Classification | null>(parsed.classification);
+  const [classification, setClassificationFilter] = useState<Classification | null>(null);
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [detailEntry, setDetailEntry] = useState<DetailEntry>({ id: null, state: { kind: "none" } });
   const [listRevision, setListRevision] = useState(0);
@@ -75,6 +59,8 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   const [reloadingDetail, setReloadingDetail] = useState(false);
   const [loadingMoreVersions, setLoadingMoreVersions] = useState(false);
   const moreVersionsController = useRef<AbortController | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreController = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const lastCommittedQRef = useRef(parsed.q);
   const pendingSelfSearchRef = useRef<string | null>(null);
@@ -90,7 +76,6 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
 
   const requestedId = parsed.requestedId;
   const selectedId = isProgramRecordId(requestedId) ? requestedId : null;
-  const classification = parsed.classification ?? localClassification;
   const filters = useMemo<DocumentFilters>(
     () => ({ search: parsed.q, classification }),
     [parsed.q, classification],
@@ -105,13 +90,8 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
 
   useEffect(() => () => {
     cancelPendingSearch();
+    loadMoreController.current?.abort();
   }, [cancelPendingSearch]);
-
-  useEffect(() => {
-    if (parsed.classification !== null) {
-      setLocalClassification(parsed.classification);
-    }
-  }, [parsed.classification]);
 
   useEffect(() => {
     if (search === prevSearchRef.current) return;
@@ -158,7 +138,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
 
   const setClassification = useCallback((next: Classification | null) => {
     cancelPendingSearch();
-    setLocalClassification(next);
+    setClassificationFilter(next);
     const trimmedDraft = sanitizeSearch(searchDraftRef.current).trim();
     if (trimmedDraft !== parsedRef.current.q) {
       commitSearch(trimmedDraft);
@@ -169,7 +149,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     cancelPendingSearch();
     lastCommittedQRef.current = "";
     setSearchDraft("");
-    setLocalClassification(null);
+    setClassificationFilter(null);
     const current = parsedRef.current;
     if (current.q !== "") {
       const nextSearch = documentsListSearch("", current.requestedId);
@@ -179,6 +159,10 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   }, [cancelPendingSearch]);
 
   useEffect(() => {
+    // A first page for new filters, or a reload, drops any older page still loading for the list it replaces.
+    loadMoreController.current?.abort();
+    loadMoreController.current = null;
+    setLoadingMore(false);
     const controller = new AbortController();
     listDocuments(filters, null, controller.signal).then((value) => {
       setList({ kind: "ready", value, loadedAt: new Date().toISOString(), stale: false });
@@ -266,22 +250,28 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     onNavigateSearch(documentsListSearch(activeQ, id), { replace: options?.replace ?? requestedId !== null, settled: true });
   }, [onNavigateSearch, requestedId]);
 
-  const [loadingMore, setLoadingMore] = useState(false);
   const loadMore = useCallback(async () => {
-    if (list.kind !== "ready" || list.value.nextBefore === null) return;
+    if (list.kind !== "ready" || list.value.nextBefore === null || loadMoreController.current !== null) return;
+    const controller = new AbortController();
+    loadMoreController.current = controller;
     setLoadingMore(true);
     try {
-      const next = await listDocuments(filters, list.value.nextBefore, new AbortController().signal);
+      const next = await listDocuments(filters, list.value.nextBefore, controller.signal);
+      if (controller.signal.aborted) return;
       setList((current) => current.kind === "ready" ? {
         ...current,
         value: { ...next, documents: [...current.value.documents, ...next.documents] },
       } : current);
     } catch (error) {
+      if (controller.signal.aborted) return;
       if (error instanceof ApiError && error.status === 401) reportAccess.current(error);
       else if (error instanceof ApiError && error.status === 403) setList({ kind: "denied" });
       else setList((current) => current.kind === "ready" ? { ...current, stale: true } : current);
     } finally {
-      setLoadingMore(false);
+      if (loadMoreController.current === controller) {
+        loadMoreController.current = null;
+        setLoadingMore(false);
+      }
     }
   }, [filters, list]);
 

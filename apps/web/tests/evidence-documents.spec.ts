@@ -488,6 +488,54 @@ test("a 403 on Documents isolates the refusal to the tab and leaves Checks and R
   await expect(page.getByRole("heading", { name: "No evidence requests yet" })).toBeVisible();
 });
 
+test("a Load more answer for a search that is no longer current is dropped, and its refusal leaves the current list", async ({ page }) => {
+  await sessions(page, operator);
+  const version: DocumentVersion = {
+    version: 1, digest: `sha256:${"1".repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf", fileName: "register.pdf",
+    uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"), uploadedAt: "2026-12-02T09:00:00Z",
+  };
+  const document = (id: string, title: string): EvidenceDocument => ({
+    id, title, classification: "internal", ownerMemberId: operator.memberId, owner: person(operator.memberId, "Priya Shah"),
+    createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"), createdAt: version.uploadedAt,
+    versionCount: 1, currentVersion: version,
+  });
+  const olderPages: Route[] = [];
+  await page.route(documentsPath, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has("before")) {
+      olderPages.push(route);
+      return;
+    }
+    const searched = params.has("search");
+    const documents = [searched ? document("2", "Access review") : document("1", "Backup policy")];
+    return route.fulfill({ json: { access: operator, limits, documents, total: documents.length, nextBefore: searched ? null : "1" } });
+  });
+  const isOlderPage = (request: { url(): string }) => new URL(request.url()).searchParams.has("before");
+
+  await page.goto("/?view=evidence&section=documents");
+  const table = page.getByRole("table", { name: "Documents" });
+  const search = page.getByRole("searchbox", { name: "Search documents" });
+  const staleAnswers = [
+    { json: { access: operator, limits, documents: [document("3", "Change approval log")], total: 1, nextBefore: null } },
+    { status: 403, json: { error: "document_access_denied" } },
+  ];
+  for (const stale of staleAnswers) {
+    await search.fill("");
+    await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
+    const olderPage = page.waitForRequest(isOlderPage);
+    await page.getByRole("button", { name: "Load more", exact: true }).click();
+    await olderPage;
+    // A search typed while the older page loads replaces the list, so that page is dropped.
+    const dropped = page.waitForEvent("requestfailed", isOlderPage);
+    await search.fill("acc");
+    await dropped;
+    await olderPages.shift()!.fulfill(stale).catch(() => undefined);
+    await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+    await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Documents unavailable" })).toHaveCount(0);
+  }
+});
+
 test("operators reach documents from Evidence and upload there when the workspace has no checks", async ({ page }) => {
   await sessions(page, operator);
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
