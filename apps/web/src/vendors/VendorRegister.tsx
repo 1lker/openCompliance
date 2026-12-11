@@ -202,7 +202,6 @@ export default function VendorRegister({
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={clearSaved}
       onRetry={vm.reload}
-      onAdd={() => setTask("add")}
       onRoute={navigate}
     />
   );
