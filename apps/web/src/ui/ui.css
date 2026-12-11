@@ -215,10 +215,13 @@ html, body {
   min-block-size: 0;
 }
 
+/* Keep Chromium scroll anchoring from shifting a restored desktop list scrollTop when the split pane
+ * settles across 1024 px and wrapped filter controls above the list change row count. */
 .oc-split-list-pane > * {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
+  overflow-anchor: none;
 }
 
 .oc-split-panes.oc-split-panes-compact {
