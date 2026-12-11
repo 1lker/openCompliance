@@ -3086,7 +3086,14 @@ mod tests {
             codes(&[("au-essential-eight", "ISM-1815")]),
             "{rule} must directly map only ISM-1815 (partial: active export before 90-day expiry)"
         );
-        let review = review_of(rule);
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        let review = file
+            .rules
+            .iter()
+            .find(|entry| entry.rule == rule)
+            .unwrap_or_else(|| panic!("missing rule {rule} in requirements.json"))
+            .review
+            .as_str();
         assert!(
             review.contains("ISM-1815") && review.contains("90-day"),
             "{rule} review note must document ISM-1815 partial coverage and 90-day expiry: {review}"
