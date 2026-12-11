@@ -39,7 +39,7 @@ allow = [
 confidence-threshold = 0.8
 
 [bans]
-# Reason: Warn on duplicate crate major versions (32 transitive duplicates present; non-blocking hygiene).
+# Reason: Warn on duplicate crate major versions (non-blocking hygiene).
 multiple-versions = "warn"
 # Reason: Deny wildcard version requirements for external registry crates while allowing internal workspace path deps.
 wildcards = "deny"
