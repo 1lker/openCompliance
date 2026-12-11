@@ -24,8 +24,9 @@ export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "n
  * `nativePicker` is ignored. DateInput shows "February 26, 2027" by default, so forms use this and cannot omit the
  * format.
  *
- * DateInput keeps text it rejects on screen and leaves the caller's last date in place. Once Enter or leaving the
- * field keeps such text, the caller's date is cleared, so a form never submits a date other than the one shown.
+ * DateInput keeps text it rejects on screen and leaves the caller's last date in place. A caller that passes
+ * `onEntryErrorChange` handles that itself. For every other caller, once Enter or leaving the field keeps rejected
+ * text, the caller's date is cleared, so the form never submits a date other than the one shown.
  */
 export function DateField({
   presentation: _presentation,
@@ -49,10 +50,7 @@ export function DateField({
       {...props}
       value={value}
       onChange={onChange}
-      onEntryErrorChange={(entryError) => {
-        rejected.current = entryError !== null;
-        onEntryErrorChange?.(entryError);
-      }}
+      onEntryErrorChange={onEntryErrorChange ?? ((entryError) => { rejected.current = entryError !== null; })}
       onBlur={(event) => {
         clearRejectedDate();
         onBlur?.(event);
