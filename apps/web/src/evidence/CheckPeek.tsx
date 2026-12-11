@@ -41,7 +41,7 @@ export type CheckPeekProps = {
 
 /**
  * Non-modal side peek for inspecting an automated check from Home or My work without leaving the
- * work list. Leaves the list only when the reader clicks `Open`.
+ * work list. Leaves the list only when the reader clicks `Open full record`.
  */
 export default function CheckPeek({
   access,
@@ -85,7 +85,7 @@ export default function CheckPeek({
 
   const footer = check ? (
     <OriginScope origin={originLabel}>
-      <Button label="Open" variant="primary" href={openHref} />
+      <Button label="Open full record" variant="secondary" href={openHref} />
     </OriginScope>
   ) : undefined;
 

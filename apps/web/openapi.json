@@ -6659,7 +6659,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace",
+            "description": "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace",
             "required": false,
             "schema": {
               "type": "string"
@@ -6669,6 +6669,24 @@
             "name": "result",
             "in": "query",
             "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "description": "Repository or target name to keep, ignoring case and surrounding whitespace.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6706,7 +6724,7 @@
             }
           },
           "400": {
-            "description": "Invalid page size, result or exclusive cursor",
+            "description": "Invalid page size, result, provider, repository or exclusive cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -30406,6 +30424,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across finding title and scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated statuses: awaiting_report, finding_confirmed, still_open, inconclusive, resolved",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -30420,7 +30456,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor",
+            "description": "Invalid cursor or filter",
             "content": {
               "application/json": {
                 "schema": {
@@ -87664,7 +87700,8 @@
       "FindingPage": {
         "type": "object",
         "required": [
-          "findings"
+          "findings",
+          "total"
         ],
         "properties": {
           "findings": {
@@ -87678,6 +87715,10 @@
               "string",
               "null"
             ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

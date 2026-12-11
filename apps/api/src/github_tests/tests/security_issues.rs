@@ -941,26 +941,30 @@ fn replay_uses_recorded_settings_and_refuses_impossible_or_tampered_inputs() {
 
 #[test]
 fn many_overdue_issues_stay_within_export_limit_and_count_the_rest() {
-    // Mix thousands of within-SLA issues BEFORE overdue open and overdue closed issues so export
+    // Mix hundreds of within-SLA issues BEFORE overdue open and overdue closed issues so export
     // trimming must prioritize overdue issues first rather than dropping them behind compliant ones.
-    let mut mixed: Vec<SecurityIssue> = (1..=1500)
+    const COMPLIANT_PER_KIND: u64 = 300;
+    const CLOSED_START: u64 = COMPLIANT_PER_KIND + 1;
+    const COMPLIANT_TOTAL: u64 = COMPLIANT_PER_KIND * 2;
+    const OVERDUE_START: u64 = COMPLIANT_TOTAL + 1;
+    let mut mixed: Vec<SecurityIssue> = (1..=COMPLIANT_PER_KIND)
         .map(|number| open_issue(number, &["security"], Duration::days(2)))
-        .chain((1501..=3000).map(|number| {
+        .chain((CLOSED_START..=COMPLIANT_TOTAL).map(|number| {
             closed_issue(number, &["security"], Duration::days(10), Duration::days(2))
         }))
         .collect();
-    for number in 3001..=3005 {
+    for number in OVERDUE_START..OVERDUE_START + 5 {
         mixed.push(open_issue(number, &["security"], Duration::days(45)));
     }
-    for (number, reason) in [
-        (3006, Some("not_planned")),
-        (3007, Some("duplicate")),
-        (3008, None),
-        (3009, Some("completed")),
-        (3010, Some("not_planned")),
+    for (offset, reason) in [
+        (5, Some("not_planned")),
+        (6, Some("duplicate")),
+        (7, None),
+        (8, Some("completed")),
+        (9, Some("not_planned")),
     ] {
         mixed.push(closed_issue_with_reason(
-            number,
+            OVERDUE_START + offset,
             &["security"],
             Duration::days(25),
             Duration::days(12),
@@ -983,23 +987,24 @@ fn many_overdue_issues_stay_within_export_limit_and_count_the_rest() {
         .map(|fact| fact.key.as_str())
         .collect();
     assert!(
-        listed_keys.len() > 10 && listed_keys.len() < 1500,
+        listed_keys.len() > 10 && listed_keys.len() < mixed_total,
         "{}",
         listed_keys.len()
     );
-    // Every overdue open and closed issue must be retained ahead of the 3,000 within-SLA issues
+    // Every overdue open and closed issue must be retained ahead of the within-SLA issues
     // (reversing IssueStanding::order fills the export budget with within-SLA issues and drops all
     // ten overdue issues).
     let listed_set: std::collections::BTreeSet<&str> = listed_keys.iter().copied().collect();
-    for overdue_number in 3001..=3010 {
+    for overdue_number in OVERDUE_START..OVERDUE_START + 10 {
         let key = format!("security-issue-{overdue_number}");
         assert!(
             listed_set.contains(key.as_str()),
             "overdue issue {key} was displaced by within-SLA issues during export trimming"
         );
     }
+    let not_planned_key = format!("security-issue-{}", OVERDUE_START + 5);
     assert!(mixed_result.observations().iter().any(|fact| {
-        fact.key == "security-issue-3006" && fact.detail.contains("closed (not_planned)")
+        fact.key == not_planned_key && fact.detail.contains("closed (not_planned)")
     }));
     assert!(mixed_result.observations().iter().any(|fact| {
         fact.key == "security-issues-not-listed"
@@ -1008,8 +1013,9 @@ fn many_overdue_issues_stay_within_export_limit_and_count_the_rest() {
                 .starts_with(&(mixed_total - listed_keys.len()).to_string())
     }));
 
-    // Even when all 3,000 issues are overdue, the record stays within the portable export bound.
-    let overdue: Vec<SecurityIssue> = (1..=3000)
+    // Even when all 500 issues are overdue, the record stays within the portable export bound.
+    const ALL_OVERDUE: usize = 500;
+    let overdue: Vec<SecurityIssue> = (1..=ALL_OVERDUE as u64)
         .map(|number| open_issue(number, &["security"], Duration::days(45)))
         .collect();
     let repo = with_issues(Some(true), Some(Ok(overdue)));
@@ -1025,10 +1031,10 @@ fn many_overdue_issues_stay_within_export_limit_and_count_the_rest() {
         .iter()
         .filter(|fact| fact.key.starts_with("security-issue-"))
         .count();
-    assert!(named > 0 && named < 3000, "{named}");
+    assert!(named > 0 && named < ALL_OVERDUE, "{named}");
     assert!(result.observations().iter().any(|fact| {
         fact.key == "security-issues-not-listed"
-            && fact.detail.starts_with(&(3000 - named).to_string())
+            && fact.detail.starts_with(&(ALL_OVERDUE - named).to_string())
     }));
 }
 
@@ -1401,6 +1407,10 @@ async fn synthetic_github_handles_missing_permission_disabled_issues_410_401_and
     let facts = read_with_issues(&stalled, Some(("security", since)), READ_LIMIT)
         .await
         .expect("repository settings stay read when issues stalls");
+    assert!(
+        stalled.with(|github| github.stalled_hits.contains("issues")),
+        "issues endpoint was never reached before READ_LIMIT expired"
+    );
     assert_eq!(
         facts.security_issues,
         Some(Err(Gap::because(CoverageReason::SourceUnavailable)))

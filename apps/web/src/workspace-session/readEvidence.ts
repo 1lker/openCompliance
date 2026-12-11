@@ -1,5 +1,5 @@
 import { ApiError, loadCheckDetail, loadCheckPage, type Check, type CheckPage } from "../api";
-import type { EvidenceRoute } from "../evidence/route";
+import { pageKey, type EvidenceRoute } from "../evidence/route";
 import { sameAccess } from "../shared/access";
 import type { Evidence } from "./types";
 
@@ -22,7 +22,13 @@ export async function readEvidence(
   if (!page) {
     try {
       page = await loadCheckPage(
-        { cursor: route.cursor, results: route.result ? [route.result] : undefined },
+        {
+          cursor: route.cursor,
+          search: route.q.trim() || undefined,
+          results: route.result ? [route.result] : undefined,
+          providers: route.provider ? [route.provider] : undefined,
+          repository: route.repository ?? undefined,
+        },
         signal,
       );
     } catch (failure) {
@@ -53,6 +59,7 @@ export async function readEvidence(
     evidence: {
       checks: page.checks,
       nextCursor: page.nextCursor,
+      pageKey: pageKey(route),
       openedId,
       selected,
       ...(selectedRetentionDueAt !== undefined ? { selectedRetentionDueAt } : {}),

@@ -841,7 +841,8 @@ test("handles 404, 409, 403, and 401 responses on scan record and findings clean
     route.fulfill({ status: 404, json: { error: "not_found" } }),
   );
   await page.goto("/prowler-scans/999");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/not found/i);
+  await expect(page.getByRole("heading", { level: 1, name: "Prowler scan" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /not found/i })).toBeVisible();
   await expect(page.getByRole("link", { name: /Prowler scans/i }).first()).toHaveAttribute("href", "/connectors/prowler-scans");
 
   // 409 on scan record -> Retry recovers.
@@ -1031,7 +1032,8 @@ test("withdraws previously rendered scan record, findings, and verification rece
   await expect.poll(() => detailCount).toBeGreaterThan(prevDetailCount);
   await expect(page.getByLabel("Prowler scan key facts")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Expected scope" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/not found/i);
+  await expect(page.getByRole("heading", { level: 1, name: "Prowler scan" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /not found/i })).toBeVisible();
 
   // Mid-session 403 on scan record and findings withdraws previously rendered data.
   detailMode = "ok";

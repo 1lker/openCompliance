@@ -89,9 +89,11 @@ const TIMELINESS_OPTIONS = VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ va
 function SummaryStrip({
   summary,
   route,
+  stacked,
 }: {
   summary: VulnerabilitySummary;
   route: VulnerabilityRegisterRoute;
+  stacked: boolean;
 }) {
   const filterHref = (patch: Partial<VulnerabilityListFilters>) =>
     vulnerabilityRegisterHref({
@@ -101,53 +103,47 @@ function SummaryStrip({
       peekId: null,
     });
 
+  const items: Array<{ label: string; count: number; patch: Partial<VulnerabilityListFilters> }> = [
+    { label: "Open", count: summary.open, patch: { status: "open", timeliness: undefined } },
+    { label: "Open past due", count: summary.openPastDue, patch: { timeliness: "open_past_due", status: undefined } },
+    { label: "Fixed on time", count: summary.fixedOnTime, patch: { timeliness: "on_time", status: undefined } },
+    { label: "Fixed late", count: summary.fixedLate, patch: { timeliness: "late", status: undefined } },
+    { label: "Accepted", count: summary.accepted, patch: { status: "accepted", timeliness: undefined } },
+  ];
+
+  if (stacked) {
+    return (
+      <InlineRow role="group" aria-label="Vulnerability summary">
+        <InlineFacts tone="body">
+          {items.map((item) => (
+            <InlineFact key={item.label}>
+              <Link
+                href={filterHref(item.patch)}
+                aria-label={`${item.label}: ${item.count}`}
+                hasUnderline
+              >
+                {item.label} <Text as="span" color="inherit" hasTabularNumbers>{item.count}</Text>
+              </Link>
+            </InlineFact>
+          ))}
+        </InlineFacts>
+      </InlineRow>
+    );
+  }
+
   return (
     <Facts placement="page" aria-label="Vulnerability summary">
-      <MetadataListItem label="Open">
-        <Link
-          href={filterHref({ status: "open", timeliness: undefined })}
-          aria-label={`Open: ${summary.open}`}
-          hasUnderline
-        >
-          {summary.open}
-        </Link>
-      </MetadataListItem>
-      <MetadataListItem label="Open past due">
-        <Link
-          href={filterHref({ timeliness: "open_past_due", status: undefined })}
-          aria-label={`Open past due: ${summary.openPastDue}`}
-          hasUnderline
-        >
-          {summary.openPastDue}
-        </Link>
-      </MetadataListItem>
-      <MetadataListItem label="Fixed on time">
-        <Link
-          href={filterHref({ timeliness: "on_time", status: undefined })}
-          aria-label={`Fixed on time: ${summary.fixedOnTime}`}
-          hasUnderline
-        >
-          {summary.fixedOnTime}
-        </Link>
-      </MetadataListItem>
-      <MetadataListItem label="Fixed late">
-        <Link
-          href={filterHref({ timeliness: "late", status: undefined })}
-          aria-label={`Fixed late: ${summary.fixedLate}`}
-          hasUnderline
-        >
-          {summary.fixedLate}
-        </Link>
-      </MetadataListItem>
-      <MetadataListItem label="Accepted">
-        <Link
-          href={filterHref({ status: "accepted", timeliness: undefined })}
-          aria-label={`Accepted: ${summary.accepted}`}
-          hasUnderline
-        >
-          {summary.accepted}
-        </Link>
-      </MetadataListItem>
+      {items.map((item) => (
+        <MetadataListItem key={item.label} label={item.label}>
+          <Link
+            href={filterHref(item.patch)}
+            aria-label={`${item.label}: ${item.count}`}
+            hasUnderline
+          >
+            {item.count}
+          </Link>
+        </MetadataListItem>
+      ))}
     </Facts>
   );
 }
@@ -567,6 +563,11 @@ export default function VulnerabilitiesView({
   ) : undefined;
 
   const showErrorBanner = Boolean(list.failure && (!pageData || (!currentData && rows.length === 0)));
+  const showFilteredEmpty = !showErrorBanner
+    && Boolean(pageData && (currentData || rows.length > 0))
+    && rows.length === 0
+    && route.page === 1
+    && hasFilters;
   const staleBanner = list.failure && pageData && !showErrorBanner ? (
     <PageFailure
       kind="refresh"
@@ -584,7 +585,7 @@ export default function VulnerabilitiesView({
       actions={headerActions}
       toolbar={showListChrome ? toolbar : undefined}
       notice={isEmptyRegister ? staleBanner : undefined}
-      facts={showListChrome && pageData ? <SummaryStrip summary={pageData.summary} route={route} /> : undefined}
+      facts={showListChrome && pageData ? <SummaryStrip summary={pageData.summary} route={route} stacked={stacked} /> : undefined}
       overlays={(
         <>
           <VulnerabilityPeek
@@ -675,7 +676,7 @@ export default function VulnerabilitiesView({
         <Region
           title="Recorded vulnerabilities"
           meta={countText}
-          actions={hasFilters ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
+          actions={hasFilters && !showFilteredEmpty ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
         >
           <ContentStack>
             {staleBanner}

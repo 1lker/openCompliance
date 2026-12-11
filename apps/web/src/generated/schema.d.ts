@@ -16603,6 +16603,8 @@ export interface components {
         FindingPage: {
             findings: components["schemas"]["Finding"][];
             nextAfter?: string | null;
+            /** Format: int64 */
+            total: number;
         };
         /** @description The task a vendor finding or DSR affected system opened, as the parent record shows it. */
         FindingRemediation: {
@@ -36073,10 +36075,14 @@ export interface operations {
             query?: {
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
-                /** @description Text the check title, repository or identifier contains, ignoring case and surrounding whitespace */
+                /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */
                 search?: string;
                 /** @description Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result. */
                 result?: string;
+                /** @description Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check. */
+                provider?: string;
+                /** @description Repository or target name to keep, ignoring case and surrounding whitespace. */
+                repository?: string;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -36097,7 +36103,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckSummaries"];
                 };
             };
-            /** @description Invalid page size, result or exclusive cursor */
+            /** @description Invalid page size, result, provider, repository or exclusive cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -55814,6 +55820,10 @@ export interface operations {
             query?: {
                 /** @description Use nextAfter from the preceding page */
                 after?: string;
+                /** @description Case-insensitive text search across finding title and scope */
+                q?: string;
+                /** @description Comma-separated statuses: awaiting_report, finding_confirmed, still_open, inconclusive, resolved */
+                status?: string;
             };
             header?: never;
             path?: never;
@@ -55830,7 +55840,7 @@ export interface operations {
                     "application/json": components["schemas"]["FindingPage"];
                 };
             };
-            /** @description Invalid cursor */
+            /** @description Invalid cursor or filter */
             400: {
                 headers: {
                     [name: string]: unknown;
