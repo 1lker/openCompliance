@@ -24,6 +24,7 @@ serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 tar.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
@@ -35,6 +36,3 @@ open-compliance-github.workspace = true
 open-compliance-github-client.workspace = true
 open-compliance-identity.workspace = true
 open-compliance-remediation.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true

@@ -6,40 +6,26 @@
 //! hard byte cap, and returned in a [`SecretBuffer`] that redacts `Debug` and wipes its bytes
 //! with volatile writes on drop.
 
-use std::{
-    fmt, fs,
-    io::Read,
-    path::Path,
-    ptr,
-    sync::atomic::{Ordering, compiler_fence},
-};
+use std::{fmt, fs, io::Read, path::Path};
 
 use rustix::fs::{FileType, Mode, OFlags};
+use zeroize::Zeroize;
 
 /// Maximum bytes read from an operator-managed credential file, traced to the existing 64 KiB
 /// `portable::MAX_BYTES` constant on `main` (holds tokens, client secrets, and RSA private-key +
 /// X.509 certificate PEM bundles without unbounded reads).
 pub const MAX_CREDENTIAL_FILE_BYTES: u64 = crate::connector_contract::portable::MAX_BYTES as u64;
 
-/// Overwrites every byte in `bytes` with zero using volatile writes and a compiler fence so the
-/// optimizer cannot eliminate the wipe on `Drop` or error paths.
+/// Overwrites every byte in `bytes` with zero via `zeroize` so the optimizer cannot eliminate the
+/// wipe on `Drop` or error paths.
 pub fn wipe_bytes(bytes: &mut [u8]) {
-    for byte in bytes {
-        // SAFETY: `byte` is a valid, aligned, mutable reference to an initialized `u8`.
-        unsafe {
-            ptr::write_volatile(byte, 0);
-        }
-    }
-    compiler_fence(Ordering::SeqCst);
+    bytes.zeroize();
 }
 
-/// Overwrites every initialized byte in `value` with NUL using volatile writes and a compiler
-/// fence, preserving valid UTF-8 so the string can be dropped safely afterwards.
-pub fn wipe_string(value: &mut str) {
-    // SAFETY: overwriting valid UTF-8 bytes with 0x00 (ASCII NUL) keeps `value` valid UTF-8.
-    unsafe {
-        wipe_bytes(value.as_bytes_mut());
-    }
+/// Overwrites every byte in `value` with zero and clears it via `zeroize` so the optimizer cannot
+/// eliminate the wipe on `Drop` or error paths.
+pub fn wipe_string(value: &mut String) {
+    value.zeroize();
 }
 
 /// Why an operator-managed credential file could not be read.
@@ -130,6 +116,14 @@ pub fn read_blocking(path: &Path) -> Result<SecretBuffer, SecretFileError> {
         return Err(SecretFileError::NotRegularOrTooLarge);
     }
     bytes.truncate(read_len);
+    let trimmed_len = bytes
+        .iter()
+        .rposition(|&byte| byte != b'\r' && byte != b'\n')
+        .map_or(0, |index| index + 1);
+    if trimmed_len < bytes.len() {
+        wipe_bytes(&mut bytes[trimmed_len..]);
+        bytes.truncate(trimmed_len);
+    }
     let mut value = match String::from_utf8(bytes) {
         Ok(text) => text,
         Err(error) => {
@@ -138,14 +132,6 @@ pub fn read_blocking(path: &Path) -> Result<SecretBuffer, SecretFileError> {
             return Err(SecretFileError::Unreadable);
         }
     };
-    let trimmed_len = value.trim_end_matches(['\r', '\n']).len();
-    if trimmed_len < value.len() {
-        // SAFETY: overwriting trailing ASCII `\r`/`\n` with NUL before truncating keeps valid UTF-8.
-        unsafe {
-            wipe_bytes(&mut value.as_bytes_mut()[trimmed_len..]);
-        }
-        value.truncate(trimmed_len);
-    }
     if value.trim().is_empty() {
         wipe_string(&mut value);
         return Err(SecretFileError::Unreadable);
@@ -192,9 +178,13 @@ mod tests {
 
     #[test]
     fn wipe_string_zeroes_bytes_in_place() {
+        let mut raw = b"secret-value-123".to_vec();
+        wipe_bytes(&mut raw);
+        assert!(raw.iter().all(|&b| b == 0));
+
         let mut s = String::from("secret-value-123");
         wipe_string(&mut s);
-        assert!(s.as_bytes().iter().all(|&b| b == 0));
+        assert!(s.is_empty());
     }
 
     #[test]

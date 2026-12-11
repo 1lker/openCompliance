@@ -7,16 +7,17 @@
 //! deployment configures `OPEN_COMPLIANCE_MIGRATION_MAX_ARCHIVE_BYTES`.
 
 use std::{
-    env,
     fs::{self, DirBuilder, File, Metadata, OpenOptions},
     io::{self, Seek, SeekFrom, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
 };
 
 use axum::Extension;
 use ring::rand::{SecureRandom, SystemRandom};
 use sqlx::{FromRow, PgConnection};
+use tempfile::TempDir;
 
 use crate::{
     AppError, ErrorCode,
@@ -36,20 +37,52 @@ use super::{
 pub(crate) const MAX_ARCHIVE_BYTES_SETTING: &str = "OPEN_COMPLIANCE_MIGRATION_MAX_ARCHIVE_BYTES";
 
 /// Optional deployment directory for staged chunked migration upload files.
-/// Defaults to an owner-only `0700` directory inside `std::env::temp_dir()`.
+/// Defaults to an unpredictable owner-only (`0700`) temporary directory created via `tempfile`.
 pub(crate) const UPLOAD_DIRECTORY_SETTING: &str = "OPEN_COMPLIANCE_MIGRATION_UPLOAD_DIRECTORY";
+
+#[derive(Clone, Debug)]
+enum UploadDirectory {
+    Configured(PathBuf),
+    Temporary(Arc<TempDir>),
+}
+
+impl UploadDirectory {
+    fn path(&self) -> &Path {
+        match self {
+            Self::Configured(path) => path.as_path(),
+            Self::Temporary(dir) => dir.path(),
+        }
+    }
+}
 
 /// Deployment configuration for staged chunked migration uploads.
 #[derive(Clone, Debug)]
 pub struct MigrationUploadConfig {
-    directory: PathBuf,
+    directory: UploadDirectory,
     max_staged_archive_bytes: Option<u64>,
+}
+
+static FALLBACK_UPLOAD_DIR: OnceLock<Arc<TempDir>> = OnceLock::new();
+
+fn create_private_temp_dir() -> io::Result<Arc<TempDir>> {
+    let temp_dir = tempfile::Builder::new()
+        .prefix("open-compliance-migration-uploads-")
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir()?;
+    ensure_private_directory(temp_dir.path())?;
+    Ok(Arc::new(temp_dir))
+}
+
+fn fallback_upload_dir() -> Arc<TempDir> {
+    Arc::clone(FALLBACK_UPLOAD_DIR.get_or_init(|| {
+        create_private_temp_dir().expect("create private migration upload temp directory")
+    }))
 }
 
 impl Default for MigrationUploadConfig {
     fn default() -> Self {
         Self {
-            directory: default_upload_directory(),
+            directory: UploadDirectory::Temporary(fallback_upload_dir()),
             max_staged_archive_bytes: None,
         }
     }
@@ -57,7 +90,7 @@ impl Default for MigrationUploadConfig {
 
 impl MigrationUploadConfig {
     pub fn directory(&self) -> &Path {
-        &self.directory
+        self.directory.path()
     }
 
     pub fn max_staged_archive_bytes(&self) -> Option<u64> {
@@ -67,7 +100,7 @@ impl MigrationUploadConfig {
     #[cfg(any(test, feature = "test-support"))]
     pub fn for_tests(directory: PathBuf, max_staged_archive_bytes: Option<u64>) -> Self {
         Self {
-            directory,
+            directory: UploadDirectory::Configured(directory),
             max_staged_archive_bytes,
         }
     }
@@ -99,9 +132,9 @@ pub(crate) fn configure_from(lookup: Lookup<'_>) -> io::Result<MigrationUploadCo
         Some(raw) => {
             let path = PathBuf::from(raw);
             ensure_private_directory(&path)?;
-            path
+            UploadDirectory::Configured(path)
         }
-        None => default_upload_directory(),
+        None => UploadDirectory::Temporary(create_private_temp_dir()?),
     };
 
     Ok(MigrationUploadConfig {
@@ -114,11 +147,6 @@ pub(crate) fn configured(
     extension: Option<Extension<MigrationUploadConfig>>,
 ) -> MigrationUploadConfig {
     extension.map_or_else(MigrationUploadConfig::default, |Extension(config)| config)
-}
-
-fn default_upload_directory() -> PathBuf {
-    let uid = rustix::process::getuid().as_raw();
-    env::temp_dir().join(format!("open-compliance-migration-uploads-{uid}"))
 }
 
 /// Validates that `upload_id` is a server-generated 32-character lowercase hexadecimal identifier.
@@ -139,7 +167,7 @@ pub(crate) fn generate_upload_id() -> Result<String, AppError> {
 
 pub(crate) fn staged_file_path(config: &MigrationUploadConfig, upload_id: &str) -> PathBuf {
     debug_assert!(is_valid_upload_id(upload_id));
-    config.directory.join(format!("{upload_id}.part"))
+    config.directory().join(format!("{upload_id}.part"))
 }
 
 fn is_private_owned(metadata: &Metadata) -> bool {
@@ -178,7 +206,7 @@ pub(crate) fn create_staged_file(
     config: &MigrationUploadConfig,
     upload_id: &str,
 ) -> io::Result<PathBuf> {
-    ensure_private_directory(&config.directory)?;
+    ensure_private_directory(config.directory())?;
     let path = staged_file_path(config, upload_id);
     OpenOptions::new()
         .write(true)
@@ -197,7 +225,7 @@ pub(crate) fn write_chunk_at_offset(
     offset: u64,
     bytes: &[u8],
 ) -> io::Result<()> {
-    ensure_private_directory(&config.directory)?;
+    ensure_private_directory(config.directory())?;
     let path = staged_file_path(config, upload_id);
     let entry = fs::symlink_metadata(&path)?;
     if !entry.is_file() || !is_private_owned(&entry) {
@@ -238,7 +266,7 @@ pub(crate) fn open_staged_file_for_read(
     upload_id: &str,
     expected_bytes: u64,
 ) -> io::Result<File> {
-    ensure_private_directory(&config.directory)?;
+    ensure_private_directory(config.directory())?;
     let path = staged_file_path(config, upload_id);
     let entry = fs::symlink_metadata(&path)?;
     if !entry.is_file() || !is_private_owned(&entry) {

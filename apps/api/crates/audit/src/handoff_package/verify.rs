@@ -157,6 +157,10 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
                     "archive: the ZIP layout is not exactly what the exporter writes; it holds hidden or extra bytes, comments, attributes or records that contradict each other"
                         .to_owned()
                 }
+                ReadError::TooLarge => {
+                    "archive: the ZIP central directory exceeds the verifier's size limit"
+                        .to_owned()
+                }
                 ReadError::Unsupported(name) => format!(
                     "{name}: compressed, encrypted or split entries are not part of a package as exported"
                 ),
