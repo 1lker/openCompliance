@@ -1064,10 +1064,26 @@ async fn review_questionnaire_draft_enforces_workspace_isolation_and_operator_ro
     // GET, PUT, and DELETE; Administrator, ControlOwner, Contributor, and Approver get 403.
     for (member_id, preset, expected) in [
         ("draft-cm-only", Preset::ComplianceManager, StatusCode::OK),
-        ("draft-admin-only", Preset::Administrator, StatusCode::FORBIDDEN),
-        ("draft-owner-only", Preset::ControlOwner, StatusCode::FORBIDDEN),
-        ("draft-contrib-only", Preset::Contributor, StatusCode::FORBIDDEN),
-        ("draft-approver-only", Preset::Approver, StatusCode::FORBIDDEN),
+        (
+            "draft-admin-only",
+            Preset::Administrator,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "draft-owner-only",
+            Preset::ControlOwner,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "draft-contrib-only",
+            Preset::Contributor,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "draft-approver-only",
+            Preset::Approver,
+            StatusCode::FORBIDDEN,
+        ),
     ] {
         let cookie = sign_in(&fx.pool, &fx.app, &fx.workspace, member_id, Role::Operator).await;
         let presets = [preset];
