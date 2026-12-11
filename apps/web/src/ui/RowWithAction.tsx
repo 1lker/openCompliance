@@ -27,7 +27,11 @@ export function RowWithAction({ summary, action }: { summary: ReactNode; action?
   return (
     <HStack gap={3} justify="between" vAlign="center">
       <StackItem size="fill">{summary}</StackItem>
-      {action && <Actions align="end">{action}</Actions>}
+      {action && (
+        <StackItem size="static">
+          <Actions align="end">{action}</Actions>
+        </StackItem>
+      )}
     </HStack>
   );
 }
