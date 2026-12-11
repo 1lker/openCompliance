@@ -552,8 +552,8 @@ export default function GapView({ access, pack, requirement, missing, period, se
     { label: "Controls mapped", value: <Text hasTabularNumbers>{`${view.counts.mapped} of ${total} have a control`}</Text> },
   ];
 
-  const requirementsRegion = (
-    <Region title="Requirements" level={2} headingId="framework-requirements-heading" description={judgedTodayText}>
+  const requirementsContent = (
+    <>
       <FilterBar label="Filter requirements" count={shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}>
         <TextInput
           label="Search requirements"
@@ -583,10 +583,22 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         ))}
       </FilterBar>
-      {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
+      {tree.length ? <TreeList items={tree} aria-label="Requirements" />
         : <EmptyState title="No requirements match" headingLevel={3}
           description="Change or clear the search and filters to see more requirements."
           actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
+    </>
+  );
+
+  // Where the page's h1 already names the list (`sectionTitle`), the list is a named region without a second heading.
+  const requirementsRegion = sectionTitle ? (
+    <ContentStack as="section" aria-label="Requirements">
+      {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
+      {requirementsContent}
+    </ContentStack>
+  ) : (
+    <Region title="Requirements" level={2} description={judgedTodayText}>
+      {requirementsContent}
     </Region>
   );
 
