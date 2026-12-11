@@ -928,7 +928,7 @@ mod tests {
         let fixture = AppCredentials {
             app_id: id,
             installation_id: id,
-            key: EncodingKey::from_secret(b"synthetic"),
+            key: EncodingKey::from_secret(b"synthetic").expect("non-empty test secret"),
         };
         assert!(matches!(
             transport
