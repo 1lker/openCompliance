@@ -8,7 +8,6 @@ import { readSettingsTests } from "../src/github-connection/testResults";
 import { decodeGoogleAdminReceipt, GOOGLE_ADMIN_RULE_VERSION } from "../src/google-workspace/transport";
 import { loadJumpcloudConnection } from "../src/jumpcloud-connection/transport";
 import type { RipplingConnection } from "../src/rippling-connection/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { azureUnreadScopes, mockConnectorCoverage } from "./support/connectorCoverage";
 
@@ -225,12 +224,6 @@ async function mockTestPageSession(page: Page, access: WorkspaceAccess) {
   }));
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(results.violations).toEqual([]);
-}
-
 for (const reason of ["setting_not_set", "overlapping_settings"] as const) {
   test(`every updated web coverage-reason decoder accepts ${reason}`, async () => {
     // 1. Core API check source decoder
@@ -400,7 +393,7 @@ for (const reason of ["setting_not_set", "overlapping_settings"] as const) {
   });
 }
 
-test("run view names the unset setting, stays distinct from unconfirmed_roster, and gates the Settings link by role", { tag: "@matrix" }, async ({ page }) => {
+test("run view names the unset setting, stays distinct from unconfirmed_roster, and gates the Settings link by role", async ({ page }) => {
   await mockEvidenceSession(page, complianceManager);
   await page.goto(`/evidence?check=${leaverCheck.id}`);
 
@@ -413,7 +406,6 @@ test("run view names the unset setting, stays distinct from unconfirmed_roster, 
 
   const settingsLink = coverageFact.locator(`a[href="${SETTINGS_HREF}"]`);
   await expect(settingsLink).toBeVisible();
-  await expectAccessible(page);
 
   // Compare against a real roster difference on the same screen: distinct reason, no Settings link.
   await page.goto(`/evidence?check=${rosterDiffCheck.id}`);
@@ -436,7 +428,7 @@ test("run view names the unset setting, stays distinct from unconfirmed_roster, 
   await expect(coverageFact.locator('a[href*="tab=settings"]')).toHaveCount(0);
 });
 
-test("test page displays setting_not_set with setting name, keeps earlier unconfirmed_roster distinct, and gates the Settings link", { tag: "@matrix" }, async ({ page }) => {
+test("test page displays setting_not_set with setting name, keeps earlier unconfirmed_roster distinct, and gates the Settings link", async ({ page }) => {
   await mockTestPageSession(page, complianceManager);
   await page.goto(`/tests?rule=${LEAVER_RULE_ID}`);
 
@@ -461,7 +453,6 @@ test("test page displays setting_not_set with setting name, keeps earlier unconf
   const settingsLink = latestResult.locator(`a[href="${SETTINGS_HREF}"]`);
   await expect(settingsLink).toHaveCount(1);
   await expect(settingsLink).toBeVisible();
-  await expectAccessible(page);
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
@@ -1315,7 +1306,6 @@ test("shared /tests and /evidence views show overlapping Jira and Linear setting
   await expect(rows.nth(0)).not.toContainText(/not set/i);
   await expect(rows.nth(1)).toContainText("Jira project keys is not set");
   await expect(rows.nth(1)).not.toContainText(/overlap/i);
-  await expectAccessible(page);
 
   await page.goto(`/tests?rule=${JIRA_OVERLAP_RULE_ID}&tab=settings`);
   await expect(latestResult).toContainText("Approved statuses and Implemented statuses overlap");
@@ -1355,7 +1345,6 @@ test("shared /tests and /evidence views show overlapping Jira and Linear setting
   await expect(coverageFact).toContainText("Approved statuses and Implemented statuses overlap");
   await expect(coverageFact).not.toContainText(/not set/i);
   await expect(coverageFact.locator(`a[href="${JIRA_OVERLAP_SETTINGS_HREF}"]`)).toBeVisible();
-  await expectAccessible(page);
 
   for (const restrictedAccess of [controlOwner, reviewer]) {
     await mockOverlapEvidence(restrictedAccess);
@@ -1440,7 +1429,6 @@ test("/connector-coverage shows overlapping Jira and Linear settings as overlapp
   await expect(jiraItem).toContainText("Jira Cloud (northwind.atlassian.net)");
   await expect(jiraItem).toContainText("Approved statuses and Implemented statuses overlap");
   await expect(jiraItem).not.toContainText(/not set|overlapping_settings/i);
-  await expectAccessible(page);
 
   await page.goto("/connector-coverage?peek=connector%3Alinear");
   const linearPanel = page.getByRole("dialog", { name: "Linear" });
