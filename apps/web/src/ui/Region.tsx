@@ -38,8 +38,8 @@ export function Region({
   mark?: MarkRef;
   /** A region that other views link to by fragment keeps a stable heading ID. */
   headingId?: string;
-  /** 3 only for a region inside another region. */
-  level?: 2 | 3;
+  /** 3 only for a region inside another region, 4 only for a region inside one of those. */
+  level?: 2 | 3 | 4;
   meta?: ReactNode;
   description?: ReactNode;
   /** Region-level secondary buttons or links. */

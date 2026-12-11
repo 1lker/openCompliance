@@ -1,9 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useWorkspaceRead, WorkspaceReadsBanner } from "../settings/workspaceReads";
 import { DateText } from "../ui/DateText";
 import { ContentStack, SettingCode, Facts, InlineRow, Page, PageFailure, Region, Rows, TightStack } from "../ui/layout";
@@ -356,7 +355,8 @@ function NextStep({ result }: { result: SetupCheckResult }) {
 
 function Results({ result }: { result: SetupCheckResult }) {
   const attention = result.probes.filter(needsAttention);
-  const fullCheckLabel = `Full check (${result.probes.length} ${result.probes.length === 1 ? "item" : "items"})`;
+  const [isFullCheckOpen, setFullCheckOpen] = useState(false);
+  const fullCheckId = useId();
   return (
     <>
       {attention.length > 0 && (
@@ -367,31 +367,42 @@ function Results({ result }: { result: SetupCheckResult }) {
         </Region>
       )}
       <NextStep result={result} />
-      <Collapsible
-        defaultIsOpen={false}
-        trigger={<Text as="span" weight="semibold">{fullCheckLabel}</Text>}
+      <Region
+        title="Full check"
+        level={3}
+        actions={(
+          <Button
+            label={isFullCheckOpen ? "Hide" : "Show all"}
+            variant="secondary"
+            aria-expanded={isFullCheckOpen}
+            aria-controls={isFullCheckOpen ? fullCheckId : undefined}
+            onClick={() => setFullCheckOpen((open) => !open)}
+          />
+        )}
       >
-        <ContentStack>
-          {groups.map((group) => {
-            const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
-            if (probes.length === 0) return null;
-            return (
-              <Region
-                key={group.title}
-                title={group.title}
-                level={3}
-                actions={group.title === "Connectors"
-                  ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
-                  : undefined}
-              >
-                <Rows aria-label={`${group.title} items`}>
-                  {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
-                </Rows>
-              </Region>
-            );
-          })}
-        </ContentStack>
-      </Collapsible>
+        {isFullCheckOpen && (
+          <ContentStack id={fullCheckId}>
+            {groups.map((group) => {
+              const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
+              if (probes.length === 0) return null;
+              return (
+                <Region
+                  key={group.title}
+                  title={group.title}
+                  level={4}
+                  actions={group.title === "Connectors"
+                    ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
+                    : undefined}
+                >
+                  <Rows aria-label={`${group.title} items`}>
+                    {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
+                  </Rows>
+                </Region>
+              );
+            })}
+          </ContentStack>
+        )}
+      </Region>
     </>
   );
 }

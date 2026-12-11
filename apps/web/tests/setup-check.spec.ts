@@ -91,6 +91,10 @@ async function mockSession(
   }));
 }
 
+function showFullCheck(page: Page) {
+  return page.getByRole("region", { name: "Full check", exact: true }).getByRole("button", { name: "Show all", exact: true });
+}
+
 async function expectAccessible(page: Page) {
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations.map(({ id }) => id)).toEqual([]);
@@ -116,7 +120,7 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(attentionList).toContainText(scopeHint);
   await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Full check (9 items)", exact: true }).click();
+  await showFullCheck(page).click();
   const signIn = page.getByRole("list", { name: "Sign-in items" });
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -181,7 +185,7 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   const layoutShift = await observeLayoutShift(page);
   await expect(signing).toHaveCount(0);
   release();
-  await expect(page.getByRole("button", { name: /^Full check/ })).toBeVisible();
+  await expect(showFullCheck(page)).toBeVisible();
   await expect(signing).toBeVisible();
   expect(await layoutShift()).toBe(0);
 });
@@ -247,9 +251,9 @@ test("shows a retry banner when the first run cannot be completed", async ({ pag
   await page.goto("/?view=setup-check");
   const alert = page.getByRole("alert").filter({ hasText: "Could not run the setup check" });
   await expect(alert).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Full check/ })).toHaveCount(0);
+  await expect(showFullCheck(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Full check/ })).toBeVisible();
+  await expect(showFullCheck(page)).toBeVisible();
 });
 
 test("never requests the setup check for a reviewer", async ({ page }) => {
@@ -314,7 +318,7 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   await runAgain.click();
   await expect.poll(() => runs).toBe(2);
 
-  await page.getByRole("button", { name: /^Full check/ }).click();
+  await showFullCheck(page).click();
   const connectorsSection = page.getByRole("region", { name: "Connectors" });
   await expect(connectorsSection.getByRole("link", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await expect(page.getByRole("button", { name: "Manage connectors" })).toHaveCount(0);
@@ -414,7 +418,7 @@ test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their m
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(identityProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
-  await page.getByRole("button", { name: /^Full check/ }).click();
+  await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const entra = connectors.getByRole("listitem").filter({ hasText: "Microsoft Entra ID connection" });
@@ -473,7 +477,7 @@ test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, co
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
-  await page.getByRole("button", { name: /^Full check/ }).click();
+  await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const supabase = connectors.getByRole("listitem").filter({ hasText: "Supabase connection" });
@@ -527,7 +531,7 @@ test("lists Heroku, Render, DigitalOcean and MongoDB Atlas probes with their mar
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
-  await page.getByRole("button", { name: /^Full check/ }).click();
+  await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const heroku = connectors.getByRole("listitem").filter({ hasText: "Heroku connection" });
@@ -576,7 +580,7 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(deviceProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
-  await page.getByRole("button", { name: /^Full check/ }).click();
+  await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const intune = connectors.getByRole("listitem").filter({ hasText: "Microsoft Intune connection" });
@@ -624,7 +628,7 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(codeHostProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
-  await page.getByRole("button", { name: /^Full check/ }).click();
+  await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const ado = connectors.getByRole("listitem").filter({ hasText: "Azure DevOps connection" });
@@ -719,7 +723,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
-  await page.getByRole("button", { name: /^Full check/ }).click();
+  await showFullCheck(page).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const falcon = connectors.getByRole("listitem").filter({ hasText: "CrowdStrike Falcon connection" });
