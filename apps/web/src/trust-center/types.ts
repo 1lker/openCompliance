@@ -20,6 +20,7 @@ export interface PublishDocumentInput {
   version?: number;
   publicTitle?: string;
   publicSummary?: string | null;
+  confirmNonPublicDisclosure?: boolean;
 }
 
 /** Input accepted by `updateTrustCenterSettings` (scope is added by the transport). */
