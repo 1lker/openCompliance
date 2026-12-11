@@ -2474,7 +2474,31 @@ test("Audits inner sidebar lists all five sections and switches governance secti
   await expect(auditsNav).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Internal audit sections" })).toHaveCount(0);
-  await expect(auditsNav.getByRole("link", { name: "Internal audits", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(auditsNav.getByRole("link")).toHaveCount(5);
+  await expect(auditsNav.getByRole("link", { name: "Audit engagements", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/engagements",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Internal audits", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/internal",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Internal audits", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Management reviews", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/internal?section=reviews",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/internal?section=corrective-actions",
+  );
+  await expect(auditsNav.getByRole("link", { name: "External findings", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/findings",
+  );
 
   await auditsNav.getByRole("link", { name: "Management reviews", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("reviews");

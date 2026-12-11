@@ -17,6 +17,22 @@ const tester: WorkspaceAccess = {
   role: "tester",
 };
 
+const controlOwner: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "nina-patel",
+  role: "operator",
+  presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+};
+
+const contributor: WorkspaceAccess = {
+  workspaceId: operator.workspaceId,
+  memberId: "elena-vargas",
+  role: "operator",
+  presets: ["contributor"],
+  capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+};
+
 const priya = person(operator.memberId, "Priya Shah");
 
 const singleEngagement = {
@@ -223,4 +239,54 @@ test("AreaNav renders Tab-reachable links with aria-current=page and non-looping
   await checksLink.focus();
   await page.keyboard.press("Tab");
   await expect(docsLink).toBeFocused();
+});
+
+test("control owner and contributor without program management see only Corrective actions with no Audits sidebar", async ({ page }) => {
+  for (const member of [controlOwner, contributor]) {
+    const forbiddenHits: string[] = [];
+    let nonconformitiesRequests = 0;
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: member }));
+    await page.route("**/api/my-work", (route) => route.fulfill({ json: emptyMyWork(member) }));
+    await page.route(/\/api\/nonconformities(?:\?|$)/, (route) => {
+      nonconformitiesRequests += 1;
+      return route.fulfill({ json: { access: member, nonconformities: [], total: 0, nextBefore: null } });
+    });
+    for (const pattern of [
+      /\/api\/internal-audits(?:\?|$|\/)/,
+      /\/api\/management-reviews(?:\?|$|\/)/,
+      /\/api\/governance\/cadence(?:\?|$)/,
+      /\/api\/audit-engagements(?:\?|$|\/)/,
+      /\/api\/external-findings(?:\?|$|\/)/,
+    ]) {
+      await page.route(pattern, (route) => {
+        forbiddenHits.push(new URL(route.request().url()).pathname);
+        return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+      });
+    }
+
+    await page.goto("/audits");
+    await expect(page).toHaveURL("/audits/internal");
+    await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toHaveCount(0);
+    await expect(page.locator('nav[aria-label="Page location"] a[href="/audits"]')).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Record nonconformity", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More internal audit actions", exact: true })).toHaveCount(0);
+    await expect.poll(() => nonconformitiesRequests).toBeGreaterThan(0);
+
+    // Querying another governance section still stays on Corrective actions without calling program-management endpoints.
+    await page.goto("/audits/internal?section=reviews");
+    await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toHaveCount(0);
+
+    await page.goto("/audits/engagements");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+
+    await page.goto("/audits/findings");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+
+    expect(forbiddenHits).toEqual([]);
+  }
 });

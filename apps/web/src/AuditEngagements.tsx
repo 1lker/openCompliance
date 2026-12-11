@@ -127,6 +127,10 @@ export default function AuditEngagements({
     onNavigateSearch(`?${params.toString()}`, { settled: true });
   }
 
+  const reviewerDescription = access.role === "reviewer"
+    ? "Audit engagements you are invited to review."
+    : undefined;
+
   if (verifyingNavigation) {
     if (requestedEngagementId && !unavailableForRole && access.role !== "tester") {
       return (
@@ -136,7 +140,7 @@ export default function AuditEngagements({
       );
     }
     return (
-      <Page type="register">
+      <Page type="register" description={reviewerDescription}>
         <EngagementsSkeleton label="Verifying workspace access" />
       </Page>
     );
@@ -144,7 +148,7 @@ export default function AuditEngagements({
 
   if (access.role === "tester" || unavailableForRole) {
     return (
-      <Page type="register" actions={null}>
+      <Page type="register" description={reviewerDescription} actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -206,7 +210,7 @@ export default function AuditEngagements({
 
   if (loading && engagements.length === 0) {
     return (
-      <Page type="register">
+      <Page type="register" description={reviewerDescription}>
         <EngagementsSkeleton />
       </Page>
     );
@@ -214,7 +218,7 @@ export default function AuditEngagements({
 
   if (errorMessage && engagements.length === 0 && !loadedAt) {
     return (
-      <Page type="register">
+      <Page type="register" description={reviewerDescription}>
         <PageFailure
           kind="load"
           title={errorMessage}
@@ -277,10 +281,6 @@ export default function AuditEngagements({
       )}
     </ContentStack>
   ) : undefined;
-
-  const reviewerDescription = access.role === "reviewer"
-    ? "Audit engagements you are invited to review."
-    : undefined;
 
   if (access.role === "reviewer" && (engagements.length > 0 || page > 1 || hasMore)) {
     return (

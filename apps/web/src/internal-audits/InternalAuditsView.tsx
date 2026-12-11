@@ -522,12 +522,18 @@ export default function InternalAuditsView({
       : "Internal audits";
 
   const pageDescription = effectiveSection === "reviews"
-    ? "Periodic leadership reviews, governance inputs, and recorded decisions."
+    ? canManageProgram
+      ? "Periodic leadership reviews, governance inputs, and recorded decisions."
+      : "Management reviews shared with you."
     : effectiveSection === "corrective-actions"
-      ? canReadProgramRecords
+      ? canManageProgram
         ? "Nonconformities, corrective actions, and effectiveness reviews."
-        : "Nonconformities and corrective actions assigned to you."
-      : "Plan and conduct internal audits and record findings.";
+        : canReadProgramRecords
+          ? "Corrective actions shared with you."
+          : "Nonconformities and corrective actions assigned to you."
+      : canManageProgram
+        ? "Plan and conduct internal audits and record findings."
+        : "Internal audits shared with you.";
 
   return (
     <Page
