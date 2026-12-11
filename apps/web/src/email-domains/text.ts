@@ -9,6 +9,13 @@ export function dnssecText(status: string): string {
   }
 }
 
+/** Capitalises the default resolver description to match the rest of the facts strip. */
+export function resolverLabel(resolver: string): string {
+  if (resolver === "the system resolver") return "System resolver";
+  if (resolver.startsWith("no resolver")) return `No${resolver.slice(2)}`;
+  return resolver;
+}
+
 /** The connection's health: nothing listed is not connected; a listed domain is connected, and a run that read part of its records needs attention. */
 export function emailDomainsHealth(state: EmailDomains): ConnectionHealthState {
   if (state.domains.length === 0) return "not_configured";

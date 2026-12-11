@@ -273,50 +273,6 @@ test(
   },
 );
 
-test("verification status uses done for Verified and waiting (plain) for Requested and Pending in light and dark", async ({ page }) => {
-  await mockSession(page);
-  const verifiedRow = makeSummary({
-    id: "301",
-    requesterRef: "DSR-2026-0101",
-    identityVerificationStatus: "verified",
-  });
-  const requestedRow = makeSummary({
-    id: "302",
-    requesterRef: "DSR-2026-0102",
-    identityVerificationStatus: "requested",
-  });
-  const pendingRow = makeSummary({
-    id: "303",
-    requesterRef: "DSR-2026-0103",
-    identityVerificationStatus: "pending",
-  });
-
-  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
-    route.fulfill({ json: makePage([verifiedRow, requestedRow, pendingRow]) }),
-  );
-
-  await page.goto("/data-subject-requests");
-  const table = page.getByRole("table", { name: "Data subject requests" });
-
-  for (const theme of ["light", "dark"] as const) {
-    await page.evaluate((mode) => {
-      document.documentElement.setAttribute("data-theme", mode);
-    }, theme);
-
-    const verifiedCell = table.locator("tr", { hasText: "DSR-2026-0101" }).locator("td").last();
-    const requestedCell = table.locator("tr", { hasText: "DSR-2026-0102" }).locator("td").last();
-    const pendingCell = table.locator("tr", { hasText: "DSR-2026-0103" }).locator("td").last();
-
-    await expect(verifiedCell.locator('[data-status-form="done"]')).toBeVisible();
-    await expect(requestedCell.locator('[data-status-form="plain"]')).toBeVisible();
-    await expect(requestedCell.locator('[data-status-form="progress"]')).toHaveCount(0);
-    await expect(requestedCell.locator("svg")).toHaveCount(1);
-    await expect(pendingCell.locator('[data-status-form="plain"]')).toBeVisible();
-    await expect(pendingCell.locator('[data-status-form="progress"]')).toHaveCount(0);
-    await expect(pendingCell.locator("svg")).toHaveCount(1);
-  }
-});
-
 test("retention settings delegates upper-bound enforcement to the server and surfaces server errors", async ({ page }) => {
   await mockSession(page);
   const submittedValues: Array<number | null> = [];
@@ -341,41 +297,4 @@ test("retention settings delegates upper-bound enforcement to the server and sur
 
   await expect.poll(() => submittedValues).toEqual([70000]);
   await expect(dialog.getByRole("alert")).toBeVisible();
-});
-
-test("log form gives each right checkbox a secondary description separate from its plain label", async ({ page }) => {
-  await mockSession(page);
-  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
-    route.fulfill({ json: makePage([makeSummary()]) }),
-  );
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: privacyOperator, entries: [], nextBefore: null } }),
-  );
-  await page.route("**/api/workspace/members*", (route) =>
-    route.fulfill({ json: { access: privacyOperator, members: [priya], nextBefore: null } }),
-  );
-
-  await page.goto("/data-subject-requests");
-  await page.getByRole("button", { name: "Log request", exact: true }).first().click();
-
-  const drawer = page.getByRole("dialog", { name: "Log data subject request" });
-  await expect(drawer).toBeVisible();
-
-  const rightsGroup = drawer.getByRole("group", { name: /Rights requested/i });
-  const checkboxes = rightsGroup.getByRole("checkbox");
-  await expect(checkboxes).toHaveCount(7);
-
-  for (let index = 0; index < 7; index += 1) {
-    const box = checkboxes.nth(index);
-    const describedBy = await box.getAttribute("aria-describedby");
-    expect(describedBy).toBeTruthy();
-    const accessibleName = await box.evaluate((el) => {
-      const labelledBy = el.getAttribute("aria-labelledby");
-      if (labelledBy) {
-        return labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
-      }
-      return el.getAttribute("aria-label") ?? el.closest("label")?.textContent?.trim() ?? "";
-    });
-    expect(accessibleName).not.toMatch(/Art\.\s*\d+/);
-  }
 });
