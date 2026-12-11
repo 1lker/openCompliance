@@ -672,7 +672,7 @@ test(
 
       // 9. Systems -> configure Email domains (parked RFC 6761 .invalid domain) and complete a real run.
       await clickStageAction(page, "Systems", /\/connectors$/);
-      await page.getByRole("link", { name: "Email domains", exact: true }).click();
+      await page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Email domains", exact: true }).click();
       await expect(page).toHaveURL(/\/email-domains$/);
       await page.getByRole("button", { name: "Add domain", exact: true }).click();
       const domainDrawer = page.getByRole("dialog", { name: "Add domain", exact: true });
@@ -687,7 +687,7 @@ test(
       expect(stepOf(afterDomainAdded, "connectors_working").counts).toEqual([{ done: 0, total: 1 }]);
 
       await clickStageAction(page, "Systems", /\/connectors$/);
-      await page.getByRole("link", { name: "Email domains", exact: true }).click();
+      await page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Email domains", exact: true }).click();
       await expect(page).toHaveURL(/\/email-domains$/);
       const runStarted = page.waitForResponse(
         (response) =>

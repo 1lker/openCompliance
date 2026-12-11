@@ -171,9 +171,10 @@ function matchesRouteTarget(target: RouteTarget | null | undefined, pathname: st
 
 export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
-  onCrossBoundaryProtectedNav: (nextSearch: string, nextNotFound: boolean) => void,
+  onCrossBoundaryProtectedNav: (nextPathname: string, nextSearch: string, nextNotFound: boolean) => void,
+  onSameScopeProtectedNav: () => void,
   onUnauthenticatedViewChange: () => void,
-  canSkipSessionGate: (nextSearch: string, nextNotFound: boolean) => boolean,
+  canSkipSessionGate: (nextPathname: string, nextSearch: string, nextNotFound: boolean) => boolean,
   access?: WorkspaceAccess,
   session?: WorkspaceNavigationSession,
 ) {
@@ -237,6 +238,8 @@ export function useWorkspaceNavigation(
   const prevSessionScopeRef = useRef<string | undefined>(sessionScope);
   const onCrossBoundaryRef = useRef(onCrossBoundaryProtectedNav);
   onCrossBoundaryRef.current = onCrossBoundaryProtectedNav;
+  const onSameScopeProtectedRef = useRef(onSameScopeProtectedNav);
+  onSameScopeProtectedRef.current = onSameScopeProtectedNav;
   const onUnauthenticatedRef = useRef(onUnauthenticatedViewChange);
   onUnauthenticatedRef.current = onUnauthenticatedViewChange;
   const canSkipSessionGateRef = useRef(canSkipSessionGate);
@@ -452,7 +455,7 @@ export function useWorkspaceNavigation(
       return;
     }
     if (nextScope !== prevScope) {
-      onCrossBoundaryRef.current(nextSearch, nextNotFound);
+      onCrossBoundaryRef.current(nextPathname, nextSearch, nextNotFound);
     } else if (
       settled
       || sameListPeekTransition
@@ -461,6 +464,8 @@ export function useWorkspaceNavigation(
     ) {
       // The same view at a settled, same-list peek unwind, same-engagement, or same-framework-pack address: the session it verified still holds.
       return;
+    } else {
+      onSameScopeProtectedRef.current();
     }
     bumpNavRevision();
   }, [applyPendingArrival, bumpNavRevision, stampPendingPeekOrigin, updateArrivalOrigin]);
@@ -478,7 +483,7 @@ export function useWorkspaceNavigation(
       && targetView !== "audits"
       && targetRouteId !== undefined
       && isScreenRouteLoaded(targetRouteId)
-      && canSkipSessionGateRef.current(nextSearch, targetNotFound)
+      && canSkipSessionGateRef.current(nextPathname, nextSearch, targetNotFound)
       && currentRouteId !== targetRouteId;
     if (canAwaitRouteMatch) {
       pendingCommitRef.current = { fromPopState, targetRouteId };
@@ -799,6 +804,7 @@ export function useWorkspaceNavigation(
   }, [bumpNavRevision, visit]);
 
   return {
+    pathname,
     search,
     view,
     notFound,

@@ -30,6 +30,43 @@ import { useSignInLanding } from "./useSignInLanding";
 import { useSessionViewAccess } from "./useSessionViewAccess";
 import { accessScope, useWorkspaceNavigation } from "./useWorkspaceNavigation";
 
+const RECORD_OR_DETAIL_PARAMS: ReadonlySet<string> = new Set([
+  "peek",
+  "vendor",
+  "engagement",
+  "tests",
+  "change",
+  "control",
+  "controlId",
+  "policy",
+  "policyId",
+  "incident",
+  "statement",
+  "finding",
+  "vulnerability",
+  "scan",
+  "activity",
+  "request",
+  "test",
+  "pack",
+  "risk",
+  "assignment",
+  "check",
+  "exception",
+  "evidenceRequest",
+  "followUp",
+]);
+
+function isTopLevelListAddress(targetPathname: string, targetSearch: string, targetView: WorkspaceView): boolean {
+  const normalizedPath = targetPathname.length > 1 ? targetPathname.replace(/\/+$/, "") : targetPathname;
+  if (normalizedPath !== viewPaths[targetView]) return false;
+  const params = new URLSearchParams(targetSearch);
+  for (const key of params.keys()) {
+    if (RECORD_OR_DETAIL_PARAMS.has(key)) return false;
+  }
+  return true;
+}
+
 export function useWorkspaceSession() {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [access, setAccess] = useState<WorkspaceAccess>();
@@ -56,6 +93,7 @@ export function useWorkspaceSession() {
   verifiedNavRevisionRef.current = verifiedNavRevision;
   /** Session-view scopes already confirmed by `/api/session` for the current session key. */
   const verifiedSessionScopesRef = useRef<Set<string>>(new Set());
+  const sameScopeGateRef = useRef(false);
 
   const updateSessionGate = useCallback((active: boolean) => {
     sessionGateActiveRef.current = active;
@@ -66,6 +104,7 @@ export function useWorkspaceSession() {
 
   const needsSessionGate = useCallback((
     currentAccess: WorkspaceAccess | undefined,
+    targetPathname: string,
     targetSearch: string,
     targetNotFound: boolean,
   ): boolean => {
@@ -77,6 +116,7 @@ export function useWorkspaceSession() {
     const targetEvidenceSession = targetFocusedException || targetEvidenceDocuments || targetEvidenceRequests;
     if (!targetNotFound && isCheckView(targetView) && !targetEvidenceSession) return true;
     if (targetNotFound) return true;
+    if (!isTopLevelListAddress(targetPathname, targetSearch, targetView)) return true;
     if (isRouteRestricted(currentAccess, targetView, targetEvidenceSession, targetEvidenceRequests, targetEvidenceDocuments)) {
       return true;
     }
@@ -91,12 +131,14 @@ export function useWorkspaceSession() {
   }, []);
 
   const canSkipSessionGate = useCallback(
-    (targetSearch: string, targetNotFound: boolean) => !needsSessionGate(accessRef.current, targetSearch, targetNotFound),
+    (targetPathname: string, targetSearch: string, targetNotFound: boolean) =>
+      !needsSessionGate(accessRef.current, targetPathname, targetSearch, targetNotFound),
     [needsSessionGate],
   );
 
-  const handleCrossBoundaryProtectedNav = useCallback((nextSearch: string, nextNotFound: boolean) => {
-    if (needsSessionGate(accessRef.current, nextSearch, nextNotFound)) {
+  const handleCrossBoundaryProtectedNav = useCallback((nextPathname: string, nextSearch: string, nextNotFound: boolean) => {
+    sameScopeGateRef.current = false;
+    if (needsSessionGate(accessRef.current, nextPathname, nextSearch, nextNotFound)) {
       setState((current) => current.kind === "loading" ? current : { kind: "loading" });
       return;
     }
@@ -106,6 +148,10 @@ export function useWorkspaceSession() {
         : { kind: "loading" }
     ));
   }, [needsSessionGate]);
+
+  const handleSameScopeProtectedNav = useCallback(() => {
+    sameScopeGateRef.current = true;
+  }, []);
 
   const handleUnauthenticatedViewChange = useCallback(() => {
     setState((current) =>
@@ -137,6 +183,7 @@ export function useWorkspaceSession() {
   }, []);
 
   const {
+    pathname,
     search,
     view: requestedView,
     notFound,
@@ -156,6 +203,7 @@ export function useWorkspaceSession() {
   } = useWorkspaceNavigation(
     hasProtectedScope,
     handleCrossBoundaryProtectedNav,
+    handleSameScopeProtectedNav,
     handleUnauthenticatedViewChange,
     canSkipSessionGate,
     access,
@@ -181,7 +229,10 @@ export function useWorkspaceSession() {
 
   const dataViewReady = isDataViewReady(view, state);
   const sessionScopeName = notFound ? "not-found" : accessScope(search);
-  const sessionNavGated = sessionView && needsSessionGate(access, search, notFound);
+  const sessionNavGated = sessionView && (
+    (sameScopeGateRef.current && verifiedNavRevision !== navRevision)
+    || needsSessionGate(access, pathname, search, notFound)
+  );
   const verifyingNavigation = protectedView && (
     (checkView && dataViewReady && hasProtectedScope && verifiedNavRevision !== navRevision)
     || (sessionNavGated && state.kind === "session_ready" && access !== undefined && verifiedNavRevision !== navRevision)
@@ -200,6 +251,7 @@ export function useWorkspaceSession() {
 
   const resetScopeWatermarks = useCallback(() => {
     clearRefusal();
+    sameScopeGateRef.current = false;
     verifiedSessionScopesRef.current.clear();
     scopeRevision.current += 1;
     inFlightDataControllerRef.current?.abort();
