@@ -114,26 +114,10 @@ function deniedState(page: Page) {
   return page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
 }
 
-function isCompact(page: Page) {
-  return (page.viewportSize()?.width ?? 1440) < 1024;
-}
-
 async function openNavigation(page: Page): Promise<Locator> {
-  if (!isCompact(page)) {
-    const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(rail).toBeVisible();
-    return rail;
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-  await expect(drawer).toBeVisible();
-  return drawer;
-}
-
-async function closeNavigation(page: Page) {
-  if (!isCompact(page)) return;
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
+  const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(rail).toBeVisible();
+  return rail;
 }
 
 test.describe("each role starts on its own work", () => {
@@ -211,7 +195,6 @@ test.describe("each role starts on its own work", () => {
     for (const label of ["My work", "Audits", "Evidence", "Vendors", "Tests"]) {
       await expect(navigation.getByRole("link", { name: label, exact: true })).toBeVisible();
     }
-    await closeNavigation(page);
 
     await page.getByRole("main").evaluate((main) => {
       const link = document.createElement("a");
@@ -253,7 +236,6 @@ test.describe("one shell for every role", () => {
       const nav = await openNavigation(page);
       await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
       await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
-      if (isCompact(page)) return;
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
       const collapsedTrigger = nav.getByRole("button", { name: new RegExp(`^${roleLabels[access.role]}`) });
       await expect(collapsedTrigger).toBeVisible();
@@ -282,7 +264,6 @@ test.describe("navigation per role", () => {
       const nav = await openNavigation(page);
       await expect(nav.getByRole("link", { name: "My work", exact: true })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
-      await closeNavigation(page);
 
       await page.goto("/controls");
       const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });

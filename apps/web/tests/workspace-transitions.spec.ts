@@ -359,7 +359,7 @@ test("verifies session scope on protected links and history transitions without 
   })).toEqual([]);
 });
 
-test("refreshes authorized checks when a new session for the same reviewer identity has narrower grants", { tag: "@narrow" }, async ({ page }) => {
+test("refreshes authorized checks when a new session for the same reviewer identity has narrower grants", async ({ page }) => {
   const sameReviewer = {
     workspaceId: "alpha",
     memberId: "external-reviewer",
@@ -435,12 +435,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     checks: narrowed ? [sharedCheck, secondSharedCheck] : [revokedCheck, sharedCheck, secondSharedCheck],
   }));
 
-  const viewportWidth = page.viewportSize()?.width ?? 1440;
-  const compact = viewportWidth < 1024;
-  const narrowDetail = viewportWidth < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   const startLeakWatch = (targetSearch: string, terms: string[]) => page.evaluate(({ expectedSearch, forbidden }) => {
     const leaks: string[] = [];
     const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
@@ -465,15 +460,10 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await page.goto("/evidence");
   await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
   const spaInstance = await markSpaInstance(page);
-  const originalSidebar = compact ? undefined : await sidebar.elementHandle();
+  const originalSidebar = await sidebar.elementHandle();
+  expect(originalSidebar).not.toBeNull();
 
-  if (compact) {
-    await toggle.click();
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole("link", { name: "My work", exact: true }).click();
-  } else {
-    await sidebar.getByRole("link", { name: "My work", exact: true }).click();
-  }
+  await sidebar.getByRole("link", { name: "My work", exact: true }).click();
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
 
@@ -504,9 +494,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "More evidence actions", exact: true })).toHaveCount(0);
-    if (originalSidebar) {
-      expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
-    }
+    expect(await sidebar.evaluate((element, original) => element === original, originalSidebar!)).toBe(true);
   } finally {
     holdChecks = undefined;
     releaseChecks?.();
@@ -532,14 +520,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await secondRowLink.focus();
   await secondRowLink.press("Enter");
   await expect(page).toHaveURL("/evidence?check=shared-two");
-  if (narrowDetail) {
-    await expect(page.getByRole("heading", { name: secondSharedCheck.title, exact: true, level: 2 })).toBeFocused();
-  } else {
-    await expect(page.getByRole("link", {
-      name: `${secondSharedCheck.title} ${secondSharedCheck.repository}`,
-      exact: true,
-    })).toBeFocused();
-  }
+  await expect(secondRowLink).toBeFocused();
 
   // History Back/Forward also refreshes checks without exposing the revoked check or unmounting the shell.
   await startLeakWatch("/evidence?check=revoked-grant", [
@@ -565,9 +546,24 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
   expect(await readSpaInstance(page)).toBe(spaInstance);
-  if (originalSidebar) {
-    expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
-  }
+  expect(await sidebar.evaluate((element, original) => element === original, originalSidebar!)).toBe(true);
+  await originalSidebar!.dispose();
+
+  // Verify the < 1024 px EvidenceWorkspace heading-focus branch inline at 360 x 800 without a separate @narrow run.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia("(width < 64rem)").matches))
+    .toBe(true);
+  await page.goto("/evidence");
+  const compactSecondRowLink = page.getByRole("link", {
+    name: `${secondSharedCheck.title} ${secondSharedCheck.repository}`,
+    exact: true,
+  });
+  await expect(compactSecondRowLink).toBeVisible();
+  await compactSecondRowLink.focus();
+  await compactSecondRowLink.press("Enter");
+  await expect(page).toHaveURL("/evidence?check=shared-two");
+  await expect(page.getByRole("heading", { name: secondSharedCheck.title, exact: true, level: 2 })).toBeFocused();
 });
 
 test("ignores stale in-flight session monitor 401 after newer checks confirm the same identity, then honors newer 401", async ({ page }) => {

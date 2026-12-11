@@ -106,7 +106,7 @@ async function selectRiskOwner(page: Page, form: Locator, option: RegExp) {
   await selectOption(page, form, /^Risk owner/, option);
 }
 
-test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", { tag: "@narrow" }, async ({ page }) => {
+test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", async ({ page }) => {
   await mockSession(page);
   const assessed: Risk = {
     ...original,
@@ -142,41 +142,33 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(table).toContainText("Medium");
   await expect(table).toContainText("Mitigate");
 
-  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
-  if (narrow) {
-    // Below 640 px a heavy record title links straight to its full record page.
-    await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
-    await titleLink.click();
-    await expect(page).toHaveURL("/risk-register?risk=29");
-  } else {
-    // At 640 px and wider, clicking the row title opens the peek beside the list and pushes URL state.
-    await expect(titleLink).toHaveAttribute("href", /\/risk-register\?peek=risk(%3A|:)29$/);
-    await titleLink.click();
-    await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
-    const peek = page.getByRole("dialog", { name: assessed.title, exact: true });
-    await expect(peek).toBeVisible();
-    await expect(peek).toContainText("Lena Fischer");
-    await expect(peek).toContainText(publicEntry.name);
-    await expect(peek).not.toContainText(publicEntry.id);
-    await expect(peek).not.toContainText(assessed.ownerMemberId);
-    await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/risk-register?risk=29");
+  // At 640 px and wider, clicking the row title opens the peek beside the list and pushes URL state.
+  await expect(titleLink).toHaveAttribute("href", /\/risk-register\?peek=risk(%3A|:)29$/);
+  await titleLink.click();
+  await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
+  const peek = page.getByRole("dialog", { name: assessed.title, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Lena Fischer");
+  await expect(peek).toContainText(publicEntry.name);
+  await expect(peek).not.toContainText(publicEntry.id);
+  await expect(peek).not.toContainText(assessed.ownerMemberId);
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/risk-register?risk=29");
 
-    // Closing the peek returns to the register URL without the peek parameter.
-    await page.keyboard.press("Escape");
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
+  // Closing the peek returns to the register URL without the peek parameter.
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
 
-    // Reopen peek and follow Open full record to the risk page.
-    await titleLink.click();
-    await expect(peek).toBeVisible();
-    await peek.getByRole("link", { name: "Open full record", exact: true }).click();
-    await expect(page).toHaveURL("/risk-register?risk=29");
-  }
+  // Reopen peek and follow Open full record to the risk page.
+  await titleLink.click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page).toHaveURL("/risk-register?risk=29");
 
   // Full risk record page: breadcrumb back to register, H1 title, Reassess risk primary, tabs.
   await expect(page.getByRole("heading", { name: assessed.title, level: 1 })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }))
-    .toHaveAttribute("href", "/risk-register");
+  const backToRegister = page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true });
+  await expect(backToRegister).toHaveAttribute("href", "/risk-register");
   await expect(page.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment controls", exact: true })).toBeVisible();
 
@@ -190,6 +182,21 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await page.getByRole("button", { name: /^History/ }).click();
   await expect(page).toHaveURL("/risk-register?risk=29&tab=history");
   await expect(page.getByRole("list", { name: "Risk revisions" })).toContainText("Revision 1");
+
+  // Below 640 px, NarrowRiskRow switches the row title to a direct full-record link instead of opening a peek.
+  await backToRegister.click();
+  await expect(page).toHaveURL("/risk-register");
+  await expect(table).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia("(width < 40rem)").matches))
+    .toBe(true);
+  await expect(table.locator("thead th")).toHaveCount(1);
+  await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
+  await titleLink.click();
+  await expect(page).toHaveURL("/risk-register?risk=29");
+  await expect(peek).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: assessed.title, level: 1 })).toBeVisible();
 });
 
 test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", async ({ page }) => {
@@ -225,14 +232,8 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   });
   await page.goto("/?view=risk-register");
   await expect(page.getByRole("heading", { name: "Risks", exact: true, level: 1 })).toBeVisible();
-  const compact = page.viewportSize()!.width < 1024;
-  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
-  const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   await expect(nav.getByRole("link", { name: "Risks", exact: true })).toHaveAttribute("href", "/risk-register");
-  if (compact) {
-    await page.keyboard.press("Escape");
-    await expect(nav).toBeHidden();
-  }
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
@@ -652,51 +653,43 @@ test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back h
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [original], nextBefore: null } }));
 
-  const width = page.viewportSize()?.width ?? 1440;
   await page.goto("/overview");
   await expect(page).toHaveURL(/\/$/);
-  if (width < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
-  } else {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
-  }
+  await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page).toHaveURL("/risk-register");
   const table = page.getByRole("table", { name: "Recorded risks" });
   await expect(table).toBeVisible();
 
-  if (width >= 640) {
-    const titleLink = table.getByRole("link", { name: original.title, exact: true });
-    const peek = page.getByRole("dialog", { name: original.title, exact: true });
+  const titleLink = table.getByRole("link", { name: original.title, exact: true });
+  const peek = page.getByRole("dialog", { name: original.title, exact: true });
 
-    // Browser Back closes an open peek and lands on the register list.
-    await titleLink.click();
-    await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
-    await expect(peek).toBeVisible();
-    await page.goBack();
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
+  // Browser Back closes an open peek and lands on the register list.
+  await titleLink.click();
+  await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
+  await expect(peek).toBeVisible();
+  await page.goBack();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
 
-    // Closing the peek via Escape leaves no dismissed peek entry in Back history.
-    await titleLink.click();
-    await expect(peek).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
-    await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
+  // Closing the peek via Escape leaves no dismissed peek entry in Back history.
+  await titleLink.click();
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
 
-    // Closing the peek via its Close button also leaves clean Back history.
-    await page.goForward();
-    await expect(page).toHaveURL("/risk-register");
-    await titleLink.click();
-    await expect(peek).toBeVisible();
-    await peek.getByRole("button", { name: "Close", exact: true }).first().click();
-    await expect(peek).toHaveCount(0);
-    await expect(page).toHaveURL("/risk-register");
-    await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
-  }
+  // Closing the peek via its Close button also leaves clean Back history.
+  await page.goForward();
+  await expect(page).toHaveURL("/risk-register");
+  await titleLink.click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL("/risk-register");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
 
   // A direct deep-link to a peek closes cleanly onto /risk-register without leaving the app.
   await page.goto("/risk-register?peek=risk:29");

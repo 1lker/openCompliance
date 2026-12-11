@@ -92,6 +92,14 @@ async function setViewportAcross640(page: Page, width: number) {
   await waitForFiniteAnimations(page);
 }
 
+async function setViewportDesktopSplit(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia("(width < 64rem)").matches))
+    .toBe(false);
+  await waitForFiniteAnimations(page);
+}
+
 async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -504,4 +512,34 @@ test("a focused check table cell control keeps focus and DOM identity across 640
   await linkHandle!.dispose();
   await cellHandle.dispose();
   await selectorHandle!.dispose();
+
+  // At desktop split width (>= 1024 px), keyboard resizing the SplitView separator narrows the
+  // reading pane to its 320 px minimum and preserves the user-moved width across desktop resizes.
+  await setViewportDesktopSplit(page, 1440);
+  const splitSurface = page.locator(".oc-split-surface");
+  const detailPane = page.getByRole("complementary", { name: "Selected check", exact: true });
+  const separator = page.getByRole("separator", { name: "Resize selected check", exact: true });
+  await expect(detailPane).toBeVisible();
+  await expect(separator).toBeVisible();
+  await expect
+    .poll(() => detailPane.evaluate((el) => Math.round(el.getBoundingClientRect().width)))
+    .toBeGreaterThan(400);
+  const surfaceWidthAt1440 = await splitSurface.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+  await separator.focus();
+  await expect(separator).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect
+    .poll(() => detailPane.evaluate((el) => Math.round(el.getBoundingClientRect().width)), { timeout: 3000 })
+    .toBeLessThanOrEqual(336);
+
+  await setViewportDesktopSplit(page, 1280);
+  await expect
+    .poll(() => splitSurface.evaluate((el) => Math.round(el.getBoundingClientRect().width)))
+    .toBeLessThan(surfaceWidthAt1440);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(
+    await detailPane.evaluate((el) => Math.round(el.getBoundingClientRect().width)),
+    "User-resized SplitView pane stays at its narrowed width across desktop viewport resizes",
+  ).toBeLessThanOrEqual(336);
 });
