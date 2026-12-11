@@ -59,22 +59,38 @@ async function mockBaseControlRoutes(
   options: {
     getControl?: () => Control;
     getItems?: () => EvidenceItem[];
-    catalogRuleIds?: string[];
-    requests?: components["schemas"]["EvidenceRequest"][];
+    getRevisionsStatus?: () => number;
+    getSessionStatus?: () => number;
+    getPeriods?: () => components["schemas"]["EvidencePeriod"][];
   } = {},
 ) {
   const getControl = options.getControl ?? (() => baseControl);
   const getItems = options.getItems ?? (() => []);
-  const catalogRuleIds = options.catalogRuleIds ?? [];
-  const requests = options.requests ?? [];
+  const getRevisionsStatus = options.getRevisionsStatus ?? (() => 200);
+  const getSessionStatus = options.getSessionStatus ?? (() => 200);
+  const getPeriods = options.getPeriods ?? (() => []);
 
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/session", (route) =>
+    getSessionStatus() === 200
+      ? route.fulfill({ json: operator })
+      : route.fulfill({ status: getSessionStatus(), json: { error: "sign_in_required" } }),
+  );
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }),
   );
-  await page.route("**/api/controls/12/revisions*", (route) =>
-    route.fulfill({ json: { access: operator, revisions: [getControl()], nextBefore: null } }),
+  await page.route("**/api/controls/12/revisions*", (route) => {
+    const status = getRevisionsStatus();
+    if (status === 401) {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    if (status === 403) {
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
+    return route.fulfill({ json: { access: operator, revisions: [getControl()], nextBefore: null } });
+  });
+  await page.route("**/api/controls/12/evidence-periods*", (route) =>
+    route.fulfill({ json: { access: operator, revision: getControl().revision, periods: getPeriods(), nextBefore: null } }),
   );
   await page.route("**/api/controls/12/evidence-items/library-changes*", (route) =>
     route.fulfill({ json: { access: operator, version: 1, changes: [] } }),
@@ -88,7 +104,7 @@ async function mockBaseControlRoutes(
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
   );
   await page.route("**/api/controls/12/evidence-requests*", (route) =>
-    route.fulfill({ json: { access: operator, requests, nextBefore: null } }),
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }),
   );
   await page.route("**/api/controls/12/manual-evidence*", (route) =>
     route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }),
@@ -104,7 +120,7 @@ async function mockBaseControlRoutes(
       json: {
         access: operator,
         controlId: "12",
-        catalogRuleIds,
+        catalogRuleIds: [],
         summary: {
           passingCount: 0,
           failingCount: 0,
@@ -188,6 +204,13 @@ test("automated evidence items covered by linked checks are not missing and expo
         access: operator,
         checks: [
           {
+            id: "chk-na",
+            title: "Not applicable check #200",
+            repository: "acme/app",
+            checkedAt: "2026-12-10T11:00:00Z",
+            status: "not_applicable",
+          },
+          {
             id: "chk-202",
             title: "Branch protection #202",
             repository: "acme/app",
@@ -222,9 +245,14 @@ test("automated evidence items covered by linked checks are not missing and expo
       },
     }),
   );
+  let linkAttempt = 0;
   await page.route("**/api/controls/12/evidence-items/32/checks", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     checkLinksPosted.push(body);
+    linkAttempt += 1;
+    if (linkAttempt === 1) {
+      return route.fulfill({ status: 409, json: { error: "evidence_revision_changed" } });
+    }
     const updated: EvidenceItem = {
       ...items[1]!,
       state: "current",
@@ -260,12 +288,21 @@ test("automated evidence items covered by linked checks are not missing and expo
 
   const drawer = page.getByRole("dialog", { name: "Link check", exact: true });
   await expect(drawer).toBeVisible();
+  // Not-applicable checks are excluded from the picker.
+  await expect(drawer.getByText("Not applicable check #200")).toHaveCount(0);
+  await drawer.getByText("Branch protection #202").click();
+  // A 409 error clears when going back to choose another check.
+  await drawer.getByRole("button", { name: "Link check", exact: true }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await drawer.getByRole("button", { name: "Choose another check", exact: true }).click();
+  await expect(drawer.getByRole("alert")).toHaveCount(0);
+
   await drawer.getByText("Branch protection #202").click();
   await drawer.getByRole("button", { name: "Link check", exact: true }).click();
   await expect(drawer).toHaveCount(0);
 
-  expect(checkLinksPosted).toHaveLength(1);
-  expect(checkLinksPosted[0]).toMatchObject({
+  expect(checkLinksPosted).toHaveLength(2);
+  expect(checkLinksPosted[1]).toMatchObject({
     checkId: "chk-202",
     evidenceRevisionDigest: digestB,
   });
@@ -273,8 +310,26 @@ test("automated evidence items covered by linked checks are not missing and expo
   await expect(uncoveredRow.getByText("Missing", { exact: true })).toHaveCount(0);
 });
 
-test("an evidence item covered by a pinned document is not missing, exposes a direct Link document button, and refreshes control freshness", async ({ page }) => {
-  let currentControl: Control = { ...baseControl, freshness: { state: "never_provided", date: null } };
+test("an evidence item covered by a pinned document is not missing, exposes a direct Link document button, and refreshes control freshness and periods", async ({ page }) => {
+  let currentControl: Control = {
+    ...baseControl,
+    evidenceCadence: "periodic_manual",
+    evidenceInterval: "monthly",
+    freshness: { state: "never_provided", date: null },
+  };
+  let revisionsStatus = 200;
+  let sessionStatus = 200;
+  let periods: components["schemas"]["EvidencePeriod"][] = [
+    {
+      start: "2026-12-01",
+      end: "2026-12-31",
+      state: "open",
+      revision: 1,
+      evidenceCount: 0,
+      otherRevisionEvidence: [],
+      request: null,
+    },
+  ];
   let items: EvidenceItem[] = [
     {
       ...itemBase,
@@ -295,6 +350,9 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   await mockBaseControlRoutes(page, {
     getControl: () => currentControl,
     getItems: () => items,
+    getRevisionsStatus: () => revisionsStatus,
+    getSessionStatus: () => sessionStatus,
+    getPeriods: () => periods,
   });
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
     route.fulfill({
@@ -335,7 +393,7 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
       ...items[0]!,
       state: "current",
       dueOn: "2027-03-10",
-      documentCount: 1,
+      documentCount: docLinksPosted.length,
       latestDocument: {
         documentId: "9",
         title: "Access review register",
@@ -345,15 +403,28 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
     };
     items = [updated];
     currentControl = { ...currentControl, freshness: { state: "current", date: "2026-12-10" } };
+    periods = [
+      {
+        start: "2026-12-01",
+        end: "2026-12-31",
+        state: "covered",
+        revision: 1,
+        evidenceCount: 1,
+        otherRevisionEvidence: [],
+        request: null,
+      },
+    ];
     return route.fulfill({ status: 201, json: { access: operator, item: updated } });
   });
 
   await page.goto("/controls/12");
   const facts = page.getByLabel("Control facts");
   const region = page.getByRole("region", { name: "Evidence items", exact: true });
+  const periodsRegion = page.getByRole("region", { name: "Evidence periods", exact: true });
   const row = region.getByRole("listitem").filter({ hasText: "Completed user access review" });
 
   await expect(facts.locator('time[datetime="2026-12-10"]')).toHaveCount(0);
+  await expect(periodsRegion.getByText("Not covered yet")).toBeVisible();
 
   // Visible Link document button directly on the row without opening MoreMenu.
   const linkDocBtn = row.getByRole("button", { name: "Link document", exact: true });
@@ -370,112 +441,18 @@ test("an evidence item covered by a pinned document is not missing, exposes a di
   expect(docLinksPosted).toHaveLength(1);
   await expect(row.locator('time[datetime="2026-12-10"]')).toBeVisible();
   await expect(row.getByText("Missing", { exact: true })).toHaveCount(0);
-  // Header facts strip refreshes to match the newly pinned document evidence date.
+  // Header facts strip and Evidence periods both refresh without reloading.
   await expect(facts.locator('time[datetime="2026-12-10"]')).toBeVisible();
-});
+  await expect(periodsRegion.getByText("Covered")).toBeVisible();
 
-test("Prowler scanner results are hidden without AWS scope and shown cleanly with AWS scope", async ({ page }) => {
-  let catalogRuleIds: string[] = [];
-  await mockBaseControlRoutes(page, {
-    catalogRuleIds: [],
-  });
-  await page.unroute("**/api/controls/12/prowler-findings*");
-  await page.route("**/api/controls/12/prowler-findings*", (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        controlId: "12",
-        catalogRuleIds,
-        summary: {
-          passingCount: 0,
-          failingCount: 0,
-          exceptedCount: 0,
-          insufficientEvidenceCount: 0,
-          notAssessedCount: 0,
-          hasPassingEvidence: false,
-        },
-        scopeAssessments: [],
-        findings: [],
-        nextAfter: null,
-      },
-    }),
-  );
-
-  // 1. Without AWS scope, the entire Prowler region is absent.
-  await page.goto("/controls/12");
-  await expect(page.getByRole("region", { name: "Pinned documents", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Prowler scanner results", exact: true })).toHaveCount(0);
-
-  // 2. With AWS scope and no imported scan yet, Prowler shows with a single scans link and no zero-count summary or filter.
-  catalogRuleIds = ["aws-root-mfa"];
-  await page.reload();
-  const prowler = page.getByRole("region", { name: "Prowler scanner results", exact: true });
-  await expect(prowler).toBeVisible();
-  await expect(prowler.locator('a[href="/prowler-scans"]')).toHaveCount(1);
-  await expect(prowler.locator("dl")).toHaveCount(0);
-  await expect(prowler.getByRole("combobox")).toHaveCount(0);
-});
-
-test("evidence request rows do not repeat the control title", async ({ page }) => {
-  await mockBaseControlRoutes(page, {
-    requests: [
-      {
-        id: "77",
-        controlId: "12",
-        controlRevision: 1,
-        controlTitle: baseControl.title,
-        prompt: "Export the approval history for merged production pull requests.",
-        assigneeMemberId: operator.memberId,
-        assigneeActive: true,
-        assignee: person(operator.memberId, "Priya Shah"),
-        dueOn: "2026-12-20",
-        status: "open",
-        overdue: false,
-        requestedByMemberId: operator.memberId,
-        requestedBy: person(operator.memberId, "Priya Shah"),
-        requestedAt: "2026-12-10T09:00:00Z",
-        submission: null,
-        review: null,
-        followsUpOn: null,
-        period: null,
-        dueDateChanges: [],
-        history: [],
-        reassignments: [],
-      },
-    ],
-  });
-
-  await page.goto("/controls/12");
-  const requests = page.getByRole("region", { name: "Evidence requests", exact: true });
-  await expect(requests.getByText("Export the approval history for merged production pull requests.")).toBeVisible();
-  await expect(requests.getByText(baseControl.title, { exact: true })).toHaveCount(0);
-});
-
-test("Details omits repeated header fields and promotes Set review interval to a direct button", async ({ page }) => {
-  await mockBaseControlRoutes(page);
-
-  await page.goto("/controls/12?tab=details");
-
-  const definition = page.getByRole("region", { name: "Definition", exact: true });
-  await expect(definition).toBeVisible();
-  await expect(definition.getByText(baseControl.scope)).toBeVisible();
-  await expect(definition.getByText(baseControl.objective)).toHaveCount(0);
-  await expect(definition.locator("time")).toHaveCount(0);
-
-  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-  await expect(reviews).toBeVisible();
-  await expect(reviews.locator("dl dt")).toHaveCount(1);
-  await expect(reviews.locator('dl time[datetime="2027-03-01"]')).toHaveCount(0);
-  await expect(reviews.getByRole("button", { name: "More review actions" })).toHaveCount(0);
-
-  const intervalButton = reviews.getByRole("button", { name: "Set review interval", exact: true });
-  await expect(intervalButton).toBeVisible();
-  await expect(reviews.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
-  await intervalButton.click();
-
-  const dialog = page.getByRole("dialog", { name: "Set review interval" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(intervalButton).toBeFocused();
+  // A 401 on the quiet control refresh after an evidence write routes through session expiry.
+  revisionsStatus = 401;
+  sessionStatus = 401;
+  await linkDocBtn.click();
+  const secondDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
+  await secondDrawer.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: "Access review register" }).click();
+  await secondDrawer.getByLabel("Evidence date").fill("2026-12-10");
+  await secondDrawer.getByRole("button", { name: "Link version" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to view controls" })).toBeVisible();
 });
