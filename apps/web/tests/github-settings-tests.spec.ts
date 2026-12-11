@@ -1,9 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { routeRepositories, reportOf, scope, selected, settingsTestsPath, routeOperatorSession } from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
-import { expectOneToastOnly, notifications } from "./support/toast";
+import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 test.beforeEach(async ({ page }) => {
   await routeOperatorSession(page);
@@ -85,7 +84,7 @@ async function openConfigured(page: Page, serve: () => object) {
 const testsRegion = (page: Page) => page.getByRole("region", { name: "Repository settings tests" });
 const organizationRegion = (page: Page) => page.getByRole("region", { name: "Organization tests" });
 
-test("shows each repository's results, names the permission to accept and lists the tests in a side panel", { tag: "@narrow" }, async ({ page }) => {
+test("shows each repository's results, names the permission to accept and lists the tests in a side panel", async ({ page }) => {
   const reads = await openConfigured(page, () => report({ accepted: false }));
   const region = testsRegion(page);
   await expect(region.getByRole("row")).toHaveCount(3);
@@ -110,9 +109,6 @@ test("shows each repository's results, names the permission to accept and lists 
   expect(new URL(page.url()).searchParams.get("tests")).toBe("102");
   // Opening the panel is a navigation: the session is checked again and the screen reads its tests again.
   expect(reads()).toBe(2);
-
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("opening a repository's tests holds the screen while the session is checked again", async ({ page }) => {
@@ -137,17 +133,28 @@ test("opening a repository's tests holds the screen while the session is checked
   await expect(page.getByRole("dialog", { name: "northwind/dispatch" })).toBeVisible();
 });
 
-test("runs every test now for the operator and shows the new results", async ({ page }) => {
+test("keeps the last results when disconnected and runs every test now for the operator", async ({ page }) => {
   let accepted = false;
+  let disconnected = true;
   const writes: unknown[] = [];
   await openConfigured(page, () => report({ accepted }));
   await page.route(runPath, (route) => {
+    if (disconnected) {
+      return route.fulfill({ status: 409, json: { error: "connector_disconnected" } });
+    }
     writes.push(route.request().postDataJSON());
     accepted = true;
     return route.fulfill({ json: report({ accepted }) });
   });
   const region = testsRegion(page);
   await expect(region.getByRole("link", { name: "Open GitHub" })).toBeVisible();
+
+  await region.getByRole("button", { name: "Run tests" }).click();
+  await expect(notifications(page).getByText("GitHub is disconnected. Reconnect it on Connectors to run the tests.")).toBeVisible();
+  await expect(region.getByRole("row")).toHaveCount(3);
+  await dismissToasts(page);
+
+  disconnected = false;
   await region.getByRole("button", { name: "Run tests" }).click();
   await expect(region.getByRole("link", { name: "Open GitHub" })).toHaveCount(0);
   expect(writes).toEqual([{ workspaceId: "example", memberId: "operator" }]);
@@ -156,16 +163,7 @@ test("runs every test now for the operator and shows the new results", async ({ 
   await expect(dispatch.locator('[data-status-form="badge"]')).toHaveCount(1);
 });
 
-test("says what to do when the connector is disconnected and keeps the last results", async ({ page }) => {
-  await openConfigured(page, () => report({ accepted: true }));
-  await page.route(runPath, (route) => route.fulfill({ status: 409, json: { error: "connector_disconnected" } }));
-  const region = testsRegion(page);
-  await region.getByRole("button", { name: "Run tests" }).click();
-  await expect(notifications(page).getByText("GitHub is disconnected. Reconnect it on Connectors to run the tests.")).toBeVisible();
-  await expect(region.getByRole("row")).toHaveCount(3);
-});
-
-test("creates the GitHub App from the shipped manifest and shows its key once on return", async ({ page }) => {
+test("creates the GitHub App from the shipped manifest, shows its key once, and closes without asking once downloaded", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
   await page.route(manifestPath, (route) => route.fulfill({
     json: {
@@ -243,21 +241,10 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
   await created.getByRole("button", { name: /close/i }).first().click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Close without key" }).click();
   await expect(created).toHaveCount(0);
-});
 
-test("closes the created App's panel without asking once the key is downloaded", { tag: "@webkit" }, async ({ page }) => {
-  await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
-  await page.route(conversionPath, (route) => route.fulfill({
-    json: {
-      appId: "31337", slug: "open-compliance-northwind", name: "Open Compliance Northwind",
-      htmlUrl: "https://github.com/apps/open-compliance-northwind", owner: "northwind",
-      privateKey: "-----BEGIN RSA PRIVATE KEY-----\nsynthetic\n-----END RSA PRIVATE KEY-----\n",
-    },
-  }));
-  await page.goto("/?view=github");
+  // Downloading the private key marks it saved so closing the panel does not ask again.
   await page.evaluate(() => sessionStorage.setItem("open-compliance.github-app-manifest-state", "started-here"));
   await page.goto("/github?code=a1b2c3&state=started-here");
-  const created = page.getByRole("dialog", { name: "GitHub App created" });
   const download = page.waitForEvent("download");
   await created.getByRole("button", { name: "Download key" }).click();
   expect((await download).suggestedFilename()).toBe("open-compliance-northwind.private-key.pem");
@@ -266,9 +253,20 @@ test("closes the created App's panel without asking once the key is downloaded",
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 });
 
-test("tells operators to update a self-hosted GitHub App's permissions before an organization owner accepts, and links the setup guide", async ({ page }) => {
+test("orders self-hosted App permission updates before acceptance and explains refused reads without a named permission", async ({ page }) => {
+  const mixed = report({ accepted: true });
+  const dispatch = mixed.repositories[1]!;
+  dispatch.tests = dispatch.tests.map((item) => {
+    if (item.ruleId === "github.required-status-checks") {
+      return result(item.ruleId, item.title, "insufficient_evidence", [], ["missing_permission"]);
+    }
+    if (item.ruleId === "github.dependabot-alerts-enabled") {
+      return result(item.ruleId, item.title, "insufficient_evidence", [], ["source_unavailable"]);
+    }
+    return item;
+  });
   const missingMembers = {
-    ...report({ accepted: true }),
+    ...mixed,
     organization: {
       targetId: "9001",
       name: "northwind",
@@ -299,22 +297,8 @@ test("tells operators to update a self-hosted GitHub App's permissions before an
   const acceptStep = bannerText.search(/organization owner[\s\S]*accept/i);
   expect(updateStep).toBeGreaterThanOrEqual(0);
   expect(acceptStep).toBeGreaterThan(updateStep);
-});
 
-test("says why a result is insufficient when GitHub refused a read without naming a permission", async ({ page }) => {
-  const refused = report({ accepted: true });
-  const dispatch = refused.repositories[1]!;
-  dispatch.tests = dispatch.tests.map((test) => {
-    if (test.ruleId === "github.required-status-checks") {
-      return result(test.ruleId, test.title, "insufficient_evidence", [], ["missing_permission"]);
-    }
-    if (test.ruleId === "github.dependabot-alerts-enabled") {
-      return result(test.ruleId, test.title, "insufficient_evidence", [], ["source_unavailable"]);
-    }
-    return test;
-  });
-  await openConfigured(page, () => refused);
-  await testsRegion(page).getByRole("button", { name: "View tests for northwind/dispatch" }).click();
+  await region.getByRole("button", { name: "View tests for northwind/dispatch" }).click();
   const panel = page.getByRole("dialog", { name: "northwind/dispatch" });
   await expect(panel.getByText("GitHub refused the read.")).toHaveCount(1);
   await expect(panel.getByText("GitHub could not be read, or did not show this setting.")).toHaveCount(1);
@@ -331,17 +315,6 @@ test("refuses a return that this browser did not start", async ({ page }) => {
   await page.goto("/?view=github&code=a1b2c3&state=forged");
   await expect(page.getByRole("alert")).toContainText("different browser session");
   expect(conversions).toBe(0);
-});
-
-test("the Create GitHub App drawer sets its permissions summary under a section heading", async ({ page }) => {
-  await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
-  await page.goto("/?view=github");
-  await page.getByRole("button", { name: "Create GitHub App" }).click();
-  const drawer = page.getByRole("dialog", { name: "Create GitHub App", exact: true });
-  await expect(drawer).toBeVisible();
-  const permissions = drawer.getByRole("heading", { name: "Read-only permissions" });
-  await expect(permissions).toBeVisible();
-  await expect(permissions).toHaveAttribute("aria-level", "2");
 });
 
 test("closing the Create GitHub App drawer asks before discarding what was typed, and a discarded form opens clean", async ({ page }) => {

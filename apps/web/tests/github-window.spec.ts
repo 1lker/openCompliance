@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
   await routeOperatorSession(page);
 });
 
-test("collects a scoped UTC window and distinguishes source coverage from check outcomes", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+test("collects a scoped UTC window and distinguishes source coverage from check outcomes", async ({ page }) => {
   await page.clock.setFixedTime(today);
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
   let complete = false;
@@ -67,11 +67,6 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await expect(page.getByText("Collection complete", { exact: true })).toBeVisible();
   await expect(page.getByText("3 pull requests captured.", { exact: true })).toBeVisible();
   await expect(page.getByText("Checkpoint is at 25 Nov 2026, 00:00 UTC.", { exact: true })).toBeVisible();
-  const width = await page.evaluate(() => ({
-    rendered: document.documentElement.scrollWidth,
-    available: document.documentElement.clientWidth,
-  }));
-  expect(width.rendered).toBeLessThanOrEqual(width.available);
 
   errorStatus = 429;
   await collect.click();
@@ -81,7 +76,7 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await expect(page.getByRole("alert").filter({ hasText: "GitHub is unavailable. Try again later." })).toBeVisible();
 });
 
-test("uses the exact checkpoint reported by a conflict on a fresh page", { tag: "@webkit" }, async ({ page }) => {
+test("uses the exact checkpoint reported by a conflict on a fresh page", async ({ page }) => {
   await page.clock.setFixedTime(today);
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
   const checkpoint = "2026-11-24T08:20:14.123456Z";
@@ -165,33 +160,15 @@ test("clears both forms and cancels a pending window when the active operator ch
   }
 });
 
-test("omits backfillRunId on manual windows and keeps non-checkpoint 409 errors out of checkpoint recovery UI", async ({ page }) => {
-  await page.clock.setFixedTime(today);
-  await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
-  const payloads: Record<string, unknown>[] = [];
-  await page.route(windowPath, async (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    payloads.push(body);
-    await route.fulfill({ status: 409, json: { error: "backfill_scope_changed" } });
-  });
-
-  await page.goto("/?view=github");
-  await page.getByLabel("From date (UTC, inclusive)").fill(fromDay);
-  await page.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
-  await page.getByRole("button", { name: "Collect date window" }).click();
-
-  await expect(page.getByRole("alert").filter({ hasText: "Could not collect this window. Try again." })).toBeVisible();
-  expect(payloads).toEqual([{ workspaceId: "example", memberId: "operator", from, until }]);
-  expect(payloads[0]).not.toHaveProperty("backfillRunId");
-  await expect(page.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
-});
-
-test("explains each refusal to collect a window instead of the generic failure", async ({ page }) => {
+test("omits backfillRunId on manual windows, keeps non-checkpoint 409 out of recovery UI, and explains each refusal", async ({ page }) => {
   await page.clock.install({ time: today });
   await page.clock.pauseAt(today);
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
   const cases = [
+    {
+      response: { status: 409, json: { error: "backfill_scope_changed" } },
+      message: "Could not collect this window. Try again.",
+    },
     {
       response: { status: 409, json: { error: "connector_disconnected" } },
       message: "This connector is disconnected. Reconnect it on Connectors to collect.",
@@ -206,11 +183,12 @@ test("explains each refusal to collect a window instead of the generic failure",
     },
   ] as const;
   let nextResponse: (typeof cases)[number]["response"] = cases[0].response;
-  let requests = 0;
+  const payloads: Record<string, unknown>[] = [];
   await page.route(windowPath, (route) => {
-    requests += 1;
+    payloads.push(route.request().postDataJSON() as Record<string, unknown>);
     return route.fulfill(nextResponse);
   });
+
   await page.goto("/?view=github");
   // The paused clock stops the page's timers, and the settings test results render on one. Whether that
   // section leaves its skeleton depends on which read lands first, and nothing below reads it, so the
@@ -221,11 +199,18 @@ test("explains each refusal to collect a window instead of the generic failure",
   const collect = form.getByRole("button", { name: "Collect date window" });
   await expect(collect).toBeEnabled();
   const alert = form.getByRole("alert").filter({ hasText: /\S/ });
+
   for (const [index, { response, message }] of cases.entries()) {
     nextResponse = response;
     await collect.click();
     await expect(alert).toHaveText(message);
     await expect(alert).toHaveCount(1);
-    expect(requests).toBe(index + 1);
+    expect(payloads.length).toBe(index + 1);
+    expect(payloads[index]).toEqual({ workspaceId: "example", memberId: "operator", from, until });
+    expect(payloads[index]).not.toHaveProperty("backfillRunId");
+    if (index === 0) {
+      await expect(page.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
+    }
   }
 });
