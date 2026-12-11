@@ -379,6 +379,30 @@ test("targets the chosen or sole selected repository for pull request capture an
   ]);
 });
 
+test("a decision refused because the session ended reaches the server again on the next save", async ({ page }) => {
+  const writes: unknown[] = [];
+  await routeRepositories(page);
+  await page.route(decisionsPath, (route) => {
+    writes.push(route.request().postDataJSON());
+    return writes.length === 1
+      ? route.fulfill({ status: 401, json: { error: "sign_in_required" } })
+      : route.fulfill({ status: 409, json: { error: "repository_not_accessible" } });
+  });
+  await openPage(page);
+
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  await drawer(page).getByRole("radio", { name: /Mark out of scope/ }).check();
+  await drawer(page).getByLabel("Reason").fill("Not ours.");
+  const save = drawer(page).getByRole("button", { name: "Mark out of scope" });
+  await save.click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(drawer(page).getByLabel("Reason")).toHaveValue("Not ours.");
+
+  await save.click();
+  await expect.poll(() => writes.length).toBe(2);
+});
+
 test("shows the denied state when listing, verification, or decisions is refused to this role", async ({ page }) => {
   let refuseListing = true;
   await page.route(repositoriesPath, (request) =>
@@ -409,10 +433,6 @@ test("shows the denied state when listing, verification, or decisions is refused
   await drawer(page).getByRole("radio", { name: /Mark out of scope/ }).check();
   await drawer(page).getByLabel("Reason").fill("Not ours.");
   await drawer(page).getByRole("button", { name: "Mark out of scope" }).click();
-  // FormDrawer keeps typed input open on a 403 save refusal until the member dismisses it.
-  await expect(drawer(page)).toBeVisible();
-  await expect(drawer(page).getByLabel("Reason")).toHaveValue("Not ours.");
-  await expect(drawer(page).locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
   await drawer(page).getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(drawer(page)).toBeHidden();

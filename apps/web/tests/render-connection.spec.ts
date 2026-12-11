@@ -790,11 +790,6 @@ test("403 role_not_allowed during connect, schedule, and disconnect triggers ses
   await connectDrawer.getByLabel(/^Render organization ID/).fill("org-northwind");
   const readsBeforeConnect = sessionReads;
   await connectDrawer.getByRole("button", { name: "Connect Render" }).click();
-  // FormDrawer keeps typed input open on a 403 save refusal until the member dismisses it.
-  await expect(connectDrawer).toBeVisible();
-  await expect(connectDrawer.getByLabel(/^Render workspace ID/)).toHaveValue("tea-northwind");
-  await expect(connectDrawer.getByLabel(/^Render organization ID/)).toHaveValue("org-northwind");
-  await expect(connectDrawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
   await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforeConnect);
   await expect(page.getByText("role_not_allowed")).toHaveCount(0);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);

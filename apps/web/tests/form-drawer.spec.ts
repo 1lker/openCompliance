@@ -249,8 +249,12 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   };
 
   let sessionStatus: 200 | 401 = 200;
+  let sessionAccess: WorkspaceAccess = changeOperator;
   let sessionReads = 0;
   let postMode: "403" | "401" | "201" = "403";
+  let posts = 0;
+  let listRefusal: 403 | null = null;
+  let listReads = 0;
   let savedChanges: Array<Record<string, unknown>> = [];
 
   await page.route("**/api/session", (route) => {
@@ -258,13 +262,14 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
     if (sessionStatus === 401) {
       return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     }
-    return route.fulfill({ json: changeOperator });
+    return route.fulfill({ json: sessionAccess });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/changes/systems*", (route) =>
     route.fulfill({ json: { access: changeOperator, systems: [], nextAfter: null } }));
   await page.route(/\/api\/changes(?:\?|$)/, (route) => {
     if (route.request().method() === "POST") {
+      posts += 1;
       if (postMode === "403") {
         return route.fulfill({ status: 403, json: { error: "forbidden" } });
       }
@@ -321,6 +326,10 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
       savedChanges = [created];
       return route.fulfill({ status: 201, json: { access: changeOperator, change: created } });
     }
+    // The list answers as the server does: refused while the session is gone or the role lost list reads.
+    listReads += 1;
+    if (sessionStatus === 401) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    if (listRefusal === 403) return route.fulfill({ status: 403, json: { error: "forbidden" } });
     return route.fulfill({
       json: {
         access: changeOperator,
@@ -347,6 +356,30 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   const formAlert = (drawer: ReturnType<Page["getByRole"]>) =>
     drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
 
+  /** Leaves the tab and comes back: the list reads again and the session is checked again. */
+  async function returnToTab() {
+    const before = listReads;
+    await page.evaluate(() => {
+      const show = (hidden: boolean) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      };
+      show(true);
+      show(false);
+    });
+    await expect.poll(() => listReads).toBeGreaterThan(before);
+  }
+
+  /** Runs two background session checks, so the first one's answer has been applied when this returns. */
+  async function checkSessionInBackground() {
+    for (let check = 0; check < 2; check += 1) {
+      const before = sessionReads;
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect.poll(() => sessionReads).toBeGreaterThan(before);
+    }
+  }
+
   // 1. 403 on save keeps the drawer open with typed input and an inline alert, then refuses once dismissed.
   await page.goto("/changes");
   const drawer403 = await openAndFillChange("Emergency firewall rule update", "Allow outbound telemetry from staging cluster.");
@@ -361,17 +394,30 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect.poll(() => sessionReads).toBeGreaterThan(readsBefore403);
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
 
+  // The register behind withdraws when its list is refused on a return to the tab; the drawer stays.
+  listRefusal = 403;
+  await returnToTab();
+  await expect(page.getByText("Changes unavailable", { exact: true })).toBeAttached();
+  await expect(drawer403.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Emergency firewall rule update");
+
+  // A role change the background check finds waits for the drawer to close.
+  sessionAccess = { ...changeOperator, capabilities: changeOperator.capabilities?.filter(({ capability }) => capability !== "program_management") };
+  await checkSessionInBackground();
+  await expect(drawer403.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Emergency firewall rule update");
+
   await drawer403.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(drawer403).toBeHidden();
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  sessionAccess = changeOperator;
+  listRefusal = null;
 
   // 2. 401 on save keeps the drawer open with typed input, and retrying after re-signing-in saves cleanly.
   await page.goto("/changes");
   const drawer401 = await openAndFillChange("Production egress update", "Allow collector webhook traffic.");
   postMode = "401";
-  sessionStatus = 401;
   await drawer401.getByRole("button", { name: "Save change", exact: true }).click();
+  sessionStatus = 401;
 
   await expect(drawer401).toBeVisible();
   await expect(drawer401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Production egress update");
@@ -379,11 +425,16 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(formAlert(drawer401)).toBeVisible();
   await expect(formAlert(drawer401)).not.toContainText(/401|403|forbidden|role_not_allowed|sign_in_required|unauthenticated/i);
   await expect(page.getByLabel("Access code")).toHaveCount(0);
+  // The background check confirms the session ended; the drawer that holds the refused save stays.
+  await checkSessionInBackground();
+  await expect(drawer401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Production egress update");
 
   sessionStatus = 200;
   postMode = "201";
+  const postsBeforeRetry = posts;
   await drawer401.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(drawer401).toBeHidden();
+  expect(posts - postsBeforeRetry).toBe(1);
   await expect(page.getByLabel("Access code")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Production egress update" })).toBeVisible();
   const createdPeek = page.getByRole("dialog", { name: "Production egress update" });
@@ -392,18 +443,42 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
     await expect(createdPeek).toBeHidden();
   }
 
-  // 3. Dismissing a drawer after a 401 save error proceeds to sign-in.
+  // 3. Once a check confirms the member signed in again, dismissing the drawer leaves them on the register.
+  const drawerSignedIn = await openAndFillChange("Vendor portal update", "Rotate the vendor portal certificate.");
+  postMode = "401";
+  await drawerSignedIn.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(formAlert(drawerSignedIn)).toBeVisible();
+  await checkSessionInBackground();
+  await drawerSignedIn.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawerSignedIn).toBeHidden();
+  await expect(page.getByRole("button", { name: "New change", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
+
+  // 4. Dismissing a drawer after a 401 save error proceeds to sign-in, also after the list behind it was refused.
   const drawerDismiss401 = await openAndFillChange("Staging DNS adjustment", "Point staging webhook to new collector.");
   postMode = "401";
-  sessionStatus = 401;
   await drawerDismiss401.getByRole("button", { name: "Save change", exact: true }).click();
+  sessionStatus = 401;
 
   await expect(drawerDismiss401).toBeVisible();
   await expect(drawerDismiss401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Staging DNS adjustment");
   await expect(formAlert(drawerDismiss401)).toBeVisible();
+  await returnToTab();
+  await expect(page.getByText("Changes unavailable", { exact: true })).toBeAttached();
+  await expect(drawerDismiss401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Staging DNS adjustment");
 
   await drawerDismiss401.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(drawerDismiss401).toBeHidden();
   await expect(page.getByLabel("Access code")).toBeVisible();
+
+  // 5. A sign-out the background check finds while a drawer only holds typed text reaches the sign-in at once.
+  sessionStatus = 200;
+  await page.goto("/changes");
+  const drawerDraft = await openAndFillChange("Draft only", "Never saved.");
+  sessionStatus = 401;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(drawerDraft).toHaveCount(0);
 });

@@ -323,3 +323,30 @@ test("discards a held control revision response when the operator selects anothe
   await expect(preview).not.toContainText(current.scope);
   await expect(form.getByRole("combobox", { name: "Control revision", exact: true })).toHaveCount(0);
 });
+
+test("a refused link leaves the treatment control form open to close or retry", async ({ page }) => {
+  await sessions(page);
+  const writes: LinkInput[] = [];
+  await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [current], nextBefore: null } }));
+  await page.route(treatmentPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
+    writes.push(route.request().postDataJSON() as LinkInput);
+    if (writes.length === 1) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    return route.fulfill({ status: 200, json: { access: operator, link: {
+      ...oldLink, id: "37", riskRevision: risk.revision, controlRevision: current.revision, controlTitle: current.title,
+    } } });
+  });
+
+  const section = await openTreatmentControls(page);
+  const form = await addControl(page, section);
+  await form.getByRole("combobox", { name: /^Control\b/ }).first().click();
+  await page.getByRole("option", { name: /^Approve deployments/ }).first().click();
+  await form.getByRole("button", { name: "Link treatment control" }).click();
+  await expect(form.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
+
+  await form.getByRole("button", { name: "Link treatment control" }).click();
+  await expect(form).toBeHidden();
+  expect(writes).toHaveLength(2);
+  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toContainText(current.title);
+});
