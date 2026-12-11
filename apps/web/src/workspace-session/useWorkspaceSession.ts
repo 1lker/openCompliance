@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
-import { sameAccess, sessionScopeKey } from "../shared/access";
+import { sameAccess, sameMember, sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
@@ -401,7 +401,7 @@ export function useWorkspaceSession() {
         && existing.navRevision === startedNav
         && existing.sessionKey === key
       ) {
-        if (deferFormAuthFailure(403, existing.deferred, "save")) return;
+        if (deferFormAuthFailure(403, existing.deferred)) return;
       }
       let pendingAction: () => void = () => {
         if (scopeRevision.current !== revision || navRevisionRef.current !== startedNav) return;
@@ -424,7 +424,7 @@ export function useWorkspaceSession() {
           }
         },
       };
-      if (deferFormAuthFailure(403, deferred, "save")) {
+      if (deferFormAuthFailure(403, deferred)) {
         const entry = { navRevision: startedNav, sessionKey: key, revision, inFlight: true, deferred };
         deferredRefusalRef.current = entry;
         void loadSession().then((session) => {
@@ -440,7 +440,8 @@ export function useWorkspaceSession() {
             setState({ kind: "loading" });
             setAttempt((value) => value + 1);
           };
-          if (dismissed) applySessionChange();
+          // Another member's session is applied at once: the drawer keeps input only while the same member recovers.
+          if (dismissed || !sameMember(confirmed, session)) applySessionChange();
           else pendingAction = applySessionChange;
         }, (sessionError: unknown) => {
           entry.inFlight = false;
@@ -454,6 +455,7 @@ export function useWorkspaceSession() {
               applyExpiry();
             } else {
               pendingAction = applyExpiry;
+              deferred.signInSince = authClock.current;
               updateDeferredFormAuthFailure(401, deferred);
             }
           }
@@ -471,7 +473,8 @@ export function useWorkspaceSession() {
         onDismiss: () => {
           if (scopeRevision.current === revision) discardScope({ kind: "sign_in" });
         },
-      }, "save")) {
+        signInSince: authClock.current,
+      })) {
         return;
       }
       discardScope(failure);

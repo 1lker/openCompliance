@@ -11,8 +11,8 @@ import { CheckTable } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
 
-function focusCompactDetail(heading: HTMLHeadingElement | null) {
-  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) heading?.focus();
+function focusCompactDetail(target: HTMLElement | null) {
+  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) target?.focus();
 }
 
 export default function EvidenceWorkspace({
@@ -74,6 +74,7 @@ export default function EvidenceWorkspace({
 }) {
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const failedDetailRef = useRef<HTMLDivElement>(null);
   const selectedLinkRef = useRef<HTMLAnchorElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
@@ -109,14 +110,7 @@ export default function EvidenceWorkspace({
   useEffect(() => {
     if (!detailFailed || !focusDetailRef.current) return;
     focusDetailRef.current = false;
-    if (!window.matchMedia(COMPACT_MEDIA_QUERY).matches) return;
-    const section = document.querySelector<HTMLElement>('section[aria-label="Could not load check"]');
-    section?.scrollIntoView({ block: "nearest" });
-    const heading = section?.querySelector<HTMLElement>("h2");
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus();
-    }
+    focusCompactDetail(failedDetailRef.current);
   }, [detailFailed, failedCheckId]);
 
   useEffect(() => {
@@ -190,7 +184,7 @@ export default function EvidenceWorkspace({
         ) : openingId ? (
           <CheckDetailPending />
         ) : detailFailed ? (
-          <ContentStack as="section" aria-label="Could not load check">
+          <ContentStack as="section" aria-label="Could not load check" tabIndex={-1} containerRef={failedDetailRef}>
             <PageFailure
               kind="load"
               headingLevel={2}

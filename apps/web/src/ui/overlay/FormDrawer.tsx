@@ -112,8 +112,6 @@ export function FormDrawer({
   const awaitingErrorsRef = useRef(0);
   const effectiveOpenRef = useRef(effectiveOpen);
   effectiveOpenRef.current = effectiveOpen;
-  const isDirtyRef = useRef(isDirty);
-  isDirtyRef.current = isDirty;
   const isSubmittingRef = useRef(isSubmitting);
   isSubmittingRef.current = isSubmitting;
   const isSubmitDisabledRef = useRef(isSubmitDisabled);
@@ -121,6 +119,10 @@ export function FormDrawer({
   const authErrorRef = useRef<FormAuthErrorKind | null>(authError);
   authErrorRef.current = authError;
   const saveActionActiveRef = useRef(false);
+  /** A footer action other than the primary that started saving: it shows its own progress while it saves. */
+  const secondarySaveRef = useRef<HTMLButtonElement | null>(null);
+  /** How many recovery banners this drawer has shown, so a save's own refusal is never cleared as stale. */
+  const bannersShownRef = useRef(0);
   const explicitDismissRef = useRef(false);
   const retryStateRef = useRef<"none" | "failed" | "retrying">("none");
   const deferredAuthRef = useRef<FormAuthDeferred | null>(null);
@@ -146,6 +148,7 @@ export function FormDrawer({
     const retryState = retryStateRef.current;
     retryStateRef.current = "none";
     saveActionActiveRef.current = false;
+    secondarySaveRef.current = null;
     if (!deferred) return;
     if (!explicit && retryState === "retrying") {
       deferred.onCancel?.();
@@ -154,28 +157,51 @@ export function FormDrawer({
     }
   }, []);
 
-  useEffect(() => registerFormAuthGuard({
-    isGuardingSave: () =>
-      effectiveOpenRef.current
-      && (isSubmittingRef.current || saveActionActiveRef.current || authErrorRef.current !== null),
-    isGuardingDraft: () =>
-      effectiveOpenRef.current
-      && (isDirtyRef.current || isSubmittingRef.current || saveActionActiveRef.current || authErrorRef.current !== null),
-    defer: (kind, deferred, options) => {
-      if (options?.updateOnly && deferredAuthRef.current === null) return;
-      deferredAuthRef.current = deferred;
-      retryStateRef.current = "failed";
+  useEffect(() => {
+    const saving = () => {
+      const secondary = secondarySaveRef.current;
+      return isSubmittingRef.current
+        || saveActionActiveRef.current
+        || (secondary !== null && secondary.isConnected && secondary.getAttribute("aria-busy") === "true");
+    };
+    const showAuthError = (kind: FormAuthErrorKind | null) => {
+      authErrorRef.current = kind;
       setAuthError(kind);
-      setAuthErrorTick((count) => count + 1);
-    },
-    clearDeferred: () => {
-      deferredAuthRef.current = null;
-      retryStateRef.current = "none";
-      explicitDismissRef.current = false;
-      saveActionActiveRef.current = false;
-      setAuthError(null);
-    },
-  }), []);
+    };
+    return registerFormAuthGuard({
+      isGuardingSave: () =>
+        effectiveOpenRef.current
+        && (saving() || authErrorRef.current !== null || deferredAuthRef.current !== null),
+      isGuardingSessionEnd: () => effectiveOpenRef.current && (saving() || authErrorRef.current === 401),
+      defer: (kind, deferred, options) => {
+        if (options?.updateOnly && deferredAuthRef.current === null) return;
+        deferredAuthRef.current = deferred;
+        retryStateRef.current = "failed";
+        if (kind === null) {
+          if (authErrorRef.current === 401) showAuthError(null);
+          return;
+        }
+        bannersShownRef.current += 1;
+        showAuthError(kind);
+        setAuthErrorTick((count) => count + 1);
+      },
+      releaseSignIn: (sessionSeq) => {
+        const since = deferredAuthRef.current?.signInSince;
+        if (since === undefined || sessionSeq <= since) return;
+        deferredAuthRef.current = null;
+        retryStateRef.current = "none";
+        if (authErrorRef.current === 401) showAuthError(null);
+      },
+      clearDeferred: () => {
+        deferredAuthRef.current = null;
+        retryStateRef.current = "none";
+        explicitDismissRef.current = false;
+        saveActionActiveRef.current = false;
+        secondarySaveRef.current = null;
+        showAuthError(null);
+      },
+    });
+  }, []);
 
   useEffect(() => () => {
     settleDeferredAuth();
@@ -423,18 +449,36 @@ export function FormDrawer({
     if (deferredAuthRef.current !== null) {
       retryStateRef.current = "retrying";
     }
+    authErrorRef.current = null;
     setAuthError(null);
   }
 
+  /**
+   * A footer action other than Cancel and the primary counts as a save attempt only when it starts saving: the drawer
+   * submits or the button shows its own progress. Back and other steps do neither, so the recovery banner stays.
+   */
   function handleFooterSecondaryClick(event: MouseEvent) {
     if (!effectiveOpen || isSubmitting) return;
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
     if (!button || button.disabled || button.type === "submit") return;
     if (button.hasAttribute("aria-haspopup") || button.closest(".oc-drawer-footer-slot")) return;
     if (button.textContent?.trim() === retained.cancelLabel) return;
-    if (isDirty || deferredAuthRef.current !== null) {
-      beginSaveAttempt();
-    }
+    const failed = retryStateRef.current === "failed";
+    const bannersBefore = bannersShownRef.current;
+    secondarySaveRef.current = button;
+    // Counted as a retry until the next frame, so a retry that saves and closes the drawer before then still counts.
+    if (failed) retryStateRef.current = "retrying";
+    window.requestAnimationFrame(() => {
+      if (secondarySaveRef.current !== button) return;
+      if (isSubmittingRef.current || button.getAttribute("aria-busy") === "true") {
+        if (bannersShownRef.current !== bannersBefore) return;
+        authErrorRef.current = null;
+        setAuthError(null);
+      } else {
+        secondarySaveRef.current = null;
+        if (failed && retryStateRef.current === "retrying") retryStateRef.current = "failed";
+      }
+    });
   }
 
   function submit(event: SyntheticEvent) {

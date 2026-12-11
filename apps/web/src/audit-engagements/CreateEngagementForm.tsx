@@ -795,8 +795,9 @@ function CreateEngagementForm({
       onCreated(created);
     } catch (error: unknown) {
       if (signal.aborted || scopeInvalid.current) return;
+      // The server refused this create; a retry after the member signs in again or gains the role reaches it again.
       if (isAuthError(error)) {
-        guardAccess(error);
+        onAuthFailure(error);
         return;
       }
       if (error instanceof ControlScopeError) {

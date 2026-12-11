@@ -30,6 +30,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { isFormAuthFailureDeferred } from "../ui/overlay/formAuthGuard";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -558,19 +559,6 @@ export default function ChangeRegisterView({
     </>
   );
 
-  if (list.status === "unavailable") {
-    return (
-      <Page type="register">
-        <PageFailure
-          kind="denied"
-          title="Changes unavailable"
-          description="Could not confirm your access to this workspace's change register."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
-      </Page>
-    );
-  }
-
   const headerActions = canCreate || canManage ? (
     <>
       {canManage && (
@@ -690,6 +678,20 @@ export default function ChangeRegisterView({
       />
     </>
   );
+
+  if (list.status === "unavailable") {
+    // A drawer holding a refused save stays over the withdrawn register, with what the member typed.
+    return (
+      <Page type="register" overlays={isFormAuthFailureDeferred() ? overlays : undefined}>
+        <PageFailure
+          kind="denied"
+          title="Changes unavailable"
+          description="Could not confirm your access to this workspace's change register."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
+    );
+  }
 
   return (
     <Page type="register" actions={headerActions} overlays={overlays}>

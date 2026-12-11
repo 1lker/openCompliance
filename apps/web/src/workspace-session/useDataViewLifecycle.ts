@@ -1,9 +1,9 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
 import { pageKey, parseEvidenceRoute } from "../evidence/route";
-import { sameAccess } from "../shared/access";
+import { sameAccess, sameMember } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { deferFormAuthFailure } from "../ui/overlay/formAuthGuard";
+import { deferFormAuthFailure, deferFormSessionChange, releaseDeferredFormSignIns } from "../ui/overlay/formAuthGuard";
 import { readEvidence } from "./readEvidence";
 import { accessFailure, isRoleRestricted } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
@@ -329,6 +329,7 @@ export function useDataViewLifecycle({
         if (revision !== scopeRevision.current || sessionSeq < (participantSwitch ? latestSession200SeqRef.current : confirmedDataSeq.current)) return;
         if (access && sameAccess(access, next)) {
           latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
+          releaseDeferredFormSignIns(sessionSeq);
           setSessionResolved(true);
           if (pendingSessionDenialRef.current && pendingSessionDenialRef.current.seq < sessionSeq) {
             pendingSessionDenialRef.current = undefined;
@@ -336,13 +337,22 @@ export function useDataViewLifecycle({
           if (sessionGateActiveRef.current) supersedePreSessionDataFetch();
           return;
         }
-        const applySwitch = () => {
+        const switchSession = () => {
           resetScopeWatermarks();
           clearReviewScope();
           setAccess(next);
           setSessionResolved(true);
           setState({ kind: "loading" });
           setAttempt((value) => value + 1);
+        };
+        // The same member's new role or scope waits for a drawer that saves or holds a refused save to close.
+        const applySwitch = () => {
+          if (access && sameMember(access, next) && deferFormSessionChange(() => {
+            if (revision === scopeRevision.current) switchSession();
+          })) {
+            return;
+          }
+          switchSession();
         };
         if (!participantSwitch && inFlightDataSeq.current > sessionSeq) {
           if (!pendingSessionDenialRef.current || sessionSeq >= pendingSessionDenialRef.current.seq) {
@@ -374,12 +384,13 @@ export function useDataViewLifecycle({
             }
             : () => {
               const failure = accessFailure(error);
-              const kind = error.status === 401 ? 401 : 403;
-              if (deferFormAuthFailure(kind, {
+              // A sign-out found here waits only for a drawer saving, or holding a save refused because the session ended.
+              if (error.status === 401 && deferFormAuthFailure(401, {
                 onDismiss: () => {
                   if (revision === scopeRevision.current) discardScope(failure);
                 },
-              }, "draft")) {
+                signInSince: sessionSeq,
+              })) {
                 return;
               }
               discardScope(failure);

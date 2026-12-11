@@ -33,6 +33,7 @@ import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
+import { isFormAuthFailureDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { viewDescription } from "./workspace-nav";
@@ -65,6 +66,12 @@ type State =
 /** A signed-out or refused read: the session's own sign-in and refusal path answers it. */
 function accessFailure(error: unknown): ApiError | undefined {
   if (isAuthError(error)) return error;
+}
+
+/** Hands a refusal to the session; the page stops only when no open drawer keeps the refusal for a retry. */
+function refuse(controller: AbortController | null, refused: ApiError, onAccessChange: (error: ApiError) => void) {
+  onAccessChange(refused);
+  if (!isFormAuthFailureDeferred()) controller?.abort();
 }
 
 /** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
@@ -477,8 +484,7 @@ export default function GitHubConnection() {
   const handleAccessFailure = useCallback((error: unknown) => {
     const refused = accessFailure(error);
     if (!refused) return false;
-    lifetime.current?.abort();
-    onAccessChangeRef.current(refused);
+    refuse(lifetime.current, refused, onAccessChangeRef.current);
     return true;
   }, []);
 
@@ -513,10 +519,7 @@ export default function GitHubConnection() {
       } catch (error) {
         if (controller.signal.aborted) return;
         const refused = accessFailure(error);
-        if (refused) {
-          controller.abort();
-          onAccessChangeRef.current(refused);
-        }
+        if (refused) refuse(controller, refused, onAccessChangeRef.current);
       }
     }
 
@@ -580,8 +583,7 @@ export default function GitHubConnection() {
         if (controller.signal.aborted) return;
         const refused = accessFailure(error);
         if (refused) {
-          controller.abort();
-          onAccessChangeRef.current(refused);
+          refuse(controller, refused, onAccessChangeRef.current);
           return;
         }
         if (current !== undefined) {
