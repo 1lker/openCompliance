@@ -78,14 +78,30 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     }
   }, [detailError, withdrawScope]);
 
-  const activeRisk = listed ?? (detailQuery.data?.id === activeId ? detailQuery.data : undefined);
+  const detailMissing = detailError instanceof ApiError && detailError.status === 404;
+  const activeRisk = detailMissing ? undefined : (listed ?? (detailQuery.data?.id === activeId ? detailQuery.data : undefined));
   const detailStatus: "loading" | "ready" | "missing" | "error" = activeRisk
     ? "ready"
-    : detailError instanceof ApiError && detailError.status === 404
+    : detailMissing
       ? "missing"
       : detailQuery.isError || (!records.page && records.status === "error")
         ? "error"
         : "loading";
+  const recordRefreshFailure = activeRisk
+    ? (needsDetailRead && detailQuery.isError && !isAuthError(detailError) && !(detailError instanceof ControlScopeError) && !detailMissing
+      ? {
+        loadedAt: detailQuery.dataUpdatedAt > 0 ? detailQuery.dataUpdatedAt : undefined,
+        onRetry: () => void detailQuery.refetch(),
+        isRetrying: detailQuery.isRefetching,
+      }
+      : !needsDetailRead && records.status === "error"
+        ? {
+          loadedAt: records.loadedAt,
+          onRetry: () => records.load(null),
+          isRetrying: records.busy,
+        }
+        : undefined)
+    : undefined;
 
   useLayoutEffect(() => {
     const shouldFocusOpener = (previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving);
@@ -176,6 +192,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         access={access}
         risk={activeRisk}
         status={detailStatus}
+        refreshFailure={recordRefreshFailure}
         tab={route.tab}
         formOpen={formOpen}
         loading={loading}

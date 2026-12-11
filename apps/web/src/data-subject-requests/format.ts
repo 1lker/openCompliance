@@ -17,16 +17,15 @@ import type {
 
 /** DESIGN.md 4.7: one-sentence description under the Data subject requests title (<= 90 chars). */
 export const DSR_VIEW_DESCRIPTION =
-  "Log GDPR rights requests, track statutory deadlines, and export pseudonymised proof.";
+  "Log GDPR rights requests, track statutory deadlines, and export pseudonymized proof.";
 
-/** Web field limits mirroring the imported API constants (`control_register::*`, `audit_engagement::MAX_SELECTIONS`, `DueSoonWindow`). */
+/** Web field limits mirroring the imported API constants (`control_register::*`, `audit_engagement::MAX_SELECTIONS`). */
 export const DSR_TITLE_MAX = TITLE_MAX;
 export const DSR_TEXT_MAX = TEXT_MAX;
 export const DSR_REF_MAX = EXTERNAL_CODE_MAX;
 export const DSR_EMAIL_MAX = EMAIL_MAX;
 export const DSR_MAX_AFFECTED_SYSTEMS = SELECTION_LIST_MAX;
 export const DSR_MIN_RETENTION_DAYS = 1;
-export const DSR_MAX_RETENTION_DAYS = 65535;
 
 export const DSR_EVENT_KINDS: readonly DsrEventKind[] = [
   "created",
@@ -128,6 +127,16 @@ export const RIGHT_TYPE_ARTICLES: Record<DsrRightType, string> = {
   portability: "Art. 20",
   objection: "Art. 21",
   automated_decision_review: "Art. 22",
+};
+
+export const RIGHT_TYPE_HINTS: Record<DsrRightType, string> = {
+  access: "Copy of their personal data",
+  rectification: "Fix inaccurate or incomplete data",
+  erasure: "Delete their personal data",
+  restriction: "Limit how their data is processed",
+  portability: "Receive data in a portable format",
+  objection: "Stop specific processing",
+  automated_decision_review: "Human review of an automated decision",
 };
 
 export const INTAKE_CHANNEL_LABELS: Record<DsrIntakeChannel, string> = {
@@ -273,7 +282,7 @@ export function canAcceptDsr(
   );
 }
 
-/** Human-readable title for a request in lists, peeks, and headers (never leaks PII). */
+/** Compact human-readable title for table cells (shortens multi-right lists to "+N"; never leaks PII). */
 export function dsrDisplayTitle(request: Pick<DataSubjectRequestSummary, "requesterRef" | "requestTypes">): string {
   const firstRight = request.requestTypes[0];
   const rightPart = request.requestTypes.length > 1
@@ -281,6 +290,14 @@ export function dsrDisplayTitle(request: Pick<DataSubjectRequestSummary, "reques
     : firstRight
       ? rightTypeLabel(firstRight)
       : "Request";
+  return `${request.requesterRef} · ${rightPart}`;
+}
+
+/** Full human-readable title listing every requested right, for record pages, peeks, and accessible names. */
+export function dsrFullTitle(request: Pick<DataSubjectRequestSummary, "requesterRef" | "requestTypes">): string {
+  const rightPart = request.requestTypes.length > 0
+    ? formatRightTypes(request.requestTypes)
+    : "Request";
   return `${request.requesterRef} · ${rightPart}`;
 }
 

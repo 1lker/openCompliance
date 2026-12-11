@@ -4,7 +4,6 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import {
   ContentStack,
   Facts,
@@ -20,12 +19,6 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { isDsrClosed } from "./format";
 import type { DataSubjectRequestDetail, DsrClockPause } from "./types";
-
-const ISO_DATE_IN_TEXT = /\b(\d{4}-\d{2}-\d{2})\b/g;
-
-function formatDatesInSentence(text: string): string {
-  return text.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso));
-}
 
 function pauseSummaryText(request: DataSubjectRequestDetail): string {
   if (request.clockPaused) {
@@ -157,11 +150,14 @@ export function DsrDetailDeadlineSection({
           )}
         </Facts>
 
-        {request.deadlineRuleSummary && (
+        <ItemLines>
           <Text color="secondary">
-            {formatDatesInSentence(request.deadlineRuleSummary)}
+            Due 1 calendar month after receipt; extendable once by up to 2 months if the requester is notified in the first month, excluding identity-check waits.
           </Text>
-        )}
+          <Text type="supporting" color="secondary">
+            GDPR Art. 12(3)
+          </Text>
+        </ItemLines>
 
         {request.extensionApplied && (
           <TightStack>

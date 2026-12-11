@@ -170,7 +170,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });

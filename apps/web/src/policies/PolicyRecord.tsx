@@ -462,24 +462,6 @@ export default function PolicyRecord({
             onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
           }}
           canManage={canManage}
-          onOpenSettings={
-            canManage
-              ? (trigger) => {
-                  clearOverlays();
-                  overlayOpener.current = captureOverlayTrigger(trigger);
-                  setSettingsOpen(true);
-                }
-              : undefined
-          }
-          onOpenDirectory={
-            canManage
-              ? (trigger) => {
-                  clearOverlays();
-                  overlayOpener.current = captureOverlayTrigger(trigger);
-                  setDirectoryOpen(true);
-                }
-              : undefined
-          }
           refreshKey={distributionVersion}
           preferredRoundId={preferredRoundId}
           onPreferredRoundApplied={() => setPreferredRoundId(undefined)}

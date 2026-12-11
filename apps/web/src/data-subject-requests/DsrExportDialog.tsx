@@ -13,7 +13,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Facts, ItemLines } from "../ui/layout";
+import { Facts } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -119,7 +119,7 @@ function DsrExportDialogBody({
       setResult(exported);
       setDigest(hash);
       triggerJsonDownload(exported.rawJson, exported.fileName);
-      toast.done("Pseudonymised log exported.");
+      toast.done("Pseudonymized log exported.");
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -149,7 +149,7 @@ function DsrExportDialogBody({
     <FormDialog
       onClose={onClose}
       title="Export data subject requests"
-      subtitle="Pseudonymised period log and quarterly timeliness summary"
+      subtitle="Period log and timeliness summary"
       onSubmit={handleSubmit}
       submitLabel={result ? "Export period again" : "Export pseudonymised log"}
       cancelLabel={result ? "Close" : "Cancel"}
@@ -173,16 +173,9 @@ function DsrExportDialogBody({
           endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
         />
       )}
-      <ItemLines>
-        <Text>
-          Includes pseudonymous references, right types, statutory and extended deadlines, pause days, outcomes,
-          late indicators, Article 19 notice states, and quarterly timeliness counts for the selected UTC period.
-        </Text>
-        <Text color="secondary">
-          Redacted by default: identifying requester details (names, emails, contact notes) are never included.
-          Exported records provide deadline evidence for independent review.
-        </Text>
-      </ItemLines>
+      <Text color="secondary">
+        Exports deadlines, outcomes, and timeliness counts for the selected period. Identifying requester details are excluded.
+      </Text>
       <FormLayout defaultOptionality="required">
         <DateField
           label="Period start (UTC)"

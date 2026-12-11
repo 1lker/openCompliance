@@ -308,7 +308,7 @@ test("Home opens an external-finding remediation row in the unified drawer with 
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
-    .toHaveAttribute("href", `/external-findings?finding=${FINDING_ID}&tab=remediation`);
+    .toHaveAttribute("href", `/audits/findings?finding=${FINDING_ID}&tab=remediation`);
   const historyList = drawer.getByRole("list", { name: "Task history" });
   await expect(historyList).toContainText("Fix sent back");
   await expect(historyList).toContainText("Include the HSM key version in the log.");
@@ -989,16 +989,16 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await page.goto("/my-work");
   const dsrRow = page.getByRole("row").filter({ hasText: dsrTask.title });
   await expect(dsrRow.getByRole("link", { name: dsrTask.title, exact: true }))
-    .toHaveAttribute("href", "/data-subject-requests?request=201");
+    .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(dsrRow.getByText("Data subject request", { exact: true })).toBeVisible();
 
-  // Unowned assign_owner DSR row routes to /data-subject-requests?request=201 instead of opening a drawer.
+  // Unowned assign_owner DSR row routes to /privacy/requests?request=201 instead of opening a drawer.
   const unownedRow = page.getByRole("row").filter({ hasText: unownedDsrQueueItem.title });
   await expect(unownedRow.getByText("No owner", { exact: true })).toBeVisible();
   await expect(unownedRow.getByRole("link", { name: unownedDsrQueueItem.title, exact: true }))
-    .toHaveAttribute("href", "/data-subject-requests?request=201");
+    .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(unownedRow.getByRole("link", { name: "Open item", exact: true }))
-    .toHaveAttribute("href", "/data-subject-requests?request=201");
+    .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(unownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
 
   await dsrRow.getByRole("button", { name: "Open task", exact: true }).click();
@@ -1007,7 +1007,7 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await expect(managerDrawer.getByText("Erasure, Restriction", { exact: true })).toBeVisible();
   await expect(managerDrawer.getByText("Cara Diaz", { exact: true })).toBeVisible();
   await expect(managerDrawer.getByRole("link", { name: "Open request", exact: true }))
-    .toHaveAttribute("href", "/data-subject-requests?request=201");
+    .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(managerDrawer.locator("[data-mark]")).toHaveCount(0);
   await expect(managerDrawer.getByText("Source", { exact: true })).toHaveCount(0);
   await managerDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
@@ -1041,13 +1041,13 @@ test("data subject request remediation task opens in the drawer with pseudonymis
   await closedDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(closedDrawer).toHaveCount(0);
 
-  // Member with data-subject-requests access but without vendors access still routes assign_owner DSR rows through taskRecordView to /data-subject-requests?request=201.
+  // Member with data-subject-requests access but without vendors access still routes assign_owner DSR rows through taskRecordView to /privacy/requests?request=201.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeHome(page, controlOwner, () => [unownedDsrQueueItem]);
   await page.goto("/my-work");
   const controlOwnerUnownedRow = page.getByRole("row").filter({ hasText: unownedDsrQueueItem.title });
   await expect(controlOwnerUnownedRow.getByRole("link", { name: "Open item", exact: true }))
-    .toHaveAttribute("href", "/data-subject-requests?request=201");
+    .toHaveAttribute("href", "/privacy/requests?request=201");
   await expect(controlOwnerUnownedRow.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
 
   // Contributor assignee lacking data-subject-requests capability sees rights and fix form without Open request.

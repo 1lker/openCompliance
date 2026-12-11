@@ -5,6 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { makeHandoffPreview, routeHandoffPreview, type HandoffPreviewRouteInput } from "./support/handoffPreview";
 import { person } from "./support/people";
+import { chooseSectionPicker } from "./support/sectionPicker";
 import { notifications } from "./support/toast";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
@@ -210,6 +211,17 @@ function applyRevoked(engagement: AuditEngagement) {
   });
 }
 
+async function openEngagementDetails(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await chooseSectionPicker(page, "Audit engagement sections", "Details");
+    return;
+  }
+  await page
+    .getByRole("navigation", { name: "Audit engagement sections", exact: true })
+    .getByRole("link", { name: "Details", exact: true })
+    .click();
+}
+
 test(
   "keyboard-only server export preview, Escape focus return, keyboard export, and keyboard revoke with active reviewers and focus return",
   { tag: "@matrix" },
@@ -336,7 +348,7 @@ test(
     expect(revokeCalls).toBe(0);
     await expect(moreButton).toBeFocused();
 
-    // Confirm revoke -> Engagement revoked + Revoked actor/UTC time + <h1> focused.
+    // Confirm revoke -> Engagement revoked + <h1> focused, and Revoked actor/UTC time on Details.
     await openRevokeFromFocusedMoreMenu(page);
     await tabToLocator(page, confirmRevokeButton, 5);
     await page.keyboard.press("Enter");
@@ -344,10 +356,11 @@ test(
     expect(revokeCalls).toBe(1);
     await expect(moreButton).toHaveCount(0);
     await expect(page.getByText("Engagement revoked", { exact: true })).toBeVisible();
+    await expect(heading).toBeFocused();
+    await openEngagementDetails(page);
     const revokedFact = factValue(page.getByRole("region", { name: "Engagement details" }), "Revoked");
     await expect(revokedFact).toContainText(ilker.displayName);
     await expect(revokedFact).toContainText("10 Dec 2026, 14:25 UTC");
-    await expect(heading).toBeFocused();
     await expectNoHorizontalOverflow(page);
     await expectAccessible(page);
   },
@@ -571,7 +584,7 @@ test("revoke guards same-tick double-submit, keeps alertdialog open with role=al
   await expect(page.getByText("Engagement revoked")).toHaveCount(0);
   await expect(moreButton).toBeFocused();
 
-  // 5. Reopen -> fail 500 -> Retry succeeds -> closes, shows revoked actor/UTC time, and focuses <h1>.
+  // 5. Reopen -> fail 500 -> Retry succeeds -> closes, focuses <h1>, and shows revoked actor/UTC time on Details.
   await openRevoke();
   await confirmButton.click();
   await expect(revokeDialog.getByRole("alert")).toBeVisible();
@@ -579,10 +592,11 @@ test("revoke guards same-tick double-submit, keeps alertdialog open with role=al
   await retryButton.click();
   await expect(revokeDialog).toHaveCount(0);
   await expect(page.getByText("Engagement revoked", { exact: true })).toBeVisible();
+  await expect(heading).toBeFocused();
+  await openEngagementDetails(page);
   const revokedFact = factValue(page.getByRole("region", { name: "Engagement details" }), "Revoked");
   await expect(revokedFact).toContainText(ilker.displayName);
   await expect(revokedFact).toContainText("10 Dec 2026, 14:25 UTC");
-  await expect(heading).toBeFocused();
 });
 
 test("revoke confirmation distinguishes signed-in vs invited-only reviewers, lead-first ordering, nameless reviewers, all non-open states, and hides revoke when already revoked", async ({ page }) => {

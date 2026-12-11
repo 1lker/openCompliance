@@ -726,7 +726,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
 
   // On a draft that already holds a check and an applicability statement, Add evidence offers every type Create offers
   // (plus Risk) and disables already-held checks and applicability statements.
-  await page.goto("/?view=engagements&engagement=eng-held");
+  await page.goto("/?view=engagements&engagement=eng-held&section=evidence");
   await page.getByRole("button", { name: "Add evidence", exact: true }).click();
   const heldDrawer = page.getByRole("dialog", { name: "Add evidence" });
   await expect(heldDrawer).toBeVisible();
@@ -749,7 +749,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(heldDrawer).toHaveCount(0);
 
   // On a draft without an applicability statement, add all 5 newly supported types plus a frozen policy version.
-  await page.goto("/?view=engagements&engagement=eng-add");
+  await page.goto("/?view=engagements&engagement=eng-add&section=evidence");
   await page.getByRole("button", { name: "Add evidence", exact: true }).click();
   const addDrawer = page.getByRole("dialog", { name: "Add evidence" });
   const addTable = addDrawer.getByRole("table", { name: "Evidence records", exact: true });
@@ -875,7 +875,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
 
   // 409 engagement_revoked with committedSteps === 0 refreshes detail, keeps drawer open with closed alert, and reveals revoked state on close.
-  await page.goto("/?view=engagements&engagement=eng-held");
+  await page.goto("/?view=engagements&engagement=eng-held&section=evidence");
   await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
   await expect(heldDrawer).toBeVisible();
   await heldTable.getByRole("checkbox", { name: newCheck.title, exact: true }).check();
@@ -896,7 +896,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
 
   // 49->50 audit_selection_limit with an existing ISO 27001 SoA clears stale non-SoA selections, refreshes held count to 50,
   // keeps SoA replacement submittable, and closes cleanly once cleared with no discard confirmation.
-  await page.goto("/?view=engagements&engagement=eng-soa-limit");
+  await page.goto("/?view=engagements&engagement=eng-soa-limit&section=evidence");
   await detail.getByRole("button", { name: "Add evidence", exact: true }).click();
   const soaDrawer = page.getByRole("dialog", { name: "Add evidence" });
   await expect(soaDrawer).toBeVisible();
@@ -1050,10 +1050,7 @@ test("completed and revoked engagements make follow-up threads read-only for ope
   await expect(detail.getByRole("heading", { name: "Completed SOC 2 Audit" })).toBeVisible();
   await expect(detail.locator('time[datetime="2027-03-31"]')).toHaveCount(0);
   await expect(detail.locator('time[datetime="2026-10-05"]')).toHaveCount(0);
-  await expect(detail.locator('time[datetime="2026-11-20T15:00:00Z"]')).toHaveCount(3);
-  const completedTeam = detail.getByRole("region", { name: "Audit team" });
-  await expect(completedTeam.locator('time[datetime="2026-11-20T15:00:00Z"]')).toBeVisible();
-  await expect(completedTeam).toContainText(/closed/i);
+  await expect(detail.locator('time[datetime="2026-11-20T15:00:00Z"]').first()).toBeVisible();
 
   const operatorCompletedThread = detail.getByRole("region", { name: "Follow-up thread" });
   await expect(operatorCompletedThread).toContainText(openFollowUp.message!);
@@ -1061,21 +1058,29 @@ test("completed and revoked engagements make follow-up threads read-only for ope
   await expect(operatorCompletedThread.getByRole("button", { name: "Send response" })).toHaveCount(0);
   await expect(operatorCompletedThread).toContainText(/closed/i);
 
+  const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+  await engagementNav.getByRole("link", { name: "Audit team", exact: true }).click();
+  const completedTeam = detail.getByRole("region", { name: "Audit team" });
+  await expect(completedTeam.locator('time[datetime="2026-11-20T15:00:00Z"]')).toBeVisible();
+  await expect(completedTeam).toContainText(/closed/i);
+
   // 2. Revoked engagement as Operator: closed/revoked access status and read-only follow-up thread.
   await page.goto("/?view=engagements&engagement=eng-revoked&followUp=10");
   await expect(detail.getByRole("heading", { name: "Revoked ISO Audit" })).toBeVisible();
   await expect(detail.locator('time[datetime="2027-06-30"]')).toHaveCount(0);
   await expect(detail.locator('time[datetime="2026-10-05"]')).toHaveCount(0);
-  await expect(detail.locator('time[datetime="2026-11-25T12:00:00Z"]')).toHaveCount(3);
-  const revokedTeam = detail.getByRole("region", { name: "Audit team" });
-  await expect(revokedTeam.locator('time[datetime="2026-11-25T12:00:00Z"]')).toBeVisible();
-  await expect(revokedTeam).toContainText(/closed/i);
+  await expect(detail.locator('time[datetime="2026-11-25T12:00:00Z"]').first()).toBeVisible();
 
   const revokedThread = detail.getByRole("region", { name: "Follow-up thread" });
   await expect(revokedThread).toContainText(openFollowUp.message!);
   await expect(revokedThread.getByRole("textbox")).toHaveCount(0);
   await expect(revokedThread.getByRole("button", { name: "Send response" })).toHaveCount(0);
   await expect(revokedThread).toContainText(/closed/i);
+
+  await engagementNav.getByRole("link", { name: "Audit team", exact: true }).click();
+  const revokedTeam = detail.getByRole("region", { name: "Audit team" });
+  await expect(revokedTeam.locator('time[datetime="2026-11-25T12:00:00Z"]')).toBeVisible();
+  await expect(revokedTeam).toContainText(/closed/i);
 
   // 3. Completed engagement as Reviewer: follow-up resolution controls are hidden and access reads closed.
   const reviewerPage = await page.context().newPage();
@@ -1206,7 +1211,7 @@ test("signed-in reviewers show signed-in status on the team, and ReviewerStartLi
   // 1. Operator view of Audit team: signedIn true shows signed-in state, signedIn false keeps invited/not-signed-in state.
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
-  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
   const team = page.getByRole("region", { name: "Audit team" });
   const priyaRow = team.getByRole("listitem").filter({ hasText: "Priya Shah" });
   const minaRow = team.getByRole("listitem").filter({ hasText: "Mina Kaya" });
@@ -1246,6 +1251,7 @@ test("signed-in reviewers show signed-in status on the team, and ReviewerStartLi
   await openRow.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true }).click();
   await expect(reviewerPage).toHaveURL(/engagement=eng-open/);
   await expect(reviewerPage.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
+  await reviewerPage.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
   const reviewerTeam = reviewerPage.getByRole("region", { name: "Audit team" });
   await expect(reviewerTeam.getByRole("listitem").filter({ hasText: "Priya Shah" })).toContainText(/signed in/i);
   await reviewerPage.close();
@@ -1439,6 +1445,7 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(reopen).toHaveCount(0);
 
   // 5. Raise nonconformity (ExceptionToNonconformityDrawer): default due date shown ONCE, inline validation + disabled reason.
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = detail.getByRole("region", { name: "Feedback ledger" });
   await ledger.getByRole("button", { name: /^Actions for / }).first().click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();

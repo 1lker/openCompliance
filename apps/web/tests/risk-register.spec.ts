@@ -219,11 +219,11 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
     } });
   });
   await page.goto("/?view=risk-register");
-  await expect(page.getByRole("heading", { name: "Risk register", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Risks", exact: true, level: 1 })).toBeVisible();
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Risk register", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(nav.getByRole("link", { name: "Risks", exact: true })).toHaveAttribute("href", "/risk-register");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();
@@ -398,7 +398,7 @@ test("loses old risks when the next page lacks authority and makes no public or 
     await page.goto("/?view=risk-register");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
-    await expect(page.getByRole("link", { name: "Risk register", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Risks", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);
 });
@@ -650,9 +650,9 @@ test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back h
   await expect(page).toHaveURL(/\/$/);
   if (width < 1024) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Risk register", exact: true }).click();
+    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
   } else {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risk register", exact: true }).click();
+    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Risks", exact: true }).click();
   }
   await expect(page).toHaveURL("/risk-register");
   const table = page.getByRole("table", { name: "Recorded risks" });
@@ -772,6 +772,38 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
     }
     expect(attempts, mode).toBeGreaterThanOrEqual(3);
   }
+
+  // 4. RiskRecordPage keeps loaded risk with a refresh notice and load time when refetch fails, and recovers on Retry.
+  let failRefresh = false;
+  await page.unroute(/\/api\/program\/risks\/99(?:\?|$)/);
+  await page.route(/\/api\/program\/risks\/99(?:\?|$)/, (route) =>
+    failRefresh
+      ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+      : route.fulfill({ json: { access: operator, risk: offPageRisk } }),
+  );
+  await page.goto("/risk-register?risk=99");
+  const recordMain = page.getByRole("main");
+  await expect(recordMain.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
+
+  failRefresh = true;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/program/risks/99") && res.status() === 500),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  const refreshNotice = recordMain.getByRole("status").filter({ has: page.locator("time") });
+  await expect(refreshNotice).toBeVisible();
+  await expect(refreshNotice.locator("time")).toHaveCount(1);
+  const refreshRetry = refreshNotice.getByRole("button", { name: "Retry", exact: true });
+  await expect(refreshRetry).toBeVisible();
+  await expect(recordMain.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
+
+  failRefresh = false;
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes("/api/program/risks/99") && res.status() === 200),
+    refreshRetry.click(),
+  ]);
+  await expect(refreshNotice).toHaveCount(0);
+  await expect(recordMain.getByRole("heading", { name: offPageRisk.title, level: 1 })).toBeVisible();
 });
 
 test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@webkit" }, async ({ page }) => {

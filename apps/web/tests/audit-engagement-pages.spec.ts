@@ -142,7 +142,7 @@ test("operator opens engagements via peek then full record page, pages with Pagi
   // Rows are real links with peek hrefs, never buttons.
   const table = page.getByRole("table", { name: "Engagements" });
   const rowLink = table.getByRole("link", { name: activeEngagement.title, exact: true });
-  await expect(rowLink).toHaveAttribute("href", "/audit-engagements?peek=eng-1");
+  await expect(rowLink).toHaveAttribute("href", "/audits/engagements?peek=eng-1");
   await expect(table.getByRole("button")).toHaveCount(0);
 
   // Pagination moves forward with cursor and back to page 1.
@@ -155,32 +155,33 @@ test("operator opens engagements via peek then full record page, pages with Pagi
 
   // Clicking the row title opens the side peek over the register with ?peek=eng-1.
   await rowLink.click();
-  await expect(page).toHaveURL(/\/audit-engagements\?peek=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
   const peek = page.getByRole("dialog", { name: activeEngagement.title });
   await expect(peek).toBeVisible();
   const openFull = peek.getByRole("link", { name: "Open full record", exact: true });
-  await expect(openFull).toHaveAttribute("href", "/audit-engagements?engagement=eng-1");
+  await expect(openFull).toHaveAttribute("href", "/audits/engagements?engagement=eng-1");
   await expect(peek.getByRole("button", { name: "Export handoff", exact: true })).toBeVisible();
 
   // Escape closes the peek and restores the register URL.
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   // Re-open peek and follow Open full record to the full record page.
   await rowLink.click();
   await page.getByRole("dialog", { name: activeEngagement.title }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await expect(page).toHaveURL(/\/audit-engagements\?engagement=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-1$/);
   await expect(page.getByRole("heading", { name: activeEngagement.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back to engagements" })).toHaveCount(0);
   const crumbs = page.getByRole("navigation", { name: "Audit engagement navigation" });
-  await expect(crumbs.getByRole("link", { name: "Audit engagements", exact: true })).toHaveAttribute("href", "/audit-engagements");
+  await expect(crumbs.getByRole("link", { name: "Audit engagements", exact: true })).toHaveAttribute("href", "/audits/engagements");
 
   // Revoke stays inside MoreMenu, never as a visible header button; Invite reviewer sits in Audit team.
   await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
   await page.getByRole("button", { name: "More engagement actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Revoke engagement", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
   const team = page.getByRole("region", { name: "Audit team", exact: true });
   await expect(team.getByRole("button", { name: "Invite reviewer", exact: true })).toBeVisible();
 
@@ -235,18 +236,18 @@ test("reviewer start list rows are real links with period and review counts and 
   const list = start.getByRole("list");
   await expect(list.getByRole("button")).toHaveCount(0);
   const secondLink = list.getByRole("link", { name: secondEngagement.title, exact: true });
-  await expect(secondLink).toHaveAttribute("href", "/audit-engagements?engagement=eng-2");
+  await expect(secondLink).toHaveAttribute("href", "/audits/engagements?engagement=eng-2");
   await expect(list).toContainText("2 items to review");
   await expect(list).toContainText("1 item to review");
 
   // Pagination loads page 2 and returns to page 1.
   const pager = start.getByRole("navigation", { name: "Your engagement pages" });
   await pager.getByRole("button", { name: "Next" }).click();
-  await expect(list.getByRole("link", { name: "Q4 PCI review", exact: true })).toHaveAttribute("href", "/audit-engagements?engagement=eng-3");
+  await expect(list.getByRole("link", { name: "Q4 PCI review", exact: true })).toHaveAttribute("href", "/audits/engagements?engagement=eng-3");
   await pager.getByRole("button", { name: "Previous" }).click();
 
   await secondLink.click();
-  await expect(page).toHaveURL(/\/audit-engagements\?engagement=eng-2$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-2$/);
   await expect(page.getByRole("heading", { name: secondEngagement.title, level: 1 })).toBeVisible();
 });
 
@@ -309,7 +310,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
     return route.fulfill({ json: { access: reviewer, entries: [followUp], nextBefore: null } });
   });
 
-  await page.goto("/audit-engagements?engagement=eng-1");
+  await page.goto("/audit-engagements?engagement=eng-1&section=governance");
 
   // GitHub collection window keeps technical IDs collapsed until expanded.
   const ghWindow = page.getByRole("region", { name: "Pinned GitHub collection window" });
@@ -320,6 +321,8 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
   await expect(ghWindow.getByText(windowData.collectionRunId, { exact: true })).toBeVisible();
 
   // Feedback ledger places Inspect and Open thread inside row MoreMenu, with no "Item:" prefix.
+  const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+  await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
   await expect(ledger).toContainText("Daniel Okafor");
   await expect(ledger).toContainText(sampleCheck.title);
@@ -331,6 +334,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 
   // Reviewer feedback forms are drawers opened from buttons, not inline forms on the page.
+  await engagementNav.getByRole("link", { name: /^Selected evidence/ }).click();
   await expect(page.getByLabel("Disposition rationale")).toBeHidden();
   await expect(page.getByLabel("Follow-up prompt")).toBeHidden();
 
@@ -394,7 +398,7 @@ test("failed page turn keeps page 1 with error banner and Retry without duplicat
   const retryButton = page.getByRole("button", { name: "Retry", exact: true });
   await expect(alert).toBeVisible();
   await expect(retryButton).toBeVisible();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
   await expect(prevButton).toBeDisabled();
   await expect(nextButton).toBeEnabled();
@@ -404,19 +408,19 @@ test("failed page turn keeps page 1 with error banner and Retry without duplicat
   await expect.poll(() => pageTwoAttempts).toBe(2);
   await expect(alert).toBeVisible();
   await expect(prevButton).toBeDisabled();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   // Clicking Retry succeeds, commits page 2 in the URL, and Previous returns to page 1 in a single click.
   await retryButton.click();
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toBeVisible();
   await expect(alert).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await expect(prevButton).toBeEnabled();
   await expect(nextButton).toBeDisabled();
 
   await prevButton.click();
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
   await expect(prevButton).toBeDisabled();
   expect(requestedAfters.filter((value) => value === "eng-1")).toHaveLength(3);
 });
@@ -446,37 +450,37 @@ test("empty second page and 404 stale removal on page 2 keep Pagination and Prev
 
   // Part 1: API returns an empty second page — never show first-run empty state, keep Pagination + Previous.
   await nextButton.click();
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await expect(page.getByText("No audit engagements yet")).toHaveCount(0);
   await expect(pager).toBeVisible();
   await expect(prevButton).toBeEnabled();
 
   await prevButton.click();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
   await expect(page.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
 
   // Part 2: Sole row on page 2 returns 404 in EngagementPeek, removing it and refetching an empty page 2.
   pageTwoMode = "one-row";
   await nextButton.click();
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   const secondRowLink = page.getByRole("table", { name: "Engagements" })
     .getByRole("link", { name: secondEngagement.title, exact: true });
   await expect(secondRowLink).toBeVisible();
 
   await secondRowLink.click();
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1&peek=eng-2$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1&peek=eng-2$/);
   const peek = page.getByRole("dialog");
   await expect(peek.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await expect(page.getByText("No audit engagements yet")).toHaveCount(0);
   await expect(pager).toBeVisible();
   await expect(prevButton).toBeEnabled();
 
   await prevButton.click();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
   await expect(page.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
 });
 
@@ -495,26 +499,26 @@ test("reloading on page 2 keeps the after cursor in the URL via replace history 
 
   await page.goto("/controls");
   await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Audit engagements", exact: true }).click();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   const table = page.getByRole("table", { name: "Engagements" });
   const pager = page.getByRole("navigation", { name: "Audit engagement pages" });
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
 
   await pager.getByRole("button", { name: "Next" }).click();
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toBeVisible();
 
   // Reloading preserves page 2 via ?after=eng-1 and Previous returns to page 1.
   requestedAfters.length = 0;
   await page.reload();
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toBeVisible();
   expect(requestedAfters).toContain("eng-1");
 
   await pager.getByRole("button", { name: "Previous" }).click();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
 
   // Paging used replace history, so Browser Back leaves /audit-engagements directly for /controls.
@@ -553,8 +557,8 @@ test("Browser Back closes an open peek and never reopens a peek closed via Escap
 
   await page.goto("/controls");
   await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Audit engagements", exact: true }).click();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   const table = page.getByRole("table", { name: "Engagements" });
   const rowLink = table.getByRole("link", { name: activeEngagement.title, exact: true });
@@ -562,33 +566,33 @@ test("Browser Back closes an open peek and never reopens a peek closed via Escap
 
   // Browser Back while peek is open closes the peek and stays on /audit-engagements.
   await rowLink.click();
-  await expect(page).toHaveURL(/\/audit-engagements\?peek=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
   await expect(peek).toBeVisible();
   await page.goBack();
   await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   // Closing via Escape leaves no duplicate history entry: Browser Back returns to /controls, never reopening peek.
   await rowLink.click();
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(peek).toHaveCount(0);
 
   // Closing via the header Close button also leaves no duplicate history entry (including when paged via ?after=).
-  await page.getByRole("link", { name: "Audit engagements", exact: true }).click();
+  await page.getByRole("link", { name: "Audits", exact: true }).click();
   await page.getByRole("navigation", { name: "Audit engagement pages" }).getByRole("button", { name: "Next" }).click();
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await table.getByRole("link", { name: secondEngagement.title, exact: true }).click();
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1&peek=eng-2$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1&peek=eng-2$/);
   const secondPeek = page.getByRole("dialog", { name: secondEngagement.title });
   await expect(secondPeek).toBeVisible();
   await secondPeek.getByRole("button", { name: "Close" }).click();
   await expect(secondPeek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
   await expect(secondPeek).toHaveCount(0);
@@ -598,7 +602,7 @@ test("Browser Back closes an open peek and never reopens a peek closed via Escap
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
 });
 
 test("EngagementPeek handles 500 with Retry recovery and 404 with stale row removal", async ({ page }) => {
@@ -737,7 +741,7 @@ test("EngagementPeek Open full record opens in-app on plain click and leaves mod
   const peek = page.getByRole("dialog", { name: activeEngagement.title });
   const openFull = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(openFull).toBeVisible();
-  await expect(openFull).toHaveAttribute("href", "/audit-engagements?engagement=eng-1");
+  await expect(openFull).toHaveAttribute("href", "/audits/engagements?engagement=eng-1");
 
   // Modified and non-primary clicks are left to the browser (default not prevented, peek stays open).
   await page.evaluate(() => {
@@ -752,7 +756,7 @@ test("EngagementPeek Open full record opens in-app on plain click and leaves mod
   await openFull.click({ modifiers: ["ControlOrMeta"] });
   expect(await page.evaluate(() => (window as Window & { __peekOpenPrevented?: boolean | null }).__peekOpenPrevented)).toBe(false);
   await expect(peek).toBeVisible();
-  await expect(page).toHaveURL(/\/audit-engagements\?peek=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
 
   for (const init of [
     { metaKey: true },
@@ -772,12 +776,12 @@ test("EngagementPeek Open full record opens in-app on plain click and leaves mod
     }, init);
     expect(prevented, JSON.stringify(init)).toBe(false);
     await expect(peek).toBeVisible();
-    await expect(page).toHaveURL(/\/audit-engagements\?peek=eng-1$/);
+    await expect(page).toHaveURL(/\/audits\/engagements\?peek=eng-1$/);
   }
 
   // Plain click opens the full record inside the app without a full document reload.
   await openFull.click();
-  await expect(page).toHaveURL(/\/audit-engagements\?engagement=eng-1$/);
+  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-1$/);
   await expect(page.getByRole("heading", { name: activeEngagement.title, level: 1 })).toBeVisible();
   await expect(peek).toHaveCount(0);
   expect(await page.evaluate(() => (window as Window & { __spaMarker?: string }).__spaMarker)).toBe("kept");
@@ -856,7 +860,7 @@ test("shows a pinned check exception's reason code alongside its rationale and h
     json: { access: reviewer, entries: [], nextBefore: null },
   }));
 
-  await page.goto("/audit-engagements?engagement=eng-1");
+  await page.goto("/audit-engagements?engagement=eng-1&section=evidence");
   const pinnedList = page.getByRole("list", { name: "Pinned checks and reports" });
   await pinnedList.getByRole("link", { name: failedCheck.title }).click();
 
