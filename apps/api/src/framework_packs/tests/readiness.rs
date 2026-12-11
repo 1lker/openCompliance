@@ -3555,7 +3555,10 @@ async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cut
         .iter()
         .find(|row| row["controlId"] == ctrl_later_id.as_str())
         .unwrap();
-    assert_eq!(r3_then_missing["documentsNotCollected"], 2, "{r3_then_missing}");
+    assert_eq!(
+        r3_then_missing["documentsNotCollected"], 2,
+        "{r3_then_missing}"
+    );
 
     // 3. Revise R1 to revision 2 (without re-linking checks) -> R1's revision-1 explicit and
     //    rule-matched checks no longer cover revision 2, so live readiness flips R1 back to unmet
@@ -3596,7 +3599,10 @@ async fn check_covered_required_items_satisfy_framework_readiness_with_as_of_cut
         .map(|gap| gap["identifier"].as_str().unwrap())
         .collect();
     assert_eq!(then_after_rev2_unmet, ["R2", "R3"], "{then_after_rev2}");
-    assert_eq!(then_after_rev2["readiness"]["figure"]["met"], 1, "{then_after_rev2}");
+    assert_eq!(
+        then_after_rev2["readiness"]["figure"]["met"], 1,
+        "{then_after_rev2}"
+    );
 
     // 4. Tombstone R3's explicitly linked check -> R3 drops out of live readiness too.
     sqlx::query(
