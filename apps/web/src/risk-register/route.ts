@@ -13,6 +13,8 @@ export interface RiskRoute {
   riskId: string | null;
   /** Active section tab on the full risk record page. */
   tab: RiskTab;
+  /** Search query (`q=<text>`) on the register list. */
+  q: string;
 }
 
 const PEEK_PREFIX = "risk:";
@@ -36,17 +38,22 @@ export function parseRiskRoute(search: string): RiskRoute {
   const peekId = riskId === null ? parsePeekId(params.get("peek")) : null;
   const rawTab = params.get("tab");
   const tab: RiskTab = RISK_TABS.includes(rawTab as RiskTab) ? (rawTab as RiskTab) : "controls";
-  return { peekId, riskId, tab };
+  const q = riskId === null ? (params.get("q") ?? "") : "";
+  return { peekId, riskId, tab, q };
 }
 
 /** Builds a `?view=risk-register&...` search string for `onNavigateSearch`. */
-export function buildRiskSearch(route: { peekId?: string | null; riskId?: string | null; tab?: RiskTab }): string {
+export function buildRiskSearch(route: { peekId?: string | null; riskId?: string | null; tab?: RiskTab; q?: string }): string {
   const params = new URLSearchParams({ view: "risk-register" });
   if (route.riskId) {
     params.set("risk", route.riskId);
     if (route.tab && route.tab !== "controls") params.set("tab", route.tab);
-  } else if (route.peekId) {
-    params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
+  } else {
+    const trimmed = route.q?.trim() ?? "";
+    if (trimmed) params.set("q", trimmed);
+    if (route.peekId) {
+      params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
+    }
   }
   return `?${params}`;
 }
@@ -57,8 +64,8 @@ export function riskListHref(): string {
 }
 
 /** Link that opens a risk in the side peek over the register list. */
-export function riskPeekHref(riskId: string): string {
-  return hrefForViewSearch(buildRiskSearch({ peekId: riskId }));
+export function riskPeekHref(riskId: string, q?: string): string {
+  return hrefForViewSearch(buildRiskSearch({ peekId: riskId, q }));
 }
 
 /** Link that opens a risk's full record page, optionally at a named tab. */

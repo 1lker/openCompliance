@@ -103,6 +103,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/program/risks/reassign-owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::revisions::bulk_reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/program/risks/{id}",
             route_guard::get(
                 Members(ANY_INTERNAL_MEMBER),
