@@ -1112,7 +1112,7 @@ fn large_population_exports_fit_portable_max_bytes_and_replay_all_four_rules() {
 async fn transport_enforces_streaming_body_cap_and_mid_body_deadline() {
     let token = AccessToken::parse("glpat-stream-test").unwrap();
 
-    // 1. Chunked response exceeding 8 MiB (no Content-Length) -> InvalidResponse.
+    // 1. Chunked response exceeding 8 MiB (no Content-Length) -> ResponseTooLarge.
     let oversized = FakeRawHttpServer::start(RawStreamMode::ChunkedOversized {
         total_bytes: 9 * 1024 * 1024,
     })
@@ -1122,7 +1122,7 @@ async fn transport_enforces_streaming_body_cap_and_mid_body_deadline() {
         .unwrap();
     assert_eq!(
         client_over.inspect_token(&token, None).await.unwrap_err(),
-        SourceError::InvalidResponse
+        SourceError::ResponseTooLarge
     );
 
     // 2. Response headers arrive immediately, body stalls mid-stream -> fails promptly under deadline.

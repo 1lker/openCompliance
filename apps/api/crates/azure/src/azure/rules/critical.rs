@@ -399,6 +399,10 @@ fn describe_graph_user_error(principal_id: &str, err: SourceError) -> String {
         SourceError::ProviderNotRegistered | SourceError::Unavailable => format!(
             "Microsoft Graph could not be reached or returned an unexpected response while reading user {principal_id}."
         ),
+        SourceError::ResponseTooLarge => format!(
+            "Microsoft Graph could not read user {principal_id}: {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

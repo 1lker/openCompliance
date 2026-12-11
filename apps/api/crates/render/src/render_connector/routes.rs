@@ -49,9 +49,10 @@ fn upstream_failure(error: SourceError) -> AppError {
         SourceError::PermissionDenied => errors::conflict(ErrorCode::RenderScopeMissing),
         SourceError::PlanNotIncluded => errors::conflict(ErrorCode::RenderPlanNotIncluded),
         SourceError::RateLimited => AppError::too_many_requests(ErrorCode::RenderRateLimited),
-        SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
-            AppError::bad_gateway(ErrorCode::RenderUnavailable)
-        }
+        SourceError::PaginationGap
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => AppError::bad_gateway(ErrorCode::RenderUnavailable),
     }
 }
 

@@ -118,9 +118,9 @@ pub(crate) struct FrameworkPackKey {
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FrameworkPackRef {
-    origin: Origin,
-    framework: String,
-    edition: String,
+    pub(super) origin: Origin,
+    pub(super) framework: String,
+    pub(super) edition: String,
     name: String,
 }
 

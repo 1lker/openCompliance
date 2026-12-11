@@ -9,7 +9,7 @@ use axum::{
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
-use super::{AuditTarget, engagement_in_scope, event, team};
+use super::{AuditSelection, AuditTarget, engagement_in_scope, event, team};
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     errors::{self, conflict, invalid, not_found},
@@ -20,7 +20,10 @@ use store::{
     EVENT_FIELDS, HANDOFF_EVENT_FIELDS, is_resolved, load_event, load_follow_up, open_follow_up,
     page, parse_cursor, verify_selection,
 };
-use types::{AuditFeedbackAction, AuditFeedbackKind, FeedbackSelection};
+use types::{
+    AuditFeedbackAction, AuditFeedbackKind, EvidenceKindFeedbackTarget, FeedbackSelection,
+    Iso27001FeedbackTarget, ManualFeedbackTarget, PolicyFeedbackTarget,
+};
 
 mod store;
 mod types;
@@ -206,28 +209,53 @@ pub async fn record(
         }
     };
     tx = verify_selection(tx, &member, &engagement, &selection).await?;
+    let target = TargetColumns::from_selection(&selection)?;
     let query = format!(
-        r#"INSERT INTO audit_engagement_feedback
+        "INSERT INTO audit_engagement_feedback
             (workspace_id, engagement_id, check_id, evidence_revision_digest, finding_id, report_id,
              control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
              policy_id, policy_revision, policy_roster_id,
              iso27001_soa_version_id, risk_snapshot_id,
+             document_id, document_version, pinned_control_id, pinned_control_revision,
+             risk_id, risk_revision, applicability_statement_id,
+             prowler_control_id, prowler_evidence_id, prowler_control_revision,
              follow_up_id, kind, disposition, message, author_member_id, author_role, request_id, request_digest)
-           SELECT $1, $2, "checkId", "evidenceRevisionDigest", "findingId", "reportId",
-                  "controlId", "manualEvidenceId", "controlRevision", "documentDigest",
-                  "policyId", "revision", "policyRosterId",
-                  "soaVersionId", "snapshotId",
-                  $4, $5, $6, $7, $8, $9, $10, $11
-           FROM jsonb_to_record($3) AS target("checkId" text, "evidenceRevisionDigest" text, "findingId" text, "reportId" text,
-                  "controlId" bigint, "manualEvidenceId" bigint, "controlRevision" integer, "documentDigest" text,
-                  "policyId" bigint, "revision" integer, "policyRosterId" bigint,
-                  "soaVersionId" bigint, "snapshotId" bigint)
-           RETURNING {EVENT_FIELDS}"#
+         VALUES ($1, $2, $3, $4, $5, $6,
+                 $7, $8, $9, $10,
+                 $11, $12, $13,
+                 $14, $15,
+                 $16, $17, $18, $19,
+                 $20, $21, $22,
+                 $23, $24, $25,
+                 $26, $27, $28, $29, $30, $31, $32, $33)
+         RETURNING {EVENT_FIELDS}"
     );
     let mut stored: AuditFeedbackEvent = sqlx::query_as(&query)
         .bind(&member.workspace_id)
         .bind(&id)
-        .bind(sqlx::types::Json(&selection))
+        .bind(target.check_id)
+        .bind(target.evidence_revision_digest)
+        .bind(target.finding_id)
+        .bind(target.report_id)
+        .bind(target.control_id)
+        .bind(target.manual_evidence_id)
+        .bind(target.manual_control_revision)
+        .bind(target.manual_document_digest)
+        .bind(target.policy_id)
+        .bind(target.policy_revision)
+        .bind(target.policy_roster_id)
+        .bind(target.iso27001_soa_version_id)
+        .bind(target.risk_snapshot_id)
+        .bind(target.document_id)
+        .bind(target.document_version)
+        .bind(target.pinned_control_id)
+        .bind(target.pinned_control_revision)
+        .bind(target.risk_id)
+        .bind(target.risk_revision)
+        .bind(target.applicability_statement_id)
+        .bind(target.prowler_control_id)
+        .bind(target.prowler_evidence_id)
+        .bind(target.prowler_control_revision)
         .bind(follow_up_id)
         .bind(kind)
         .bind(disposition)
@@ -269,4 +297,113 @@ pub(super) async fn handoff_history(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)
+}
+
+#[derive(Default)]
+struct TargetColumns<'a> {
+    check_id: Option<&'a str>,
+    evidence_revision_digest: Option<&'a str>,
+    finding_id: Option<&'a str>,
+    report_id: Option<&'a str>,
+    control_id: Option<i64>,
+    manual_evidence_id: Option<i64>,
+    manual_control_revision: Option<i32>,
+    manual_document_digest: Option<&'a str>,
+    policy_id: Option<i64>,
+    policy_revision: Option<i32>,
+    policy_roster_id: Option<i64>,
+    iso27001_soa_version_id: Option<i64>,
+    risk_snapshot_id: Option<i64>,
+    document_id: Option<i64>,
+    document_version: Option<i32>,
+    pinned_control_id: Option<i64>,
+    pinned_control_revision: Option<i32>,
+    risk_id: Option<i64>,
+    risk_revision: Option<i32>,
+    applicability_statement_id: Option<i64>,
+    prowler_control_id: Option<i64>,
+    prowler_evidence_id: Option<i64>,
+    prowler_control_revision: Option<i32>,
+}
+
+impl<'a> TargetColumns<'a> {
+    fn from_selection(selection: &'a FeedbackSelection) -> Result<Self, AppError> {
+        let mut columns = Self::default();
+        match selection {
+            FeedbackSelection::Existing(AuditSelection::Check {
+                check_id,
+                evidence_revision_digest,
+            }) => {
+                columns.check_id = Some(check_id);
+                columns.evidence_revision_digest = Some(evidence_revision_digest);
+            }
+            FeedbackSelection::Existing(AuditSelection::Report {
+                finding_id,
+                report_id,
+            }) => {
+                columns.finding_id = Some(finding_id);
+                columns.report_id = Some(report_id);
+            }
+            FeedbackSelection::Manual(ManualFeedbackTarget::ManualEvidence {
+                control_id,
+                manual_evidence_id,
+                control_revision,
+                document_digest,
+            }) => {
+                columns.control_id = Some(positive_id(control_id)?);
+                columns.manual_evidence_id = Some(positive_id(manual_evidence_id)?);
+                columns.manual_control_revision = Some(*control_revision);
+                columns.manual_document_digest = Some(document_digest);
+            }
+            FeedbackSelection::Policy(PolicyFeedbackTarget::PolicyVersion {
+                policy_id,
+                revision,
+            }) => {
+                columns.policy_id = Some(positive_id(policy_id)?);
+                columns.policy_revision = Some(*revision);
+            }
+            FeedbackSelection::Policy(PolicyFeedbackTarget::PolicyRoster { policy_roster_id }) => {
+                columns.policy_roster_id = Some(positive_id(policy_roster_id)?);
+            }
+            FeedbackSelection::Iso27001(Iso27001FeedbackTarget::Iso27001Soa { soa_version_id }) => {
+                columns.iso27001_soa_version_id = Some(positive_id(soa_version_id)?);
+            }
+            FeedbackSelection::Iso27001(Iso27001FeedbackTarget::RiskSnapshot { snapshot_id }) => {
+                columns.risk_snapshot_id = Some(positive_id(snapshot_id)?);
+            }
+            FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::DocumentVersion {
+                document_id,
+                version,
+            }) => {
+                columns.document_id = Some(positive_id(document_id)?);
+                columns.document_version = Some(*version);
+            }
+            FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::Control {
+                control_id,
+                revision,
+            }) => {
+                columns.pinned_control_id = Some(positive_id(control_id)?);
+                columns.pinned_control_revision = Some(*revision);
+            }
+            FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::Risk { risk_id, revision }) => {
+                columns.risk_id = Some(positive_id(risk_id)?);
+                columns.risk_revision = Some(*revision);
+            }
+            FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::ApplicabilityStatement {
+                statement_id,
+            }) => {
+                columns.applicability_statement_id = Some(positive_id(statement_id)?);
+            }
+            FeedbackSelection::Evidence(EvidenceKindFeedbackTarget::ProwlerEvidence {
+                control_id,
+                prowler_evidence_id,
+                control_revision,
+            }) => {
+                columns.prowler_control_id = Some(positive_id(control_id)?);
+                columns.prowler_evidence_id = Some(positive_id(prowler_evidence_id)?);
+                columns.prowler_control_revision = Some(*control_revision);
+            }
+        }
+        Ok(columns)
+    }
 }

@@ -606,6 +606,8 @@ pub enum SourceError {
     Unavailable,
     /// Response JSON did not match the expected Render API schema or looped cursors.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a provider error to the contract coverage reason.
@@ -617,7 +619,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PlanNotIncluded => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
             CoverageReason::SourceUnavailable
         }
     }

@@ -167,6 +167,14 @@ pub(crate) enum PeriodRecord {
         #[serde(rename = "pinId")]
         pin_id: String,
     },
+    /// A document version uploaded on an evidence request submission, judged by its evidence date.
+    EvidenceRequestUpload {
+        #[serde(rename = "controlId")]
+        control_id: String,
+        #[serde(rename = "evidenceRequestId")]
+        evidence_request_id: String,
+        attempt: i32,
+    },
     /// A policy, judged by the published revisions in force in the window.
     Policy {
         #[serde(rename = "policyId")]
@@ -225,6 +233,16 @@ impl From<&document_versions::DocumentVersionSelection> for PeriodRecord {
         Self::DocumentVersion {
             control_id: selection.control_id.clone(),
             pin_id: selection.pin_id.clone(),
+        }
+    }
+}
+
+impl From<&document_versions::EvidenceRequestUploadSelection> for PeriodRecord {
+    fn from(selection: &document_versions::EvidenceRequestUploadSelection) -> Self {
+        Self::EvidenceRequestUpload {
+            control_id: selection.control_id.clone(),
+            evidence_request_id: selection.evidence_request_id.clone(),
+            attempt: selection.attempt,
         }
     }
 }
@@ -386,6 +404,15 @@ fn valid_record(record: &PeriodRecord) -> bool {
         PeriodRecord::DocumentVersion { control_id, pin_id } => {
             positive_id(control_id).is_ok() && positive_id(pin_id).is_ok()
         }
+        PeriodRecord::EvidenceRequestUpload {
+            control_id,
+            evidence_request_id,
+            attempt,
+        } => {
+            *attempt > 0
+                && positive_id(control_id).is_ok()
+                && positive_id(evidence_request_id).is_ok()
+        }
         PeriodRecord::Policy { policy_id } => positive_id(policy_id).is_ok(),
         PeriodRecord::PolicyVersion {
             policy_id,
@@ -460,6 +487,20 @@ async fn evaluate(
         ),
         PeriodRecord::DocumentVersion { control_id, pin_id } => by_date(
             document_versions::governing(tx, &member.workspace_id, control_id, pin_id).await?,
+        ),
+        PeriodRecord::EvidenceRequestUpload {
+            control_id,
+            evidence_request_id,
+            attempt,
+        } => by_date(
+            document_versions::governing_request_upload(
+                tx,
+                &member.workspace_id,
+                control_id,
+                evidence_request_id,
+                *attempt,
+            )
+            .await?,
         ),
         PeriodRecord::Policy { policy_id } => {
             by_date(policies::governing(tx, &member.workspace_id, policy_id, window).await?)

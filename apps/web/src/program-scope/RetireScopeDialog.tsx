@@ -59,15 +59,12 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       onClose={close}
       title={`Retire ${entry.name}?`}
       onSubmit={submit}
+      submitLabel="Retire entry"
+      submitVariant="destructive"
+      autoFocusCancel
       isSubmitting={busy}
       error={error || undefined}
       useFormLayout={false}
-      footer={(
-        <>
-          <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} data-autofocus />
-          <Button type="submit" label="Retire entry" variant="destructive" isLoading={busy} isDisabled={busy} />
-        </>
-      )}
     >
       <Text as="p">
         From the chosen day, {entry.name} is no longer in program scope: it leaves the active register, cannot be

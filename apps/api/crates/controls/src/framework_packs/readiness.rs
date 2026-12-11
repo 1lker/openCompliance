@@ -612,7 +612,9 @@ pub(crate) async fn compute_many(
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          WHERE m.workspace_id = $1 AND r.pack_id = ANY($2)
-           AND ($3::timestamptz IS NULL OR m.mapped_at < $3)
+           AND (($3::timestamptz IS NULL AND m.unmapped_at IS NULL)
+                OR ($3::timestamptz IS NOT NULL AND m.mapped_at < $3
+                    AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)))
          ORDER BY m.id",
     )
     .bind(workspace)

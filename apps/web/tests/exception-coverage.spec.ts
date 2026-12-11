@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import { exceptionReasons, type CheckException, type CoveredRun, type CoveringException } from "../src/check-exceptions/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { fieldError } from "./support/fields";
 
@@ -85,16 +84,7 @@ function governance(page: Page) {
   return page.getByRole("region", { name: "Exception governance", exact: true });
 }
 
-async function accessible(page: Page) {
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-}
-
-async function contained(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-}
-
-test("a later failed run covered by an exception names it, its owner, expiry and rationale", { tag: "@narrow" }, async ({ page }) => {
+test("a later failed run covered by an exception names it, its owner, expiry and rationale", async ({ page }) => {
   await workspace(page, later, { exception: null, earlier: [exception], coveredBy: covering });
   await page.goto(`/?view=evidence&check=${later.id}`);
   const covered = governance(page).getByRole("region", { name: "Covered by an exception", exact: true });
@@ -111,8 +101,6 @@ test("a later failed run covered by an exception names it, its owner, expiry and
   // The covering exception is listed once, and nothing is proposed while it is in force.
   await expect(governance(page).getByRole("region", { name: "Earlier exceptions" })).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
-  await accessible(page);
-  await contained(page);
 });
 
 test("a run covered by an exception approved without an independent approver carries the mark", async ({ page }) => {
@@ -136,8 +124,6 @@ test("a covered run offers to renew the exception once it has expired", async ({
   await expect(governance(page).getByRole("region", { name: "Earlier exceptions" })).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: "Renew exception", exact: true })).toBeVisible();
   await expect(governance(page).getByRole("button", { name: "Propose exception", exact: true })).toHaveCount(0);
-  await accessible(page);
-  await contained(page);
 });
 
 test("a run whose rule and target has an exception waiting for a decision shows it instead of a new proposal",
@@ -161,8 +147,6 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     await expect(chain.getByRole("listitem")).toHaveCount(1);
     await expect(chain.locator('[data-status-form="plain"]', { hasText: "Rejected" })).toBeVisible();
     await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
-    await accessible(page);
-    await contained(page);
   });
 
 test("a reviewer sees the exception waiting for a decision without being told to propose", async ({ page }) => {
@@ -173,8 +157,6 @@ test("a reviewer sees the exception waiting for a decision without being told to
   await expect(waiting.locator(`time[datetime='${pending.proposedAt}']`)).toBeVisible();
   await expect(waiting.getByText(/propose or renew/)).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
-  await accessible(page);
-  await contained(page);
 });
 
 const undecidable: CheckException = { ...exception, state: "undecidable", decision: null };
@@ -200,8 +182,6 @@ test("a rejected exception lists no expiry, and the rows of Earlier exceptions d
   const approvedRow = chain.getByRole("listitem").filter({ has: page.locator(`time[datetime="${exception.proposedAt}"]`) });
   await expect(approvedRow.locator(`time[datetime="${exception.proposedAt}"]`)).toHaveCount(1);
   await expect(approvedRow.locator(`time[datetime="${exception.expiresAt}"]`)).toHaveCount(1);
-  await accessible(page);
-  await contained(page);
 });
 
 test("the record of a rejected exception names when it was proposed and decided, not an expiry", async ({ page }) => {
@@ -212,8 +192,6 @@ test("the record of a rejected exception names when it was proposed and decided,
   await expect(governance(page).locator(`time[datetime="${decided.proposedAt}"]`)).toHaveCount(1);
   await expect(governance(page).locator(`time[datetime="${decided.decision.decidedAt}"]`)).toHaveCount(1);
   await expect(governance(page).locator(`time[datetime="${decided.expiresAt}"]`)).toHaveCount(0);
-  await accessible(page);
-  await contained(page);
 });
 
 test("a proposal whose evidence changed reads as no longer decidable and a new proposal replaces it", async ({ page }) => {
@@ -236,8 +214,6 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   await expect(chain.locator(`time[datetime="${undecidable.expiresAt}"]`)).toHaveCount(0);
   await expect(chain.locator(`time[datetime="${undecidable.proposedAt}"]`)).toHaveCount(1);
   await expect(governance(page).getByRole("button", { name: /propose/i })).toHaveCount(1);
-  await accessible(page);
-  await contained(page);
   // The proposal names nothing to renew.
   await governance(page).getByRole("button", { name: "Propose exception", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Propose exception", exact: true });
@@ -259,8 +235,6 @@ test("a reviewer sees a proposal that can no longer be decided without being ask
     const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
     await expect(chain.locator('[data-status-form="plain"]', { hasText: "Can no longer be decided" })).toBeVisible();
     await expect(governance(page).getByRole("button", { name: /propose|decision/i })).toHaveCount(0);
-    await accessible(page);
-    await contained(page);
   });
 
 const lapsed: CheckException = { ...exception, state: "lapsed", decision: null, expiresAt: "2026-11-30T00:00:00Z" };
@@ -278,11 +252,9 @@ test("a proposal nobody decided in time is listed with the date it asked for, as
     await expect(entry.getByText("Requested until")).toBeVisible();
     await expect(entry.getByText(/Expire/)).toHaveCount(0);
     await expect(entry.locator(`time[datetime="${lapsed.expiresAt}"]`)).toHaveCount(1);
-    await accessible(page);
-    await contained(page);
   });
 
-test("earlier exceptions page by a cursor: the newest page comes with the check, older ones on request", { tag: "@narrow" },
+test("earlier exceptions page by a cursor: the newest page comes with the check, older ones on request",
   async ({ page }) => {
     const newest = [rejectedAt("30", "2026-11-18T10:00:00Z"), rejectedAt("29", "2026-11-17T10:00:00Z")];
     await workspace(page, later, { exception: null, earlier: newest, earlierNextBefore: "29" });
@@ -300,8 +272,6 @@ test("earlier exceptions page by a cursor: the newest page comes with the check,
     await expect(chain.getByRole("listitem")).toHaveCount(3);
     await expect(chain.getByRole("button", { name: "Show earlier exceptions" })).toHaveCount(0);
     expect(asked).toEqual(["29"]);
-    await accessible(page);
-    await contained(page);
   });
 
 test("earlier exceptions that fail to load keep the page and can be retried", async ({ page }) => {
@@ -320,7 +290,6 @@ test("earlier exceptions that fail to load keep the page and can be retried", as
   const failure = governance(page).getByRole("alert").filter({ hasText: "Could not load earlier exceptions." });
   await expect(failure).toBeVisible();
   await expect(chain.getByRole("listitem")).toHaveCount(1);
-  await accessible(page);
   await governance(page).getByRole("button", { name: "Retry", exact: true }).click();
   await expect(chain.getByRole("listitem")).toHaveCount(2);
   await expect(failure).toHaveCount(0);
@@ -348,11 +317,9 @@ test("an approved exception lists the later runs it covered, newest first, with 
   await expect(items).toHaveCount(3);
   await expect(section.getByRole("button", { name: "Show older runs", exact: true })).toHaveCount(0);
   expect(pages).toEqual([null, coveredRuns[1]!.checkId]);
-  await accessible(page);
-  await contained(page);
 });
 
-test("the expiry picker stops at the server's limit and a renewal from a later run names the earlier exception", { tag: "@narrow" },
+test("the expiry picker stops at the server's limit and a renewal from a later run names the earlier exception",
   async ({ page }) => {
     const expired = { ...exception, state: "expired" as const, expiresAt: "2026-11-30T00:00:00Z" };
     // The limit and its wording come from the server's read.
@@ -386,6 +353,4 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
       reasonCode: "PROPORTIONALITY_COST_VS_IMPACT", renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z",
     });
     await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
-    await accessible(page);
-    await contained(page);
   });

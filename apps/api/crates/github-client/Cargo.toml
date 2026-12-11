@@ -12,6 +12,7 @@ test-support = []
 [dependencies]
 chrono.workspace = true
 jsonwebtoken.workspace = true
+open-compliance-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

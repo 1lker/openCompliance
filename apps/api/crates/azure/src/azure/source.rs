@@ -43,6 +43,8 @@ pub enum SourceError {
     /// A listing repeated a next link or skip token, so later pages could not be read.
     PaginationGap,
     Unavailable,
+    /// An Azure or Microsoft Graph response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 impl SourceError {
@@ -54,7 +56,8 @@ impl SourceError {
             Self::CredentialExpired
             | Self::ProviderNotRegistered
             | Self::NotFound
-            | Self::Unavailable => CoverageReason::SourceUnavailable,
+            | Self::Unavailable
+            | Self::ResponseTooLarge => CoverageReason::SourceUnavailable,
         }
     }
 
@@ -72,6 +75,9 @@ impl SourceError {
             Self::RateLimited => "Azure limited the requests",
             Self::PaginationGap => "a listing could not be read to its last page",
             Self::Unavailable => "Azure could not be reached",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
         }
     }
 
@@ -85,6 +91,7 @@ impl SourceError {
             microsoft_graph::SourceError::RateLimited => Self::RateLimited,
             microsoft_graph::SourceError::PaginationGap => Self::PaginationGap,
             microsoft_graph::SourceError::Unavailable => Self::Unavailable,
+            microsoft_graph::SourceError::ResponseTooLarge => Self::ResponseTooLarge,
         }
     }
 }
@@ -391,33 +398,63 @@ impl Arm {
                 retries += 1;
                 continue;
             }
-            let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                Ok(Ok(bytes)) => bytes,
-                Ok(Err(_)) => return Err(SourceError::Unavailable),
-                Err(_) => {
+            match open_compliance_core::connector_response_limit::read_response_status_first(
+                response,
+                Some(deadline),
+                None,
+                |_| true,
+            )
+            .await
+            {
+                Ok(
+                    open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                        bytes,
+                    ),
+                ) => {
+                    let body: Value = if bytes.iter().all(u8::is_ascii_whitespace) {
+                        Value::Null
+                    } else {
+                        match serde_json::from_slice(&bytes) {
+                            Ok(body) => body,
+                            Err(_) => return Err(SourceError::Unavailable),
+                        }
+                    };
+                    return if body.is_object() {
+                        Ok(body)
+                    } else {
+                        Err(SourceError::Unavailable)
+                    };
+                }
+                Ok(
+                    open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
+                        status,
+                        body,
+                    },
+                ) => {
+                    let parsed = match body {
+                        None => Value::Null,
+                        Some(bytes) if bytes.iter().all(u8::is_ascii_whitespace) => Value::Null,
+                        Some(bytes) => match serde_json::from_slice(&bytes) {
+                            Ok(body) => body,
+                            Err(_) => return Err(SourceError::Unavailable),
+                        },
+                    };
+                    return Err(classify_error(status, &parsed));
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                    return Err(SourceError::ResponseTooLarge);
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+                    return Err(SourceError::Unavailable);
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
                     return Err(if rate_limited {
                         SourceError::RateLimited
                     } else {
                         SourceError::Unavailable
                     });
                 }
-            };
-            let body: Value = if bytes.iter().all(u8::is_ascii_whitespace) {
-                Value::Null
-            } else {
-                match serde_json::from_slice(&bytes) {
-                    Ok(body) => body,
-                    Err(_) => return Err(SourceError::Unavailable),
-                }
-            };
-            if !status.is_success() {
-                return Err(classify_error(status, &body));
             }
-            return if body.is_object() {
-                Ok(body)
-            } else {
-                Err(SourceError::Unavailable)
-            };
         }
     }
 }
@@ -461,6 +498,9 @@ impl Fetch for Arm {
         let graph = match &self.graph {
             Ok(graph) => graph,
             Err(super::auth::AuthError::Unavailable) => return Err(SourceError::Unavailable),
+            Err(super::auth::AuthError::ResponseTooLarge) => {
+                return Err(SourceError::ResponseTooLarge);
+            }
             Err(super::auth::AuthError::Unreadable) => return Err(SourceError::CredentialExpired),
             Err(super::auth::AuthError::Refused) => return Err(SourceError::PermissionDenied),
         };

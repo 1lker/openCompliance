@@ -19,6 +19,7 @@ type ExportRequest =
 export type Overview = OverviewResponse;
 export type AuditMilestoneKind = components["schemas"]["AuditMilestoneKind"];
 export type NextAuditMilestone = components["schemas"]["NextAuditMilestone"];
+export type CollectionPauseNotice = components["schemas"]["CollectionPauseNotice"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
 export type CheckDetail = CheckDetailResponse;
 export type CheckCursor = components["schemas"]["CheckCursor"];
@@ -328,6 +329,25 @@ function decodeNextAuditMilestone(value: unknown): NextAuditMilestone {
   };
 }
 
+const validInstallationModes = new Set<string>(["production", "drill", "unconfirmed"]);
+
+function decodeCollectionPauseNotice(value: unknown): CollectionPauseNotice {
+  if (
+    !isRecord(value)
+    || typeof value.mode !== "string"
+    || !validInstallationModes.has(value.mode)
+    || (value.restoredFromBackupAt !== undefined
+      && value.restoredFromBackupAt !== null
+      && !isTimestamp(value.restoredFromBackupAt))
+  ) {
+    throw new Error("Invalid workspace overview payload");
+  }
+  return {
+    mode: value.mode as CollectionPauseNotice["mode"],
+    ...(value.restoredFromBackupAt !== undefined ? { restoredFromBackupAt: value.restoredFromBackupAt } : {}),
+  };
+}
+
 function decodeOverview(value: unknown): Overview {
   if (
     !isRecord(value)
@@ -348,6 +368,9 @@ function decodeOverview(value: unknown): Overview {
   const nextAuditMilestone = value.nextAuditMilestone !== undefined && value.nextAuditMilestone !== null
     ? decodeNextAuditMilestone(value.nextAuditMilestone)
     : undefined;
+  const collectionPause = value.collectionPause !== undefined && value.collectionPause !== null
+    ? decodeCollectionPauseNotice(value.collectionPause)
+    : undefined;
 
   return {
     total: value.total,
@@ -359,6 +382,7 @@ function decodeOverview(value: unknown): Overview {
     latestCheckedAt: value.latestCheckedAt,
     recentChecks: value.recentChecks.map(decodeCheckSummary),
     ...(nextAuditMilestone !== undefined ? { nextAuditMilestone } : {}),
+    ...(collectionPause !== undefined ? { collectionPause } : {}),
     ...(access !== undefined ? { access } : {}),
   };
 }

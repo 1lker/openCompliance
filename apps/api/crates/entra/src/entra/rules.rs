@@ -1182,6 +1182,10 @@ fn refusal(error: Option<SourceError>, permission: &str, licence: Option<&str>) 
             "Not observed: the app registration had no token, so Microsoft Graph was not asked."
                 .to_owned()
         }
+        Some(SourceError::ResponseTooLarge) => format!(
+            "Not observed: {}",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        ),
         Some(_) => "Not observed: Microsoft Graph could not be read in full.".to_owned(),
     }
 }
@@ -1205,6 +1209,10 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
                     "Not observed: Microsoft Graph rejected the access token as expired or invalid."
                         .to_owned()
                 }
+                Some(SourceError::ResponseTooLarge) => format!(
+                    "Not observed: {}",
+                    open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+                ),
                 Some(_) | None => {
                     "Not observed: Microsoft Graph could not be read in full.".to_owned()
                 }

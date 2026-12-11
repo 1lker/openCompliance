@@ -42,6 +42,7 @@ pub enum SourceError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    ResponseTooLarge,
     PageLimit,
     WindowLimit,
 }
@@ -55,6 +56,9 @@ impl fmt::Display for SourceError {
             Self::RateLimited => "GitHub API rate limit reached",
             Self::Unavailable => "GitHub API is unavailable",
             Self::InvalidResponse => "GitHub returned an invalid source response",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
             Self::PageLimit => "GitHub source pagination exceeded the capture limit",
             Self::WindowLimit => "GitHub window contains more than 50 merged pull requests",
         })
@@ -619,18 +623,15 @@ fn next_page(
     Ok(next)
 }
 
-async fn decode<T: DeserializeOwned>(mut response: Response) -> Result<T, SourceError> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+async fn decode<T: DeserializeOwned>(response: Response) -> Result<T, SourceError> {
+    use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
+
+    let bytes = read_response_body(response, None, Some(MAX_BODY))
         .await
-        .map_err(|_| SourceError::Unavailable)?
-    {
-        if chunk.len() > MAX_BODY.saturating_sub(bytes.len()) {
-            return Err(SourceError::InvalidResponse);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+        .map_err(|err| match err {
+            BodyReadError::TooLarge => SourceError::ResponseTooLarge,
+            BodyReadError::TimedOut | BodyReadError::Transport => SourceError::Unavailable,
+        })?;
     serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
 }
 
@@ -1096,5 +1097,86 @@ mod tests {
 
         // jsonwebtoken 12 rejects empty HMAC secrets.
         assert!(EncodingKey::from_secret(b"").is_err());
+    }
+
+    #[tokio::test]
+    async fn deployment_limit_bounds_github_reads_and_keeps_other_reads_going() {
+        let padding = "x".repeat(2048);
+        let app = Router::new()
+            .route(
+                "/repos/example/app/pulls/10",
+                get(|| async {
+                    Json(json!({
+                        "number": 10,
+                        "base": {"repo": {"full_name": "example/app"}},
+                        "head": {"sha": "abcdef0123abcdef0123abcdef0123abcdef0123"},
+                        "user": {"id": 1},
+                        "merged": true,
+                        "merged_at": "2026-01-01T00:03:00Z"
+                    }))
+                }),
+            )
+            .route(
+                "/repos/example/app/pulls/10/reviews",
+                get(move || {
+                    let padding = padding.clone();
+                    async move {
+                        Json(vec![json!({
+                            "id": 1,
+                            "commit_id": "abcdef0123abcdef0123abcdef0123abcdef0123",
+                            "user": {"id": 2},
+                            "submitted_at": "2026-01-01T00:01:00Z",
+                            "state": "APPROVED",
+                            "body": padding
+                        })])
+                    }
+                }),
+            )
+            .route(
+                "/repos/example/app/issues/10/events",
+                get(|| async { Json(Vec::<Value>::new()) }),
+            );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let server = tokio::spawn(axum::serve(listener, app).into_future());
+        let transport = GitHubTransport::with_api(base).unwrap();
+        let repo = Repository {
+            owner: "example",
+            name: "app",
+        };
+
+        // Unset keeps GitHub's built-in 8 MiB limit so the ~2 KiB reviews response passes.
+        open_compliance_core::connector_response_limit::with_limit_for_tests(None, async {
+            let response = transport
+                .read_snapshot("synthetic-token", &repo, NonZeroU64::new(10).unwrap(), None)
+                .await
+                .unwrap();
+            assert_eq!(response.review_failure, None);
+            assert_eq!(response.dismissal_failure, None);
+            assert_eq!(evaluate(&response.snapshot).outcome, Outcome::Passed);
+        })
+        .await;
+
+        // Setting a 1 KiB deployment limit ends only the oversized reviews read as
+        // ResponseTooLarge (insufficient_evidence) while pulls/10 and issues/10/events succeed.
+        open_compliance_core::connector_response_limit::with_limit_for_tests(Some(1024), async {
+            let response = transport
+                .read_snapshot("synthetic-token", &repo, NonZeroU64::new(10).unwrap(), None)
+                .await
+                .unwrap();
+            assert_eq!(response.review_failure, Some(SourceError::ResponseTooLarge));
+            assert_eq!(response.dismissal_failure, None);
+            assert!(SourceError::ResponseTooLarge.to_string().contains(
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            ));
+            assert_eq!(
+                evaluate(&response.snapshot).outcome,
+                Outcome::InsufficientEvidence
+            );
+        })
+        .await;
+
+        server.abort();
     }
 }

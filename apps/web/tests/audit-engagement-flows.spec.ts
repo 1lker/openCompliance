@@ -1340,6 +1340,7 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(extendDate).toHaveAttribute("aria-invalid", "true");
   await expect(extend.getByRole("button", { name: "Extend access" })).toBeDisabled();
   await extend.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(extend).toHaveCount(0);
 
   await detail.getByRole("button", { name: "More engagement actions" }).click();
@@ -1417,6 +1418,7 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(restrictReason).not.toHaveAttribute("aria-invalid", "true");
   await expect(restrictSubmit).toBeEnabled();
   await restrict.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(restrict).toHaveCount(0);
 
   // 4. Complete engagement (triggers toast), then open Reopen: dismisses toast, disables submit with reason, validates inline.
@@ -1442,6 +1444,7 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(reopenReason).not.toHaveAttribute("aria-invalid", "true");
   await expect(reopenSubmit).toBeEnabled();
   await reopen.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(reopen).toHaveCount(0);
 
   // 5. Raise nonconformity (ExceptionToNonconformityDrawer): default due date shown ONCE, inline validation + disabled reason.

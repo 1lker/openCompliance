@@ -46,10 +46,12 @@ const exportPreviewPath = (engagementId: string) => `/api/audit-engagements/${en
 
 function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
   if (!isRecord(value)) return null;
+  const controls = value.controls === undefined ? 0 : value.controls;
   if (
     !isNonNegativeSafeInteger(value.checks)
     || !isNonNegativeSafeInteger(value.reports)
     || !isNonNegativeSafeInteger(value.documentVersions)
+    || !isNonNegativeSafeInteger(controls)
     || !isNonNegativeSafeInteger(value.manualEvidence)
     || !isNonNegativeSafeInteger(value.prowlerEvidence)
     || !isNonNegativeSafeInteger(value.policies)
@@ -73,6 +75,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     checks: value.checks,
     reports: value.reports,
     documentVersions: value.documentVersions,
+    controls,
     manualEvidence: value.manualEvidence,
     prowlerEvidence: value.prowlerEvidence,
     policies: value.policies,

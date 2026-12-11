@@ -11,4 +11,6 @@ export const controlEventLabels = new Map([
   ["control_evidence_submission_reviewed", "Control evidence submission reviewed"],
   ["control_evidence_request_reassigned", "Evidence request reassigned"],
   [dueDateChanged, "Evidence request due date changed"],
+  ["framework_requirement_mapped", "Framework requirement mapped to a control"],
+  ["framework_requirement_unmapped", "Framework requirement unmapped from a control"],
 ]);

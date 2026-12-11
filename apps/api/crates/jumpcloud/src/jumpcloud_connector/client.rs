@@ -645,14 +645,25 @@ impl JumpCloud {
         if status != StatusCode::OK {
             return Err(classify_status(status, response.headers()));
         }
-        let bytes = tokio::time::timeout_at(deadline, response.bytes())
-            .await
-            .map_err(|_| Refusal {
+        let bytes = open_compliance_core::connector_response_limit::read_response_body(
+            response,
+            Some(deadline),
+            None,
+        )
+        .await
+        .map_err(|err| match err {
+            open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                Refusal::from(SourceError::ResponseTooLarge)
+            }
+            open_compliance_core::connector_response_limit::BodyReadError::TimedOut => Refusal {
                 error: SourceError::Unavailable,
                 retry_after: None,
                 timed_out: true,
-            })?
-            .map_err(|_| Refusal::from(SourceError::Unavailable))?;
+            },
+            open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                Refusal::from(SourceError::Unavailable)
+            }
+        })?;
         serde_json::from_slice::<T>(&bytes).map_err(|_| Refusal::from(SourceError::InvalidResponse))
     }
 
@@ -769,6 +780,7 @@ impl JumpCloud {
                             SourceError::Authentication
                                 | SourceError::ScopeDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         )
                     {
                         SourceError::PaginationGap
@@ -915,6 +927,7 @@ impl JumpCloud {
                                 SourceError::Authentication
                                     | SourceError::ScopeDenied
                                     | SourceError::RateLimited
+                                    | SourceError::ResponseTooLarge
                             ) {
                             SourceError::PaginationGap
                         } else {
@@ -1027,6 +1040,7 @@ impl JumpCloud {
                             SourceError::Authentication
                                 | SourceError::ScopeDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -1207,6 +1221,7 @@ impl JumpCloud {
                                 | SourceError::ScopeDenied
                                 | SourceError::PaymentRequired
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -1336,6 +1351,7 @@ impl JumpCloud {
                                 | SourceError::ScopeDenied
                                 | SourceError::PaymentRequired
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -1444,6 +1460,7 @@ impl JumpCloud {
                                 | SourceError::ScopeDenied
                                 | SourceError::PaymentRequired
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {

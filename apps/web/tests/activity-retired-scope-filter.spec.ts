@@ -333,19 +333,21 @@ test("picks active and retired scope entries across scope pages and pages throug
 });
 
 test.describe("scope entry record filter bounds, validation, abort, and security handling", () => {
-  test("surfaces a retryable error when a later scope page returns 500 and recovers with all pages on Retry", async ({ page }) => {
-    const catalog = buildScopeCatalog();
+  test("surfaces a retryable error on a 500 or oversized scope walk without committing partial entries and recovers on Retry", async ({ page }) => {
+    const healthyCatalog = buildScopeCatalog();
+    const oversizedCatalog = buildOversizedScopeCatalog(PAGE_WALK_BATCH_PAGES * REGISTER_PAGE_SIZE + 1);
     const scopeRequests: URL[] = [];
-    let failPageTwo = true;
+    let mode: "fail-page-2" | "oversized" | "healthy" = "fail-page-2";
 
     await mockSession(page);
     await page.route(scopePath, (route) => {
       const url = new URL(route.request().url());
       scopeRequests.push(url);
-      if (url.searchParams.get("before") !== null && failPageTwo) {
+      if (mode === "fail-page-2" && url.searchParams.get("before") !== null) {
         return route.fulfill({ status: 500, json: { error: "unavailable" } });
       }
-      const result = pageScopeEntries(catalog, url, operator);
+      const activeCatalog = mode === "oversized" ? oversizedCatalog : healthyCatalog;
+      const result = pageScopeEntries(activeCatalog, url, operator);
       return route.fulfill({ status: result.status, json: result.json });
     });
     await page.route(activityPath, (route) => route.fulfill({
@@ -372,8 +374,20 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    // Clicking Retry reloads both scope pages and restores every active and retired entry.
-    failPageTwo = false;
+    // Exceeding PAGE_WALK_BATCH_PAGES stops at the bound and fails closed without committing partial results.
+    mode = "oversized";
+    await retry.click();
+    await expect.poll(() => scopeRequests.length).toBe(2 + PAGE_WALK_BATCH_PAGES);
+    await expect(retry).toBeVisible();
+    await expect(retry).toBeEnabled();
+    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
+    await recordPicker.click();
+    await expect(page.getByRole("option", { name: "Loaded Page Scope", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Oversized Scope 001", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Clicking Retry once the scope catalog fits reloads both scope pages and restores every active and retired entry.
+    mode = "healthy";
     await retry.click();
     await expect(retry).toHaveCount(0);
     await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
@@ -383,7 +397,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect(page.getByRole("option", { name: "Core Ledger", exact: true })).toBeVisible();
     await expect(page.getByRole("option", { name: /^Legacy Invoicing/ })).toContainText("Retired");
     await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
-    expect(scopeRequests).toHaveLength(4);
+    expect(scopeRequests).toHaveLength(2 + PAGE_WALK_BATCH_PAGES + 2);
   });
 
   test("rejects malformed scope pages (missing nextBefore, looping/non-decreasing cursor, short page with cursor, invalid status) and recovers on Retry", async ({ page }) => {
@@ -554,52 +568,6 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     expect(scopeRequests).toHaveLength(9);
   });
 
-  test("stops at PAGE_WALK_BATCH_PAGES when scope entries exceed the walk bound and fails closed with Retry", async ({ page }) => {
-    const oversizedCatalog = buildOversizedScopeCatalog(PAGE_WALK_BATCH_PAGES * REGISTER_PAGE_SIZE + 1);
-    const healthyCatalog = buildScopeCatalog();
-    let activeCatalog: readonly MockScopeEntry[] = oversizedCatalog;
-    const scopeRequests: URL[] = [];
-
-    await mockSession(page);
-    await page.route(scopePath, (route) => {
-      const url = new URL(route.request().url());
-      scopeRequests.push(url);
-      const result = pageScopeEntries(activeCatalog, url, operator);
-      return route.fulfill({ status: result.status, json: result.json });
-    });
-    await page.route(activityPath, (route) => route.fulfill({
-      json: { access: operator, events: [loadedPageScopeEvent], nextBefore: null },
-    }));
-
-    await page.goto("/activity");
-    await expect(activityTable(page)).toContainText("Loaded Page Scope");
-
-    await recordTypeCombobox(page).click();
-    await page.getByRole("option", { name: "Scope entry", exact: true }).click();
-
-    const retry = retryButtonInMain(page);
-    const recordPicker = recordCombobox(page);
-    await expect(retry).toBeVisible();
-    await expect(retry).toBeEnabled();
-    await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
-    expect(scopeRequests).toHaveLength(PAGE_WALK_BATCH_PAGES);
-
-    // Partial results from the capped walk must not be committed; only the loaded-page fallback stays selectable.
-    await recordPicker.click();
-    await expect(page.getByRole("option", { name: "Loaded Page Scope", exact: true })).toBeVisible();
-    await expect(page.getByRole("option", { name: "Oversized Scope 001", exact: true })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-
-    // Once the scope catalog fits within the page bound, Retry loads every active and retired entry.
-    activeCatalog = healthyCatalog;
-    await retry.click();
-    await expect(retry).toHaveCount(0);
-    await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
-    await recordPicker.click();
-    await expect(page.getByRole("option", { name: /^Legacy Payroll/ })).toContainText("Retired");
-    expect(scopeRequests).toHaveLength(PAGE_WALK_BATCH_PAGES + 2);
-  });
-
   test("aborts an in-flight scope page walk immediately when Record type changes before page 2 is requested", async ({ page }) => {
     const catalog = buildScopeCatalog();
     const scopeRequests: URL[] = [];
@@ -730,18 +698,25 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect(page.getByRole("option", { name: "Payments API", exact: true })).toHaveCount(0);
   });
 
-  test("reaches View unavailable and rechecks the session when a later scope page returns 403", async ({ page }) => {
+  test("reaches View unavailable on 403 and transitions to sign-in on 401 without a retry banner when a later scope page fails", async ({ page }) => {
     const catalog = buildScopeCatalog();
     const scopeRequests: URL[] = [];
     let sessionRequests = 0;
+    let sessionAccess: WorkspaceAccess | undefined = operator;
+    let pageTwoStatus: 403 | 401 = 403;
 
     await mockSession(page, {
+      access: () => sessionAccess,
       onSessionRequest: () => { sessionRequests += 1; },
     });
     await page.route(scopePath, (route) => {
       const url = new URL(route.request().url());
       scopeRequests.push(url);
       if (url.searchParams.get("before") !== null) {
+        if (pageTwoStatus === 401) {
+          sessionAccess = undefined;
+          return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+        }
         return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
       }
       const result = pageScopeEntries(catalog, url, operator);
@@ -751,6 +726,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
       json: { access: operator, events: [unrelatedControlEvent], nextBefore: null },
     }));
 
+    // 403 on page 2 reaches View unavailable and rechecks the session with no retry banner.
     await page.goto("/activity");
     await expect(activityTable(page)).toContainText("Quarterly access review");
     const sessionsBefore403 = sessionRequests;
@@ -762,28 +738,10 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore403);
     await expect(retryButtonInMain(page)).toHaveCount(0);
     expect(scopeRequests).toHaveLength(2);
-  });
 
-  test("transitions to sign-in without a retry banner when a later scope page returns 401", async ({ page }) => {
-    const catalog = buildScopeCatalog();
-    const scopeRequests: URL[] = [];
-    let sessionAccess: WorkspaceAccess | undefined = operator;
-
-    await mockSession(page, { access: () => sessionAccess });
-    await page.route(scopePath, (route) => {
-      const url = new URL(route.request().url());
-      scopeRequests.push(url);
-      if (url.searchParams.get("before") !== null) {
-        sessionAccess = undefined;
-        return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
-      }
-      const result = pageScopeEntries(catalog, url, operator);
-      return route.fulfill({ status: result.status, json: result.json });
-    });
-    await page.route(activityPath, (route) => route.fulfill({
-      json: { access: operator, events: [unrelatedControlEvent], nextBefore: null },
-    }));
-
+    // 401 on page 2 transitions to sign-in with no retry banner.
+    pageTwoStatus = 401;
+    sessionAccess = operator;
     await page.goto("/activity");
     await expect(activityTable(page)).toContainText("Quarterly access review");
 
@@ -792,7 +750,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
 
     await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-    expect(scopeRequests).toHaveLength(2);
+    expect(scopeRequests).toHaveLength(4);
   });
 });
 

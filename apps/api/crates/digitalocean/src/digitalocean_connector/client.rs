@@ -263,17 +263,43 @@ impl DigitaloceanClient {
         };
         let status = response.status();
         let headers = response.headers().clone();
-        let body = match tokio::time::timeout_at(deadline, response.bytes()).await {
-            Ok(Ok(bytes)) => bytes,
-            Ok(Err(_)) | Err(_) => return Err(Refusal::from(SourceError::Unavailable)),
-        };
-
         match status {
-            StatusCode::OK => serde_json::from_slice(&body)
-                .map_err(|_| Refusal::from(SourceError::InvalidResponse)),
+            StatusCode::OK => {
+                let body = match open_compliance_core::connector_response_limit::read_response_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                {
+                    Ok(bytes) => bytes,
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                    ) => {
+                        return Err(Refusal::from(SourceError::ResponseTooLarge));
+                    }
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                    ) => return Err(Refusal::from(SourceError::Unavailable)),
+                };
+                serde_json::from_slice(&body)
+                    .map_err(|_| Refusal::from(SourceError::InvalidResponse))
+            }
             StatusCode::UNAUTHORIZED => Err(SourceError::Authentication.into()),
             StatusCode::PAYMENT_REQUIRED => Err(SourceError::PlanNotIncluded.into()),
-            StatusCode::FORBIDDEN => Err(classify_forbidden(&body).into()),
+            StatusCode::FORBIDDEN => {
+                let body = open_compliance_core::connector_response_limit::read_error_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+                Err(classify_forbidden(&body).into())
+            }
             StatusCode::NOT_FOUND => Err(SourceError::NotSupported.into()),
             StatusCode::TOO_MANY_REQUESTS => Err(Refusal {
                 error: SourceError::RateLimited,
@@ -462,6 +488,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -567,6 +594,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -639,6 +667,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -1865,6 +1894,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {

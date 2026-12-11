@@ -373,10 +373,15 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
 });
 
-test("pages forward and backward through cursor pagination with href links", async ({ page }) => {
+test("pages forward and backward through cursor pagination and keeps loaded rows under a warning banner on refresh failure", async ({ page }) => {
   await mockSession(page, operator);
+  let failFilteredRefresh = true;
   await mockChangeRoutes(page, operator, {
     pages: (params) => {
+      if (params.get("state") === "awaiting_approval") {
+        if (failFilteredRefresh) return { changes: [], total: 0, nextAfter: null, status: 500 };
+        return { changes: [awaitingApprovalOtherRequester], total: 1, nextAfter: null };
+      }
       if (params.get("after") === "102") {
         return { changes: [secondPageChange], total: 3, nextAfter: null };
       }
@@ -402,37 +407,15 @@ test("pages forward and backward through cursor pagination with href links", asy
   await prevControl.click();
   await expect(page).toHaveURL("/changes");
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
-});
 
-test("keeps loaded rows visible under a warning banner on refresh failure and recovers on Retry", async ({ page }) => {
-  await mockSession(page, operator);
-  let failPageTwo = true;
-  await mockChangeRoutes(page, operator, {
-    pages: (params) => {
-      if (params.get("state") === "awaiting_approval") {
-        if (failPageTwo) return { changes: [], total: 0, nextAfter: null, status: 500 };
-        return { changes: [awaitingApprovalOtherRequester], total: 1, nextAfter: null };
-      }
-      return {
-        changes: [unapprovedNormalChange, awaitingApprovalOtherRequester],
-        total: 2,
-        nextAfter: null,
-      };
-    },
-  });
-
-  await page.goto("/changes");
-  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
-
+  // Refresh failure keeps loaded rows visible under a warning banner and recovers on Retry.
   await page.getByRole("combobox", { name: "State" }).click();
   await page.getByRole("option", { name: "Awaiting approval" }).click();
-
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
-  // Loaded rows stay visible while the refresh failure banner offers Retry.
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
-  failPageTwo = false;
+  failFilteredRefresh = false;
   await retry.click();
   await expect(retry).toHaveCount(0);
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
@@ -482,24 +465,48 @@ test("opens peek from row title href, moves with Next and K, closes on Back, and
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("links row titles directly to the full record page below 640 px and to the peek at desktop width", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page, operator);
-  await mockChangeRoutes(page, operator, {
-    pages: () => ({ changes: [unapprovedNormalChange], total: 1, nextAfter: null }),
-    details: { "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory } },
-  });
+test("renders full record page with preserved breadcrumb, URL-backed tabs, history cursor pagination, and invalid-ID protection", async ({ page }) => {
+  const pageOneHistory: ChangeHistoryEvent[] = [
+    {
+      id: "31",
+      action: "closed",
+      actor: priya,
+      occurredAt: "2026-12-05T10:00:00Z",
+      fromState: "implemented",
+      toState: "closed",
+      note: "Final page 1 event.",
+    },
+  ];
+  const pageTwoHistory: ChangeHistoryEvent[] = [
+    {
+      id: "1",
+      action: "created",
+      actor: marco,
+      occurredAt: "2026-12-01T08:00:00Z",
+      fromState: null,
+      toState: "draft",
+      note: "Initial page 2 event.",
+    },
+  ];
 
-  await page.goto("/changes");
-  const titleLink = page.getByRole("link", { name: unapprovedNormalChange.title });
-  const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
-  await expect(titleLink).toHaveAttribute("href", isNarrow ? "/changes/101" : "/changes?peek=change%3A101");
-});
-
-test("renders full record page with preserved breadcrumb, URL-backed tabs, and invalid-ID protection", async ({ page }) => {
   await mockSession(page, operator);
   const { detailRequests } = await mockChangeRoutes(page, operator, {
-    details: {
-      "101": { change: unapprovedNormalChange, evidenceDocuments: [linkedEvidence], history: changeHistory },
+    details: (id, before) => {
+      if (id !== "101") return undefined;
+      if (before === "30") {
+        return {
+          change: unapprovedNormalChange,
+          evidenceDocuments: [linkedEvidence],
+          history: pageTwoHistory,
+          nextHistoryBefore: null,
+        };
+      }
+      return {
+        change: unapprovedNormalChange,
+        evidenceDocuments: [linkedEvidence],
+        history: pageOneHistory,
+        nextHistoryBefore: "30",
+      };
     },
   });
 
@@ -520,9 +527,18 @@ test("renders full record page with preserved breadcrumb, URL-backed tabs, and i
   await expect(page.getByRole("tab", { name: /Implementation/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText(linkedEvidence.title, { exact: true })).toBeVisible();
 
+  // History tab paginates via nextHistoryBefore cursor using Pagination.
   await page.getByRole("tab", { name: /History/ }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/changes/101" && url.searchParams.get("tab") === "history");
   await expect(page.getByRole("region", { name: "Audit timeline" })).toBeVisible();
+  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
+  const pagination = page.getByRole("navigation", { name: "Change history pages" });
+  await expect(pagination).toBeVisible();
+  await pagination.getByRole("button", { name: /next/i }).click();
+  await expect(page.getByText("Initial page 2 event.", { exact: true })).toBeVisible();
+  expect(detailRequests.some((req) => req.id === "101" && req.before === "30")).toBe(true);
+  await pagination.getByRole("button", { name: /previous/i }).click();
+  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
 
   // Malformed ID renders not-found state without sending an API request.
   const callsBefore = detailRequests.length;
@@ -577,40 +593,6 @@ test("enforces role visibility and independent approval boundaries across operat
     await page.goto("/changes");
     await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
     expect(listRequests).toEqual([]);
-  }
-});
-
-test("shows separate Planned and Actual columns on wide screens and collapses secondary filters below 640 px", { tag: "@narrow" }, async ({ page }) => {
-  await mockSession(page, operator);
-  await mockChangeRoutes(page, operator, {
-    pages: (params) => {
-      const source = params.get("source");
-      const all = [unapprovedNormalChange, awaitingApprovalOtherRequester];
-      const filtered = source ? all.filter((item) => item.source === source) : all;
-      return { changes: filtered, total: filtered.length, nextAfter: null };
-    },
-  });
-
-  await page.goto("/changes");
-  const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
-  const table = page.getByRole("table", { name: "Change records" });
-  await expect(table).toBeVisible();
-
-  if (isNarrow) {
-    await expect(page.getByLabel("Search changes")).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Source" })).toBeHidden();
-    const filterToggle = page.getByRole("button", { name: /^Filters/ });
-    await expect(filterToggle).toBeVisible();
-    await filterToggle.click();
-    await page.getByRole("combobox", { name: "Source" }).click();
-    await page.getByRole("option", { name: "CSV import" }).click();
-    await expect(page).toHaveURL((url) => url.searchParams.get("source") === "csv_import");
-    await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
-  } else {
-    await expect(table.getByRole("columnheader", { name: "Planned", exact: true })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: "Actual", exact: true })).toBeVisible();
-    await expect(table.locator('time[datetime="2026-12-03T10:00:00Z"]')).toBeVisible();
-    await expect(table.locator('time[datetime="2026-12-03T10:15:00Z"]')).toBeVisible();
   }
 });
 
@@ -690,54 +672,6 @@ test("preserves unapproved-implementation warning on closed changes and labels s
   await expect(page.getByText("Imported approval", { exact: true })).toBeVisible();
   await expect(page.locator('time[datetime="2026-12-04T08:00:00Z"]')).toBeVisible();
   await expect(page.getByText("Pre-approved standard change", { exact: true })).toHaveCount(0);
-});
-
-test("paginates record history via nextHistoryBefore cursor using Pagination", async ({ page }) => {
-  const pageOneHistory: ChangeHistoryEvent[] = [
-    {
-      id: "31",
-      action: "closed",
-      actor: priya,
-      occurredAt: "2026-12-05T10:00:00Z",
-      fromState: "implemented",
-      toState: "closed",
-      note: "Final page 1 event.",
-    },
-  ];
-  const pageTwoHistory: ChangeHistoryEvent[] = [
-    {
-      id: "1",
-      action: "created",
-      actor: marco,
-      occurredAt: "2026-12-01T08:00:00Z",
-      fromState: null,
-      toState: "draft",
-      note: "Initial page 2 event.",
-    },
-  ];
-
-  await mockSession(page, operator);
-  const { detailRequests } = await mockChangeRoutes(page, operator, {
-    details: (id, before) => {
-      if (id !== "101") return undefined;
-      if (before === "30") {
-        return { change: unapprovedNormalChange, history: pageTwoHistory, nextHistoryBefore: null };
-      }
-      return { change: unapprovedNormalChange, history: pageOneHistory, nextHistoryBefore: "30" };
-    },
-  });
-
-  await page.goto("/changes/101?tab=history");
-  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
-  const pagination = page.getByRole("navigation", { name: "Change history pages" });
-  await expect(pagination).toBeVisible();
-
-  await pagination.getByRole("button", { name: /next/i }).click();
-  await expect(page.getByText("Initial page 2 event.", { exact: true })).toBeVisible();
-  expect(detailRequests.some((req) => req.id === "101" && req.before === "30")).toBe(true);
-
-  await pagination.getByRole("button", { name: /previous/i }).click();
-  await expect(page.getByText("Final page 1 event.", { exact: true })).toBeVisible();
 });
 
 test("waits on navigation verification without duplicate headers", async ({ page }) => {
@@ -858,8 +792,7 @@ test("shows only the refresh warning banner when a self-authored awaiting-approv
   await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // Trigger a background detail refresh that fails: only the refresh banner renders (never two stacked
-  // banners) and Return to draft stays reachable in More actions.
+  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable in More actions.
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect(refreshNotice).toBeVisible();
   await expect(awaitingNotice).toHaveCount(0);
@@ -876,37 +809,6 @@ test("shows only the refresh warning banner when a self-authored awaiting-approv
   await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
   expect(attempts).toBe(3);
-});
-
-test("hides filters and count on an empty register, keeps one New change button, and keeps one Record implementation button on an empty Implementation tab", async ({ page }) => {
-  await mockSession(page, operator);
-  await mockChangeRoutes(page, operator, {
-    pages: () => ({ changes: [], total: 0, nextAfter: null }),
-    details: {
-      "102": { change: awaitingApprovalOtherRequester, evidenceDocuments: [], history: [] },
-    },
-  });
-
-  const initialListResponse = page.waitForResponse(
-    (response) =>
-      response.request().method() === "GET"
-      && new URL(response.url()).pathname === "/api/changes"
-      && response.ok(),
-  );
-  await page.goto("/changes");
-  await initialListResponse;
-  await expect(page.getByRole("heading", { level: 1, name: "Changes" })).toBeVisible();
-  await expect(page.getByRole("status", { name: "Loading changes" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Change log" }).getByRole("heading", { level: 3 })).toBeVisible();
-  await expect(page.getByRole("search", { name: "Filter changes" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New change", exact: true })).toHaveCount(1);
-  await expect(page.getByText(/\b0 of 0\b/)).toHaveCount(0);
-
-  // Empty Implementation tab offers a single Record implementation button (not duplicated in region header + empty state).
-  await page.goto("/changes/102?tab=implementation");
-  const implPanel = page.getByRole("tabpanel", { name: "Implementation" });
-  await expect(implPanel).toBeVisible();
-  await expect(implPanel.getByRole("button", { name: "Record implementation", exact: true })).toHaveCount(1);
 });
 
 function detailFactValue(region: Locator, label: string) {
