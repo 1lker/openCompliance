@@ -96,6 +96,7 @@ define_openapi! {
         control_register::program_risks::treatment_controls::unlink,
         control_register::program_risks::acceptances::propose,
         control_register::program_risks::acceptances::decide,
+        control_register::program_risks::acceptances::withdraw,
         control_register::program_risks::acceptances::accept_by_owner,
         control_register::scope_links::list,
         control_register::scope_links::attach,

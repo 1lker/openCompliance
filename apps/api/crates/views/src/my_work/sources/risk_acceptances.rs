@@ -9,7 +9,7 @@ use crate::{
 const CURRENT_ACCEPTANCES: &str =
     "SELECT risk.id AS risk_id,head.revision,head.title,head.owner_member_id,
             acceptance.id AS acceptance_id,acceptance.review_on,acceptance.proposed_at,
-            acceptance.proposed_by_member_id,decision.decision
+            acceptance.proposed_by_member_id,acceptance.withdrawn_at,decision.decision
      FROM program_risks risk
      JOIN LATERAL (
          SELECT revision,title,owner_member_id FROM program_risk_snapshots snapshot
@@ -77,7 +77,7 @@ fn decisions_where(extra: &str) -> String {
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM ({CURRENT_ACCEPTANCES}) current
-         WHERE current.decision IS NULL AND NOT {overdue}{extra}",
+         WHERE current.withdrawn_at IS NULL AND current.decision IS NULL AND NOT {overdue}{extra}",
         overdue = date_overdue("current.review_on"),
     )
 }
