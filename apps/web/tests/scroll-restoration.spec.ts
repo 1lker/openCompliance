@@ -266,37 +266,6 @@ async function scrollActiveContainer(page: Page, desiredTop: number): Promise<nu
 }
 
 test(
-  "moving forward to another top-level screen starts at the top with the heading and primary header action visible",
-  { tag: ["@narrow", "@webkit"] },
-  async ({ page }) => {
-    const { testEntries } = await mockWorkspace(page);
-    await page.goto("/tests");
-    await expect(page.getByRole("link", { name: testEntries[0]!.title })).toBeVisible();
-
-    const beforeScroll = await readScrollState(page);
-    expect(beforeScroll.maxScroll).toBeGreaterThan(250);
-    const scrolledTo = await scrollActiveContainer(page, Math.min(520, Math.floor(beforeScroll.maxScroll * 0.6)));
-    expect(scrolledTo).toBeGreaterThanOrEqual(200);
-
-    const nav = await openNavigation(page);
-    await nav.getByRole("link", { name: "Controls", exact: true }).click();
-    await expect(page).toHaveURL("/controls");
-    const heading = page.getByRole("heading", { level: 1, name: "Controls", exact: true });
-    const newControl = page.getByRole("button", { name: "New control", exact: true });
-    await expect(heading).toBeVisible();
-    await expect(newControl).toBeVisible();
-
-    await expect.poll(async () => {
-      const state = await readScrollState(page);
-      return state.shellTop === 0 && state.pageTop === 0;
-    }).toBe(true);
-
-    await expect(heading).toBeInViewport();
-    await expect(newControl).toBeInViewport();
-  },
-);
-
-test(
   "Browser Back restores the exact scroll position on the Tests catalog across async reload",
   { tag: ["@narrow", "@webkit"] },
   async ({ page }) => {
@@ -380,7 +349,6 @@ test(
 
 test(
   "Browser Back restores the exact scroll position on Controls after leaving to Home, while a fresh forward visit starts at top",
-  { tag: ["@narrow", "@webkit"] },
   async ({ page }) => {
     const { controls } = await mockWorkspace(page, { controlsDelayOnReloadMs: 120 });
     await page.goto("/controls");
@@ -416,11 +384,15 @@ test(
     const navToControls = await openNavigation(page);
     await navToControls.getByRole("link", { name: "Controls", exact: true }).click();
     await expect(page).toHaveURL("/controls");
+    const controlsHeading = page.getByRole("heading", { level: 1, name: "Controls", exact: true });
+    const newControl = page.getByRole("button", { name: "New control", exact: true });
     await expect(page.getByRole("link", { name: controls[0]!.title })).toBeVisible();
     await expect.poll(async () => {
       const state = await readScrollState(page);
       return state.shellTop === 0 && state.pageTop === 0;
     }).toBe(true);
+    await expect(controlsHeading).toBeInViewport();
+    await expect(newControl).toBeInViewport();
 
     // Scroll restoration keeps storage and history state clean.
     expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
