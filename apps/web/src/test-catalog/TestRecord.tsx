@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Tab, TabList, TabMenu } from "@astryxdesign/core/TabList";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -656,11 +656,11 @@ export default function TestRecord({
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{runsTabCount}</Text> : undefined}
       />
       <Tab value="details" label="Details" />
-      {settings.length > 0 && (
+      {!narrow && settings.length > 0 && (
         <Tab
           value="settings"
           label="Settings"
-          endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{settings.length}</Text> : undefined}
+          endContent={<Text type="supporting" hasTabularNumbers>{settings.length}</Text>}
         />
       )}
       <Tab
@@ -668,11 +668,21 @@ export default function TestRecord({
         label="Mappings"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
       />
-      <Tab
-        value="versions"
-        label="Versions"
-        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
-      />
+      {narrow && settings.length > 0 ? (
+        <TabMenu
+          label="More"
+          options={[
+            { value: "settings", label: "Settings" },
+            { value: "versions", label: "Versions" },
+          ]}
+        />
+      ) : (
+        <Tab
+          value="versions"
+          label="Versions"
+          endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
+        />
+      )}
     </TabList>
   );
 

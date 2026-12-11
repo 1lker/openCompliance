@@ -119,7 +119,7 @@ test("disabled test with runs links to connector setup only for members with con
 
     await page.goto("/tests?rule=github.change-approval");
     await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
-    const setupLink = page.getByRole("link", { name: "Open GitHub" });
+    const setupLink = page.getByRole("link", { name: "Open GitHub connection" });
     if (expectsSetupLink) {
       await expect(setupLink).toHaveAttribute("href", "/github");
     } else {

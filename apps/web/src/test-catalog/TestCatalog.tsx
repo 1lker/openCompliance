@@ -562,7 +562,8 @@ function CatalogList({
     </FilterBar>
   ) : undefined;
 
-  const customFilterBar = searchable ? (
+  const showCustomSearch = (custom.data?.total ?? 0) > 0 || custom.searching || custom.searchedBefore;
+  const customFilterBar = showCustomSearch ? (
     <FilterBar label="Filter tests">
       <TextInput
         label="Search tests"
