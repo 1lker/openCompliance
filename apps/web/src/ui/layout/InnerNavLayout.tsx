@@ -210,7 +210,7 @@ export function InnerNavLayout({
                         href={item.href}
                         startContent={item.startContent}
                         endContent={item.endContent}
-                        className="oc-inner-nav-item"
+                        className="oc-inner-nav-item oc-link-row"
                         aria-current={isSelected ? "page" : undefined}
                         onClick={item.href ? undefined : () => onSelect(item.id)}
                       />
