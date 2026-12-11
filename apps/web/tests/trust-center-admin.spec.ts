@@ -245,11 +245,12 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toBeHidden();
   await expect(drawer).toBeVisible();
 
   // Submitting a non-public document opens confirmation first; Cancel sends no request.
   await submitButton.click();
-  const disclosureConfirm = page.getByRole("alertdialog");
+  const disclosureConfirm = page.getByRole("alertdialog", { name: /Publish/i });
   await expect(disclosureConfirm).toBeVisible();
   expect(publishRequests).toHaveLength(0);
   await disclosureConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -524,7 +525,7 @@ test("requires disclosure confirmation before sending publish requests for inter
   await page.goto("/trust-center");
   const drawer = page.getByRole("dialog", { name: "Publish document" });
   const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
-  const confirmDialog = page.getByRole("alertdialog");
+  const confirmDialog = page.getByRole("alertdialog", { name: /Publish/i });
 
   for (const [index, doc] of docs.entries()) {
     await page.getByRole("button", { name: "Publish document", exact: true }).click();

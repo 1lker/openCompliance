@@ -1060,6 +1060,7 @@ mod tests {
             previous_in_scope_from: None,
             in_scope_from: None,
             scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
         }
     }
 
