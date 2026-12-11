@@ -96,7 +96,7 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await expect(retrying.locator('[data-status-form="attention"]')).toHaveCount(1);
   await expect(sent.locator('[data-status-form="done"]')).toHaveCount(1);
   await expect(failed.locator('[data-status-form="failure"]')).toHaveCount(1);
-  await expect(table.locator('[data-status-form="done"], [data-status-form="progress"]')).toHaveCount(0);
+  await expect(table.locator('[data-status-form="progress"]')).toHaveCount(0);
   await expect(sent.getByText(/\bYou\b/)).toBeVisible();
   await expect(retrying.getByText(/\bYou\b/)).toHaveCount(0);
   await expect(table.getByRole("row").filter({ hasText: "Amara Osei" })).toContainText("No contact email");
