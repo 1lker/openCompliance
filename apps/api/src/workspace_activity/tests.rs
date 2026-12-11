@@ -3075,6 +3075,18 @@ async fn example_role_switched_moves_out_of_default_changes_into_member_all_and_
     .await
     .unwrap();
 
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, actor_member_id, kind, previous_role, role, previous_presets, presets)
+         VALUES
+           ($1, 'reviewer', 'owner', 'member_role_changed', 'reviewer', 'operator',
+            '{}'::member_preset[], ARRAY['compliance_manager']::member_preset[])",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Default Changes view and explicit reads=exclude omit example_role_switched while keeping real changes.
     for path in [ACTIVITY, "/api/workspace/activity?reads=exclude"] {
         let (status, body) = get(&app, path, Some(&owner)).await;
@@ -3092,6 +3104,10 @@ async fn example_role_switched_moves_out_of_default_changes_into_member_all_and_
         assert!(
             kinds.contains(&"signed_in"),
             "{path} must keep ordinary workspace events: {kinds:?}"
+        );
+        assert!(
+            kinds.contains(&"member_role_changed"),
+            "{path} must keep real member_role_changed events: {kinds:?}"
         );
     }
 
@@ -3140,6 +3156,10 @@ async fn example_role_switched_moves_out_of_default_changes_into_member_all_and_
         !default_csv.contains("example_role_switched"),
         "default CSV export must exclude example_role_switched: {default_csv}"
     );
+    assert!(
+        default_csv.contains("member_role_changed"),
+        "default CSV export must keep real member_role_changed events: {default_csv}"
+    );
 
     let (status, _, member_csv) = get_raw(
         &app,
@@ -3163,6 +3183,7 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     )
     .await;
     let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,
@@ -3172,6 +3193,7 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     };
     let app = crate::app(state, Path::new("unused"));
     let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let other_owner = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator, None).await;
 
     let digest_a = format!("sha256:{}", "a".repeat(64));
     let digest_b = format!("sha256:{}", "b".repeat(64));
@@ -3356,7 +3378,124 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     .await
     .unwrap();
 
-    // Insert five feedback rows and corresponding activity events (including audit_feedback_read on check follow-up).
+    // 6. Manual evidence target
+    let control_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability, next_review_on, created_by_member_id, request_id)
+         VALUES ($1, 'Quarterly access review', 'Objective', 'Scope', 'owner', 'applicable', '2027-03-01', 'owner', 'ctl-fb-req')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_control_revisions
+            (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
+         VALUES ($1, $2, 2, '{\"title\":\"Monthly access review\"}', 'owner', 'ctl-rev-fb-req')",
+    )
+    .bind(&workspace)
+    .bind(control_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let manual_evidence_id: i64 = sqlx::query_scalar(
+        "INSERT INTO control_manual_evidence
+            (workspace_id, control_id, control_revision, title, document_reference, document_digest,
+             evidence_on, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 2, 'Q2 access review sign-off', 'q2-access-review.pdf', $3,
+                 '2026-05-15', 'owner', 'me-fb-req')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(control_id)
+    .bind(&digest_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_manual_evidence
+            (workspace_id, engagement_id, control_id, manual_evidence_id)
+         VALUES ($1, 'eng-fb-1', $2, $3)",
+    )
+    .bind(&workspace)
+    .bind(control_id)
+    .bind(manual_evidence_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Seed a second workspace with colliding engagement, check, finding, and report IDs.
+    sqlx::query(
+        "INSERT INTO audit_engagements
+            (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+             created_by_member_id, request_id, request_digest)
+         VALUES ($1, 'eng-fb-1', 'Foreign Audit', '2026-01-01', '2026-12-31', 'reviewer',
+                 'owner', 'other-eng-fb-req', $2)",
+    )
+    .bind(&other_workspace)
+    .bind(&req_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-fb-1', 'Foreign fallback check title', 'Desc', 'org/other', '2026-05-01', 'passed', 'Rule')",
+    )
+    .bind(&other_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, 'chk-fb-1', $2, jsonb_build_object('title', 'Foreign check approval #999', 'status', 'passed'))",
+    )
+    .bind(&other_workspace)
+    .bind(&digest_a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_checks
+            (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
+         VALUES ($1, 'eng-fb-1', 'chk-fb-1', $2, '2026-05-01')",
+    )
+    .bind(&other_workspace)
+    .bind(&digest_a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO external_findings
+            (workspace_id, id, title, scope, created_by_member_id, tester_member_id, remediation_owner_member_id, request_id)
+         VALUES ($1, 'find-fb-1', 'Foreign penetration test', 'Foreign API', 'owner', 'tester', 'owner', 'other-find-fb-req')",
+    )
+    .bind(&other_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO external_finding_reports
+            (workspace_id, finding_id, id, revision_number, recorded_by_member_id, request_id,
+             assessed_on, document_reference, document_digest, summary, outcome)
+         VALUES ($1, 'find-fb-1', 'rep-fb-1', 9, 'tester', 'other-rep-fb-req',
+                 '2026-05-10', 'foreign-pentest.pdf', $2, 'Confirmed', 'finding_confirmed')",
+    )
+    .bind(&other_workspace)
+    .bind(&digest_b)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reports (workspace_id, engagement_id, finding_id, report_id)
+         VALUES ($1, 'eng-fb-1', 'find-fb-1', 'rep-fb-1')",
+    )
+    .bind(&other_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Insert feedback rows across all seven target types and corresponding activity events.
     let fb_check: i64 = sqlx::query_scalar(
         "INSERT INTO audit_engagement_feedback
             (workspace_id, engagement_id, check_id, evidence_revision_digest, kind, message,
@@ -3381,6 +3520,23 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
          RETURNING id",
     )
     .bind(&workspace)
+    .bind(&req_digest)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let fb_manual: i64 = sqlx::query_scalar(
+        "INSERT INTO audit_engagement_feedback
+            (workspace_id, engagement_id, control_id, manual_evidence_id, manual_control_revision,
+             manual_document_digest, kind, message, author_member_id, author_role, request_id, request_digest)
+         VALUES ($1, 'eng-fb-1', $2, $3, 2, $4, 'follow_up', 'Confirm reviewer list.',
+                 'reviewer', 'reviewer', 'fb-req-manual', $5)
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(control_id)
+    .bind(manual_evidence_id)
+    .bind(&digest_a)
     .bind(&req_digest)
     .fetch_one(&pool)
     .await
@@ -3446,10 +3602,40 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     .await
     .unwrap();
 
+    let other_fb_check: i64 = sqlx::query_scalar(
+        "INSERT INTO audit_engagement_feedback
+            (workspace_id, engagement_id, check_id, evidence_revision_digest, kind, message,
+             author_member_id, author_role, request_id, request_digest)
+         VALUES ($1, 'eng-fb-1', 'chk-fb-1', $2, 'follow_up', 'Foreign check note.',
+                 'reviewer', 'reviewer', 'other-fb-req-check', $3)
+         RETURNING id",
+    )
+    .bind(&other_workspace)
+    .bind(&digest_a)
+    .bind(&req_digest)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let other_fb_report: i64 = sqlx::query_scalar(
+        "INSERT INTO audit_engagement_feedback
+            (workspace_id, engagement_id, finding_id, report_id, kind, message,
+             author_member_id, author_role, request_id, request_digest)
+         VALUES ($1, 'eng-fb-1', 'find-fb-1', 'rep-fb-1', 'follow_up', 'Foreign report note.',
+                 'reviewer', 'reviewer', 'other-fb-req-report', $2)
+         RETURNING id",
+    )
+    .bind(&other_workspace)
+    .bind(&req_digest)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
     for (kind, item_id) in [
         ("audit_feedback_recorded", fb_check),
         ("audit_feedback_read", fb_check),
         ("audit_feedback_recorded", fb_report),
+        ("audit_feedback_recorded", fb_manual),
         ("audit_feedback_recorded", fb_policy),
         ("audit_feedback_recorded", fb_roster),
         ("audit_feedback_recorded", fb_soa),
@@ -3467,6 +3653,24 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
         .unwrap();
     }
 
+    for (kind, item_id) in [
+        ("audit_feedback_recorded", other_fb_check),
+        ("audit_feedback_recorded", other_fb_report),
+        // Points at the primary workspace's feedback row ID to guard f.workspace_id = a.workspace_id.
+        ("audit_feedback_recorded", fb_check),
+    ] {
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
+             VALUES ($1, 'reviewer', $2, 'eng-fb-1', $3)",
+        )
+        .bind(&other_workspace)
+        .bind(kind)
+        .bind(item_id.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
     let (status, body) = get(
         &app,
         "/api/workspace/activity?kind=audit_feedback_recorded,audit_feedback_read",
@@ -3475,7 +3679,11 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let events = body["events"].as_array().unwrap();
-    assert_eq!(events.len(), 7, "{body}");
+    assert_eq!(events.len(), 8, "{body}");
+    assert!(
+        !body.to_string().contains("Foreign"),
+        "primary workspace activity leaked foreign feedback title: {body}"
+    );
 
     let title_for = |kind: &str, item_id: i64| -> &str {
         let expected_id = item_id.to_string();
@@ -3500,6 +3708,10 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
         "External report · Annual penetration test, revision 1"
     );
     assert_eq!(
+        title_for("audit_feedback_recorded", fb_manual),
+        "Manual evidence · Q2 access review sign-off, control Monthly access review, revision 2"
+    );
+    assert_eq!(
         title_for("audit_feedback_recorded", fb_policy),
         "Policy · Access Control Policy, version 1"
     );
@@ -3516,19 +3728,44 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
         "Risk assessment snapshot · Q2 Risk Baseline"
     );
 
-    // Text search matches the resolved item title.
-    let (status, searched) = get(
-        &app,
-        "/api/workspace/activity?q=Production%20change%20approval%20%23404",
-        Some(&owner),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{searched}");
-    let found = searched["events"].as_array().unwrap();
-    assert_eq!(found.len(), 1, "{searched}");
-    assert_eq!(found[0]["kind"], "audit_feedback_recorded");
+    // Text search matches resolved item titles (including manual evidence) and never matches foreign workspace titles.
+    for (query, expected_item_id) in [
+        ("Production%20change%20approval%20%23404", fb_check),
+        ("Q2%20access%20review%20sign-off", fb_manual),
+    ] {
+        let (status, searched) = get(
+            &app,
+            &format!("/api/workspace/activity?q={query}"),
+            Some(&owner),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{query}: {searched}");
+        let found = searched["events"].as_array().unwrap();
+        assert_eq!(found.len(), 1, "{query}: {searched}");
+        assert_eq!(found[0]["kind"], "audit_feedback_recorded");
+        assert_eq!(
+            found[0]["auditItemId"].as_str(),
+            Some(expected_item_id.to_string().as_str())
+        );
+    }
+    for foreign_query in [
+        "Foreign%20check%20approval%20%23999",
+        "Foreign%20penetration%20test",
+    ] {
+        let (status, searched) = get(
+            &app,
+            &format!("/api/workspace/activity?q={foreign_query}"),
+            Some(&owner),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{foreign_query}: {searched}");
+        assert!(
+            searched["events"].as_array().unwrap().is_empty(),
+            "primary workspace search matched foreign feedback title ({foreign_query}): {searched}"
+        );
+    }
 
-    // CSV export summary carries the resolved item label.
+    // CSV export summary carries every resolved item label and omits foreign workspace titles.
     let (status, _, csv_bytes) = get_raw(
         &app,
         "/api/workspace/activity/export?format=csv&kind=audit_feedback_recorded",
@@ -3540,6 +3777,9 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     assert!(
         csv.contains("Item: Production change approval #404")
             && csv.contains("Item: External report · Annual penetration test, revision 1")
+            && csv.contains(
+                "Item: Manual evidence · Q2 access review sign-off, control Monthly access review, revision 2"
+            )
             && csv.contains("Item: Policy · Access Control Policy, version 1")
             && csv.contains("Item: Policy roster · Access Control Policy, version 1 (5 Jun 2026)")
             && csv.contains(
@@ -3547,5 +3787,85 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
             )
             && csv.contains("Item: Risk assessment snapshot · Q2 Risk Baseline"),
         "missing resolved feedback item labels in CSV: {csv}"
+    );
+    assert!(
+        !csv.contains("Foreign"),
+        "primary workspace CSV leaked foreign feedback title: {csv}"
+    );
+
+    // Second workspace resolves only its own colliding items and cannot resolve, search, or export the primary workspace's items.
+    let (status, other_body) = get(
+        &app,
+        "/api/workspace/activity?kind=audit_feedback_recorded,audit_feedback_read",
+        Some(&other_owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_body}");
+    let other_events = other_body["events"].as_array().unwrap();
+    assert_eq!(other_events.len(), 3, "{other_body}");
+    let other_title_for = |item_id: i64| -> Option<&str> {
+        let expected_id = item_id.to_string();
+        other_events
+            .iter()
+            .find(|e| e["auditItemId"].as_str() == Some(expected_id.as_str()))
+            .and_then(|e| e["auditFeedbackItemTitle"].as_str())
+    };
+    assert_eq!(
+        other_title_for(other_fb_check),
+        Some("Foreign check approval #999")
+    );
+    assert_eq!(
+        other_title_for(other_fb_report),
+        Some("External report · Foreign penetration test, revision 9")
+    );
+    assert_eq!(
+        other_title_for(fb_check),
+        None,
+        "foreign feedback ID must not resolve across workspaces: {other_body}"
+    );
+    let other_body_text = other_body.to_string();
+    assert!(
+        !other_body_text.contains("Production change approval #404")
+            && !other_body_text.contains("Annual penetration test")
+            && !other_body_text.contains("Q2 access review sign-off"),
+        "other workspace activity leaked primary workspace feedback title: {other_body}"
+    );
+
+    for primary_query in [
+        "Production%20change%20approval%20%23404",
+        "Annual%20penetration%20test",
+        "Q2%20access%20review%20sign-off",
+    ] {
+        let (status, searched) = get(
+            &app,
+            &format!("/api/workspace/activity?q={primary_query}"),
+            Some(&other_owner),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{primary_query}: {searched}");
+        assert!(
+            searched["events"].as_array().unwrap().is_empty(),
+            "other workspace search matched primary workspace feedback title ({primary_query}): {searched}"
+        );
+    }
+
+    let (status, _, other_csv_bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=csv&kind=audit_feedback_recorded",
+        Some(&other_owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let other_csv = String::from_utf8(other_csv_bytes).unwrap();
+    assert!(
+        other_csv.contains("Item: Foreign check approval #999")
+            && other_csv.contains("Item: External report · Foreign penetration test, revision 9"),
+        "missing resolved feedback item labels in other workspace CSV: {other_csv}"
+    );
+    assert!(
+        !other_csv.contains("Production change approval #404")
+            && !other_csv.contains("Annual penetration test")
+            && !other_csv.contains("Q2 access review sign-off"),
+        "other workspace CSV leaked primary workspace feedback title: {other_csv}"
     );
 }
