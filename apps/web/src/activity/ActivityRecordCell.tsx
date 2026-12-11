@@ -654,7 +654,9 @@ export function ActivityRecordDetails({
     if (fallbackLink) {
       return (
         <WrittenText>
-          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+          {fallbackLink.href === omitLinkHref
+            ? fallbackLink.label
+            : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>}
         </WrittenText>
       );
     }
@@ -666,7 +668,9 @@ export function ActivityRecordDetails({
     if (fallbackLink) {
       primaryFacts.push({
         key: "register-fallback",
-        content: <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
+        content: fallbackLink.href === omitLinkHref
+          ? <bdi>{fallbackLink.label}</bdi>
+          : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
       });
     }
     const setting = settingParts(event);
@@ -894,7 +898,9 @@ export function ActivityRecordDetails({
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
       {fallbackLink && (
         <WrittenText>
-          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+          {fallbackLink.href === omitLinkHref
+            ? fallbackLink.label
+            : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>}
         </WrittenText>
       )}
       {event.lifecycleEvent !== null ? (
