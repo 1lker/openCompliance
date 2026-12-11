@@ -39,8 +39,8 @@ export type ConnectorMark = Provenance & {
 };
 
 /**
- * A catalog vendor shows its owner's logo (`file`, listed in `markAssets`) where one ships. A catalog vendor
- * without an entry here, and every custom vendor, shows its name alone with no placeholder.
+ * Every shipped catalog vendor shows its owner's logo (`file`, listed in `markAssets`); `vendor-catalog.spec.ts`
+ * fails for one without. A custom vendor has no entry here and shows its name alone with no placeholder.
  */
 export type VendorMark = Provenance & { decision: "file" };
 
@@ -722,9 +722,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   aha: {
     decision: "file",
     owner: "Aha! Labs Inc.",
-    sourceUrl: "https://www.aha.io/",
+    sourceUrl: "https://www.aha.io/aha-logo-square.png",
     guidelinesUrl: "https://www.aha.io/legal/terms_of_service",
-    rule: "Aha!'s official vector wordmark emblem from aha.io: Aha! Blue (#0173CF, matching aha-logo-square.png) on light, white (#FFFFFF) on dark.",
+    rule: "Aha!'s own blue square logo with white Aha! from aha.io (aha-logo-square.png, 275x275), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   airtable: {
@@ -1146,9 +1146,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   "duo-security": {
     decision: "file",
     owner: "Cisco Systems, Inc. (Duo Security)",
-    sourceUrl: "https://duo.com",
+    sourceUrl: "https://duo.com/images/favicon/favicon-192x192.png",
     guidelinesUrl: "https://duo.com/legal/terms",
-    rule: "Cisco Duo's own logo from duo.com: green (#74BF4B) DUO with charcoal CISCO on light (duo-logo.svg), green DUO with white CISCO on dark (duo-logo-white.svg).",
+    rule: "Cisco Duo's own green circle D symbol, the 192x192 site icon of duo.com with transparency, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   dynatrace: {
@@ -1210,9 +1210,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   "fireworks-ai": {
     decision: "file",
     owner: "Fireworks AI, Inc.",
-    sourceUrl: "https://fireworks.ai",
+    sourceUrl: "https://fireworks.ai/icon.svg",
     guidelinesUrl: "not_found",
-    rule: "Fireworks AI's own burst symbol from fireworks.ai: dark plum (#280016, matching fireworks.ai/icon.svg) on light, white (#FFFFFF) on dark.",
+    rule: "Fireworks AI's own app icon from fireworks.ai/icon.svg (the dark plum burst on a rounded off-white square), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   fivetran: {
@@ -1306,9 +1306,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   gusto: {
     decision: "file",
     owner: "ZenPayroll, Inc. (dba Gusto)",
-    sourceUrl: "https://docs.gusto.com/",
+    sourceUrl: "https://files.readme.io/f03cc033b46cf7c96b5bee4bd9dc36051569688843b53c61962554ca00fe5d00-gusto-favicon.ico",
     guidelinesUrl: "not_found",
-    rule: "Gusto's official coral wordmark (#F45D48) from docs.gusto.com (Gusto publishes no standalone non-wordmark symbol), one colour file that reads on both light and dark.",
+    rule: "Gusto's own coral g symbol, the site icon of docs.gusto.com (the 48x48 image of its favicon.ico, saved as PNG with transparency), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   hackerone: {
@@ -1378,9 +1378,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   hireright: {
     decision: "file",
     owner: "HireRight, LLC",
-    sourceUrl: "https://www.hireright.com/",
+    sourceUrl: "https://microsites.hireright.com/icons/icon-192x192.png",
     guidelinesUrl: "https://www.hireright.com/legal",
-    rule: "HireRight's official wordmark SVGs from hireright.com (HireRight publishes no standalone square icon): black and red (#EA1010) on light, white and red (#EA1010) on dark.",
+    rule: "HireRight's own HR icon (black H, red R, corner brackets), 192x192 with transparency, from the icons its microsites declare; HireRight publishes no reversed icon, so the dark file is the same icon with only its near-black ink changed to white (#FFFFFF) and the red R untouched, as HireRight's own white wordmark does.",
     checkedOn: "2026-12-11",
   },
   honeycomb: {
@@ -1434,9 +1434,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   "ibm-cloud": {
     decision: "file",
     owner: "International Business Machines Corporation (IBM)",
-    sourceUrl: "https://www.ibm.com/design/language/ibm-logos/8-bar/",
+    sourceUrl: "https://www.ibm.com/apple-touch-icon.png",
     guidelinesUrl: "https://www.ibm.com/design/language/ibm-logos/8-bar/",
-    rule: "IBM's official 8-bar logo from IBM's Carbon web components (IBM-8bar-logo--h23, matching ibm.com/design/language/ibm-logos/8-bar/): dark ink (#161616) on light, white (#FFFFFF) on dark.",
+    rule: "IBM's own square app icon, the 8-bar IBM logo in white on IBM blue from ibm.com's apple-touch-icon.png (57x57), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   "incident-io": {
@@ -1498,9 +1498,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   justworks: {
     decision: "file",
     owner: "Justworks, Inc.",
-    sourceUrl: "https://www.justworks.com/newsroom",
+    sourceUrl: "https://developer.justworks.com/favicon.svg",
     guidelinesUrl: "https://www.justworks.com/terms-of-use",
-    rule: "Justworks' official underlined wordmark SVG from justworks.com (Justworks' brand identity uses no standalone vector symbol): dark ink (#1C1D1F) on light, white (#FFFFFF) on dark.",
+    rule: "Justworks' own J symbol with its blue bar, the site icon of developer.justworks.com (the owner's file carries a white square behind the symbol), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   "keeper-security": {
@@ -1578,9 +1578,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   lever: {
     decision: "file",
     owner: "Employ, Inc. (Lever)",
-    sourceUrl: "https://www.employinc.com/",
+    sourceUrl: "https://www.lever.co/images/favicon-lever.png",
     guidelinesUrl: "https://www.lever.co/legal/terms-of-service",
-    rule: "Lever's official geometric wordmark SVG from employinc.com: Lever teal (#057767) on light, white (#FFFFFF) on dark.",
+    rule: "Lever's own teal square L icon, the 48x48 site icon of lever.co, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   logrocket: {
@@ -2082,9 +2082,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   splunk: {
     decision: "file",
     owner: "Splunk LLC (a Cisco company)",
-    sourceUrl: "https://raw.githubusercontent.com/gilbarbara/logos/main/logos/splunk.svg",
+    sourceUrl: "https://www.splunk.com/content/dam/splunk2/images/icons/favicons/apple-touch-icon-152x152.png",
     guidelinesUrl: "not_found",
-    rule: "Splunk's own splunk> mark via gilbarbara/logos: dark ink (#0C1724) on light, white (#FFFFFF) on dark.",
+    rule: "Splunk's own round orange and pink splunk> app icon, the 152x152 apple-touch icon splunk.com declares, with transparent corners, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   statsig: {
@@ -2098,9 +2098,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   sterling: {
     decision: "file",
     owner: "Sterling Infosystems Inc. (d/b/a Sterling, a First Advantage company)",
-    sourceUrl: "https://www.sterlingcheck.com/",
+    sourceUrl: "https://www.sterlingcheck.com/wp-content/themes/sterlingnext/assets/images/FA-favicon-150x150.png",
     guidelinesUrl: "not_found",
-    rule: "Sterling's own wordmark with orange double-square accent, cut from its official Sterling-Endorsed-RGB.svg on sterlingcheck.com (Sterling publishes no standalone square symbol): charcoal (#333F48) with orange on light, white (#FFFFFF) with orange on dark.",
+    rule: "The square site icon sterlingcheck.com serves, First Advantage's green mark (Sterling is a First Advantage company), 150x150 with transparency, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   stripe: {
@@ -2202,9 +2202,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   wiz: {
     decision: "file",
     owner: "Wiz Inc.",
-    sourceUrl: "https://www.wiz.io/images/logo_sprite.svg",
+    sourceUrl: "https://www.wiz.io/favicon.png",
     guidelinesUrl: "https://legal.wiz.io/legal#terms-of-use",
-    rule: "Wiz's own compact WIZ-and-star mark extracted from wiz.io's logo_sprite.svg in Wiz's header theme colours: primary blue (#0254EC) on light, white (#FFFFFF) on dark.",
+    rule: "Wiz's own blue four-point star symbol, the 128x128 site icon of wiz.io with transparency, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
   workable: {
@@ -2226,9 +2226,9 @@ export const vendorMarks: Record<string, VendorMark> = {
   workday: {
     decision: "file",
     owner: "Workday, Inc.",
-    sourceUrl: "https://www.workday.com/",
-    guidelinesUrl: "https://www.workday.com/en-us/legal/site-terms.html",
-    rule: "Workday's own sun-arc logo files directly from workday.com: dark blue (#0F2E66) and orange (#FC5B05) on light, white (#FFFFFF) and orange on dark.",
+    sourceUrl: "https://static.workday.com/brand-logos/wd-dub-primary.svg",
+    guidelinesUrl: "https://www.workday.com/en-us/legal/workday-trademark-usage-guidelines.html",
+    rule: "Workday's own Dub (the W under its orange arc, the square symbol), from the brand-logos files Workday's Canvas Kit points to: dark blue (#0F2E66) and orange on light (wd-dub-primary.svg), white and orange on dark (wd-dub-reversed.svg).",
     checkedOn: "2026-12-11",
   },
   workos: {
@@ -2402,8 +2402,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "adobe-marketo-engage", vendorMarks["adobe-marketo-engage"]!, "adobe-marketo-engage-dark.svg", "dark", 927.48, 1082.96, "https://upload.wikimedia.org/wikipedia/commons/b/b5/Marketo_logo.svg"),
   assetOf("vendor", "adp", vendorMarks.adp!, "adp.svg", "any", 24, 12),
   assetOf("vendor", "adyen", vendorMarks.adyen!, "adyen.svg", "any", 512, 512),
-  assetOf("vendor", "aha", vendorMarks.aha!, "aha-light.svg", "light", 86, 32),
-  assetOf("vendor", "aha", vendorMarks.aha!, "aha-dark.svg", "dark", 86, 32),
+  assetOf("vendor", "aha", vendorMarks.aha!, "aha.png", "any", 275, 275),
   assetOf("vendor", "airtable", vendorMarks.airtable!, "airtable.svg", "any", 177, 149, "https://upload.wikimedia.org/wikipedia/commons/4/4b/Airtable_Logo.svg"),
   assetOf("vendor", "airwallex", vendorMarks.airwallex!, "airwallex.svg", "any", 36, 24.5),
   assetOf("vendor", "akamai", vendorMarks.akamai!, "akamai.svg", "any", 24, 24, "https://raw.githubusercontent.com/linode/manager/develop/packages/manager/src/assets/logo/akamai-wave.svg"),
@@ -2482,8 +2481,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "dropbox", vendorMarks.dropbox!, "dropbox.svg", "any", 31, 26),
   assetOf("vendor", "dropbox-sign", vendorMarks["dropbox-sign"]!, "dropbox-sign-light.svg", "light", 63.59, 72.27, "https://cdn.prod.website-files.com/64412cfef2e5476af2f044bd/64480a9b8d4d3b8674406303_sign-logo.svg"),
   assetOf("vendor", "dropbox-sign", vendorMarks["dropbox-sign"]!, "dropbox-sign-dark.svg", "dark", 63.59, 72.27, "https://cdn.prod.website-files.com/64412cfef2e5476af2f044bd/64480a9b8d4d3b8674406303_sign-logo.svg"),
-  assetOf("vendor", "duo-security", vendorMarks["duo-security"]!, "duo-security-light.svg", "light", 211.1, 102.4, "https://duo.com/images/duo-logo.svg"),
-  assetOf("vendor", "duo-security", vendorMarks["duo-security"]!, "duo-security-dark.svg", "dark", 180, 88, "https://duo.com/images/duo-logo-white.svg"),
+  assetOf("vendor", "duo-security", vendorMarks["duo-security"]!, "duo-security.png", "any", 192, 192),
   assetOf("vendor", "dynatrace", vendorMarks.dynatrace!, "dynatrace.svg", "any", 32, 32),
   assetOf("vendor", "elastic", vendorMarks.elastic!, "elastic.svg", "any", 205, 204),
   assetOf("vendor", "employment-hero", vendorMarks["employment-hero"]!, "employment-hero-light.svg", "light", 22.24, 21.82, "https://employmenthero.com/wp-content/themes/employmentherocom2025/assets/images/eh-logo-white-text.svg"),
@@ -2493,8 +2491,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "factorial", vendorMarks.factorial!, "factorial.svg", "any", 112, 112, "https://factorial.com/images/factorial-logo-square.svg"),
   assetOf("vendor", "fastly", vendorMarks.fastly!, "fastly.svg", "any", 24, 24),
   assetOf("vendor", "figma", vendorMarks.figma!, "figma.svg", "any", 32, 48),
-  assetOf("vendor", "fireworks-ai", vendorMarks["fireworks-ai"]!, "fireworks-ai-light.svg", "light", 36, 17),
-  assetOf("vendor", "fireworks-ai", vendorMarks["fireworks-ai"]!, "fireworks-ai-dark.svg", "dark", 36, 17),
+  assetOf("vendor", "fireworks-ai", vendorMarks["fireworks-ai"]!, "fireworks-ai.svg", "any", 32, 32),
   assetOf("vendor", "fivetran", vendorMarks.fivetran!, "fivetran-light.svg", "light", 22.83, 31.76, "https://cdn.prod.website-files.com/6130fa1501794ed4d11867ba/63d9599008ad50523f8ce26a_logo.svg"),
   assetOf("vendor", "fivetran", vendorMarks.fivetran!, "fivetran-dark.svg", "dark", 22.83, 31.76, "https://cdn.prod.website-files.com/6130fa1501794ed4d11867ba/63d92f202436dcbbcced29b8_logo-white.svg"),
   assetOf("vendor", "fleet", vendorMarks.fleet!, "fleet.svg", "any", 24, 24),
@@ -2509,7 +2506,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "google-gemini-api-vertex-ai", vendorMarks["google-gemini-api-vertex-ai"]!, "google-gemini-api-vertex-ai.svg", "any", 28, 28),
   assetOf("vendor", "grafana-labs", vendorMarks["grafana-labs"]!, "grafana-labs.svg", "any", 351, 365, "https://raw.githubusercontent.com/grafana/grafana/main/public/img/grafana_icon.svg"),
   assetOf("vendor", "greenhouse", vendorMarks.greenhouse!, "greenhouse.svg", "any", 51.4, 107.71, "https://cdn.prod.website-files.com/62fe5b1f1365fa2c2a244b0e/6317cc04c6a3b9506ede7b36_GREENHOUSE_ICON_GREEN.svg"),
-  assetOf("vendor", "gusto", vendorMarks.gusto!, "gusto.svg", "any", 107, 41, "https://files.readme.io/000ba2a-gusto-logo.svg"),
+  assetOf("vendor", "gusto", vendorMarks.gusto!, "gusto.png", "any", 48, 48),
   assetOf("vendor", "hackerone", vendorMarks.hackerone!, "hackerone-light.svg", "light", 512, 512),
   assetOf("vendor", "hackerone", vendorMarks.hackerone!, "hackerone-dark.svg", "dark", 512, 512),
   assetOf("vendor", "hcp-terraform", vendorMarks["hcp-terraform"]!, "hcp-terraform-light.svg", "light", 24, 24, "https://raw.githubusercontent.com/hashicorp/design-system/main/packages/flight-icons/svg-original/terraform-color-24.svg"),
@@ -2524,8 +2521,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "hibob", vendorMarks.hibob!, "hibob.svg", "any", 37, 35),
   assetOf("vendor", "hightouch", vendorMarks.hightouch!, "hightouch-light.svg", "light", 29, 25, "https://cdn.sanity.io/media-libraries/mlxe9VfpyM52/files/containers/3NIFUE7f141duSboK6YMNYJS8Lz/logos.zip"),
   assetOf("vendor", "hightouch", vendorMarks.hightouch!, "hightouch-dark.svg", "dark", 29, 25, "https://cdn.sanity.io/media-libraries/mlxe9VfpyM52/files/containers/3NIFUE7f141duSboK6YMNYJS8Lz/logos.zip"),
-  assetOf("vendor", "hireright", vendorMarks.hireright!, "hireright-light.svg", "light", 180, 34),
-  assetOf("vendor", "hireright", vendorMarks.hireright!, "hireright-dark.svg", "dark", 180, 34),
+  assetOf("vendor", "hireright", vendorMarks.hireright!, "hireright-light.png", "light", 192, 192),
+  assetOf("vendor", "hireright", vendorMarks.hireright!, "hireright-dark.png", "dark", 192, 192),
   assetOf("vendor", "honeycomb", vendorMarks.honeycomb!, "honeycomb.svg", "any", 107.47, 102, "https://mintcdn.com/honeycomb/TYbxiKcJ1fL3Sm5n/_assets/logos/light.svg?fit=max&auto=format&n=TYbxiKcJ1fL3Sm5n&q=85&s=27a1eaed720bce94471b9408761a57a5"),
   assetOf("vendor", "hotjar", vendorMarks.hotjar!, "hotjar.svg", "any", 24, 24),
   assetOf("vendor", "hubspot", vendorMarks.hubspot!, "hubspot.svg", "any", 534.74, 534.74),
@@ -2533,8 +2530,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "humaans", vendorMarks.humaans!, "humaans.svg", "any", 140, 140),
   assetOf("vendor", "huntress", vendorMarks.huntress!, "huntress-light.svg", "light", 341.01, 463),
   assetOf("vendor", "huntress", vendorMarks.huntress!, "huntress-dark.svg", "dark", 341.01, 463),
-  assetOf("vendor", "ibm-cloud", vendorMarks["ibm-cloud"]!, "ibm-cloud-light.svg", "light", 58, 23, "https://unpkg.com/@carbon/ibmdotcom-web-components/es/icons/IBM-8bar-logo--h23.js"),
-  assetOf("vendor", "ibm-cloud", vendorMarks["ibm-cloud"]!, "ibm-cloud-dark.svg", "dark", 58, 23, "https://unpkg.com/@carbon/ibmdotcom-web-components/es/icons/IBM-8bar-logo--h23.js"),
+  assetOf("vendor", "ibm-cloud", vendorMarks["ibm-cloud"]!, "ibm-cloud.png", "any", 57, 57),
   assetOf("vendor", "incident-io", vendorMarks["incident-io"]!, "incident-io.svg", "any", 128, 163, "https://incident.io/brand/resources/icon-alarmalade.svg"),
   assetOf("vendor", "intercom", vendorMarks.intercom!, "intercom-light.svg", "light", 16, 16),
   assetOf("vendor", "intercom", vendorMarks.intercom!, "intercom-dark.svg", "dark", 16, 16),
@@ -2544,8 +2540,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "jfrog", vendorMarks.jfrog!, "jfrog.svg", "any", 68, 66, "https://speedmedia2.jfrog.com/08612fe1-9391-4cf3-ac1a-6dd49c36b276/jfrog.com/wp-content/uploads/2024/08/jfrog-logo-2022.svg"),
   assetOf("vendor", "jobadder", vendorMarks.jobadder!, "jobadder.svg", "any", 11.12, 23.53),
   assetOf("vendor", "jobvite", vendorMarks.jobvite!, "jobvite.png", "any", 144, 144, "https://www.jobvite.com/icon.png"),
-  assetOf("vendor", "justworks", vendorMarks.justworks!, "justworks-light.svg", "light", 635, 118, "https://images.ctfassets.net/mnc2gcng0j8q/4tj5JImxsN9n3Rw2YhkdEe/5ba83c06561be56ed50da41f4dd1e342/large-justworks-logo-black.svg"),
-  assetOf("vendor", "justworks", vendorMarks.justworks!, "justworks-dark.svg", "dark", 635, 118, "https://images.ctfassets.net/mnc2gcng0j8q/4tj5JImxsN9n3Rw2YhkdEe/5ba83c06561be56ed50da41f4dd1e342/large-justworks-logo-black.svg"),
+  assetOf("vendor", "justworks", vendorMarks.justworks!, "justworks.svg", "any", 80, 80),
   assetOf("vendor", "keeper-security", vendorMarks["keeper-security"]!, "keeper-security-light.svg", "light", 39.2, 39.6, "https://www.keepersecurity.com/assets/branding/keeper-logo.svg"),
   assetOf("vendor", "keeper-security", vendorMarks["keeper-security"]!, "keeper-security-dark.svg", "dark", 29.5, 29.4, "https://www.keepersecurity.com/assets/branding/keeper-logo-light.svg"),
   assetOf("vendor", "keka", vendorMarks.keka!, "keka.svg", "any", 32, 32, "https://www.keka.com/wp-content/uploads/2026/01/favicon-32px.svg"),
@@ -2561,8 +2556,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "launchdarkly", vendorMarks.launchdarkly!, "launchdarkly-dark.svg", "dark", 216, 214.94, "https://launchdarkly.com/resources/LaunchDarkly-Brand-Assets.zip"),
   assetOf("vendor", "leapsome", vendorMarks.leapsome!, "leapsome-light.svg", "light", 20.5, 28),
   assetOf("vendor", "leapsome", vendorMarks.leapsome!, "leapsome-dark.svg", "dark", 20.5, 28),
-  assetOf("vendor", "lever", vendorMarks.lever!, "lever-light.svg", "light", 152, 37, "https://www.employinc.com/images/home/ats/logos/lever.svg"),
-  assetOf("vendor", "lever", vendorMarks.lever!, "lever-dark.svg", "dark", 152, 37, "https://www.employinc.com/images/home/ats/logos/lever.svg"),
+  assetOf("vendor", "lever", vendorMarks.lever!, "lever.png", "any", 48, 48),
   assetOf("vendor", "logrocket", vendorMarks.logrocket!, "logrocket.svg", "any", 64, 65, "https://logrocket.com/favicon/favicon.svg"),
   assetOf("vendor", "loom", vendorMarks.loom!, "loom.svg", "any", 48, 48, "https://atlassian.design/assets/10b399adbb8e/logos/loom_app.zip"),
   assetOf("vendor", "lucca", vendorMarks.lucca!, "lucca.svg", "any", 320, 320, "https://www.lucca-software.com/assets/img/logo-lucca.svg"),
@@ -2653,12 +2647,10 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "smartsheet", vendorMarks.smartsheet!, "smartsheet-dark.svg", "dark", 45.4, 55.5, "https://www.smartsheet.com/sites/default/files/smartsheet-logo-blue-new.svg"),
   assetOf("vendor", "snowflake", vendorMarks.snowflake!, "snowflake.svg", "any", 150, 150, "https://docs.snowflake.com/images/favicon/favicon.svg"),
   assetOf("vendor", "sophos", vendorMarks.sophos!, "sophos.svg", "any", 31.03, 33.06, "https://upload.wikimedia.org/wikipedia/commons/7/78/Sophos_logo.svg"),
-  assetOf("vendor", "splunk", vendorMarks.splunk!, "splunk-light.svg", "light", 512, 153),
-  assetOf("vendor", "splunk", vendorMarks.splunk!, "splunk-dark.svg", "dark", 512, 153),
+  assetOf("vendor", "splunk", vendorMarks.splunk!, "splunk.png", "any", 152, 152),
   assetOf("vendor", "statsig", vendorMarks.statsig!, "statsig-light.svg", "light", 23.4, 20.5, "https://docs.statsig.com/images/logo/light.svg"),
   assetOf("vendor", "statsig", vendorMarks.statsig!, "statsig-dark.svg", "dark", 23.4, 20.5, "https://docs.statsig.com/images/logo/dark.svg"),
-  assetOf("vendor", "sterling", vendorMarks.sterling!, "sterling-light.svg", "light", 125.2, 34.5, "https://www.sterlingcheck.com/wp-content/themes/sterlingnext/assets/images/logos/Sterling-Endorsed-RGB.svg"),
-  assetOf("vendor", "sterling", vendorMarks.sterling!, "sterling-dark.svg", "dark", 125.2, 34.5, "https://www.sterlingcheck.com/wp-content/themes/sterlingnext/assets/images/logos/Sterling-Endorsed-RGB.svg"),
+  assetOf("vendor", "sterling", vendorMarks.sterling!, "sterling.png", "any", 150, 150),
   assetOf("vendor", "stripe", vendorMarks.stripe!, "stripe.svg", "any", 512, 512, "https://images.stripeassets.com/fzn2n1nzq965/1hgcBNd12BfT9VLgbId7By/01d91920114b124fb4cf6d448f9f06eb/favicon.svg"),
   assetOf("vendor", "sumo-logic", vendorMarks["sumo-logic"]!, "sumo-logic.png", "any", 125, 125, "https://avatars.githubusercontent.com/u/963817?s=280&v=4"),
   assetOf("vendor", "tailscale", vendorMarks.tailscale!, "tailscale-light.svg", "light", 169, 169, "https://cdn.sanity.io/files/w77i7m8x/production/a426ba5f63316745e108a18a6dbbfed6970752fd.zip?dl="),
@@ -2676,13 +2668,12 @@ export const markAssets: MarkAsset[] = [
   assetOf("vendor", "webflow", vendorMarks.webflow!, "webflow.svg", "any", 1080, 1080, "https://dhygzobemt712.cloudfront.net/Logo/Social_Square_Blue.svg"),
   assetOf("vendor", "wise", vendorMarks.wise!, "wise-light.svg", "light", 32, 32),
   assetOf("vendor", "wise", vendorMarks.wise!, "wise-dark.svg", "dark", 32, 32),
-  assetOf("vendor", "wiz", vendorMarks.wiz!, "wiz-light.svg", "light", 434.82, 194.12),
-  assetOf("vendor", "wiz", vendorMarks.wiz!, "wiz-dark.svg", "dark", 434.82, 194.12),
+  assetOf("vendor", "wiz", vendorMarks.wiz!, "wiz.png", "any", 128, 128),
   assetOf("vendor", "workable", vendorMarks.workable!, "workable.svg", "any", 512, 512),
   assetOf("vendor", "workato", vendorMarks.workato!, "workato-light.svg", "light", 39.1, 23.5),
   assetOf("vendor", "workato", vendorMarks.workato!, "workato-dark.svg", "dark", 39.1, 23.5),
-  assetOf("vendor", "workday", vendorMarks.workday!, "workday-light.svg", "light", 4230, 2000, "https://www.workday.com/content/dam/web/zz/images/logos/workday/workday-logo.svg"),
-  assetOf("vendor", "workday", vendorMarks.workday!, "workday-dark.svg", "dark", 4230, 2000, "https://www.workday.com/content/dam/web/zz/images/logos/workday/workday-logo-reversed.svg"),
+  assetOf("vendor", "workday", vendorMarks.workday!, "workday-light.svg", "light", 32, 32),
+  assetOf("vendor", "workday", vendorMarks.workday!, "workday-dark.svg", "dark", 32, 32, "https://static.workday.com/brand-logos/wd-dub-reversed.svg"),
   assetOf("vendor", "workos", vendorMarks.workos!, "workos-light.svg", "light", 240, 208, "https://workos.com/brand/workos-logo-kit.zip"),
   assetOf("vendor", "workos", vendorMarks.workos!, "workos-dark.svg", "dark", 240, 208, "https://workos.com/brand/workos-logo-kit.zip"),
   assetOf("vendor", "xero", vendorMarks.xero!, "xero.svg", "any", 144, 144),
