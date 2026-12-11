@@ -80,6 +80,7 @@ export type ActivityEvent = Omit<
   | "actor"
   | "previousMember"
   | "reviewer"
+  | "auditFeedbackItemTitle"
   | "exceptionDecision"
   | "exceptionReasonCode"
   | "exceptionReason"
@@ -127,6 +128,7 @@ export type ActivityEvent = Omit<
   reviewer: PersonRef | null;
   reportFileId: string | null;
   auditEngagementTitle: string | null;
+  auditFeedbackItemTitle: string | null;
   accessChangeReason: string | null;
   accessEndsOn: string | null;
   vendorName: string | null;
@@ -434,11 +436,19 @@ function optionalPositiveId(value: unknown): string | null {
 }
 
 /** Names and the recorded reason the server adds to audit engagement and vendor read events. */
-function decodeAuditDetails({ auditEngagementTitle, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
+function decodeAuditDetails({
+  auditEngagementTitle,
+  auditFeedbackItemTitle,
+  accessChangeReason,
+  accessEndsOn,
+  vendorName,
+  githubRepositoryName,
+}: Record<string, unknown>) {
   const endsOn = optionalText(accessEndsOn);
   if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
   return {
     auditEngagementTitle: optionalText(auditEngagementTitle),
+    auditFeedbackItemTitle: optionalText(auditFeedbackItemTitle),
     accessChangeReason: optionalText(accessChangeReason),
     accessEndsOn: endsOn,
     vendorName: optionalText(vendorName),
