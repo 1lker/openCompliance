@@ -49,6 +49,7 @@ define_openapi! {
         github_remediation::verify,
         email_domain::routes::list,
         email_domain::routes::add_domain,
+        email_domain::routes::update_domain,
         email_domain::routes::remove_domain,
         email_domain::routes::set_schedule,
         email_domain::routes::clear_schedule,
