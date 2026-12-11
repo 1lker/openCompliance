@@ -1264,7 +1264,7 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
     );
     assert_eq!(
         published_with_doc["disclosureAcknowledgement"]["classification"],
-        "confidential"
+        "internal"
     );
 
     let withdrawn = events
