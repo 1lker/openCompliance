@@ -623,3 +623,50 @@ test("enforces role boundaries: non-privacy admin redaction, reviewer pseudonymi
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   expect(apiCalls).toBe(0);
 });
+
+test.describe("with scrollbars that take up width", () => {
+  // Headless Chromium hides scrollbars by default; a desktop browser with classic scrollbars does not.
+  test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
+  test("the register settles on one layout at 1024 px whether or not its height brings up the page's scrollbar", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error" && message.text().includes("Maximum update depth")) errors.push(message.text());
+    });
+    await mockSession(page, privacyOperator);
+    await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+      route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, closedLateRow], { total: 3 }) }));
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto("/data-subject-requests");
+    const table = page.getByRole("table", { name: "Data subject requests" });
+    await expect(table).toContainText("DSR-2026-003");
+    const scrollbarWidth = await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.style.cssText = "overflow:scroll;width:100px;height:100px;position:absolute";
+      document.body.append(box);
+      const width = box.offsetWidth - box.clientWidth;
+      box.remove();
+      return width;
+    });
+    expect(scrollbarWidth).toBeGreaterThan(0);
+    const columns = () => table.evaluate((element) =>
+      [...(element.querySelector(":scope > tbody > tr")?.children ?? [])].filter((cell) => cell.getClientRects().length > 0).length);
+    await expect.poll(columns).toBe(1);
+
+    // The window height at which the stacked list just fits the page's scroll box. The wide table is
+    // taller, so showing it brings up the scrollbar, which takes width from the register.
+    const fitHeight = await table.evaluate((element) => {
+      let scroller = element.parentElement;
+      while (scroller && !["auto", "scroll"].includes(window.getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      if (!scroller) return window.innerHeight;
+      return window.innerHeight - scroller.clientHeight + scroller.scrollHeight;
+    });
+    await page.setViewportSize({ width: 1024, height: fitHeight });
+    await page.reload();
+    await expect(table).toContainText("DSR-2026-003");
+    await expect.poll(columns).toBe(1);
+    expect(errors).toEqual([]);
+  });
+});

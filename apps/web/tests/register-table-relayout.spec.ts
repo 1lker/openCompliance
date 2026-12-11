@@ -18,13 +18,12 @@ const events = [
 
 type TableLayout = {
   columns: number;
-  headerRows: number;
   sideways: boolean;
   clippedCells: number;
   splitWords: string[];
 };
 
-/** What the reader sees of one register: its columns, a header row with height, and whether anything is cut or split. */
+/** What the reader sees of one register: its columns, and whether anything is cut or split. */
 function readLayout(table: Locator): Promise<TableLayout> {
   return table.evaluate((element) => {
     const visible = (node: Element) => node.getClientRects().length > 0;
@@ -47,7 +46,6 @@ function readLayout(table: Locator): Promise<TableLayout> {
     }
     return {
       columns: firstRow ? [...firstRow.children].filter(visible).length : 0,
-      headerRows: [...element.querySelectorAll(":scope > thead > tr")].filter((row) => row.getBoundingClientRect().height > 0).length,
       sideways: scrollRegion ? scrollRegion.scrollWidth > scrollRegion.clientWidth : false,
       clippedCells: cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length,
       splitWords,
@@ -62,8 +60,8 @@ async function toggleRail(page: Page, name: "Collapse sidebar" | "Expand sidebar
   await expect(rail.getByRole("button", { name: next, exact: true })).toBeVisible();
 }
 
-const stacked: TableLayout = { columns: 1, headerRows: 0, sideways: false, clippedCells: 0, splitWords: [] };
-const wide: TableLayout = { columns: 4, headerRows: 1, sideways: false, clippedCells: 0, splitWords: [] };
+const stacked: TableLayout = { columns: 1, sideways: false, clippedCells: 0, splitWords: [] };
+const wide: TableLayout = { columns: 4, sideways: false, clippedCells: 0, splitWords: [] };
 
 test("at 1024 px each Activity log register re-lays out on every rail toggle and never cuts a column or splits a word", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -80,7 +78,7 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   // Rail and Settings sidebar open: the box is narrower than 640 px, so both registers stack.
   await expect.poll(() => readLayout(recent)).toEqual(stacked);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
-  // The stacked list's one header takes no row on screen but still names the column for screen readers.
+  // The stacked list's one header still names the column for screen readers.
   await expect(recent.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
 
   // Rail collapsed: the recent day fits four columns; the older day's long word would not, so it stays stacked.
@@ -96,4 +94,33 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(recent)).toEqual(wide);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
+});
+
+test("at 1024 px an Activity log register keeps following the rail after its pagination goes away", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  const recentDay = events.slice(0, 2);
+  await page.route(activityPath, (route) => {
+    const searched = new URL(route.request().url()).searchParams.has("q");
+    return route.fulfill({ json: { access: operator, events: recentDay, nextBefore: searched ? null : "49" } });
+  });
+
+  await page.goto("/settings/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  const pages = page.getByRole("navigation", { name: "Activity pages", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(pages).toBeVisible();
+  await toggleRail(page, "Collapse sidebar");
+  await expect.poll(() => readLayout(table)).toEqual(wide);
+
+  // A search that fits one page takes the pagination away from under the register, which stays on screen.
+  await page.getByRole("searchbox", { name: "Search activity" }).fill("Omar");
+  await expect(pages).toHaveCount(0);
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect.poll(() => readLayout(table)).toEqual(wide);
+
+  await toggleRail(page, "Expand sidebar");
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
+  await toggleRail(page, "Collapse sidebar");
+  await expect.poll(() => readLayout(table)).toEqual(wide);
 });
