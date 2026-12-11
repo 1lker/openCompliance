@@ -96,7 +96,7 @@ function statementMatchesSearch(statement: Statement, needle: string): boolean {
     formatDateTime(statement.createdAt),
     statement.createdAt.slice(0, 10),
     statement.createdBy?.displayName,
-  ].some((field) => field !== undefined && field.toLocaleLowerCase().includes(needle));
+  ].some((field) => field !== undefined && field.toLowerCase().includes(needle));
 }
 
 export default function ApplicabilityStatements({
@@ -187,7 +187,7 @@ export default function ApplicabilityStatements({
 
   const routePeekId = route.peekId;
   const committedQuery = searchDraft.trim();
-  const needle = committedQuery.toLocaleLowerCase();
+  const needle = committedQuery.toLowerCase();
   const syncQueryToUrl = Boolean(host);
 
   function listSearchWithQuery(query: string): string {
