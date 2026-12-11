@@ -796,7 +796,12 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
     )
     .await;
     let foreign_answer = setup
-        .restore_as((&foreign, &elsewhere, "operator"), &policy, &link, "unlink-2")
+        .restore_as(
+            (&foreign, &elsewhere, "operator"),
+            &policy,
+            &link,
+            "unlink-2",
+        )
         .await;
     let missing_answer = setup
         .restore_as(
