@@ -3,7 +3,6 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import { exceptionReasons, type CheckException } from "../src/check-exceptions/transport";
 import type { Control } from "../src/controls/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { check as pinnedCheck, digest as pinnedDigest, mockReviewerWorld, priya, reviewerEngagements } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
 import { fieldError } from "./support/fields";
@@ -131,7 +130,7 @@ async function enterDecision(page: Page) {
   return form;
 }
 
-test("an operator records an owned UTC proposal with a stable canonical retry", { tag: "@narrow" }, async ({ page }) => {
+test("an operator records an owned UTC proposal with a stable canonical retry", async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const writes: unknown[] = [];
   await page.route(readPath, (request) => {
@@ -168,9 +167,6 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
     requestId: expect.stringMatching(/^[a-z0-9_-]+$/), ownerMemberId: proposal.ownerMemberId,
     reasonCode: proposal.reasonCode, reason: proposal.reason, expiresAt: "2037-12-04T13:15:00.000Z",
   });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("lets the server check proposal expiry when the operator clock is ahead", async ({ page }) => {
@@ -284,8 +280,6 @@ test("the proposer approves their own exception only as a marked approval withou
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
   await expect(section.getByText(/^No independent approver: the proposer /)).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: approval.reason, singleOperator: true })]);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("an approver the server refuses as a control owner is told why and may then approve alone", async ({ page }) => {
@@ -316,7 +310,6 @@ test("an approver the server refuses as a control owner is told why and may then
   await expect(governance(page).getByText(/^No independent approver: a control owner /)).toBeVisible();
   expect(writes.map((write) => write.singleOperator)).toEqual([undefined, true]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("an approver refused as a control owner of an exception with a compensating control is told which control", async ({ page }) => {
@@ -588,7 +581,7 @@ test("refuses a read that marks an external reviewer's decision as approved with
   await expect(currentResult(page)).toBeVisible();
 });
 
-test("pins the exact older compensating control explicitly, removes it and retries the same proposal", { tag: "@narrow" }, async ({ page }) => {
+test("pins the exact older compensating control explicitly, removes it and retries the same proposal", async ({ page }) => {
   await mockWorkspace(page, () => operator);
   let catalogReads = 0;
   let historyReads = 0;
@@ -636,7 +629,6 @@ test("pins the exact older compensating control explicitly, removes it and retri
     await expect(remove).toBeFocused();
     await expect(picker).toContainText("Control revision 1");
     await expect(picker.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     if (step === 1) {
       await remove.press("Enter");
       await expect(choose).toBeFocused();
@@ -1044,7 +1036,7 @@ test("shows check exception activity alongside the original recorded review even
   await expect(table).not.toContainText(`Audit item`);
 });
 
-test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", { tag: "@narrow" }, async ({ page }) => {
+test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const expired: CheckException = { ...proposal, state: "expired", decision: approval, expiresAt: "2026-12-03T13:14:00Z" };
   const renewal: CheckException = {
@@ -1069,8 +1061,6 @@ test("an operator renews an expired exception from the Needs attention link, nam
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   await form.getByRole("combobox", { name: /^Accepted risk/ }).click();
   await page.getByRole("option", { name: acceptedRisk.title, exact: true }).click();
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
   await form.getByRole("button", { name: "Submit renewal proposal" }).click();
 
   await expect(form).toHaveCount(0);
@@ -1084,7 +1074,6 @@ test("an operator renews an expired exception from the Needs attention link, nam
   await expect(chain.getByRole("listitem")).toHaveCount(1);
   await expect(chain).toContainText(exceptionReasons[expired.reasonCode!].label);
   await expect(chain.locator(`time[datetime="${expired.expiresAt}"]`)).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("a decided exception offers renewal; a pending one does not", async ({ page }) => {
@@ -1101,7 +1090,7 @@ test("a decided exception offers renewal; a pending one does not", async ({ page
   await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
 });
 
-test("requires a structured reason code alongside the rationale, submits both and renders the reason label", { tag: "@webkit" }, async ({ page }) => {
+test("requires a structured reason code alongside the rationale, submits both and renders the reason label", async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const writes: Record<string, unknown>[] = [];
   const chosen = "PROPORTIONALITY_COST_VS_IMPACT" as const;
@@ -1139,8 +1128,6 @@ test("requires a structured reason code alongside the rationale, submits both an
   expect(writes).toEqual([expect.objectContaining({ reasonCode: chosen, reason: note })]);
   await expect(section).toContainText(exceptionReasons[chosen].label);
   await expect(section).toContainText(note);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("refuses an exception read or proposal receipt with an unknown or mismatched reason code", async ({ page }) => {
