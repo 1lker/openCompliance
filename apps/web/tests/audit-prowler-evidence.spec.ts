@@ -916,7 +916,15 @@ test("assigned reviewer inspects frozen Prowler projections and full-scan checks
 
 test("omits Prowler section for pre-PR-112 engagements and rejects duplicate Prowler projections in detail payload", async ({ page }) => {
   const legacyEngagement: AuditEngagement = { ...engagement, id: "audit-prowler-legacy", title: "Legacy Engagement" };
-  await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
+  let dupDetailReads = 0;
+  let revalidatedAfterDup = 0;
+  await page.route("**/api/session", (route) => {
+    if (dupDetailReads > 0) {
+      revalidatedAfterDup += 1;
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: reviewer });
+  });
   await page.route("**/api/audit-engagements", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [legacyEngagement, engagement], nextAfter: null } }),
   );
@@ -944,8 +952,9 @@ test("omits Prowler section for pre-PR-112 engagements and rejects duplicate Pro
   await page.route("**/api/audit-engagements/audit-prowler-legacy/feedback*", (route) =>
     route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }),
   );
-  await page.route("**/api/audit-engagements/audit-prowler-1", (route) =>
-    route.fulfill({
+  await page.route("**/api/audit-engagements/audit-prowler-1", (route) => {
+    dupDetailReads += 1;
+    return route.fulfill({
       json: {
         access: reviewer,
         engagement,
@@ -955,17 +964,20 @@ test("omits Prowler section for pre-PR-112 engagements and rejects duplicate Pro
           { controlId: "12", evidence: prowlerInPeriodCurrentRev },
         ],
       },
-    }),
-  );
+    });
+  });
 
   await page.goto("/?view=engagements&engagement=audit-prowler-legacy&section=evidence");
   await expect(page.getByRole("heading", { name: "Selected evidence (1)", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: legacyCheck.title, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Pinned Prowler scanner results/ })).toHaveCount(0);
 
-  await page.goto("/?view=engagements&engagement=audit-prowler-1&section=evidence");
+  await page.goto("/audits/engagements?engagement=audit-prowler-1&section=evidence");
+  await expect.poll(() => dupDetailReads).toBeGreaterThan(0);
+  await expect.poll(() => revalidatedAfterDup).toBeGreaterThan(0);
   await expect(page.getByRole("heading", { name: /Pinned Prowler scanner results/ })).toHaveCount(0);
-  await expect(page.getByText(digestA)).toHaveCount(0);
+  await expect(page.getByText(truncateMiddle(digestA))).toHaveCount(0);
+  await expect(page.getByText(prowlerInPeriodCurrentRev.resourceId)).toHaveCount(0);
 });
 
 test("handles catalog errors, per-control failures, paging retries, empty states, demo workspace, and keyboard focus restoration", async ({ page }) => {
