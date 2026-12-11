@@ -503,7 +503,7 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     researchDecision: "use-official-mark",
     owner: "Iru, Inc. (formerly Kandji, Inc.)",
     sourceUrl: "https://www.iru.com/",
-    guidelinesUrl: "https://www.iru.com/legal/terms-of-service",
+    guidelinesUrl: "https://www.iru.com/legal/terms",
     rule: "Iru's official vector Aurelia emblem from iru.com (iru-logomark.svg): dark ink (#0C0C29) on light, white (#FFFFFF) on dark.",
     checkedOn: "2026-12-11",
   },
