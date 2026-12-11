@@ -298,6 +298,7 @@ test("creates a security incident without breach fields and closes it without re
   const records: IncidentDetail[] = [];
   const createBodies: Record<string, unknown>[] = [];
   const closeBodies: Record<string, unknown>[] = [];
+  let failFirstCreate = true;
 
   await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
     const req = route.request();
@@ -306,6 +307,10 @@ test("creates a security incident without breach fields and closes it without re
       return route.fulfill({ json: makePage(records, mode) });
     }
     if (req.method() === "POST") {
+      if (failFirstCreate) {
+        failFirstCreate = false;
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
       const body = req.postDataJSON() as Record<string, unknown>;
       createBodies.push(body);
       const created = makeSecurityDetail({
@@ -367,6 +372,11 @@ test("creates a security incident without breach fields and closes it without re
 
   await titleInput.fill("Compromised CI deploy token");
   await drawer.getByRole("textbox", { name: /^Description/ }).fill("Rotated leaked runner token; no customer data accessible.");
+  // First submit hits a 500 server failure: error Banner appears and typed Title stays intact for retry.
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(titleInput).toHaveValue("Compromised CI deploy token");
+
   await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
 
   await expect(toast(page, "INC-0030 recorded.")).toBeVisible();

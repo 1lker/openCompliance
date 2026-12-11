@@ -205,6 +205,9 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   });
   await page.route(/\/api\/incidents\/202\/close$/, (route) => {
     closeCalls += 1;
+    if (closeCalls === 1) {
+      return route.fulfill({ status: 400, json: { error: "breach_decision_required" } });
+    }
     const body = route.request().postDataJSON() as Record<string, unknown>;
     current = {
       ...current,
@@ -265,7 +268,17 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   await expect(unlockedDrawer).toBeVisible();
   await unlockedDrawer.getByRole("textbox", { name: /^Root cause/ }).fill("Signed export URL TTL was misconfigured.");
   await unlockedDrawer.getByRole("textbox", { name: /^Corrective actions/ }).fill("Revoked link and enforced short-lived tokens.");
+
+  // Server-side 400 breach_decision_required surfaces specific guidance in the alert Banner and preserves typed input.
+  await unlockedDrawer.getByRole("button", { name: "Close incident", exact: true }).click();
+  expect(closeCalls).toBe(1);
+  const closeAlert = unlockedDrawer.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(closeAlert).toContainText(/notification decisions/i);
+  await expect(closeAlert).not.toContainText(/breach_decision_required/);
+  await expect(unlockedDrawer.getByRole("textbox", { name: /^Root cause/ })).toHaveValue("Signed export URL TTL was misconfigured.");
+
+  // Retrying closes cleanly once the server accepts the decisions.
   await unlockedDrawer.getByRole("button", { name: "Close incident", exact: true }).click();
   await expect(unlockedDrawer).toHaveCount(0);
-  expect(closeCalls).toBe(1);
+  expect(closeCalls).toBe(2);
 });

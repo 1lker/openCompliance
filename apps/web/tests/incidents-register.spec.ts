@@ -6,6 +6,7 @@ import {
   DEFAULT_SEVERITY_TIERS,
 } from "../src/incidents/constants";
 import type {
+  IncidentActivityPage,
   IncidentDetail,
   IncidentPage,
   IncidentRegisterSummary,
@@ -112,6 +113,76 @@ const breachIncident: IncidentSummary = {
   },
   createdAt: "2026-12-01T09:30:00Z",
   updatedAt: "2026-12-04T11:00:00Z",
+};
+
+const securityIncident: IncidentSummary = {
+  id: "102",
+  reference: "INC-0002",
+  kind: "security",
+  isExercise: false,
+  title: "Compromised CI deploy token",
+  description: "Build runner token leaked in a workflow log; no personal data accessible.",
+  severity: "high",
+  state: "open",
+  csfFunction: "detect",
+  detectedAt: "2026-12-03T14:00:00Z",
+  reportedAt: "2026-12-03T14:10:00Z",
+  containedAt: null,
+  resolvedAt: null,
+  closedAt: null,
+  ownerMemberId: "omar-haddad",
+  owner: omar,
+  ownerActive: true,
+  reporterMemberId: "priya-shah",
+  reporter: priya,
+  affectedSystemsCount: 1,
+  timelineCount: 1,
+  openFollowUpCount: 0,
+  engagementCount: 0,
+  breach: null,
+  createdAt: "2026-12-03T14:10:00Z",
+  updatedAt: "2026-12-03T14:10:00Z",
+};
+
+const exerciseRecord: IncidentSummary = {
+  id: "103",
+  reference: "EX-0001",
+  kind: "both",
+  isExercise: true,
+  title: "Q4 ransomware tabletop drill",
+  description: "Scheduled cross-team tabletop drill for containment and notification handoffs.",
+  severity: "high",
+  state: "closed",
+  csfFunction: "recover",
+  detectedAt: "2026-11-20T09:00:00Z",
+  reportedAt: "2026-11-20T09:05:00Z",
+  containedAt: "2026-11-20T10:00:00Z",
+  resolvedAt: "2026-11-20T11:30:00Z",
+  closedAt: "2026-11-20T12:00:00Z",
+  ownerMemberId: "priya-shah",
+  owner: priya,
+  ownerActive: true,
+  reporterMemberId: "priya-shah",
+  reporter: priya,
+  affectedSystemsCount: 1,
+  timelineCount: 3,
+  openFollowUpCount: 0,
+  engagementCount: 0,
+  breach: {
+    processingRole: "controller",
+    awareAt: "2026-11-20T09:30:00Z",
+    notificationDeadlineAt: "2026-11-23T09:30:00Z",
+    clockState: "not_required",
+    isLate: false,
+    authorityNotificationDecision: "not_required",
+    dataSubjectsNotificationDecision: "not_required",
+    authorityNotifiedAt: null,
+    dataSubjectsNotifiedAt: null,
+    processorControllerInformedAt: null,
+    restrictedFieldsRedacted: false,
+  },
+  createdAt: "2026-11-20T09:05:00Z",
+  updatedAt: "2026-11-20T12:00:00Z",
 };
 
 const breachDetail: IncidentDetail = {
@@ -224,6 +295,39 @@ const breachDetail: IncidentDetail = {
   updatedBy: priya,
 };
 
+const securityDetail: IncidentDetail = {
+  ...securityIncident,
+  affectedSystems: [{ id: "sys-3", kind: "service", name: "CI build pipeline" }],
+  linkedControls: [],
+  linkedRisks: [],
+  linkedDocuments: [],
+  rootCause: null,
+  correctiveActions: null,
+  lessonsLearned: null,
+  followUpItems: [],
+  engagements: [],
+  breachAssessment: null,
+  timeline: [
+    {
+      id: "tl-10",
+      incidentId: "102",
+      occurredAt: "2026-12-03T14:00:00Z",
+      entryKind: "detection",
+      csfFunction: "detect",
+      summary: "Leaked token rotated",
+      body: "Revoked runner token within 10 minutes of detection.",
+      redacted: false,
+      correctionOfEntryId: null,
+      authorMemberId: "omar-haddad",
+      author: omar,
+      recordedAt: "2026-12-03T14:10:00Z",
+    },
+  ],
+  timelineNextBefore: null,
+  createdBy: priya,
+  updatedBy: priya,
+};
+
 const redactedBreachDetail: IncidentDetail = {
   ...breachDetail,
   rootCause: null,
@@ -275,7 +379,225 @@ function pagePayload(
   };
 }
 
+test("separates exercises from real incident totals and persists mode and filters in the URL", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const requests: URLSearchParams[] = [];
+
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    if (params.get("exercises") === "only") {
+      return route.fulfill({ json: pagePayload(operator, [exerciseRecord], { total: 1 }) });
+    }
+    let items = [breachIncident, securityIncident];
+    const states = (params.get("state") ?? "").split(",").filter(Boolean);
+    const severities = (params.get("severity") ?? "").split(",").filter(Boolean);
+    const kinds = (params.get("kind") ?? "").split(",").filter(Boolean);
+    const needle = (params.get("search") ?? "").trim().toLowerCase();
+    if (states.length > 0) items = items.filter((item) => states.includes(item.state));
+    if (severities.length > 0) items = items.filter((item) => severities.includes(item.severity));
+    if (kinds.length > 0) items = items.filter((item) => kinds.includes(item.kind));
+    if (needle) items = items.filter((item) => item.title.toLowerCase().includes(needle) || item.reference.toLowerCase().includes(needle));
+    return route.fulfill({ json: pagePayload(operator, items) });
+  });
+
+  await page.goto("/incidents");
+  await expect(page.getByRole("heading", { name: "Incidents", exact: true, level: 1 })).toBeVisible();
+  // Real incidents shown by default; exercise excluded from default list and summary count stays 2.
+  await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: exerciseRecord.title })).toHaveCount(0);
+
+  // Switch to Exercises mode and verify URL persistence across reload.
+  await page.getByRole("radio", { name: /Exercises/ }).click();
+  await expect(page).toHaveURL(/mode=exercises/);
+  await expect(page.getByRole("link", { name: exerciseRecord.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: breachIncident.title })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page).toHaveURL(/mode=exercises/);
+  await expect(page.getByRole("link", { name: exerciseRecord.title })).toBeVisible();
+
+  // Direct filtered URL (open + high) sends exact query params and filters rows.
+  await page.goto("/incidents?state=open&severity=high");
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: breachIncident.title })).toHaveCount(0);
+  const lastFiltered = requests.at(-1);
+  expect(lastFiltered?.get("state")).toBe("open");
+  expect(lastFiltered?.get("severity")).toBe("high");
+
+  // Search persists in URL and filters rows; Clear filters resets.
+  const searchBox = page.getByRole("searchbox", { name: "Search incidents" });
+  await searchBox.fill("nonexistent-query");
+  await expect(page).toHaveURL(/q=nonexistent-query/);
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/incidents$/);
+  await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+});
+
+test("pages server-side by cursor and keeps loaded rows under the error banner on Retry", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let failSecondPage = true;
+  let secondPageAttempts = 0;
+
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (!before) {
+      return route.fulfill({
+        json: pagePayload(operator, [breachIncident], { total: 2, nextBefore: "cursor-page-2" }),
+      });
+    }
+    secondPageAttempts += 1;
+    if (failSecondPage) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: pagePayload(operator, [securityIncident], { total: 2, nextBefore: null }),
+    });
+  });
+
+  await page.goto("/incidents");
+  await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
+
+  // Navigate to page 2 -> fails with 500 -> warning banner with Retry appears while page 1 row remains visible.
+  await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
+  await expect(page).toHaveURL(/before=cursor-page-2/);
+  const alert = page.getByRole("region", { name: "Recorded incidents" }).getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
+  expect(secondPageAttempts).toBe(1);
+
+  // Retry succeeds and shows page 2 row.
+  failSecondPage = false;
+  await page.getByRole("region", { name: "Recorded incidents" }).getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+});
+
+test("renders full incident record tabs, persists tab in URL, hides breach tab for security-only incidents, and handles 404 and legacy redirects", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const activityPayload: IncidentActivityPage = {
+    access: operator,
+    events: [
+      {
+        id: "ev-1",
+        kind: "incident_created",
+        recordedAt: "2026-12-01T09:30:00Z",
+        memberId: "priya-shah",
+        member: priya,
+        auditEngagementId: null,
+        auditEngagementTitle: null,
+      },
+    ],
+    nextBefore: null,
+  };
+
+  await page.route("**/api/incidents/101", (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: breachDetail } }));
+  await page.route("**/api/incidents/101/activity*", (route) =>
+    route.fulfill({ json: activityPayload }));
+  await page.route("**/api/incidents/102", (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: securityDetail } }));
+  await page.route("**/api/incidents/999", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/incidents/101?from=state%3Dinvestigating");
+  await expect(page.getByRole("heading", { name: breachDetail.title, level: 1 })).toBeVisible();
+  // Breadcrumb preserves register filters.
+  await expect(page.getByRole("navigation", { name: "Incident navigation" }).getByRole("link", { name: "Incidents" }))
+    .toHaveAttribute("href", "/incidents?state=investigating");
+  // Server-computed 72h deadline instant is rendered inside <time dateTime>.
+  await expect(page.locator('time[datetime="2026-12-04T10:00:00Z"]').first()).toBeVisible();
+  // Append-only timeline has zero edit/delete buttons.
+  const timeline = page.getByRole("list", { name: "Incident timeline" });
+  await expect(timeline).toBeVisible();
+  await expect(timeline.getByRole("button", { name: /edit|delete/i })).toHaveCount(0);
+
+  // Switch to Breach assessment tab -> persists in URL across reload.
+  await page.getByRole("tab", { name: "Breach assessment", exact: true }).click();
+  await expect(page).toHaveURL(/\/incidents\/101\?.*tab=breach/);
+  await expect(page.getByRole("list", { name: "GDPR Article 33 checklist" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "GDPR Article 34 checklist" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Breach assessment", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  // Switch to Details tab -> operator outbound linked-record hrefs are present.
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page).toHaveURL(/tab=details/);
+  await expect(page.getByRole("link", { name: "Customer exports storage" })).toHaveAttribute("href", "/settings/program-scope?entry=sys-1");
+  await expect(page.getByRole("link", { name: "Restrict public storage access" })).toHaveAttribute("href", "/controls?control=ctl-12");
+  await expect(page.getByRole("link", { name: "Misconfigured cloud bucket" })).toHaveAttribute("href", "/risk-register?risk=risk-4");
+
+  // Switch to Activity tab -> loads activity table.
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await expect(page).toHaveURL(/tab=activity/);
+  await expect(page.getByRole("table", { name: "Incident activity" })).toBeVisible();
+
+  // Security-only incident has NO Breach assessment tab even if ?tab=breach is in URL.
+  await page.goto("/incidents/102?tab=breach");
+  await expect(page.getByRole("heading", { name: securityDetail.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Breach assessment", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Timeline/ })).toHaveAttribute("aria-selected", "true");
+
+  // Missing / cross-workspace incident renders not-found empty state with link back.
+  await page.goto("/incidents/999");
+  await expect(page.getByRole("heading", { name: "Incident not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to incidents", exact: true })).toHaveAttribute("href", "/incidents");
+
+  // Legacy ?view=incidents&incident=101&tab=breach link redirects cleanly to /incidents/101?tab=breach.
+  await page.goto("/?view=incidents&incident=101&tab=breach");
+  await expect(page).toHaveURL(/\/incidents\/101\?tab=breach$/);
+  await expect(page.getByRole("tab", { name: "Breach assessment", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
 test("enforces role and capability boundaries and renders redacted reviewer view without write actions", async ({ page }) => {
+  const processorBreachDetail: IncidentDetail = {
+    ...breachDetail,
+    id: "104",
+    breach: breachDetail.breach
+      ? {
+        ...breachDetail.breach,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        restrictedFieldsRedacted: false,
+      }
+      : null,
+    breachAssessment: breachDetail.breachAssessment
+      ? {
+        ...breachDetail.breachAssessment,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        breachTypes: ["confidentiality", "integrity"],
+        phasedUpdateRefs: ["DPA-PHASE-2", "DPA-PHASE-3"],
+        restrictedFieldsRedacted: false,
+      }
+      : null,
+  };
+  const redactedProcessorBreachDetail: IncidentDetail = {
+    ...redactedBreachDetail,
+    id: "104",
+    breach: redactedBreachDetail.breach
+      ? {
+        ...redactedBreachDetail.breach,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        restrictedFieldsRedacted: true,
+      }
+      : null,
+    breachAssessment: redactedBreachDetail.breachAssessment
+      ? {
+        ...redactedBreachDetail.breachAssessment,
+        processingRole: "processor",
+        processorControllerInformedAt: "2026-12-01T11:00:00Z",
+        breachTypes: ["confidentiality", "integrity"],
+        phasedUpdateRefs: ["DPA-PHASE-2", "DPA-PHASE-3"],
+        restrictedFieldsRedacted: true,
+      }
+      : null,
+  };
+
   // Refused roles: tester, participant, and operator without program_management.
   for (const denied of [tester, participant, controlOwner]) {
     await page.unrouteAll();
@@ -290,7 +612,20 @@ test("enforces role and capability boundaries and renders redacted reviewer view
     expect(incidentCalls, denied.memberId).toBe(0);
   }
 
-  // Reviewer sees shared incidents in read-only mode with redacted restricted fields.
+  // Operator sees processor controller-informed time, breach types, and phased update references.
+  await page.unrouteAll();
+  await mockSession(page, () => operator);
+  await page.route("**/api/incidents/104", (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: processorBreachDetail } }));
+  await page.goto("/incidents/104?tab=breach");
+  const processorPanel = page.getByRole("tabpanel", { name: "Breach assessment" });
+  await expect(processorPanel).toBeVisible();
+  await expect(processorPanel.locator('time[datetime="2026-12-01T11:00:00Z"]')).toBeVisible();
+  await expect(processorPanel.getByText("Confidentiality, Integrity")).toBeVisible();
+  await expect(processorPanel.getByText(/DPA-PHASE-2/)).toBeVisible();
+  await expect(processorPanel.getByText(/DPA-PHASE-3/)).toBeVisible();
+
+  // Reviewer sees shared incidents in read-only mode with redacted restricted fields (including phasedUpdateRefs).
   await page.unrouteAll();
   await mockSession(page, () => reviewer);
   await page.route(/\/api\/incidents(?:\?|$)/, (route) =>
@@ -302,6 +637,8 @@ test("enforces role and capability boundaries and renders redacted reviewer view
     }));
   await page.route("**/api/incidents/101", (route) =>
     route.fulfill({ json: { access: reviewer, asOf: "2026-12-04T12:00:00Z", settings, incident: redactedBreachDetail } }));
+  await page.route("**/api/incidents/104", (route) =>
+    route.fulfill({ json: { access: reviewer, asOf: "2026-12-04T12:00:00Z", settings, incident: redactedProcessorBreachDetail } }));
 
   await page.goto("/incidents");
   await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
@@ -328,6 +665,14 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   await expect(detailsPanel.getByRole("link", { name: "SOC 2 Type II 2026" }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-9");
 
+  // Reviewer viewing redacted processor breach sees breach types while phasedUpdateRefs stay redacted.
+  await page.goto("/incidents/104?tab=breach");
+  const redactedProcessorPanel = page.getByRole("tabpanel", { name: "Breach assessment" });
+  await expect(redactedProcessorPanel).toBeVisible();
+  await expect(redactedProcessorPanel.getByText("Confidentiality, Integrity")).toBeVisible();
+  await expect(redactedProcessorPanel.getByText(/DPA-PHASE-2/)).toHaveCount(0);
+  await expect(redactedProcessorPanel.getByText(/DPA-PHASE-3/)).toHaveCount(0);
+
   // Session expiry (401) withdraws rows and returns to sign-in.
   let signedIn: WorkspaceAccess | undefined = operator;
   await page.unrouteAll();
@@ -338,4 +683,73 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   });
   await page.goto("/incidents");
   await expect(page.getByRole("heading", { name: "Sign in to view incidents", exact: true })).toBeVisible();
+});
+
+test("row-menu Close incident surfaces a retryable error on load failure, does not lock out side peek, and Peek shows breach link only for breaches", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let failSecurityDetail = true;
+
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) =>
+    route.fulfill({ json: pagePayload(operator, [breachIncident, securityIncident]) }));
+  await page.route("**/api/incidents/101", (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: breachDetail } }));
+  await page.route("**/api/incidents/102", (route) => {
+    if (failSecurityDetail) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: securityDetail } });
+  });
+
+  await page.goto("/incidents");
+  const breachLink = page.getByRole("link", { name: breachIncident.title, exact: true });
+  await expect(breachLink).toHaveAttribute("href", /peek=incident%3A101/);
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+
+  // Trigger Close incident from row menu while detail endpoint fails with 500.
+  await page.getByRole("button", { name: `More actions for ${securityIncident.title}` }).click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
+
+  const errorDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(errorDrawer).toBeVisible();
+  await expect(errorDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(errorDrawer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+
+  // Closing the failed drawer does not lock out opening side peek for another row; breach peek links to Breach assessment.
+  await page.keyboard.press("Escape");
+  await expect(errorDrawer).toHaveCount(0);
+  await breachLink.click();
+  await expect(page).toHaveURL(/peek=incident%3A101/);
+  await expect(breachLink).toHaveAttribute("aria-current", "true");
+  const peekDialog = page.getByRole("dialog", { name: breachIncident.title });
+  await expect(peekDialog).toBeVisible();
+  await expect(peekDialog.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/incidents/101");
+  await expect(peekDialog.getByRole("link", { name: "Breach assessment", exact: true })).toHaveAttribute("href", "/incidents/101?tab=breach");
+  await page.keyboard.press("Escape");
+  await expect(peekDialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/incidents$/);
+
+  // Re-opening Close incident and clicking Retry loads the close form once the API succeeds.
+  await page.getByRole("button", { name: `More actions for ${securityIncident.title}` }).click();
+  await page.getByRole("menuitem", { name: "Close incident", exact: true }).click();
+  const retryDrawer = page.getByRole("dialog", { name: "Close incident", exact: true });
+  await expect(retryDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  failSecurityDetail = false;
+  await retryDrawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(retryDrawer.getByRole("textbox", { name: /^Root cause/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(retryDrawer).toHaveCount(0);
+
+  // Desktop Peek J/K navigation hides Breach assessment link on security-only incidents.
+  await breachLink.click();
+  await expect(page.getByRole("dialog", { name: breachIncident.title })).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/peek=incident%3A102/);
+  const secondDialog = page.getByRole("dialog", { name: securityIncident.title });
+  await expect(secondDialog).toBeVisible();
+  await expect(secondDialog.getByRole("link", { name: "Breach assessment", exact: true })).toHaveCount(0);
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL(/peek=incident%3A101/);
+  await expect(page.getByRole("dialog", { name: breachIncident.title })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: breachIncident.title })).toHaveCount(0);
 });
