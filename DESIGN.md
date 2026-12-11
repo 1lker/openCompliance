@@ -232,7 +232,7 @@ Every status in the product is drawn in one of these forms. The word is always p
 
 | Form | Means | Drawn with | Tone |
 | --- | --- | --- | --- |
-| **On** | A switch-like fact that is in effect, with no attention or failure state beside it: active, enabled, published, in use | `Icon` `oc:statusOn` (a check badge) in the primary ink + `Text` secondary | primary ink |
+| **On** | A fact that is only in effect, not the good answer to a judgement: active, enabled, published, in use | `Icon` `oc:statusOn` (a check badge) in the primary ink + `Text` secondary | primary ink |
 | **Plain** | Off, not yet, ended, a category value, or a recorded conclusion the product does not judge | `Text` secondary, no mark; a time state keeps its clock | neutral |
 | **Done** | A good outcome that asks nothing of the reader: finished work, or the good side of a judgement (in force, compliant, encrypted, connected) | `Icon` `check` in the success colour + `Text` secondary | success |
 | **In progress** | Work is under way or waits on someone | `StatusDot variant="accent"`, drawn in the primary ink, + `Text` secondary | primary ink |
@@ -266,7 +266,7 @@ Seven kinds of fact. They are different facts and are never merged into one word
 | Source coverage | `CoverageText` (new) | Covered → Done; Partly covered, Not covered, Not assessed, No control → Attention (warning) |
 | Setup stage | `SetupStageText` (new) | Done → Done; In progress → In progress; Not started → Plain. A stage of Home's setup checklist, judged from the states of its steps |
 | Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Follow-up resolved → Done; Exception noted → Plain. The reviewer's name follows as text: `Accepted · Daniel Okafor` |
-| Record lifecycle and work state | `LifecycleText` | Active, In use, Enabled, Published → On; In force, Compliant, Encrypted, Enrolled, Granted, Reported → Done, where the family also has an attention state; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided, Rejected, Changed, a vulnerability's Accepted → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
+| Record lifecycle and work state | `LifecycleText` | Active, In use, Enabled, Published → On; In force, Compliant, Encrypted, Enrolled, Granted, Reported → Done, the good answers to a judgement whose bad answer asks for attention; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided, Rejected, Changed, a vulnerability's Accepted → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
 | Time state | `DueText` | `Due 20 Dec 2026`, `Waiting since …`, `Period ended …` → Plain with a clock icon; `Overdue · due …`, `Expired …`, `Stale …` → Attention (warning) |
 | Ownership | `Person` | A person → avatar and name; `No owner` → Attention (warning); `Left the workspace` → supporting text |
 

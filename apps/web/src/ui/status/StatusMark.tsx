@@ -10,7 +10,7 @@ import "../ui.css";
 
 /**
  * The seven forms a status can take. The form follows what the reader must notice:
- * - `on`: a switch-like fact that is in effect, with no failing or attention state of its kind beside it (the check badge in the primary ink, muted word);
+ * - `on`: a fact that is only in effect, not the good answer to a judgement (the check badge in the primary ink, muted word);
  * - `plain`: off, not yet, ended, a category value, or a conclusion the product does not judge (muted word, no mark);
  * - `done`: a good outcome that asks nothing, finished work or the good side of a judgement such as in force, encrypted or connected (the success check, muted word);
  * - `progress`: work under way or waiting on someone (the dot in the primary ink, muted word);

@@ -19,8 +19,8 @@ const attention = (label: string): LifecycleEntry => ({ label, form: "attention"
 const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
 
 /**
- * The state of a record or a piece of work, per record kind. A state that is in effect with nothing
- * judged beside it (active, enabled, published) is on; ended, revoked and retired are plain words; work
+ * The state of a record or a piece of work, per record kind. A state that is only in effect (active,
+ * enabled, published) is on; ended, revoked and retired are plain words; work
  * that waits on someone is in progress; a step that finished well is done, while a conclusion the
  * product does not judge (rejected, changed, a risk accepted instead of fixed) is a plain word;
  * only a state where someone must act asks for attention.
