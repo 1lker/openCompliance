@@ -3,6 +3,8 @@ export const STARTER_PARAM = "starter";
 
 export const STARTER_STEPS = ["frameworks", "controls", "owner", "review"] as const;
 export type StarterStep = (typeof STARTER_STEPS)[number];
+/** What the starter controls drawer can open directly onto: a starter-set step or the import-a-list flow. */
+export type StarterOpenTarget = StarterStep | "import";
 
 /** The step the URL names, or undefined while there is no arrival link or its value is not a step. */
 export function parseStarterStep(search: string): StarterStep | undefined {

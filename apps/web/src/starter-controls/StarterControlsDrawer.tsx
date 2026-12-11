@@ -22,13 +22,13 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { ControlListImport } from "./ControlListImport";
 import { libraryQuery, ownerQuery, starterKeys } from "./queries";
-import { STARTER_STEPS, type StarterStep } from "./starterRoute";
+import { STARTER_STEPS, type StarterOpenTarget, type StarterStep } from "./starterRoute";
 import { StarterReview } from "./StarterReview";
 import { useLeaveOnceClosed } from "./useLeaveOnceClosed";
 import {
@@ -93,8 +93,8 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   access: WorkspaceAccess;
   /** The current view's search; a requirement view's `pack` parameter starts that framework chosen. */
   search: string;
-  /** The step the flow opens on, or undefined while it is closed. */
-  openOn: StarterStep | undefined;
+  /** The step or mode the flow opens on, or undefined while it is closed. */
+  openOn: StarterOpenTarget | undefined;
   /**
    * A starter control to open the flow on. The flow offers only this entry, selects it and decides nothing about the
    * others; when it is no longer offered, the flow says so and offers nothing else.
@@ -106,11 +106,14 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   onAccessChange: (error?: ApiError) => void;
 }) {
   const isOpen = openOn !== undefined;
-  const [current, setCurrent] = useState<StarterStep>(openOn ?? FIRST_STEP);
+  const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
+  const initialMode: Mode = openOn === "import" ? "import" : "starter";
+  const initialStep: StarterStep = openOn && openOn !== "import" ? openOn : FIRST_STEP;
+  const [current, setCurrent] = useState<StarterStep>(initialStep);
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<Mode>("starter");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [packs, setPacks] = useState<string[]>([]);
   const [entryIds, setEntryIds] = useState<string[]>();
   const [owner, setOwner] = useState(access.memberId);
@@ -134,11 +137,11 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const [initialEntryIds, setInitialEntryIds] = useState<string[]>();
   const stepHeading = useRef<HTMLHeadingElement>(null);
   /** The step whose heading has had focus, so only a move to another step takes it. */
-  const announcedStep = useRef<StarterStep>(openOn ?? FIRST_STEP);
+  const announcedStep = useRef<StarterStep>(initialStep);
 
-  const libraryRead = useQuery({ ...libraryQuery(access), enabled: isOpen });
+  const libraryRead = useQuery({ ...libraryQuery(access), enabled: effectiveOpen && mode === "starter" });
   const library = libraryRead.data;
-  const ownerRead = useQuery({ ...ownerQuery(access, owner), enabled: isOpen && owner !== "" });
+  const ownerRead = useQuery({ ...ownerQuery(access, owner), enabled: effectiveOpen && owner !== "" });
 
   /** A workspace that no longer allows this view hands the person to the shared access path. Returns whether it did. */
   function rejectScope(failure: unknown) {
@@ -154,9 +157,14 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     if (scopeFailure) failureHandler.current(scopeFailure instanceof ApiError ? scopeFailure : undefined);
   }, [scopeFailure]);
 
-  // Each time the flow opens it starts on the step it was opened on.
+  // Each time the flow opens it starts on the step or mode it was opened on.
   useEffect(() => {
-    if (openOn) {
+    if (openOn === "import") {
+      setMode("import");
+      setCurrent(FIRST_STEP);
+      announcedStep.current = FIRST_STEP;
+    } else if (openOn) {
+      setMode("starter");
       setCurrent(openOn);
       announcedStep.current = openOn;
     }
@@ -189,7 +197,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       setEntryIds([entryId]);
       setInitialEntryIds([entryId]);
     }
-    const target = openOn ?? FIRST_STEP;
+    const target: StarterStep = openOn && openOn !== "import" ? openOn : FIRST_STEP;
     if (target !== FIRST_STEP && chosen.length === 0) {
       setCurrent(FIRST_STEP);
     } else if (target === "owner" && initialSelected.length === 0) {
@@ -225,7 +233,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         ? "controls"
         : current;
   const stepIndex = STARTER_STEPS.indexOf(step);
-  const coverageRead = useQuery({ ...packsQuery(access), enabled: isOpen && step === "review" });
+  const coverageRead = useQuery({ ...packsQuery(access), enabled: effectiveOpen && step === "review" });
 
   // Once seeded, store any fallback to an earlier step so checking a framework or control never jumps ahead.
   useEffect(() => {
@@ -438,9 +446,15 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       </Text>
       <InlineRow>
         <Text role="status" hasTabularNumbers>{updateIds.length} of {mappingUpdates.length} selected</Text>
-        <Button label="Select all" variant="ghost" isDisabled={busy || mappingUpdates.length === 0 || updateIds.length === mappingUpdates.length}
+        <Button label="Select all" variant="ghost"
+          isDisabled={busy || mappingUpdates.length === 0 || updateIds.length === mappingUpdates.length}
+          tooltip={!busy && mappingUpdates.length > 0 && updateIds.length === mappingUpdates.length
+            ? "Every control is already selected."
+            : undefined}
           onClick={() => setUpdateIds(mappingUpdates.map((update) => update.controlId))} />
-        <Button label="Clear" variant="ghost" isDisabled={busy || updateIds.length === 0} onClick={() => setUpdateIds([])} />
+        <Button label="Clear" variant="ghost" isDisabled={busy || updateIds.length === 0}
+          tooltip={!busy && updateIds.length === 0 ? "No controls are selected." : undefined}
+          onClick={() => setUpdateIds([])} />
       </InlineRow>
       <CheckboxList label="Controls already in this workspace" isLabelHidden value={updateIds} hasDividers isDisabled={busy}
         onChange={setUpdateIds}>
@@ -500,9 +514,14 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
             <>
               <InlineRow>
                 <Text role="status" hasTabularNumbers>{selectedIds.length} of {offered.length} selected</Text>
-                <Button label="Select all" variant="ghost" isDisabled={busy || offered.length === 0 || selectedIds.length === offered.length}
+                <Button label="Select all" variant="ghost"
+                  isDisabled={busy || offered.length === 0 || selectedIds.length === offered.length}
+                  tooltip={!busy && offered.length > 0 && selectedIds.length === offered.length
+                    ? "Every offered control is already selected."
+                    : undefined}
                   onClick={() => { setEntryIds(offered.map((entry) => entry.id)); changed(); }} />
                 <Button label="Clear" variant="ghost" isDisabled={busy || selectedIds.length === 0}
+                  tooltip={!busy && selectedIds.length === 0 ? "No controls are selected." : undefined}
                   onClick={() => { setEntryIds([]); changed(); }} />
               </InlineRow>
               <Text color="secondary">{library.note}</Text>
@@ -583,10 +602,15 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           : step === "owner" ? { label: selectedIds.length === 0 ? "Create controls" : `Create ${controlCount(selectedIds.length)}`, run: () => create.mutate() }
             : { label: "Open controls", run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
+  const subtitle = mode === "import"
+    ? "Upload a CSV or JSON list of controls and assign an owner."
+    : reviewingMappings
+      ? "Add new framework mappings to adopted controls."
+      : "Choose frameworks, controls and an owner.";
   return (
     <>
       <FormDrawer isOpen={isOpen} title="Add starter controls" size="wide"
-        subtitle="Every control can be edited afterwards."
+        subtitle={subtitle}
         cancelLabel={reviewing || emptyControls ? "Close" : "Cancel"}
         isDirty={isDirty} onClose={() => close()} onSubmit={action?.run} submitLabel={action?.label} isSubmitting={busy}
         isSubmitDisabled={missing !== "" || !ready}

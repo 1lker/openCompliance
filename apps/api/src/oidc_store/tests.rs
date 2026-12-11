@@ -332,6 +332,37 @@ struct OidcTestEnv {
 }
 
 impl OidcTestEnv {
+    async fn new(pool: PgPool) -> Self {
+        let generation = activate_policy(&pool, Some(&OIDC_POLICY_FINGERPRINT), false)
+            .await
+            .unwrap()
+            .unwrap();
+        let fixture = OidcIdpFixture::start().await;
+        let provider = Provider::discover(fixture.config()).await.unwrap();
+        let mut access = crate::access::AccessPolicy::new(OIDC_ORIGIN, false, false).unwrap();
+        access.oidc = Some(crate::access::OidcSessionPolicy {
+            issuer: fixture.issuer.clone(),
+            acr: OIDC_ACR.to_owned(),
+            generation,
+        });
+        let router = crate::app(
+            crate::AppState {
+                pool: pool.clone(),
+                evidence_store: None,
+                access,
+                oidc: Some(Arc::new(provider)),
+                github: None,
+            },
+            Path::new("unused"),
+        );
+        Self {
+            router,
+            pool,
+            fixture,
+            workspace: format!("oidc-{}", &crate::access::random_token().unwrap()[..24]),
+        }
+    }
+
     async fn seed_member(&self, member_id: &str, role: crate::access::Role, subject: &str) {
         sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
             .bind(&self.workspace)
@@ -360,12 +391,12 @@ impl OidcTestEnv {
         .unwrap();
     }
 
-    async fn complete(
+    async fn run_callback(
         &self,
         subject: &str,
         return_to: Option<&str>,
         tampered_stored_return_to: Option<&str>,
-    ) -> String {
+    ) -> Response {
         let mut form = form_urlencoded::Serializer::new(String::new());
         form.append_pair("workspaceId", &self.workspace);
         if let Some(target) = return_to {
@@ -422,8 +453,7 @@ impl OidcTestEnv {
         let mut callback_query = form_urlencoded::Serializer::new(String::new());
         callback_query.append_pair("state", &state);
         callback_query.append_pair("code", "fixture-code");
-        let callback_response = self
-            .router
+        self.router
             .clone()
             .oneshot(
                 Request::get(format!("/api/oidc/callback?{}", callback_query.finish()))
@@ -432,8 +462,27 @@ impl OidcTestEnv {
                     .unwrap(),
             )
             .await
-            .unwrap();
+            .unwrap()
+    }
+
+    async fn complete(
+        &self,
+        subject: &str,
+        return_to: Option<&str>,
+        tampered_stored_return_to: Option<&str>,
+    ) -> String {
+        let callback_response = self
+            .run_callback(subject, return_to, tampered_stored_return_to)
+            .await;
         assert_eq!(callback_response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            callback_response
+                .headers()
+                .get(header::REFERRER_POLICY)
+                .and_then(|value| value.to_str().ok()),
+            Some("no-referrer"),
+            "/api/oidc/callback happy-path redirect must carry Referrer-Policy: no-referrer"
+        );
         let cookies: Vec<&str> = callback_response
             .headers()
             .get_all(header::SET_COOKIE)
@@ -458,34 +507,7 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
     .await;
-    let generation = activate_policy(&pool, Some(&OIDC_POLICY_FINGERPRINT), false)
-        .await
-        .unwrap()
-        .unwrap();
-    let fixture = OidcIdpFixture::start().await;
-    let provider = Provider::discover(fixture.config()).await.unwrap();
-    let mut access = crate::access::AccessPolicy::new(OIDC_ORIGIN, false, false).unwrap();
-    access.oidc = Some(crate::access::OidcSessionPolicy {
-        issuer: fixture.issuer.clone(),
-        acr: OIDC_ACR.to_owned(),
-        generation,
-    });
-    let router = crate::app(
-        crate::AppState {
-            pool: pool.clone(),
-            evidence_store: None,
-            access,
-            oidc: Some(Arc::new(provider)),
-            github: None,
-        },
-        Path::new("unused"),
-    );
-    let env = OidcTestEnv {
-        router,
-        pool,
-        fixture,
-        workspace: format!("oidc-{}", &crate::access::random_token().unwrap()[..24]),
-    };
+    let env = OidcTestEnv::new(pool).await;
     env.seed_member(
         "operator",
         crate::access::Role::Operator,
@@ -549,4 +571,87 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         let location = env.complete(subject, None, Some(tampered)).await;
         assert_eq!(location, expected, "tampered {subject} {tampered:?}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
+async fn oidc_callback_access_ended_redirect_sets_no_referrer() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+    env.seed_member(
+        "operator",
+        crate::access::Role::Operator,
+        "operator-subject",
+    )
+    .await;
+    env.seed_member(
+        "ended-reviewer",
+        crate::access::Role::Reviewer,
+        "ended-reviewer-subject",
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO audit_engagements (
+             workspace_id, id, title, period_from, period_until,
+             created_by_member_id, completed_at, completed_by_member_id,
+             request_id, request_digest
+         )
+         VALUES (
+             $1, 'ended-engagement', 'Completed audit', DATE '2026-01-01', DATE '2026-02-01',
+             'operator', statement_timestamp(), 'operator',
+             'ended-engagement-req', $2
+         )",
+    )
+    .bind(&env.workspace)
+    .bind(&[9u8; 32][..])
+    .execute(&env.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
+         VALUES ($1, 'ended-engagement', 'ended-reviewer')",
+    )
+    .bind(&env.workspace)
+    .execute(&env.pool)
+    .await
+    .unwrap();
+
+    let response = env.run_callback("ended-reviewer-subject", None, None).await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok()),
+        Some("/?signIn=access_ended"),
+        "/api/oidc/callback must redirect an ended reviewer to access_ended"
+    );
+    assert_eq!(
+        response
+            .headers()
+            .get(header::REFERRER_POLICY)
+            .and_then(|value| value.to_str().ok()),
+        Some("no-referrer"),
+        "/api/oidc/callback access_ended redirect must carry Referrer-Policy: no-referrer"
+    );
+    let cookies: Vec<&str> = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    assert!(
+        cookies
+            .iter()
+            .any(|c| c.starts_with("oc_loopback_oidc_flow=;"))
+    );
+    assert!(
+        !cookies
+            .iter()
+            .any(|c| c.starts_with("oc_loopback_session="))
+    );
 }
