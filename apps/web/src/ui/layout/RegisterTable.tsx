@@ -28,7 +28,25 @@ const WHOLE_WORD_CELL_STYLE = {
   "--_astryx-text-overflow-wrap": "normal",
 } as CSSProperties;
 
-const HIDDEN_HEADER_ROW_STYLE: CSSProperties = { display: "none" };
+/**
+ * The one header cell of a stacked list stays for screen readers and takes no row on screen.
+ * Same clip as Astryx `VisuallyHidden`.
+ */
+const SCREEN_READER_ONLY_CELL_STYLE: CSSProperties = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  margin: -1,
+  padding: 0,
+  overflow: "hidden",
+  clip: "rect(0, 0, 0, 0)",
+  whiteSpace: "nowrap",
+  borderStyle: "none",
+  insetBlockStart: 0,
+  insetInlineStart: 0,
+  pointerEvents: "none",
+  userSelect: "none",
+};
 
 export type RegisterTableKind = "records" | "log";
 
@@ -267,7 +285,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
     () => (narrow && narrowColumns ? alignNarrowColumnKeys(columns, narrowColumns) : columns),
     [narrow, narrowColumns, columns],
   );
-  const dropsHeaderRow = narrow && !plugins && activeColumns.length === 1;
+  const hidesHeaderRow = narrow && !plugins && activeColumns.length === 1;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
@@ -396,18 +414,18 @@ export function RegisterTable<T extends Record<string, unknown>>({
         transformBodyCell: wholeWordCell,
       };
     }
-    if (dropsHeaderRow) {
-      // A stacked list with one column and no select-all has nothing for its header row to label.
-      nextPlugins.ocDropHeaderRow = {
+    if (hidesHeaderRow) {
+      // A stacked list with one column and no select-all has nothing for a visible header row to label.
+      nextPlugins.ocHideHeaderRow = {
         rowModel: "flat",
-        transformHeaderRow: (props) => ({
+        transformHeaderCell: (props) => ({
           ...props,
-          htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...HIDDEN_HEADER_ROW_STYLE } },
+          htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...SCREEN_READER_ONLY_CELL_STYLE } },
         }),
       };
     }
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, dropsHeaderRow]);
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow]);
 
   const table = (
     <SizeProvider value={controlSize}>

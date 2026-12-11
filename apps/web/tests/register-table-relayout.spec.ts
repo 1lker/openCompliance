@@ -24,7 +24,7 @@ type TableLayout = {
   splitWords: string[];
 };
 
-/** What the reader sees of one register: its columns, its header row, and whether anything is cut or split. */
+/** What the reader sees of one register: its columns, a header row with height, and whether anything is cut or split. */
 function readLayout(table: Locator): Promise<TableLayout> {
   return table.evaluate((element) => {
     const visible = (node: Element) => node.getClientRects().length > 0;
@@ -47,7 +47,7 @@ function readLayout(table: Locator): Promise<TableLayout> {
     }
     return {
       columns: firstRow ? [...firstRow.children].filter(visible).length : 0,
-      headerRows: [...element.querySelectorAll(":scope > thead > tr")].filter(visible).length,
+      headerRows: [...element.querySelectorAll(":scope > thead > tr")].filter((row) => row.getBoundingClientRect().height > 0).length,
       sideways: scrollRegion ? scrollRegion.scrollWidth > scrollRegion.clientWidth : false,
       clippedCells: cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length,
       splitWords,
@@ -80,6 +80,8 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   // Rail and Settings sidebar open: the box is narrower than 640 px, so both registers stack.
   await expect.poll(() => readLayout(recent)).toEqual(stacked);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
+  // The stacked list's one header takes no row on screen but still names the column for screen readers.
+  await expect(recent.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
 
   // Rail collapsed: the recent day fits four columns; the older day's long word would not, so it stays stacked.
   await toggleRail(page, "Collapse sidebar");
