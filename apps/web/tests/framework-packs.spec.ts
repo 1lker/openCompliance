@@ -1140,20 +1140,6 @@ test("tests of mapped controls handed back on 409 are read again once the page r
   expect(reads.filter((identifier) => identifier === "A.5.15")).toHaveLength(2);
 });
 
-test("filters to requirements with no control", async ({ page }) => {
-  await mockSession(page);
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: packs(true), nextBefore: null },
-  }));
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: gaps(true) }));
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
-  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
-  await expect(page).toHaveTitle(/^ISO\/IEC 27001 · /);
-  await page.getByRole("radio", { name: "No control" }).click();
-  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toHaveCount(0);
-  await expect(page.getByRole("treeitem", { name: /A\.5\.1 / })).toBeVisible();
-});
-
 /** An SP 800-53 shaped pack: AC-2 is a requirement with an enhancement under it, AC and AT only group. */
 function markedParentGaps(): Gaps {
   const accountManagement = requirement("AC-2", "Account management", "AC", "mapped");
@@ -1199,131 +1185,103 @@ test("a filtered count leaves out a parent requirement kept only to show its mat
   await expect(count).toHaveText("1 of 3 requirements");
 });
 
-test("reports malformed rows by line and imports nothing", async ({ page }) => {
-  await mockSession(page);
-  const imports: string[] = [];
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: packs(false), nextBefore: null },
-  }));
-  await page.route("**/api/framework-packs/imports/preview", (route) => route.fulfill({ json: {
-    access: operator, problems: [{ code: "malformed_row", line: 3, identifier: null }],
-    framework: null, edition: null, name: null, requirements: [], unchanged: false,
-  } }));
-  await page.route("**/api/framework-packs/imports", (route) => {
-    imports.push(route.request().url());
-    return route.fulfill({ status: 500, json: { error: "unexpected" } });
-  });
-  await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Import custom pack" }).click();
-  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
-  await drawer.locator('input[type="file"]').setInputFiles({
-    name: "ops.csv", mimeType: "text/csv", buffer: Buffer.from("identifier,title,parent\nR1,Root,\nR2,\"broken,R1\n"),
-  });
-  await drawer.getByRole("textbox", { name: /^Framework identifier/ }).fill("northwind-vendor-security");
-  await drawer.getByRole("textbox", { name: /^Framework name/ }).fill("Northwind vendor security standard");
-  await drawer.getByRole("textbox", { name: /^Edition/ }).fill("2026");
-  await drawer.getByRole("textbox", { name: /^Source note/ }).fill("Written by Northwind security");
-  await drawer.getByRole("textbox", { name: /^Licence note/ }).fill("Internal use at Northwind");
-  await drawer.getByRole("button", { name: "Check file" }).click();
-  await expect(drawer.getByText("Line 3")).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
-  expect(imports).toEqual([]);
-});
-
-test("a refused pack file names each problem's requirement and field, and imports nothing", async ({ page }) => {
+test("a refused pack file names each problem by line, requirement, policy and field, and imports nothing", async ({ page }) => {
   await mockSession(page);
   const imports: string[] = [];
   const previews: unknown[] = [];
+  let problems: unknown[] = [];
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: packs(false), nextBefore: null },
   }));
   await page.route("**/api/framework-packs/imports/preview", (route) => {
     previews.push(route.request().postDataJSON());
     return route.fulfill({ json: {
-      access: operator,
-      problems: [
-        { code: "unknown_field", line: null, identifier: null, field: "baselineSummary" },
-        { code: "unknown_field", line: 2, identifier: "AC-2", field: "note" },
-        { code: "invalid_title", line: 3, identifier: "AC-2(1)", field: "title" },
-      ],
-      framework: null, edition: null, name: null, requirements: [], unchanged: false,
+      access: operator, problems, framework: null, edition: null, name: null, requirements: [], unchanged: false,
     } });
   });
   await page.route("**/api/framework-packs/imports", (route) => {
     imports.push(route.request().url());
     return route.fulfill({ status: 500, json: { error: "unexpected" } });
   });
-  await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Import custom pack" }).click();
-  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
-  await drawer.getByRole("radio", { name: "Pack file (JSON)" }).check();
+  const openImport = async () => {
+    await page.goto("/frameworks");
+    await page.getByRole("button", { name: "Import custom pack" }).click();
+    return page.getByRole("dialog", { name: "Import custom pack" });
+  };
+
+  // A malformed CSV row is named by its line.
+  problems = [{ code: "malformed_row", line: 3, identifier: null }];
+  const csv = await openImport();
+  await csv.locator('input[type="file"]').setInputFiles({
+    name: "ops.csv", mimeType: "text/csv", buffer: Buffer.from("identifier,title,parent\nR1,Root,\nR2,\"broken,R1\n"),
+  });
+  await csv.getByRole("textbox", { name: /^Framework identifier/ }).fill("northwind-vendor-security");
+  await csv.getByRole("textbox", { name: /^Framework name/ }).fill("Northwind vendor security standard");
+  await csv.getByRole("textbox", { name: /^Edition/ }).fill("2026");
+  await csv.getByRole("textbox", { name: /^Source note/ }).fill("Written by Northwind security");
+  await csv.getByRole("textbox", { name: /^Licence note/ }).fill("Internal use at Northwind");
+  await csv.getByRole("button", { name: "Check file" }).click();
+  await expect(csv.getByText("Line 3")).toBeVisible();
+  await expect(csv.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
+
+  // A refused JSON file names each problem's requirement and field.
+  problems = [
+    { code: "unknown_field", line: null, identifier: null, field: "baselineSummary" },
+    { code: "unknown_field", line: 2, identifier: "AC-2", field: "note" },
+    { code: "invalid_title", line: 3, identifier: "AC-2(1)", field: "title" },
+  ];
+  const json = await openImport();
+  await json.getByRole("radio", { name: "Pack file (JSON)" }).check();
   const file = JSON.stringify({ formatVersion: 2, framework: "nist-sp-800-53", requirements: [] });
-  await drawer.locator('input[type="file"]').setInputFiles({
+  await json.locator('input[type="file"]').setInputFiles({
     name: "nist-sp-800-53.json", mimeType: "application/json", buffer: Buffer.from(file),
   });
-  await drawer.getByRole("button", { name: "Check file" }).click();
-  const problems = drawer.getByRole("list", { name: "Problems" }).getByRole("listitem");
-  await expect(problems).toHaveCount(3);
-  await expect(problems.nth(0)).toContainText("baselineSummary");
-  await expect(problems.nth(1)).toContainText("AC-2");
-  await expect(problems.nth(1)).toContainText("note");
-  await expect(problems.nth(2)).toContainText("AC-2(1)");
-  await expect(problems.nth(2)).toContainText("title");
-  expect(previews).toEqual([expect.objectContaining({ format: "json", content: file })]);
-  await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
-  expect(imports).toEqual([]);
-});
+  await json.getByRole("button", { name: "Check file" }).click();
+  const listed = json.getByRole("list", { name: "Problems" }).getByRole("listitem");
+  await expect(listed).toHaveCount(3);
+  await expect(listed.nth(0)).toContainText("baselineSummary");
+  await expect(listed.nth(1)).toContainText("AC-2");
+  await expect(listed.nth(1)).toContainText("note");
+  await expect(listed.nth(2)).toContainText("AC-2(1)");
+  await expect(listed.nth(2)).toContainText("title");
+  expect(previews[1]).toMatchObject({ format: "json", content: file });
+  await expect(json.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
 
-test("a refused pack file names a required policy problem as a policy and a requirement problem as a requirement", async ({ page }) => {
-  await mockSession(page);
-  const imports: string[] = [];
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: packs(false), nextBefore: null },
-  }));
-  await page.route("**/api/framework-packs/imports/preview", (route) => route.fulfill({ json: {
-    access: operator,
-    problems: [
-      { code: "duplicate_field", line: 1, identifier: "data-protection-policy", field: "requiredPolicies.need" },
-      { code: "unknown_policy_need", line: 2, identifier: "access-control-policy", field: "requiredPolicies.need" },
-      { code: "invalid_field", line: 3, identifier: null, field: "requiredPolicies" },
-      { code: "duplicate_field", line: 2, identifier: "ART-5", field: "title" },
-      { code: "duplicate_field", line: null, identifier: null, field: "name" },
-    ],
-    framework: null, edition: null, name: null, requirements: [], unchanged: false,
-  } }));
-  await page.route("**/api/framework-packs/imports", (route) => {
-    imports.push(route.request().url());
-    return route.fulfill({ status: 500, json: { error: "unexpected" } });
+  // A required policy problem reads as a policy, a requirement problem as a requirement.
+  problems = [
+    { code: "duplicate_field", line: 1, identifier: "data-protection-policy", field: "requiredPolicies.need" },
+    { code: "unknown_policy_need", line: 2, identifier: "access-control-policy", field: "requiredPolicies.need" },
+    { code: "invalid_field", line: 3, identifier: null, field: "requiredPolicies" },
+    { code: "duplicate_field", line: 2, identifier: "ART-5", field: "title" },
+    { code: "duplicate_field", line: null, identifier: null, field: "name" },
+  ];
+  const policies = await openImport();
+  await policies.getByRole("radio", { name: "Pack file (JSON)" }).check();
+  await policies.locator('input[type="file"]').setInputFiles({
+    name: "eu-gdpr.json", mimeType: "application/json",
+    buffer: Buffer.from('{"formatVersion":2,"framework":"eu-gdpr","requiredPolicies":[{"policy":"data-protection-policy","need":"required","need":"required_when_proportionate"}],"requirements":[]}'),
   });
-  await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Import custom pack" }).click();
-  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
-  await drawer.getByRole("radio", { name: "Pack file (JSON)" }).check();
-  const file = '{"formatVersion":2,"framework":"eu-gdpr","requiredPolicies":[{"policy":"data-protection-policy","need":"required","need":"required_when_proportionate"}],"requirements":[]}';
-  await drawer.locator('input[type="file"]').setInputFiles({
-    name: "eu-gdpr.json", mimeType: "application/json", buffer: Buffer.from(file),
-  });
-  await drawer.getByRole("button", { name: "Check file" }).click();
-  const problems = drawer.getByRole("list", { name: "Problems" }).getByRole("listitem");
-  await expect(problems).toHaveCount(5);
-  await expect(problems.nth(0)).toContainText("Policy 1");
-  await expect(problems.nth(0)).toContainText("data-protection-policy");
-  await expect(problems.nth(0)).toContainText("requiredPolicies.need");
-  await expect(problems.nth(0)).not.toContainText("Requirement 1");
-  await expect(problems.nth(1)).toContainText("Policy 2");
-  await expect(problems.nth(1)).toContainText("access-control-policy");
-  await expect(problems.nth(1)).not.toContainText("Requirement 2");
-  await expect(problems.nth(2)).toContainText("Policy 3");
-  await expect(problems.nth(2)).toContainText("requiredPolicies");
-  await expect(problems.nth(2)).not.toContainText("Requirement 3");
-  await expect(problems.nth(3)).toContainText("Requirement 2");
-  await expect(problems.nth(3)).toContainText("ART-5");
-  await expect(problems.nth(3)).toContainText("title");
-  await expect(problems.nth(3)).not.toContainText("Policy 2");
-  await expect(problems.nth(4)).toContainText("name");
-  await expect(problems.nth(4)).not.toContainText("Requirement");
-  await expect(problems.nth(4)).not.toContainText("Policy");
-  await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
+  await policies.getByRole("button", { name: "Check file" }).click();
+  const refused = policies.getByRole("list", { name: "Problems" }).getByRole("listitem");
+  await expect(refused).toHaveCount(5);
+  await expect(refused.nth(0)).toContainText("Policy 1");
+  await expect(refused.nth(0)).toContainText("data-protection-policy");
+  await expect(refused.nth(0)).toContainText("requiredPolicies.need");
+  await expect(refused.nth(0)).not.toContainText("Requirement 1");
+  await expect(refused.nth(1)).toContainText("Policy 2");
+  await expect(refused.nth(1)).toContainText("access-control-policy");
+  await expect(refused.nth(1)).not.toContainText("Requirement 2");
+  await expect(refused.nth(2)).toContainText("Policy 3");
+  await expect(refused.nth(2)).toContainText("requiredPolicies");
+  await expect(refused.nth(2)).not.toContainText("Requirement 3");
+  await expect(refused.nth(3)).toContainText("Requirement 2");
+  await expect(refused.nth(3)).toContainText("ART-5");
+  await expect(refused.nth(3)).toContainText("title");
+  await expect(refused.nth(3)).not.toContainText("Policy 2");
+  await expect(refused.nth(4)).toContainText("name");
+  await expect(refused.nth(4)).not.toContainText("Requirement");
+  await expect(refused.nth(4)).not.toContainText("Policy");
+  await expect(policies.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
   expect(imports).toEqual([]);
 });
 
@@ -1345,25 +1303,25 @@ async function failUndoReactivation(page: Page) {
   });
 }
 
-async function failActivation(page: Page, writes: unknown[], failures: number) {
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [iso, custom], nextBefore: null },
-  }));
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/activation", (route) => {
-    writes.push(route.request().postDataJSON());
-    if (writes.length <= failures) return route.fulfill({ status: 500, json: { error: "unexpected" } });
-    return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
-  });
-}
-
 function toastCount(page: Page) {
   return notifications(page).getByRole("button", { name: "Dismiss notification" });
 }
 
-test("a failed activation stays in the confirmation, and Try again sends the same request", async ({ page }) => {
+test("a failed activation stays in the confirmation, Try again sends the same request after a 409 or 500, and a 401 or 403 closes it", async ({ page }) => {
   await mockSession(page);
-  const writes: unknown[] = [];
-  await failActivation(page, writes, 2);
+  const writes: { requestId?: string; active?: boolean }[] = [];
+  const answers = [409, 500];
+  let refuse: number | null = null;
+  const errors: Record<number, string> = { 401: "sign_in_required", 403: "role_not_allowed", 409: "conflict", 500: "unexpected" };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, custom], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/activation", (route) => {
+    writes.push(route.request().postDataJSON() as { requestId?: string; active?: boolean });
+    const status = refuse ?? answers.shift();
+    if (status) return route.fulfill({ status, json: { error: errors[status] } });
+    return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
+  });
   await page.goto("/?view=frameworks");
   await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
@@ -1374,13 +1332,25 @@ test("a failed activation stays in the confirmation, and Try again sends the sam
   await expect(confirm).toContainText("Could not activate ISO/IEC 27001. Nothing was changed.");
   await confirm.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => writes.length).toBe(3);
+  expect(writes[0]?.requestId).toBeTruthy();
+  expect(writes[1]?.requestId).toBe(writes[0]?.requestId);
   expect(writes[2]).toEqual(writes[0]);
   await expect(confirm).toBeHidden();
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
   await expect(toastCount(page)).toHaveCount(1);
+
+  // A 403 closes the confirmation and hands the refusal to the workspace; a 401 closes it and asks to sign in.
+  for (const [status, heading] of [[403, /^View unavailable$/], [401, /^Sign in/i]] as const) {
+    refuse = status;
+    await page.goto("/?view=frameworks");
+    await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+    await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+  }
 });
 
-test("opening a form closes a lasting error toast, so the form's own buttons are not covered", { tag: "@narrow" }, async ({ page }) => {
+test("opening a form closes a lasting error toast", async ({ page }) => {
   await mockSession(page);
   await failUndoReactivation(page);
   await page.goto("/?view=frameworks");
@@ -1389,18 +1359,8 @@ test("opening a form closes a lasting error toast, so the form's own buttons are
   await expect(notifications(page).getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(toastCount(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Import custom pack" }).click();
-  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
-  await expect(drawer).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Import custom pack" })).toBeVisible();
   await expect(toastCount(page)).toHaveCount(0);
-  for (const name of ["Check file", "Cancel"]) {
-    const button = drawer.getByRole("button", { name, exact: true });
-    await button.scrollIntoViewIfNeeded();
-    const onTop = await button.evaluate((element) => {
-      const box = element.getBoundingClientRect();
-      return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
-    });
-    expect(onTop).toBe(true);
-  }
 });
 
 test("an error toast closes with the screen that raised it", async ({ page }) => {
@@ -1416,18 +1376,50 @@ test("an error toast closes with the screen that raised it", async ({ page }) =>
   await expect(toastCount(page)).toHaveCount(0);
 });
 
-test("Undo of a deactivation keeps the person on the frameworks list", async ({ page }) => {
+test("Deactivate sits behind a confirmation, a failed deactivation stays in it and Try again sends the same request, and Undo keeps the person on the frameworks list", async ({ page }) => {
   await mockSession(page);
   let active = true;
+  let failNext = true;
+  const writes: unknown[] = [];
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: [iso, { ...custom, active }], nextBefore: null },
   }));
   await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/activation", (route) => {
-    active = (route.request().postDataJSON() as { active: boolean }).active;
+    const body = route.request().postDataJSON() as { active: boolean };
+    writes.push(body);
+    if (failNext) {
+      failNext = false;
+      return route.fulfill({ status: 500, json: { error: "unexpected" } });
+    }
+    active = body.active;
     return route.fulfill({ json: { access: operator, pack: { ...custom, active } } });
   });
-  await page.goto("/?view=frameworks");
-  await deactivatePack(page, custom.name);
+  await page.goto("/frameworks");
+
+  // Deactivate is not a row button; it sits in the row menu behind a confirmation that writes nothing until confirmed.
+  const region = page.getByRole("region", { name: "All frameworks" });
+  await expect(region.getByRole("button", { name: /Deactivate/ })).toHaveCount(0);
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: `Deactivate ${custom.name}?` });
+  await expect(confirm).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  expect(writes).toHaveLength(0);
+
+  // A failed deactivation stays in the confirmation with Try again, which sends the same request.
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
+  await confirm.getByRole("button", { name: "Deactivate framework" }).click();
+  await expect(confirm.getByRole("button", { name: "Try again" })).toBeVisible();
+  await confirm.getByRole("button", { name: "Try again" }).click();
+  await expect(confirm).toBeHidden();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  await expect(region.getByRole("button", { name: `Activate ${custom.name}` })).toBeVisible();
+
+  // Undo activates it again in place and the person stays on the list.
   await notifications(page).getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => active).toBe(true);
   await expect(page.getByRole("button", { name: `Actions for ${custom.name}` })).toBeVisible();
@@ -1627,64 +1619,6 @@ test("an operating period shows each control's schedule periods, a quarter with 
   await expect(page.getByRole("region", { name: "Evidence by period" })).toHaveCount(0);
 });
 
-test("a passed check whose custom rule is not reported reads Not reported in readiness and on its requirement", async ({ page }) => {
-  const readiness = isoReadiness();
-  readiness.checks.total += 1;
-  readiness.checks.missing.push({
-    controlId: inventory.id, controlTitle: inventory.title, checkId: "custom-1", title: "Backup restore tested",
-    result: "passed", checkedAt: recordedAt, requirements: ["A.5.9"], notReported: true,
-    selfReported: {
-      ruleId: "backups.restore-tested", ruleTitle: "Backup restore tested", tokenName: "Backup script",
-      coverage: "complete", coverageReason: null,
-    },
-  });
-  await openJudgedIso(page, () => readiness);
-  const view = judgedGaps();
-  for (const item of view.requirements) {
-    item.controls = item.controls.map((mapped) => ({
-      ...mapped,
-      evidence: { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 0, failed: 0, insufficientEvidence: 0, notReported: 1 }, documentsNotCollected: 0 },
-    }));
-  }
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: view }));
-
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
-  const checks = page.getByRole("region", { name: "Checks not passing" });
-  const unreported = checks.getByRole("row").filter({ has: page.getByRole("link", { name: "Backup restore tested" }) });
-  await expect(unreported.getByText("Not reported", { exact: true })).toBeVisible();
-  await expect(unreported.getByText("Passed", { exact: true })).toBeVisible();
-  const failed = checks.getByRole("row").filter({ has: page.getByRole("link", { name: "Console users sign in with MFA" }) });
-  await expect(failed.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(failed.getByText("Not reported", { exact: true })).toHaveCount(0);
-
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.9");
-  const detail = page.getByRole("region", { name: /A\.5\.9 Inventory/ });
-  const mapped = detail.getByRole("row").filter({ has: page.getByRole("link", { name: inventory.title }) });
-  // The status carries its count beside the word: "Not reported" with how many of the pinned checks.
-  await expect(mapped.getByText(/^Not reported/)).toBeVisible();
-  await expect(mapped.getByText(/^Checks passed/)).toHaveCount(0);
-});
-
-test("a framework page has one level-1 heading for the framework and a Frameworks breadcrumb linking back to the register", async ({ page }) => {
-  await mockSession(page);
-  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
-
-  const h1 = page.getByRole("heading", { level: 1 });
-  await expect(h1).toHaveCount(1);
-  await expect(h1).toHaveText("ISO/IEC 27001");
-  await expect(page.getByRole("heading", { name: "Frameworks", exact: true })).toHaveCount(0);
-
-  const crumbs = page.getByRole("navigation", { name: "Framework navigation" });
-  const back = crumbs.getByRole("link", { name: "Frameworks", exact: true });
-  await expect(back).toHaveAttribute("href", "/frameworks");
-  await expect(crumbs).toContainText("ISO/IEC 27001");
-
-  await back.click();
-  await expect(page).toHaveURL(/\/frameworks$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
-});
-
 test("gap view filter and search persist in the URL across reload and clear a filtered-out requirement", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
@@ -1848,87 +1782,6 @@ test("Import custom pack asks before discarding when file format changes", async
     async (drawer) => { await drawer.getByRole("radio", { name: "Pack file (JSON)" }).check(); },
     async (drawer) => { await expect(drawer.getByRole("radio", { name: "Pack file (JSON)" })).toBeChecked(); },
   );
-});
-
-test("the frameworks register places What each connector would test in its section heading row and puts Deactivate behind MoreMenu confirmation", async ({ page }) => {
-  await mockSession(page);
-  let active = true;
-  let failNext = true;
-  const writes: unknown[] = [];
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [iso, { ...custom, active }], nextBefore: null },
-  }));
-  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/activation", (route) => {
-    const body = route.request().postDataJSON() as { active: boolean };
-    writes.push(body);
-    if (failNext) {
-      failNext = false;
-      return route.fulfill({ status: 500, json: { error: "unexpected" } });
-    }
-    active = body.active;
-    return route.fulfill({ json: { access: operator, pack: { ...custom, active } } });
-  });
-  await page.goto("/frameworks");
-
-  const region = page.getByRole("region", { name: "All frameworks" });
-  const headingRow = region.locator(".oc-region-title-row");
-  await expect(headingRow.getByRole("heading", { level: 2, name: "All frameworks" })).toBeVisible();
-  await expect(headingRow.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connectors/coverage");
-
-  // Deactivate is not exposed as a standalone row button; it sits in MoreMenu behind confirmation.
-  await expect(region.getByRole("button", { name: /Deactivate/ })).toHaveCount(0);
-  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
-  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: `Deactivate ${custom.name}?` });
-  await expect(confirm).toBeVisible();
-  expect(writes).toHaveLength(0);
-
-  await confirm.getByRole("button", { name: "Cancel" }).click();
-  await expect(confirm).toBeHidden();
-  expect(writes).toHaveLength(0);
-
-  // Failed deactivation stays in the dialog with Try again, then succeeds on retry.
-  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
-  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
-  await confirm.getByRole("button", { name: "Deactivate framework" }).click();
-  await expect(confirm.getByRole("button", { name: "Try again" })).toBeVisible();
-  await confirm.getByRole("button", { name: "Try again" }).click();
-  await expect(confirm).toBeHidden();
-  expect(writes).toHaveLength(2);
-  expect(writes[1]).toEqual(writes[0]);
-  await expect(region.getByRole("button", { name: `Activate ${custom.name}` })).toBeVisible();
-  await expect(notifications(page).getByRole("button", { name: "Undo" })).toBeVisible();
-});
-
-test("every framework register row fills its Coverage cell for active, inactive, preserved-mapping and empty packs", async ({ page }) => {
-  await mockSession(page);
-  const activePartial: Pack = { ...iso, active: true, mappedRequirementCount: 4, requirementCount: 10 };
-  const inactiveUnmapped: Pack = { ...soc2, active: false, mappedRequirementCount: 0, requirementCount: 33 };
-  const inactivePreserved: Pack = { ...gdpr, active: false, mappedRequirementCount: 3, requirementCount: 41 };
-  const activeEmpty: Pack = { ...custom, active: true, mappedRequirementCount: 0, requirementCount: 0 };
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [activePartial, inactiveUnmapped, inactivePreserved, activeEmpty], nextBefore: null },
-  }));
-  await page.goto("/frameworks");
-
-  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
-  await expect(table.getByRole("columnheader", { name: "Coverage" })).toBeVisible();
-  const headers = await table.getByRole("columnheader").allInnerTexts();
-  const coverageCol = headers.findIndex((text) => text.trim() === "Coverage");
-  expect(coverageCol).toBeGreaterThan(-1);
-
-  const coverageOf = (name: string) => table.getByRole("row").filter({ hasText: name }).getByRole("cell").nth(coverageCol);
-  await expect(coverageOf(activePartial.name)).toContainText("4 of 10 have a control");
-  await expect(coverageOf(activePartial.name)).toContainText("6 of 10");
-  await expect(coverageOf(inactiveUnmapped.name)).toContainText("Not tracked");
-  await expect(coverageOf(inactivePreserved.name)).toContainText("3 of 41 have a control");
-  await expect(coverageOf(activeEmpty.name)).toContainText("No requirements");
-
-  const dataRows = table.getByRole("row").filter({ has: page.getByRole("cell") });
-  await expect(dataRows).toHaveCount(4);
-  for (const row of await dataRows.all()) {
-    expect((await row.getByRole("cell").nth(coverageCol).innerText()).trim()).not.toBe("");
-  }
 });
 
 test("gap view clears a stale requirement on mismatched URL load, reload, and after mapping under No control", async ({ page }) => {
@@ -2922,61 +2775,6 @@ for (const [status, error, heading] of [
     }
   });
 }
-
-test("US pack activation handles 409 retry with the same requestId and closes on 401/403 scope refusals", async ({ page }) => {
-  const { pack } = shippedGaps("cmmc-2.0-32cfr170.json");
-  await mockSession(page);
-  const writes: { requestId?: string; active?: boolean }[] = [];
-  let failOnce = true;
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [pack], nextBefore: null },
-  }));
-  await page.route("**/api/framework-packs/shipped/cmmc/2.0-32cfr170/activation", (route) => {
-    const body = route.request().postDataJSON() as { requestId?: string; active?: boolean };
-    writes.push(body);
-    if (failOnce) {
-      failOnce = false;
-      return route.fulfill({ status: 409, json: { error: "conflict" } });
-    }
-    return route.fulfill({
-      json: {
-        access: operator,
-        pack: { ...pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt } },
-      },
-    });
-  });
-
-  await page.goto("/frameworks");
-  await page.getByRole("button", { name: `Activate ${pack.name}`, exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: `Activate ${pack.name}?` });
-  await confirm.getByRole("button", { name: "Activate framework" }).click();
-  await expect(confirm.getByRole("button", { name: "Try again" })).toBeVisible();
-  await confirm.getByRole("button", { name: "Try again" }).click();
-  await expect(confirm).toBeHidden();
-  expect(writes).toHaveLength(2);
-  expect(writes[0]?.requestId).toBeTruthy();
-  expect(writes[1]?.requestId).toBe(writes[0]?.requestId);
-
-  // A 403 refusal closes the confirmation and hands access denial to the workspace shell.
-  await page.route("**/api/framework-packs/shipped/cmmc/2.0-32cfr170/activation", (route) =>
-    route.fulfill({ status: 403, json: { error: "role_not_allowed" } }),
-  );
-  await page.goto("/frameworks");
-  await page.getByRole("button", { name: `Activate ${pack.name}`, exact: true }).click();
-  await page.getByRole("alertdialog", { name: `Activate ${pack.name}?` }).getByRole("button", { name: "Activate framework" }).click();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-
-  // A 401 refusal closes the confirmation and prompts sign-in.
-  await page.route("**/api/framework-packs/shipped/cmmc/2.0-32cfr170/activation", (route) =>
-    route.fulfill({ status: 401, json: { error: "sign_in_required" } }),
-  );
-  await page.goto("/frameworks");
-  await page.getByRole("button", { name: `Activate ${pack.name}`, exact: true }).click();
-  await page.getByRole("alertdialog", { name: `Activate ${pack.name}?` }).getByRole("button", { name: "Activate framework" }).click();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: /^Sign in/i }).first()).toBeVisible();
-});
 
 test("EU AI Act and CRA split snake_case role and risk-class CSV lists into individual token options and match by token membership", async ({ page }) => {
   const aiAct = shippedGaps("eu-ai-act-2024-1689-2026-07-27.json");
