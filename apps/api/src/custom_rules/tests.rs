@@ -2145,3 +2145,20 @@ async fn a_rule_record_pages_its_results_and_refuses_a_cursor_the_viewer_cannot_
         unselected.text
     );
 }
+
+#[test]
+fn serde_json_value_rejects_deeply_nested_raw_value_key() {
+    // RUSTSEC-2026-0650: nested `$serde_json::private::RawValue` objects must honor serde_json's
+    // 128-level recursion limit when deserializing untrusted JSON into `Value` (even with the
+    // `raw_value` feature enabled transitively by `sqlx-postgres`).
+    let depth = 200;
+    let payload = format!(
+        "{}1{}",
+        r#"{"$serde_json::private::RawValue":"#.repeat(depth),
+        "}".repeat(depth),
+    );
+    assert!(
+        serde_json::from_str::<Value>(&payload).is_err(),
+        "nested $serde_json::private::RawValue past recursion limit must fail"
+    );
+}

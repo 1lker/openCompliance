@@ -957,4 +957,78 @@ mod tests {
             Err(CaptureError::Source(SourceError::Authentication))
         ));
     }
+
+    #[test]
+    fn app_credentials_signs_and_verifies_rs256_assertion_and_rejects_invalid_exp() {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+
+        let key_out = Command::new("openssl")
+            .args([
+                "genpkey",
+                "-algorithm",
+                "RSA",
+                "-pkeyopt",
+                "rsa_keygen_bits:2048",
+            ])
+            .output()
+            .expect("openssl genpkey must be available");
+        assert!(key_out.status.success(), "openssl genpkey failed");
+        let mut pub_child = Command::new("openssl")
+            .args(["pkey", "-pubout"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("openssl pkey -pubout must spawn");
+        pub_child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&key_out.stdout)
+            .unwrap();
+        let pub_out = pub_child.wait_with_output().unwrap();
+        assert!(pub_out.status.success(), "openssl pkey -pubout failed");
+
+        let app_id = NonZeroU64::new(42).unwrap();
+        let installation_id = NonZeroU64::new(7).unwrap();
+        let credentials = AppCredentials::new(app_id, installation_id, &key_out.stdout).unwrap();
+        let jwt = credentials.assertion().unwrap();
+
+        let header = jsonwebtoken::decode_header(&jwt).unwrap();
+        assert_eq!(header.alg, Algorithm::RS256);
+
+        let decoding_key = jsonwebtoken::DecodingKey::from_rsa_pem(&pub_out.stdout).unwrap();
+        let validation = jsonwebtoken::Validation::new(Algorithm::RS256);
+        let decoded = jsonwebtoken::decode::<Value>(&jwt, &decoding_key, &validation).unwrap();
+        assert_eq!(decoded.claims["iss"], "42");
+        assert!(
+            decoded.claims["exp"].as_i64().unwrap() > decoded.claims["iat"].as_i64().unwrap()
+        );
+
+        let mut parts: Vec<&str> = jwt.split('.').collect();
+        let flipped = if parts[2].starts_with('A') { "B" } else { "A" };
+        let tampered_sig = format!("{flipped}{}", &parts[2][1..]);
+        parts[2] = &tampered_sig;
+        let tampered = parts.join(".");
+        assert!(jsonwebtoken::decode::<Value>(&tampered, &decoding_key, &validation).is_err());
+
+        // CVE-2026-25537: a non-numeric `exp` claim must be rejected even when `exp` is omitted
+        // from `required_spec_claims`.
+        let encoding_key = EncodingKey::from_rsa_pem(&key_out.stdout).unwrap();
+        let bad_exp_jwt = encode(
+            &Header::new(Algorithm::RS256),
+            &json!({ "iss": "42", "exp": "not-a-timestamp" }),
+            &encoding_key,
+        )
+        .unwrap();
+        let mut relaxed = jsonwebtoken::Validation::new(Algorithm::RS256);
+        relaxed.required_spec_claims.clear();
+        relaxed.validate_exp = true;
+        assert!(jsonwebtoken::decode::<Value>(&bad_exp_jwt, &decoding_key, &relaxed).is_err());
+
+        // jsonwebtoken 12 rejects empty HMAC secrets.
+        assert!(EncodingKey::from_secret(b"").is_err());
+    }
 }

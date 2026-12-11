@@ -540,3 +540,43 @@ fn body_next(bytes: &[u8], page: &Url) -> NextLink {
             .ok_or(SourceError::PaginationGap),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signs_and_verifies_es256_client_assertion() {
+        let key_pair = rcgen::KeyPair::generate().unwrap();
+        let okta = Okta::new(Url::parse("https://northwind.okta.example").unwrap()).unwrap();
+        let jwt = okta
+            .assertion(
+                &PrivateKey::new(key_pair.serialize_pem()),
+                "okta-client-id",
+                Some("key-1"),
+            )
+            .unwrap();
+
+        let header = jsonwebtoken::decode_header(&jwt).unwrap();
+        assert_eq!(header.alg, Algorithm::ES256);
+        assert_eq!(header.kid.as_deref(), Some("key-1"));
+
+        let decoding_key =
+            jsonwebtoken::DecodingKey::from_ec_pem(key_pair.public_key_pem().as_bytes()).unwrap();
+        let mut validation = jsonwebtoken::Validation::new(Algorithm::ES256);
+        let audience = okta.token_url();
+        validation.set_audience(&[audience.as_str()]);
+        validation.set_issuer(&["okta-client-id"]);
+        let decoded = jsonwebtoken::decode::<Value>(&jwt, &decoding_key, &validation).unwrap();
+        assert_eq!(decoded.claims["sub"], "okta-client-id");
+        assert_eq!(decoded.claims["iss"], "okta-client-id");
+        assert_eq!(decoded.claims["aud"], audience.as_str());
+
+        let mut parts: Vec<&str> = jwt.split('.').collect();
+        let flipped = if parts[2].starts_with('A') { "B" } else { "A" };
+        let tampered_sig = format!("{flipped}{}", &parts[2][1..]);
+        parts[2] = &tampered_sig;
+        let tampered = parts.join(".");
+        assert!(jsonwebtoken::decode::<Value>(&tampered, &decoding_key, &validation).is_err());
+    }
+}

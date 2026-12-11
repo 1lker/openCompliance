@@ -1526,3 +1526,45 @@ async fn next_link_fragment_only_difference_raises_pagination_gap() {
     assert_eq!(self_listing.items.len(), 1);
     assert_eq!(self_cycle.calls.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn client_assertion_signs_and_verifies_ps256_signature() {
+    let pem = open_compliance_core::test_support::rsa_certificate_pem();
+    let audience = token_endpoint(TEST_TENANT);
+    let jwt = client_assertion(pem, TEST_CLIENT_ID, &audience).unwrap();
+
+    let header = jsonwebtoken::decode_header(&jwt).unwrap();
+    assert_eq!(header.alg, jsonwebtoken::Algorithm::PS256);
+    assert_eq!(header.x5t_s256, thumbprint(pem));
+
+    let mut pub_child = Command::new("openssl")
+        .args(["x509", "-pubkey", "-noout"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("openssl x509 -pubkey must spawn");
+    pub_child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(pem.as_bytes())
+        .unwrap();
+    let pub_out = pub_child.wait_with_output().unwrap();
+    assert!(pub_out.status.success(), "openssl x509 -pubkey failed");
+
+    let decoding_key = jsonwebtoken::DecodingKey::from_rsa_pem(&pub_out.stdout).unwrap();
+    let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::PS256);
+    validation.set_audience(&[audience.as_str()]);
+    validation.set_issuer(&[TEST_CLIENT_ID]);
+    let decoded = jsonwebtoken::decode::<Value>(&jwt, &decoding_key, &validation).unwrap();
+    assert_eq!(decoded.claims["sub"], TEST_CLIENT_ID);
+    assert_eq!(decoded.claims["iss"], TEST_CLIENT_ID);
+    assert_eq!(decoded.claims["aud"], audience);
+
+    let mut parts: Vec<&str> = jwt.split('.').collect();
+    let flipped = if parts[2].starts_with('A') { "B" } else { "A" };
+    let tampered_sig = format!("{flipped}{}", &parts[2][1..]);
+    parts[2] = &tampered_sig;
+    let tampered = parts.join(".");
+    assert!(jsonwebtoken::decode::<Value>(&tampered, &decoding_key, &validation).is_err());
+}
