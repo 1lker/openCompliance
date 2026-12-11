@@ -1930,3 +1930,43 @@ async fn unlisted_archive_sibling_rejects_tombstoned_redacted_document() {
     );
     assert_eq!(command_status(&unlisted_sibling_zip, &fp), 1);
 }
+
+#[tokio::test]
+async fn resigned_package_rejects_mismatched_control_or_document_artifact_links() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+    // 1. Tamper documentVersions[0].digest while keeping manifest.json freshly signed.
+    let bad_doc = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["documentVersions"][0]["digest"] =
+            json!("sha256:0000000000000000000000000000000000000000000000000000000000000000");
+    });
+    let doc_report = check(&bad_doc, Some(&fp));
+    assert!(!doc_report.passed(), "{}", doc_report.render());
+    assert!(
+        doc_report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("digest")),
+        "{}",
+        doc_report.render()
+    );
+
+    // 2. Add a controls[0] record pointing to an artifact file not present in manifest.json.
+    let bad_control = resign_handoff(&bytes, &key, &secret, |handoff| {
+        handoff["controls"] = json!([{
+            "controlId": "42",
+            "revision": 1,
+            "revisionDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "file": "controls/42/r1/control.json",
+        }]);
+    });
+    let ctrl_report = check(&bad_control, Some(&fp));
+    assert!(!ctrl_report.passed(), "{}", ctrl_report.render());
+    assert!(
+        ctrl_report
+            .problems
+            .iter()
+            .any(|line| line.contains("controls[0]") && line.contains("missing from manifest")),
+        "{}",
+        ctrl_report.render()
+    );
+}

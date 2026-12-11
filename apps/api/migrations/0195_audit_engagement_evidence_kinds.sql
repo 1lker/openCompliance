@@ -22,10 +22,12 @@ ALTER TABLE control_evidence_request_submissions
     );
 
 ALTER TABLE audit_engagement_document_versions
+    DROP CONSTRAINT audit_engagement_document_versions_pkey;
+
+ALTER TABLE audit_engagement_document_versions
     ALTER COLUMN pin_id DROP NOT NULL,
     ADD COLUMN evidence_request_id bigint,
     ADD COLUMN submission_attempt integer CHECK (submission_attempt IS NULL OR submission_attempt > 0),
-    DROP CONSTRAINT audit_engagement_document_versions_pkey,
     ADD PRIMARY KEY (workspace_id, engagement_id, document_id, document_version),
     ADD CONSTRAINT audit_engagement_document_versions_source_exactly_one CHECK (
         (pin_id IS NOT NULL AND evidence_request_id IS NULL AND submission_attempt IS NULL)

@@ -681,7 +681,7 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
     let (status, all_page) = call(&app, &format!("{CANDIDATES}?limit=100"), &op, None).await;
     assert_eq!(status, StatusCode::OK, "{all_page}");
     let all_items = all_page["items"].as_array().unwrap();
-    assert_eq!(all_items.len(), 18, "{all_page}");
+    assert_eq!(all_items.len(), 19, "{all_page}");
     assert!(all_page["nextCursor"].is_null());
     assert!(
         all_items
@@ -717,6 +717,7 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         ("report", vec!["report"], 2),
         ("manual_evidence", vec!["manual_evidence"], 1),
         ("document_version", vec!["document_version"], 2),
+        ("control", vec!["control"], 1),
         ("prowler", vec!["prowler_finding", "prowler_evidence"], 4),
         ("policy", vec!["policy"], 1),
         ("risk", vec!["risk"], 1),
@@ -947,7 +948,12 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         .collect();
     assert_eq!(
         ctrl_kinds,
-        BTreeSet::from(["manual_evidence", "document_version", "prowler_evidence"])
+        BTreeSet::from([
+            "control",
+            "manual_evidence",
+            "document_version",
+            "prowler_evidence"
+        ])
     );
 
     // Legacy prowler_evidence matches its returned title (`Prowler result <id>`) case-insensitively.

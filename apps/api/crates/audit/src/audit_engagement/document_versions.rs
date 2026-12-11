@@ -953,6 +953,13 @@ pub(super) async fn attach_request_upload(
     Ok(())
 }
 
+#[derive(FromRow)]
+struct FeedbackDocRow {
+    withdrawn_at: Option<DateTime<Utc>>,
+    redaction_id: Option<i64>,
+    tombstoned_at: Option<DateTime<Utc>>,
+}
+
 /// Verifies that `(document_id, version)` is pinned to `engagement` and currently available to
 /// `member` before recording a disposition or follow-up on it.
 pub(super) async fn verify_selected_for_feedback(
@@ -962,7 +969,7 @@ pub(super) async fn verify_selected_for_feedback(
     document_id: i64,
     version: i32,
 ) -> Result<Transaction<'static, Postgres>, AppError> {
-    let row: Option<(Option<DateTime<Utc>>, Option<i64>, Option<DateTime<Utc>>)> = sqlx::query_as(
+    let row: Option<FeedbackDocRow> = sqlx::query_as(
         "SELECT s.withdrawn_at, s.redaction_id, v.tombstoned_at
          FROM audit_engagement_document_versions s
          JOIN evidence_document_versions v
@@ -978,7 +985,12 @@ pub(super) async fn verify_selected_for_feedback(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let Some((withdrawn_at, redaction_id, tombstoned_at)) = row else {
+    let Some(FeedbackDocRow {
+        withdrawn_at,
+        redaction_id,
+        tombstoned_at,
+    }) = row
+    else {
         return Err(not_found());
     };
     let target_ref = format!("{document_id}:v{version}");
