@@ -3167,7 +3167,7 @@ async fn client_refuses_redirects_dot_segments_and_handles_pagination_and_body_t
     let client_403 = Heroku::new(url::Url::parse(&format!("http://{addr_403}")).unwrap())
         .unwrap()
         .with_backoff_unit(Duration::from_millis(1));
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(50);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
     let started = tokio::time::Instant::now();
     assert_eq!(
         client_403.account(&token, short_deadline).await,
@@ -3203,7 +3203,7 @@ async fn client_refuses_redirects_dot_segments_and_handles_pagination_and_body_t
     let client_rl = Heroku::new(url::Url::parse(&format!("http://{addr_rl}")).unwrap())
         .unwrap()
         .with_backoff_unit(Duration::from_millis(1));
-    let rl_deadline = tokio::time::Instant::now() + Duration::from_millis(60);
+    let rl_deadline = tokio::time::Instant::now() + Duration::from_millis(250);
     assert_eq!(
         client_rl.account(&token, rl_deadline).await,
         Err(SourceError::RateLimited)

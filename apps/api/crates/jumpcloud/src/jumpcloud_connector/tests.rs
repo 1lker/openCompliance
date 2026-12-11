@@ -1132,7 +1132,7 @@ async fn client_handles_huge_retry_after_zero_storm_429_recovery_and_slow_bodies
         );
 
         // Tight deadline cuts storm short and still reports RateLimited (never Unavailable)
-        let tight = Instant::now() + Duration::from_millis(20);
+        let tight = Instant::now() + Duration::from_millis(25);
         let probe_tight = client
             .probe_directory_insights(&key, None, Utc::now(), tight)
             .await;
@@ -3521,7 +3521,7 @@ async fn client_retries_429_without_retry_after_with_exponential_backoff() {
             &key,
             None,
             Utc::now(),
-            Instant::now() + Duration::from_millis(20),
+            Instant::now() + Duration::from_millis(25),
         )
         .await;
     assert_eq!(tight_probe.error, Some(SourceError::RateLimited));

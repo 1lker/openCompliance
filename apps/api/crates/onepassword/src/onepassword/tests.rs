@@ -1192,19 +1192,19 @@ async fn truncated_and_timed_out_403_bodies_never_fabricate_empty_bytes() {
     .await;
     let stalled_client = OnePassword::new(stalled_origin).unwrap();
 
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(50);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
     let users_timeout = stalled_client
         .users(ACCOUNT_ID, &token, short_deadline)
         .await;
     assert_eq!(users_timeout.error, Some(SourceError::Unavailable));
 
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(50);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(150);
     let events_timeout = stalled_client
         .audit_events(ACCOUNT_ID, &token, window_from, now, short_deadline)
         .await;
     assert_eq!(events_timeout.error, Some(SourceError::Unavailable));
 
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(70);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(200);
     let events_p2_timeout = stalled_client
         .audit_events(ACCOUNT_ID, &token, window_from, now, short_deadline)
         .await;

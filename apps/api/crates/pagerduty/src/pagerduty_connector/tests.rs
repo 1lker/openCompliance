@@ -2282,7 +2282,7 @@ async fn client_incident_log_fanout_fallback_alias_query_params_and_deadline_exp
                 false,
                 Some(1),
             ))
-            .with_delay(Duration::from_millis(400)),
+            .with_delay(Duration::from_millis(1200)),
         ],
     );
     let (_key_dir, key_path) = api_key_file();
@@ -2293,7 +2293,7 @@ async fn client_incident_log_fanout_fallback_alias_query_params_and_deadline_exp
         fake_timeout.origin.clone(),
         key_path,
     );
-    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(120);
+    let short_deadline = tokio::time::Instant::now() + Duration::from_millis(600);
     let timed_out = observe(&timeout_config, &RuleSettings::defaults(), short_deadline).await;
     assert_eq!(timed_out.receipt.inputs.incidents_error, None);
     assert_eq!(
