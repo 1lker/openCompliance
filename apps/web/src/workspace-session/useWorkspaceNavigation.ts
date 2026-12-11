@@ -218,23 +218,6 @@ function matchesRouteTarget(target: RouteTarget | null | undefined, pathname: st
   return target != null && samePathname(target.pathname, pathname) && target.key === normalizedSearchKey(search);
 }
 
-/** Reads the record heading title (`<Page type="record">`'s labelled `.oc-page-region`) for cross-area arrival back links. */
-function readRecordOriginTitle(linkEl: Element | null | undefined): string | undefined {
-  if (!linkEl || typeof document === "undefined") return undefined;
-  const pageRegion =
-    linkEl.closest(".oc-page-region[aria-labelledby]")
-    ?? document.querySelector(".oc-page-region[aria-labelledby]");
-  const ids = pageRegion?.getAttribute("aria-labelledby")?.trim();
-  if (!ids) return undefined;
-  const parts: string[] = [];
-  for (const id of ids.split(/\s+/)) {
-    const text = document.getElementById(id)?.textContent?.trim();
-    if (text) parts.push(text);
-  }
-  const combined = parts.join(" ").replace(/\s+/g, " ").trim();
-  return combined.length > 0 ? combined : undefined;
-}
-
 export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
   onCrossBoundaryProtectedNav: (nextPathname: string, nextSearch: string, nextNotFound: boolean) => void,
@@ -831,19 +814,8 @@ export function useWorkspaceNavigation(
     } else if (existingArrival !== null && areaOfView(targetView) === existingArrival.area) {
       arrivalIntent = { kind: "clear" };
     } else if (!notFoundRef.current && currentScope && isCrossAreaTransition(currentView, targetView)) {
-      const explicitOrigin = target.link.closest("[data-oc-origin]")?.getAttribute("data-oc-origin")?.trim();
-      const baseLabel = deriveOriginLabel(target.link, currentView, accessRef.current);
-      const recordTitle = !explicitOrigin && currentView !== "overview"
-        ? readRecordOriginTitle(target.link)
-        : undefined;
-      const lastSegment = baseLabel.split(" · ").at(-1) ?? baseLabel;
-      const label = recordTitle
-        && recordTitle.toLowerCase() !== baseLabel.toLowerCase()
-        && recordTitle.toLowerCase() !== lastSegment.toLowerCase()
-        ? `${baseLabel} · ${recordTitle}`
-        : baseLabel;
       const origin: ArrivalOrigin = {
-        label,
+        label: deriveOriginLabel(target.link, currentView, accessRef.current),
         href: currentHref,
         area: areaOfView(currentView),
         sessionScope: currentScope,
