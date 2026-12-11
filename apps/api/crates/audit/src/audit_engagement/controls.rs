@@ -2,11 +2,6 @@
 //! current when added. Later revisions to the control never change what the engagement shows,
 //! what the reviewer reads, or what the signed handoff package exports.
 
-use axum::{
-    Json,
-    extract::{Path, State},
-    http::HeaderMap,
-};
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::canonical_json::sha256_prefixed;
 use serde::{Deserialize, Serialize};
@@ -14,13 +9,12 @@ use serde_json::json;
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{AuditEngagement, AuditTarget, MAX_SELECTIONS, engagement_in_scope, event};
+use super::{AuditEngagement, MAX_SELECTIONS};
 use crate::{
-    ApiError, AppError, AppState,
-    access::{self, Member},
-    errors::{self, invalid, not_found},
-    people::{self, NamesPeople, PersonRef, person_json},
-    validation::positive_id,
+    AppError,
+    access::Member,
+    errors::{self, not_found},
+    people::{NamesPeople, PersonRef, person_json},
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -76,7 +70,7 @@ pub struct SelectedControl {
     pub revised_at: DateTime<Utc>,
     pub selected_at: DateTime<Utc>,
     /// Deterministic `sha256:<hex>` digest of the canonical control revision record exported in
-    /// `controls/{controlId}/v{revision}.json`.
+    /// `controls/{controlId}/r{revision}/control.json`.
     pub revision_digest: String,
 }
 
@@ -88,7 +82,7 @@ impl NamesPeople for SelectedControl {
 
 impl SelectedControl {
     /// Deterministic canonical JSON bytes for this pinned control revision, written verbatim to
-    /// `controls/{control_id}/v{revision}.json` in the signed handoff package.
+    /// `controls/{controlId}/r{revision}/control.json` in the signed handoff package.
     pub(super) fn canonical_revision_bytes(&self) -> Vec<u8> {
         canonical_revision_bytes(
             &self.control_id,
@@ -163,13 +157,6 @@ fn canonical_revision_bytes(
     });
     value.sort_all_objects();
     serde_json::to_vec(&value).expect("pinned control revision JSON serializes deterministically")
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct AuditEngagementControl {
-    access: Member,
-    control: SelectedControl,
 }
 
 fn select_control_sql(where_clause: &str) -> String {
@@ -300,58 +287,4 @@ pub(super) async fn verify_selected(
         return Err(not_found());
     }
     Ok(())
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/audit-engagements/{id}/controls/{control_id}/revisions/{revision}",
-    operation_id = "getAuditEngagementControl",
-    params(
-        ("id" = String, Path, description = "Audit engagement ID"),
-        ("control_id" = String, Path, description = "Pinned control ID"),
-        ("revision" = String, Path, description = "Pinned control revision number")
-    ),
-    responses(
-        (status = 200, description = "The control record at the exact revision pinned to this engagement", body = AuditEngagementControl),
-        (status = 400, description = "Invalid control ID or revision", body = ApiError),
-        (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 404, description = "Engagement or pinned control revision unavailable in this scope", body = ApiError),
-        (status = 500, description = "The pinned control could not be read", body = ApiError)
-    )
-)]
-pub async fn read(
-    State(state): State<AppState>,
-    Path((id, control_id, revision)): Path<(String, String, String)>,
-    headers: HeaderMap,
-) -> Result<Json<AuditEngagementControl>, AppError> {
-    let control_id = positive_id(&control_id)?;
-    let revision = i32::try_from(positive_id(&revision)?).map_err(|_| invalid())?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
-    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let query = select_control_sql(
-        "s.workspace_id = $1 AND s.engagement_id = $2 AND s.control_id = $3 AND s.control_revision = $4",
-    );
-    let row: SelectedControlRow = sqlx::query_as(&query)
-        .bind(&member.workspace_id)
-        .bind(&engagement.id)
-        .bind(control_id)
-        .bind(revision)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
-    let mut control = SelectedControl::from_row(row);
-    event(
-        &mut tx,
-        &member,
-        "audit_engagement_read",
-        AuditTarget::Engagement(&engagement.id),
-    )
-    .await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    people::as_seen_by(member.role, [&mut control]);
-    Ok(Json(AuditEngagementControl {
-        access: member,
-        control,
-    }))
 }

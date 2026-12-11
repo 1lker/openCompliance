@@ -27,6 +27,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    control_register::manual_evidence::ACCEPTING_DECISIONS,
     errors::{self, conflict, invalid},
     validation::positive_id,
 };
@@ -213,22 +214,27 @@ async fn holds_document(
     .map_err(errors::database_unavailable)
 }
 
-/// Whether the engagement already holds the document version uploaded on this submission.
+/// Whether the engagement already holds the document version uploaded on this accepted submission.
 async fn holds_request_upload(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     selection: &EvidenceRequestUploadSelection,
 ) -> Result<bool, AppError> {
     let (control_id, request_id, attempt) = selection.ids()?;
-    sqlx::query_scalar(
+    let query = format!(
         "SELECT EXISTS (
              SELECT 1 FROM audit_engagement_document_versions held
              JOIN control_evidence_request_submissions s
                ON (s.workspace_id, s.document_id, s.document_version)
                 = (held.workspace_id, held.document_id, held.document_version)
+             JOIN control_evidence_request_reviews rev
+               ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
+                = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
              WHERE held.workspace_id = $1 AND held.engagement_id = $2
-               AND s.control_id = $3 AND s.evidence_request_id = $4 AND s.attempt = $5)",
-    )
+               AND s.control_id = $3 AND s.evidence_request_id = $4 AND s.attempt = $5
+               AND rev.decision IN ({ACCEPTING_DECISIONS}))"
+    );
+    sqlx::query_scalar(&query)
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(control_id)

@@ -22,7 +22,11 @@ const STATEMENTS: &str = "/api/program/applicability-statements";
 const CANDIDATES: &str = "/api/audit-engagements/evidence-candidates";
 const PIN_PDF: &[u8] = b"%PDF-1.7 synthetic pinned access review evidence";
 const UPLOAD_PDF: &[u8] = b"%PDF-1.7 synthetic evidence request upload artifact";
+const PENDING_PDF: &[u8] = b"%PDF-1.7 synthetic unreviewed evidence request artifact";
 const RETURNED_PDF: &[u8] = b"%PDF-1.7 synthetic returned evidence request artifact";
+const REJECTED_PDF: &[u8] = b"%PDF-1.7 synthetic rejected evidence request artifact";
+const REDACTED_PDF: &[u8] = b"%PDF-1.7 synthetic redacted evidence document";
+const FOREIGN_PDF: &[u8] = b"%PDF-1.7 foreign workspace accepted evidence artifact";
 
 fn sha256_prefixed(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))
@@ -98,6 +102,122 @@ async fn create_control(
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     created["control"]["id"].as_str().unwrap().to_owned()
+}
+
+async fn put_json(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let (status, bytes) = raw_request(
+        app,
+        Method::PUT,
+        path,
+        cookie,
+        Some("application/json"),
+        body.to_string().into_bytes(),
+    )
+    .await;
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn submit_request_upload(
+    app: &Router,
+    operator_cookie: &str,
+    participant_cookie: &str,
+    workspace: &str,
+    control_id: &str,
+    tag: &str,
+    title: &str,
+    file_name: &str,
+    pdf: &[u8],
+    evidence_day: &str,
+    due_day: &str,
+) -> (String, String) {
+    let (status, req) = call(
+        app,
+        &format!("/api/controls/{control_id}/evidence-requests"),
+        operator_cookie,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": format!("er-create-{tag}"),
+            "expectedRevision": 1,
+            "assigneeMemberId": "participant",
+            "prompt": format!("Provide {title}."),
+            "dueOn": due_day,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{tag}: {req}");
+    let req_id = req["request"]["id"].as_str().unwrap().to_owned();
+
+    let encoded_title = title.replace(' ', "+");
+    let (status, doc_bytes) = raw_request(
+        app,
+        Method::POST,
+        &format!(
+            "/api/controls/{control_id}/evidence-requests/{req_id}/documents\
+             ?workspaceId={workspace}&memberId=participant&requestId=er-up-{tag}\
+             &title={encoded_title}&classification=confidential\
+             &fileName={file_name}&sha256={}",
+            sha256_prefixed(pdf)
+        ),
+        participant_cookie,
+        Some("application/pdf"),
+        pdf.to_vec(),
+    )
+    .await;
+    let doc_resp: Value = serde_json::from_slice(&doc_bytes).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{tag}: {doc_resp}");
+    let doc_id = doc_resp["document"]["id"].as_str().unwrap().to_owned();
+
+    let (status, submitted) = call(
+        app,
+        &format!("/api/controls/{control_id}/evidence-requests/{req_id}/submit"),
+        participant_cookie,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "participant",
+            "requestId": format!("er-submit-{tag}"),
+            "submission": {
+                "kind": "document",
+                "title": title,
+                "documentId": doc_id,
+                "version": 1,
+                "evidenceOn": evidence_day,
+            },
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{tag}: {submitted}");
+    (req_id, doc_id)
+}
+
+async fn review_request_upload(
+    app: &Router,
+    operator_cookie: &str,
+    workspace: &str,
+    control_id: &str,
+    req_id: &str,
+    tag: &str,
+    decision: &str,
+    reason: &str,
+) {
+    let (status, body) = call(
+        app,
+        &format!("/api/controls/{control_id}/evidence-requests/{req_id}/review"),
+        operator_cookie,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": format!("er-review-{tag}"),
+            "attempt": 1,
+            "review": {
+                "kind": decision,
+                "reason": reason,
+            },
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{tag}: {body}");
 }
 
 /// Every kind of evidence (check, external report, policy, control revision, control document pin,
@@ -408,81 +528,75 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     .await;
     assert_eq!(status, StatusCode::CREATED, "{reviewed}");
 
-    // Second request: submitted and returned (must NOT be pinnable or listed in candidates).
-    let (status, req_returned) = call(
+    // Second request: submitted and unreviewed (pending — must NOT be pinnable or listed).
+    let (pending_req_id, _pending_doc_id) = submit_request_upload(
         &app,
-        &format!("/api/controls/{control_id}/evidence-requests"),
         &operator,
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "operator",
-            "requestId": "er-create-returned",
-            "expectedRevision": 1,
-            "assigneeMemberId": "participant",
-            "prompt": "Provide staging access export.",
-            "dueOn": due_day,
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{req_returned}");
-    let returned_req_id = req_returned["request"]["id"].as_str().unwrap().to_owned();
-
-    let (status, ret_doc_bytes) = raw_request(
-        &app,
-        Method::POST,
-        &format!(
-            "/api/controls/{control_id}/evidence-requests/{returned_req_id}/documents\
-             ?workspaceId={workspace}&memberId=participant&requestId=er-up-ret\
-             &title=Incomplete+Export&classification=confidential\
-             &fileName=incomplete.pdf&sha256={}",
-            sha256_prefixed(RETURNED_PDF)
-        ),
         &participant,
-        Some("application/pdf"),
-        RETURNED_PDF.to_vec(),
+        &workspace,
+        &control_id,
+        "pending",
+        "Pending Unreviewed Export",
+        "pending.pdf",
+        PENDING_PDF,
+        &evidence_day,
+        &due_day,
     )
     .await;
-    let ret_doc_resp: Value = serde_json::from_slice(&ret_doc_bytes).unwrap();
-    assert_eq!(status, StatusCode::CREATED, "{ret_doc_resp}");
-    let ret_doc_id = ret_doc_resp["document"]["id"].as_str().unwrap().to_owned();
 
-    let (status, body) = call(
+    // Third request: submitted and returned (must NOT be pinnable or listed in candidates).
+    let (returned_req_id, _ret_doc_id) = submit_request_upload(
         &app,
-        &format!("/api/controls/{control_id}/evidence-requests/{returned_req_id}/submit"),
-        &participant,
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "participant",
-            "requestId": "er-submit-ret",
-            "submission": {
-                "kind": "document",
-                "title": "Incomplete Export",
-                "documentId": ret_doc_id,
-                "version": 1,
-                "evidenceOn": evidence_day,
-            },
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-
-    let (status, body) = call(
-        &app,
-        &format!("/api/controls/{control_id}/evidence-requests/{returned_req_id}/review"),
         &operator,
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "operator",
-            "requestId": "er-review-ret",
-            "attempt": 1,
-            "review": {
-                "kind": "returned",
-                "reason": "Missing database administrators.",
-            },
-        })),
+        &participant,
+        &workspace,
+        &control_id,
+        "returned",
+        "Incomplete Export",
+        "incomplete.pdf",
+        RETURNED_PDF,
+        &evidence_day,
+        &due_day,
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    review_request_upload(
+        &app,
+        &operator,
+        &workspace,
+        &control_id,
+        &returned_req_id,
+        "returned",
+        "returned",
+        "Missing database administrators.",
+    )
+    .await;
+
+    // Fourth request: submitted and rejected (must NOT be pinnable or listed in candidates).
+    let (rejected_req_id, _rej_doc_id) = submit_request_upload(
+        &app,
+        &operator,
+        &participant,
+        &workspace,
+        &control_id,
+        "rejected",
+        "Rejected Export",
+        "rejected.pdf",
+        REJECTED_PDF,
+        &evidence_day,
+        &due_day,
+    )
+    .await;
+    review_request_upload(
+        &app,
+        &operator,
+        &workspace,
+        &control_id,
+        &rejected_req_id,
+        "rejected",
+        "rejected",
+        "Wrong environment captured.",
+    )
+    .await;
 
     // 7. Manual evidence on the control in period.
     let manual_digest = sha256_prefixed(b"manual-evidence-signoff");
@@ -624,25 +738,109 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     );
     assert_eq!(upload_items[0]["detail"]["attempt"], 1);
     assert_eq!(upload_items[0]["detail"]["documentId"], req_doc_id);
+    assert_eq!(upload_items[0]["detail"]["reviewDecision"], "accepted");
 
-    // Refusing a returned evidence-request upload returns 409 selection_unavailable.
-    let (status, refused_ret) = call(
+    // Search branch of candidates also excludes pending, returned, and rejected uploads.
+    let (status, search_uploads) = call(
         &app,
-        &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+        &format!("{CANDIDATES}?kind=evidence_request_upload&q=Export"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{search_uploads}");
+    let search_items = search_uploads["items"].as_array().unwrap();
+    assert_eq!(search_items.len(), 1, "{search_uploads}");
+    assert_eq!(
+        search_items[0]["detail"]["evidenceRequestId"],
+        accepted_req_id
+    );
+
+    // Period preview marks pending, returned, and rejected uploads unavailable, and accepted in_period.
+    let (status, preview_uploads) = call(
+        &app,
+        "/api/audit-engagements/period-preview",
         &operator,
         Some(json!({
-            "workspaceId": workspace,
-            "memberId": "operator",
-            "evidenceRequestUploadSelections": [{
-                "controlId": control_id,
-                "evidenceRequestId": returned_req_id,
-                "attempt": 1,
-            }],
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "records": [
+                {"kind": "evidence_request_upload", "controlId": control_id, "evidenceRequestId": accepted_req_id, "attempt": 1},
+                {"kind": "evidence_request_upload", "controlId": control_id, "evidenceRequestId": pending_req_id, "attempt": 1},
+                {"kind": "evidence_request_upload", "controlId": control_id, "evidenceRequestId": returned_req_id, "attempt": 1},
+                {"kind": "evidence_request_upload", "controlId": control_id, "evidenceRequestId": rejected_req_id, "attempt": 1},
+            ],
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{refused_ret}");
-    assert_eq!(refused_ret["error"], "selection_unavailable");
+    assert_eq!(status, StatusCode::OK, "{preview_uploads}");
+    let preview_records = preview_uploads["records"].as_array().unwrap();
+    assert_eq!(preview_records[0]["status"], "in_period", "{preview_uploads}");
+    assert_eq!(preview_records[1]["status"], "unavailable", "{preview_uploads}");
+    assert_eq!(preview_records[2]["status"], "unavailable", "{preview_uploads}");
+    assert_eq!(preview_records[3]["status"], "unavailable", "{preview_uploads}");
+
+    // Refusing pending, returned, and rejected evidence-request uploads returns 409 selection_unavailable
+    // on both create and add-evidence.
+    for (label, bad_req_id) in [
+        ("pending", &pending_req_id),
+        ("returned", &returned_req_id),
+        ("rejected", &rejected_req_id),
+    ] {
+        let (status, refused_create) = call(
+            &app,
+            ENGAGEMENTS,
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": format!("eng-refused-{label}"),
+                "title": format!("Refused {label} upload"),
+                "periodFrom": period_from,
+                "periodUntil": period_until,
+                "accessStartsOn": period_from,
+                "accessEndsOn": "9999-12-31",
+                "reviewerMemberId": "auditor",
+                "selections": [],
+                "evidenceRequestUploadSelections": [{
+                    "controlId": control_id,
+                    "evidenceRequestId": bad_req_id,
+                    "attempt": 1,
+                }],
+            })),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::CONFLICT,
+            "create {label}: {refused_create}"
+        );
+        assert_eq!(
+            refused_create["error"], "selection_unavailable",
+            "create {label}: {refused_create}"
+        );
+
+        let (status, refused_add) = call(
+            &app,
+            &format!("{ENGAGEMENTS}/{eng_id}/evidence"),
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "evidenceRequestUploadSelections": [{
+                    "controlId": control_id,
+                    "evidenceRequestId": bad_req_id,
+                    "attempt": 1,
+                }],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "add {label}: {refused_add}");
+        assert_eq!(
+            refused_add["error"], "selection_unavailable",
+            "add {label}: {refused_add}"
+        );
+    }
 
     // Non-operators (reviewer, participant) cannot add evidence (403).
     for (cookie, member) in [(&reviewer, "auditor"), (&participant, "participant")] {
@@ -866,38 +1064,22 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     assert_eq!(listed["reviewItems"], 9);
     assert_eq!(listed["itemsToReview"], 9);
 
-    // Pinned control revision endpoint: rev 1 accessible to operator & auditor; rev 2, unpinned
-    // control, non-assigned reviewer, and foreign workspace all return byte-identical 404.
-    let ctrl_rev1_path = format!("{ENGAGEMENTS}/{eng_id}/controls/{control_id}/revisions/1");
-    let (status, read_ctrl_rev1) = call(&app, &ctrl_rev1_path, &reviewer, None).await;
-    assert_eq!(status, StatusCode::OK, "{read_ctrl_rev1}");
-    assert_eq!(read_ctrl_rev1["control"]["revision"], 1);
+    // Engagement detail carries frozen rev 1 control fields; unassigned reviewer and foreign
+    // workspace receive byte-identical 404, and feedback targeting unpinned rev 2 or unpinned
+    // workspace control receives byte-identical 404.
     assert_eq!(
-        read_ctrl_rev1["control"]["objective"],
+        rev_detail["controls"][0]["objective"],
         "Verify quarterly user access recertification at revision one."
     );
-    let (rev2_status, rev2_404) = raw_request(
-        &app,
-        Method::GET,
-        &format!("{ENGAGEMENTS}/{eng_id}/controls/{control_id}/revisions/2"),
-        &reviewer,
-        None,
-        Vec::new(),
-    )
-    .await;
-    let (unpinned_status, unpinned_404) = raw_request(
-        &app,
-        Method::GET,
-        &format!("{ENGAGEMENTS}/{eng_id}/controls/{unpinned_control_id}/revisions/1"),
-        &reviewer,
-        None,
-        Vec::new(),
-    )
-    .await;
+    assert_eq!(rev_detail["controls"][0]["scope"], "Production");
+    assert!(
+        rev_detail.get("hasFeedback").is_none() || rev_detail["hasFeedback"] == json!(false),
+        "expected hasFeedback absent before feedback: {rev_detail}"
+    );
     let (outsider_status, outsider_404) = raw_request(
         &app,
         Method::GET,
-        &ctrl_rev1_path,
+        &format!("{ENGAGEMENTS}/{eng_id}"),
         &outsider,
         None,
         Vec::new(),
@@ -906,19 +1088,56 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     let (foreign_status, foreign_404) = raw_request(
         &app,
         Method::GET,
-        &ctrl_rev1_path,
+        &format!("{ENGAGEMENTS}/{eng_id}"),
         &foreign_operator,
         None,
         Vec::new(),
     )
     .await;
-    assert_eq!(rev2_status, StatusCode::NOT_FOUND);
-    assert_eq!(unpinned_status, StatusCode::NOT_FOUND);
+    let (rev2_status, rev2_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_id}/feedback"),
+        &reviewer,
+        Some("application/json"),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "auditor",
+            "requestId": "disp-unpinned-rev2",
+            "action": "disposition",
+            "disposition": "accepted",
+            "selection": {"kind": "control", "controlId": control_id, "revision": 2},
+            "rationale": "Unpinned revision must be 404.",
+        })
+        .to_string()
+        .into_bytes(),
+    )
+    .await;
+    let (unpinned_status, unpinned_404) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_id}/feedback"),
+        &reviewer,
+        Some("application/json"),
+        json!({
+            "workspaceId": workspace,
+            "memberId": "auditor",
+            "requestId": "disp-unpinned-ctrl",
+            "action": "disposition",
+            "disposition": "accepted",
+            "selection": {"kind": "control", "controlId": unpinned_control_id, "revision": 1},
+            "rationale": "Unpinned control must be 404.",
+        })
+        .to_string()
+        .into_bytes(),
+    )
+    .await;
     assert_eq!(outsider_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(rev2_status, StatusCode::NOT_FOUND);
+    assert_eq!(unpinned_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_404, outsider_404);
     assert_eq!(unpinned_404, rev2_404);
-    assert_eq!(outsider_404, rev2_404);
-    assert_eq!(foreign_404, rev2_404);
 
     // Reviewer downloads both the control document pin and the evidence-request upload bytes.
     for (doc_id, expected_bytes) in [(&pin_doc_id, PIN_PDF), (&req_doc_id, UPLOAD_PDF)] {
@@ -1022,6 +1241,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     let (status, reviewed_detail) =
         call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
     assert_eq!(status, StatusCode::OK, "{reviewed_detail}");
+    assert_eq!(reviewed_detail["hasFeedback"], true, "{reviewed_detail}");
     assert_eq!(reviewed_detail["reviewSummary"]["accepted"], 6);
     assert_eq!(reviewed_detail["reviewSummary"]["flagged"], 3);
     assert_eq!(reviewed_detail["reviewSummary"]["waitingForReview"], 0);
@@ -1262,4 +1482,654 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
     assert_eq!(status, StatusCode::OK);
     let post_report = verify(&mut Cursor::new(&post_zip), Some(&fingerprint));
     assert!(post_report.passed(), "{}", post_report.render());
+}
+
+/// `itemsToReview` on `GET /api/audit-engagements` and `GET /api/audit-engagements/{id}` always
+/// equals `reviewSummary.waitingForReview`, including when checks or document versions are awaiting
+/// a required redacted derivative under `restrictedExportClasses`, resolved through an active
+/// redacted derivative, or tombstoned without a redaction.
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn items_to_review_matches_review_summary_waiting_for_review_under_redactions_and_tombstones() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = signed_app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(store),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let participant = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "participant",
+        Role::Participant,
+        None,
+    )
+    .await;
+
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let period_from = today.checked_sub_days(Days::new(30)).unwrap().to_string();
+    let period_until = today.checked_add_days(Days::new(1)).unwrap().to_string();
+    let evidence_day = today.checked_sub_days(Days::new(2)).unwrap().to_string();
+    let due_day = today.checked_add_days(Days::new(14)).unwrap().to_string();
+    let merged_at = format!("{evidence_day}T12:00:00Z");
+
+    // Two checks, one control document pin, and one accepted evidence-request upload.
+    let chk1_id = capture(&pool, &workspace, 951, Some(&merged_at)).await;
+    let chk1_sel = check_selection(&app, &operator, &chk1_id).await;
+    let chk1_digest = chk1_sel["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let chk2_id = capture(&pool, &workspace, 952, Some(&merged_at)).await;
+    let chk2_sel = check_selection(&app, &operator, &chk2_id).await;
+    let chk2_digest = chk2_sel["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let control_id = create_control(
+        &app,
+        &operator,
+        &workspace,
+        "parity-ctrl",
+        "Parity Control",
+        "Control for itemsToReview parity test.",
+    )
+    .await;
+
+    let (status, pin_doc_bytes) = raw_request(
+        &app,
+        Method::POST,
+        &format!(
+            "/api/documents?workspaceId={workspace}&memberId=operator&requestId=parity-up-1\
+             &title=Parity+Doc&classification=confidential&ownerMemberId=operator\
+             &fileName=parity-doc.pdf&sha256={}",
+            sha256_prefixed(PIN_PDF)
+        ),
+        &operator,
+        Some("application/pdf"),
+        PIN_PDF.to_vec(),
+    )
+    .await;
+    let pin_doc_resp: Value = serde_json::from_slice(&pin_doc_bytes).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{pin_doc_resp}");
+    let doc1_id = pin_doc_resp["document"]["id"].as_str().unwrap().to_owned();
+    let (status, pin_resp) = call(
+        &app,
+        &format!("/api/controls/{control_id}/document-pins"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "parity-pin-1",
+            "expectedRevision": 1,
+            "documentId": doc1_id,
+            "version": 1,
+            "evidenceOn": evidence_day,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pin_resp}");
+    let pin_id = pin_resp["pin"]["id"].as_str().unwrap().to_owned();
+
+    let (req_id, doc2_id) = submit_request_upload(
+        &app,
+        &operator,
+        &participant,
+        &workspace,
+        &control_id,
+        "parity-accepted",
+        "Parity Upload",
+        "parity-upload.pdf",
+        UPLOAD_PDF,
+        &evidence_day,
+        &due_day,
+    )
+    .await;
+    review_request_upload(
+        &app,
+        &operator,
+        &workspace,
+        &control_id,
+        &req_id,
+        "parity-accepted",
+        "accepted",
+        "Verified upload.",
+    )
+    .await;
+
+    let (status, created) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "parity-eng",
+            "title": "Parity Check Engagement",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "9999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [chk1_sel, chk2_sel],
+            "documentVersionSelections": [{"controlId": control_id, "pinId": pin_id}],
+            "evidenceRequestUploadSelections": [{"controlId": control_id, "evidenceRequestId": req_id, "attempt": 1}],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let eng_id = created["id"].as_str().unwrap().to_owned();
+    release(&app, &operator, &created).await;
+
+    let assert_parity = |step: &str,
+                         list_body: &Value,
+                         detail_body: &Value,
+                         expected_waiting: i64,
+                         expected_not_provided: i64| {
+        let listed = list_body["engagements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == eng_id)
+            .unwrap_or_else(|| panic!("{step}: missing engagement in list"));
+        let waiting = detail_body["reviewSummary"]["waitingForReview"]
+            .as_i64()
+            .unwrap();
+        let not_provided = detail_body["reviewSummary"]["notProvided"]
+            .as_i64()
+            .unwrap();
+        let listed_items_to_review = listed["itemsToReview"].as_i64().unwrap();
+        let detail_items_to_review = detail_body["engagement"]["itemsToReview"].as_i64().unwrap();
+        assert_eq!(
+            waiting, expected_waiting,
+            "{step}: detail.reviewSummary.waitingForReview: {}",
+            detail_body["reviewSummary"]
+        );
+        assert_eq!(
+            not_provided, expected_not_provided,
+            "{step}: detail.reviewSummary.notProvided: {}",
+            detail_body["reviewSummary"]
+        );
+        assert_eq!(
+            listed_items_to_review, waiting,
+            "{step}: list itemsToReview ({listed_items_to_review}) != waitingForReview ({waiting})"
+        );
+        assert_eq!(
+            detail_items_to_review, waiting,
+            "{step}: detail engagement.itemsToReview ({detail_items_to_review}) != waitingForReview ({waiting})"
+        );
+    };
+
+    // 1. All 4 items live and unreviewed -> waiting=4, notProvided=0.
+    let (s1, list1) = call(&app, ENGAGEMENTS, &reviewer, None).await;
+    let (s2, detail1) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(s2, StatusCode::OK);
+    assert_parity("initial live", &list1, &detail1, 4, 0);
+
+    // 2. Restrict both document_versions and check_receipts with no redactions yet -> waiting=0, notProvided=4.
+    let (status, restr) = put_json(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/export-restrictions"),
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "restrictedExportClasses": ["document_versions", "check_receipts"],
+            "reason": "Require redacted derivatives for all checks and documents.",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restr}");
+    let (s1, list2) = call(&app, ENGAGEMENTS, &reviewer, None).await;
+    let (s2, detail2) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(s2, StatusCode::OK);
+    assert_parity("restricted missing redactions", &list2, &detail2, 0, 4);
+
+    // 3. Prepare active redacted derivatives for chk1 and doc1 -> waiting=2, notProvided=2.
+    let (status, _) = raw_request(
+        &app,
+        Method::POST,
+        &format!(
+            "/api/documents/{doc1_id}/versions/1/redactions?workspaceId={workspace}&memberId=operator\
+             &requestId=parity-doc1-red&fileName=parity-doc-redacted.pdf&sha256={}\
+             &redactedFields=personal_email&reason=Prepare%20redacted%20copy",
+            sha256_prefixed(REDACTED_PDF)
+        ),
+        &operator,
+        Some("application/pdf"),
+        REDACTED_PDF.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, chk1_red) = call(
+        &app,
+        &format!("/api/checks/{chk1_id}/revisions/{chk1_digest}/redactions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "parity-chk1-red",
+            "redactedFields": ["observations.detail"],
+            "reason": "Mask observation detail",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{chk1_red}");
+    let (s1, list3) = call(&app, ENGAGEMENTS, &reviewer, None).await;
+    let (s2, detail3) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(s2, StatusCode::OK);
+    assert_parity("restricted with 2 active redactions", &list3, &detail3, 2, 2);
+
+    // 4. Tombstone originals of chk1 and doc1 while restricted export resolves their active redactions:
+    //    both stay available through their redactions -> waiting=2, notProvided=2.
+    let doc1_num: i64 = doc1_id.parse().unwrap();
+    let doc2_num: i64 = doc2_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE review_evidence_receipts SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3",
+    )
+    .bind(&workspace)
+    .bind(&chk1_id)
+    .bind(&chk1_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE evidence_document_versions SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
+    )
+    .bind(&workspace)
+    .bind(doc1_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s1, list4) = call(&app, ENGAGEMENTS, &reviewer, None).await;
+    let (s2, detail4) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(s2, StatusCode::OK);
+    assert_parity(
+        "restricted tombstoned originals with active redactions",
+        &list4,
+        &detail4,
+        2,
+        2,
+    );
+
+    // 5. Clear export restrictions: chk1 and doc1 are now tombstoned without redaction (notProvided=2),
+    //    while chk2 and doc2 are live originals (waiting=2).
+    let (status, unrestr) = put_json(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_id}/export-restrictions"),
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "restrictedExportClasses": [],
+            "reason": "Lift export restrictions.",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unrestr}");
+    let (s1, list5) = call(&app, ENGAGEMENTS, &reviewer, None).await;
+    let (s2, detail5) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &reviewer, None).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(s2, StatusCode::OK);
+    assert_parity("unrestricted 2 tombstoned without redaction", &list5, &detail5, 2, 2);
+
+    // 6. Tombstone chk2 and doc2 too -> waiting=0, notProvided=4.
+    sqlx::query(
+        "UPDATE review_evidence_receipts SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3",
+    )
+    .bind(&workspace)
+    .bind(&chk2_id)
+    .bind(&chk2_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE evidence_document_versions SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
+    )
+    .bind(&workspace)
+    .bind(doc2_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s1, list6) = call(&app, ENGAGEMENTS, &operator, None).await;
+    let (s2, detail6) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &operator, None).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(s2, StatusCode::OK);
+    assert_parity("all 4 tombstoned without redaction", &list6, &detail6, 0, 4);
+}
+
+/// Controls and accepted evidence-request uploads belonging to another workspace must never appear
+/// in workspace A's evidence candidates, must be refused with 409 `selection_unavailable` on both
+/// engagement creation and add-evidence, and must never appear in engagement detail or export.
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned_or_exported() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+    let workspace_a = access::random_token().unwrap();
+    let workspace_b = access::random_token().unwrap();
+    let app = signed_app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(store),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+
+    let operator_a = sign_in(&app, &pool, &workspace_a, "operator", Role::Operator, None).await;
+    let reviewer_a = sign_in(&app, &pool, &workspace_a, "auditor", Role::Reviewer, None).await;
+    let operator_b = sign_in(&app, &pool, &workspace_b, "operator", Role::Operator, None).await;
+    let participant_b = sign_in(
+        &app,
+        &pool,
+        &workspace_b,
+        "participant",
+        Role::Participant,
+        None,
+    )
+    .await;
+
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let period_from = today.checked_sub_days(Days::new(30)).unwrap().to_string();
+    let period_until = today.checked_add_days(Days::new(1)).unwrap().to_string();
+    let evidence_day = today.checked_sub_days(Days::new(2)).unwrap().to_string();
+    let due_day = today.checked_add_days(Days::new(14)).unwrap().to_string();
+
+    // Workspace A owns one control so it can create a valid engagement for add-evidence and export checks.
+    let own_control_id = create_control(
+        &app,
+        &operator_a,
+        &workspace_a,
+        "ws-a-ctrl",
+        "Workspace A Access Control",
+        "Owned by workspace A.",
+    )
+    .await;
+
+    // Workspace B creates a control and an accepted evidence-request upload.
+    let foreign_control_id = create_control(
+        &app,
+        &operator_b,
+        &workspace_b,
+        "ws-b-ctrl",
+        "Foreign Secret Control",
+        "Confidential control belonging strictly to workspace B.",
+    )
+    .await;
+    let (foreign_req_id, foreign_doc_id) = submit_request_upload(
+        &app,
+        &operator_b,
+        &participant_b,
+        &workspace_b,
+        &foreign_control_id,
+        "ws-b-upload",
+        "Foreign Secret Upload",
+        "foreign-secret.pdf",
+        FOREIGN_PDF,
+        &evidence_day,
+        &due_day,
+    )
+    .await;
+    review_request_upload(
+        &app,
+        &operator_b,
+        &workspace_b,
+        &foreign_control_id,
+        &foreign_req_id,
+        "ws-b-upload",
+        "accepted",
+        "Accepted in workspace B.",
+    )
+    .await;
+
+    // Confirm workspace B itself sees both candidates (fixtures are genuinely valid and accepted).
+    let (status, ws_b_ctrls) = call(
+        &app,
+        &format!("{CANDIDATES}?kind=control"),
+        &operator_b,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ws_b_ctrls}");
+    assert!(
+        ws_b_ctrls["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["detail"]["controlId"] == foreign_control_id),
+        "{ws_b_ctrls}"
+    );
+    let (status, ws_b_uploads) = call(
+        &app,
+        &format!("{CANDIDATES}?kind=evidence_request_upload"),
+        &operator_b,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ws_b_uploads}");
+    assert!(
+        ws_b_uploads["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["detail"]["evidenceRequestId"] == foreign_req_id),
+        "{ws_b_uploads}"
+    );
+
+    // 1. Workspace A never sees workspace B's control or accepted upload in candidates (both branches).
+    for path in [
+        format!("{CANDIDATES}?kind=control"),
+        format!("{CANDIDATES}?kind=control&q=Foreign"),
+    ] {
+        let (status, resp) = call(&app, &path, &operator_a, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {resp}");
+        assert!(
+            !resp["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["detail"]["controlId"] == foreign_control_id),
+            "{path} leaked foreign control: {resp}"
+        );
+    }
+    for path in [
+        format!("{CANDIDATES}?kind=evidence_request_upload"),
+        format!("{CANDIDATES}?kind=evidence_request_upload&q=Foreign"),
+    ] {
+        let (status, resp) = call(&app, &path, &operator_a, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {resp}");
+        assert!(
+            !resp["items"].as_array().unwrap().iter().any(|item| {
+                item["detail"]["evidenceRequestId"] == foreign_req_id
+                    || item["detail"]["documentId"] == foreign_doc_id
+            }),
+            "{path} leaked foreign upload: {resp}"
+        );
+    }
+
+    // 2. Creating an engagement in workspace A with workspace B's control or upload returns 409 selection_unavailable.
+    let (status, create_ctrl_err) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator_a,
+        Some(json!({
+            "workspaceId": workspace_a,
+            "memberId": "operator",
+            "requestId": "ws-a-create-foreign-ctrl",
+            "title": "Cross-workspace control attempt",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "9999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [],
+            "controlIds": [foreign_control_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{create_ctrl_err}");
+    assert_eq!(create_ctrl_err["error"], "selection_unavailable");
+
+    let (status, create_upload_err) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator_a,
+        Some(json!({
+            "workspaceId": workspace_a,
+            "memberId": "operator",
+            "requestId": "ws-a-create-foreign-upload",
+            "title": "Cross-workspace upload attempt",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "9999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [],
+            "evidenceRequestUploadSelections": [{
+                "controlId": foreign_control_id,
+                "evidenceRequestId": foreign_req_id,
+                "attempt": 1,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{create_upload_err}");
+    assert_eq!(create_upload_err["error"], "selection_unavailable");
+
+    // 3. Create a valid engagement in workspace A; attempting to add workspace B's control or upload returns 409.
+    let (status, created_a) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator_a,
+        Some(json!({
+            "workspaceId": workspace_a,
+            "memberId": "operator",
+            "requestId": "ws-a-valid-eng",
+            "title": "Workspace A Valid Engagement",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "9999-12-31",
+            "reviewerMemberId": "auditor",
+            "selections": [],
+            "controlIds": [own_control_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_a}");
+    let eng_a_id = created_a["id"].as_str().unwrap().to_owned();
+
+    let (status, add_ctrl_err) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/evidence"),
+        &operator_a,
+        Some(json!({
+            "workspaceId": workspace_a,
+            "memberId": "operator",
+            "controlIds": [foreign_control_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{add_ctrl_err}");
+    assert_eq!(add_ctrl_err["error"], "selection_unavailable");
+
+    let (status, add_upload_err) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/evidence"),
+        &operator_a,
+        Some(json!({
+            "workspaceId": workspace_a,
+            "memberId": "operator",
+            "evidenceRequestUploadSelections": [{
+                "controlId": foreign_control_id,
+                "evidenceRequestId": foreign_req_id,
+                "attempt": 1,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{add_upload_err}");
+    assert_eq!(add_upload_err["error"], "selection_unavailable");
+
+    // 4. Release and verify neither workspace B's control nor its upload appears in detail or export.
+    release(&app, &operator_a, &created_a).await;
+    let (status, detail_a) =
+        call(&app, &format!("{ENGAGEMENTS}/{eng_a_id}"), &reviewer_a, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail_a}");
+    let detail_ctrls = detail_a["controls"].as_array().unwrap();
+    assert_eq!(detail_ctrls.len(), 1, "{detail_a}");
+    assert_eq!(detail_ctrls[0]["controlId"], own_control_id);
+    assert!(
+        detail_a.get("documentVersions").is_none()
+            || detail_a["documentVersions"]
+                .as_array()
+                .is_some_and(Vec::is_empty),
+        "unexpected document versions: {detail_a}"
+    );
+    assert!(!detail_a.to_string().contains("Foreign Secret"));
+
+    let (status, zip_bytes) = raw_request(
+        &app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{eng_a_id}/export"),
+        &reviewer_a,
+        Some("application/json"),
+        json!({"workspaceId": workspace_a, "memberId": "auditor"})
+            .to_string()
+            .into_bytes(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let archive_files = files(&zip_bytes);
+    for (path, bytes) in &archive_files {
+        assert!(
+            !path.contains(&foreign_control_id) && !path.contains(&foreign_doc_id),
+            "export archive path leaked foreign record: {path}"
+        );
+        assert!(
+            !bytes.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF),
+            "export archive leaked foreign PDF bytes in {path}"
+        );
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            assert!(
+                !text.contains("Foreign Secret"),
+                "export archive leaked foreign content in {path}"
+            );
+        }
+    }
 }

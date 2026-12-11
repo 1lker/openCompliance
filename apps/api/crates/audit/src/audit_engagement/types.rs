@@ -407,6 +407,11 @@ pub struct AuditEngagementDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(super) framework_readiness: Option<EngagementFrameworkReadiness>,
+    /// True when at least one reviewer disposition, follow-up, response, or resolution is recorded
+    /// in this engagement's feedback ledger.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[schema(required = false)]
+    pub(super) has_feedback: bool,
     pub(super) review_summary: ReviewSummary,
 }
 

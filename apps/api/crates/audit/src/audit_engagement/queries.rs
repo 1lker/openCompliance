@@ -397,6 +397,17 @@ pub async fn read(
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary =
         review_summary(&mut tx, &engagement, &selections, &document_versions).await?;
+    let has_feedback: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM audit_engagement_feedback
+             WHERE workspace_id = $1 AND engagement_id = $2
+         )",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let framework_readiness = if !member.is_reviewer() {
         if let Some(pack) = engagement.framework_pack.as_ref() {
             let on = if engagement.period_state == PeriodState::Ended {
@@ -486,6 +497,7 @@ pub async fn read(
         iso27001_soa,
         risk_snapshots,
         framework_readiness,
+        has_feedback,
         review_summary,
     }))
 }

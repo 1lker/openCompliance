@@ -22,6 +22,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     checks::reviewer_guard::deny_audit_record_access,
+    control_register::manual_evidence::ACCEPTING_DECISIONS,
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
     evidence_retention::{
@@ -863,52 +864,54 @@ pub(super) async fn governing_request_upload(
     if attempt <= 0 {
         return Ok(None);
     }
-    Ok(sqlx::query_scalar::<_, NaiveDate>(
+    let query = format!(
         "SELECT s.evidence_on
          FROM control_evidence_request_submissions s
-         LEFT JOIN control_evidence_request_reviews rev
+         JOIN control_evidence_request_reviews rev
            ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
             = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
          WHERE s.workspace_id = $1 AND s.control_id = $2
            AND s.evidence_request_id = $3 AND s.attempt = $4
            AND s.document_id IS NOT NULL
-           AND (rev.decision IS NULL OR rev.decision NOT IN ('returned', 'rejected'))",
-    )
-    .bind(workspace_id)
-    .bind(control)
-    .bind(request_id)
-    .bind(attempt)
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .map(|date| Governing {
-        date,
-        kind: GoverningDateKind::EvidenceDated,
-    }))
+           AND rev.decision IN ({ACCEPTING_DECISIONS})"
+    );
+    Ok(sqlx::query_scalar::<_, NaiveDate>(&query)
+        .bind(workspace_id)
+        .bind(control)
+        .bind(request_id)
+        .bind(attempt)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .map(|date| Governing {
+            date,
+            kind: GoverningDateKind::EvidenceDated,
+        }))
 }
 
-/// Freezes an evidence-request uploaded document version and digest into the engagement.
+/// Freezes an accepted evidence-request uploaded document version and digest into the engagement.
 pub(super) async fn attach_request_upload(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     selection: &EvidenceRequestUploadSelection,
 ) -> Result<(), AppError> {
     let (control, request_id, attempt) = selection.ids()?;
-    let (evidence_on, tombstoned_at): (NaiveDate, Option<DateTime<Utc>>) = sqlx::query_as(
+    let query = format!(
         "SELECT s.evidence_on, v.tombstoned_at
          FROM control_evidence_request_submissions s
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
             = (s.workspace_id, s.document_id, s.document_version, s.content_digest)
-         LEFT JOIN control_evidence_request_reviews rev
+         JOIN control_evidence_request_reviews rev
            ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
             = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
          WHERE s.workspace_id = $1 AND s.control_id = $2
            AND s.evidence_request_id = $3 AND s.attempt = $4
            AND s.document_id IS NOT NULL
-           AND (rev.decision IS NULL OR rev.decision NOT IN ('returned', 'rejected'))
-         FOR SHARE OF s, v",
-    )
+           AND rev.decision IN ({ACCEPTING_DECISIONS})
+         FOR SHARE OF s, v"
+    );
+    let (evidence_on, tombstoned_at): (NaiveDate, Option<DateTime<Utc>>) = sqlx::query_as(&query)
     .bind(&engagement.workspace_id)
     .bind(control)
     .bind(request_id)

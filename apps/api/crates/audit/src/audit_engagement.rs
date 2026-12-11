@@ -164,7 +164,27 @@ const ENGAGEMENT_FIELDS: &str = concat!(
        WHERE rs.workspace_id = e.workspace_id AND rs.engagement_id = e.id) AS review_items,
     (SELECT count(*) FROM audit_engagement_checks c
      WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id
-       AND c.withdrawn_at IS NULL AND NOT EXISTS (
+       AND c.withdrawn_at IS NULL
+       AND (
+           (('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
+            AND EXISTS (
+                SELECT 1 FROM evidence_redactions r
+                WHERE r.workspace_id = c.workspace_id
+                  AND r.target_kind = 'check_receipt'
+                  AND r.check_id = c.check_id
+                  AND r.evidence_revision_digest = c.evidence_revision_digest
+                  AND r.tombstoned_at IS NULL
+                  AND (c.redaction_id IS NULL OR r.id = c.redaction_id)
+            ))
+           OR (NOT ('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
+               AND EXISTS (
+                   SELECT 1 FROM review_evidence_receipts receipt
+                   WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+                       = (c.workspace_id, c.check_id, c.evidence_revision_digest)
+                     AND receipt.tombstoned_at IS NULL
+               ))
+       )
+       AND NOT EXISTS (
          SELECT 1 FROM audit_engagement_feedback f
          WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id AND f.kind = 'disposition'
            AND f.check_id = c.check_id AND f.evidence_revision_digest = c.evidence_revision_digest))
@@ -191,7 +211,27 @@ const ENGAGEMENT_FIELDS: &str = concat!(
              AND f.policy_roster_id = pr.id))
     + (SELECT count(*) FROM audit_engagement_document_versions dv
        WHERE dv.workspace_id = e.workspace_id AND dv.engagement_id = e.id
-         AND dv.withdrawn_at IS NULL AND NOT EXISTS (
+         AND dv.withdrawn_at IS NULL
+         AND (
+             (('document_versions' = ANY(e.restricted_export_classes) OR dv.redaction_id IS NOT NULL)
+              AND EXISTS (
+                  SELECT 1 FROM evidence_redactions r
+                  WHERE r.workspace_id = dv.workspace_id
+                    AND r.target_kind = 'document_version'
+                    AND r.document_id = dv.document_id
+                    AND r.document_version = dv.document_version
+                    AND r.tombstoned_at IS NULL
+                    AND (dv.redaction_id IS NULL OR r.id = dv.redaction_id)
+              ))
+             OR (NOT ('document_versions' = ANY(e.restricted_export_classes) OR dv.redaction_id IS NOT NULL)
+                 AND EXISTS (
+                     SELECT 1 FROM evidence_document_versions v
+                     WHERE (v.workspace_id, v.document_id, v.version, v.content_digest)
+                         = (dv.workspace_id, dv.document_id, dv.document_version, dv.content_digest)
+                       AND v.tombstoned_at IS NULL
+                 ))
+         )
+         AND NOT EXISTS (
            SELECT 1 FROM audit_engagement_feedback f
            WHERE f.workspace_id = dv.workspace_id AND f.engagement_id = dv.engagement_id AND f.kind = 'disposition'
              AND f.document_id = dv.document_id AND f.document_version = dv.document_version))

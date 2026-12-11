@@ -22,6 +22,7 @@ use crate::{
     checks::{self, SelfReportedSource},
     connector_contract::Provider,
     control_register::{
+        manual_evidence::ACCEPTING_DECISIONS,
         program_risks::{RiskLevel, RiskTreatmentStrategy},
         prowler::{
             FreshnessAtImport, ReportedCoverage, ReportedVerdict as LegacyProwlerReportedVerdict,
@@ -275,13 +276,8 @@ pub enum EvidenceCandidateDetail {
         file_name: String,
         #[serde(rename = "evidenceOn")]
         evidence_on: NaiveDate,
-        #[serde(
-            default,
-            rename = "reviewDecision",
-            skip_serializing_if = "Option::is_none"
-        )]
-        #[schema(nullable = false)]
-        review_decision: Option<String>,
+        #[serde(rename = "reviewDecision")]
+        review_decision: String,
         #[serde(
             default,
             rename = "uploadedThrough",
@@ -1127,10 +1123,9 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                                      'documentId', s.document_id::text,
                                      'version', s.document_version,
                                      'fileName', s.file_name,
-                                     'evidenceOn', s.evidence_on
+                                     'evidenceOn', s.evidence_on,
+                                     'reviewDecision', s.review_decision::text
                                  )
-                                 || CASE WHEN s.review_decision IS NULL THEN '{{}}'::jsonb
-                                         ELSE jsonb_build_object('reviewDecision', s.review_decision::text) END
                                  || CASE WHEN token.name IS NULL THEN '{{}}'::jsonb
                                          ELSE jsonb_build_object('uploadedThrough', token.name) END
                              ) AS detail
@@ -1151,13 +1146,13 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                           LEFT JOIN program_control_revisions crev
                             ON (crev.workspace_id, crev.control_id, crev.revision)
                              = (s.workspace_id, s.control_id, s.control_revision)
-                          LEFT JOIN control_evidence_request_reviews rev
+                          JOIN control_evidence_request_reviews rev
                             ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
                              = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
                           WHERE s.workspace_id = $1
                             AND s.document_id IS NOT NULL
                             AND v.tombstoned_at IS NULL
-                            AND (rev.decision IS NULL OR rev.decision NOT IN ('returned', 'rejected'))
+                            AND rev.decision IN ({ACCEPTING_DECISIONS})
                             AND (strpos(lower(s.title), lower(${p_search})) > 0
                                  OR strpos(lower(d.title), lower(${p_search})) > 0
                                  OR strpos(lower(v.file_name), lower(${p_search})) > 0
@@ -1186,10 +1181,9 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                                      'documentId', s.document_id::text,
                                      'version', s.document_version,
                                      'fileName', v.file_name,
-                                     'evidenceOn', s.evidence_on
+                                     'evidenceOn', s.evidence_on,
+                                     'reviewDecision', rev.decision::text
                                  )
-                                 || CASE WHEN rev.decision IS NULL THEN '{{}}'::jsonb
-                                         ELSE jsonb_build_object('reviewDecision', rev.decision::text) END
                                  || CASE WHEN token.name IS NULL THEN '{{}}'::jsonb
                                          ELSE jsonb_build_object('uploadedThrough', token.name) END
                              ) AS detail
@@ -1207,12 +1201,12 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                                   AND live_v.version = s.document_version
                                   AND live_v.tombstoned_at IS NULL
                             )
-                            AND NOT EXISTS (
-                                SELECT 1 FROM control_evidence_request_reviews rejected_rev
-                                WHERE (rejected_rev.workspace_id, rejected_rev.control_id,
-                                       rejected_rev.evidence_request_id, rejected_rev.attempt)
+                            AND EXISTS (
+                                SELECT 1 FROM control_evidence_request_reviews accepted_rev
+                                WHERE (accepted_rev.workspace_id, accepted_rev.control_id,
+                                       accepted_rev.evidence_request_id, accepted_rev.attempt)
                                     = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
-                                  AND rejected_rev.decision IN ('returned', 'rejected')
+                                  AND accepted_rev.decision IN ({ACCEPTING_DECISIONS})
                             )
                             {cursor}
                           ORDER BY s.submitted_at DESC, {key_expr} ASC
@@ -1229,11 +1223,12 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                         ON crev.workspace_id = $1
                        AND crev.control_id = s.control_id
                        AND crev.revision = s.control_revision
-                      LEFT JOIN control_evidence_request_reviews rev
+                      JOIN control_evidence_request_reviews rev
                         ON rev.workspace_id = $1
                        AND rev.control_id = s.control_id
                        AND rev.evidence_request_id = s.evidence_request_id
                        AND rev.attempt = s.attempt
+                       AND rev.decision IN ({ACCEPTING_DECISIONS})
                       LEFT JOIN api_tokens token
                         ON token.workspace_id = $1 AND token.id = v.api_token_id)"
                 )
