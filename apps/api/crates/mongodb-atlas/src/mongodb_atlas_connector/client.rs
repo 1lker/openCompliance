@@ -285,11 +285,22 @@ impl MongodbAtlas {
                 return Err(SourceError::PermissionDenied);
             }
             if status == StatusCode::BAD_REQUEST {
-                let body = tokio::time::timeout_at(deadline, response.bytes())
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .unwrap_or_default();
+                let body = match open_compliance_core::connector_response_limit::read_response_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                {
+                    Ok(bytes) => bytes,
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                        return Err(SourceError::ResponseTooLarge);
+                    }
+                    Err(
+                        open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                        | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                    ) => Vec::new(),
+                };
                 let parsed: Option<OAuthErrorBody> = serde_json::from_slice(&body).ok();
                 return Err(match parsed.as_ref().and_then(|e| e.error.as_deref()) {
                     Some("invalid_scope") => SourceError::PermissionDenied,
@@ -299,10 +310,24 @@ impl MongodbAtlas {
             if !status.is_success() {
                 return Err(SourceError::Unavailable);
             }
-            let body = tokio::time::timeout_at(deadline, response.bytes())
-                .await
-                .map_err(|_| timeout_error)?
-                .map_err(|_| SourceError::Unavailable)?;
+            let body = match open_compliance_core::connector_response_limit::read_response_body(
+                response,
+                Some(deadline),
+                None,
+            )
+            .await
+            {
+                Ok(bytes) => bytes,
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                    return Err(SourceError::ResponseTooLarge);
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+                    return Err(timeout_error);
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+                    return Err(SourceError::Unavailable);
+                }
+            };
             let parsed: TokenResponse =
                 serde_json::from_slice(&body).map_err(|_| SourceError::InvalidResponse)?;
             let token = BearerToken::parse(&parsed.access_token);
@@ -366,12 +391,26 @@ impl MongodbAtlas {
                 attempts = attempts.saturating_add(1);
                 continue;
             }
-            let body = tokio::time::timeout_at(deadline, response.bytes())
-                .await
-                .map_err(|_| timeout_error)?
-                .map_err(|_| SourceError::Unavailable)?;
+            let body = match open_compliance_core::connector_response_limit::read_response_body(
+                response,
+                Some(deadline),
+                None,
+            )
+            .await
+            {
+                Ok(bytes) => bytes,
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                    return Err(SourceError::ResponseTooLarge);
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+                    return Err(timeout_error);
+                }
+                Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+                    return Err(SourceError::Unavailable);
+                }
+            };
             if status.is_success() {
-                return Ok(Some(body.to_vec()));
+                return Ok(Some(body));
             }
             if allow_not_found && status == StatusCode::NOT_FOUND {
                 return Ok(None);
@@ -510,6 +549,7 @@ impl MongodbAtlas {
                             SourceError::RateLimited
                                 | SourceError::Authentication
                                 | SourceError::PermissionDenied
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {

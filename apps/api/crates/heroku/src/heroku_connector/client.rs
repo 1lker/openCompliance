@@ -109,6 +109,8 @@ pub(crate) enum SourceError {
     Unavailable,
     /// Malformed or unexpected JSON body.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 impl fmt::Display for SourceError {
@@ -121,6 +123,9 @@ impl fmt::Display for SourceError {
             Self::PaginationGap => "a Heroku paged listing stopped before the final page",
             Self::Unavailable => "the Heroku Platform API could not be reached",
             Self::InvalidResponse => "Heroku returned a response the connector could not parse",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
         })
     }
 }
@@ -1446,14 +1451,30 @@ impl Heroku {
                         .map(str::trim)
                         .filter(|value| !value.is_empty())
                         .map(str::to_owned);
-                    let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => bytes.to_vec(),
-                        Ok(Err(_)) => return Err(FetchError::Source(SourceError::Unavailable)),
-                        Err(_) if rate_limited => {
-                            return Err(FetchError::Source(SourceError::RateLimited));
-                        }
-                        Err(_) => return Err(FetchError::Source(SourceError::Unavailable)),
-                    };
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(FetchError::Source(SourceError::ResponseTooLarge)),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => return Err(FetchError::Source(SourceError::Unavailable)),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) if rate_limited => {
+                                return Err(FetchError::Source(SourceError::RateLimited));
+                            }
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) => return Err(FetchError::Source(SourceError::Unavailable)),
+                        };
                     return Ok(Fetched {
                         status,
                         bytes,
@@ -1467,14 +1488,30 @@ impl Heroku {
                     return Err(FetchError::Source(SourceError::PlanNotIncluded));
                 }
                 StatusCode::FORBIDDEN => {
-                    let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => bytes.to_vec(),
-                        Ok(Err(_)) => Vec::new(),
-                        Err(_) if rate_limited => {
-                            return Err(FetchError::Source(SourceError::RateLimited));
-                        }
-                        Err(_) => return Err(FetchError::Source(SourceError::Unavailable)),
-                    };
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(FetchError::Source(SourceError::ResponseTooLarge)),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => Vec::new(),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) if rate_limited => {
+                                return Err(FetchError::Source(SourceError::RateLimited));
+                            }
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) => return Err(FetchError::Source(SourceError::Unavailable)),
+                        };
                     return Err(FetchError::Source(classify_forbidden(&bytes)));
                 }
                 StatusCode::NOT_FOUND => return Err(FetchError::NotFound),
@@ -1586,6 +1623,12 @@ impl Heroku {
                     return Listing {
                         items,
                         error: Some(SourceError::Authentication),
+                    };
+                }
+                Err(FetchError::Source(SourceError::ResponseTooLarge)) => {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::ResponseTooLarge),
                     };
                 }
                 Err(FetchError::Source(_) | FetchError::NotFound) => {

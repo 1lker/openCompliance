@@ -263,9 +263,21 @@ impl DigitaloceanClient {
         };
         let status = response.status();
         let headers = response.headers().clone();
-        let body = match tokio::time::timeout_at(deadline, response.bytes()).await {
-            Ok(Ok(bytes)) => bytes,
-            Ok(Err(_)) | Err(_) => return Err(Refusal::from(SourceError::Unavailable)),
+        let body = match open_compliance_core::connector_response_limit::read_response_body(
+            response,
+            Some(deadline),
+            None,
+        )
+        .await
+        {
+            Ok(bytes) => bytes,
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                return Err(Refusal::from(SourceError::ResponseTooLarge));
+            }
+            Err(
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+            ) => return Err(Refusal::from(SourceError::Unavailable)),
         };
 
         match status {
@@ -462,6 +474,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -567,6 +580,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -639,6 +653,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {
@@ -1865,6 +1880,7 @@ impl DigitaloceanClient {
                             SourceError::Authentication
                                 | SourceError::PermissionDenied
                                 | SourceError::RateLimited
+                                | SourceError::ResponseTooLarge
                         ) {
                         SourceError::PaginationGap
                     } else {

@@ -278,11 +278,28 @@ impl Render {
             };
             let status = response.status();
             if status == StatusCode::OK || (accept_created && status == StatusCode::CREATED) {
-                let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                    Ok(Ok(bytes)) => bytes.to_vec(),
-                    Ok(Err(_)) => return Err(SourceError::Unavailable),
-                    Err(_) if rate_limited => return Err(SourceError::RateLimited),
-                    Err(_) => return Err(SourceError::Unavailable),
+                let bytes = match open_compliance_core::connector_response_limit::read_response_body(
+                    response,
+                    Some(deadline),
+                    None,
+                )
+                .await
+                {
+                    Ok(bytes) => bytes,
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                        return Err(SourceError::ResponseTooLarge);
+                    }
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::Transport) => {
+                        return Err(SourceError::Unavailable);
+                    }
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut)
+                        if rate_limited =>
+                    {
+                        return Err(SourceError::RateLimited);
+                    }
+                    Err(open_compliance_core::connector_response_limit::BodyReadError::TimedOut) => {
+                        return Err(SourceError::Unavailable);
+                    }
                 };
                 return Ok(Some(bytes));
             }
@@ -290,22 +307,54 @@ impl Render {
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::PAYMENT_REQUIRED => return Err(SourceError::PlanNotIncluded),
                 StatusCode::FORBIDDEN => {
-                    let body = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => bytes.to_vec(),
-                        Ok(Err(_)) => Vec::new(),
-                        Err(_) if rate_limited => return Err(SourceError::RateLimited),
-                        Err(_) => return Err(SourceError::Unavailable),
-                    };
+                    let body =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(SourceError::ResponseTooLarge),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => Vec::new(),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) if rate_limited => return Err(SourceError::RateLimited),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) => return Err(SourceError::Unavailable),
+                        };
                     return Err(classify_forbidden(&body));
                 }
                 StatusCode::NOT_FOUND if allow_not_found => return Ok(None),
                 StatusCode::NOT_FOUND => {
-                    let body = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                        Ok(Ok(bytes)) => bytes.to_vec(),
-                        Ok(Err(_)) => Vec::new(),
-                        Err(_) if rate_limited => return Err(SourceError::RateLimited),
-                        Err(_) => return Err(SourceError::Unavailable),
-                    };
+                    let body =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
+                        .await
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(SourceError::ResponseTooLarge),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => Vec::new(),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) if rate_limited => return Err(SourceError::RateLimited),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut,
+                            ) => return Err(SourceError::Unavailable),
+                        };
                     if looks_plan_gated(&body) {
                         return Err(SourceError::PlanNotIncluded);
                     }
