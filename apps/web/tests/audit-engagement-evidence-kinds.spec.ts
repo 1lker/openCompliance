@@ -9,6 +9,7 @@ import type {
   SelectedDocumentVersion,
   SelectedPolicy,
   SelectedPolicyDetail,
+  SelectedPolicyRosterSummary,
 } from "../src/audit-engagements/types";
 import { memberRow, reviewerRecord } from "./support/auditTeamMocks";
 import { socPack } from "./support/engagementAssurance";
@@ -746,19 +747,25 @@ test("follow-up without disposition on a pinned control keeps Reviewer feedback 
 });
 
 test("Selected evidence count excludes policies and rosters across peek and record page, and shows a non-blank empty state on a policy-only engagement", async ({ page }) => {
-  const pinnedPolicyRoster = {
-    id: "roster-1",
+  const pinnedPolicyRoster: SelectedPolicyRosterSummary = {
+    id: "91",
     policyId: pinnedPolicy.policyId,
     policyTitle: pinnedPolicy.title,
     revision: pinnedPolicy.revision,
-    asOfOn: "2026-02-01",
-    roundId: null,
     roundNumber: null,
-    recordedAt: "2026-02-01T10:00:00Z",
-    requiredCount: 10,
-    acknowledgedCount: 10,
-    pendingCount: 0,
-    overdueCount: 0,
+    asOfOn: "2026-02-01",
+    revisionDigest: digestA,
+    rosterDigest: digestD,
+    counts: {
+      total: 10,
+      requiredTotal: 10,
+      acknowledged: 10,
+      pending: 0,
+      overdue: 0,
+      excluded: 0,
+      notRequired: 0,
+    },
+    selectedAt: "2026-02-01T10:00:00Z",
   };
   const baseEngagement = {
     workspaceId: operator.workspaceId,
@@ -804,7 +811,10 @@ test("Selected evidence count excludes policies and rosters across peek and reco
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: {
       access: operator,
-      members: [memberRow(operator.memberId, "Priya Shah"), memberRow(reviewer.memberId, "Daniel Okafor")],
+      members: [
+        memberRow(operator.memberId, "Priya Shah", "operator"),
+        memberRow(reviewer.memberId, "Daniel Okafor", "reviewer"),
+      ],
       nextAfter: null,
     },
   }));

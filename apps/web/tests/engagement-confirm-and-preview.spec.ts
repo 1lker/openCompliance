@@ -148,6 +148,9 @@ async function setupEngagementRoutes(
   }
 }
 
+const factValue = (container: Locator, label: string): Locator =>
+  container.locator("dt", { hasText: new RegExp(`^${escapeRegExp(label)}$`) }).locator("xpath=following-sibling::dd[1]");
+
 const summaryList = (container: Locator): Locator =>
   container.getByRole("list", { name: "Redacted and left-out records" });
 

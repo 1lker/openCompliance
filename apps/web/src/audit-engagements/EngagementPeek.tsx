@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { readinessWords } from "../framework-packs/Readiness";
@@ -76,6 +76,13 @@ export function EngagementPeek({
     setSigningConfigured(false);
     setLoad({ peekId, status: "loading" });
   }, [access.memberId, access.role, access.workspaceId, peekId]);
+
+  const handleHandoffClose = useCallback(() => setExporting(false), []);
+  const handleHandoffMissing = useCallback(() => {
+    setExporting(false);
+    setLoad({ peekId, status: "missing" });
+    onMissing(peekId);
+  }, [onMissing, peekId]);
 
   useEffect(() => {
     clearToasts();
@@ -363,12 +370,8 @@ export function EngagementPeek({
         recordTitles={detail ? buildHandoffRecordTitles(detail.selections, detail.documentVersions ?? []) : undefined}
         isOpen={exporting}
         onSigningConfiguredChange={setSigningConfigured}
-        onClose={() => setExporting(false)}
-        onMissing={() => {
-          setExporting(false);
-          setLoad({ peekId, status: "missing" });
-          onMissing(peekId);
-        }}
+        onClose={handleHandoffClose}
+        onMissing={handleHandoffMissing}
         onAuthFailure={onAuthFailure}
       />
     </>

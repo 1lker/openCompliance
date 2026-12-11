@@ -382,6 +382,11 @@ export function EngagementDetailSheet({
   const issuedCodeRef = useRef(issuedCode);
   issuedCodeRef.current = issuedCode;
   const inviteButton = useRef<HTMLButtonElement>(null);
+  const handleHandoffClose = useCallback(() => setExporting(false), []);
+  const handleHandoffMissing = useCallback(() => {
+    setExporting(false);
+    refreshDetail();
+  }, [refreshDetail]);
   const handleTeamChanged = useCallback(() => {
     refreshDetail();
     onRevoked();
@@ -1197,11 +1202,8 @@ export function EngagementDetailSheet({
         recordTitles={handoffRecordTitles}
         isOpen={exporting}
         onSigningConfiguredChange={setSigningConfigured}
-        onClose={() => setExporting(false)}
-        onMissing={() => {
-          setExporting(false);
-          refreshDetail();
-        }}
+        onClose={handleHandoffClose}
+        onMissing={handleHandoffMissing}
         onAuthFailure={onAuthFailure}
       />
 
