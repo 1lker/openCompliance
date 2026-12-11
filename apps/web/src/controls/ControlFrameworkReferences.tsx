@@ -308,7 +308,7 @@ export default function ControlFrameworkReferences({
       {showExternalSection && (
         <Region
           title="External references"
-          level={subsectionLevel}
+          level={3}
           headingId="external-references-heading"
           description="Citations that do not count toward readiness."
           actions={canAdd ? (

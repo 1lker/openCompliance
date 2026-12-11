@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import type { ScopeAssignment } from "../src/program-scope/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { emptyReadiness, mockReadiness } from "./support/readiness";
@@ -14,7 +15,7 @@ type Requirement = components["schemas"]["Requirement"];
 type PolicySummary = components["schemas"]["PolicySummary"];
 type PolicyControlLink = components["schemas"]["PolicyControlLink"];
 type ScopeEntry = components["schemas"]["ScopeEntry"];
-type ScopeLink = components["schemas"]["ControlScopeLink"];
+type ScopeLink = ScopeAssignment;
 
 const operator: WorkspaceAccess = {
   workspaceId: "mappings-fixture",
@@ -156,7 +157,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   const mapCalls: Array<Record<string, unknown>> = [];
   const unmapCalls: string[] = [];
 
-  const soc2Readiness = () => {
+  const soc2Readiness = (): ReturnType<typeof emptyReadiness> => {
     const met = mappedIds.size;
     return {
       ...emptyReadiness(),
@@ -473,7 +474,7 @@ test("links and unlinks a policy in place through a drawer without leaving the c
     route.fulfill({ json: { access: operator, links, nextBefore: null } }));
 
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, policies: [activePolicy, retiredPolicy], nextBefore: null } }));
+    route.fulfill({ json: { access: operator, policies: [retiredPolicy, activePolicy], nextBefore: null } }));
 
   await page.route(/\/api\/program\/policies\/41\/controls$/, (route) => {
     const body = route.request().postDataJSON() as { controlIds: string[] };
