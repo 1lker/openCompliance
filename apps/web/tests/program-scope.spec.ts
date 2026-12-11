@@ -1167,6 +1167,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   // Closing after a 409 period_changed conflict refreshes the entry detail so reopening uses fresh period data.
   const readsBeforeClose = multiDetailReads;
   await multiDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(multiDialog).toBeHidden();
   await expect.poll(() => multiDetailReads).toBeGreaterThan(readsBeforeClose);
 });

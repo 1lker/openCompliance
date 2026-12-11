@@ -13,13 +13,16 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import "../ui.css";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
+import { useDialogDirtyDetection } from "./dialogDirty";
 import {
   getOverlayPortalContainer,
   OverlayPresenceReset,
@@ -29,6 +32,7 @@ import {
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useDialogExitTransition } from "./useDialogExitTransition";
+import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
@@ -125,6 +129,14 @@ export type FormDialogProps = {
   isSubmitDisabled?: boolean;
   disabledReason?: string;
   error?: string;
+  /**
+   * Optional explicit dirty state (same name and meaning as `FormDrawer`'s `isDirty`).
+   * When passed, it wins over automatic DOM dirty detection; when omitted, text, reason,
+   * and multi-field or multi-choice dialogs detect changes automatically.
+   */
+  isDirty?: boolean;
+  /** Places initial focus on Cancel in destructive dialogs where Cancel is the safe default. */
+  autoFocusCancel?: boolean;
   /** Optional custom footer; overrides the default Cancel / Submit footer. */
   footer?: ReactNode;
   secondaryActions?: ReactNode;
@@ -156,6 +168,8 @@ export function FormDialog({
   isSubmitDisabled = false,
   disabledReason,
   error,
+  isDirty,
+  autoFocusCancel = false,
   footer,
   secondaryActions,
   formRef,
@@ -170,6 +184,26 @@ export function FormDialog({
     presence,
     returnFocusFallbackRef,
   );
+  const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+
+  const { isDirty: effectiveDirty, checkDirtyNow } = useDialogDirtyDetection({
+    isOpen: effectiveOpen,
+    isSubmitting,
+    error,
+    explicitIsDirty: isDirty,
+    bodyEl,
+    children,
+  });
+
+  const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
+    isOpen: effectiveOpen,
+    isSubmitting,
+    isClosing,
+    checkDirty: checkDirtyNow,
+    onClose,
+  });
+
+  useTrackUnsavedChanges(effectiveOpen && effectiveDirty, title);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -179,6 +213,7 @@ export function FormDialog({
       submitLabel,
       submitVariant,
       cancelLabel,
+      autoFocusCancel,
       disabledReason,
       error,
       footer,
@@ -192,7 +227,8 @@ export function FormDialog({
   );
 
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
-  const close = (open: boolean) => { if (!open && !isSubmitting && !isClosing) onClose(); };
+
+  const close = (open: boolean) => { if (!open) requestClose(); };
 
   function handleSubmit(event: SyntheticEvent) {
     event.preventDefault();
@@ -200,7 +236,7 @@ export function FormDialog({
   }
 
   const body = (
-    <VStack gap={4}>
+    <VStack ref={setBodyEl} gap={4}>
       {retained.error && <Banner status="error" role="alert" title={retained.error} />}
       {retained.useFormLayout
         ? <FormLayout defaultOptionality="required">{retained.children}</FormLayout>
@@ -217,9 +253,15 @@ export function FormDialog({
           <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
         ) : (
           <OverlayFooterActions
-            cancelAction={
-              <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
-            }
+            cancelAction={(
+              <Button
+                label={retained.cancelLabel}
+                variant="ghost"
+                isDisabled={isSubmitting || isClosing}
+                data-autofocus={retained.autoFocusCancel ? "" : undefined}
+                onClick={requestClose}
+              />
+            )}
             secondaryActions={retained.secondaryActions}
             primaryAction={retained.hasSubmit && retained.submitLabel ? (
               <Button
@@ -246,24 +288,40 @@ export function FormDialog({
     </OverlayPresenceReset>
   );
 
+  const formProps = { [UNSAVED_MANAGED_ATTR]: "true" };
+
   return (
-    <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
-      {renderedOpen ? (
-        retained.hasSubmit ? (
-          <form
-            className="oc-dialog-form"
-            ref={formRef}
-            aria-label={retained.formAriaLabel}
-            onSubmit={handleSubmit}
-            noValidate
-          >
-            {layout}
-          </form>
-        ) : (
-          <div className="oc-dialog-form">{layout}</div>
-        )
+    <>
+      <Dialog ref={setDialogNode} isOpen={effectiveOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
+        {renderedOpen ? (
+          retained.hasSubmit ? (
+            <form
+              className="oc-dialog-form"
+              ref={formRef}
+              aria-label={retained.formAriaLabel}
+              onSubmit={handleSubmit}
+              onClickCapture={guardLink}
+              noValidate
+              {...formProps}
+            >
+              {layout}
+            </form>
+          ) : (
+            <div className="oc-dialog-form" onClickCapture={guardLink}>{layout}</div>
+          )
+        ) : null}
+      </Dialog>
+      {(renderedOpen || confirming) ? (
+        <OverlayPresenceReset>
+          <DiscardChangesDialog
+            isOpen={confirming}
+            subject={retained.title}
+            onKeepEditing={keepEditing}
+            onDiscard={discard}
+          />
+        </OverlayPresenceReset>
       ) : null}
-    </Dialog>
+    </>
   );
 }
 
@@ -346,8 +404,8 @@ export function ConfirmDialog({
       width={ALERT_DIALOG_WIDTH}
       purpose="form"
       role="alertdialog"
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
+      aria-labelledby={renderedOpen ? titleId : undefined}
+      aria-describedby={renderedOpen ? descriptionId : undefined}
     >
       {renderedOpen ? (
         <OverlayPresenceReset>
@@ -376,6 +434,35 @@ export function ConfirmDialog({
   return portalTarget ? createPortal(alertNode, portalTarget) : alertNode;
 }
 
+/**
+ * Dirty-close confirmation used by `FormDialog` (and `ReasonDialog`), matching `FormDrawer`'s
+ * discard prompt (DESIGN.md 1.6).
+ */
+export function DiscardChangesDialog({
+  isOpen,
+  subject,
+  onKeepEditing,
+  onDiscard,
+}: {
+  isOpen: boolean;
+  subject: string;
+  onKeepEditing: () => void;
+  onDiscard: () => void;
+}) {
+  const cleanSubject = subject.trim().replace(/\?+$/, "").trim();
+  return (
+    <ConfirmDialog
+      isOpen={isOpen}
+      onClose={onKeepEditing}
+      title="Discard changes?"
+      description={`What you entered in ${cleanSubject} will be lost.`}
+      actionLabel="Discard changes"
+      cancelLabel="Keep editing"
+      onConfirm={onDiscard}
+    />
+  );
+}
+
 export type ReasonDialogProps = {
   isOpen?: boolean;
   onClose: () => void;
@@ -394,6 +481,8 @@ export type ReasonDialogProps = {
   isSubmitting?: boolean;
   isSubmitDisabled?: boolean;
   error?: string;
+  /** Optional dirty-state override; when omitted, `FormDialog` detects typed changes automatically. */
+  isDirty?: boolean;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSubmit: () => void;
@@ -422,6 +511,7 @@ export function ReasonDialog({
   isSubmitting = false,
   isSubmitDisabled = false,
   error,
+  isDirty,
   returnFocusFallbackRef,
   onSubmit,
   children,
@@ -439,6 +529,7 @@ export function ReasonDialog({
       isSubmitting={isSubmitting}
       isSubmitDisabled={isSubmitDisabled}
       error={error}
+      isDirty={isDirty}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {consequence && (
