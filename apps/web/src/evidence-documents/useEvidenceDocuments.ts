@@ -1,35 +1,73 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
+import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { documentSearch } from "./route";
 import {
+  classificationLabels,
   listDocuments,
   loadDocument,
+  type Classification,
   type DocumentDetail,
   type DocumentFilters,
   type DocumentPage,
 } from "./transport";
 
 type Loaded<T> = { kind: "ready"; value: T; loadedAt: string; stale: boolean };
-export type ListState = { kind: "loading" } | { kind: "error" } | Loaded<DocumentPage>;
+export type ListState = { kind: "loading" } | { kind: "denied" } | { kind: "error" } | Loaded<DocumentPage>;
 export type DetailState =
   | { kind: "none" }
   | { kind: "loading" }
+  | { kind: "denied" }
   | { kind: "missing" }
   | { kind: "error" }
   | (Loaded<DocumentDetail> & { staleAction?: "reload" | "more" });
 type DetailEntry = { id: string | null; state: DetailState };
 
-/** Documents list, URL-selected document detail and their refresh lifecycle. */
+function sanitizeSearch(value: string): string {
+  return value.replace(/\0/g, "").slice(0, TITLE_MAX);
+}
+
+function parseClassification(value: string | null): Classification | null {
+  return value !== null && Object.hasOwn(classificationLabels, value)
+    ? (value as Classification)
+    : null;
+}
+
+function parseDocumentsSearch(search: string): {
+  q: string;
+  classification: Classification | null;
+  requestedId: string | null;
+} {
+  const params = new URLSearchParams(search);
+  const q = sanitizeSearch(params.get("q") ?? "").trim();
+  return {
+    q,
+    classification: parseClassification(params.get("classification")),
+    requestedId: params.get("document"),
+  };
+}
+
+/** Builds the Evidence Documents view search preserving active search query and optional open peek. */
+export function documentsListSearch(q: string, documentId: string | null = null): string {
+  const params = new URLSearchParams({ view: "evidence", section: "documents" });
+  const trimmed = sanitizeSearch(q).trim();
+  if (trimmed) params.set("q", trimmed);
+  if (documentId !== null) params.set("document", documentId);
+  return `?${params.toString()}`;
+}
+
+/** Documents list, URL-synced search, URL-selected document detail and their refresh lifecycle. */
 export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [filters, setFilters] = useState<DocumentFilters>({ search: "", classification: null });
+  const parsed = useMemo(() => parseDocumentsSearch(search), [search]);
+  const [searchDraft, setSearchDraft] = useState(parsed.q);
+  const [localClassification, setLocalClassification] = useState<Classification | null>(parsed.classification);
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [detailEntry, setDetailEntry] = useState<DetailEntry>({ id: null, state: { kind: "none" } });
   const [listRevision, setListRevision] = useState(0);
@@ -37,10 +75,108 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   const [reloadingDetail, setReloadingDetail] = useState(false);
   const [loadingMoreVersions, setLoadingMoreVersions] = useState(false);
   const moreVersionsController = useRef<AbortController | null>(null);
-  const requestedId = new URLSearchParams(search).get("document");
-  const selectedId = isProgramRecordId(requestedId) ? requestedId : null;
+  const debounceTimerRef = useRef<number | null>(null);
+  const lastCommittedQRef = useRef(parsed.q);
+  const pendingSelfSearchRef = useRef<string | null>(null);
+  const prevSearchRef = useRef(search);
+  const parsedRef = useRef(parsed);
+  parsedRef.current = parsed;
+  const searchDraftRef = useRef(searchDraft);
+  searchDraftRef.current = searchDraft;
+  const navigateRef = useRef(onNavigateSearch);
+  navigateRef.current = onNavigateSearch;
   const reportAccess = useRef(onAccessChange);
   reportAccess.current = onAccessChange;
+
+  const requestedId = parsed.requestedId;
+  const selectedId = isProgramRecordId(requestedId) ? requestedId : null;
+  const classification = parsed.classification ?? localClassification;
+  const filters = useMemo<DocumentFilters>(
+    () => ({ search: parsed.q, classification }),
+    [parsed.q, classification],
+  );
+
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    cancelPendingSearch();
+  }, [cancelPendingSearch]);
+
+  useEffect(() => {
+    if (parsed.classification !== null) {
+      setLocalClassification(parsed.classification);
+    }
+  }, [parsed.classification]);
+
+  useEffect(() => {
+    if (search === prevSearchRef.current) return;
+    prevSearchRef.current = search;
+    if (pendingSelfSearchRef.current === search) {
+      pendingSelfSearchRef.current = null;
+      lastCommittedQRef.current = parsed.q;
+      return;
+    }
+    pendingSelfSearchRef.current = null;
+    if (parsed.q !== lastCommittedQRef.current) {
+      cancelPendingSearch();
+      lastCommittedQRef.current = parsed.q;
+      setSearchDraft(parsed.q);
+    }
+  }, [cancelPendingSearch, parsed.q, search]);
+
+  const commitSearch = useCallback((draft: string) => {
+    const trimmed = sanitizeSearch(draft).trim();
+    const prevCommitted = lastCommittedQRef.current;
+    const current = parsedRef.current;
+    lastCommittedQRef.current = trimmed;
+    if (trimmed === current.q && trimmed === prevCommitted) return;
+    const nextSearch = documentsListSearch(trimmed, current.requestedId);
+    pendingSelfSearchRef.current = nextSearch;
+    navigateRef.current(nextSearch, { replace: true, settled: true });
+  }, []);
+
+  const setSearchInput = useCallback((value: string) => {
+    const next = sanitizeSearch(value);
+    setSearchDraft(next);
+    cancelPendingSearch();
+    const trimmed = next.trim();
+    if (trimmed === "") {
+      commitSearch(next);
+      return;
+    }
+    if (trimmed === parsedRef.current.q && trimmed === lastCommittedQRef.current) return;
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      commitSearch(next);
+    }, SEARCH_DEBOUNCE_MS);
+  }, [cancelPendingSearch, commitSearch]);
+
+  const setClassification = useCallback((next: Classification | null) => {
+    cancelPendingSearch();
+    setLocalClassification(next);
+    const trimmedDraft = sanitizeSearch(searchDraftRef.current).trim();
+    if (trimmedDraft !== parsedRef.current.q) {
+      commitSearch(trimmedDraft);
+    }
+  }, [cancelPendingSearch, commitSearch]);
+
+  const clearFilters = useCallback(() => {
+    cancelPendingSearch();
+    lastCommittedQRef.current = "";
+    setSearchDraft("");
+    setLocalClassification(null);
+    const current = parsedRef.current;
+    if (current.q !== "") {
+      const nextSearch = documentsListSearch("", current.requestedId);
+      pendingSelfSearchRef.current = nextSearch;
+      navigateRef.current(nextSearch, { replace: true, settled: true });
+    }
+  }, [cancelPendingSearch]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,8 +184,12 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
       setList({ kind: "ready", value, loadedAt: new Date().toISOString(), stale: false });
     }, (error: unknown) => {
       if (controller.signal.aborted) return;
-      if (isAuthError(error)) {
+      if (error instanceof ApiError && error.status === 401) {
         reportAccess.current(error);
+        return;
+      }
+      if (error instanceof ApiError && error.status === 403) {
+        setList({ kind: "denied" });
         return;
       }
       setList((current) => current.kind === "ready" ? { ...current, stale: true } : { kind: "error" });
@@ -82,8 +222,12 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
       setDetailEntry({ id: selectedId, state: { kind: "ready", value, loadedAt: new Date().toISOString(), stale: false } });
     }, (error: unknown) => {
       if (controller.signal.aborted) return;
-      if (isAuthError(error)) {
+      if (error instanceof ApiError && error.status === 401) {
         reportAccess.current(error);
+        return;
+      }
+      if (error instanceof ApiError && error.status === 403) {
+        setDetailEntry({ id: selectedId, state: { kind: "denied" } });
         return;
       }
       // A 400 refuses the ID as one that names no document: not found, never a failure to retry.
@@ -114,11 +258,12 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         : { kind: "loading" };
 
   const select = useCallback((id: string | null, options?: { replace?: boolean }) => {
+    const activeQ = parsedRef.current.q;
     if (id === null) {
-      onNavigateSearch(documentSearch(null), { unwindPeek: true, settled: true });
+      onNavigateSearch(documentsListSearch(activeQ, null), { unwindPeek: true, settled: true });
       return;
     }
-    onNavigateSearch(documentSearch(id), { replace: options?.replace ?? requestedId !== null, settled: true });
+    onNavigateSearch(documentsListSearch(activeQ, id), { replace: options?.replace ?? requestedId !== null, settled: true });
   }, [onNavigateSearch, requestedId]);
 
   const [loadingMore, setLoadingMore] = useState(false);
@@ -132,7 +277,8 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         value: { ...next, documents: [...current.value.documents, ...next.documents] },
       } : current);
     } catch (error) {
-      if (isAuthError(error)) reportAccess.current(error);
+      if (error instanceof ApiError && error.status === 401) reportAccess.current(error);
+      else if (error instanceof ApiError && error.status === 403) setList({ kind: "denied" });
       else setList((current) => current.kind === "ready" ? { ...current, stale: true } : current);
     } finally {
       setLoadingMore(false);
@@ -166,10 +312,14 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         : current);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (isAuthError(error)) reportAccess.current(error);
-      else setDetailEntry((current) => current.id === documentId && current.state.kind === "ready"
-        ? { id: documentId, state: { ...current.state, stale: true, staleAction: "more" } }
-        : current);
+      if (error instanceof ApiError && error.status === 401) reportAccess.current(error);
+      else if (error instanceof ApiError && error.status === 403) {
+        setDetailEntry({ id: documentId, state: { kind: "denied" } });
+      } else {
+        setDetailEntry((current) => current.id === documentId && current.state.kind === "ready"
+          ? { id: documentId, state: { ...current.state, stale: true, staleAction: "more" } }
+          : current);
+      }
     } finally {
       if (moreVersionsController.current === controller) {
         moreVersionsController.current = null;
@@ -194,8 +344,22 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   }, []);
 
   return {
-    filters, setFilters, list, detail, selectedId: requestedId, select, reload, reloadDetail, retryDetail,
+    filters,
+    searchDraft,
+    setSearchInput,
+    setClassification,
+    clearFilters,
+    list,
+    detail,
+    selectedId: requestedId,
+    select,
+    reload,
+    reloadDetail,
+    retryDetail,
     retryingDetail: reloadingDetail || loadingMoreVersions,
-    loadMore, loadingMore, loadMoreVersions, loadingMoreVersions,
+    loadMore,
+    loadingMore,
+    loadMoreVersions,
+    loadingMoreVersions,
   };
 }

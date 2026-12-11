@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DocumentVersion, EvidenceDocument } from "../src/evidence-documents/transport";
+import type { components } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
@@ -134,10 +135,64 @@ test("a version a token uploaded names the token, and a member's upload does not
   await expect(member).not.toContainText(/API token/);
 });
 
-test("uploads a document, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
+test("uploads a document, pins it to a control on upload and from the peek, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
   await sessions(page, operator);
   const api = documentApi(page);
   await api.install();
+  const control = {
+    id: "12",
+    title: "Quarterly access review",
+    objective: "Confirm timely access reviews.",
+    scope: "Production",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: person(operator.memberId, "Priya Shah"),
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-01-12",
+    createdByMemberId: operator.memberId,
+    createdAt: "2026-12-01T09:00:00Z",
+    revision: 2,
+    revisedByMemberId: operator.memberId,
+    revisedBy: person(operator.memberId, "Priya Shah"),
+    revisedAt: "2026-12-01T12:00:00Z",
+  } satisfies components["schemas"]["Control"];
+  const pinWrites: components["schemas"]["PinDocumentVersion"][] = [];
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route(/\/api\/controls\/12\/document-pins(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as components["schemas"]["PinDocumentVersion"];
+    pinWrites.push(body);
+    const history = api.versions.get(body.documentId) ?? [];
+    const targetVersion = history.find((item) => item.version === body.version) ?? history[0]!;
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        pin: {
+          id: String(40 + pinWrites.length),
+          controlId: control.id,
+          controlRevision: body.expectedRevision,
+          documentId: body.documentId,
+          documentTitle: "Access review Q1",
+          version: body.version,
+          digest: targetVersion.digest,
+          fileName: targetVersion.fileName,
+          contentType: targetVersion.contentType,
+          sizeBytes: targetVersion.sizeBytes,
+          uploadedAt: targetVersion.uploadedAt,
+          evidenceOn: body.evidenceOn,
+          pinnedByMemberId: operator.memberId,
+          pinnedByName: "Priya Shah",
+          pinnedAt: "2026-12-10T10:00:00Z",
+          latestVersion: history[0]!.version,
+          newerVersionExists: false,
+        } satisfies components["schemas"]["DocumentPin"],
+      },
+    });
+  });
+
   await page.goto("/?view=evidence&section=documents");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "page");
@@ -150,6 +205,14 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   expect(api.uploads).toHaveLength(0);
   await drawer.locator("input[type=file]").setInputFiles({ name: "Access review Q1.pdf", mimeType: "application/pdf", buffer: first });
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Access review Q1");
+  const pinControls = drawer.getByRole("combobox", { name: /^Pin to controls/ });
+  await expect(pinControls).toBeVisible();
+  await pinControls.click();
+  await page.getByRole("option", { name: "Quarterly access review" }).click();
+  await page.keyboard.press("Escape");
+  const uploadDate = drawer.getByLabel("Evidence date");
+  await expect(uploadDate).toBeVisible();
+  await uploadDate.fill("2026-12-10");
   await drawer.getByRole("button", { name: "Upload" }).click();
   await expect(drawer).toBeHidden();
   const region = notifications(page);
@@ -162,6 +225,15 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   expect(api.uploads[0]!.params.get("sha256")).toBe(sha256(first));
   expect(api.uploads[0]!.params.get("ownerMemberId")).toBe(operator.memberId);
   expect(api.uploads[0]!.contentType).toBe("application/pdf");
+  expect(pinWrites).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^pin-/),
+    expectedRevision: 2,
+    documentId: "1",
+    version: 1,
+    evidenceOn: "2026-12-10",
+  }]);
 
   const detail = page.getByRole("dialog", { name: "Access review Q1" });
   await expect(detail.getByRole("heading", { name: "Access review Q1" })).toBeVisible();
@@ -183,6 +255,29 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await expect(details.getByText(sha256(first))).toHaveCount(0);
   await expect(details.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
   await expect(details.getByRole("button", { name: "Copy version 2 fingerprint" })).toBeVisible();
+
+  const pinFromPeek = detail.getByRole("button", { name: "Pin to control" });
+  await expect(pinFromPeek).toBeVisible();
+  await pinFromPeek.click();
+  const pinDrawer = page.getByRole("dialog", { name: "Pin to control" });
+  await expect(pinDrawer).toBeVisible();
+  await pinDrawer.getByRole("combobox", { name: /^Controls/ }).click();
+  await page.getByRole("option", { name: "Quarterly access review" }).click();
+  await page.keyboard.press("Escape");
+  await pinDrawer.getByLabel("Evidence date").fill("2026-12-11");
+  await pinDrawer.getByRole("button", { name: "Pin to control" }).click();
+  await expect(pinDrawer).toBeHidden();
+  await expect(detail).toBeVisible();
+  expect(pinWrites).toHaveLength(2);
+  expect(pinWrites[1]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^pin-/),
+    expectedRevision: 2,
+    documentId: "1",
+    version: 2,
+    evidenceOn: "2026-12-11",
+  });
 });
 
 test("refuses a file type outside the allow-list before uploading", async ({ page }) => {
@@ -305,6 +400,48 @@ test("keeps reviewers out of the documents section", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   expect(documentRequests).toBe(0);
+});
+
+test("a 403 on Documents isolates the refusal to the tab and leaves Checks and Requests reachable", async ({ page }) => {
+  await sessions(page, operator);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [], nextCursor: null } }));
+  await page.route(/\/api\/workspace\/evidence-requests(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        asOf: "2026-12-11",
+        counts: { collected: 0, dueSoon: 0, overdue: 0, stale: 0, neverProvided: 0, total: 0 },
+        matching: 0,
+        requests: [],
+        nextAfter: null,
+        owners: [],
+        controls: [],
+        frameworks: [],
+      },
+    }));
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ status: 403, json: { error: "document_access_denied" } }));
+
+  await page.goto("/evidence?section=documents");
+
+  const denied = page.getByRole("alert").filter({
+    has: page.getByRole("heading", { level: 2, name: "Documents unavailable" }),
+  });
+  await expect(denied).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+
+  const checksTab = page.getByRole("link", { name: "Checks", exact: true });
+  const requestsTab = page.getByRole("link", { name: "Requests", exact: true });
+  await expect(checksTab).toBeVisible();
+  await expect(requestsTab).toBeVisible();
+
+  await checksTab.click();
+  await expect(page).toHaveURL(/\/evidence(?:\?|$)/);
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Requests", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]section=requests/);
+  await expect(page.getByRole("heading", { name: "No evidence requests yet" })).toBeVisible();
 });
 
 test("operators reach documents from Evidence and upload there when the workspace has no checks", async ({ page }) => {
