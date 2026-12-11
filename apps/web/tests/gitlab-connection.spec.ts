@@ -602,7 +602,12 @@ test("shows unset emergency-change settings as 'Not set yet' (never a default) a
 test("records retrospective approval without client approvedAt and shows 400 self-approval refusal", async ({ page }) => {
   await mockSession(page, adminWithSettings);
   await mockCatalogAndRules(page, adminWithSettings);
-  await page.route(gitlabPath, (route) => route.fulfill({ json: statusPayload(adminWithSettings) }));
+  // A realistic GitLab project path, 50 characters: a group, three subgroups and a repository.
+  const groupedProjectPath = "northwind/platform/payments/ledger/billing-service";
+  const status = statusPayload(adminWithSettings);
+  await page.route(gitlabPath, (route) => route.fulfill({
+    json: { ...status, projects: [project({ pathWithNamespace: groupedProjectPath }), ...status.projects.slice(1)] },
+  }));
 
   const retroPayloads: Record<string, unknown>[] = [];
   await page.route(`${gitlabPath}/retrospective-approvals`, async (route) => {
@@ -661,8 +666,10 @@ test("records retrospective approval without client approvedAt and shows 400 sel
   await expect(receiptsTable).toContainText("!42");
   await expect(receiptsTable).toContainText("@bob-reviewer");
   await expect(receiptsTable.locator("time[datetime='2026-12-07T16:45:00Z']")).toBeVisible();
-  // A long approver address breaks at its separators, so the table keeps its columns at desktop width.
+  // A long project path and approver address break at their separators, so the table keeps its columns at desktop width.
+  await expect(receiptsTable).toContainText(`${groupedProjectPath} !42`);
   await expect(receiptsTable).toContainText("alexandra.konstantinopoulou@northwindindustries.example");
+  await expect(receiptsTable.getByRole("columnheader", { name: "Merge request", exact: true })).toBeVisible();
   await expect(receiptsTable.getByRole("columnheader", { name: "Approver", exact: true })).toBeVisible();
 });
 
