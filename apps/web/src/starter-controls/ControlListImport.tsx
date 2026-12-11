@@ -1,4 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,6 +7,24 @@ import type { ReactNode } from "react";
 import { problemText } from "../framework-packs/ImportPackDrawer";
 import { ContentStack, DividerRows, ItemLines } from "../ui/layout";
 import type { ControlListFormat, ControlListProblem } from "./transport";
+
+/** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
+const JSON_IMPORT_EXAMPLE = JSON.stringify(
+  {
+    formatVersion: 1,
+    controls: [
+      {
+        title: "Backups and restore tests",
+        objective: "Production data is backed up and restores are tested.",
+        scope: "Production databases",
+        reviewInterval: "quarterly",
+        requirements: ["CC7.5"],
+      },
+    ],
+  },
+  null,
+  2,
+);
 
 const listProblemText: Record<ControlListProblem["code"], string> = {
   ...problemText,
@@ -45,8 +64,16 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
         accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
         description={format === "csv"
           ? "Columns: title, objective, scope, review interval (monthly, quarterly, half-yearly or yearly), requirement codes separated by semicolons. A header row is optional."
-          : "An object with formatVersion 1 and a controls list."}
+          : "Fields: formatVersion (1) and controls, each with title, objective, scope, reviewInterval (monthly, quarterly, half_yearly or yearly) and optional requirements codes."}
         onChange={(value) => onFileChange(Array.isArray(value) ? value[0] ?? null : value)} />
+      {format === "json" && (
+        <CodeBlock
+          title="Example JSON"
+          language="json"
+          isWrapped
+          code={JSON_IMPORT_EXAMPLE}
+        />
+      )}
       {ownerPicker}
       {problems.length > 0 && (
         <Banner status="error" role="alert"

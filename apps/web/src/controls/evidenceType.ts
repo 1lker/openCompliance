@@ -15,6 +15,8 @@ type EvidenceFields = {
 
 export const NOT_SET = "not_set";
 export const NOT_SET_LABEL = "Not set";
+/** Matches `ITEM_TYPE_LABELS.record` in `evidence-items/transport.ts` for event-driven controls shown without a field label. */
+const EVENT_DRIVEN_ROW_LABEL = "Record kept as work happens";
 
 /** Every evidence type with its label and one line of help, in the order they are offered. */
 export const EVIDENCE_TYPES: { value: EvidenceType; label: string; description: string }[] = [
@@ -51,6 +53,16 @@ export function evidenceTypeLabel(type: EvidenceType | null | undefined) {
   return EVIDENCE_TYPES.find((option) => option.value === type)?.label ?? NOT_SET_LABEL;
 }
 
+/**
+ * Evidence type text for register rows where no "Evidence type" field label stands beside it:
+ * uses "Record kept as work happens" for event-driven controls and names the field when unset.
+ */
+export function registerEvidenceTypeLabel(type: EvidenceType | null | undefined): string {
+  if (!type) return `Evidence type: ${NOT_SET_LABEL}`;
+  if (type === "event_driven") return EVENT_DRIVEN_ROW_LABEL;
+  return evidenceTypeLabel(type);
+}
+
 /** Whether a control belongs in the register under `filter`; every control does without one. */
 export function matchesEvidenceTypeFilter(control: EvidenceFields, filter: EvidenceTypeFilter | undefined) {
   return filter === undefined || (control.evidenceCadence ?? NOT_SET) === filter;
@@ -59,6 +71,16 @@ export function matchesEvidenceTypeFilter(control: EvidenceFields, filter: Evide
 /** "Recurring evidence · Every quarter · 10 days of grace", "Automated test" or "Not set". */
 export function evidenceLabel(evidence: EvidenceFields) {
   const parts = [evidenceTypeLabel(evidence.evidenceCadence)];
+  if (evidence.evidenceInterval) parts.push(INTERVAL_LABELS[evidence.evidenceInterval]);
+  if (evidence.evidenceGraceDays) {
+    parts.push(`${evidence.evidenceGraceDays} ${evidence.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
+  }
+  return parts.join(" · ");
+}
+
+/** Register/list form of `evidenceLabel` where no "Evidence type" field label stands beside it. */
+export function registerEvidenceLabel(evidence: EvidenceFields) {
+  const parts = [registerEvidenceTypeLabel(evidence.evidenceCadence)];
   if (evidence.evidenceInterval) parts.push(INTERVAL_LABELS[evidence.evidenceInterval]);
   if (evidence.evidenceGraceDays) {
     parts.push(`${evidence.evidenceGraceDays} ${evidence.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
