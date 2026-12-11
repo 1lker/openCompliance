@@ -140804,8 +140804,7 @@
           "open_vulnerability",
           "open_change_record",
           "open_incident",
-          "open_incident_follow_up",
-          "answer_follow_up"
+          "open_incident_follow_up"
         ]
       },
       "WorkGroup": {
