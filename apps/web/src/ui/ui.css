@@ -1365,7 +1365,7 @@ a:has(.oc-break-at-separators) {
 
 /*
  * Match Astryx BaseTypeahead's defaultItem sizing (minWidth: 0; width: 100%) on custom renderItem
- * content and UnavailablePerson wrappers so TypeaheadItem truncates cleanly inside option slots.
+ * content and UnavailableOption wrappers so TypeaheadItem truncates cleanly inside option slots.
  */
 .oc-person-picker-option {
   min-inline-size: 0;
