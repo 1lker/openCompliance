@@ -456,70 +456,213 @@ fn append_aws_query(url: &mut Url, query: &[(&str, &str)]) {
     url.set_query(Some(&encoded));
 }
 
-fn agentcore_url(region: &str, path: &str, query: &[(&str, &str)]) -> Result<Url, CallError> {
-    let mut url = service_url("bedrock-agentcore-control", region, path)?;
+/// Operations called on the Amazon Bedrock AgentCore Control Plane (`bedrock-agentcore-control`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+enum AgentCoreOp {
+    ListAgentRuntimes = 0,
+    GetAgentRuntime = 1,
+    ListGateways = 2,
+    GetGateway = 3,
+    ListBrowsers = 4,
+    GetBrowser = 5,
+    ListCodeInterpreters = 6,
+    GetCodeInterpreter = 7,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct AgentCoreRoute {
+    op: AgentCoreOp,
+    method: Method,
+    request_uri: &'static str,
+}
+
+/// Exact HTTP method and `requestUri` template for all 8 Amazon Bedrock AgentCore Control Plane
+/// operations used by Open Compliance.
+///
+/// Source: AWS botocore service model
+/// `botocore/data/bedrock-agentcore-control/2023-06-05/service-2.json`
+/// (model format `2.0`, `apiVersion` `2023-06-05`, `uid` `bedrock-agentcore-control-2023-06-05`).
+static AGENTCORE_ROUTES: [AgentCoreRoute; 8] = [
+    AgentCoreRoute {
+        op: AgentCoreOp::ListAgentRuntimes,
+        method: Method::POST,
+        request_uri: "/runtimes/",
+    },
+    AgentCoreRoute {
+        op: AgentCoreOp::GetAgentRuntime,
+        method: Method::GET,
+        request_uri: "/runtimes/{agentRuntimeId}/",
+    },
+    AgentCoreRoute {
+        op: AgentCoreOp::ListGateways,
+        method: Method::GET,
+        request_uri: "/gateways/",
+    },
+    AgentCoreRoute {
+        op: AgentCoreOp::GetGateway,
+        method: Method::GET,
+        request_uri: "/gateways/{gatewayIdentifier}/",
+    },
+    AgentCoreRoute {
+        op: AgentCoreOp::ListBrowsers,
+        method: Method::POST,
+        request_uri: "/browsers",
+    },
+    AgentCoreRoute {
+        op: AgentCoreOp::GetBrowser,
+        method: Method::GET,
+        request_uri: "/browsers/{browserId}",
+    },
+    AgentCoreRoute {
+        op: AgentCoreOp::ListCodeInterpreters,
+        method: Method::POST,
+        request_uri: "/code-interpreters",
+    },
+    AgentCoreRoute {
+        op: AgentCoreOp::GetCodeInterpreter,
+        method: Method::GET,
+        request_uri: "/code-interpreters/{codeInterpreterId}",
+    },
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct AgentCoreRequest {
+    method: Method,
+    url: Url,
+}
+
+fn agentcore_route(op: AgentCoreOp) -> &'static AgentCoreRoute {
+    let route = &AGENTCORE_ROUTES[op as usize];
+    debug_assert_eq!(route.op, op);
+    route
+}
+
+fn agentcore_path(route: &AgentCoreRoute, resource_id: Option<&str>) -> Result<String, CallError> {
+    if let Some((prefix, rest)) = route.request_uri.split_once('{') {
+        let Some((_, suffix)) = rest.split_once('}') else {
+            return Err(CallError::Unavailable);
+        };
+        let Some(trimmed) = resource_id.map(str::trim).filter(|s| !s.is_empty()) else {
+            return Err(CallError::Unavailable);
+        };
+        Ok(format!(
+            "{prefix}{}{suffix}",
+            sigv4::aws_uri_encode(trimmed, true)
+        ))
+    } else if resource_id.is_some() {
+        Err(CallError::Unavailable)
+    } else {
+        Ok(route.request_uri.to_owned())
+    }
+}
+
+fn agentcore_request(
+    op: AgentCoreOp,
+    region: &str,
+    resource_id: Option<&str>,
+    query: &[(&str, &str)],
+) -> Result<AgentCoreRequest, CallError> {
+    let route = agentcore_route(op);
+    let path = agentcore_path(route, resource_id)?;
+    let mut url = service_url("bedrock-agentcore-control", region, &path)?;
     append_aws_query(&mut url, query);
-    Ok(url)
+    Ok(AgentCoreRequest {
+        method: route.method.clone(),
+        url,
+    })
 }
 
-fn agentcore_resource_path(prefix: &str, resource_id: &str) -> Result<String, CallError> {
-    let trimmed = resource_id.trim();
-    if trimmed.is_empty() {
-        return Err(CallError::Unavailable);
-    }
-    Ok(format!("{prefix}/{}", sigv4::aws_uri_encode(trimmed, true)))
+async fn send_agentcore(
+    session: &Session,
+    req: &AgentCoreRequest,
+    region: &str,
+) -> Result<Value, AwsRequestError> {
+    let request = JsonRequest {
+        method: req.method.clone(),
+        url: &req.url,
+        region,
+        service: AGENTCORE_SERVICE,
+        content_type: None,
+        amz_target: None,
+    };
+    sigv4::send_json_detailed_with_retry(session, &request, None).await
 }
 
-fn agent_runtimes_url(
+fn agent_runtimes_request(
     region: &str,
     max_results: u32,
     token: Option<&str>,
-) -> Result<Url, CallError> {
+) -> Result<AgentCoreRequest, CallError> {
     let limit = max_results.to_string();
     let mut query = vec![("maxResults", limit.as_str())];
     if let Some(next) = token {
         query.push(("nextToken", next));
     }
-    agentcore_url(region, "/runtimes", &query)
+    agentcore_request(AgentCoreOp::ListAgentRuntimes, region, None, &query)
 }
 
-fn agent_gateways_url(
+fn agent_runtime_request(region: &str, runtime_id: &str) -> Result<AgentCoreRequest, CallError> {
+    agentcore_request(AgentCoreOp::GetAgentRuntime, region, Some(runtime_id), &[])
+}
+
+fn agent_gateways_request(
     region: &str,
     max_results: u32,
     token: Option<&str>,
-) -> Result<Url, CallError> {
+) -> Result<AgentCoreRequest, CallError> {
     let limit = max_results.to_string();
     let mut query = vec![("maxResults", limit.as_str())];
     if let Some(next) = token {
         query.push(("nextToken", next));
     }
-    agentcore_url(region, "/gateways", &query)
+    agentcore_request(AgentCoreOp::ListGateways, region, None, &query)
 }
 
-fn agent_browsers_url(
+fn agent_gateway_request(region: &str, gateway_id: &str) -> Result<AgentCoreRequest, CallError> {
+    agentcore_request(AgentCoreOp::GetGateway, region, Some(gateway_id), &[])
+}
+
+fn agent_browsers_request(
     region: &str,
     max_results: u32,
     token: Option<&str>,
-) -> Result<Url, CallError> {
+) -> Result<AgentCoreRequest, CallError> {
     let limit = max_results.to_string();
     let mut query = vec![("maxResults", limit.as_str()), ("type", "CUSTOM")];
     if let Some(next) = token {
         query.push(("nextToken", next));
     }
-    agentcore_url(region, "/browsers", &query)
+    agentcore_request(AgentCoreOp::ListBrowsers, region, None, &query)
 }
 
-fn agent_code_interpreters_url(
+fn agent_browser_request(region: &str, browser_id: &str) -> Result<AgentCoreRequest, CallError> {
+    agentcore_request(AgentCoreOp::GetBrowser, region, Some(browser_id), &[])
+}
+
+fn agent_code_interpreters_request(
     region: &str,
     max_results: u32,
     token: Option<&str>,
-) -> Result<Url, CallError> {
+) -> Result<AgentCoreRequest, CallError> {
     let limit = max_results.to_string();
     let mut query = vec![("maxResults", limit.as_str()), ("type", "CUSTOM")];
     if let Some(next) = token {
         query.push(("nextToken", next));
     }
-    agentcore_url(region, "/code-interpreters", &query)
+    agentcore_request(AgentCoreOp::ListCodeInterpreters, region, None, &query)
+}
+
+fn agent_code_interpreter_request(
+    region: &str,
+    code_interpreter_id: &str,
+) -> Result<AgentCoreRequest, CallError> {
+    agentcore_request(
+        AgentCoreOp::GetCodeInterpreter,
+        region,
+        Some(code_interpreter_id),
+        &[],
+    )
 }
 
 /// Returns true iff AWS explicitly returned a documented unsupported-Region error code (never
@@ -598,23 +741,6 @@ where
     Err(err.classify())
 }
 
-async fn send_agentcore(
-    session: &Session,
-    method: Method,
-    url: &Url,
-    region: &str,
-) -> Result<Value, AwsRequestError> {
-    let request = JsonRequest {
-        method,
-        url,
-        region,
-        service: AGENTCORE_SERVICE,
-        content_type: None,
-        amz_target: None,
-    };
-    sigv4::send_json_detailed_with_retry(session, &request, None).await
-}
-
 fn parse_agent_runtimes_page(body: &Value) -> Result<Page<AgentRuntimeSummary>, CallError> {
     let obj = require_object(body)?;
     let list = optional_array(obj, "agentRuntimes")?;
@@ -658,8 +784,8 @@ pub(super) async fn agent_runtimes(
     if token.is_none() && session.is_agentcore_unavailable_in(region) {
         return Ok(RegionalService::NotAvailableInRegion);
     }
-    let url = agent_runtimes_url(region, AGENT_RUNTIMES_PAGE, token.as_deref())?;
-    match send_agentcore(session, Method::POST, &url, region).await {
+    let req = agent_runtimes_request(region, AGENT_RUNTIMES_PAGE, token.as_deref())?;
+    match send_agentcore(session, &req, region).await {
         Ok(body) => Ok(RegionalService::Available(parse_agent_runtimes_page(
             &body,
         )?)),
@@ -681,9 +807,8 @@ pub(super) async fn agent_runtime(
     region: &str,
     runtime_id: &str,
 ) -> Result<AgentRuntimeDetails, CallError> {
-    let path = agentcore_resource_path("/runtimes", runtime_id)?;
-    let url = agentcore_url(region, &path, &[])?;
-    let body = send_agentcore(session, Method::GET, &url, region)
+    let req = agent_runtime_request(region, runtime_id)?;
+    let body = send_agentcore(session, &req, region)
         .await
         .map_err(|err| err.classify())?;
     parse_agent_runtime_details(&body)
@@ -725,8 +850,8 @@ pub(super) async fn agent_gateways(
     if token.is_none() && session.is_agentcore_unavailable_in(region) {
         return Ok(RegionalService::NotAvailableInRegion);
     }
-    let url = agent_gateways_url(region, AGENT_GATEWAYS_PAGE, token.as_deref())?;
-    match send_agentcore(session, Method::GET, &url, region).await {
+    let req = agent_gateways_request(region, AGENT_GATEWAYS_PAGE, token.as_deref())?;
+    match send_agentcore(session, &req, region).await {
         Ok(body) => Ok(RegionalService::Available(parse_agent_gateways_page(
             &body,
         )?)),
@@ -748,9 +873,8 @@ pub(super) async fn agent_gateway(
     region: &str,
     gateway_id: &str,
 ) -> Result<AgentGatewayDetails, CallError> {
-    let path = agentcore_resource_path("/gateways", gateway_id)?;
-    let url = agentcore_url(region, &path, &[])?;
-    let body = send_agentcore(session, Method::GET, &url, region)
+    let req = agent_gateway_request(region, gateway_id)?;
+    let body = send_agentcore(session, &req, region)
         .await
         .map_err(|err| err.classify())?;
     parse_agent_gateway_details(&body)
@@ -794,8 +918,8 @@ pub(super) async fn agent_browsers(
     if token.is_none() && session.is_agentcore_unavailable_in(region) {
         return Ok(RegionalService::NotAvailableInRegion);
     }
-    let url = agent_browsers_url(region, AGENT_BROWSERS_PAGE, token.as_deref())?;
-    match send_agentcore(session, Method::POST, &url, region).await {
+    let req = agent_browsers_request(region, AGENT_BROWSERS_PAGE, token.as_deref())?;
+    match send_agentcore(session, &req, region).await {
         Ok(body) => Ok(RegionalService::Available(parse_agent_browsers_page(
             &body,
         )?)),
@@ -817,9 +941,8 @@ pub(super) async fn agent_browser(
     region: &str,
     browser_id: &str,
 ) -> Result<AgentBrowserDetails, CallError> {
-    let path = agentcore_resource_path("/browsers", browser_id)?;
-    let url = agentcore_url(region, &path, &[])?;
-    let body = send_agentcore(session, Method::GET, &url, region)
+    let req = agent_browser_request(region, browser_id)?;
+    let body = send_agentcore(session, &req, region)
         .await
         .map_err(|err| err.classify())?;
     parse_agent_browser_details(&body)
@@ -867,8 +990,9 @@ pub(super) async fn agent_code_interpreters(
     if token.is_none() && session.is_agentcore_unavailable_in(region) {
         return Ok(RegionalService::NotAvailableInRegion);
     }
-    let url = agent_code_interpreters_url(region, AGENT_CODE_INTERPRETERS_PAGE, token.as_deref())?;
-    match send_agentcore(session, Method::POST, &url, region).await {
+    let req =
+        agent_code_interpreters_request(region, AGENT_CODE_INTERPRETERS_PAGE, token.as_deref())?;
+    match send_agentcore(session, &req, region).await {
         Ok(body) => Ok(RegionalService::Available(
             parse_agent_code_interpreters_page(&body)?,
         )),
@@ -890,12 +1014,44 @@ pub(super) async fn agent_code_interpreter(
     region: &str,
     code_interpreter_id: &str,
 ) -> Result<AgentCodeInterpreterDetails, CallError> {
-    let path = agentcore_resource_path("/code-interpreters", code_interpreter_id)?;
-    let url = agentcore_url(region, &path, &[])?;
-    let body = send_agentcore(session, Method::GET, &url, region)
+    let req = agent_code_interpreter_request(region, code_interpreter_id)?;
+    let body = send_agentcore(session, &req, region)
         .await
         .map_err(|err| err.classify())?;
     parse_agent_code_interpreter_details(&body)
+}
+
+fn agentcore_probe_request(
+    probe: CriticalProbe,
+    region: &str,
+) -> Result<(AgentCoreRequest, &'static [&'static str]), CallError> {
+    let (req, not_found): (AgentCoreRequest, &'static [&'static str]) = match probe {
+        CriticalProbe::AgentRuntimes => (agent_runtimes_request(region, PROBE_PAGE, None)?, &[]),
+        CriticalProbe::AgentRuntime => (
+            agent_runtime_request(region, AGENTCORE_UNDERSCORE_PROBE_ID)?,
+            missing::AGENTCORE,
+        ),
+        CriticalProbe::AgentGateways => (agent_gateways_request(region, PROBE_PAGE, None)?, &[]),
+        CriticalProbe::AgentGateway => (
+            agent_gateway_request(region, AGENTCORE_GATEWAY_PROBE_ID)?,
+            missing::AGENTCORE,
+        ),
+        CriticalProbe::AgentBrowsers => (agent_browsers_request(region, PROBE_PAGE, None)?, &[]),
+        CriticalProbe::AgentBrowser => (
+            agent_browser_request(region, AGENTCORE_UNDERSCORE_PROBE_ID)?,
+            missing::AGENTCORE,
+        ),
+        CriticalProbe::AgentCodeInterpreters => (
+            agent_code_interpreters_request(region, PROBE_PAGE, None)?,
+            &[],
+        ),
+        CriticalProbe::AgentCodeInterpreter => (
+            agent_code_interpreter_request(region, AGENTCORE_UNDERSCORE_PROBE_ID)?,
+            missing::AGENTCORE,
+        ),
+        _ => return Err(CallError::Unavailable),
+    };
+    Ok((req, not_found))
 }
 
 /// Probes one Bedrock AgentCore permission in `region`, returning `NotAvailableInRegion` when the
@@ -909,66 +1065,8 @@ pub(super) async fn probe_bedrock_agentcore(
     if session.is_agentcore_unavailable_in(region) {
         return Ok(RegionalService::NotAvailableInRegion);
     }
-    let (method, url, not_found): (Method, Url, &[&str]) = match probe {
-        CriticalProbe::AgentRuntimes => (
-            Method::POST,
-            agent_runtimes_url(region, PROBE_PAGE, None)?,
-            &[],
-        ),
-        CriticalProbe::AgentRuntime => (
-            Method::GET,
-            agentcore_url(
-                region,
-                &agentcore_resource_path("/runtimes", AGENTCORE_UNDERSCORE_PROBE_ID)?,
-                &[],
-            )?,
-            missing::AGENTCORE,
-        ),
-        CriticalProbe::AgentGateways => (
-            Method::GET,
-            agent_gateways_url(region, PROBE_PAGE, None)?,
-            &[],
-        ),
-        CriticalProbe::AgentGateway => (
-            Method::GET,
-            agentcore_url(
-                region,
-                &agentcore_resource_path("/gateways", AGENTCORE_GATEWAY_PROBE_ID)?,
-                &[],
-            )?,
-            missing::AGENTCORE,
-        ),
-        CriticalProbe::AgentBrowsers => (
-            Method::POST,
-            agent_browsers_url(region, PROBE_PAGE, None)?,
-            &[],
-        ),
-        CriticalProbe::AgentBrowser => (
-            Method::GET,
-            agentcore_url(
-                region,
-                &agentcore_resource_path("/browsers", AGENTCORE_UNDERSCORE_PROBE_ID)?,
-                &[],
-            )?,
-            missing::AGENTCORE,
-        ),
-        CriticalProbe::AgentCodeInterpreters => (
-            Method::POST,
-            agent_code_interpreters_url(region, PROBE_PAGE, None)?,
-            &[],
-        ),
-        CriticalProbe::AgentCodeInterpreter => (
-            Method::GET,
-            agentcore_url(
-                region,
-                &agentcore_resource_path("/code-interpreters", AGENTCORE_UNDERSCORE_PROBE_ID)?,
-                &[],
-            )?,
-            missing::AGENTCORE,
-        ),
-        _ => return Err(CallError::Unavailable),
-    };
-    match send_agentcore(session, method, &url, region).await {
+    let (req, not_found) = agentcore_probe_request(probe, region)?;
+    match send_agentcore(session, &req, region).await {
         Ok(_) => Ok(RegionalService::Available(())),
         Err(err) => {
             let outcome = classify_agentcore_probe_error_with(&err, not_found, || {
@@ -1784,14 +1882,17 @@ mod tests {
     #[test]
     fn agent_browsers_page_size_matches_documented_cap_of_50() {
         assert_eq!(AGENT_BROWSERS_PAGE, 50);
-        let url = agent_browsers_url("us-east-1", AGENT_BROWSERS_PAGE, Some("tok+1/2")).unwrap();
+        let req =
+            agent_browsers_request("us-east-1", AGENT_BROWSERS_PAGE, Some("tok+1/2")).unwrap();
+        assert_eq!(req.method, Method::POST);
         assert_eq!(
-            url.as_str(),
+            req.url.as_str(),
             "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=50&type=CUSTOM&nextToken=tok%2B1%2F2"
         );
-        let probe_url = agent_browsers_url("us-east-1", PROBE_PAGE, None).unwrap();
+        let probe_req = agent_browsers_request("us-east-1", PROBE_PAGE, None).unwrap();
+        assert_eq!(probe_req.method, Method::POST);
         assert_eq!(
-            probe_url.as_str(),
+            probe_req.url.as_str(),
             "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=1&type=CUSTOM"
         );
     }
@@ -2365,16 +2466,112 @@ mod tests {
         };
         let now = test_signing_time();
 
-        let browsers_url =
-            agent_browsers_url("us-east-1", AGENT_BROWSERS_PAGE, Some("a b+c")).unwrap();
-        assert_eq!(
-            browsers_url.as_str(),
-            "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=50&type=CUSTOM&nextToken=a%20b%2Bc"
-        );
-        let agent_headers = sign_headers(
+        // Pin all 8 Amazon Bedrock AgentCore Control Plane operations (HTTP method and exact
+        // `requestUri` path, including trailing `/` where declared) against AWS botocore service
+        // model `botocore/data/bedrock-agentcore-control/2023-06-05/service-2.json`
+        // (model format `2.0`, `apiVersion` `2023-06-05`, `uid`
+        // `bedrock-agentcore-control-2023-06-05`).
+        let agentcore_requests = [
+            (
+                "ListAgentRuntimes",
+                agent_runtimes_request("us-east-1", AGENT_RUNTIMES_PAGE, Some("a b+c")).unwrap(),
+                Method::POST,
+                "/runtimes/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/runtimes/?maxResults=100&nextToken=a%20b%2Bc",
+            ),
+            (
+                "GetAgentRuntime",
+                agent_runtime_request("us-east-1", "support_agent-0123456789").unwrap(),
+                Method::GET,
+                "/runtimes/support_agent-0123456789/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/runtimes/support_agent-0123456789/",
+            ),
+            (
+                "ListGateways",
+                agent_gateways_request("us-east-1", AGENT_GATEWAYS_PAGE, Some("gw+1")).unwrap(),
+                Method::GET,
+                "/gateways/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/gateways/?maxResults=1000&nextToken=gw%2B1",
+            ),
+            (
+                "GetGateway",
+                agent_gateway_request("us-east-1", "tools-gw-0123456789").unwrap(),
+                Method::GET,
+                "/gateways/tools-gw-0123456789/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/gateways/tools-gw-0123456789/",
+            ),
+            (
+                "ListBrowsers",
+                agent_browsers_request("us-east-1", AGENT_BROWSERS_PAGE, Some("a b+c")).unwrap(),
+                Method::POST,
+                "/browsers",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=50&type=CUSTOM&nextToken=a%20b%2Bc",
+            ),
+            (
+                "GetBrowser",
+                agent_browser_request("us-east-1", "br_1-0123456789").unwrap(),
+                Method::GET,
+                "/browsers/br_1-0123456789",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers/br_1-0123456789",
+            ),
+            (
+                "ListCodeInterpreters",
+                agent_code_interpreters_request(
+                    "us-east-1",
+                    AGENT_CODE_INTERPRETERS_PAGE,
+                    Some("ci/2"),
+                )
+                .unwrap(),
+                Method::POST,
+                "/code-interpreters",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/code-interpreters?maxResults=100&type=CUSTOM&nextToken=ci%2F2",
+            ),
+            (
+                "GetCodeInterpreter",
+                agent_code_interpreter_request("us-east-1", "ci_1-0123456789").unwrap(),
+                Method::GET,
+                "/code-interpreters/ci_1-0123456789",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/code-interpreters/ci_1-0123456789",
+            ),
+        ];
+        assert_eq!(agentcore_requests.len(), AGENTCORE_ROUTES.len());
+        for (op_name, req, expected_method, expected_path, expected_url) in &agentcore_requests {
+            assert_eq!(&req.method, expected_method, "{op_name} method");
+            assert_eq!(req.url.path(), *expected_path, "{op_name} path");
+            assert_eq!(req.url.as_str(), *expected_url, "{op_name} url");
+            let agent_headers = sign_headers(
+                &SignInput {
+                    method: req.method.as_str(),
+                    url: &req.url,
+                    region: "us-east-1",
+                    service: AGENTCORE_SERVICE,
+                    body: b"",
+                    extra_headers: &[],
+                },
+                &creds,
+                now,
+            )
+            .unwrap();
+            let auth = agent_headers["authorization"].to_str().unwrap();
+            assert!(
+                auth.starts_with(
+                    "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY/20261211/us-east-1/bedrock-agentcore/aws4_request,"
+                ),
+                "{op_name}: {auth}"
+            );
+        }
+
+        // SigV4 canonical URI must commit the trailing slash so `/runtimes/` and `/runtimes`
+        // produce distinct signatures.
+        let runtimes_with_slash = &agentcore_requests[0].1;
+        let runtimes_without_slash = Url::parse(
+            "https://bedrock-agentcore-control.us-east-1.amazonaws.com/runtimes?maxResults=100&nextToken=a%20b%2Bc",
+        )
+        .unwrap();
+        let signed_with_slash = sign_headers(
             &SignInput {
-                method: "POST",
-                url: &browsers_url,
+                method: runtimes_with_slash.method.as_str(),
+                url: &runtimes_with_slash.url,
                 region: "us-east-1",
                 service: AGENTCORE_SERVICE,
                 body: b"",
@@ -2384,12 +2581,101 @@ mod tests {
             now,
         )
         .unwrap();
-        assert!(agent_headers["authorization"]
-            .to_str()
-            .unwrap()
-            .starts_with(
-                "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY/20261211/us-east-1/bedrock-agentcore/aws4_request,"
-            ));
+        let signed_without_slash = sign_headers(
+            &SignInput {
+                method: "POST",
+                url: &runtimes_without_slash,
+                region: "us-east-1",
+                service: AGENTCORE_SERVICE,
+                body: b"",
+                extra_headers: &[],
+            },
+            &creds,
+            now,
+        )
+        .unwrap();
+        assert_ne!(
+            signed_with_slash["authorization"],
+            signed_without_slash["authorization"],
+            "SigV4 canonical URI must distinguish trailing-slash routes"
+        );
+
+        // Pin all 8 Verify-connection permission probes against the same service model routes.
+        let agentcore_probes = [
+            (
+                CriticalProbe::AgentRuntimes,
+                Method::POST,
+                "/runtimes/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/runtimes/?maxResults=1",
+                &[][..],
+            ),
+            (
+                CriticalProbe::AgentRuntime,
+                Method::GET,
+                "/runtimes/oc_permission_probe-0000000000/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/runtimes/oc_permission_probe-0000000000/",
+                missing::AGENTCORE,
+            ),
+            (
+                CriticalProbe::AgentGateways,
+                Method::GET,
+                "/gateways/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/gateways/?maxResults=1",
+                &[][..],
+            ),
+            (
+                CriticalProbe::AgentGateway,
+                Method::GET,
+                "/gateways/oc-permission-probe-0000000000/",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/gateways/oc-permission-probe-0000000000/",
+                missing::AGENTCORE,
+            ),
+            (
+                CriticalProbe::AgentBrowsers,
+                Method::POST,
+                "/browsers",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers?maxResults=1&type=CUSTOM",
+                &[][..],
+            ),
+            (
+                CriticalProbe::AgentBrowser,
+                Method::GET,
+                "/browsers/oc_permission_probe-0000000000",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/browsers/oc_permission_probe-0000000000",
+                missing::AGENTCORE,
+            ),
+            (
+                CriticalProbe::AgentCodeInterpreters,
+                Method::POST,
+                "/code-interpreters",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/code-interpreters?maxResults=1&type=CUSTOM",
+                &[][..],
+            ),
+            (
+                CriticalProbe::AgentCodeInterpreter,
+                Method::GET,
+                "/code-interpreters/oc_permission_probe-0000000000",
+                "https://bedrock-agentcore-control.us-east-1.amazonaws.com/code-interpreters/oc_permission_probe-0000000000",
+                missing::AGENTCORE,
+            ),
+        ];
+        for (probe, expected_method, expected_path, expected_url, expected_missing) in
+            agentcore_probes
+        {
+            let (req, not_found) = agentcore_probe_request(probe, "us-east-1").unwrap();
+            assert_eq!(req.method, expected_method, "{probe:?} method");
+            assert_eq!(req.url.path(), expected_path, "{probe:?} path");
+            assert_eq!(req.url.as_str(), expected_url, "{probe:?} url");
+            assert_eq!(not_found, expected_missing, "{probe:?} not_found");
+        }
+        assert_eq!(
+            agent_runtime_request("us-east-1", "id/1").unwrap().url.path(),
+            "/runtimes/id%2F1/"
+        );
+        assert_eq!(
+            agent_runtime_request("us-east-1", "   "),
+            Err(CallError::Unavailable)
+        );
 
         let sm_url = service_url("api.sagemaker", "eusc-de-east-1", "/").unwrap();
         assert_eq!(
