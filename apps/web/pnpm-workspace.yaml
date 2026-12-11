@@ -2,3 +2,6 @@ allowBuilds:
   "@astryxdesign/cli": false
   "@astryxdesign/core": false
   esbuild: true
+
+overrides:
+  "css-what@^8.0.0": "^8.1.0"

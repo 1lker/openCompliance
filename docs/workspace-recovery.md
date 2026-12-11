@@ -2,7 +2,7 @@
 
 The PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. It also holds audit engagements, their exact evidence selections, external report records, restore-drill records, and feedback. A backup preserves the authentication mode safeguards and excludes browser sessions, unused preview codes, and pending OIDC exchanges. Restored users sign in again.
 
-Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration and provider credentials in your secret manager. Save any downloaded verification bundles separately if you use them outside the application.
+Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration, provider credentials, and the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) in your secret manager alongside your backups. Without the same encryption secret on restore, sealed workspace handoff signing keys and stored connector credentials cannot be opened. Save any downloaded verification bundles separately if you use them outside the application.
 
 `scripts/workspace-recovery.sh` supports:
 - **Bundled Compose PostgreSQL** (`compose.yaml`, optionally with `compose.evidence-store.yaml`)
@@ -54,7 +54,7 @@ The helper creates a new directory containing `database.dump`, optional `evidenc
 - `databaseDigest`: SHA-256 of `database.dump`
 - `evidenceDigest`: SHA-256 of `evidence.tar` (when `storageMode` is `external`)
 - `backupTakenAt`: UTC timestamp when the backup was taken
-- `secretReferences`: list of secret reference **names** used by the deployment (environment secret names, Compose secret declarations on `app` and `proxy`, and `connector_inventory.secret_reference` names). **No secret values are ever written to the manifest.**
+- `secretReferences`: list of secret reference **names** used by the deployment (environment secret names such as `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, Compose secret declarations on `app` and `proxy`, and `connector_inventory.secret_reference` names). **No secret values are ever written to the manifest.** Keep the referenced secret files—especially the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`)—with your backup secrets so they can be supplied on restore.
 
 Legacy single-line v1 (`open-compliance-postgres-v1`) and v2 (`open-compliance-postgres-evidence-v2`) manifests remain accepted on restore.
 
@@ -95,15 +95,23 @@ scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07
 
 Restore verifies the manifest format, SHA-256 checksums for `database.dump` (and `evidence.tar`), rejects archived transient sign-in tables (`sessions`, `access_codes`, `oidc_login_attempts`), checks external PostgreSQL major-version compatibility before writing anything, verifies the target database is empty, applies `pg_restore --no-owner --no-privileges` and records the paused `unconfirmed` state (with backup timestamp and digest) atomically inside one `psql --single-transaction` transaction, and prints any `secretReferences` from the manifest that are missing on the target (names only, never secret values; unmounted target `*_FILE` paths fail safe and are reported missing). Because restore and pause commit in the same transaction, no concurrent reader can observe the restored copy as active `production`, and any error rolls back the entire restore.
 
+If the source deployment used the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, for example with `-f compose.encryption-secret.yaml`), supply that same secret file on the restored target before opening traffic. Without it, signed audit handoff exports fail with `409 handoff_signing_not_configured` (or `handoff_signing_key_unreadable` if a different secret is supplied) and sealed connector credentials cannot be opened.
+
 ## Verify an isolated restore
 
-With the restored database and any private evidence volume ready, run `verify-recovery` before opening traffic:
+With the restored database, any private evidence volume, and the server encryption secret ready, run `verify-recovery` before opening traffic:
 
 ```sh
 docker compose -p open-compliance-recovered -f compose.yaml run --rm --no-deps --pull never -T app verify-recovery
 ```
 
-Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. The command is strictly read-only and makes zero connector requests.
+Include `-f compose.evidence-store.yaml` and `-f compose.encryption-secret.yaml` (with `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) whenever the source deployment used them.
+
+Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. `verify-recovery` also checks every active signing key and sealed connector credential in the restored database and reports `encryptionSecret`:
+- `verified` or `not_referenced`: every stored signing key and sealed credential opens with the configured secret, or none exist in the database.
+- `secret_required`, `invalid_secret`, or `unverified`: the database holds signing keys or sealed credentials and `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is missing, unreadable/invalid, or cannot open them. `verify-recovery` prints a `WARNING:` on `stderr` without printing any secret or key. Supply the original encryption secret before cutting over to production.
+
+The command is strictly read-only and makes zero connector requests.
 
 ## Confirm instance identity (`production` vs `drill`)
 

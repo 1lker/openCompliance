@@ -107,6 +107,18 @@ pub enum RecoveryPrivateEvidence {
     NotChecked,
 }
 
+/// Sealed-secret verification state reported by `verify-recovery`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RecoveryEncryptionSecret {
+    Verified,
+    NotReferenced,
+    SecretRequired,
+    InvalidSecret,
+    Unverified,
+    NotChecked,
+}
+
 /// Structured output of `open-compliance-api verify-recovery`, also accepted when recording a
 /// restore drill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -115,6 +127,9 @@ pub struct RecoveryVerificationReport {
     pub database: RecoveryDatabaseState,
     pub transient_sign_in: RecoveryTransientSignIn,
     pub private_evidence: RecoveryPrivateEvidence,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub encryption_secret: Option<RecoveryEncryptionSecret>,
 }
 
 impl RecoveryVerificationReport {
@@ -127,6 +142,35 @@ impl RecoveryVerificationReport {
                 self.private_evidence,
                 RecoveryPrivateEvidence::Verified | RecoveryPrivateEvidence::NotReferenced
             )
+    }
+
+    /// Operator warning when the restored database holds signing keys or sealed credentials that
+    /// cannot be opened with the configured encryption secret. Static wording only: never prints
+    /// any secret or key material.
+    pub const fn encryption_secret_warning(&self) -> Option<&'static str> {
+        match self.encryption_secret {
+            Some(RecoveryEncryptionSecret::SecretRequired) => Some(
+                "The restored database holds signing keys or sealed connector credentials, but \
+                 OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is not set. Supply the original \
+                 encryption secret on restore, or signed handoff exports and sealed connector \
+                 runs will fail.",
+            ),
+            Some(RecoveryEncryptionSecret::InvalidSecret) => Some(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is missing, unreadable, or shorter than \
+                 32 bytes. Supply a readable encryption secret file before opening traffic.",
+            ),
+            Some(RecoveryEncryptionSecret::Unverified) => Some(
+                "The configured OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE cannot open one or more \
+                 signing keys or sealed connector credentials in the restored database. Supply \
+                 the original encryption secret from the source deployment before opening traffic.",
+            ),
+            None
+            | Some(
+                RecoveryEncryptionSecret::Verified
+                | RecoveryEncryptionSecret::NotReferenced
+                | RecoveryEncryptionSecret::NotChecked,
+            ) => None,
+        }
     }
 }
 
