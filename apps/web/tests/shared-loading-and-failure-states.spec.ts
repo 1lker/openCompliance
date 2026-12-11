@@ -651,6 +651,6 @@ test("RetireScopeDialog shows PageFailure with Retry on open-work load failure, 
   expect(detailReads).toBe(detailReadsBefore);
   expect(revisionReads).toBe(revisionReadsBefore);
   expect(retireWrites).toBe(0);
-  await expect(dateField).toHaveValue("2027-01-15");
+  await expect(dateField).toHaveValue("15 Jan 2027");
   await expect(reasonField).toHaveValue("Decommissioned legacy EU region.");
 });

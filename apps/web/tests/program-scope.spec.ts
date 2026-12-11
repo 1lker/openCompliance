@@ -465,7 +465,8 @@ test("retires an entry from its detail with a required reason and lists open req
   expect(retirements).toHaveLength(0);
   await dialog.getByLabel(/First day out of scope/).fill(retiredOn);
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
-  await expect(dialog.getByText("31 Dec 2026", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel(/First day out of scope/)).toHaveAttribute("type", "text");
+  await expect(dialog.getByLabel(/First day out of scope/)).toHaveValue("31 Dec 2026");
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   await expect(dialog).toBeHidden();
   expect(retirements).toEqual([{
@@ -1069,12 +1070,14 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("heading", { name: "First-day corrections" })).toHaveCount(0);
 
-  // Open correction dialog from More actions.
+  // Open correction dialog from More actions: peek closes in its place and DateField uses the unified default.
   await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
   await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("2026-12-01");
+  await expect(peek).toBeHidden();
+  await expect(dialog.getByLabel(/First day in scope/)).toHaveAttribute("type", "text");
+  await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("1 Dec 2026");
   const dialogScan = await scanAccessibility(page, (axe) =>
     axe.include("form.oc-dialog-form").withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(dialogScan.violations.map(({ id }) => id)).toEqual([]);
@@ -1143,7 +1146,9 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await multiPeek.getByRole("button", { name: `More actions for ${multiEntry.name}` }).click();
   await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
   const multiDialog = page.getByRole("dialog", { name: "Correct first day in scope" });
-  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveValue("2026-06-01");
+  await expect(multiDialog).toBeVisible();
+  await expect(multiPeek).toBeHidden();
+  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveValue("1 Jun 2026");
   await multiDialog.getByLabel(/First day in scope/).fill("2026-06-02");
   await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Moved past retirement.");
   await multiDialog.getByRole("button", { name: "Save correction", exact: true }).click();
