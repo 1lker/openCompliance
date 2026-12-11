@@ -13,7 +13,7 @@ import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
 import { DividerRows, InlineRow, Region, RowWithAction } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -45,11 +45,15 @@ function rememberFrameworkRows(access: WorkspaceAccess, count: number) {
   }
 }
 
-/** Skeleton bars while the packs load: what this device last saw, one the first time, and three where it saw the empty state, as the queue and Recent activity reserve. */
-function frameworkSkeletonRows(access: WorkspaceAccess): number {
+/**
+ * The placeholder while the packs load: as many framework rows as this device last saw, one the first time, and three
+ * bars where it saw the empty state, as the queue and Recent activity reserve.
+ */
+function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
+  const label = "Loading active frameworks";
   const remembered = rememberedFrameworkRows(access);
-  if (remembered === 0) return isRoleRestricted(access, "frameworks") ? 1 : 3;
-  return remembered ?? 1;
+  if (remembered === 0) return <RegionSkeleton label={label} rows={isRoleRestricted(access, "frameworks") ? 1 : 3} />;
+  return <DividerRowsSkeleton label={label} rows={remembered ?? 1} lines={1} />;
 }
 
 /** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
@@ -77,7 +81,7 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
   if (!loaded) {
     return failed
       ? <Text color="secondary">Framework counts not available</Text>
-      : <RegionSkeleton label="Loading active frameworks" rows={frameworkSkeletonRows(access)} />;
+      : <FrameworkRowsSkeleton access={access} />;
   }
   if (active.length === 0) {
     if (isRoleRestricted(access, "frameworks")) return null;

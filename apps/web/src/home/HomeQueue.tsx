@@ -13,7 +13,7 @@ import { sessionScopeKey } from "../shared/access";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/layout";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
@@ -21,7 +21,6 @@ import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads
 const HEADING_ID = "home-queue-heading";
 /** Rows reserved while loading until this device has seen the member's queue once. */
 const DEFAULT_QUEUE_ROWS = 3;
-const MAX_SKELETON_ROWS_WIDE = 35;
 const MAX_SKELETON_ROWS_NARROW = 16;
 
 function queueRowsKey(access: WorkspaceAccess) {
@@ -48,13 +47,23 @@ function rememberQueueRows(access: WorkspaceAccess, count: number) {
   }
 }
 
-/** Maps a queue row count to `RegionSkeleton` bars (48 px stride) matching the rendered `WorkTable` height. */
-function queueSkeletonRows(rowCount: number | undefined, narrow: boolean): number {
+/** Maps a narrow queue row count to `RegionSkeleton` bars (48 px stride) matching the stacked `WorkTable` height. */
+function narrowQueueSkeletonRows(count: number): number {
+  const bars = Math.round((36 + 136 * count + 8) / 48);
+  return Math.min(MAX_SKELETON_ROWS_NARROW, Math.max(2, bars));
+}
+
+/**
+ * The queue's placeholder: the `WorkTable` it stands for, as many rows as this device last listed. On a wide screen it
+ * is the table's heading row and two-line rows; stacked below 640 px, the estimate of the stacked rows; three bars where
+ * this device last saw the empty state.
+ */
+function QueueSkeleton({ rowCount, narrow }: { rowCount: number | undefined; narrow: boolean }) {
+  const label = "Loading your work";
   const count = rowCount ?? DEFAULT_QUEUE_ROWS;
-  if (count === 0) return 3;
-  const estimatedHeight = narrow ? 36 + 136 * count : 41 + 65 * count;
-  const bars = Math.round((estimatedHeight + 8) / 48);
-  return Math.min(narrow ? MAX_SKELETON_ROWS_NARROW : MAX_SKELETON_ROWS_WIDE, Math.max(2, bars));
+  if (count === 0) return <RegionSkeleton label={label} rows={3} />;
+  if (narrow) return <RegionSkeleton label={label} rows={narrowQueueSkeletonRows(count)} />;
+  return <DividerRowsSkeleton kind="log" label={label} rows={count} header />;
 }
 
 /** Setup kinds covered by the Home setup checklist for members who hold program management. */
@@ -151,7 +160,6 @@ export default function HomeQueue({
     if (data) rememberQueueRows(access, shown);
   }, [access, data, shown]);
   if (status === "unavailable") return null;
-  const skeletonRows = queueSkeletonRows(rememberedQueueRows(access), narrow);
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
   const asked = data ? (omitSetup ? data.asked.filter((kind) => !isSetupWorkKind(kind)) : data.asked) : [];
   return (
@@ -168,7 +176,7 @@ export default function HomeQueue({
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <RegionSkeleton label="Loading your work" rows={skeletonRows} />
+          <QueueSkeleton rowCount={rememberedQueueRows(access)} narrow={narrow} />
         )
       ) : (
         shown === 0 ? (
