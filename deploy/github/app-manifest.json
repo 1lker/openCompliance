@@ -4,10 +4,6 @@
   "description": "Read-only evidence collection for Open Compliance: pull request approvals, branch protection, code security settings and default configurations, code scanning, open Dependabot, code scanning and secret scanning alerts, security issues, the organization's two-factor requirement, owners and member linkage to current people.",
   "public": false,
   "redirect_url": "https://compliance.example.com/github",
-  "hook_attributes": {
-    "url": "https://compliance.example.com",
-    "active": false
-  },
   "default_events": [],
   "default_permissions": {
     "metadata": "read",

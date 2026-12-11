@@ -12,6 +12,8 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, Region } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
@@ -73,6 +75,7 @@ export default function RiskRecordPage({
 }) {
   useOwnPageHeader(true);
   useRecordTitle(risk?.title);
+  const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
   const loadedId = risk?.id;
 
@@ -80,22 +83,19 @@ export default function RiskRecordPage({
     if (loadedId) heading.current?.focus();
   }, [loadedId]);
 
-  const crumbs = (
+  const crumbs = (current: string) => (
     <Breadcrumbs label="Risk navigation">
-      <BreadcrumbItem href={riskListHref()}>Risk register</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{risk?.title ?? "Risk"}</BreadcrumbItem>
+      <BreadcrumbItem href={riskListHref()}>Risks</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (status === "missing") {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState headingLevel={1} title="Risk not found"
-            description="It may not exist in this workspace."
-            actions={<Link href={riskListHref()} hasUnderline>Back to risk register</Link>} />
-        </ContentStack>
+      <Page type="record" title="Risk" breadcrumbs={crumbs("Not found")} overlays={overlays}>
+        <EmptyState headingLevel={2} title="Risk not found"
+          description="It may not exist in this workspace."
+          actions={<Link href={riskListHref()} hasUnderline>Back to risks</Link>} />
       </Page>
     );
   }
@@ -103,22 +103,22 @@ export default function RiskRecordPage({
   if (!risk) {
     if (status === "error") {
       return (
-        <Page type="record" hideHeader overlays={overlays}>
-          <ContentStack>
-            {crumbs}
-            <PageFailure
-              kind="load"
-              title="Could not load this risk."
-              onRetry={onRetry}
-            />
-          </ContentStack>
+        <Page type="record" title="Risk" breadcrumbs={crumbs("Load error")} overlays={overlays}>
+          <PageFailure
+            kind="load"
+            title="Could not load this risk."
+            onRetry={onRetry}
+          />
         </Page>
       );
     }
     return (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
-          {crumbs}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs("Loading")}
+          />
           <PageSkeleton kind="record" label="Loading risk" />
         </ContentStack>
       </Page>
@@ -177,7 +177,7 @@ export default function RiskRecordPage({
   return (
     <Page
       type="record"
-      breadcrumbs={crumbs}
+      breadcrumbs={crumbs(risk.title)}
       title={risk.title}
       description={risk.riskStatement}
       headingRef={heading}

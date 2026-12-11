@@ -775,7 +775,7 @@ test(
     await expect(page.getByRole("button", { name: "Verify identity" })).toHaveCount(0);
 
     await page.goto("/data-subject-requests?request=999");
-    await expect(page.getByRole("heading", { level: 1, name: "Request not found" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Request not found" })).toBeVisible();
   },
 );
 
@@ -817,7 +817,7 @@ test(
       return route.fulfill({ status: 400, json: { error: "invalid_id" } });
     });
     await page.goto("/data-subject-requests?request=not-an-id", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { level: 1, name: "Request not found" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Request not found" })).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Back to data subject requests", exact: true }),
     ).toHaveAttribute("href", "/privacy/requests");
