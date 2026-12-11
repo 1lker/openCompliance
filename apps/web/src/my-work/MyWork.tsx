@@ -30,6 +30,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { askedDescription } from "./askedDescription";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
@@ -67,7 +68,7 @@ import {
   type QueueRow,
 } from "./WorkTable";
 
-export { kindLabels, queueRows, Why, WorkTable, type OpenItem, type OpenMode, type QueueRow };
+export { askedDescription, kindLabels, queueRows, Why, WorkTable, type OpenItem, type OpenMode, type QueueRow };
 
 /** The one line under the page title, shared by every shell that hosts this view. */
 export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
@@ -191,60 +192,6 @@ const SKIP_REASONS: Record<BulkWorkSkipReason, string> = {
   unchanged: "It already had that value.",
   not_movable: "Its due date is set by a review schedule.",
 };
-
-/** How an empty queue names each kind of work its member can be asked for. */
-const askedPhrases: Record<WorkKind, string> = {
-  control_review: "control reviews",
-  evidence_request: "evidence requests",
-  remediation_task: "remediation tasks",
-  exception_decision: "exception decisions",
-  expired_exception: "expired exceptions",
-  policy_acknowledgement: "policies to acknowledge",
-  finding: "findings assigned to you",
-  engagement: "audit engagements",
-  vendor_review: "reviews of vendors you own",
-  vendor_certificate: "reviews of vendors you own",
-  failed_check: "failed checks",
-  insufficient_evidence: "checks with insufficient evidence",
-  policy_approval: "policy approvals",
-  control_owner: "records without an owner",
-  risk_owner: "records without an owner",
-  connector_attention: "connections that need attention",
-  risk_acceptance_decision: "risk acceptances to decide",
-  risk_acceptance_review: "risk acceptances due for review",
-  risk_owner_acceptance: "residual risks to accept",
-  management_review: "management reviews",
-  internal_audit: "internal audits",
-  corrective_action: "corrective actions",
-  review_follow_up: "auditor follow-ups",
-  setup_evidence: "required evidence",
-  setup_policy: "required policies",
-  setup_step: "setup steps",
-  processing_activity: "processing activities",
-  data_subject_request: "data subject requests",
-  vulnerability: "vulnerabilities",
-  change_record: "change records",
-  security_incident: "security incidents",
-  incident_follow_up: "incident follow-ups",
-};
-
-/** Who sends an external member their work, said after what arrives in an empty queue. */
-const askedBy: Partial<Record<WorkspaceAccess["role"], string>> = {
-  reviewer: "An operator of this workspace invites you to an audit.",
-  tester: "An operator of this workspace assigns them to you.",
-  participant: "Your compliance team assigns them.",
-};
-
-const askedList = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
-/** What an empty queue says will appear in it: the kinds of work the API asks this member for, and who sends it. */
-export function askedDescription(asked: readonly WorkKind[], role: WorkspaceAccess["role"]): string | undefined {
-  const phrases = [...new Set(asked.map((kind) => askedPhrases[kind]))];
-  if (phrases.length === 0) return undefined;
-  const list = askedList.format(phrases);
-  const sender = askedBy[role];
-  return `${list.charAt(0).toUpperCase()}${list.slice(1)} appear here.${sender ? ` ${sender}` : ""}`;
-}
 
 type BulkDialogState =
   | { kind: "assign"; items: QueueRow[]; skippedItems: QueueRow[] }
