@@ -16,7 +16,7 @@ import { createRequestId } from "../shared/requestId";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
-import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -127,10 +127,11 @@ export default function ControlDefinitionForm({
   onCancel: () => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
+  const defaultOwnerId = initial ? (initial.ownerActive ? initial.ownerMemberId : "") : access.memberId;
   const [title, setTitle] = useState(initial?.title ?? "");
   const [objective, setObjective] = useState(initial?.objective ?? "");
   const [scope, setScope] = useState(initial?.scope ?? "");
-  const [ownerMemberId, setOwnerMemberId] = useState(initial?.ownerActive ? initial.ownerMemberId : "");
+  const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
   const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initial?.applicability ?? "applicable");
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
@@ -143,12 +144,11 @@ export default function ControlDefinitionForm({
   const [assigneeMemberId, setAssigneeMemberId] = useState(initial?.evidenceAssigneeMemberId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [problem, setProblem] = useState<FieldProblem<ControlField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<ControlField>>({});
   const [conflict, setConflict] = useState(false);
   const pending = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const prior = useRef<{ key: string; id: string } | undefined>(undefined);
-  const formRef = useRef<HTMLFormElement>(null);
   const locked = busy || conflict;
 
   useEffect(() => {
@@ -157,10 +157,9 @@ export default function ControlDefinitionForm({
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    if (!problem) return;
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [problem]);
+  function clearProblem(field: ControlField) {
+    setProblems((current) => clearFieldProblem(current, field));
+  }
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -175,44 +174,39 @@ export default function ControlDefinitionForm({
       nextReviewOn: reviewDate ?? "",
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
+    const next: FieldProblems<ControlField> = {};
     if (!isValidText(definition.title, TITLE_MAX)) {
-      setProblem({ field: "title", message: "Enter a title of up to 160 characters." });
-      return;
+      next.title = "Enter a title of up to 160 characters.";
     }
     if (!isValidText(definition.objective, TEXT_MAX)) {
-      setProblem({ field: "objective", message: "Enter an objective of up to 2,000 characters." });
-      return;
+      next.objective = "Enter an objective of up to 2,000 characters.";
     }
     if (!isValidText(definition.scope, TEXT_MAX)) {
-      setProblem({ field: "scope", message: "Enter a scope of up to 2,000 characters." });
-      return;
+      next.scope = "Enter a scope of up to 2,000 characters.";
     }
     if (!isValidMemberId(ownerMemberId)) {
-      setProblem({ field: "owner", message: "Select an active operator as the control owner." });
-      return;
+      next.owner = "Select an active operator as the control owner.";
     }
     if (applicability === "excluded" && !definition.applicabilityRationale) {
-      setProblem({ field: "rationale", message: "Enter a rationale for excluding this control." });
-      return;
-    }
-    if (definition.applicabilityRationale !== null && !isValidText(definition.applicabilityRationale, TEXT_MAX)) {
-      setProblem({ field: "rationale", message: "Use up to 2,000 characters for the rationale." });
-      return;
+      next.rationale = "Enter a rationale for excluding this control.";
+    } else if (definition.applicabilityRationale !== null && !isValidText(definition.applicabilityRationale, TEXT_MAX)) {
+      next.rationale = "Use up to 2,000 characters for the rationale.";
     }
     if (reviewDateRejected || !isControlDate(definition.nextReviewOn)) {
-      setProblem({ field: "reviewDate", message: "Enter a valid next review date." });
-      return;
+      next.reviewDate = "Enter a valid next review date.";
     }
     if (cadence === "periodic_manual" && !interval) {
-      setProblem({ field: "interval", message: "Choose how often evidence is collected." });
-      return;
+      next.interval = "Choose how often evidence is collected.";
     }
     if (definition.evidenceGraceDays != null && (!Number.isInteger(definition.evidenceGraceDays) || definition.evidenceGraceDays < 0)) {
-      setProblem({ field: "graceDays", message: "Enter the grace window as a whole number of days." });
+      next.graceDays = "Enter the grace window as a whole number of days.";
+    }
+    if (hasFieldProblems(next)) {
+      setProblems(next);
       return;
     }
 
-    setProblem(null);
+    setProblems({});
     const key = JSON.stringify(definition);
     if (prior.current?.key !== key) {
       prior.current = { key, id: createRequestId() };
@@ -247,6 +241,7 @@ export default function ControlDefinitionForm({
       setGraceDays(null);
       setGraceTooLong(false);
       setAssigneeMemberId("");
+      setProblems((current) => clearFieldProblem(clearFieldProblem(current, "interval"), "graceDays"));
     }
   }
 
@@ -269,7 +264,7 @@ export default function ControlDefinitionForm({
   const initialRationale = initial?.applicability === "excluded" ? (initial.applicabilityRationale ?? "") : "";
   const currentRationale = applicability === "excluded" ? rationale : "";
   const isDirty = title !== (initial?.title ?? "") || objective !== (initial?.objective ?? "") || scope !== (initial?.scope ?? "")
-    || ownerMemberId !== (initial?.ownerActive ? initial.ownerMemberId : "")
+    || ownerMemberId !== defaultOwnerId
     || applicability !== (initial?.applicability ?? "applicable") || currentRationale !== initialRationale
     || reviewDateRejected || reviewDate !== initial?.nextReviewOn || cadence !== (initial?.evidenceCadence ?? null)
     || rule !== (initial?.automatedRule ?? null) || interval !== (initial?.evidenceInterval ?? null)
@@ -277,25 +272,25 @@ export default function ControlDefinitionForm({
   const heading = initial ? "Edit control definition" : "New control definition";
   const subtitle = initial ? `Saves revision ${initial.revision + 1} of ${initial.title}` : undefined;
   return (
-    <FormDrawer title={heading} subtitle={subtitle} size="wide" formRef={formRef}
+    <FormDrawer title={heading} subtitle={subtitle} size="wide"
       returnFocusFallbackRef={returnFocusFallbackRef} onClose={onCancel}
       onSubmit={() => void (conflict ? loadLatest() : submit())}
       submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy} isDirty={isDirty}
-      error={error && !problem ? error : undefined} onFormChange={() => setError("")}>
-      <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked}
-        status={fieldStatus(problem, "title")} />
-      <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked}
-        status={fieldStatus(problem, "objective")} />
-      <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked}
-        status={fieldStatus(problem, "scope")} />
+      error={error && !hasFieldProblems(problems) ? error : undefined} onFormChange={() => setError("")}>
+      <TextInput label="Title" value={title} onChange={(value) => { setTitle(value); clearProblem("title"); }} hasAutoFocus isRequired isDisabled={locked}
+        status={fieldStatus(problems, "title")} />
+      <TextArea label="Objective" value={objective} onChange={(value) => { setObjective(value); clearProblem("objective"); }} rows={3} isRequired isDisabled={locked}
+        status={fieldStatus(problems, "objective")} />
+      <TextArea label="Scope" value={scope} onChange={(value) => { setScope(value); clearProblem("scope"); }} rows={3} isRequired isDisabled={locked}
+        status={fieldStatus(problems, "scope")} />
       <PersonPicker
         access={access}
         role="operator"
         label="Control owner"
         value={ownerMemberId}
-        onChange={setOwnerMemberId}
+        onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
         onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
-        status={fieldStatus(problem, "owner")}
+        status={fieldStatus(problems, "owner")}
         isRequired
         isDisabled={locked}
         knownPeople={initial?.owner ? [initial.owner] : undefined}
@@ -306,7 +301,7 @@ export default function ControlDefinitionForm({
         onChange={(value) => {
           if (value === "applicable" || value === "excluded") {
             setApplicability(value);
-            if (value === "applicable" && problem?.field === "rationale") setProblem(null);
+            if (value === "applicable") clearProblem("rationale");
           }
         }}
         isDisabled={locked}
@@ -319,21 +314,24 @@ export default function ControlDefinitionForm({
           label="Applicability rationale"
           description="State why this control is excluded."
           value={rationale}
-          onChange={setRationale}
+          onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
           rows={3}
           isRequired
-          status={fieldStatus(problem, "rationale")}
+          status={fieldStatus(problems, "rationale")}
           isDisabled={locked}
         />
       )}
       <DateField
         label="Next review date"
         value={reviewDate}
-        onChange={(value) => setReviewDate(value ?? undefined)}
-        onEntryErrorChange={(entry) => setReviewDateRejected(entry !== null)}
+        onChange={(value) => { setReviewDate(value ?? undefined); clearProblem("reviewDate"); }}
+        onEntryErrorChange={(entry) => {
+          setReviewDateRejected(entry !== null);
+          if (entry === null) clearProblem("reviewDate");
+        }}
         isRequired
         isDisabled={locked}
-        status={fieldStatus(problem, "reviewDate")}
+        status={fieldStatus(problems, "reviewDate")}
       />
       <Selector
         label="Evidence type"
@@ -352,9 +350,9 @@ export default function ControlDefinitionForm({
             label="Collection interval"
             description="Calendar months, quarters, half years or years."
             value={interval ?? undefined}
-            onChange={(value) => setEvidenceInterval(value && isInterval(value) ? value : null)}
+            onChange={(value) => { setEvidenceInterval(value && isInterval(value) ? value : null); clearProblem("interval"); }}
             options={INTERVAL_OPTIONS}
-            status={fieldStatus(problem, "interval")}
+            status={fieldStatus(problems, "interval")}
             isRequired
             isDisabled={locked}
           />
@@ -366,8 +364,9 @@ export default function ControlDefinitionForm({
             onChange={(days) => {
               setGraceDays(days);
               setGraceTooLong(false);
+              clearProblem("graceDays");
             }}
-            status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : fieldStatus(problem, "graceDays")}
+            status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : fieldStatus(problems, "graceDays")}
             hasClear
             min={0}
             isIntegerOnly
@@ -383,6 +382,7 @@ export default function ControlDefinitionForm({
             value={assigneeMemberId}
             onChange={setAssigneeMemberId}
             onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+            isOptional
             isDisabled={locked}
           />
         </>
