@@ -11716,6 +11716,15 @@ export interface components {
             checkpoint: string | null;
             lastWindow: null | components["schemas"]["CoverageWindow"];
         };
+        /**
+         * @description Paused-collection state exposed to internal workspace members on Home so non-administrators can
+         *     see why collection is paused without calling the administrator-only installation identity route.
+         */
+        CollectionPauseNotice: {
+            mode: components["schemas"]["InstallationMode"];
+            /** Format: date-time */
+            restoredFromBackupAt?: string | null;
+        };
         CommitCsvImportRequest: {
             csvText: string;
             requestId: string;
@@ -22893,6 +22902,7 @@ export interface components {
         OverdueScope: "mine" | "all";
         Overview: {
             access?: null | components["schemas"]["Member"];
+            collectionPause?: null | components["schemas"]["CollectionPauseNotice"];
             /** Format: int64 */
             failed: number;
             /** Format: int64 */

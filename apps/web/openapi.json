@@ -69723,6 +69723,25 @@
           }
         }
       },
+      "CollectionPauseNotice": {
+        "type": "object",
+        "description": "Paused-collection state exposed to internal workspace members on Home so non-administrators can\nsee why collection is paused without calling the administrator-only installation identity route.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/InstallationMode"
+          },
+          "restoredFromBackupAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "CommitCsvImportRequest": {
         "type": "object",
         "required": [
@@ -110922,6 +110941,17 @@
               },
               {
                 "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "collectionPause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionPauseNotice",
+                "description": "Present for internal workspace members (excluding the public demo) when evidence collection\nis paused after a backup restore."
               }
             ]
           },
