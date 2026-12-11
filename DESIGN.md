@@ -150,7 +150,7 @@ No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px
 
 **After save.** The drawer closes, a toast confirms, and the saved record is open in the peek (create) or refreshed in place (edit). Denied and conflict (`The record changed since you opened it`) keep the input.
 
-**Single facts.** Changing only the owner, a due date or a role is a `MoreMenu` item that opens a `Dialog` with that one field. There is no click-to-edit text in v1: every edit writes a revision and should look like one.
+**Single facts.** The owner is changed in place: it shows through the shared owner field (`ui/people/OwnerField.tsx`), clicking it opens the person picker, and choosing a person saves at once and writes a revision. Read-only viewers see the owner as text. Changing only a due date or a role is a `MoreMenu` item that opens a `Dialog` with that one field. There is no other click-to-edit text in v1: every edit writes a revision and should look like one.
 
 ### 1.7 Multi-step flows
 
