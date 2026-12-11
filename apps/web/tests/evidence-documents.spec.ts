@@ -247,6 +247,7 @@ test("uploads a document, pins it to a control on upload and from the peek, adds
   await versionDrawer.locator("input[type=file]").setInputFiles({ name: "Access review Q2.pdf", mimeType: "application/pdf", buffer: second });
   await versionDrawer.getByRole("button", { name: "Upload" }).click();
   await expect(versionDrawer).toBeHidden();
+  await dismissToasts(page);
   expect(api.uploads[1]!.path).toBe("/api/documents/1/versions");
 
   const versions = detail.getByRole("list", { name: "Versions" });
