@@ -38,7 +38,7 @@ pub(crate) enum VendorReviewDecision {
 }
 
 /// One version of a document in the document library.
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DocumentVersionRef {
     document_id: String,
@@ -46,7 +46,7 @@ pub(crate) struct DocumentVersionRef {
 }
 
 impl DocumentVersionRef {
-    fn ids(&self) -> Result<(i64, i32), AppError> {
+    pub(super) fn ids(&self) -> Result<(i64, i32), AppError> {
         if self.version < 1 {
             return Err(invalid());
         }
@@ -153,7 +153,7 @@ impl RecordVendorReview {
     }
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExaminedDocument {
     document_id: String,
@@ -456,7 +456,7 @@ async fn by_revision(
     .ok_or_else(|| conflict(ErrorCode::RequestIdReused))
 }
 
-async fn lock_versions_ordered(
+pub(super) async fn lock_versions_ordered(
     connection: &mut PgConnection,
     member: &Member,
     documents: &[Option<&DocumentVersionRef>],
@@ -635,6 +635,15 @@ pub async fn record(
                 .await
                 .map_err(errors::database_input)?;
             }
+            sqlx::query(
+                "DELETE FROM vendor_review_questionnaire_drafts
+                 WHERE (workspace_id, vendor_id) = ($1, $2)",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
             (StatusCode::CREATED, revision)
         }
     };

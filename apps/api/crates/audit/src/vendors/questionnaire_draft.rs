@@ -1,0 +1,456 @@
+//! Server-persisted draft answers for a vendor's review questionnaire, scoped to one workspace
+//! and vendor so in-progress answers survive leaving the page, opening Record review, pressing
+//! Back, and reloading. Recording a review clears the draft atomically.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::HeaderMap,
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{
+    Tier, VendorStatus,
+    questions::{self, AnswerType, QuestionSet, ReviewQuestion},
+    reviews::{self, DocumentVersionRef, ExaminedDocument},
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    errors::{self, conflict, invalid, not_found},
+    limits::TEXT_MAX,
+    people::{self, NamesPeople, PersonRef, person_json},
+    validation::{positive_id, text},
+};
+
+/// One saved answer in a vendor review questionnaire draft: a string for scalar questions or a
+/// list of option IDs for multi-choice questions.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(untagged)]
+pub(crate) enum QuestionnaireDraftAnswer {
+    Scalar(String),
+    Multi(Vec<String>),
+}
+
+/// Request body for saving or replacing a vendor's in-progress review questionnaire draft.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveVendorQuestionnaireDraft {
+    workspace_id: String,
+    member_id: String,
+    #[serde(default)]
+    answers: BTreeMap<String, QuestionnaireDraftAnswer>,
+    #[serde(default)]
+    excluded_rule_ids: Vec<String>,
+    #[serde(default)]
+    questionnaire: Option<DocumentVersionRef>,
+}
+
+/// The saved in-progress questionnaire draft for one vendor.
+#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VendorQuestionnaireDraft {
+    #[sqlx(json)]
+    answers: BTreeMap<String, QuestionnaireDraftAnswer>,
+    #[sqlx(json)]
+    excluded_rule_ids: Vec<String>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    questionnaire: Option<ExaminedDocument>,
+    updated_at: DateTime<Utc>,
+    #[sqlx(json)]
+    updated_by: PersonRef,
+}
+
+impl NamesPeople for VendorQuestionnaireDraft {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.updated_by]
+    }
+}
+
+/// Response wrapping a vendor's saved questionnaire draft, or null when none is saved.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VendorQuestionnaireDraftResponse {
+    access: Member,
+    vendor_id: String,
+    #[schema(required = true)]
+    draft: Option<VendorQuestionnaireDraft>,
+}
+
+fn bind_session(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
+    if workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if member_id != member.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    Ok(())
+}
+
+fn normalize_answer(
+    question: &ReviewQuestion,
+    raw: QuestionnaireDraftAnswer,
+) -> Result<Option<QuestionnaireDraftAnswer>, AppError> {
+    match (question.answer_type(), raw) {
+        (AnswerType::YesNo, QuestionnaireDraftAnswer::Scalar(value)) => {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            if !matches!(trimmed, "yes" | "no") {
+                return Err(invalid());
+            }
+            Ok(Some(QuestionnaireDraftAnswer::Scalar(trimmed.to_owned())))
+        }
+        (AnswerType::YesNoNa, QuestionnaireDraftAnswer::Scalar(value)) => {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            if !matches!(trimmed, "yes" | "no" | "na") {
+                return Err(invalid());
+            }
+            Ok(Some(QuestionnaireDraftAnswer::Scalar(trimmed.to_owned())))
+        }
+        (AnswerType::SingleChoice, QuestionnaireDraftAnswer::Scalar(value)) => {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            if !question.has_option(trimmed) {
+                return Err(invalid());
+            }
+            Ok(Some(QuestionnaireDraftAnswer::Scalar(trimmed.to_owned())))
+        }
+        (AnswerType::MultiChoice, QuestionnaireDraftAnswer::Multi(values)) => {
+            let mut normalized = Vec::new();
+            let mut seen = BTreeSet::new();
+            for item in values {
+                let trimmed = item.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if !question.has_option(trimmed) {
+                    return Err(invalid());
+                }
+                if seen.insert(trimmed.to_owned()) {
+                    normalized.push(trimmed.to_owned());
+                }
+            }
+            if normalized.is_empty() {
+                return Ok(None);
+            }
+            Ok(Some(QuestionnaireDraftAnswer::Multi(normalized)))
+        }
+        (AnswerType::Date, QuestionnaireDraftAnswer::Scalar(value)) => {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            let parsed = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").map_err(|_| invalid())?;
+            if !(1..=9999).contains(&parsed.year()) {
+                return Err(invalid());
+            }
+            Ok(Some(QuestionnaireDraftAnswer::Scalar(parsed.to_string())))
+        }
+        (
+            AnswerType::ShortText | AnswerType::DocumentOrUrl,
+            QuestionnaireDraftAnswer::Scalar(value),
+        ) => {
+            if value.trim().is_empty() {
+                return Ok(None);
+            }
+            let cleaned = text(&value, TEXT_MAX)?;
+            Ok(Some(QuestionnaireDraftAnswer::Scalar(cleaned)))
+        }
+        _ => Err(invalid()),
+    }
+}
+
+fn normalize_draft(
+    set: &QuestionSet,
+    answers: BTreeMap<String, QuestionnaireDraftAnswer>,
+    excluded_rule_ids: Vec<String>,
+) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, Vec<String>), AppError> {
+    let mut normalized_answers = BTreeMap::new();
+    for (question_id, value) in answers {
+        let trimmed_id = question_id.trim();
+        let question = set.question(trimmed_id).ok_or_else(invalid)?;
+        if let Some(cleaned) = normalize_answer(question, value)? {
+            normalized_answers.insert(trimmed_id.to_owned(), cleaned);
+        }
+    }
+
+    let mut excluded_set = BTreeSet::new();
+    for rule_id in excluded_rule_ids {
+        let trimmed = rule_id.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if set.question(trimmed).is_none() {
+            return Err(invalid());
+        }
+        excluded_set.insert(trimmed.to_owned());
+    }
+    let normalized_excluded: Vec<String> = excluded_set.into_iter().collect();
+
+    Ok((normalized_answers, normalized_excluded))
+}
+
+async fn load_draft(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    vendor_id: i64,
+) -> Result<Option<VendorQuestionnaireDraft>, AppError> {
+    let sql = format!(
+        "SELECT draft.answers, draft.excluded_rule_ids,
+                (SELECT jsonb_strip_nulls(jsonb_build_object(
+                    'documentId', d.id::text,
+                    'version', dv.version,
+                    'title', d.title,
+                    'fileName', dv.file_name,
+                    'uploadedThrough', (SELECT token.name FROM api_tokens token
+                                        WHERE (token.workspace_id, token.id) = (dv.workspace_id, dv.api_token_id))
+                ))
+                FROM evidence_documents d
+                JOIN evidence_document_versions dv ON (dv.workspace_id, dv.document_id) = (d.workspace_id, d.id)
+                WHERE (d.workspace_id, d.id, dv.version) = (draft.workspace_id, draft.questionnaire_document_id, draft.questionnaire_version)
+                  AND dv.tombstoned_at IS NULL) AS questionnaire,
+                draft.updated_at,
+                {updated_by} AS updated_by
+         FROM vendor_review_questionnaire_drafts draft
+         WHERE (draft.workspace_id, draft.vendor_id) = ($1, $2)",
+        updated_by = person_json("draft.workspace_id", "draft.updated_by_member_id"),
+    );
+    sqlx::query_as::<_, VendorQuestionnaireDraft>(&sql)
+        .bind(workspace_id)
+        .bind(vendor_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/vendors/{id}/review-questions/draft",
+    operation_id = "getVendorReviewQuestionnaireDraft",
+    params(("id" = String, Path, description = "Vendor ID")),
+    responses(
+        (status = 200, description = "The saved in-progress review questionnaire draft for this vendor, or null when none is saved", body = VendorQuestionnaireDraftResponse),
+        (status = 400, description = "Invalid vendor ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot read vendor review questionnaire drafts", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 500, description = "Draft could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<VendorQuestionnaireDraftResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let vendor_id = positive_id(&id)?;
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM vendors WHERE (workspace_id, id) = ($1, $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if exists.is_none() {
+        return Err(not_found());
+    }
+    let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    if let Some(saved) = draft.as_mut() {
+        people::as_seen_by(member.role, [saved]);
+    }
+    Ok(Json(VendorQuestionnaireDraftResponse {
+        access: member,
+        vendor_id: vendor_id.to_string(),
+        draft,
+    }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/vendors/{id}/review-questions/draft",
+    operation_id = "saveVendorReviewQuestionnaireDraft",
+    params(("id" = String, Path, description = "Vendor ID")),
+    request_body = SaveVendorQuestionnaireDraft,
+    responses(
+        (status = 200, description = "In-progress questionnaire draft saved (or cleared when empty)", body = VendorQuestionnaireDraftResponse),
+        (status = 400, description = "Invalid vendor ID, question ID, answer value, or document version", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor or document version unavailable in this workspace", body = ApiError),
+        (status = 409, description = "The vendor has no tier yet, has ended, or the document version is tombstoned", body = ApiError),
+        (status = 500, description = "Draft could not be saved", body = ApiError)
+    )
+)]
+pub async fn save(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<SaveVendorQuestionnaireDraft>, JsonRejection>,
+) -> Result<Json<VendorQuestionnaireDraftResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let vendor_id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_session(&member, &input.workspace_id, &input.member_id)?;
+    let set = questions::shipped()?;
+    let (answers, excluded_rule_ids) =
+        normalize_draft(set, input.answers, input.excluded_rule_ids)?;
+    if let Some(doc) = input.questionnaire.as_ref() {
+        doc.ids()?;
+    }
+
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM vendors WHERE (workspace_id, id) = ($1, $2) FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if exists.is_none() {
+        return Err(not_found());
+    }
+
+    let (status, tier) = sqlx::query_as::<_, (VendorStatus, Option<Tier>)>(
+        "SELECT status, tier FROM vendor_current WHERE (workspace_id, vendor_id) = ($1, $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if status == VendorStatus::Ended {
+        return Err(conflict(ErrorCode::VendorEnded));
+    }
+    if tier.is_none() {
+        return Err(conflict(ErrorCode::TierRequired));
+    }
+
+    let locked_docs =
+        reviews::lock_versions_ordered(&mut tx, &member, &[input.questionnaire.as_ref()]).await?;
+    let (doc_id, doc_version) = locked_docs[0].map_or((None, None), |(doc, ver)| (Some(doc), Some(ver)));
+
+    if answers.is_empty() && excluded_rule_ids.is_empty() && doc_id.is_none() {
+        sqlx::query(
+            "DELETE FROM vendor_review_questionnaire_drafts
+             WHERE (workspace_id, vendor_id) = ($1, $2)",
+        )
+        .bind(&member.workspace_id)
+        .bind(vendor_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    } else {
+        sqlx::query(
+            "INSERT INTO vendor_review_questionnaire_drafts (
+                 workspace_id, vendor_id, answers, excluded_rule_ids,
+                 questionnaire_document_id, questionnaire_version,
+                 updated_by_member_id, updated_at
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, statement_timestamp())
+             ON CONFLICT (workspace_id, vendor_id) DO UPDATE SET
+                 answers = EXCLUDED.answers,
+                 excluded_rule_ids = EXCLUDED.excluded_rule_ids,
+                 questionnaire_document_id = EXCLUDED.questionnaire_document_id,
+                 questionnaire_version = EXCLUDED.questionnaire_version,
+                 updated_by_member_id = EXCLUDED.updated_by_member_id,
+                 updated_at = statement_timestamp()",
+        )
+        .bind(&member.workspace_id)
+        .bind(vendor_id)
+        .bind(sqlx::types::Json(&answers))
+        .bind(sqlx::types::Json(&excluded_rule_ids))
+        .bind(doc_id)
+        .bind(doc_version)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+    }
+
+    let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    if let Some(saved) = draft.as_mut() {
+        people::as_seen_by(member.role, [saved]);
+    }
+    Ok(Json(VendorQuestionnaireDraftResponse {
+        access: member,
+        vendor_id: vendor_id.to_string(),
+        draft,
+    }))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/vendors/{id}/review-questions/draft",
+    operation_id = "deleteVendorReviewQuestionnaireDraft",
+    params(("id" = String, Path, description = "Vendor ID")),
+    responses(
+        (status = 200, description = "In-progress questionnaire draft cleared", body = VendorQuestionnaireDraftResponse),
+        (status = 400, description = "Invalid vendor ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 409, description = "The vendor has ended", body = ApiError),
+        (status = 500, description = "Draft could not be cleared", body = ApiError)
+    )
+)]
+pub async fn clear(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<VendorQuestionnaireDraftResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let vendor_id = positive_id(&id)?;
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM vendors WHERE (workspace_id, id) = ($1, $2) FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if exists.is_none() {
+        return Err(not_found());
+    }
+    let status = sqlx::query_scalar::<_, VendorStatus>(
+        "SELECT status FROM vendor_current WHERE (workspace_id, vendor_id) = ($1, $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if status == VendorStatus::Ended {
+        return Err(conflict(ErrorCode::VendorEnded));
+    }
+    sqlx::query(
+        "DELETE FROM vendor_review_questionnaire_drafts
+         WHERE (workspace_id, vendor_id) = ($1, $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(VendorQuestionnaireDraftResponse {
+        access: member,
+        vendor_id: vendor_id.to_string(),
+        draft: None,
+    }))
+}
