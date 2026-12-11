@@ -7,7 +7,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
@@ -18,7 +18,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, RowWithAction, TightStack } from "../ui/layout";
 import { personName, personStatus } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -67,6 +67,8 @@ export function PinnedEvidencePanel({
   isInvalidItem,
   viewer,
   headingRef,
+  headerNavigation,
+  headerActions,
 }: {
   engagementId: string;
   selection?: AuditSelection;
@@ -80,6 +82,8 @@ export function PinnedEvidencePanel({
   isInvalidItem: boolean;
   viewer: MemberViewer;
   headingRef?: Ref<HTMLHeadingElement>;
+  headerNavigation?: ReactNode;
+  headerActions?: ReactNode;
 }) {
   const people = useMemberPeople(viewer);
 
@@ -120,6 +124,7 @@ export function PinnedEvidencePanel({
             </Heading>
             {!headingAlreadySaysWithdrawn && <LifecycleText kind="retention" state="withdrawn" />}
           </InlineRow>
+          {headerNavigation}
           <InlineFacts
             items={[
               withdrawnActor ? <bdi key="actor">{personName(withdrawnActor)}</bdi> : false,
@@ -142,9 +147,12 @@ export function PinnedEvidencePanel({
     const headingLabel = pinnedSelection.title === "[Redacted]" ? "Restricted check" : pinnedSelection.title;
     return (
       <ContentStack as="section" aria-labelledby="pinned-redaction-missing-heading">
-        <Heading level={2} id="pinned-redaction-missing-heading" ref={headingRef} tabIndex={-1}>
-          {headingLabel}
-        </Heading>
+        <TightStack>
+          <Heading level={2} id="pinned-redaction-missing-heading" ref={headingRef} tabIndex={-1}>
+            {headingLabel}
+          </Heading>
+          {headerNavigation}
+        </TightStack>
         <Banner
           status="warning"
           title="Redacted derivative required"
@@ -157,12 +165,15 @@ export function PinnedEvidencePanel({
   if (pinnedSelection?.kind === "check" && pinnedSelection.tombstonedAt && !pinnedSelection.redacted) {
     return (
       <ContentStack as="section" aria-labelledby="pinned-tombstoned-heading">
-        <InlineRow>
-          <Heading level={2} id="pinned-tombstoned-heading" ref={headingRef} tabIndex={-1}>
-            {pinnedSelection.title}
-          </Heading>
-          <LifecycleText kind="retention" state="tombstoned" />
-        </InlineRow>
+        <TightStack>
+          <InlineRow>
+            <Heading level={2} id="pinned-tombstoned-heading" ref={headingRef} tabIndex={-1}>
+              {pinnedSelection.title}
+            </Heading>
+            <LifecycleText kind="retention" state="tombstoned" />
+          </InlineRow>
+          {headerNavigation}
+        </TightStack>
         <Text color="secondary">
           The original receipt was deleted under retention on <DateText value={pinnedSelection.tombstonedAt} withTime />.
           Its immutable revision digest remains recorded below.
@@ -196,12 +207,20 @@ export function PinnedEvidencePanel({
     if (!parsedCheck) {
       return (
         <ContentStack as="section" aria-labelledby="pinned-check-heading">
-          <InlineRow>
-            <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
-              Pinned check receipt
-            </Heading>
-            {redaction && <LifecycleText kind="retention" state="redacted" />}
-          </InlineRow>
+          <TightStack>
+            <RowWithAction
+              summary={(
+                <InlineRow>
+                  <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
+                    Pinned check receipt
+                  </Heading>
+                  {redaction && <LifecycleText kind="retention" state="redacted" />}
+                </InlineRow>
+              )}
+              action={headerActions}
+            />
+            {headerNavigation}
+          </TightStack>
           {redaction ? (
             <RedactionDetailsBlock redaction={redaction} />
           ) : (
@@ -221,13 +240,19 @@ export function PinnedEvidencePanel({
     return (
       <ContentStack as="section" aria-labelledby="pinned-check-heading">
         <TightStack>
-          <InlineRow>
-            <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
-              {parsedCheck.title}
-            </Heading>
-            <CheckResultBadge result={parsedCheck.status} />
-            {redaction && <LifecycleText kind="retention" state="redacted" />}
-          </InlineRow>
+          <RowWithAction
+            summary={(
+              <InlineRow>
+                <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
+                  {parsedCheck.title}
+                </Heading>
+                <CheckResultBadge result={parsedCheck.status} />
+                {redaction && <LifecycleText kind="retention" state="redacted" />}
+              </InlineRow>
+            )}
+            action={headerActions}
+          />
+          {headerNavigation}
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
           {parsedProwler && (
             <InlineFacts
@@ -372,12 +397,20 @@ export function PinnedEvidencePanel({
     const { report } = reportEvidence;
     return (
       <ContentStack as="section" aria-labelledby="pinned-report-heading">
-        <InlineRow>
-          <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>
-            External report · Revision {report.revisionNumber}
-          </Heading>
-          <LifecycleText kind="finding" state={report.outcome} />
-        </InlineRow>
+        <TightStack>
+          <RowWithAction
+            summary={(
+              <InlineRow>
+                <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>
+                  External report · Revision {report.revisionNumber}
+                </Heading>
+                <LifecycleText kind="finding" state={report.outcome} />
+              </InlineRow>
+            )}
+            action={headerActions}
+          />
+          {headerNavigation}
+        </TightStack>
 
         <Facts placement="page">
           <MetadataListItem label="Assessed on (UTC)">

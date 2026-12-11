@@ -2,6 +2,9 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { useAnnounce } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -19,7 +22,7 @@ import { listNonconformities } from "../internal-audits/transport";
 import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
-import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -36,14 +39,23 @@ import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostC
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Mark } from "../ui/marks/Mark";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
-import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import {
+  ACTIVE_MODAL_SELECTOR,
+  focusAfterClosingModals,
+  hasOpenMenuOrListbox,
+  isDialogElementOpen,
+  OverlayPresence,
+} from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
+import { StatusMark } from "../ui/status/StatusMark";
 import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
+import { loadHandoffExports } from "../handoff-package/transport";
 import { readinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import AddEvidenceDrawer from "./AddEvidenceDrawer";
@@ -64,13 +76,14 @@ import { ExportRestrictionsDialog } from "./ExportRestrictionsDrawer";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import {
   applicabilityStatementSelectionKey,
-  buildEngagementsSearch,
   buildHandoffRecordTitles,
   controlSelectionKey,
+  countSelectedEvidence,
   engagementHref,
   followUpsForTarget,
   formatSelectionLabel,
   latestDispositionsByTarget,
+  parseEngagementSection,
   pinnedSelectionLabel,
   policyRosterTargetKey,
   policyVersionSelectionKey,
@@ -79,6 +92,7 @@ import {
   selectionMatches,
   selectionTitles,
   withdrawnByPerson,
+  type EngagementSectionId,
 } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import PinnedControls from "./PinnedControls";
@@ -115,39 +129,26 @@ import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
 
-const ENGAGEMENT_SECTIONS = [
-  "overview",
-  "team",
-  "evidence",
-  "governance",
-  "feedback",
-  "details",
-] as const;
+export type { EngagementSectionId } from "./helpers";
 
-export type EngagementSectionId = (typeof ENGAGEMENT_SECTIONS)[number];
+const MENU_OR_LISTBOX_SELECTOR =
+  '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 
-function parseEngagementSection(raw: string | null): EngagementSectionId | null {
-  if (!raw) return null;
-  return (ENGAGEMENT_SECTIONS as readonly string[]).includes(raw) ? (raw as EngagementSectionId) : null;
+function isEditableTarget(target: EventTarget | null, isComposing = false): boolean {
+  if (isComposing) return true;
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return target.closest(
+    'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="searchbox"], [role="combobox"]',
+  ) !== null;
 }
 
-function engagementSectionHref(engagementId: string, section: EngagementSectionId): string {
-  const params = new URLSearchParams({ view: "engagements", engagement: engagementId });
-  if (section !== "overview") params.set("section", section);
-  return hrefForViewSearch(`?${params.toString()}`);
-}
-
-function engagementItemHref(
-  engagementId: string,
-  selection: AuditSelection,
-  section: EngagementSectionId,
-  followUpId?: string,
-): string {
-  const baseSearch = buildEngagementsSearch({ engagementId, item: selection, followUpId });
-  if (section === "overview") return hrefForViewSearch(baseSearch);
-  const params = new URLSearchParams(baseSearch);
-  params.set("section", section);
-  return hrefForViewSearch(`?${params.toString()}`);
+function hasAnyOpenDialog(): boolean {
+  if (typeof document === "undefined") return false;
+  if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return true;
+  return Array.from(document.querySelectorAll<HTMLDialogElement>("dialog")).some((dialog) =>
+    isDialogElementOpen(dialog),
+  );
 }
 
 function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
@@ -243,6 +244,7 @@ export function EngagementDetailSheet({
   });
 
   const isCompact = useIsCompact();
+  const announce = useAnnounce();
   const { search: routeSearch, onNavigateSearch: navigateWorkspaceSearch } = useWorkspaceRoute();
   const requestedSection = parseEngagementSection(new URLSearchParams(routeSearch).get("section"));
   const selectSection = useCallback(
@@ -313,8 +315,10 @@ export function EngagementDetailSheet({
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
   const actionsMenuRef = useRef<HTMLButtonElement>(null);
   const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
+  const detailFocusNonceRef = useRef(0);
+  const [pendingDetailFocus, setPendingDetailFocus] = useState<{ itemKey: string; nonce: number } | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [inlineFeedbackCloseSignal, setInlineFeedbackCloseSignal] = useState(0);
+  const [signingConfigured, setSigningConfigured] = useState(false);
   const lastClickedButtonRef = useRef<HTMLButtonElement | null>(null);
   const policyInspectOpenerRef = useRef<HTMLElement | null>(null);
   const pendingInspectFocusRestoreRef = useRef(false);
@@ -356,6 +360,8 @@ export function EngagementDetailSheet({
     setInspectedPolicyRosterId(null);
     setInspectedControl(null);
     setActiveFeedback(null);
+    setPendingDetailFocus(null);
+    setSigningConfigured(false);
   }, [access.memberId, access.role, access.workspaceId, engagementId]);
   useLayoutEffect(() => {
     if (inspectedPolicy || inspectedPolicyRosterId || inspectedControl || !pendingInspectFocusRestoreRef.current) return;
@@ -411,7 +417,6 @@ export function EngagementDetailSheet({
   }
   function clearActiveDrawers() {
     clearPageDrawers();
-    setInlineFeedbackCloseSignal((count) => count + 1);
   }
   function openPolicyInspect(policy: { policyId: string; revision: number }) {
     const trigger = captureInspectOpener();
@@ -439,6 +444,14 @@ export function EngagementDetailSheet({
     clearActiveDrawers();
     setActiveFeedback({ target, label, mode });
   }
+  const inspectPinnedSelection = useCallback(
+    (selection: AuditSelection) => {
+      detailFocusNonceRef.current += 1;
+      setPendingDetailFocus({ itemKey: selectionKey(selection), nonce: detailFocusNonceRef.current });
+      onSelectItem(selection);
+    },
+    [onSelectItem],
+  );
   function inspectFeedbackTarget(target: FeedbackSelection) {
     switch (target.kind) {
       case "manual_evidence":
@@ -489,7 +502,7 @@ export function EngagementDetailSheet({
         break;
       case "check":
       case "report":
-        onSelectItem(target);
+        inspectPinnedSelection(target);
         break;
     }
   }
@@ -632,7 +645,7 @@ export function EngagementDetailSheet({
 
   const evidenceVisible = useMemo(() => {
     if (!detail) return false;
-    const { engagement, selections } = detail;
+    const { engagement } = detail;
     const revoked = Boolean(engagement.revokedAt);
     const locked = revoked || engagement.state === "completed";
     const operator = access.role === "operator";
@@ -640,11 +653,7 @@ export function EngagementDetailSheet({
     const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
     const selectedIsoSoa = canReadPinned ? detail.iso27001Soa : undefined;
     const selectedRiskSnapshots = canReadPinned ? detail.riskSnapshots ?? [] : [];
-    const selectedCount = selections.length
-      + (canReadPinned ? (detail.manualEvidenceSelections?.length ?? 0) : 0)
-      + (canReadPinned ? (detail.prowlerEvidence?.length ?? 0) : 0)
-      + (canReadPinned ? (detail.documentVersions?.length ?? 0) : 0)
-      + (canReadPinned ? (detail.controls?.length ?? 0) : 0);
+    const selectedCount = countSelectedEvidence(detail, canReadPinned);
     const hasGovernancePinned = Boolean(
       pinnedStatement
       || detail.githubWindowSample
@@ -660,6 +669,100 @@ export function EngagementDetailSheet({
     if (requestedSection === "evidence") return true;
     return requestedItem !== undefined && !requestedFollowUpId;
   }, [access.role, detail, requestedFollowUpId, requestedItem, requestedSection]);
+
+  const selectableSelections = useMemo(() => {
+    if (!detail) return [];
+    return detail.selections.filter((selection) => {
+      if (access.role !== "reviewer") return true;
+      const isWithdrawn = Boolean(selection.withdrawnAt);
+      const isRedactionMissing = selection.kind === "check" && Boolean(selection.redactionMissing);
+      return !isWithdrawn && !isRedactionMissing;
+    });
+  }, [access.role, detail]);
+
+  const activeSelectableIndex = activeSelection
+    ? selectableSelections.findIndex((item) => selectionMatches(item, activeSelection))
+    : -1;
+  const previousSelection = activeSelectableIndex > 0 ? selectableSelections[activeSelectableIndex - 1] : undefined;
+  const nextSelection = activeSelectableIndex >= 0 && activeSelectableIndex < selectableSelections.length - 1
+    ? selectableSelections[activeSelectableIndex + 1]
+    : undefined;
+
+  const shouldProbeHandoffSigning = Boolean(detail)
+    && access.role === "operator"
+    && !(detail?.engagement.state === "draft" && !detail.engagement.revokedAt);
+
+  useEffect(() => {
+    if (!shouldProbeHandoffSigning) {
+      setSigningConfigured(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    void loadHandoffExports(engagementId, withRequestTimeout(controller.signal)).then(
+      (history) => {
+        if (!controller.signal.aborted) setSigningConfigured(history.signingConfigured);
+      },
+      () => {
+        // Leave Export handoff secondary when signing status cannot be determined;
+        // HandoffExportPanel surfaces load failures when opened.
+      },
+    );
+    return () => controller.abort();
+  }, [access.memberId, access.role, access.workspaceId, engagementId, shouldProbeHandoffSigning]);
+
+  useEffect(() => {
+    if (!pendingDetailFocus || detailLoading || !detail || !evidenceVisible || evidenceLoading) return;
+    if (!activeSelection || selectionKey(activeSelection) !== pendingDetailFocus.itemKey) return;
+    const heading = pinnedHeadingRef.current;
+    if (!heading) {
+      if (evidenceError) setPendingDetailFocus(null);
+      return;
+    }
+    const label = pinnedSelectionLabel(activeSelection);
+    const frame = window.requestAnimationFrame(() => {
+      if (document.querySelector(ACTIVE_MODAL_SELECTOR)) {
+        scheduleDrawerFocus(() => pinnedHeadingRef.current);
+      } else {
+        const target = pinnedHeadingRef.current;
+        if (target && target.isConnected) target.focus();
+      }
+      announce(`Showing ${label}`);
+      setPendingDetailFocus((current) =>
+        current && current.nonce === pendingDetailFocus.nonce ? null : current,
+      );
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    activeSelection,
+    announce,
+    detail,
+    detailLoading,
+    evidenceError,
+    evidenceLoading,
+    evidenceVisible,
+    pendingDetailFocus,
+    scheduleDrawerFocus,
+  ]);
+
+  useEffect(() => {
+    if (!evidenceVisible || selectableSelections.length <= 1) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isEditableTarget(event.target, event.isComposing)) return;
+      if (hasAnyOpenDialog()) return;
+      if (hasOpenMenuOrListbox()) return;
+      if (event.target instanceof Element && event.target.closest(MENU_OR_LISTBOX_SELECTOR) !== null) return;
+      if ((event.key === "j" || event.key === "J") && nextSelection) {
+        event.preventDefault();
+        inspectPinnedSelection(nextSelection);
+      } else if ((event.key === "k" || event.key === "K") && previousSelection) {
+        event.preventDefault();
+        inspectPinnedSelection(previousSelection);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [evidenceVisible, inspectPinnedSelection, nextSelection, previousSelection, selectableSelections.length]);
 
   useEffect(() => {
     if (!focusSelectedEvidence || !evidenceVisible || detailLoading || !detail) return;
@@ -887,7 +990,7 @@ export function EngagementDetailSheet({
       scheduleDrawerFocus(() => headingRef.current);
     }
   }
-  const selectedEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length + pinnedControls.length;
+  const selectedEvidenceCount = countSelectedEvidence(detail, canReadPinned);
   const hasGovernancePinned = Boolean(
     pinnedStatement
     || detail.githubWindowSample
@@ -916,6 +1019,19 @@ export function EngagementDetailSheet({
     />
   ) : undefined;
 
+  const exportIsPrimary = !draft && operator && signingConfigured;
+  const exportButton = (
+    <Button
+      label="Export handoff"
+      variant={exportIsPrimary ? "primary" : "secondary"}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        clearActiveDrawers();
+        setExporting(true);
+      }}
+    />
+  );
+
   const primaryAction = draft ? (
     <Button
       label="Release to audit team"
@@ -928,31 +1044,11 @@ export function EngagementDetailSheet({
         setDialog("release");
       }}
     />
-  ) : (
-    <Button
-      label="Export handoff"
-      variant="primary"
-      onClick={(event) => {
-        event.currentTarget.focus();
-        clearActiveDrawers();
-        setExporting(true);
-      }}
-    />
-  );
+  ) : exportIsPrimary ? exportButton : undefined;
 
-  const secondaryActions = (draft || menuItems.length > 0) ? (
+  const secondaryActions = (!exportIsPrimary || menuItems.length > 0) ? (
     <>
-      {draft && (
-        <Button
-          label="Export handoff"
-          variant="secondary"
-          onClick={(event) => {
-            event.currentTarget.focus();
-            clearActiveDrawers();
-            setExporting(true);
-          }}
-        />
-      )}
+      {!exportIsPrimary && exportButton}
       {menuItems.length > 0 && (
         <PageHeaderMenu ref={actionsMenuRef} label="More engagement actions" items={menuItems} />
       )}
@@ -962,7 +1058,6 @@ export function EngagementDetailSheet({
   const showPinnedPanel = evidenceShown && (
     selections.length > 0
     || isInvalidItem
-    || selectedEvidenceCount === 0
   );
   const showReviewerFeedback = access.role === "reviewer" && !locked && activeSelection && !isInvalidItem
     && !activeSelection.withdrawnAt
@@ -1101,6 +1196,7 @@ export function EngagementDetailSheet({
         restrictedExportClasses={restrictedClasses}
         recordTitles={handoffRecordTitles}
         isOpen={exporting}
+        onSigningConfiguredChange={setSigningConfigured}
         onClose={() => setExporting(false)}
         onMissing={() => {
           setExporting(false);
@@ -1367,9 +1463,27 @@ export function EngagementDetailSheet({
             selectionLabel={currentFeedback.label}
             activeDrawer={currentFeedback.mode}
             onClose={() => setActiveFeedback(null)}
-            onCommitted={() => {
+            onCommitted={(kind, recordedDisposition) => {
               refreshLedger();
               refreshDetail();
+              if (
+                kind === "disposition"
+                && recordedDisposition === "accepted"
+                && (currentFeedback.target.kind === "check" || currentFeedback.target.kind === "report")
+                && selectableSelections.length > 1
+              ) {
+                const currentKey = selectionKey(currentFeedback.target);
+                const currentIndex = selectableSelections.findIndex((item) => selectionKey(item) === currentKey);
+                const start = currentIndex >= 0 ? currentIndex + 1 : 0;
+                for (let offset = 0; offset < selectableSelections.length; offset += 1) {
+                  const candidate = selectableSelections[(start + offset) % selectableSelections.length];
+                  if (!candidate) continue;
+                  const key = selectionKey(candidate);
+                  if (key === currentKey || dispositionsByTarget.has(key)) continue;
+                  inspectPinnedSelection(candidate);
+                  break;
+                }
+              }
             }}
             onEngagementMissing={() => {
               setActiveFeedback(null);
@@ -1449,7 +1563,7 @@ export function EngagementDetailSheet({
   // promote to that panel's section so the deep-linked record stays reachable.
   if (requestedItem !== undefined && activeSection !== "evidence" && !requestedFollowUpId && hasEvidenceSection) {
     activeSection = "evidence";
-  } else if (requestedFollowUpId && activeSection !== "feedback" && activeSection !== "evidence" && hasFeedbackSection) {
+  } else if (requestedFollowUpId && activeSection !== "feedback" && hasFeedbackSection) {
     activeSection = "feedback";
   }
   const activeSectionItem = availableSections.find((item) => item.id === activeSection);
@@ -1464,10 +1578,10 @@ export function EngagementDetailSheet({
     && requestedItem !== undefined
     && Boolean(activeSelection || isInvalidItem)
     && showPinnedPanel;
-  const keepFollowUpMounted = !showFeedback && Boolean(requestedFollowUpId && hasFeedbackTargets);
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
   const removedReviewerCount = detail.reviewers.length - activeReviewerCount;
+  const pendingSignInCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn).length;
   const teamSummaryItems: readonly (ReactNode | false)[] = activeReviewerCount === 0 && removedReviewerCount === 0
     ? ["No reviewers invited yet"]
     : [
@@ -1492,10 +1606,6 @@ export function EngagementDetailSheet({
     documentVersions.length > 0 ? pluralCount(documentVersions.length, "document") : false,
     pinnedControls.length > 0 ? pluralCount(pinnedControls.length, "control") : false,
   ].filter((item): item is string => Boolean(item));
-  const evidenceSummaryItems: readonly (ReactNode | false)[] =
-    selectedEvidenceParts.length > 0
-      ? selectedEvidenceParts
-      : [hasGovernancePinned || reviewSummaryTotal > 0 ? "0 items" : "No evidence selected yet"];
 
   const govRecordCount = canReadPinned
     ? (detail.internalAudits?.length ?? 0)
@@ -1516,48 +1626,115 @@ export function EngagementDetailSheet({
     pinnedStatement ? "Applicability statement" : false,
     canReadPinned && detail.githubWindowSample ? "GitHub collection window" : false,
   ].filter((item): item is string => Boolean(item));
-  const governanceSummaryItems: readonly (ReactNode | false)[] =
-    governanceParts.length > 0 ? governanceParts : ["Continuity and scope"];
 
+  const includedRecordParts = [...selectedEvidenceParts, ...governanceParts];
   const openFollowUpCount = engagement.openFollowUps ?? 0;
-  const feedbackSummaryItems: readonly (ReactNode | false)[] =
-    openFollowUpCount > 0 || feedbackEntries.length > 0
-      ? [
-          openFollowUpCount > 0 ? pluralCount(openFollowUpCount, "open follow-up") : false,
-          feedbackEntries.length > 0 ? pluralCount(feedbackEntries.length, "ledger entry", "ledger entries") : false,
-        ]
-      : feedbackError
-        ? ["Could not load feedback ledger"]
-        : feedbackLoading
-          ? ["Checking feedback ledger"]
-          : ["No reviewer feedback yet"];
+  const flaggedCount = canReadPinned ? (detail.reviewSummary?.flagged ?? 0) : 0;
+  const waitingForReviewCount = canReadPinned ? (detail.reviewSummary?.waitingForReview ?? 0) : 0;
+  const missingRedactionsCount = selections.filter(
+    (selection) => selection.kind === "check" && Boolean(selection.redactionMissing) && !selection.withdrawnAt,
+  ).length;
+  const hasAnyIncludedRecords = selectedEvidenceCount > 0 || hasGovernancePinned || hasGovernanceRecords;
 
-  const detailsSummaryItems: readonly (ReactNode | false)[] = [
-    <Fragment key="created">Created <DateText value={engagement.createdAt} /></Fragment>,
-    engagement.releasedAt
-      ? <Fragment key="released">Released <DateText value={engagement.releasedAt} /></Fragment>
-      : false,
-    engagement.completedAt
-      ? <Fragment key="completed">Closed <DateText value={engagement.completedAt} /></Fragment>
-      : false,
-    engagement.revokedAt
-      ? <Fragment key="revoked">Revoked <DateText value={engagement.revokedAt} /></Fragment>
-      : false,
-    restrictedClasses.length > 0
-      ? pluralCount(restrictedClasses.length, "export restriction")
-      : false,
-  ];
-
-  const overviewSections: readonly {
-    id: Exclude<EngagementSectionId, "overview">;
+  const overviewBlockers: readonly {
+    id: string;
+    form: "attention" | "progress" | "on";
     label: string;
-    items: readonly (ReactNode | false)[];
+    detail: string;
+    section?: EngagementSectionId;
   }[] = [
-    ...(hasTeamSection ? [{ id: "team" as const, label: "Audit team", items: teamSummaryItems }] : []),
-    ...(hasEvidenceSection ? [{ id: "evidence" as const, label: "Selected evidence", items: evidenceSummaryItems }] : []),
-    ...(hasGovernanceSection ? [{ id: "governance" as const, label: "Policies & scope", items: governanceSummaryItems }] : []),
-    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Reviewer feedback", items: feedbackSummaryItems }] : []),
-    { id: "details" as const, label: "Details", items: detailsSummaryItems },
+    ...(!locked && missingRedactionsCount > 0
+      ? [{
+        id: "missing-redactions",
+        form: "attention" as const,
+        label: `${pluralCount(missingRedactionsCount, "check")} missing redacted derivative`,
+        detail: operator
+          ? "Prepare redacted derivatives before reviewers can inspect these checks."
+          : "Waiting for redacted derivatives from the operator.",
+        section: hasEvidenceSection ? ("evidence" as const) : undefined,
+      }]
+      : []),
+    ...(openFollowUpCount > 0
+      ? [{
+        id: "open-follow-ups",
+        form: "attention" as const,
+        label: pluralCount(openFollowUpCount, "open follow-up"),
+        detail: operator
+          ? "Reviewer questions waiting for a response."
+          : "Follow-up threads still open on this engagement.",
+        section: hasFeedbackSection ? ("feedback" as const) : undefined,
+      }]
+      : []),
+    ...(flaggedCount > 0
+      ? [{
+        id: "flagged-items",
+        form: "attention" as const,
+        label: pluralCount(flaggedCount, "flagged item"),
+        detail: operator
+          ? "Items with an exception noted or follow-up requested."
+          : "Items flagged during review.",
+        section: hasFeedbackSection ? ("feedback" as const) : undefined,
+      }]
+      : []),
+    ...(draft && activeReviewerCount === 0
+      ? [{
+        id: "draft-no-reviewers",
+        form: "attention" as const,
+        label: "No reviewers assigned",
+        detail: "Invite at least one reviewer before releasing this engagement.",
+        section: hasTeamSection ? ("team" as const) : undefined,
+      }]
+      : []),
+    ...(draft && !hasAnyIncludedRecords
+      ? [{
+        id: "draft-no-records",
+        form: "attention" as const,
+        label: "No records selected",
+        detail: "Add evidence or policies for the audit team to review.",
+        section: hasEvidenceSection ? ("evidence" as const) : undefined,
+      }]
+      : []),
+    ...(!draft && !locked && operator && activeReviewerCount === 0
+      ? [{
+        id: "no-active-reviewers",
+        form: "attention" as const,
+        label: "No active reviewers",
+        detail: "Invite a reviewer so the audit team can inspect this engagement.",
+        section: hasTeamSection ? ("team" as const) : undefined,
+      }]
+      : []),
+    ...(!draft && !locked && waitingForReviewCount > 0
+      ? [{
+        id: "waiting-for-review",
+        form: "progress" as const,
+        label: `${pluralCount(waitingForReviewCount, "item")} waiting for review`,
+        detail: operator
+          ? "Selected records without a recorded disposition yet."
+          : "Records ready for your disposition.",
+        section: selectedEvidenceCount > 0 && hasEvidenceSection
+          ? ("evidence" as const)
+          : hasGovernanceSection
+            ? ("governance" as const)
+            : undefined,
+      }]
+      : []),
+    ...(!locked && operator && pendingSignInCount > 0
+      ? [{
+        id: "pending-sign-ins",
+        form: "progress" as const,
+        label: `${pluralCount(pendingSignInCount, "invited reviewer")} not yet signed in`,
+        detail: "Invitation completes at first sign-in.",
+        section: hasTeamSection ? ("team" as const) : undefined,
+      }]
+      : []),
+    ...(draft && activeReviewerCount > 0 && hasAnyIncludedRecords && missingRedactionsCount === 0
+      ? [{
+        id: "draft-ready",
+        form: "on" as const,
+        label: "Ready to release",
+        detail: "Reviewers and records are in place. Release to the audit team when ready.",
+      }]
+      : []),
   ];
 
   const engagementNavGroups: readonly InnerNavGroup[] = [
@@ -1566,11 +1743,35 @@ export function EngagementDetailSheet({
       items: availableSections.map((section) => ({
         id: section.id,
         label: section.label,
-        href: engagementSectionHref(engagement.id, section.id),
+        href: engagementHref({ engagementId: engagement.id, section: section.id }),
         endContent: section.endContent,
       })),
     },
   ];
+
+  const itemNavigation = selectableSelections.length > 1 && activeSelectableIndex >= 0 ? (
+    <InlineRow aria-label="Pinned evidence navigation">
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        Item {activeSelectableIndex + 1} of {selectableSelections.length}
+      </Text>
+      <IconButton
+        label="Previous item"
+        tooltip="Previous item (K)"
+        variant="ghost"
+        icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
+        isDisabled={!previousSelection}
+        onClick={() => { if (previousSelection) inspectPinnedSelection(previousSelection); }}
+      />
+      <IconButton
+        label="Next item"
+        tooltip="Next item (J)"
+        variant="ghost"
+        icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
+        isDisabled={!nextSelection}
+        onClick={() => { if (nextSelection) inspectPinnedSelection(nextSelection); }}
+      />
+    </InlineRow>
+  ) : undefined;
 
   const engagementAreaBreadcrumbs: readonly BreadcrumbSegment[] = [
     { label: "Audits" },
@@ -1587,7 +1788,7 @@ export function EngagementDetailSheet({
     >
       <InnerNavLayout
         label="Audit engagement sections"
-        heading="Sections"
+        heading="Engagement"
         groups={engagementNavGroups}
         activeId={activeSection}
         onSelect={selectSection}
@@ -1621,28 +1822,81 @@ export function EngagementDetailSheet({
 
           {isOverview && (
             <Region title="Overview" headingId="engagement-overview-heading" level={2}>
-              <Rows aria-label="Engagement sections">
-                {overviewSections.map((section) => (
-                  <ListItem
-                    key={section.id}
-                    label={(
-                      <Link
-                        href={engagementSectionHref(engagement.id, section.id)}
-                        onClick={(event) => {
-                          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-                            return;
-                          }
-                          event.preventDefault();
-                          selectSection(section.id);
-                        }}
-                      >
-                        {section.label}
-                      </Link>
-                    )}
-                    description={<InlineFacts items={section.items} />}
+              <Facts placement="page" aria-label="Engagement status summary">
+                <MetadataListItem label="Audit team">
+                  <InlineFacts tone="body" items={teamSummaryItems} />
+                </MetadataListItem>
+                <MetadataListItem label="Included records">
+                  <InlineFacts
+                    tone="body"
+                    items={includedRecordParts.length > 0 ? includedRecordParts : ["None selected yet"]}
                   />
-                ))}
-              </Rows>
+                </MetadataListItem>
+                {restrictedClasses.length > 0 && (
+                  <MetadataListItem label="Export restrictions">
+                    <Text>
+                      Redacted derivatives only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+                    </Text>
+                  </MetadataListItem>
+                )}
+              </Facts>
+              {overviewBlockers.length > 0 ? (
+                <Rows aria-label="Status and blockers">
+                  {overviewBlockers.map((blocker) => (
+                    <ListItem
+                      key={blocker.id}
+                      label={(
+                        <StatusMark
+                          form={blocker.form}
+                          label={blocker.section ? (
+                            <Link
+                              href={engagementHref({ engagementId: engagement.id, section: blocker.section })}
+                              onClick={(event) => {
+                                if (!isPlainLinkClick(event)) return;
+                                event.preventDefault();
+                                selectSection(blocker.section!);
+                              }}
+                            >
+                              {blocker.label}
+                            </Link>
+                          ) : blocker.label}
+                        />
+                      )}
+                      description={blocker.detail}
+                    />
+                  ))}
+                </Rows>
+              ) : revoked ? (
+                <StatusMark
+                  form="plain"
+                  label="Access revoked"
+                  detail="Read-only record of pinned evidence and feedback history."
+                />
+              ) : completed ? (
+                <StatusMark
+                  form="done"
+                  label="Engagement completed"
+                  detail="All access has ended and records are read-only."
+                />
+              ) : engagement.state === "access_ended" ? (
+                <StatusMark
+                  form="plain"
+                  label="Reviewer access ended"
+                  detail="Extend access from the actions menu if more review is needed."
+                />
+              ) : engagement.state === "access_scheduled" ? (
+                <StatusMark
+                  form="progress"
+                  label="Scheduled for audit team access"
+                  detail={engagement.accessStartsOn ? <>Starts <DateText value={engagement.accessStartsOn} /></> : undefined}
+                />
+              ) : (
+                <StatusMark
+                  form="done"
+                  label="No open blockers"
+                  detail="Selected records and follow-ups are up to date."
+                />
+              )}
             </Region>
           )}
 
@@ -1675,6 +1929,35 @@ export function EngagementDetailSheet({
               isFocusTarget
               actions={addEvidence}
             >
+              {selectedEvidenceCount === 0 && !isInvalidItem && (
+                <EmptyState
+                  isCompact
+                  headingLevel={3}
+                  title={hasGovernancePinned || hasGovernanceRecords ? "No evidence items selected" : "No evidence selected yet"}
+                  description={
+                    hasGovernancePinned || hasGovernanceRecords
+                      ? "Policies, risks, and scope records for this engagement live under Policies & scope."
+                      : canAddEvidence
+                        ? "Add checks, reports, documents, or controls for the audit team to review."
+                        : "No checks, reports, documents, or controls were selected for this engagement."
+                  }
+                  actions={
+                    hasGovernanceSection && (hasGovernancePinned || hasGovernanceRecords) ? (
+                      <Link
+                        href={engagementHref({ engagementId: engagement.id, section: "governance" })}
+                        hasUnderline
+                        onClick={(event) => {
+                          if (!isPlainLinkClick(event)) return;
+                          event.preventDefault();
+                          selectSection("governance");
+                        }}
+                      >
+                        Open Policies & scope
+                      </Link>
+                    ) : undefined
+                  }
+                />
+              )}
               {selections.length > 0 && (
                   <Rows aria-label="Pinned checks and reports">
                     {selections.map((selection) => {
@@ -1729,12 +2012,12 @@ export function EngagementDetailSheet({
                             <Text>{label}</Text>
                           ) : (
                             <Link
-                              href={engagementItemHref(engagement.id, selection, activeSection, requestedFollowUpId)}
+                              href={engagementHref({ engagementId: engagement.id, section: "evidence", item: selection })}
                               aria-current={selected ? "true" : undefined}
                               onClick={(event) => {
-                                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                if (!isPlainLinkClick(event)) return;
                                 event.preventDefault();
-                                onSelectItem(selection);
+                                inspectPinnedSelection(selection);
                               }}
                             >
                               {label}
@@ -1776,37 +2059,38 @@ export function EngagementDetailSheet({
             </Region>
           )}
 
-          {((showEvidence && (showPinnedPanel || showReviewerFeedback)) || keepPinnedEvidenceMounted) && (
+          {((showEvidence && showPinnedPanel) || keepPinnedEvidenceMounted) && (
             <ContentStack>
-              {showPinnedPanel && (
-                <PinnedEvidencePanel
-                  engagementId={engagementId}
-                  selection={activeSelection}
-                  pinnedSelection={activeSelection}
-                  checkEvidence={checkEvidence}
-                  reportEvidence={reportEvidence}
-                  loading={evidenceLoading}
-                  error={evidenceError || undefined}
-                  viewer={access}
-                  headingRef={pinnedHeadingRef}
-                  onRetry={retryEvidence}
-                  onClearInvalid={() => onSelectItem(undefined)}
-                  isInvalidItem={isInvalidItem}
-                />
-              )}
-
-              {showReviewerFeedback && activeSelection && (
-                <ReviewerFeedbackForms
-                  access={access}
-                  engagementId={engagement.id}
-                  selection={activeSelection}
-                  closeSignal={inlineFeedbackCloseSignal}
-                  onOpenDrawer={clearPageDrawers}
-                  onCommitted={() => { refreshLedger(); refreshDetail(); }}
-                  onEngagementMissing={refreshDetail}
-                  onAuthFailure={onAuthFailure}
-                />
-              )}
+              <PinnedEvidencePanel
+                engagementId={engagementId}
+                selection={activeSelection}
+                pinnedSelection={activeSelection}
+                checkEvidence={checkEvidence}
+                reportEvidence={reportEvidence}
+                loading={evidenceLoading}
+                error={evidenceError || undefined}
+                viewer={access}
+                headingRef={pinnedHeadingRef}
+                headerNavigation={itemNavigation}
+                headerActions={showReviewerFeedback && activeSelection ? (
+                  <ReviewerFeedbackForms
+                    access={access}
+                    engagementId={engagement.id}
+                    selection={activeSelection}
+                    selectionLabel={pinnedSelectionLabel(activeSelection)}
+                    onOpenMode={(mode) => openFeedbackDrawer(activeSelection, pinnedSelectionLabel(activeSelection), mode)}
+                    onCommitted={() => {
+                      refreshLedger();
+                      refreshDetail();
+                    }}
+                    onEngagementMissing={refreshDetail}
+                    onAuthFailure={onAuthFailure}
+                  />
+                ) : undefined}
+                onRetry={retryEvidence}
+                onClearInvalid={() => onSelectItem(undefined)}
+                isInvalidItem={isInvalidItem}
+              />
             </ContentStack>
           )}
 
@@ -1832,7 +2116,7 @@ export function EngagementDetailSheet({
               engagementId={engagement.id}
               activeSelection={activeSelection}
               dispositions={dispositionsByTarget}
-              onInspectCheck={onSelectItem}
+              onInspectCheck={inspectPinnedSelection}
               onOpenFeedback={canReviewSelections ? openFeedbackDrawer : undefined}
               onAuthFailure={onAuthFailure}
             />
@@ -1992,7 +2276,7 @@ export function EngagementDetailSheet({
             </>
           )}
 
-          {(showFeedback || keepFollowUpMounted) && requestedFollowUpId && hasFeedbackTargets && (
+          {showFeedback && requestedFollowUpId && hasFeedbackTargets && (
             <FollowUpThreadPanel
               titles={titles}
               access={access}

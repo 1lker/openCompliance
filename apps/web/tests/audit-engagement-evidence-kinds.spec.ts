@@ -742,5 +742,133 @@ test("follow-up without disposition on a pinned control keeps Reviewer feedback 
   await expect(feedbackLink).toBeVisible();
   await expect(page.getByRole("region", { name: "Overview", exact: true })).toContainText("1 open follow-up");
   await feedbackLink.click();
-  await expect(detail.getByRole("region", { name: "Feedback ledger" })).toContainText("Confirm who signed off Q1 revocations.");
+  await expect(detail.getByRole("region", { name: "Reviewer feedback" })).toContainText("Confirm who signed off Q1 revocations.");
+});
+
+test("Selected evidence count excludes policies and rosters across peek and record page, and shows a non-blank empty state on a policy-only engagement", async ({ page }) => {
+  const pinnedPolicyRoster = {
+    id: "roster-1",
+    policyId: pinnedPolicy.policyId,
+    policyTitle: pinnedPolicy.title,
+    revision: pinnedPolicy.revision,
+    asOfOn: "2026-02-01",
+    roundId: null,
+    roundNumber: null,
+    recordedAt: "2026-02-01T10:00:00Z",
+    requiredCount: 10,
+    acknowledgedCount: 10,
+    pendingCount: 0,
+    overdueCount: 0,
+  };
+  const baseEngagement = {
+    workspaceId: operator.workspaceId,
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-04-01",
+    asOfOn: null,
+    periodState: "ended",
+    assuranceType: "soc2_type2",
+    lifecycle: "active",
+    scopeEntries: [],
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    createdAt: "2026-01-01T09:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+    state: "released",
+    releasedAt: "2026-01-02T09:00:00Z",
+    completedAt: null,
+    accessStartsOn: "2026-01-01",
+    accessEndsOn: "9999-12-31",
+    activeReviewers: 1,
+    removedReviewers: 0,
+    reviewItems: 2,
+    itemsToReview: 2,
+    openFollowUps: 0,
+    invitedByDisplayName: "Priya Shah",
+    restrictedExportClasses: [],
+  };
+  const policyOnlyEngagement = {
+    ...baseEngagement,
+    id: "eng-policy-only",
+    title: "SOC 2 Policy Only",
+  };
+  const mixedEngagement = {
+    ...baseEngagement,
+    id: "eng-mixed",
+    title: "SOC 2 Mixed Records",
+    reviewItems: 3,
+    itemsToReview: 3,
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      members: [memberRow(operator.memberId, "Priya Shah"), memberRow(reviewer.memberId, "Daniel Okafor")],
+      nextAfter: null,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, engagements: [policyOnlyEngagement, mixedEngagement], nextAfter: null },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-policy-only$/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: policyOnlyEngagement,
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true })],
+      selections: [],
+      policies: [pinnedPolicy],
+      policyRosters: [pinnedPolicyRoster],
+      hasFeedback: false,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-mixed$/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      engagement: mixedEngagement,
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true })],
+      selections: [],
+      controls: [pinnedControl],
+      documentVersions: [pinnedDoc],
+      policies: [pinnedPolicy],
+      hasFeedback: false,
+    },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-(?:policy-only|mixed)\/feedback(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, entries: [], nextBefore: null },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-(?:policy-only|mixed)\/exports(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, signingConfigured: false, signingFingerprint: null, exports: [], nextAfter: null },
+  }));
+
+  // 1. Policy-only peek excludes policies and rosters from Selected evidence.
+  await page.goto("/?view=engagements&peek=eng-policy-only");
+  const policyPeek = page.getByRole("dialog", { name: policyOnlyEngagement.title });
+  const policySections = policyPeek.getByRole("list", { name: "Engagement sections" });
+  await expect(policySections.getByRole("listitem").filter({ hasText: "Policies & scope" })).toContainText("2");
+  await expect(policySections.getByRole("link", { name: "Selected evidence" })).toHaveCount(0);
+
+  // 2. Mixed peek counts only evidence items (1 control + 1 document = 2, excluding policy) and opens Selected evidence directly.
+  await page.goto("/?view=engagements&peek=eng-mixed");
+  const mixedPeek = page.getByRole("dialog", { name: mixedEngagement.title });
+  const mixedSections = mixedPeek.getByRole("list", { name: "Engagement sections" });
+  await expect(mixedSections.getByRole("listitem").filter({ hasText: "Selected evidence" })).toContainText("2");
+  await expect(mixedSections.getByRole("listitem").filter({ hasText: "Policies & scope" })).toContainText("1");
+  await mixedSections.getByRole("link", { name: "Selected evidence", exact: true }).click();
+  await expect(page).toHaveURL(/engagement=eng-mixed/);
+  await expect(page).toHaveURL(/section=evidence/);
+  const mixedDetail = page.locator("#engagement-detail");
+  await expect(mixedDetail.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
+  await expect(mixedDetail.getByRole("region", { name: "Documents (1)" })).toContainText(pinnedDoc.documentTitle);
+  await expect(mixedDetail.getByRole("region", { name: "Controls (1)" })).toContainText(pinnedControl.title);
+
+  // 3. Policy-only Selected evidence (0) renders a non-blank empty state linking to Policies & scope.
+  await page.goto("/?view=engagements&engagement=eng-policy-only&section=evidence");
+  const nav = page.getByRole("navigation", { name: "Audit engagement sections" });
+  await expect(nav.getByRole("link", { name: /^Selected evidence/ })).toContainText("0");
+  const selectedRegion = page.getByRole("region", { name: "Selected evidence (0)", exact: true });
+  await expect(selectedRegion.getByRole("heading", { name: "No evidence items selected", exact: true })).toBeVisible();
+  await selectedRegion.getByRole("link", { name: "Open Policies & scope", exact: true }).click();
+  await expect(page).toHaveURL(/section=governance/);
+  await expect(page.getByRole("region", { name: "Policies (1)" })).toContainText(pinnedPolicy.title);
 });

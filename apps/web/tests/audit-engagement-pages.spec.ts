@@ -428,7 +428,7 @@ test("feedback ledger opens threads from MoreMenu, expands collection identifier
   // Feedback ledger opens follow-up thread from row MoreMenu.
   const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
   await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
-  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await expect(ledger).toContainText("Daniel Okafor");
   await expect(ledger).toContainText(sampleCheck.title);
   await ledger.getByRole("button", { name: `Actions for Follow-up question on ${sampleCheck.title}` }).click();

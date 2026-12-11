@@ -1106,7 +1106,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   });
 
   await page.goto("/?view=engagements&engagement=audit-1&section=feedback");
-  const feedbackSection = page.getByRole("region", { name: "Feedback ledger" });
+  const feedbackSection = page.getByRole("region", { name: "Reviewer feedback" });
   await feedbackSection.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
 
@@ -1440,7 +1440,7 @@ test("converts a prior-day auditor exception using the exception date default an
 
   // Part A: Prior-day exception conversion defaults from exception recordedAt ("2026-12-02" -> "2027-01-01").
   await page.goto("/audit-engagements?engagement=eng-1&section=feedback");
-  const feedbackSection = page.getByRole("region", { name: "Feedback ledger" });
+  const feedbackSection = page.getByRole("region", { name: "Reviewer feedback" });
   await feedbackSection.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
 

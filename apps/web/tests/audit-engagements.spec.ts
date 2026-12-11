@@ -615,7 +615,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await page.goto("/?view=engagements");
   await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "January audit", exact: true }).click();
-  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ }).click();
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
   // The pinned evidence is listed by the title of each record: no check ID, finding ID, report ID or digest names an item.
@@ -664,7 +664,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await page.getByRole("button", { name: "Load older feedback" }).click();
   await expect(page.getByText("Initial observation note.")).toBeVisible();
   // The ledger names each item by the same title, with row actions in MoreMenu.
-  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await expect(ledger).toContainText("External report · External API penetration test, revision 1");
   await expect(ledger).toContainText("Production change approval");
   await expect(ledger).not.toContainText("check-1");
@@ -1030,7 +1030,7 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
 
   // 4. Open follow-up thread from the feedback ledger.
   await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
-  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await ledger.getByRole("button", { name: "Actions for Follow-up question on External report · External API penetration test, revision 1" }).click();
   await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();

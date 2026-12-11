@@ -9,6 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { readinessWords } from "../framework-packs/Readiness";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
+import { loadHandoffExports } from "../handoff-package/transport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -23,7 +24,12 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { AccessWindowText, teamSummary } from "./EngagementList";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
-import { buildHandoffRecordTitles, engagementHref } from "./helpers";
+import {
+  buildHandoffRecordTitles,
+  countSelectedEvidence,
+  engagementHref,
+  type EngagementSectionId,
+} from "./helpers";
 import { getAuditEngagement } from "./transport";
 import type { AuditEngagement, AuditEngagementDetail } from "./types";
 
@@ -56,16 +62,18 @@ export function EngagementPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
-  onOpenFullRecord: () => void;
+  onOpenFullRecord: (section?: EngagementSectionId) => void;
   onMissing: (id: string) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const [load, setLoad] = useState<PeekLoad>(() => ({ peekId, status: "loading" }));
   const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [signingConfigured, setSigningConfigured] = useState(false);
 
   useEffect(() => {
     setExporting(false);
+    setSigningConfigured(false);
     setLoad({ peekId, status: "loading" });
   }, [access.memberId, access.role, access.workspaceId, peekId]);
 
@@ -120,51 +128,83 @@ export function EngagementPeek({
   const activeLoad: PeekLoad = load.peekId === peekId ? load : { peekId, status: "loading" };
   const detail = activeLoad.status === "ready" ? activeLoad.detail : undefined;
   const engagement = detail?.engagement ?? summary;
+  const detailLoaded = Boolean(detail);
+  const draft = Boolean(engagement && engagement.state === "draft" && !engagement.revokedAt);
+
+  useEffect(() => {
+    if (!detailLoaded || access.role !== "operator" || draft) return undefined;
+    const controller = new AbortController();
+    void loadHandoffExports(peekId, withRequestTimeout(controller.signal)).then(
+      (history) => {
+        if (!controller.signal.aborted) setSigningConfigured(history.signingConfigured);
+      },
+      () => {
+        // Leave Export handoff secondary if signing status cannot be read; HandoffExportPanel handles failures on open.
+      },
+    );
+    return () => controller.abort();
+  }, [access.memberId, access.role, access.workspaceId, detailLoaded, draft, peekId]);
+
   const fullRecordHref = engagementHref({ engagementId: peekId });
-  function openFullRecord(event: MouseEvent) {
-    if (!isPlainLinkClick(event)) return;
-    event.preventDefault();
-    onOpenFullRecord();
+  function openSection(section?: EngagementSectionId) {
+    return (event: MouseEvent) => {
+      if (!isPlainLinkClick(event)) return;
+      event.preventDefault();
+      onOpenFullRecord(section);
+    };
   }
+  const openFullRecord = openSection();
   const title = engagement?.title ?? "Audit engagement";
   const subtitle = engagement && isAuditTypeStated(engagement.assuranceType)
     ? `${assuranceLabel(engagement.assuranceType)} · Audit engagement`
     : "Audit engagement";
 
-  const evidenceCount = detail
-    ? detail.selections.length
-      + (detail.manualEvidenceSelections?.length ?? 0)
-      + (detail.prowlerEvidence?.length ?? 0)
-      + (detail.documentVersions?.length ?? 0)
-      + (detail.controls?.length ?? 0)
-    : undefined;
+  const canReadPinned = detail
+    ? access.role === "operator" || (access.role === "reviewer" && !detail.engagement.revokedAt)
+    : false;
+  const evidenceCount = detail ? countSelectedEvidence(detail, canReadPinned) : undefined;
+  const hasGovernancePinned = detail
+    ? Boolean(
+      (canReadPinned && detail.applicabilityStatement)
+      || detail.githubWindowSample
+      || (canReadPinned && detail.iso27001Soa)
+      || (canReadPinned && (detail.riskSnapshots?.length ?? 0) > 0)
+      || (canReadPinned && (detail.policies?.length ?? 0) > 0)
+      || (canReadPinned && (detail.policyRosters?.length ?? 0) > 0)
+      || (canReadPinned && (detail.risks?.length ?? 0) > 0),
+    )
+    : false;
+  const locked = Boolean(detail?.engagement.revokedAt || detail?.engagement.state === "completed");
+  const hasEvidenceSection = detail
+    ? (!hasGovernancePinned || (evidenceCount ?? 0) > 0 || (access.role === "operator" && !locked))
+    : false;
 
-  const sections = detail ? [
-    { label: "Selected evidence", count: `${evidenceCount}` },
-    { label: "Audit team", count: teamSummary(detail.engagement) },
-    ...(detail.policies?.length ? [{ label: "Policies", count: `${detail.policies.length}` }] : []),
+  const sections: readonly { label: string; count: string; section: EngagementSectionId }[] = detail ? [
+    ...(hasEvidenceSection ? [{ label: "Selected evidence", count: `${evidenceCount}`, section: "evidence" as const }] : []),
+    { label: "Audit team", count: teamSummary(detail.engagement), section: "team" as const },
+    ...(detail.policies?.length ? [{ label: "Policies", count: `${detail.policies.length}`, section: "governance" as const }] : []),
     ...(detail.policyRosters?.length
-      ? [{ label: "Policy rosters", count: `${detail.policyRosters.length}` }]
+      ? [{ label: "Policy rosters", count: `${detail.policyRosters.length}`, section: "governance" as const }]
       : []),
-    ...(detail.risks?.length ? [{ label: "Risks", count: `${detail.risks.length}` }] : []),
-    ...(detail.iso27001Soa ? [{ label: "ISO 27001 SoA", count: "1" }] : []),
+    ...(detail.risks?.length ? [{ label: "Risks", count: `${detail.risks.length}`, section: "governance" as const }] : []),
+    ...(detail.iso27001Soa ? [{ label: "ISO 27001 SoA", count: "1", section: "governance" as const }] : []),
     ...(detail.riskSnapshots?.length
-      ? [{ label: "Risk snapshots", count: `${detail.riskSnapshots.length}` }]
+      ? [{ label: "Risk snapshots", count: `${detail.riskSnapshots.length}`, section: "governance" as const }]
       : []),
     ...(detail.internalAudits?.length
-      ? [{ label: "Internal audits", count: `${detail.internalAudits.length}` }]
+      ? [{ label: "Internal audits", count: `${detail.internalAudits.length}`, section: "governance" as const }]
       : []),
     ...(detail.managementReviews?.length
-      ? [{ label: "Management reviews", count: `${detail.managementReviews.length}` }]
+      ? [{ label: "Management reviews", count: `${detail.managementReviews.length}`, section: "governance" as const }]
       : []),
     ...(detail.nonconformities?.length
-      ? [{ label: "Corrective actions", count: `${detail.nonconformities.length}` }]
+      ? [{ label: "Corrective actions", count: `${detail.nonconformities.length}`, section: "governance" as const }]
       : []),
     ...(detail.engagement.scopeEntries?.length
-      ? [{ label: "Program scope", count: `${detail.engagement.scopeEntries.length}` }]
+      ? [{ label: "Program scope", count: `${detail.engagement.scopeEntries.length}`, section: "governance" as const }]
       : []),
-    ...(detail.applicabilityStatement ? [{ label: "Applicability statement", count: "1" }] : []),
-    ...(detail.githubWindowSample ? [{ label: "GitHub collection window", count: "1" }] : []),
+    ...(detail.applicabilityStatement ? [{ label: "Applicability statement", count: "1", section: "governance" as const }] : []),
+    ...(detail.githubWindowSample ? [{ label: "GitHub collection window", count: "1", section: "governance" as const }] : []),
   ] : [];
   const reviewSummaryTotal = detail?.reviewSummary
     ? detail.reviewSummary.accepted
@@ -192,7 +232,11 @@ export function EngagementPeek({
               href={fullRecordHref}
               onClick={openFullRecord}
             />
-            <Button label="Export handoff" variant="primary" onClick={() => setExporting(true)} />
+            <Button
+              label="Export handoff"
+              variant={access.role === "operator" && signingConfigured && !draft ? "primary" : "secondary"}
+              onClick={() => setExporting(true)}
+            />
           </>
         ) : undefined}
       >
@@ -293,7 +337,14 @@ export function EngagementPeek({
                     {sections.map((section) => (
                       <ListItem
                         key={section.label}
-                        label={<Link href={fullRecordHref} onClick={openFullRecord}>{section.label}</Link>}
+                        label={(
+                          <Link
+                            href={engagementHref({ engagementId: peekId, section: section.section })}
+                            onClick={openSection(section.section)}
+                          >
+                            {section.label}
+                          </Link>
+                        )}
                         endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>}
                       />
                     ))}
@@ -311,6 +362,7 @@ export function EngagementPeek({
         restrictedExportClasses={engagement?.restrictedExportClasses}
         recordTitles={detail ? buildHandoffRecordTitles(detail.selections, detail.documentVersions ?? []) : undefined}
         isOpen={exporting}
+        onSigningConfiguredChange={setSigningConfigured}
         onClose={() => setExporting(false)}
         onMissing={() => {
           setExporting(false);

@@ -7,9 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { Actions } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { Region } from "../ui/Region";
 import { feedbackSelectionKey, isValidFeedbackText } from "./helpers";
 import { invalidateIso27001ReadinessForEngagement } from "./queries";
 import { recordAuditEngagementFeedback } from "./transport";
@@ -27,7 +25,7 @@ type SharedFeedbackProps = {
   access: WorkspaceAccess;
   engagementId: string;
   selection: DispositionSelection;
-  onCommitted: () => void;
+  onCommitted: (kind?: Exclude<FeedbackDrawerKind, null>, disposition?: RecordedDisposition) => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 };
@@ -156,7 +154,7 @@ export function ReviewerFeedbackDrawers({
       closeDisposition();
       toast.done("Disposition recorded.");
       void invalidateIso27001ReadinessForEngagement(queryClient, access);
-      onCommitted();
+      onCommitted("disposition", disposition);
     } catch (error: unknown) {
       if (signal.aborted) return;
       if (isAuthError(error)) {
@@ -207,7 +205,7 @@ export function ReviewerFeedbackDrawers({
       closeFollowUp();
       toast.done("Follow-up opened.");
       void invalidateIso27001ReadinessForEngagement(queryClient, access);
-      onCommitted();
+      onCommitted("follow_up");
     } catch (error: unknown) {
       if (signal.aborted) return;
       if (isAuthError(error)) {
@@ -366,9 +364,10 @@ export function ReviewerFeedbackForms({
   access,
   engagementId,
   selection,
-  headingLevel = 3,
+  selectionLabel,
   closeSignal,
   onOpenDrawer,
+  onOpenMode,
   onCommitted,
   onEngagementMissing,
   onAuthFailure,
@@ -376,10 +375,11 @@ export function ReviewerFeedbackForms({
   access: WorkspaceAccess;
   engagementId: string;
   selection: AuditSelection;
-  headingLevel?: 2 | 3;
+  selectionLabel?: string;
   closeSignal?: number;
   onOpenDrawer?: () => void;
-  onCommitted: () => void;
+  onOpenMode?: (mode: Exclude<FeedbackDrawerKind, null>) => void;
+  onCommitted: (kind?: Exclude<FeedbackDrawerKind, null>, disposition?: RecordedDisposition) => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -395,41 +395,39 @@ export function ReviewerFeedbackForms({
   }, [closeSignal]);
 
   function openDrawer(kind: Exclude<FeedbackDrawerKind, null>) {
+    if (onOpenMode) {
+      onOpenMode(kind);
+      return;
+    }
     onOpenDrawer?.();
     setActiveDrawer(kind);
   }
 
   return (
-    <Region
-      title="Reviewer feedback"
-      headingId="reviewer-feedback-heading"
-      level={headingLevel}
-      description="Record a disposition or open a follow-up question on the selected item."
-      actions={(
-        <Actions stretchBelow="narrow">
-          <Button
-            label="Record disposition"
-            variant="secondary"
-            onClick={() => openDrawer("disposition")}
-          />
-          <Button
-            label="Open follow-up"
-            variant="secondary"
-            onClick={() => openDrawer("follow_up")}
-          />
-        </Actions>
-      )}
-    >
-      <ReviewerFeedbackDrawers
-        access={access}
-        engagementId={engagementId}
-        selection={selection}
-        activeDrawer={activeDrawer}
-        onClose={() => setActiveDrawer(null)}
-        onCommitted={onCommitted}
-        onEngagementMissing={onEngagementMissing}
-        onAuthFailure={onAuthFailure}
+    <>
+      <Button
+        label="Record disposition"
+        variant="primary"
+        onClick={() => openDrawer("disposition")}
       />
-    </Region>
+      <Button
+        label="Open follow-up"
+        variant="secondary"
+        onClick={() => openDrawer("follow_up")}
+      />
+      {!onOpenMode && (
+        <ReviewerFeedbackDrawers
+          access={access}
+          engagementId={engagementId}
+          selection={selection}
+          selectionLabel={selectionLabel}
+          activeDrawer={activeDrawer}
+          onClose={() => setActiveDrawer(null)}
+          onCommitted={onCommitted}
+          onEngagementMissing={onEngagementMissing}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
+    </>
   );
 }

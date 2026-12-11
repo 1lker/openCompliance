@@ -198,7 +198,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
       .getByRole("link", { name: /^Reviewer feedback/ })
       .click();
   await openFeedback();
-  const ledger = page.getByRole("region", { name: "Feedback ledger" });
+  const ledger = page.getByRole("region", { name: "Reviewer feedback" });
   await expect(ledger.getByText(followUp.message)).toBeVisible();
   // The entry's author arrives as a member ID with no person: the ledger says so, never the ID.
   await expect(ledger.getByText("Unknown member")).toBeVisible();
