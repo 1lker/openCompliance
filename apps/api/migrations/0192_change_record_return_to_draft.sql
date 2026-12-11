@@ -17,7 +17,7 @@ ALTER TABLE change_record_history ADD CONSTRAINT change_record_history_action_ch
     'api_recorded'
 ));
 
--- Restate access_events_kind_check with the exact union of every kind on main (0190_snyk_connector.sql)
+-- Restate access_events_kind_check with the exact union of every kind on main (0191_people_joins_and_screening.sql)
 -- plus 'change_record_returned_to_draft'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -140,5 +140,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_record_withdrawn', 'audit_record_access_denied',
     'dsr_erasure_executed',
     'scope_entry_first_day_corrected',
-    'snyk_collected', 'snyk_schedule_configured'
+    'snyk_collected', 'snyk_schedule_configured',
+    'people_joins_screening_imported',
+    'people_joins_training_imported',
+    'people_joins_collected'
 ));
