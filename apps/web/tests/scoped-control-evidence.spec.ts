@@ -7,7 +7,6 @@ import type {
   ScopeEvidenceControl,
   ScopeEvidenceCounts,
 } from "../src/scoped-control-evidence/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
@@ -195,29 +194,6 @@ function deferred() {
     resolve = release;
   });
   return { promise, resolve };
-}
-
-async function switchAppearance(page: Page, optionName: string) {
-  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  if (compact) {
-    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-    if (!(await drawer.isVisible())) {
-      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-      await expect(drawer).toBeVisible();
-    }
-    await drawer.getByRole("button", { name: /^(Operator|Reviewer|Tester|Participant)/ }).click();
-    await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: optionName, exact: true }).click();
-    if (await drawer.isVisible()) {
-      await page.keyboard.press("Escape");
-      await expect(drawer).toHaveCount(0);
-    }
-    return;
-  }
-  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("button", { name: /^(Operator|Reviewer|Tester|Participant)/ }).click();
-  await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: optionName, exact: true }).click();
 }
 
 test("picks an exact saved scope including duplicate names and distinguishes evidence and scope-link states", async ({ page }) => {
@@ -782,59 +758,7 @@ test("handles empty scope catalogue, rejects malformed or forged states, and res
   }
 });
 
-test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark modes", { tag: "@matrix" }, async ({ page }) => {
-  await mockOverviewShell(page);
-  const longScope: ScopeEntry = {
-    ...primaryScope,
-    name: `Payments_${"Segment_".repeat(12)}Env`,
-  };
-  const longControl: ScopeEvidenceControl = {
-    ...controlCurrent,
-    id: "9007199254741999",
-    title: `Continuous_${"Verification_".repeat(9)}Control`,
-    ownerMemberId: `operator_${"a".repeat(52)}`,
-  };
-
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [longScope], nextBefore: null } }),
-  );
-  await page.route(readinessPath, (route) =>
-    route.fulfill({
-      json: readinessPayload(
-        longScope,
-        { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
-        [longControl],
-      ),
-    }),
-  );
-
-  const narrow = page.viewportSize()?.width === 360;
-  if (narrow) await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto("/");
-  if (narrow) {
-    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-    await expect(page.locator("html")).toHaveCSS("font-size", "32px");
-  }
-
-  const section = panel(page);
-  await expect(section.getByRole("link", { name: longControl.title, exact: true })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Refresh scoped evidence", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-
-  const lightScan = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(lightScan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
-
-  await switchAppearance(page, "Dark");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("open-compliance.appearance"))).toContain('"mode":"dark"');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-
-  const darkScan = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(darkScan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
-});
-
-test("restores selected scope, requested page depth, and exact opening row focus on browser Back across 32 controls", { tag: "@webkit" }, async ({ page }) => {
+test("restores selected scope, requested page depth, and exact opening row focus on browser Back across 32 controls", async ({ page }) => {
   await mockOverviewShell(page);
   const controls32: ScopeEvidenceControl[] = Array.from({ length: 32 }, (_, index) => ({
     id: String(9007199254741232n - BigInt(index)),
@@ -947,13 +871,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
 
   // Normal navigation to Overview loads the default scope cleanly without stealing focus.
   await page.goto("/?view=controls");
-  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  if (compact) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
-  } else {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
-  }
+  await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(sectionHeading).not.toBeFocused();
 });

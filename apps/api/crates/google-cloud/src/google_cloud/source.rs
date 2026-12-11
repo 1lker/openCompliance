@@ -126,6 +126,8 @@ pub enum SourceError {
     /// Google answered with a warning or unreachable location list that the listing may be incomplete.
     PartialListing,
     Unavailable,
+    /// Google Cloud returned a response body larger than the deployment allows.
+    ResponseTooLarge,
 }
 
 impl SourceError {
@@ -138,7 +140,8 @@ impl SourceError {
             | Self::ApiDisabled
             | Self::NotFound
             | Self::PartialListing
-            | Self::Unavailable => CoverageReason::SourceUnavailable,
+            | Self::Unavailable
+            | Self::ResponseTooLarge => CoverageReason::SourceUnavailable,
         }
     }
 
@@ -155,6 +158,9 @@ impl SourceError {
             Self::PaginationGap => "a listing could not be read to its last page",
             Self::PartialListing => "Google reported that a listing may be incomplete",
             Self::Unavailable => "Google could not be reached",
+            Self::ResponseTooLarge => {
+                open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+            }
         }
     }
 }
@@ -293,12 +299,31 @@ impl Fetch for Google {
         };
         let response = builder.send().await.map_err(|_| SourceError::Unavailable)?;
         let status = response.status();
-        let body = response.json::<Value>().await.unwrap_or(Value::Null);
-        if status.is_success() && body.is_object() {
-            Ok(body)
-        } else if status.is_success() {
-            Err(SourceError::Unavailable)
+        let bytes = open_compliance_core::connector_response_limit::read_response_body(
+            response, None, None,
+        )
+        .await;
+        if status.is_success() {
+            let bytes = bytes.map_err(|err| match err {
+                open_compliance_core::connector_response_limit::BodyReadError::TooLarge => {
+                    SourceError::ResponseTooLarge
+                }
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport => {
+                    SourceError::Unavailable
+                }
+            })?;
+            let body = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+            if body.is_object() {
+                Ok(body)
+            } else {
+                Err(SourceError::Unavailable)
+            }
         } else {
+            let body = bytes
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .unwrap_or(Value::Null);
             Err(classify(status, &body))
         }
     }

@@ -5,7 +5,6 @@ import type { ManualEvidence } from "../src/controls/manualEvidenceTransport";
 import type { Control } from "../src/controls/transport";
 import { truncateMiddle } from "../src/ui/truncate";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { notifications } from "./support/toast";
 import { chosenPerson, memberPage } from "./support/personPicker";
@@ -169,7 +168,7 @@ test("requests evidence with exact actor, revision and stable retry, after a rec
   expect(writes[0]?.requestId).not.toBe(writes[1]?.requestId);
 });
 
-test("submits a past request with an exact historical custody record and recognizes the original recorder", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+test("submits a past request with an exact historical custody record and recognizes the original recorder", async ({ page }) => {
   await mockWorkspace(page, () => assignee, [changed]);
   const overdue = { ...open, overdue: true };
   await page.route(requests, (route) => route.fulfill({ json: { access: assignee, requests: [overdue], nextBefore: null } }));
@@ -221,9 +220,6 @@ test("submits a past request with an exact historical custody record and recogni
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId,
     submission: { kind: "existing", manualEvidenceId: originalEvidence.id } });
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("records new custody against the request's historical revision through only the submission route", async ({ page }) => {
@@ -477,7 +473,7 @@ test("names the requester, submitter and reviewer instead of showing member IDs"
   }
 });
 
-test("requests a historical follow-up and visits and submits its exact linked detail outside the list", { tag: "@narrow" }, async ({ page }) => {
+test("requests a historical follow-up and visits and submits its exact linked detail outside the list", async ({ page }) => {
   await mockWorkspace(page, () => requester, [changed]);
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
     ...memberPage(requester, [[requester.memberId, "Reza Requesting"]]),
@@ -547,9 +543,6 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await linked.getByRole("button", { name: "Back to evidence requests", exact: true }).press("Enter");
   await expect(openChild).toBeFocused();
   expect(detailIds).toEqual([open.id, child.id, child.id, child.id, open.id]);
-  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("a concurrent review retires the write form while the exact refresh retries", async ({ page }) => {

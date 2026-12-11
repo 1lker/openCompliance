@@ -225,6 +225,7 @@ pub(super) async fn pinned_records(
               + (SELECT count(*) FROM audit_engagement_github_windows WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_vendors WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_document_versions WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_controls WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_policies WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_policy_versions WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_policy_rosters WHERE workspace_id = $1 AND engagement_id = $2)

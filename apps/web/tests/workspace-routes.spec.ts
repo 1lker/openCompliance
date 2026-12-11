@@ -142,9 +142,14 @@ function samplePathAndParams(routePath: string): { pathname: string; params: Rec
 
 function pendingViewProp(element: unknown, expectedComponent: unknown): string | undefined {
   if (typeof element !== "object" || element === null) return undefined;
-  const record = element as { type?: unknown; props?: { view?: unknown } };
-  if (record.type !== expectedComponent) return undefined;
-  return typeof record.props?.view === "string" ? record.props.view : undefined;
+  const record = element as { type?: unknown; props?: { view?: unknown; children?: unknown } };
+  if (record.type === expectedComponent) {
+    return typeof record.props?.view === "string" ? record.props.view : undefined;
+  }
+  if (typeof record.type === "function" && record.props?.children !== undefined) {
+    return pendingViewProp(record.props.children, expectedComponent);
+  }
+  return undefined;
 }
 
 async function runBeforeLoad(

@@ -170,3 +170,19 @@ fn a_blank_work_email_reads_as_none() {
         assert_eq!(detail(Some(blank)), detail(None), "{blank:?}");
     }
 }
+
+#[test]
+fn oversized_workers_response_records_deployment_limit_reason() {
+    let mut inputs = read(Vec::new());
+    inputs.workers_error = Some(SourceError::ResponseTooLarge);
+    let result = check(&inputs);
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert!(result.observations().iter().any(|obs| {
+        obs.detail
+            .contains(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON)
+    }));
+}

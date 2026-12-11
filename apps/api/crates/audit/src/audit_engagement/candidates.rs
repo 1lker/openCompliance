@@ -15,12 +15,14 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 
+use super::controls::PinnedControlApplicability;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     checks::{self, SelfReportedSource},
     connector_contract::Provider,
     control_register::{
+        manual_evidence::ACCEPTING_DECISIONS,
         program_risks::{RiskLevel, RiskTreatmentStrategy},
         prowler::{
             FreshnessAtImport, ReportedCoverage, ReportedVerdict as LegacyProwlerReportedVerdict,
@@ -45,6 +47,8 @@ enum FilterKind {
     Report,
     ManualEvidence,
     DocumentVersion,
+    EvidenceRequestUpload,
+    Control,
     Prowler,
     Policy,
     Risk,
@@ -61,6 +65,8 @@ impl FilterKind {
             "report" => Some(Self::Report),
             "manual_evidence" => Some(Self::ManualEvidence),
             "document_version" => Some(Self::DocumentVersion),
+            "evidence_request_upload" => Some(Self::EvidenceRequestUpload),
+            "control" => Some(Self::Control),
             "prowler" => Some(Self::Prowler),
             "policy" => Some(Self::Policy),
             "risk" => Some(Self::Risk),
@@ -81,6 +87,8 @@ pub enum EvidenceCandidateItemKind {
     Report,
     ManualEvidence,
     DocumentVersion,
+    EvidenceRequestUpload,
+    Control,
     ProwlerFinding,
     ProwlerEvidence,
     Policy,
@@ -98,6 +106,8 @@ impl EvidenceCandidateItemKind {
             Self::Report => "report",
             Self::ManualEvidence => "manual_evidence",
             Self::DocumentVersion => "document_version",
+            Self::EvidenceRequestUpload => "evidence_request_upload",
+            Self::Control => "control",
             Self::ProwlerFinding => "prowler_finding",
             Self::ProwlerEvidence => "prowler_evidence",
             Self::Policy => "policy",
@@ -120,8 +130,8 @@ pub struct EvidenceCandidatesQuery {
     /// Text matched case-insensitively across candidate titles, references and identifiers.
     search: Option<String>,
     /// Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
-    /// prowler, policy, risk, internal_audit, management_review, nonconformity,
-    /// applicability_statement. Absent keeps every kind.
+    /// evidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,
+    /// nonconformity, applicability_statement. Absent keeps every kind.
     kind: Option<String>,
     /// Comma-separated check results to keep: passed, failed, insufficient_evidence,
     /// not_applicable. Restricts results to check-backed kinds while active.
@@ -248,6 +258,43 @@ pub enum EvidenceCandidateDetail {
         )]
         #[schema(nullable = false)]
         uploaded_through: Option<String>,
+    },
+    EvidenceRequestUpload {
+        #[serde(rename = "controlId")]
+        control_id: String,
+        #[serde(rename = "controlTitle")]
+        control_title: String,
+        #[serde(rename = "controlRevision")]
+        control_revision: i32,
+        #[serde(rename = "evidenceRequestId")]
+        evidence_request_id: String,
+        attempt: i32,
+        #[serde(rename = "documentId")]
+        document_id: String,
+        version: i32,
+        #[serde(rename = "fileName")]
+        file_name: String,
+        #[serde(rename = "evidenceOn")]
+        evidence_on: NaiveDate,
+        #[serde(rename = "reviewDecision")]
+        review_decision: String,
+        #[serde(
+            default,
+            rename = "uploadedThrough",
+            skip_serializing_if = "Option::is_none"
+        )]
+        #[schema(nullable = false)]
+        uploaded_through: Option<String>,
+    },
+    Control {
+        #[serde(rename = "controlId")]
+        control_id: String,
+        revision: i32,
+        applicability: PinnedControlApplicability,
+        #[serde(rename = "nextReviewOn")]
+        next_review_on: NaiveDate,
+        #[serde(rename = "revisedAt")]
+        revised_at: DateTime<Utc>,
     },
     ProwlerFinding {
         #[serde(rename = "checkId")]
@@ -380,6 +427,8 @@ impl EvidenceCandidateDetail {
             Self::Report { .. } => EvidenceCandidateItemKind::Report,
             Self::ManualEvidence { .. } => EvidenceCandidateItemKind::ManualEvidence,
             Self::DocumentVersion { .. } => EvidenceCandidateItemKind::DocumentVersion,
+            Self::EvidenceRequestUpload { .. } => EvidenceCandidateItemKind::EvidenceRequestUpload,
+            Self::Control { .. } => EvidenceCandidateItemKind::Control,
             Self::ProwlerFinding { .. } => EvidenceCandidateItemKind::ProwlerFinding,
             Self::ProwlerEvidence { .. } => EvidenceCandidateItemKind::ProwlerEvidence,
             Self::Policy { .. } => EvidenceCandidateItemKind::Policy,
@@ -462,6 +511,12 @@ fn active_branches(
         }
         if allows(FilterKind::DocumentVersion) {
             branches.push(EvidenceCandidateItemKind::DocumentVersion);
+        }
+        if allows(FilterKind::EvidenceRequestUpload) {
+            branches.push(EvidenceCandidateItemKind::EvidenceRequestUpload);
+        }
+        if allows(FilterKind::Control) {
+            branches.push(EvidenceCandidateItemKind::Control);
         }
         if allows(FilterKind::Policy) {
             branches.push(EvidenceCandidateItemKind::Policy);
@@ -1047,6 +1102,187 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                         ON token.workspace_id = $1 AND token.id = v.api_token_id)"
                 )
             }
+        }
+        EvidenceCandidateItemKind::EvidenceRequestUpload => {
+            let key_expr = "(s.control_id::text || ':' || s.evidence_request_id::text || ':' || s.attempt::text)";
+            let cursor = cursor_predicate(layout.cursor, "s.submitted_at", kind_str, key_expr);
+            if let Some(p_search) = layout.search {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             s.submitted_at AS sort_at,
+                             s.title AS title,
+                             'evidence_request_upload'::text AS item_kind,
+                             (
+                                 jsonb_build_object(
+                                     'kind', 'evidence_request_upload',
+                                     'controlId', s.control_id::text,
+                                     'controlTitle', s.control_title,
+                                     'controlRevision', s.control_revision,
+                                     'evidenceRequestId', s.evidence_request_id::text,
+                                     'attempt', s.attempt,
+                                     'documentId', s.document_id::text,
+                                     'version', s.document_version,
+                                     'fileName', s.file_name,
+                                     'evidenceOn', s.evidence_on,
+                                     'reviewDecision', s.review_decision::text
+                                 )
+                                 || CASE WHEN token.name IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('uploadedThrough', token.name) END
+                             ) AS detail
+                      FROM (
+                          SELECT s.control_id, s.control_revision, s.evidence_request_id, s.attempt,
+                                 s.document_id, s.document_version, s.evidence_on, s.submitted_at,
+                                 s.title, v.file_name, v.api_token_id,
+                                 rev.decision AS review_decision,
+                                 COALESCE(crev.definition->>'title', ctrl.title) AS control_title
+                          FROM control_evidence_request_submissions s
+                          JOIN evidence_documents d
+                            ON (d.workspace_id, d.id) = (s.workspace_id, s.document_id)
+                          JOIN evidence_document_versions v
+                            ON (v.workspace_id, v.document_id, v.version)
+                             = (s.workspace_id, s.document_id, s.document_version)
+                          JOIN program_controls ctrl
+                            ON (ctrl.workspace_id, ctrl.id) = (s.workspace_id, s.control_id)
+                          LEFT JOIN program_control_revisions crev
+                            ON (crev.workspace_id, crev.control_id, crev.revision)
+                             = (s.workspace_id, s.control_id, s.control_revision)
+                          JOIN control_evidence_request_reviews rev
+                            ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
+                             = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
+                          WHERE s.workspace_id = $1
+                            AND s.document_id IS NOT NULL
+                            AND v.tombstoned_at IS NULL
+                            AND rev.decision IN ({ACCEPTING_DECISIONS})
+                            AND (strpos(lower(s.title), lower(${p_search})) > 0
+                                 OR strpos(lower(d.title), lower(${p_search})) > 0
+                                 OR strpos(lower(v.file_name), lower(${p_search})) > 0
+                                 OR strpos(lower(COALESCE(crev.definition->>'title', ctrl.title)), lower(${p_search})) > 0)
+                            {cursor}
+                          ORDER BY s.submitted_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) s
+                      LEFT JOIN api_tokens token
+                        ON token.workspace_id = $1 AND token.id = s.api_token_id)"
+                )
+            } else {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             s.submitted_at AS sort_at,
+                             s.title AS title,
+                             'evidence_request_upload'::text AS item_kind,
+                             (
+                                 jsonb_build_object(
+                                     'kind', 'evidence_request_upload',
+                                     'controlId', s.control_id::text,
+                                     'controlTitle', COALESCE(crev.definition->>'title', ctrl.title),
+                                     'controlRevision', s.control_revision,
+                                     'evidenceRequestId', s.evidence_request_id::text,
+                                     'attempt', s.attempt,
+                                     'documentId', s.document_id::text,
+                                     'version', s.document_version,
+                                     'fileName', v.file_name,
+                                     'evidenceOn', s.evidence_on,
+                                     'reviewDecision', rev.decision::text
+                                 )
+                                 || CASE WHEN token.name IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('uploadedThrough', token.name) END
+                             ) AS detail
+                      FROM (
+                          SELECT s.control_id, s.control_revision, s.evidence_request_id, s.attempt,
+                                 s.document_id, s.document_version, s.evidence_on, s.submitted_at,
+                                 s.title
+                          FROM control_evidence_request_submissions s
+                          WHERE s.workspace_id = $1
+                            AND s.document_id IS NOT NULL
+                            AND EXISTS (
+                                SELECT 1 FROM evidence_document_versions live_v
+                                WHERE live_v.workspace_id = s.workspace_id
+                                  AND live_v.document_id = s.document_id
+                                  AND live_v.version = s.document_version
+                                  AND live_v.tombstoned_at IS NULL
+                            )
+                            AND EXISTS (
+                                SELECT 1 FROM control_evidence_request_reviews accepted_rev
+                                WHERE (accepted_rev.workspace_id, accepted_rev.control_id,
+                                       accepted_rev.evidence_request_id, accepted_rev.attempt)
+                                    = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
+                                  AND accepted_rev.decision IN ({ACCEPTING_DECISIONS})
+                            )
+                            {cursor}
+                          ORDER BY s.submitted_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) s
+                      JOIN evidence_document_versions v
+                        ON v.workspace_id = $1
+                       AND v.document_id = s.document_id
+                       AND v.version = s.document_version
+                       AND v.tombstoned_at IS NULL
+                      JOIN program_controls ctrl
+                        ON ctrl.workspace_id = $1 AND ctrl.id = s.control_id
+                      LEFT JOIN program_control_revisions crev
+                        ON crev.workspace_id = $1
+                       AND crev.control_id = s.control_id
+                       AND crev.revision = s.control_revision
+                      JOIN control_evidence_request_reviews rev
+                        ON rev.workspace_id = $1
+                       AND rev.control_id = s.control_id
+                       AND rev.evidence_request_id = s.evidence_request_id
+                       AND rev.attempt = s.attempt
+                       AND rev.decision IN ({ACCEPTING_DECISIONS})
+                      LEFT JOIN api_tokens token
+                        ON token.workspace_id = $1 AND token.id = v.api_token_id)"
+                )
+            }
+        }
+        EvidenceCandidateItemKind::Control => {
+            let sort_expr = "COALESCE(latest.revised_at, c.created_at)";
+            let cursor = cursor_predicate(layout.cursor, sort_expr, kind_str, "c.id::text");
+            let search_filter = layout
+                .search
+                .map(|p| {
+                    format!(
+                        "AND (strpos(lower(COALESCE(latest.definition->>'title', c.title)), lower(${p})) > 0
+                              OR strpos(lower(COALESCE(latest.definition->>'objective', c.objective)), lower(${p})) > 0
+                              OR strpos(lower(COALESCE(latest.definition->>'scope', c.scope)), lower(${p})) > 0
+                              OR strpos(lower(c.id::text), lower(${p})) > 0)"
+                    )
+                })
+                .unwrap_or_default();
+            format!(
+                "(SELECT c.id::text AS item_key,
+                         c.revised_at AS sort_at,
+                         c.title AS title,
+                         'control'::text AS item_kind,
+                         jsonb_build_object(
+                             'kind', 'control',
+                             'controlId', c.id::text,
+                             'revision', c.revision,
+                             'applicability', c.applicability::text,
+                             'nextReviewOn', c.next_review_on,
+                             'revisedAt', c.revised_at
+                         ) AS detail
+                  FROM (
+                      SELECT c.id,
+                             COALESCE(latest.revision, 1) AS revision,
+                             COALESCE(latest.definition->>'title', c.title) AS title,
+                             COALESCE((latest.definition->>'applicability')::control_applicability, c.applicability) AS applicability,
+                             COALESCE((latest.definition->>'nextReviewOn')::date, c.next_review_on) AS next_review_on,
+                             {sort_expr} AS revised_at
+                      FROM program_controls c
+                      LEFT JOIN LATERAL (
+                          SELECT r.revision, r.definition, r.revised_at
+                          FROM program_control_revisions r
+                          WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
+                          ORDER BY r.revision DESC
+                          LIMIT 1
+                      ) latest ON TRUE
+                      WHERE c.workspace_id = $1
+                        {search_filter}
+                        {cursor}
+                      ORDER BY {sort_expr} DESC, c.id::text ASC
+                      LIMIT $2
+                  ) c)"
+            )
         }
         EvidenceCandidateItemKind::Policy => {
             let cursor =
@@ -1637,8 +1873,8 @@ mod tests {
         assert!(!page1_sql.contains("prowler_ranked"));
         assert!(!page1_sql.contains("prowler_effective"));
         assert!(!page1_sql.contains("<="));
-        // 12 inner branch LIMIT $2 + 1 outer LIMIT $2.
-        assert_eq!(page1_sql.matches("LIMIT $2").count(), 13);
+        // 14 inner branch LIMIT $2 + 1 outer LIMIT $2.
+        assert_eq!(page1_sql.matches("LIMIT $2").count(), 15);
 
         let page2_sql = build_query_sql(
             &all,
@@ -1658,10 +1894,10 @@ mod tests {
 
     #[test]
     fn active_branches_handles_demo_workspace_and_result_short_circuit() {
-        assert_eq!(active_branches("ws", None, false).len(), 12);
+        assert_eq!(active_branches("ws", None, false).len(), 14);
         assert_eq!(
             active_branches(access::DEMO_WORKSPACE, None, false).len(),
-            10
+            12
         );
         assert!(
             active_branches(access::DEMO_WORKSPACE, Some(&[FilterKind::Prowler]), false).is_empty()
@@ -1726,6 +1962,27 @@ mod tests {
                 "evidenceOn": "2026-01-10",
                 "newerVersionExists": true,
                 "uploadedThrough": "ci-bot"
+            }),
+            json!({
+                "kind": "evidence_request_upload",
+                "controlId": "1",
+                "controlTitle": "Access control",
+                "controlRevision": 2,
+                "evidenceRequestId": "14",
+                "attempt": 1,
+                "documentId": "19",
+                "version": 1,
+                "fileName": "request-upload.pdf",
+                "evidenceOn": "2026-01-10",
+                "reviewDecision": "accepted"
+            }),
+            json!({
+                "kind": "control",
+                "controlId": "1",
+                "revision": 2,
+                "applicability": "applicable",
+                "nextReviewOn": "2026-06-01",
+                "revisedAt": "2026-01-10T00:00:00Z"
             }),
             json!({
                 "kind": "prowler_finding",
@@ -1810,7 +2067,7 @@ mod tests {
             }),
         ];
 
-        assert_eq!(samples.len(), 12);
+        assert_eq!(samples.len(), 14);
         for sample in samples {
             let decoded: EvidenceCandidateDetail = serde_json::from_value(sample.clone()).unwrap();
             let encoded = serde_json::to_value(&decoded).unwrap();

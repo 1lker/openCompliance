@@ -458,6 +458,11 @@ pub async fn observe_latest(
                 inputs.audit_events_error = Some(SourceError::Unavailable);
                 Some(Failure::TokenUnavailable)
             }
+            Err(TokenFailure::ResponseTooLarge) => {
+                inputs.users_error = Some(SourceError::ResponseTooLarge);
+                inputs.audit_events_error = Some(SourceError::ResponseTooLarge);
+                Some(Failure::TokenUnavailable)
+            }
         },
     };
 

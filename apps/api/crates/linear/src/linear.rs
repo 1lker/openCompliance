@@ -642,7 +642,8 @@ async fn collect_all_with_auth(
                 }
                 SourceError::ScopeDenied
                 | SourceError::PaginationGap
-                | SourceError::InvalidResponse => {}
+                | SourceError::InvalidResponse
+                | SourceError::ResponseTooLarge => {}
             }
             return;
         }
@@ -870,6 +871,17 @@ pub async fn observe_all(
                                 }
                                 if access_ready {
                                     access_inputs.listing_error = Some(SourceError::Unavailable);
+                                }
+                                failure = Some(Failure::Unavailable);
+                            }
+                            Err(TokenFailure::ResponseTooLarge) => {
+                                if change_ready {
+                                    change_inputs.listing_error =
+                                        Some(SourceError::ResponseTooLarge);
+                                }
+                                if access_ready {
+                                    access_inputs.listing_error =
+                                        Some(SourceError::ResponseTooLarge);
                                 }
                                 failure = Some(Failure::Unavailable);
                             }

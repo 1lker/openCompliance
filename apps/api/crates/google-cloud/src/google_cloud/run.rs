@@ -77,6 +77,7 @@ fn auth_reason(error: AuthError) -> SourceError {
     match error {
         AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
         AuthError::Unavailable => SourceError::Unavailable,
+        AuthError::ResponseTooLarge => SourceError::ResponseTooLarge,
     }
 }
 
@@ -270,7 +271,7 @@ pub async fn execute(
                 projects: 0,
                 gap: Some(reason.reason()),
                 health_gap: Some(reason.reason()),
-                refused: error != AuthError::Unavailable,
+                refused: matches!(error, AuthError::Unreadable | AuthError::Refused),
                 listed: None,
             };
             match &config.scope {

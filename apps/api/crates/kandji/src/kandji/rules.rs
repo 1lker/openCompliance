@@ -140,6 +140,8 @@ pub enum SourceError {
     /// Kandji (Iru) returned malformed JSON, an unexpected field type, or a record missing
     /// `device_id`.
     InvalidResponse,
+    /// Response body was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
@@ -150,7 +152,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::SecretUnreadable
         | SourceError::Authentication
         | SourceError::Unavailable
-        | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -721,6 +724,10 @@ pub(crate) fn source_error_reason(error: SourceError, missing_permissions: &[Str
         SourceError::InvalidResponse => {
             "Kandji (Iru) returned a malformed or invalid Prism API response.".to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Kandji (Iru) returned a Prism API response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 
@@ -732,6 +739,7 @@ pub(crate) fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
         SourceError::PermissionDenied,
         SourceError::RateLimited,
         SourceError::PaginationGap,
+        SourceError::ResponseTooLarge,
         SourceError::InvalidResponse,
         SourceError::Unavailable,
     ]

@@ -52,6 +52,16 @@ pub struct CreateAuditEngagement {
     /// Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) document_version_selections: Vec<document_versions::DocumentVersionSelection>,
+    /// Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) evidence_request_upload_selections:
+        Vec<document_versions::EvidenceRequestUploadSelection>,
+    /// Control register records pinned at their current revision, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) control_ids: Vec<String>,
+    /// Risk register records pinned at their current revision, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) risk_ids: Vec<String>,
     /// Omitted for an unspecified type, which keeps a period like engagements recorded before
     /// types. Kept for clients written before types existed.
     #[serde(default, skip_serializing_if = "AssuranceType::is_unspecified")]
@@ -120,6 +130,9 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         + usize::from(input.github_window_sample.is_some())
         + input.vendor_ids.len()
         + input.document_version_selections.len()
+        + input.evidence_request_upload_selections.len()
+        + input.control_ids.len()
+        + input.risk_ids.len()
         + input.internal_audit_ids.len()
         + input.management_review_ids.len()
         + input.nonconformity_ids.len()
@@ -163,6 +176,10 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
             .document_version_selections
             .iter()
             .any(|selection| !selection.valid())
+        || input
+            .evidence_request_upload_selections
+            .iter()
+            .any(|selection| !selection.valid())
     {
         return Err(invalid());
     }
@@ -176,6 +193,7 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     input.prowler_evidence_selections.sort();
     input.vendor_ids.sort();
     input.document_version_selections.sort();
+    input.evidence_request_upload_selections.sort();
     input.restricted_export_classes =
         export_restrictions::normalize(&input.restricted_export_classes);
     let mut policy_ids = input
@@ -185,6 +203,8 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         .collect::<Result<Vec<_>, _>>()?;
     policy_ids.sort_unstable();
     input.policy_ids = policy_ids.iter().map(i64::to_string).collect();
+    governance_records::normalize_ids(&mut input.control_ids)?;
+    governance_records::normalize_ids(&mut input.risk_ids)?;
     governance_records::normalize_ids(&mut input.internal_audit_ids)?;
     governance_records::normalize_ids(&mut input.management_review_ids)?;
     governance_records::normalize_ids(&mut input.nonconformity_ids)?;
@@ -213,6 +233,10 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
             .any(|pair| pair[0] == pair[1])
         || input
             .document_version_selections
+            .windows(2)
+            .any(|pair| pair[0] == pair[1])
+        || input
+            .evidence_request_upload_selections
             .windows(2)
             .any(|pair| pair[0] == pair[1])
     {

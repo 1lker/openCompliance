@@ -36,36 +36,36 @@ where
     Fut: Future<Output = ()>,
 {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    ScratchDatabase::run(&url, "oc_example", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        "oc_example",
+        |pool| async move {
+            super::super::seed(&pool, None).await.unwrap();
+
+            let documents = tempfile::tempdir().unwrap();
+            let mut state = state(&pool, true);
+            state.evidence_store =
+                Some(EvidenceStore::create(documents.path().join("evidence")).unwrap());
+            content::run(
+                &state,
+                Pending {
+                    roles: true,
+                    program: false,
+                    document: false,
+                },
+            )
             .await
             .unwrap();
-        super::super::seed(&pool, None).await.unwrap();
-
-        let documents = tempfile::tempdir().unwrap();
-        let mut state = state(&pool, true);
-        state.evidence_store =
-            Some(EvidenceStore::create(documents.path().join("evidence")).unwrap());
-        content::run(
-            &state,
-            Pending {
-                roles: true,
-                program: false,
-                document: false,
-            },
-        )
-        .await
-        .unwrap();
-        let app = crate::app(state.clone(), Path::new("unused"));
-        body(Example {
-            _documents: documents,
-            pool,
-            state,
-            app,
-        })
-        .await;
-    })
+            let app = crate::app(state.clone(), Path::new("unused"));
+            body(Example {
+                _documents: documents,
+                pool,
+                state,
+                app,
+            })
+            .await;
+        },
+    )
     .await;
 }
 

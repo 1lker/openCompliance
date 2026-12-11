@@ -232,6 +232,8 @@ pub enum SourceError {
     Unavailable,
     /// Unreadable JSON body or unexpected API response on page 1.
     InvalidResponse,
+    /// A 1Password response exceeded the deployment's configured response size limit.
+    ResponseTooLarge,
 }
 
 /// Maps a 1Password API error to a contract [`CoverageReason`].
@@ -244,7 +246,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         | SourceError::ScimUnsupported
         | SourceError::AccountMismatch
         | SourceError::Unavailable
-        | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -292,6 +295,7 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
                         | SourceError::AccountMismatch
                         | SourceError::Unavailable
                         | SourceError::InvalidResponse
+                        | SourceError::ResponseTooLarge
                 )
             )
         })
@@ -1916,6 +1920,9 @@ pub(crate) fn users_error_detail(error: SourceError) -> &'static str {
         SourceError::InvalidResponse => {
             "1Password Users API v1 returned an unreadable or malformed user listing."
         }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
+        }
     }
 }
 
@@ -1944,6 +1951,9 @@ pub(crate) fn events_error_detail(error: SourceError) -> &'static str {
         }
         SourceError::InvalidResponse => {
             "1Password Events API v3 returned an unreadable or malformed audit event response."
+        }
+        SourceError::ResponseTooLarge => {
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
         }
     }
 }

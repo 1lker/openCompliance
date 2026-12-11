@@ -75,6 +75,7 @@ const SOURCE_ERRORS: ReadonlySet<MicrosoftDefenderEndpointSourceError> = new Set
   "pagination_gap",
   "unavailable",
   "invalid_response",
+  "response_too_large",
 ]);
 const PLATFORMS: ReadonlySet<DeviceRosterPlatform> = new Set([
   "macos",

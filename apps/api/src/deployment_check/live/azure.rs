@@ -68,6 +68,11 @@ pub(super) fn credential(source: CredentialSource, error: AuthError) -> Probe {
             "token_endpoint_unreachable",
             "Microsoft Entra ID could not be reached. Check outbound HTTPS access to login.microsoftonline.com and management.azure.com from this host.",
         ),
+        (_, AuthError::ResponseTooLarge) => Probe::failed(
+            id,
+            "response_too_large",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON,
+        ),
         (CredentialSource::ClientSecret, AuthError::Unreadable) => Probe::failed(
             id,
             "client_secret_unreadable",

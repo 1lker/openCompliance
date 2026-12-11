@@ -15,7 +15,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { CitationWarning, DraftSources } from "./DraftSources";
 import { ReviewDraftDrawer } from "./ReviewDraftDrawer";
 import type { CheckDraft, DraftDecision, DraftEvent } from "./transport";
-import { useCheckDraft, type DraftFailure } from "./useCheckDraft";
+import { useCheckDraft, type CheckDraftController, type DraftFailure } from "./useCheckDraft";
 
 const STATUS: Record<CheckDraft["status"], Lifecycle> = {
   pending: "draft",
@@ -107,15 +107,18 @@ export function FollowUpDraft({
   access,
   checkId,
   evidenceRevisionDigest,
+  controller,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   checkId: string;
   /** The evidence revision of the check shown on screen, once the review has loaded it. */
   evidenceRevisionDigest?: string;
+  controller?: CheckDraftController;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { load, busy, failure, generate, decide, retry, clearFailure } = useCheckDraft(access, checkId, onAccessChange);
+  const internalController = useCheckDraft(access, checkId, onAccessChange, { enabled: controller === undefined });
+  const { load, busy, failure, generate, decide, retry, clearFailure } = controller ?? internalController;
   const [reviewing, setReviewing] = useState(false);
   const [generationFailed, setGenerationFailed] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);

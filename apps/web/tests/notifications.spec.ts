@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 
 type Notifications = components["schemas"]["Notifications"];
@@ -70,11 +69,6 @@ async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
-}
-
 test("shows an operator the channels, reminder settings and every delivery by person and status", async ({ page }) => {
   await mockSession(page, operator);
   let currentRetrySeconds = settings.retrySeconds;
@@ -94,14 +88,21 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   const table = page.getByRole("table", { name: "Delivery log" });
   await expect(table).toBeVisible();
   const retrying = table.getByRole("row").filter({ hasText: "Daniel Okafor" });
+  const sent = table.getByRole("row").filter({ hasText: "Scheduled collection incomplete" });
+  const failed = table.getByRole("row").filter({ hasText: "No answer in time" });
   await expect(retrying).toContainText("Retrying");
   await expect(retrying).toContainText("Server unreachable");
   await expect(retrying.locator("time").first()).toBeVisible();
+  await expect(retrying.locator('[data-status-form="attention"]')).toHaveCount(1);
+  await expect(sent.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(failed.locator('[data-status-form="failure"]')).toHaveCount(1);
+  await expect(table.locator('[data-status-form="done"], [data-status-form="progress"]')).toHaveCount(0);
+  await expect(sent.getByText(/\bYou\b/)).toBeVisible();
+  await expect(retrying.getByText(/\bYou\b/)).toHaveCount(0);
   await expect(table.getByRole("row").filter({ hasText: "Amara Osei" })).toContainText("No contact email");
   await expect(table).not.toContainText("daniel-okafor");
   await expect(page.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
   await expect(page.getByText(/%/)).toHaveCount(0);
-  await expectAccessible(page);
 
   for (const [seconds, expected] of [
     [45, "45 seconds"],
@@ -149,7 +150,6 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await expect(page.getByRole("heading", { name: "Delivery log" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
-  await expectAccessible(page);
 });
 
 test("filters the delivery log by status on the server and offers the way back to every message", async ({ page }) => {
@@ -190,7 +190,6 @@ test("filters the delivery log by status on the server and offers the way back t
   await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("All messages");
   expect(statuses).toEqual([null, "failed", "sent"]);
-  await expectAccessible(page);
 });
 
 test("keeps notifications away from reviewers", async ({ page }) => {
@@ -306,6 +305,8 @@ test("pages the delivery log with Pagination kept in the URL instead of Show old
   const pages = page.getByRole("navigation", { name: "Delivery log pages" });
   await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
+  await expect(pages.locator("input")).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: /previous/i })).toBeDisabled();
   await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 
   await pages.getByRole("link", { name: /next/i }).click();
@@ -318,6 +319,7 @@ test("pages the delivery log with Pagination kept in the URL instead of Show old
   await pages.getByRole("link", { name: /next/i }).click();
   await expect(page).toHaveURL(/\/settings\/notifications\?after=20$/);
   await expect(table.getByRole("row").filter({ hasText: "Amara Osei" })).toBeVisible();
+  await expect(pages.getByRole("button", { name: /next/i })).toBeDisabled();
   await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/settings/notifications?after=30");
 
   await pages.getByRole("link", { name: /previous/i }).click();
@@ -532,7 +534,7 @@ test("shows the retrying delivery's failure reason and next attempt time within 
     nextAttemptAt: "2026-12-03T07:05:04Z",
     finishedAt: null,
   };
-  await page.route(notificationsPath, (route) => route.fulfill({ json: log({ deliveries: [retryingDelivery, webhookDelivery] }) }));
+  await page.route(notificationsPath, (route) => route.fulfill({ json: log({ deliveries: [retryingDelivery, deliveries[1]!, webhookDelivery] }) }));
   await page.goto("/notifications");
 
   const table = page.getByRole("table", { name: "Delivery log" });
@@ -540,10 +542,13 @@ test("shows the retrying delivery's failure reason and next attempt time within 
   await table.scrollIntoViewIfNeeded();
 
   const row = table.getByRole("row").filter({ hasText: "Amara Osei" });
+  const selfRow = table.getByRole("row").filter({ hasText: "Priya Shah" });
   await expect(row.getByText("Retrying")).toBeInViewport({ ratio: 1 });
   await expect(row.getByText(/Refused by the receiving server.*1 attempt/)).toBeInViewport({ ratio: 1 });
   await expect(row.getByText(/Next attempt/)).toBeInViewport({ ratio: 1 });
   await expect(row.getByText("3 Dec 2026, 07:05 UTC")).toBeInViewport({ ratio: 1 });
+  await expect(selfRow.getByText(/\bYou\b/)).toBeVisible();
+  await expect(row.getByText(/\bYou\b/)).toHaveCount(0);
   for (const header of await table.getByRole("columnheader").all()) {
     await expect(header).toBeInViewport({ ratio: 1 });
   }

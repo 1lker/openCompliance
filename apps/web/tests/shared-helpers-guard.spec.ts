@@ -521,6 +521,8 @@ type OpenApiDoc = {
 };
 
 test.describe("shared web helpers structural and contract guards", () => {
+  test.describe.configure({ mode: "default" });
+
   test("each shared helper lives once in apps/web/src/shared/*", () => {
     const sourceFiles = getSourceFiles();
     assertScanCoverage(sourceFiles);
