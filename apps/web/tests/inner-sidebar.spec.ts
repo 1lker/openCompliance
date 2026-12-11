@@ -173,7 +173,7 @@ test(
   },
 );
 
-test("ConnectorsTabs are omitted on a Prowler scan record, and single-tab role cold loads omit area tabs", async ({ page }) => {
+test("a Prowler scan record shows no Connectors section links, and single-section role cold loads show no area links", async ({ page }) => {
   await mockOperatorWorkspace(page);
   const scanDetail: ProwlerScanImportDetailResponse = {
     access: operator,
@@ -309,6 +309,13 @@ test("cold-loading an unconfigured GitHub connector lists only the connected con
   await expect(
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Connectors", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+
+  // Below 1024 px the page that is not connected offers the connected connectors in the section picker.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/github");
+  await expect(innerNav).toHaveCount(0);
+  await chooseSectionPicker(page, "Connectors navigation", "AWS");
+  await expect(page).toHaveURL(/\/aws$/);
 });
 
 test("Connectors omits desktop sidebar and compact picker when only one Connectors view is allowed (itemCount <= 1)", async ({ page }) => {

@@ -409,8 +409,9 @@ export default function ConnectorsShell({
     return result;
   }, [allowedOverview, canReadConnectors, connectedProviders]);
 
-  // A connector that is not connected has no entry, so below 1024 px its page has no picker value; the breadcrumb leads back.
-  const isUnlistedProvider = activeProvider !== undefined && !connectedProviders.includes(activeProvider);
+  // Below 1024 px a connector's page offers the picker only while another connector is connected.
+  const hasConnectedSibling =
+    activeProvider === undefined || connectedProviders.some((provider) => provider !== activeProvider);
 
   const selectInner = useCallback(
     (id: string) => {
@@ -437,7 +438,7 @@ export default function ConnectorsShell({
           groups={groups}
           activeId={activeInnerId}
           onSelect={selectInner}
-          hideCompactPicker={isUnlistedProvider}
+          hideCompactPicker={!hasConnectedSibling}
           hideCompactPickerLabel
         >
           {children}
