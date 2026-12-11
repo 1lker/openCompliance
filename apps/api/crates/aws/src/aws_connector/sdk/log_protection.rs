@@ -10,7 +10,7 @@
 //! [`super::sigv4::s3_get_subresource`], and never leaks credentials or treats expired tokens or
 //! unknown error codes as granted permissions.
 
-use super::{PROBE_NAME, Session, sigv4};
+use super::{PROBE_NAME, Session, sigv4, xml};
 use crate::aws_connector::source::{
     CallError, PublicAccessBlock, S3BucketPolicyRead, S3BucketPolicyStatusRead,
     S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead,
@@ -30,64 +30,53 @@ mod missing {
     pub(super) const BUCKET_POLICY: &[&str] = &["NoSuchBucket", "NoSuchBucketPolicy"];
 }
 
-fn xml_optional_text(xml: &str, tag: &str) -> Result<Option<String>, CallError> {
-    let blocks = sigv4::xml_blocks(xml, tag).map_err(|()| CallError::Unavailable)?;
-    if blocks.len() > 1 {
+fn xml_optional_bool(xml_body: &str, tag: &str) -> Result<bool, CallError> {
+    let children = xml::direct_children(xml_body, tag).map_err(|()| CallError::Unavailable)?;
+    if children.len() > 1 {
         return Err(CallError::Unavailable);
     }
-    if blocks.is_empty() {
-        return Ok(None);
-    }
-    Ok(sigv4::xml_first_text(xml, tag).filter(|value| !value.is_empty()))
-}
-
-fn parse_xml_bool(raw: &str) -> Result<bool, CallError> {
-    if raw.eq_ignore_ascii_case("true") {
-        Ok(true)
-    } else if raw.eq_ignore_ascii_case("false") {
-        Ok(false)
-    } else {
-        Err(CallError::Unavailable)
-    }
-}
-
-fn xml_optional_bool(xml: &str, tag: &str) -> Result<bool, CallError> {
-    let blocks = sigv4::xml_blocks(xml, tag).map_err(|()| CallError::Unavailable)?;
-    if blocks.len() > 1 {
-        return Err(CallError::Unavailable);
-    }
-    if blocks.is_empty() {
+    let Some(first) = children.first() else {
         return Ok(false);
-    }
-    let text = sigv4::xml_first_text(xml, tag).ok_or(CallError::Unavailable)?;
-    parse_xml_bool(&text)
+    };
+    let Some(inner) = first else {
+        return Err(CallError::Unavailable);
+    };
+    let text = xml::leaf_text(inner).map_err(|()| CallError::Unavailable)?;
+    xml::parse_bool_ascii_case(text.trim()).map_err(|()| CallError::Unavailable)
 }
 
 /// Parses an S3 `GetBucketVersioning` XML response.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketVersioning.html
-fn parse_s3_bucket_versioning_xml(xml: &str) -> Result<S3BucketVersioning, CallError> {
-    let blocks =
-        sigv4::xml_blocks(xml, "VersioningConfiguration").map_err(|()| CallError::Unavailable)?;
-    if blocks.len() != 1 {
-        return Err(CallError::Unavailable);
-    }
-    let body = blocks[0];
-    let status = xml_optional_text(body, "Status")?;
-    let mfa_delete = xml_optional_text(body, "MfaDelete")?;
+fn parse_s3_bucket_versioning_xml(xml_body: &str) -> Result<S3BucketVersioning, CallError> {
+    let Some(body) = xml::single_direct_child(xml_body, "VersioningConfiguration")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Ok(S3BucketVersioning {
+            status: None,
+            mfa_delete: None,
+        });
+    };
+    let status = xml::unique_direct_text(body, "Status").map_err(|()| CallError::Unavailable)?;
+    let mfa_delete =
+        xml::unique_direct_text(body, "MfaDelete").map_err(|()| CallError::Unavailable)?;
     Ok(S3BucketVersioning { status, mfa_delete })
 }
 
 /// Parses an S3 `GetPublicAccessBlock` XML response.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetPublicAccessBlock.html
-fn parse_s3_public_access_block_xml(xml: &str) -> Result<PublicAccessBlock, CallError> {
-    let blocks = sigv4::xml_blocks(xml, "PublicAccessBlockConfiguration")
-        .map_err(|()| CallError::Unavailable)?;
-    if blocks.len() != 1 {
-        return Err(CallError::Unavailable);
-    }
-    let body = blocks[0];
+fn parse_s3_public_access_block_xml(xml_body: &str) -> Result<PublicAccessBlock, CallError> {
+    let Some(body) = xml::single_direct_child(xml_body, "PublicAccessBlockConfiguration")
+        .map_err(|()| CallError::Unavailable)?
+    else {
+        return Ok(PublicAccessBlock {
+            block_public_acls: false,
+            ignore_public_acls: false,
+            block_public_policy: false,
+            restrict_public_buckets: false,
+        });
+    };
     Ok(PublicAccessBlock {
         block_public_acls: xml_optional_bool(body, "BlockPublicAcls")?,
         ignore_public_acls: xml_optional_bool(body, "IgnorePublicAcls")?,
@@ -99,14 +88,16 @@ fn parse_s3_public_access_block_xml(xml: &str) -> Result<PublicAccessBlock, Call
 /// Parses an S3 `GetBucketPolicyStatus` XML response.
 ///
 /// Source: https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketPolicyStatus.html
-fn parse_s3_policy_status_xml(xml: &str) -> Result<bool, CallError> {
-    let blocks = sigv4::xml_blocks(xml, "PolicyStatus").map_err(|()| CallError::Unavailable)?;
-    if blocks.len() != 1 {
+fn parse_s3_policy_status_xml(xml_body: &str) -> Result<bool, CallError> {
+    let Some(body) =
+        xml::single_direct_child(xml_body, "PolicyStatus").map_err(|()| CallError::Unavailable)?
+    else {
         return Err(CallError::Unavailable);
-    }
-    let body = blocks[0];
-    let raw = xml_optional_text(body, "IsPublic")?.ok_or(CallError::Unavailable)?;
-    parse_xml_bool(&raw)
+    };
+    let raw = xml::unique_direct_text(body, "IsPublic")
+        .map_err(|()| CallError::Unavailable)?
+        .ok_or(CallError::Unavailable)?;
+    xml::parse_bool_ascii_case(&raw).map_err(|()| CallError::Unavailable)
 }
 
 /// Reads S3 `GetBucketVersioning` (`s3:GetBucketVersioning`) for `bucket`.

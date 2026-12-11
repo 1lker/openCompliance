@@ -15,8 +15,9 @@ use chrono::SecondsFormat;
 use tokio::time::Instant;
 
 use super::{
-    Ec2Exposure, Evaluation, Gap, RegionVerdict, RegionalGuardDutyState, all_pages, by,
-    classify_ec2_exposure, count_running_ec2_by_exposure, essential_eight::RegionalEc2, regional,
+    ELB_V2_LOAD_BALANCERS_CALL, Ec2Exposure, Evaluation, Gap, RegionVerdict, RegionalElbExposure,
+    RegionalGuardDutyState, all_pages, by, classify_ec2_exposure, count_running_ec2_by_exposure,
+    essential_eight::RegionalEc2, regional,
 };
 use crate::aws_connector::{
     essential_eight_constants::normalize_token,
@@ -72,10 +73,10 @@ enum CoverageHealth {
 }
 
 struct RegionEc2Inventory<'a> {
-    running: BTreeMap<String, (&'a Ec2Instance, Ec2Exposure)>,
+    running: BTreeMap<String, (&'a Ec2Instance, Option<Ec2Exposure>)>,
     non_running: BTreeSet<String>,
-    internet_facing: usize,
-    non_internet_facing: usize,
+    running_total: usize,
+    exposure_counts: Option<(usize, usize)>,
 }
 
 fn classify_coverage_health(status: Option<&str>) -> CoverageHealth {
@@ -86,10 +87,11 @@ fn classify_coverage_health(status: Option<&str>) -> CoverageHealth {
     }
 }
 
-fn exposure_label(exposure: Ec2Exposure) -> &'static str {
+fn exposure_label(exposure: Option<Ec2Exposure>) -> &'static str {
     match exposure {
-        Ec2Exposure::InternetFacing => "internet-facing (ISM-1906)",
-        Ec2Exposure::NonInternetFacing => "non-internet-facing (ISM-1907)",
+        Some(Ec2Exposure::InternetFacing) => "internet-facing (ISM-1906)",
+        Some(Ec2Exposure::NonInternetFacing) => "non-internet-facing (ISM-1907)",
+        None => "exposure unread",
     }
 }
 
@@ -360,6 +362,7 @@ fn evaluate_detector_features(
 pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
     source: &S,
     ec2_by_region: &RegionalEc2,
+    elb_exposure: &RegionalElbExposure,
     guardduty_state: &RegionalGuardDutyState,
     deadline: Instant,
 ) -> Evaluation {
@@ -458,8 +461,36 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         {
             Some(Ok(instances)) => {
                 read_any = true;
-                let (internet_facing, non_internet_facing) =
-                    count_running_ec2_by_exposure(instances);
+                let running_total = instances.iter().filter(|i| i.running).count();
+                let resolved_targets = if running_total == 0 {
+                    None
+                } else {
+                    match elb_exposure.get(region.as_str()) {
+                        Some(exp) if exp.is_complete() => {
+                            read_any |= exp.read_any;
+                            Some(&exp.targets)
+                        }
+                        Some(exp) => {
+                            read_any |= exp.read_any;
+                            gaps.extend(exp.gaps.iter().cloned());
+                            unproven.extend(exp.unproven.iter().cloned());
+                            None
+                        }
+                        None => {
+                            gaps.push(Gap::call(
+                                ELB_V2_LOAD_BALANCERS_CALL,
+                                CallError::Unavailable,
+                            ));
+                            None
+                        }
+                    }
+                };
+                let exposure_counts = if running_total == 0 {
+                    Some((0, 0))
+                } else {
+                    resolved_targets
+                        .map(|targets| count_running_ec2_by_exposure(instances, targets))
+                };
                 let mut running = BTreeMap::new();
                 let mut non_running = BTreeSet::new();
                 for inst in instances {
@@ -474,7 +505,9 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                         continue;
                     }
                     if inst.running {
-                        running.insert(norm_id, (inst, classify_ec2_exposure(inst)));
+                        let exp =
+                            resolved_targets.map(|targets| classify_ec2_exposure(inst, targets));
+                        running.insert(norm_id, (inst, exp));
                     } else {
                         non_running.insert(norm_id);
                     }
@@ -482,8 +515,8 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                 Some(RegionEc2Inventory {
                     running,
                     non_running,
-                    internet_facing,
-                    non_internet_facing,
+                    running_total,
+                    exposure_counts,
                 })
             }
             Some(Err(error)) => {
@@ -496,9 +529,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
             }
         };
 
-        let running_ec2_count = ec2_state
-            .as_ref()
-            .map(|inv| inv.internet_facing.saturating_add(inv.non_internet_facing));
+        let running_ec2_count = ec2_state.as_ref().map(|inv| inv.running_total);
 
         // Track EC2 coverage entries aggregated across enabled detectors in this Region.
         let mut ec2_coverage_by_id: BTreeMap<String, Vec<GuardDutyCoverageResource>> =
@@ -601,10 +632,15 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                 evaluate_detector_features(det, workload_scope, &mut failures, &mut unproven);
 
             let ec2_summary = match &ec2_state {
-                Some(inv) => format!(
-                    "running EC2: {} internet-facing (ISM-1906), {} non-internet-facing (ISM-1907)",
-                    inv.internet_facing, inv.non_internet_facing
-                ),
+                Some(inv) => match inv.exposure_counts {
+                    Some((internet_facing, non_internet_facing)) => format!(
+                        "running EC2: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)"
+                    ),
+                    None => format!(
+                        "running EC2: {} (load-balancer exposure unread)",
+                        inv.running_total
+                    ),
+                },
                 None => "running EC2: unread".to_owned(),
             };
             if workload_scope.has_confirmed_workloads() {
@@ -725,7 +761,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
 
     regional(
         "GuardDuty Runtime Monitoring and server coverage",
-        "GuardDuty GetDetector, ListCoverage and EC2 DescribeInstances",
+        "GuardDuty GetDetector, ListCoverage, EC2 DescribeInstances and Elastic Load Balancing DescribeLoadBalancers, DescribeTargetGroups, DescribeTargetHealth",
         verdicts,
     )
 }

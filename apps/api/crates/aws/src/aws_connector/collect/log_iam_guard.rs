@@ -11,7 +11,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use super::{Fact, Sentence, Weight, fact, iam::Authorizations};
+pub(super) use super::policy_match::aws_partition;
+use super::{
+    Fact, Sentence, Weight, fact,
+    iam::Authorizations,
+    policy_match::{
+        NegatedPrincipalArnDeny, StatementEffect, action_indices_to_mask_u16,
+        allow_principal_is_approved, classify_negated_principal_arn_deny, compile_resource_pattern,
+        deny_principal_is_wildcard, extract_allow_principals, json_string_list,
+        parse_allow_principal_arn_condition, parse_policy_statements, parse_statement_effect,
+        statement_label, statement_matching_action_indices, tokens_match_all_with_prefix,
+        tokens_match_any_with_prefix, tokens_match_exact,
+    },
+};
 use crate::{
     aws_connector::{
         essential_eight_constants::normalize_token,
@@ -211,25 +223,6 @@ impl BucketPolicyGuardAnalysis {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PatToken {
-    Literal(char),
-    AnyChar,
-    AnySeq,
-}
-
-#[derive(Clone, Debug)]
-struct CompiledPattern {
-    tokens: Vec<PatToken>,
-    has_unresolved_var: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum StatementEffect {
-    Allow,
-    Deny,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct ProtectedPair {
     scope_idx: usize,
@@ -247,270 +240,6 @@ struct PolicyEffectSummary {
 enum S3TargetAction {
     Bucket { bucket: String, bit: u16 },
     Object { bucket: String, bit: u16 },
-}
-
-enum QualifiedBucketDeny {
-    Unconditional,
-    ScopedPrincipalArn(Vec<String>),
-    NotQualified,
-}
-
-/// Returns the AWS partition for a Region name.
-pub(super) fn aws_partition(region: &str) -> &'static str {
-    if region.starts_with("cn-") {
-        "aws-cn"
-    } else if region.starts_with("us-gov-") {
-        "aws-us-gov"
-    } else if region.starts_with("us-iso-") {
-        "aws-iso"
-    } else if region.starts_with("us-isob-") {
-        "aws-iso-b"
-    } else if region.starts_with("eu-isoe-") {
-        "aws-iso-e"
-    } else if region.starts_with("us-isof-") {
-        "aws-iso-f"
-    } else if region.starts_with("eusc-") {
-        "aws-eusc"
-    } else {
-        "aws"
-    }
-}
-
-fn push_plain_wildcard_tokens(text: &str, tokens: &mut Vec<PatToken>) {
-    for ch in text.chars() {
-        match ch {
-            '*' => tokens.push(PatToken::AnySeq),
-            '?' => tokens.push(PatToken::AnyChar),
-            other => tokens.push(PatToken::Literal(other)),
-        }
-    }
-}
-
-/// Splits an ARN pattern on its 5th colon (`arn:partition:service:region:account:resource_id`).
-/// AWS IAM expands `${...}` policy variables only in the `resource_id` segment after the 5th `:`.
-fn split_arn_resource_id(pattern: &str) -> (&str, Option<&str>) {
-    let mut colons = 0usize;
-    for (idx, ch) in pattern.char_indices() {
-        if ch == ':' {
-            colons += 1;
-            if colons == 5 {
-                return (&pattern[..=idx], Some(&pattern[idx + 1..]));
-            }
-        }
-    }
-    (pattern, None)
-}
-
-/// Tokenizes an IAM `Resource` / `NotResource` pattern, expanding supported `${...}` policy
-/// variables in the post-5th-colon `resource_id` segment and flagging any unresolved variable.
-fn compile_resource_pattern(
-    pattern: &str,
-    principal_account: Option<&str>,
-    target_partition: Option<&str>,
-) -> CompiledPattern {
-    let mut tokens = Vec::new();
-    let mut has_unresolved_var = false;
-    let (prefix, resource_id) = split_arn_resource_id(pattern);
-    push_plain_wildcard_tokens(prefix, &mut tokens);
-    let Some(mut rest) = resource_id else {
-        return CompiledPattern {
-            tokens,
-            has_unresolved_var,
-        };
-    };
-
-    while !rest.is_empty() {
-        if let Some(after_open) = rest.strip_prefix("${") {
-            match after_open.find('}') {
-                None => {
-                    has_unresolved_var = true;
-                    tokens.push(PatToken::AnySeq);
-                    break;
-                }
-                Some(close_idx) => {
-                    let inner = &after_open[..close_idx];
-                    rest = &after_open[close_idx + 1..];
-                    match inner {
-                        "$" => tokens.push(PatToken::Literal('$')),
-                        "*" => tokens.push(PatToken::Literal('*')),
-                        "?" => tokens.push(PatToken::Literal('?')),
-                        _ if inner.contains("${") => {
-                            has_unresolved_var = true;
-                            tokens.push(PatToken::AnySeq);
-                        }
-                        _ => {
-                            let var_name =
-                                inner.split_once(',').map_or(inner, |(name, _)| name).trim();
-                            if var_name.eq_ignore_ascii_case("aws:principalaccount") {
-                                if let Some(account) =
-                                    principal_account.filter(|acct| !acct.is_empty())
-                                {
-                                    tokens.extend(account.chars().map(PatToken::Literal));
-                                } else {
-                                    has_unresolved_var = true;
-                                    tokens.push(PatToken::AnySeq);
-                                }
-                            } else if var_name.eq_ignore_ascii_case("aws:partition") {
-                                if let Some(partition) =
-                                    target_partition.filter(|part| !part.is_empty())
-                                {
-                                    tokens.extend(partition.chars().map(PatToken::Literal));
-                                } else {
-                                    has_unresolved_var = true;
-                                    tokens.push(PatToken::AnySeq);
-                                }
-                            } else {
-                                has_unresolved_var = true;
-                                tokens.push(PatToken::AnySeq);
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            let ch = rest.chars().next().expect("non-empty rest");
-            rest = &rest[ch.len_utf8()..];
-            match ch {
-                '*' => tokens.push(PatToken::AnySeq),
-                '?' => tokens.push(PatToken::AnyChar),
-                other => tokens.push(PatToken::Literal(other)),
-            }
-        }
-    }
-
-    CompiledPattern {
-        tokens,
-        has_unresolved_var,
-    }
-}
-
-fn tokens_match_exact(tokens: &[PatToken], text: &str) -> bool {
-    let t: Vec<char> = text.chars().collect();
-    let mut dp = vec![false; t.len() + 1];
-    dp[0] = true;
-    for &tok in tokens {
-        let mut next = vec![false; t.len() + 1];
-        match tok {
-            PatToken::AnySeq => {
-                let mut any = false;
-                for j in 0..=t.len() {
-                    any |= dp[j];
-                    next[j] = any;
-                }
-            }
-            PatToken::AnyChar => {
-                for j in 0..t.len() {
-                    if dp[j] {
-                        next[j + 1] = true;
-                    }
-                }
-            }
-            PatToken::Literal(expected) => {
-                for j in 0..t.len() {
-                    if dp[j] && t[j] == expected {
-                        next[j + 1] = true;
-                    }
-                }
-            }
-        }
-        dp = next;
-    }
-    dp[t.len()]
-}
-
-/// Returns `true` iff there exists at least one string starting with `prefix` that `tokens`
-/// matches (e.g. `arn:aws:s3:::bucket/AWSLogs/*` overlaps prefix `arn:aws:s3:::bucket/`, while
-/// `arn:aws:s3:::other-bucket/*` does not).
-fn tokens_match_any_with_prefix(tokens: &[PatToken], prefix: &str) -> bool {
-    let t: Vec<char> = prefix.chars().collect();
-    let mut dp = vec![false; t.len() + 1];
-    dp[0] = true;
-    if dp[t.len()] {
-        return true;
-    }
-    for &tok in tokens {
-        let mut next = vec![false; t.len() + 1];
-        match tok {
-            PatToken::AnySeq => {
-                let mut any = false;
-                for j in 0..=t.len() {
-                    any |= dp[j];
-                    next[j] = any;
-                }
-            }
-            PatToken::AnyChar => {
-                for j in 0..t.len() {
-                    if dp[j] {
-                        next[j + 1] = true;
-                    }
-                }
-            }
-            PatToken::Literal(expected) => {
-                for j in 0..t.len() {
-                    if dp[j] && t[j] == expected {
-                        next[j + 1] = true;
-                    }
-                }
-            }
-        }
-        dp = next;
-        if dp[t.len()] {
-            return true;
-        }
-    }
-    false
-}
-
-/// Returns `true` when `tokens` matches `prefix + suffix` for every arbitrary `suffix`.
-fn tokens_match_all_with_prefix(tokens: &[PatToken], prefix: &str) -> bool {
-    if tokens.last() != Some(&PatToken::AnySeq) {
-        return false;
-    }
-    let mut end = tokens.len();
-    while end > 0 && tokens[end - 1] == PatToken::AnySeq {
-        end -= 1;
-    }
-    let trimmed = &tokens[..end];
-    prefix
-        .char_indices()
-        .map(|(i, _)| &prefix[..i])
-        .chain(std::iter::once(prefix))
-        .any(|head| tokens_match_exact(trimmed, head))
-}
-
-/// Case-insensitive wildcard matcher for AWS IAM actions (`*` and `?`).
-fn wildcard_match_action(pattern: &str, action: &str) -> bool {
-    let mut tokens = Vec::new();
-    push_plain_wildcard_tokens(&pattern.trim().to_ascii_lowercase(), &mut tokens);
-    tokens_match_exact(&tokens, &action.trim().to_ascii_lowercase())
-}
-
-#[cfg(test)]
-fn wildcard_matches_any_with_prefix(pattern: &str, prefix: &str) -> bool {
-    let mut tokens = Vec::new();
-    push_plain_wildcard_tokens(pattern, &mut tokens);
-    tokens_match_any_with_prefix(&tokens, prefix)
-}
-
-fn json_string_list(value: Option<&Value>) -> Option<Vec<String>> {
-    match value {
-        None => Some(Vec::new()),
-        Some(Value::String(s)) => Some(vec![s.clone()]),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|v| v.as_str().map(str::to_owned))
-            .collect(),
-        Some(_) => None,
-    }
-}
-
-fn non_aws_principal_is_approved(raw: &str, approved: &BTreeSet<String>) -> bool {
-    let norm = normalize_token(raw);
-    !norm.is_empty()
-        && norm != "*"
-        && !norm.contains(['*', '?'])
-        && !norm.contains("${")
-        && approved.contains(&norm)
 }
 
 fn target_matches_resource_patterns(
@@ -582,28 +311,6 @@ fn target_matches_resource_patterns(
     }
 }
 
-fn statement_matching_action_indices(
-    actions: &[String],
-    not_actions: &[String],
-    has_action: bool,
-    targets: &[&str],
-) -> Vec<usize> {
-    targets
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, target)| {
-            let matched = if has_action {
-                actions.iter().any(|pat| wildcard_match_action(pat, target))
-            } else {
-                !not_actions
-                    .iter()
-                    .any(|pat| wildcard_match_action(pat, target))
-            };
-            matched.then_some(idx)
-        })
-        .collect()
-}
-
 fn is_unconditional_statement(obj: &Map<String, Value>) -> Option<bool> {
     match obj.get("Condition") {
         None => Some(true),
@@ -625,20 +332,11 @@ fn iam_policy_effects(
     account_id: &str,
 ) -> Option<PolicyEffectSummary> {
     let doc: Value = serde_json::from_str(document).ok()?;
-    let statements = match doc.get("Statement")? {
-        Value::Array(arr) => arr.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
+    let statements = parse_policy_statements(&doc, true)?;
     let principal_account = (!account_id.is_empty()).then_some(account_id);
     let mut summary = PolicyEffectSummary::default();
-    for stmt in statements {
-        let obj = stmt.as_object()?;
-        let effect = match obj.get("Effect").and_then(Value::as_str)? {
-            "Allow" => StatementEffect::Allow,
-            "Deny" => StatementEffect::Deny,
-            _ => return None,
-        };
+    for obj in statements {
+        let effect = parse_statement_effect(obj)?;
         let has_action = obj.contains_key("Action");
         let has_not_action = obj.contains_key("NotAction");
         if has_action == has_not_action {
@@ -1352,83 +1050,6 @@ pub(super) fn build_iam_log_admin_guard_fact(
     }
 }
 
-fn deny_principal_is_wildcard(obj: &Map<String, Value>) -> bool {
-    if obj.contains_key("NotPrincipal") {
-        return false;
-    }
-    match obj.get("Principal") {
-        Some(Value::String(s)) => s == "*",
-        Some(Value::Object(kinds)) if kinds.len() == 1 => match kinds.get("AWS") {
-            Some(Value::String(s)) => s == "*",
-            Some(Value::Array(items)) => items.len() == 1 && items[0].as_str() == Some("*"),
-            _ => false,
-        },
-        _ => false,
-    }
-}
-
-fn classify_bucket_deny_condition(obj: &Map<String, Value>) -> Option<QualifiedBucketDeny> {
-    let Some(cond_val) = obj.get("Condition") else {
-        return Some(QualifiedBucketDeny::Unconditional);
-    };
-    let cond_map = cond_val.as_object()?;
-    if cond_map.is_empty() {
-        return Some(QualifiedBucketDeny::Unconditional);
-    }
-
-    let mut exempt_set: BTreeSet<String> = BTreeSet::new();
-    for (op, keys_val) in cond_map {
-        let keys_map = keys_val.as_object()?;
-        if !matches!(
-            op.as_str(),
-            "ArnNotEquals" | "ArnNotLike" | "StringNotEquals" | "StringNotLike"
-        ) || keys_map.is_empty()
-        {
-            return Some(QualifiedBucketDeny::NotQualified);
-        }
-        for (key, raw_vals) in keys_map {
-            if !key.eq_ignore_ascii_case("aws:principalarn") {
-                return Some(QualifiedBucketDeny::NotQualified);
-            }
-            let Some(vals) = json_string_list(Some(raw_vals)) else {
-                return Some(QualifiedBucketDeny::NotQualified);
-            };
-            if vals.is_empty() {
-                return Some(QualifiedBucketDeny::NotQualified);
-            }
-            for raw in vals {
-                let trimmed = raw.trim();
-                if trimmed.is_empty()
-                    || trimmed.contains(['*', '?'])
-                    || trimmed.contains("${")
-                    || !trimmed.starts_with("arn:")
-                {
-                    return Some(QualifiedBucketDeny::NotQualified);
-                }
-                exempt_set.insert(trimmed.to_owned());
-            }
-        }
-    }
-
-    if exempt_set.is_empty() {
-        Some(QualifiedBucketDeny::NotQualified)
-    } else {
-        Some(QualifiedBucketDeny::ScopedPrincipalArn(
-            exempt_set.into_iter().collect(),
-        ))
-    }
-}
-
-fn action_indices_to_mask(indices: &[usize]) -> u16 {
-    let mut mask = 0u16;
-    for &idx in indices {
-        if idx < 16 {
-            mask |= 1u16 << idx;
-        }
-    }
-    mask
-}
-
 fn statement_s3_tamper_mask(
     obj: &Map<String, Value>,
     bucket_arn: &ProtectedResourceArn,
@@ -1469,7 +1090,7 @@ fn statement_s3_tamper_mask(
     };
     let bucket_actions =
         if target_matches_resource_patterns(bucket_arn, res_list, has_not_resource, effect, None) {
-            action_indices_to_mask(&statement_matching_action_indices(
+            action_indices_to_mask_u16(&statement_matching_action_indices(
                 &actions,
                 &not_actions,
                 has_action,
@@ -1485,7 +1106,7 @@ fn statement_s3_tamper_mask(
         effect,
         None,
     ) {
-        action_indices_to_mask(&statement_matching_action_indices(
+        action_indices_to_mask_u16(&statement_matching_action_indices(
             &actions,
             &not_actions,
             has_action,
@@ -1517,11 +1138,7 @@ pub(super) fn analyze_s3_bucket_policy_destructive_allows(
     approved_admins: Option<&BTreeSet<String>>,
 ) -> Option<BucketPolicyGuardAnalysis> {
     let doc: Value = serde_json::from_str(document).ok()?;
-    let statements = match doc.get("Statement")? {
-        Value::Array(arr) if !arr.is_empty() => arr.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
+    let statements = parse_policy_statements(&doc, false)?;
 
     let bucket_arn = ProtectedResourceArn::Exact(format!("arn:{partition}:s3:::{bucket}"));
     let object_prefix = ProtectedResourceArn::Prefix(format!("arn:{partition}:s3:::{bucket}/"));
@@ -1529,30 +1146,25 @@ pub(super) fn analyze_s3_bucket_policy_destructive_allows(
     let mut destructive_allows: Vec<(usize, &Map<String, Value>, BucketS3DenyMask)> = Vec::new();
 
     // Pass 1: validate every statement and collect qualifying S3 bucket-policy Deny masks.
-    for (idx, stmt) in statements.into_iter().enumerate() {
-        let obj = stmt.as_object()?;
-        let effect = match obj.get("Effect").and_then(Value::as_str)? {
-            "Allow" => StatementEffect::Allow,
-            "Deny" => StatementEffect::Deny,
-            _ => return None,
-        };
+    for (idx, obj) in statements.into_iter().enumerate() {
+        let effect = parse_statement_effect(obj)?;
         let mask = statement_s3_tamper_mask(obj, &bucket_arn, &object_prefix, effect)?;
         match effect {
             StatementEffect::Deny => {
-                let deny_kind = classify_bucket_deny_condition(obj)?;
-                if !mask.is_empty() && deny_principal_is_wildcard(obj) {
+                let deny_kind = classify_negated_principal_arn_deny(obj, true)?;
+                if !mask.is_empty() && deny_principal_is_wildcard(obj, false) {
                     match deny_kind {
-                        QualifiedBucketDeny::Unconditional => {
+                        NegatedPrincipalArnDeny::Unconditional => {
                             analysis.unconditional_s3_denies =
                                 analysis.unconditional_s3_denies.union(mask);
                         }
-                        QualifiedBucketDeny::ScopedPrincipalArn(exempt_arns) => {
+                        NegatedPrincipalArnDeny::ExemptArns(exempt_arns) => {
                             analysis.conditional_principal_s3_denies.push(ScopedS3Deny {
                                 exempt_arns,
                                 denied: mask,
                             });
                         }
-                        QualifiedBucketDeny::NotQualified => {}
+                        NegatedPrincipalArnDeny::NotQualified => {}
                     }
                 }
             }
@@ -1572,52 +1184,8 @@ pub(super) fn analyze_s3_bucket_policy_destructive_allows(
             continue;
         }
 
-        let label = match obj.get("Sid").and_then(Value::as_str) {
-            Some(sid) if !sid.is_empty() => format!("statement {} ({sid})", idx + 1),
-            _ => format!("statement {}", idx + 1),
-        };
-
-        let mut narrowing_arn_sets: Vec<Vec<String>> = Vec::new();
-        let mut has_unjudged_condition = false;
-        let mut unjudged_reason: Option<String> = None;
-
-        if let Some(cond_val) = obj.get("Condition") {
-            let cond_map = cond_val.as_object()?;
-            for (op, keys) in cond_map {
-                let key_map = keys.as_object()?;
-                for (key, raw_vals) in key_map {
-                    if !key.eq_ignore_ascii_case("aws:principalarn") {
-                        continue;
-                    }
-                    let vals = json_string_list(Some(raw_vals))?;
-                    if vals.is_empty() {
-                        has_unjudged_condition = true;
-                        unjudged_reason.get_or_insert_with(|| format!("{op} on {key}"));
-                        continue;
-                    }
-                    let exact_op = matches!(
-                        op.as_str(),
-                        "ArnEquals" | "StringEquals" | "StringEqualsIgnoreCase"
-                    );
-                    let like_op = matches!(op.as_str(), "ArnLike" | "StringLike");
-                    let negated_or_if_exists = op.contains("Not") || op.ends_with("IfExists");
-                    if exact_op || like_op {
-                        let has_dynamic = vals
-                            .iter()
-                            .any(|v| v.contains(['*', '?']) || v.contains("${"));
-                        if has_dynamic {
-                            has_unjudged_condition = true;
-                            unjudged_reason.get_or_insert_with(|| format!("{op} on {key}"));
-                        } else {
-                            narrowing_arn_sets.push(vals);
-                        }
-                    } else if !negated_or_if_exists {
-                        has_unjudged_condition = true;
-                        unjudged_reason.get_or_insert_with(|| format!("{op} on {key}"));
-                    }
-                }
-            }
-        }
+        let label = statement_label(obj, idx);
+        let mut narrowing = parse_allow_principal_arn_condition(obj.get("Condition"))?;
 
         // Because `narrowing_arn_sets` is evaluated with OR (`.any()`), merge all relied-upon
         // `ScopedS3Deny` exempt sets covering `remaining` into ONE single sorted deduplicated union.
@@ -1627,49 +1195,16 @@ pub(super) fn analyze_s3_bucket_policy_destructive_allows(
             account_id,
             approved_admins,
         ) && !union_exempt.is_empty()
-            && !narrowing_arn_sets.contains(&union_exempt)
+            && !narrowing.narrowing_arn_sets.contains(&union_exempt)
         {
-            narrowing_arn_sets.push(union_exempt);
+            narrowing.narrowing_arn_sets.push(union_exempt);
         }
 
-        let (principals, display_principals) = match (obj.get("Principal"), obj.get("NotPrincipal"))
-        {
-            (None, Some(_)) => (
-                vec![RecordedAllowPrincipal::Any],
-                vec!["NotPrincipal".to_owned()],
-            ),
-            (Some(principal_val), None) => match principal_val {
-                Value::String(s) if s == "*" => {
-                    (vec![RecordedAllowPrincipal::Any], vec!["*".to_owned()])
-                }
-                Value::Object(kinds) if !kinds.is_empty() => {
-                    let mut recorded = Vec::new();
-                    let mut display = Vec::new();
-                    for (kind, raw) in kinds {
-                        let names = json_string_list(Some(raw))?;
-                        if names.is_empty() {
-                            return None;
-                        }
-                        for name in names {
-                            display.push(format!("{kind}:{name}"));
-                            if kind == "AWS" {
-                                recorded.push(RecordedAllowPrincipal::Aws { value: name });
-                            } else {
-                                recorded.push(RecordedAllowPrincipal::Other { value: name });
-                            }
-                        }
-                    }
-                    (recorded, display)
-                }
-                _ => return None,
-            },
-            _ => return None,
-        };
-
+        let extracted = extract_allow_principals(obj)?;
         let recorded_allow = RecordedVaultAllow {
-            principals,
-            narrowing_arn_sets,
-            has_unjudged_condition,
+            principals: extracted.recorded,
+            narrowing_arn_sets: narrowing.narrowing_arn_sets.clone(),
+            has_unjudged_condition: narrowing.has_unjudged_condition,
         };
 
         if let Some(approved) = approved_admins {
@@ -1677,41 +1212,26 @@ pub(super) fn analyze_s3_bucket_policy_destructive_allows(
             for (principal, display) in recorded_allow
                 .principals
                 .iter()
-                .zip(display_principals.iter())
+                .zip(extracted.display.iter())
             {
-                let is_approved = match principal {
-                    RecordedAllowPrincipal::Any => false,
-                    RecordedAllowPrincipal::Aws { value } => {
-                        vault_principal_is_approved(value, account_id, approved)
-                    }
-                    RecordedAllowPrincipal::Other { value } => {
-                        non_aws_principal_is_approved(value, approved)
-                    }
-                };
-                if !is_approved {
+                if !allow_principal_is_approved(principal, account_id, approved) {
                     unapproved_display.push(display.clone());
                 }
             }
-            if !unapproved_display.is_empty() {
-                let narrowed_to_approved = recorded_allow.narrowing_arn_sets.iter().any(|set| {
-                    !set.is_empty()
-                        && set
-                            .iter()
-                            .all(|arn| vault_principal_is_approved(arn, account_id, approved))
-                });
-                if !narrowed_to_approved {
-                    if recorded_allow.has_unjudged_condition {
-                        analysis.unjudged.push(format!(
-                            "{label} grants log-deletion or bucket-protection modification to principal(s) ({}) under an unjudged aws:PrincipalArn condition ({})",
-                            unapproved_display.join(", "),
-                            unjudged_reason.as_deref().unwrap_or("unknown")
-                        ));
-                    } else {
-                        analysis.unauthorized.push(format!(
-                            "{label} grants log-deletion or bucket-protection modification to unapproved principal(s) ({})",
-                            unapproved_display.join(", ")
-                        ));
-                    }
+            if !unapproved_display.is_empty()
+                && !narrowing.is_narrowed_to_approved(account_id, approved)
+            {
+                if recorded_allow.has_unjudged_condition {
+                    analysis.unjudged.push(format!(
+                        "{label} grants log-deletion or bucket-protection modification to principal(s) ({}) under an unjudged aws:PrincipalArn condition ({})",
+                        unapproved_display.join(", "),
+                        narrowing.unjudged_reason.as_deref().unwrap_or("unknown")
+                    ));
+                } else {
+                    analysis.unauthorized.push(format!(
+                        "{label} grants log-deletion or bucket-protection modification to unapproved principal(s) ({})",
+                        unapproved_display.join(", ")
+                    ));
                 }
             }
         }
@@ -1730,8 +1250,9 @@ mod tests {
         CLOUDTRAIL_TAMPER_ACTIONS, CLOUDWATCH_LOGS_TAMPER_ACTIONS, ProtectedResourceArn,
         ProtectedScope, S3_BUCKET_TAMPER_ACTIONS, S3_OBJECT_TAMPER_ACTIONS,
         analyze_iam_log_tampering, analyze_s3_bucket_policy_destructive_allows,
-        build_iam_log_admin_guard_fact, iam_policy_grants_any, wildcard_matches_any_with_prefix,
+        build_iam_log_admin_guard_fact, iam_policy_grants_any,
     };
+    use crate::aws_connector::collect::policy_match::wildcard_matches_any_with_prefix;
     use crate::{
         aws_connector::{
             collect::{Weight, iam::Authorizations},
