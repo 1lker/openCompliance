@@ -2,6 +2,7 @@ import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -19,7 +20,7 @@ import "../ui.css";
 const SELECTION_COLUMN_KEY = "__xds_selection";
 
 /**
- * Wide-table cells never break a word to fit a column (PO-12). A word that does not fit
+ * Wide-table cells never break a word to fit a column (DESIGN.md 4.3). A word that does not fit
  * overflows its cell instead, which `wideTableOverflows` reads as the signal to stack.
  * The Astryx variable reaches `Text`, which sets its own `overflow-wrap`.
  */
@@ -54,7 +55,7 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   columns: TableColumn<T>[];
   /**
    * Optional stacked layout (DESIGN 4.3, LAYOUT-SPEC §6). Shown when the box the table sits in is
-   * narrower than 640 px, and when the wide columns would overflow that box or break a word (PO-12).
+   * narrower than 640 px, and when the wide columns would overflow that box or break a word.
    */
   narrowColumns?: TableColumn<T>[];
   idKey: (keyof T & string) | ((item: T) => string | number);
@@ -214,64 +215,74 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const canStack = Boolean(narrowColumns);
   const viewportNarrow = useIsNarrow();
   const narrowPane = Boolean(usePageHostContext()?.isNarrowPane);
-  const [boxNarrow, setBoxNarrow] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-  const overflowWidthRef = useRef(0);
+  const forcedNarrow = viewportNarrow || narrowPane;
+  // While the register is stacked: the box width at which the wide table did not fit.
+  const [stackedAt, setStackedAt] = useState<number | null>(null);
+  const retryWidthRef = useRef(0);
+  const measuredWidthRef = useRef(0);
   const columnKeys = columns.map((column) => column.key).join("\n");
   const columnKeysRef = useRef(columnKeys);
-  const relayoutRef = useRef<() => void>(() => {});
+  const pluginKeys = plugins ? Object.keys(plugins).join("\n") : "";
+  const relayoutRef = useRef<(force: boolean) => void>(() => {});
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
   const seenSavedIdRef = useRef<string | number | null>(null);
   const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
   onRecentlySavedEndRef.current = onRecentlySavedEnd;
 
-  const narrow = viewportNarrow || narrowPane || (canStack && (boxNarrow || overflowing));
+  const narrow = forcedNarrow || (canStack && stackedAt !== null);
   const keepsWholeWords = canStack && !narrow && textOverflow !== "truncate";
 
-  // Runs after every commit, so it reads the table the user sees. While the wide table is on
-  // screen it stacks the register once that table overflows its box (PO-12), and remembers the
-  // box width. While stacked for overflow it tries the wide table again only in a wider box,
-  // or after the columns change; that try commits and is measured before the browser paints.
+  // The wide table shows while its box is at least 640 px and the table fits it (DESIGN.md 4.3).
+  // On stacking, the register keeps the box width and tries the wide table again only in a wider
+  // box. A try that does not fit keeps the width that prompted it, so a box that narrowed only
+  // because the wide table brought up a scrollbar prompts no further try.
+  useLayoutEffect(() => {
+    relayoutRef.current = (force) => {
+      const container = containerRef.current;
+      if (!container || !canStack || forcedNarrow) return;
+      const width = boxWidth(container);
+      if (width <= 0 || (!force && width === measuredWidthRef.current)) return;
+      measuredWidthRef.current = width;
+      if (stackedAt !== null) {
+        if (width >= NARROW_BREAKPOINT_PX && width > stackedAt) {
+          retryWidthRef.current = width;
+          setStackedAt(null);
+        }
+        return;
+      }
+      const retryWidth = retryWidthRef.current;
+      retryWidthRef.current = 0;
+      if (width < NARROW_BREAKPOINT_PX || wideTableOverflows(container, textOverflow !== "truncate")) {
+        setStackedAt(Math.max(width, retryWidth));
+      }
+    };
+  });
+
+  // Measures after a commit that changed what the table shows: its data, columns or layout. New
+  // columns try the wide table again. The try commits and is measured before the browser paints.
   useLayoutEffect(() => {
     const columnsChanged = columnKeysRef.current !== columnKeys;
     columnKeysRef.current = columnKeys;
-    relayoutRef.current = () => {
-      const container = containerRef.current;
-      if (!container || !canStack || viewportNarrow || narrowPane) return;
-      const width = boxWidth(container);
-      if (width <= 0) return;
-      const nextBoxNarrow = width < NARROW_BREAKPOINT_PX;
-      if (nextBoxNarrow !== boxNarrow) {
-        setBoxNarrow(nextBoxNarrow);
-        return;
-      }
-      if (nextBoxNarrow) return;
-      if (overflowing) {
-        if (width > overflowWidthRef.current) setOverflowing(false);
-        return;
-      }
-      if (wideTableOverflows(container, textOverflow !== "truncate")) {
-        overflowWidthRef.current = width;
-        setOverflowing(true);
-      }
-    };
-    if (columnsChanged && overflowing) {
-      setOverflowing(false);
+    if (columnsChanged && stackedAt !== null && !forcedNarrow) {
+      retryWidthRef.current = 0;
+      setStackedAt(null);
       return;
     }
-    relayoutRef.current();
-  });
+    relayoutRef.current(true);
+  }, [data, columns, columnKeys, pluginKeys, stackedAt, canStack, forcedNarrow, textOverflow]);
 
-  useLayoutEffect(() => {
-    if (!canStack) return;
-    const container = containerRef.current;
-    if (!container || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => relayoutRef.current());
+  // Follows every resize of the box the register sits in, such as a rail toggle. A callback ref, so
+  // the observer moves to the new container when adding or removing `pagination` remounts it.
+  const observeContainer = useCallback((container: HTMLDivElement | null) => {
+    containerRef.current = container;
+    if (!container || !canStack || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => relayoutRef.current(false));
     if (container.parentElement) observer.observe(container.parentElement);
     observer.observe(container);
     return () => {
       observer.disconnect();
+      if (containerRef.current === container) containerRef.current = null;
     };
   }, [canStack]);
 
@@ -423,7 +434,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
 
   const table = (
     <SizeProvider value={controlSize}>
-      <div ref={containerRef} className="oc-whole-times oc-register-table">
+      <div ref={observeContainer} className="oc-whole-times oc-register-table">
         <Table<T>
           ref={tableRef}
           tabIndex={tableRef ? -1 : undefined}
