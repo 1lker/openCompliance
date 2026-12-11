@@ -40,14 +40,14 @@ function GlyphTile({ icon, size }: { icon: OcIconName; size: MarkSize }) {
   );
 }
 
-function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
+function MarkSymbol({ mark, size, lazy }: { mark: MarkForm; size: MarkSize; lazy: boolean }) {
   switch (mark.form) {
     case "file":
       // HTML img width/height attributes require non-negative integers; manifest.ts keeps each file's exact dimensions.
       return (
         <span className={`oc-mark-slot oc-mark-square ${markSizeClass[size]}`}>
           {mark.assets.map(({ asset, url }) => (
-            <img key={asset.file} src={url} alt="" width={Math.round(asset.width)} height={Math.round(asset.height)} className="oc-mark-image" data-appearance={asset.theme} />
+            <img key={asset.file} src={url} alt="" width={Math.round(asset.width)} height={Math.round(asset.height)} className="oc-mark-image" data-appearance={asset.theme} loading={lazy ? "lazy" : undefined} />
           ))}
         </span>
       );
@@ -74,20 +74,22 @@ function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
  * does not know draws a neutral tile; a vendor with no mark omits `Mark` and shows its name alone.
  * The name is always shown, so the mark is hidden from assistive technology. `children` is the name as the
  * screen draws it: text, a link or a heading. `inline` draws spans, for a name that sits inside a heading an
- * Astryx component renders, such as a drawer's title.
+ * Astryx component renders, such as a drawer's title. `lazy` lets the browser fetch the files of a long list as its
+ * rows come near the screen, and never the other appearance's file; a short list leaves it off.
  */
-export function Mark({ kind, id, size = "md", inline = false, children }: {
+export function Mark({ kind, id, size = "md", inline = false, lazy = false, children }: {
   kind: MarkKind;
   id: string;
   size?: MarkSize;
   inline?: boolean;
+  lazy?: boolean;
   children: ReactNode;
 }) {
   const mark = resolveMarkForm(kind, id, assetUrls);
   const Name = inline ? "span" : "div";
   return (
     <HStack as={inline ? "span" : undefined} gap={2} vAlign="start" wrap="wrap" className="oc-mark" data-mark={mark.form} data-size={size}>
-      <MarkSymbol mark={mark} size={size} />
+      <MarkSymbol mark={mark} size={size} lazy={lazy} />
       <Name className="oc-mark-name">{children}</Name>
     </HStack>
   );

@@ -3,15 +3,11 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Actions, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
@@ -19,15 +15,10 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
-import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPinPage, type PinChoice } from "./documentPinsTransport";
+import { listDocumentPins, type DocumentPin, type DocumentPinPage } from "./documentPinsTransport";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
-import { invalidateControlData } from "./useControlRegister";
-
-const pinMessages: Record<string, string> = {
-  revision_changed: "The control changed. Reload it, then pin the document again.",
-  not_found: "That document version is no longer available.",
-};
+import { useDocumentPinAction } from "./useDocumentPinAction";
 
 export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
   return (
@@ -69,16 +60,9 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
   const [listBusy, setListBusy] = useState(true);
   const [listError, setListError] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const queryClient = useQueryClient();
-  const toast = useActionToast();
   const listing = useRef<AbortController | null>(null);
-  const action = useRef<AbortController | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const wasDrawerOpen = useRef(false);
-  const [choice, setChoice] = useState<PinChoice>();
-  const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([control.id, control.revision, choice]));
 
   const load = useCallback(async (before: string | null = null) => {
     listing.current?.abort();
@@ -102,10 +86,7 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
 
   useEffect(() => {
     void load();
-    return () => {
-      listing.current?.abort();
-      action.current?.abort();
-    };
+    return () => listing.current?.abort();
   }, [load]);
 
   useEffect(() => {
@@ -123,29 +104,16 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
     }
   }, [drawerOpen]);
 
-  async function pin(next: PinChoice) {
-    setChoice(next);
-    action.current?.abort();
-    const controller = new AbortController();
-    action.current = controller;
-    setBusy(true);
-    setError("");
-    try {
-      const pinned = await pinDocumentVersion(access, control.id, control.revision, next, getRequestId("pin"), withRequestTimeout(controller.signal));
-      invalidateControlData(queryClient, access);
-      rotateRequestId();
+  const pinAction = useDocumentPinAction({
+    access,
+    control,
+    onAccessError,
+    onPinned: () => {
       setDrawerOpen(false);
-      toast.done(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
-      await load();
+      void load();
       onEvidenceChange?.();
-    } catch (failure) {
-      if (controller.signal.aborted || onAccessError(failure)) return;
-      const code = apiErrorCode(failure);
-      setError((code && pinMessages[code]) ?? "The document could not be pinned. Try again.");
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
-    }
-  }
+    },
+  });
 
   return (
     <Region
@@ -153,7 +121,7 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
       level={sectionLevel}
       headingId="document-pins-heading"
       actions={changesControl(access, control) ? (
-        <Button ref={opener} label="Pin document" variant="secondary" onClick={() => { setError(""); setDrawerOpen(true); }} />
+        <Button ref={opener} label="Pin document" variant="secondary" onClick={() => { pinAction.clear(); setDrawerOpen(true); }} />
       ) : undefined}
     >
       {listBusy && !page && <DocumentPinsPending />}
@@ -186,9 +154,11 @@ export default function ControlDocumentPins({ access, control, refreshToken, onA
       )}
       <DocumentPinDrawer
         isOpen={drawerOpen}
-        busy={busy}
-        error={error}
-        onPin={(next) => void pin(next)}
+        access={access}
+        onAccessError={onAccessError}
+        busy={pinAction.busy}
+        error={pinAction.error}
+        onPin={(next, source) => void pinAction.pin(next, { afterUpload: source.uploaded })}
         onClose={() => setDrawerOpen(false)}
       />
     </Region>

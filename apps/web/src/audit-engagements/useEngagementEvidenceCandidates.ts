@@ -1,8 +1,8 @@
-import { useInfiniteQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CheckStatus, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -60,7 +60,6 @@ export function useEngagementEvidenceCandidates({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
-  const [unavailable, setUnavailable] = useState(false);
   const [resolving, setResolving] = useState<Record<string, string>>({});
   const [resolutionFailure, setResolutionFailure] = useState<ResolutionFailure>();
 
@@ -80,8 +79,6 @@ export function useEngagementEvidenceCandidates({
   onRemoveCheckRef.current = onRemoveCheck;
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
-  const handledFailure = useRef<unknown>(null);
-  const withdrawnKeyRef = useRef<QueryKey | null>(null);
 
   const scopeSession = sessionScopeKey(access).join("|");
   const queryKey = useMemo(
@@ -89,11 +86,13 @@ export function useEngagementEvidenceCandidates({
     [access, kinds, results, search],
   );
   const queryKeyId = JSON.stringify(queryKey);
-  const keyRef = useRef(queryKey);
-  keyRef.current = queryKey;
-
-  const cachedError = queryClient.getQueryState(queryKey)?.error;
-  const cachedScopeFailure = cachedError != null && isScopeFailure(cachedError) ? cachedError : null;
+  const { withdrawn: scopeFailed, readByHand } = useScopeWithdrawal({
+    queryKey,
+    scope: scopeSession,
+    onWithdraw: (failure) => {
+      if (failure instanceof ControlScopeError) onAuthFailure();
+    },
+  });
 
   const query = useInfiniteQuery({
     queryKey,
@@ -104,23 +103,15 @@ export function useEngagementEvidenceCandidates({
     ),
     initialPageParam: null as EvidenceCandidateCursor | null,
     getNextPageParam: (last) => last.nextCursor,
-    enabled: !unavailable && cachedScopeFailure === null,
+    enabled: !scopeFailed,
   });
 
-  const prevScopeSessionRef = useRef({ scopeSession, queryClient });
+  const prevScopeSessionRef = useRef(scopeSession);
   useEffect(() => {
     const controller = new AbortController();
     lifetimeRef.current = controller;
-    const previous = prevScopeSessionRef.current;
-    if (previous.scopeSession !== scopeSession || previous.queryClient !== queryClient) {
-      prevScopeSessionRef.current = { scopeSession, queryClient };
-      if (withdrawnKeyRef.current) {
-        const targetKey = withdrawnKeyRef.current;
-        withdrawnKeyRef.current = null;
-        queryClient.removeQueries({ queryKey: targetKey, exact: true });
-      }
-      handledFailure.current = null;
-      setUnavailable(false);
+    if (prevScopeSessionRef.current !== scopeSession) {
+      prevScopeSessionRef.current = scopeSession;
       awaitedRef.current.clear();
       resolvingRef.current = {};
       digestsRef.current = {};
@@ -128,7 +119,7 @@ export function useEngagementEvidenceCandidates({
       setResolutionFailure(undefined);
     }
     return () => controller.abort();
-  }, [scopeSession, queryClient]);
+  }, [scopeSession]);
 
   // Changing or clearing search/filters drops the prior filter's cached pages once inactive, so
   // returning to an earlier search starts fresh at page 1 instead of showing stale extra pages.
@@ -142,41 +133,6 @@ export function useEngagementEvidenceCandidates({
     }
   }, [queryClient, queryKey, queryKeyId]);
 
-  const failure = query.error ?? cachedScopeFailure;
-  useLayoutEffect(() => {
-    if (unavailable || !failure || handledFailure.current === failure) return;
-    if (!isScopeFailure(failure)) return;
-    handledFailure.current = failure;
-    withdrawnKeyRef.current = keyRef.current;
-    setUnavailable(true);
-    // Cancel in-flight reads now; purge in the passive effect below (or unmount cleanup) once
-    // useInfiniteQuery's observer has applied `enabled: false`, so removal never refetches page 1.
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    if (failure instanceof ControlScopeError) {
-      onAuthFailureRef.current();
-    }
-  }, [failure, queryClient, unavailable]);
-
-  // Runs after useInfiniteQuery's passive effect has disabled the observer (`enabled: false`),
-  // safely purging the active query without triggering a page-1 refetch.
-  useEffect(() => {
-    if (!unavailable) return;
-    const targetKey = withdrawnKeyRef.current;
-    if (!targetKey) return;
-    withdrawnKeyRef.current = null;
-    void queryClient.cancelQueries({ queryKey: targetKey, exact: true });
-    queryClient.removeQueries({ queryKey: targetKey, exact: true });
-  }, [unavailable, queryClient]);
-
-  useEffect(() => () => {
-    if (withdrawnKeyRef.current) {
-      const targetKey = withdrawnKeyRef.current;
-      withdrawnKeyRef.current = null;
-      queryClient.removeQueries({ queryKey: targetKey, exact: true });
-    }
-  }, [queryClient]);
-
-  const scopeFailed = unavailable || (failure !== null && isScopeFailure(failure));
   const data = scopeFailed ? undefined : query.data;
 
   const items = useMemo<EvidenceCandidate[]>(() => {
@@ -371,18 +327,16 @@ export function useEngagementEvidenceCandidates({
       const targets = resolutionFailure.targets;
       setResolutionFailure(undefined);
       if (room > 0) void selectChecks(targets, room);
-    } else if (query.isFetchNextPageError) {
-      void query.fetchNextPage();
     } else {
-      void query.refetch();
+      readByHand(query.isFetchNextPageError ? query.fetchNextPage : query.refetch);
     }
-  }, [query, remainingRoom, resolutionFailure, selectChecks]);
+  }, [query, readByHand, remainingRoom, resolutionFailure, selectChecks]);
 
   const loadMore = useCallback(() => {
     if (!query.isFetchingNextPage && query.hasNextPage) {
-      void query.fetchNextPage();
+      readByHand(query.fetchNextPage);
     }
-  }, [query]);
+  }, [query, readByHand]);
 
   return {
     items,
