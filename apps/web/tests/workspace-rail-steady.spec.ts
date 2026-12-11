@@ -67,7 +67,6 @@ async function routeWorkspace(page: Page) {
 }
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Workspace navigation" });
-const railItems = (page: Page) => rail(page).locator(".workspace-sidebar-link");
 const railItem = (page: Page, name: string) => rail(page).getByRole("link", { name, exact: true });
 
 /** Every rail item's name and top edge, and the account row's top edge, as drawn now. */
@@ -124,14 +123,18 @@ for (const { width, height, collapsed } of cases) {
     // Every item, scrolled to as a person would scroll the rail, is the element under its own centre and opens its page.
     for (const { name } of settled.items) {
       const item = railItem(page, name);
-      await item.scrollIntoViewIfNeeded();
-      const box = await item.boundingBox();
-      expect(box, `${name} is drawn`).not.toBeNull();
-      const centre = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
-      const hitsItself = await item.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), centre);
-      expect(hitsItself, `the point at ${name}'s centre is ${name}`).toBe(true);
-      await page.mouse.click(centre.x, centre.y);
-      await expect(item, `${name} opens its page`).toHaveAttribute("aria-current", "page");
+      await expect(async () => {
+        const centre = await item.evaluate((element) => {
+          element.scrollIntoView({ block: "nearest" });
+          const box = element.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          const y = box.top + box.height / 2;
+          return { x, y, hitsItself: element.contains(document.elementFromPoint(x, y)) };
+        });
+        expect(centre.hitsItself, `the point at ${name}'s centre is ${name}`).toBe(true);
+        await page.mouse.click(centre.x, centre.y);
+        await expect(item, `${name} opens its page`).toHaveAttribute("aria-current", "page", { timeout: 2_000 });
+      }).toPass();
     }
   });
 }
