@@ -1,6 +1,6 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useEffect, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -44,12 +44,6 @@ const CONTENT_WIDTH_BY_TYPE: Record<PageType, number | undefined> = {
   settings: 960,
   form: 640,
 };
-
-/**
- * The page's scroll box keeps room for a scrollbar that takes up width (classic scrollbars), so its
- * content keeps one width whether or not the content is tall enough to scroll.
- */
-const PAGE_SCROLL_STYLE: CSSProperties = { scrollbarGutter: "stable" };
 
 const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
 const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
@@ -451,13 +445,7 @@ export function Page({
   const contentSlot = effectiveType === "split" ? (
     children
   ) : (
-    <LayoutContent
-      ref={setScrollEl}
-      padding={6}
-      isScrollable={!isAutoHeight}
-      role={contentRole}
-      style={isAutoHeight ? undefined : PAGE_SCROLL_STYLE}
-    >
+    <LayoutContent ref={setScrollEl} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
       <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={isAutoHeight ? "oc-page-body-narrow" : undefined}>
         {shell?.banners}
         {notice}
