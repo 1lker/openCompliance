@@ -3,6 +3,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./transport";
 
 type Interval = keyof typeof INTERVAL_LABELS;
+type ItemField = "name" | "description" | "providingRole";
 
 const options = <T extends string>(labels: Record<T, string>) =>
   (Object.entries(labels) as [T, string][]).map(([value, label]) => ({ value, label }));
@@ -37,6 +39,7 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
   const [need, setNeed] = useState<EvidenceItemNeed>("suggested");
   const [requiredWhen, setRequiredWhen] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [problems, setProblems] = useState<FieldProblems<ItemField>>({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -49,14 +52,23 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
     setNeed(item?.need ?? "suggested");
     setRequiredWhen(item?.requiredWhen ?? "");
     setDirty(false);
+    setProblems({});
   }, [isOpen, item]);
 
-  const missing = !name.trim() ? "Enter a name."
-    : !description.trim() ? "Enter a description."
-      : !providingRole.trim() ? "Enter the role that provides it."
-        : undefined;
+  function clearProblem(field: ItemField) {
+    setProblems((current) => clearFieldProblem(current, field));
+  }
 
   function save() {
+    const next: FieldProblems<ItemField> = {};
+    if (!name.trim()) next.name = "Enter a name.";
+    if (!description.trim()) next.description = "Enter a description.";
+    if (!providingRole.trim()) next.providingRole = "Enter the role that provides it.";
+    if (hasFieldProblems(next)) {
+      setProblems(next);
+      return;
+    }
+    setProblems({});
     onSave({
       name: name.trim(),
       description: description.trim(),
@@ -81,13 +93,14 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
       submitLabel={item ? "Save item" : "Add item"}
       isSubmitting={busy}
       isDirty={dirty}
-      error={error}
-      disabledReason={missing}
+      error={error && !hasFieldProblems(problems) ? error : undefined}
       onFormChange={() => setDirty(true)}
     >
-      <TextInput label="Name" value={name} onChange={(value) => { setName(value); setDirty(true); }} isRequired hasAutoFocus isDisabled={busy} />
+      <TextInput label="Name" value={name} onChange={(value) => { setName(value); setDirty(true); clearProblem("name"); }}
+        isRequired hasAutoFocus isDisabled={busy} status={fieldStatus(problems, "name")} />
       <TextArea label="Description" description="One line on what the evidence shows." value={description} rows={2}
-        onChange={(value) => { setDescription(value); setDirty(true); }} isRequired isDisabled={busy} />
+        onChange={(value) => { setDescription(value); setDirty(true); clearProblem("description"); }}
+        isRequired isDisabled={busy} status={fieldStatus(problems, "description")} />
       <Selector label="Type" value={type} options={options(ITEM_TYPE_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_TYPE_LABELS, value)) { setType(value); setDirty(true); } }} />
       <Selector label="How often" value={cadence} options={options(ITEM_CADENCE_LABELS)} isDisabled={busy}
@@ -98,7 +111,8 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
           onChange={(value) => { setInterval(has(INTERVAL_LABELS, value) ? value : null); setDirty(true); }} />
       )}
       <TextInput label="Provided by" description="The role that usually provides it, such as HR or Engineering."
-        value={providingRole} onChange={(value) => { setProvidingRole(value); setDirty(true); }} isRequired isDisabled={busy} />
+        value={providingRole} onChange={(value) => { setProvidingRole(value); setDirty(true); clearProblem("providingRole"); }}
+        isRequired isDisabled={busy} status={fieldStatus(problems, "providingRole")} />
       <Selector label="Need" value={need} options={options(ITEM_NEED_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_NEED_LABELS, value)) { setNeed(value); setDirty(true); } }} />
       {need === "required" && (

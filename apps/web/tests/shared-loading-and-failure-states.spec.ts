@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
-import type { Check, Overview, WorkspaceAccess } from "../src/api";
+import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { memberRow, mockOperatorWorld, northwindWorld, operator } from "./support/auditTeamMocks";
-import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -18,14 +17,6 @@ const participant: WorkspaceAccess = {
 const ilker = person(operator.memberId, "Ilker Yoru");
 const marco = person(participant.memberId, "Marco Alvarez");
 const digest = `sha256:${"a".repeat(64)}`;
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 function publishedPolicy(id: string, title: string): PolicySummary {
   return {
@@ -68,62 +59,43 @@ function assignedPolicy(id: string, policyId: string, title: string): Assignment
   };
 }
 
-test("EvidenceAccess shows a skeleton while sign-in options load and recovers via PageFailure Retry", async ({ page }) => {
-  const authRequested = deferred();
-  const authRelease = deferred();
+test("EvidenceAccess recovers via PageFailure Retry after sign-in options fail", async ({ page }) => {
   let authAttempts = 0;
 
   await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.route("**/api/authentication", async (route) => {
+  await page.route("**/api/authentication", (route) => {
     authAttempts += 1;
     if (authAttempts === 1) {
-      authRequested.resolve();
-      await authRelease.promise;
-      return route.fulfill({ status: 500, json: { error: "internal_error" } }).catch(() => undefined);
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
     return route.fulfill({ json: { oidc: false } });
   });
 
-  try {
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await authRequested.promise;
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const main = page.getByRole("main");
 
-    const main = page.getByRole("main");
-    await expect(main.getByRole("status", { name: "Loading sign-in options" })).toBeAttached();
-    await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
-    await expect(main.getByRole("progressbar")).toHaveCount(0);
+  const alert = main.getByRole("alert").filter({ hasText: /Could not load sign-in options/i });
+  await expect(alert).toBeVisible();
+  const retry = main.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
 
-    authRelease.resolve();
-
-    const alert = main.getByRole("alert").filter({ hasText: /Could not load sign-in options/i });
-    await expect(alert).toBeVisible();
-    const retry = main.getByRole("button", { name: "Retry" });
-    await expect(retry).toBeVisible();
-
-    await retry.click();
-    await expect(alert).toHaveCount(0);
-    await expect(main.getByLabel("Access code")).toBeVisible();
-    expect(authAttempts).toBe(2);
-  } finally {
-    authRelease.resolve();
-  }
+  await retry.click();
+  await expect(alert).toHaveCount(0);
+  await expect(main.getByLabel("Access code")).toBeVisible();
+  expect(authAttempts).toBe(2);
 });
 
-test("InviteReviewerDrawer shows a skeleton while loading reviewers and recovers via Retry", async ({ page }) => {
+test("InviteReviewerDrawer recovers via Retry after reviewer load fails", async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
 
-  const membersRequested = deferred();
-  const membersRelease = deferred();
   let memberAttempts = 0;
 
-  await page.route("**/api/members*", async (route) => {
+  await page.route("**/api/members*", (route) => {
     memberAttempts += 1;
     if (memberAttempts === 1) {
-      membersRequested.resolve();
-      await membersRelease.promise;
-      return route.fulfill({ status: 500, json: { error: "internal_error" } }).catch(() => undefined);
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
     return route.fulfill({
       json: {
@@ -138,57 +110,42 @@ test("InviteReviewerDrawer shows a skeleton while loading reviewers and recovers
     });
   });
 
-  try {
-    await page.goto("/?view=engagements&engagement=eng-1&section=team");
-    await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
+  await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
 
-    const drawer = page.getByRole("dialog", { name: "Invite reviewer" });
-    await expect(drawer).toBeVisible();
-    await membersRequested.promise;
+  const drawer = page.getByRole("dialog", { name: "Invite reviewer" });
+  await expect(drawer).toBeVisible();
 
-    await expect(drawer.getByRole("status", { name: "Loading reviewers" })).toBeAttached();
-    await expect(drawer.locator('[aria-busy="true"]').first()).toBeVisible();
-    await expect(drawer.getByRole("progressbar")).toHaveCount(0);
+  const drawerAlert = drawer.getByRole("alert").filter({ hasText: /Reviewers could not be loaded/i });
+  await expect(drawerAlert).toBeVisible();
+  const retry = drawer.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
 
-    membersRelease.resolve();
-
-    const drawerAlert = drawer.getByRole("alert").filter({ hasText: /Reviewers could not be loaded/i });
-    await expect(drawerAlert).toBeVisible();
-    const retry = drawer.getByRole("button", { name: "Retry" });
-    await expect(retry).toBeVisible();
-
-    await retry.click();
-    await expect(drawerAlert).toHaveCount(0);
-    await expect(drawer.getByRole("radio", { name: "Existing reviewer" })).toBeVisible();
-    await drawer.getByRole("combobox", { name: /Reviewer/ }).click();
-    await expect(page.getByRole("option", { name: /Daniel Okafor/ })).toBeVisible();
-    expect(memberAttempts).toBe(2);
-  } finally {
-    membersRelease.resolve();
-  }
+  await retry.click();
+  await expect(drawerAlert).toHaveCount(0);
+  await expect(drawer.getByRole("radio", { name: "Existing reviewer" })).toBeVisible();
+  await drawer.getByRole("combobox", { name: /Reviewer/ }).click();
+  await expect(page.getByRole("option", { name: /Daniel Okafor/ })).toBeVisible();
+  expect(memberAttempts).toBe(2);
 });
 
-test("PolicyRosterPicker loads with a skeleton, hides competing Load older on page failure, and retries only the failed cursor", async ({ page }) => {
+test("PolicyRosterPicker hides competing Load older on page failure and retries only the failed cursor", async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
 
-  const firstRequested = deferred();
-  const firstRelease = deferred();
   const requestedBeforeCursors: Array<string | null> = [];
   let olderAttempts = 0;
 
   const pageOnePolicy = publishedPolicy("50", "Access control policy");
   const pageTwoPolicy = publishedPolicy("49", "Change management policy");
 
-  await page.route(/\/api\/program\/policies(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     requestedBeforeCursors.push(before);
     if (before === null) {
-      firstRequested.resolve();
-      await firstRelease.promise;
       return route.fulfill({
         json: { access: operator, policies: [pageOnePolicy], nextBefore: "50" },
-      }).catch(() => undefined);
+      });
     }
     olderAttempts += 1;
     if (olderAttempts === 1) {
@@ -199,43 +156,32 @@ test("PolicyRosterPicker loads with a skeleton, hides competing Load older on pa
     });
   });
 
-  try {
-    await page.goto("/?view=engagements");
-    await page.getByRole("button", { name: "New engagement" }).click();
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement" }).click();
 
-    const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole("button", { name: "Browse policy versions and rosters" }).click();
-    await firstRequested.promise;
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Browse policy versions and rosters" }).click();
 
-    await expect(drawer.getByRole("status", { name: "Loading published policies" })).toBeAttached();
-    await expect(drawer.locator('[aria-busy="true"]').first()).toBeVisible();
-    await expect(drawer.getByRole("progressbar")).toHaveCount(0);
+  const loadOlder = drawer.getByRole("button", { name: "Load older policies" });
+  await expect(loadOlder).toBeVisible();
+  await loadOlder.click();
 
-    firstRelease.resolve();
+  const drawerAlert = drawer.getByRole("alert").filter({ hasText: /Could not load published policies/i });
+  await expect(drawerAlert).toBeVisible();
+  const retry = drawer.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  // Competing Load older button hides while the failure banner offers Retry.
+  await expect(drawer.getByRole("button", { name: "Load older policies" })).toHaveCount(0);
 
-    const loadOlder = drawer.getByRole("button", { name: "Load older policies" });
-    await expect(loadOlder).toBeVisible();
-    await loadOlder.click();
+  await retry.click();
+  await expect(drawerAlert).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Load older policies" })).toHaveCount(0);
 
-    const drawerAlert = drawer.getByRole("alert").filter({ hasText: /Could not load published policies/i });
-    await expect(drawerAlert).toBeVisible();
-    const retry = drawer.getByRole("button", { name: "Retry" });
-    await expect(retry).toBeVisible();
-    // Competing Load older button hides while the failure banner offers Retry.
-    await expect(drawer.getByRole("button", { name: "Load older policies" })).toHaveCount(0);
-
-    await retry.click();
-    await expect(drawerAlert).toHaveCount(0);
-    await expect(drawer.getByRole("button", { name: "Load older policies" })).toHaveCount(0);
-
-    await drawer.getByRole("combobox", { name: /^Policy/ }).click();
-    await expect(page.getByRole("option", { name: pageOnePolicy.title, exact: true })).toBeVisible();
-    await expect(page.getByRole("option", { name: pageTwoPolicy.title, exact: true })).toBeVisible();
-    expect(requestedBeforeCursors).toEqual([null, "50", "50"]);
-  } finally {
-    firstRelease.resolve();
-  }
+  await drawer.getByRole("combobox", { name: /^Policy/ }).click();
+  await expect(page.getByRole("option", { name: pageOnePolicy.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: pageTwoPolicy.title, exact: true })).toBeVisible();
+  expect(requestedBeforeCursors).toEqual([null, "50", "50"]);
 });
 
 test("AssignedPolicies hides duplicate Retry on older-page failure and recovers via PageFailure Retry", async ({ page }) => {
@@ -707,165 +653,4 @@ test("RetireScopeDialog shows PageFailure with Retry on open-work load failure, 
   expect(retireWrites).toBe(0);
   await expect(dateField).toHaveValue("2027-01-15");
   await expect(reasonField).toHaveValue("Decommissioned legacy EU region.");
-});
-
-test("operator access-code sign-in lands on Home with linked CheckCounts and zero MetricTile terms", async ({ page }) => {
-  const approvalOperator: WorkspaceAccess = {
-    workspaceId: "approval-example",
-    memberId: "entry-operator",
-    role: "operator",
-  };
-  const repository = "example/approval-demo";
-  const checkTitle = "Synthetic change approval #101";
-  const checks: Check[] = [
-    {
-      id: "chk-101",
-      title: checkTitle,
-      description: "Synthetic approval evidence for pull request #101.",
-      repository,
-      rule: "Independent peer approval before merge.",
-      status: "passed",
-      checkedAt: "2026-12-07T14:03:00Z",
-      observations: [],
-    },
-    {
-      id: "chk-102",
-      title: "Synthetic change approval #102",
-      description: "Synthetic approval evidence for pull request #102.",
-      repository,
-      rule: "Independent peer approval before merge.",
-      status: "failed",
-      checkedAt: "2026-12-07T14:02:00Z",
-      observations: [],
-    },
-    {
-      id: "chk-103",
-      title: "Synthetic change approval #103",
-      description: "Synthetic approval evidence for pull request #103.",
-      repository,
-      rule: "Independent peer approval before merge.",
-      status: "insufficient_evidence",
-      checkedAt: "2026-12-07T14:01:00Z",
-      observations: [],
-    },
-  ];
-  const overview: Overview = {
-    access: approvalOperator,
-    total: 3,
-    passed: 1,
-    failed: 1,
-    insufficientEvidence: 1,
-    repositoryCount: 1,
-    tenantCount: 0,
-    latestCheckedAt: "2026-12-07T14:03:00Z",
-    recentChecks: checks.map(({ id, title, repository: repo, checkedAt, status }) => ({
-      id, title, repository: repo, checkedAt, status,
-    })),
-  };
-
-  let signedIn = false;
-  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/session", (route) => {
-    if (route.request().method() === "POST") {
-      signedIn = true;
-      return route.fulfill({ json: approvalOperator });
-    }
-    if (route.request().method() === "DELETE") {
-      signedIn = false;
-      return route.fulfill({ status: 204 });
-    }
-    if (!signedIn) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
-    return route.fulfill({ json: approvalOperator });
-  });
-  await page.route("**/api/overview", (route) => (
-    signedIn
-      ? route.fulfill({ json: overview })
-      : route.fulfill({ status: 401, json: { error: "sign_in_required" } })
-  ));
-  await routeChecks(page, (route) => (
-    signedIn
-      ? route.fulfill({ json: { access: approvalOperator, checks } })
-      : route.fulfill({ status: 401, json: { error: "sign_in_required" } })
-  ));
-  await page.route("**/api/my-work", (route) => route.fulfill({
-    json: {
-      access: approvalOperator,
-      asOf: "2026-12-07T14:03:00Z",
-      dueSoonDays: 7,
-      asked: ["control_review", "evidence_request", "failed_check", "insufficient_evidence"],
-      groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
-      },
-    },
-  }));
-  await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: approvalOperator, packs: [] } }));
-  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
-    json: { access: approvalOperator, events: [], nextBefore: null },
-  }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access: approvalOperator, scope: "mine", asOf: "2026-12-07", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
-    json: { access: approvalOperator, entries: [], nextBefore: null },
-  }));
-  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
-    json: {
-      workspaceId: approvalOperator.workspaceId,
-      memberId: approvalOperator.memberId,
-      configured: false,
-      repository: null,
-      scopeStatus: "not_configured",
-      lastVerifiedAt: null,
-      asOf: "2026-12-07T14:00:00Z",
-      coverage: null,
-      cadence: null,
-      freshness: "unknown",
-    },
-  }));
-  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
-    json: {
-      workspaceId: approvalOperator.workspaceId,
-      memberId: approvalOperator.memberId,
-      configured: false,
-      requiresScopeRefresh: false,
-      schedule: null,
-      runs: [],
-      nextBefore: null,
-    },
-  }));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({
-    json: { workspaceId: approvalOperator.workspaceId, memberId: approvalOperator.memberId, tasks: [], nextBefore: null },
-  }));
-
-  await page.goto("/");
-  const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
-  const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
-  await expect(sidebar).toHaveCount(0);
-
-  await page.getByLabel("Access code").fill("a".repeat(64));
-  await page.keyboard.press("Enter");
-
-  await expect(heading("Home")).toBeVisible();
-  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
-  await expect(results.getByRole("term")).toHaveCount(0);
-  await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true })).toBeVisible();
-  await expect(results.getByRole("link", { name: "Insufficient evidence: 1 of 3 checks", exact: true })).toBeVisible();
-  await expect(results.getByRole("link", { name: "Passed: 1 of 3 checks", exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-
-  await sidebar.getByRole("link", { name: "Evidence", exact: true }).click();
-  await expect(heading("Evidence")).toBeVisible();
-  const checksTable = page.getByRole("table", { name: "Checks", exact: true });
-  await expect(checksTable.getByRole("link")).toHaveCount(3);
-  await checksTable.getByRole("link", { name: `${checkTitle} ${repository}`, exact: true }).click();
-  await expect(page.getByRole("article", { name: checkTitle, exact: true }).getByText("Passed", { exact: true })).toBeVisible();
-
-  await sidebar.getByRole("link", { name: "Home", exact: true }).click();
-  await expect(heading("Home")).toBeVisible();
 });

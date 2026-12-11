@@ -133,6 +133,42 @@ async function mockBase(page: Page) {
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, packs: [] } }),
   );
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        canReadRequesterDetails: true,
+        canManage: true,
+        settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
+        counts: { total: 0, open: 0, onTrack: 0, dueSoon: 0, overdue: 0, closedOnTime: 0, closedLate: 0, eligibleForRetention: 0 },
+        requests: [],
+        total: 0,
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        summary: {
+          totalActive: 0,
+          controllerCount: 0,
+          processorCount: 0,
+          withoutLegalBasis: 0,
+          withoutRetention: 0,
+          overdueReview: 0,
+          dueSoonReview: 0,
+          neverReviewed: 0,
+          dpiaRequiredPending: 0,
+          dpiaCompleted: 0,
+          allActiveReviewedWithinInterval: false,
+        },
+        activities: [],
+        nextBefore: null,
+      },
+    }),
+  );
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }),
   );
