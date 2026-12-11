@@ -7,6 +7,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
+import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { loadInventory, notifyInventoryNotLoaded, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
@@ -290,8 +291,7 @@ function ConfiguredView({
       <PageHeaderMenu
         label="More GitHub connection actions"
         items={[
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           ...(connector && connector.collection !== "disconnected"
             ? [
               { type: "divider" as const },

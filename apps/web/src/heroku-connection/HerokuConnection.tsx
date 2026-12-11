@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -167,11 +168,6 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   const runLabel = latestRun ? "Run again" : "Run now";
   const busy = vm.busy;
 
-  const linksOut = [
-    { label: "Open Setup check", href: views["setup-check"].href },
-    { label: "Manage connectors", href: views.connectors.href },
-  ];
-
   const headerActions = !connected ? (
     <>
       <Button
@@ -181,7 +177,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         isDisabled={busy !== ""}
         onClick={vm.openConnect}
       />
-      <PageHeaderMenu label="Heroku connection actions" items={linksOut} />
+      <PageHeaderMenu label="Heroku connection actions" items={connectionHeaderLinks} />
     </>
   ) : (
     <>
@@ -216,7 +212,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
             { label: "Change plan", isDisabled: busy !== "" || running, onClick: vm.openConnect },
             { type: "divider" as const },
           ] : []),
-          ...linksOut,
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", isDisabled: busy !== "", onClick: vm.openConnect }]
