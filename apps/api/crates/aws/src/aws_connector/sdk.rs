@@ -39,9 +39,10 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        CloudWatchMetricAlarm, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport,
-        CredentialRow, DaxCluster, DbInstance, DbResource, Domain, Ec2Instance, FileSystem,
-        FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
+        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, ConfigRecorder,
+        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
+        DbResource, Domain, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup,
+        FileSystem, FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
         IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
         IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
         IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
@@ -60,6 +61,7 @@ use crate::oidc_provider::REQUEST_TIMEOUT;
 
 mod account;
 mod cloudwatch_server_logs;
+mod elb;
 mod essential_eight;
 mod identity_center;
 mod log_protection;
@@ -67,6 +69,7 @@ mod resources;
 mod sigv4;
 mod storage;
 mod threat_detection;
+mod xml;
 
 #[cfg(test)]
 pub(crate) use threat_detection::{parse_guardduty_finding, parse_security_hub_threat_finding};
@@ -546,6 +549,9 @@ impl Session {
             Probe::GuardDutyGetFindings => {
                 threat_detection::probe_guardduty_get_findings(&config).await
             }
+            Probe::ElbDescribeLoadBalancers => elb::probe_elb_load_balancers(self, region).await,
+            Probe::ElbDescribeTargetGroups => elb::probe_elb_target_groups(self, region).await,
+            Probe::ElbDescribeTargetHealth => elb::probe_elb_target_health(self, region).await,
             Probe::IdentityCenter(probe) => identity_center::probe(self, probe, region).await,
         };
         result.err()
@@ -629,6 +635,9 @@ enum Probe {
     GuardDutyCoverage,
     GuardDutyListFindings,
     GuardDutyGetFindings,
+    ElbDescribeLoadBalancers,
+    ElbDescribeTargetGroups,
+    ElbDescribeTargetHealth,
     /// A read of the IAM Identity Center tests.
     IdentityCenter(identity_center::IdentityCenterProbe),
 }
@@ -681,6 +690,9 @@ impl Probe {
             "guardduty:ListCoverage" => Self::GuardDutyCoverage,
             "guardduty:ListFindings" => Self::GuardDutyListFindings,
             "guardduty:GetFindings" => Self::GuardDutyGetFindings,
+            "elasticloadbalancing:DescribeLoadBalancers" => Self::ElbDescribeLoadBalancers,
+            "elasticloadbalancing:DescribeTargetGroups" => Self::ElbDescribeTargetGroups,
+            "elasticloadbalancing:DescribeTargetHealth" => Self::ElbDescribeTargetHealth,
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
@@ -2360,6 +2372,14 @@ impl Source for Session {
         cloudwatch_server_logs::cloudwatch_metric_alarms(self, region, token).await
     }
 
+    async fn cloudwatch_composite_alarms(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<CloudWatchCompositeAlarm>, CallError> {
+        cloudwatch_server_logs::cloudwatch_composite_alarms(self, region, token).await
+    }
+
     async fn guardduty_detector(
         &self,
         region: &str,
@@ -2570,6 +2590,39 @@ impl Source for Session {
         )
         .await
     }
+    async fn elb_v2_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<ElbV2LoadBalancer>, CallError> {
+        elb::elb_v2_load_balancers(self, region, token).await
+    }
+
+    async fn elb_v2_target_groups(
+        &self,
+        region: &str,
+        load_balancer_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<ElbV2TargetGroup>, CallError> {
+        elb::elb_v2_target_groups(self, region, load_balancer_arn, token).await
+    }
+
+    async fn elb_v2_target_health(
+        &self,
+        region: &str,
+        target_group_arn: &str,
+    ) -> Result<Vec<ElbTarget>, CallError> {
+        elb::elb_v2_target_health(self, region, target_group_arn).await
+    }
+
+    async fn classic_load_balancers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<ClassicLoadBalancer>, CallError> {
+        elb::classic_load_balancers(self, region, token).await
+    }
+
     fn account_id(&self) -> &str {
         &self.account
     }

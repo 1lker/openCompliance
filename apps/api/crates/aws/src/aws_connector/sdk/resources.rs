@@ -33,9 +33,10 @@ use aws_sdk_ssm::{
 };
 use aws_sdk_sts::error::ProvideErrorMetadata;
 
-use super::{PROBE_NAME, Session, classify, named, next_page};
-use crate::aws_connector::source::{
-    CallError, FunctionUrl, Page, PolicyRead, PolicyResource, UrlAuth,
+use super::{PROBE_NAME, Session, classify, named, next_page, sigv4};
+use crate::aws_connector::{
+    collect::policy_match::aws_partition,
+    source::{CallError, FunctionUrl, Page, PolicyRead, PolicyResource, UrlAuth},
 };
 
 /// The largest page ListQueues documents for MaxResults ("Valid range 1 to 1000"). Without
@@ -461,22 +462,10 @@ struct Partition {
 
 /// The partition of a Region, by the prefix its name carries.
 fn partition(region: &str) -> Partition {
-    let (name, dns_suffix) = if region.starts_with("cn-") {
-        ("aws-cn", "amazonaws.com.cn")
-    } else if region.starts_with("us-gov-") {
-        ("aws-us-gov", "amazonaws.com")
-    } else if region.starts_with("us-iso-") {
-        ("aws-iso", "c2s.ic.gov")
-    } else if region.starts_with("us-isob-") {
-        ("aws-iso-b", "sc2s.sgov.gov")
-    } else if region.starts_with("eu-isoe-") {
-        ("aws-iso-e", "cloud.adc-e.uk")
-    } else if region.starts_with("us-isof-") {
-        ("aws-iso-f", "csp.hci.ic.gov")
-    } else {
-        ("aws", "amazonaws.com")
-    };
-    Partition { name, dns_suffix }
+    Partition {
+        name: aws_partition(region),
+        dns_suffix: sigv4::dns_suffix(region),
+    }
 }
 
 /// The URL of a queue in a Region, as SQS documents it.
