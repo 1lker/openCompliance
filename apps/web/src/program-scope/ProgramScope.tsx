@@ -357,8 +357,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     );
   }
   if (!route || (!records.page && records.status === "loading")) return <WorkspacePending view="program-scope" />;
-  const cursor = records.page?.nextBefore ?? null;
-  const items = records.page?.items ?? [];
+  // Rows read for an earlier search or filter are not this list's rows: none show while the new list loads or after
+  // it fails, and Retry reads the new list from its first page.
+  const page = records.isPageCurrent ? records.page : undefined;
+  const cursor = page?.nextBefore ?? null;
+  const items = page?.items ?? [];
   const preview = selectedId ? items.find((item) => item.id === selectedId) : undefined;
   const peekIndex = selectedId ? items.findIndex((item) => item.id === selectedId) : -1;
   const previousId = peekIndex > 0 ? items[peekIndex - 1]?.id : undefined;
@@ -368,13 +371,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     : detail;
 
   const hasSearch = committedSearch.length > 0;
-  const countText = hasSearch
-    ? items.length > 0
-      ? `Showing ${items.length} matching ${items.length === 1 ? "entry" : "entries"}`
-      : "0 matching entries"
-    : items.length > 0
-      ? `Showing ${items.length} ${items.length === 1 ? "entry" : "entries"}`
-      : undefined;
+  const countText = items.length > 0
+    ? `Showing ${items.length} ${hasSearch ? "matching " : ""}${items.length === 1 ? "entry" : "entries"}`
+    : undefined;
 
   const toolbar = (
     <FilterBar
@@ -496,12 +495,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         />
       ) : (
         <ContentStack>
-          {records.page && (hasSearch ? (
+          {page && (hasSearch ? (
             <EmptyState
               isCompact
               headingLevel={2}
               title="No scope entries match"
-              description="Change or clear the search to see more entries."
               actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
             />
           ) : (

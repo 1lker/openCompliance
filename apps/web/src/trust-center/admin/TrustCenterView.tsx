@@ -301,7 +301,6 @@ export default function TrustCenterView({
       ) : undefined}
       secondaryActions={(
         <PageHeaderMenu
-          data-trust-center-header-actions="true"
           label="More Trust Center actions"
           items={[
             {

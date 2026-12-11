@@ -365,7 +365,9 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   const hasSearch = trimmedSearch.length > 0;
   const visibleCount = visibleTokens.length;
   const countText = hasSearch
-    ? `${visibleCount} matching ${visibleCount === 1 ? "API token" : "API tokens"}${isPaged ? " on this page" : ""} · ${register.requestsPerMinute} requests a minute each`
+    ? visibleCount > 0
+      ? `${visibleCount} matching ${visibleCount === 1 ? "API token" : "API tokens"}${isPaged ? " on this page" : ""} · ${register.requestsPerMinute} requests a minute each`
+      : undefined
     : `${vm.page > 1 || register.nextAfter
       ? `Showing ${count === 1 ? "1 API token" : `${count} API tokens`}`
       : count === 1 ? "1 API token" : `${count} API tokens`} · newest first · ${register.requestsPerMinute} requests a minute each`;
@@ -470,11 +472,8 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
                 <>
                   <EmptyState
                     isCompact
-                    title="No API tokens match"
+                    title={isPaged ? "No API tokens on this page match" : "No API tokens match"}
                     headingLevel={2}
-                    description={isPaged
-                      ? "No API tokens on this page match. Clear the search or check another page."
-                      : "Change or clear the search to see more API tokens."}
                     actions={<Button label="Clear search" variant="secondary" onClick={() => setSearch("")} />}
                   />
                   {pagination}
