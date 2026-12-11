@@ -1,5 +1,5 @@
 import { ComplexSelector } from "@astryxdesign/core/ComplexSelector";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceAccess } from "../../api";
 import type { AssignmentRole } from "../../assignment-members/transport";
 import { ApiError } from "../../shared/apiError";
@@ -48,7 +48,9 @@ function isConflict(failure: unknown): boolean {
 /**
  * A record's owner. A viewer who may change it gets a borderless selector (Astryx `ComplexSelector`, ghost) whose
  * popup is the member picker: choosing a person saves at once, the selector keeps focus, and a failed save keeps
- * the old owner and says so in a toast. Everyone else reads the owner as text (`Person`).
+ * the old owner and says so in a toast. While a save runs the selector is disabled, so a second choice is never
+ * dropped silently. A toast's Retry runs only while the record still has the owner it had when the choice was
+ * made, whichever field saved a newer one. Everyone else reads the owner as text (`Person`).
  */
 export function OwnerField({
   access,
@@ -64,8 +66,12 @@ export function OwnerField({
   const toast = useActionToast();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  // The request ID of the latest choice: a Retry left from an earlier choice never overwrites a newer one.
-  const latest = useRef("");
+  // How often the record's owner has changed on screen, whichever field saved it: a Retry left from an earlier
+  // choice never overwrites a newer owner.
+  const ownerChanges = useRef(0);
+  useEffect(() => {
+    ownerChanges.current += 1;
+  }, [owner?.id]);
 
   if (!canChange) return <Person person={owner} operator={operator} size={size} inline />;
 
@@ -73,6 +79,7 @@ export function OwnerField({
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
+    const changes = ownerChanges.current;
     try {
       await onSave(memberId, requestId);
       toast.done("Owner updated.");
@@ -83,7 +90,7 @@ export function OwnerField({
       } else {
         toast.failed("The owner could not be changed.", {
           retry: () => {
-            if (latest.current === requestId) void save(memberId, requestId);
+            if (ownerChanges.current === changes) void save(memberId, requestId);
           },
         });
       }
@@ -105,6 +112,7 @@ export function OwnerField({
       width="fit-content"
       value={owner?.id ?? ""}
       isLoading={busy}
+      isDisabled={busy}
       triggerLabel={<Person person={owner} operator={operator} size={size} inline />}
       controlClassName="oc-owner-field"
     >
@@ -130,8 +138,7 @@ export function OwnerField({
             onChange={(memberId) => {
               if (memberId === "" || memberId === owner?.id) return;
               close();
-              latest.current = createRequestId();
-              void save(memberId, latest.current);
+              void save(memberId, createRequestId());
             }}
           />
         </div>
