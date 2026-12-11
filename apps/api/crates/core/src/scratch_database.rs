@@ -282,21 +282,39 @@ async fn ensure_migrated_template(
     .map(Arc::clone)
 }
 
+trait ScratchAdminConnection {
+    fn close_best_effort(self) -> impl Future<Output = ()> + Send;
+}
+
+impl ScratchAdminConnection for PgConnection {
+    async fn close_best_effort(self) {
+        let _ = self.close().await;
+    }
+}
+
+#[cfg(test)]
+impl ScratchAdminConnection for () {
+    async fn close_best_effort(self) {}
+}
+
 async fn create_blank_database(
     admin: &PgConnectOptions,
     name: &str,
 ) -> Result<ScratchDatabaseGuard, sqlx::Error> {
-    let mut connection = PgConnection::connect_with(admin).await?;
-    if let Err(err) = sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&mut connection)
-        .await
-    {
-        let _ = connection.close().await;
-        return Err(err);
-    }
-    // Arm the drop guard only after CREATE DATABASE succeeds so failed connects or DDL errors
-    // never try to drop a nonexistent database.
-    let mut guard = ScratchDatabaseGuard::new(admin.clone(), name.to_owned());
+    let (mut guard, connection) = create_blank_database_with(
+        admin,
+        name,
+        |options| async move { PgConnection::connect_with(&options).await },
+        |mut connection, statement| async move {
+            let result = sqlx::query(&statement)
+                .execute(&mut connection)
+                .await
+                .map(|_| ());
+            (connection, result)
+        },
+        |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
+    )
+    .await?;
     if let Err(err) = connection.close().await {
         if drop_named_database_if_exists(admin, name).await.is_ok() {
             guard.disarm();
@@ -304,6 +322,45 @@ async fn create_blank_database(
         return Err(err);
     }
     Ok(guard)
+}
+
+async fn create_blank_database_with<C, CFut, E, EFut, D, DFut, Conn>(
+    admin: &PgConnectOptions,
+    name: &str,
+    connect: C,
+    execute: E,
+    cleanup: D,
+) -> Result<(ScratchDatabaseGuard, Conn), sqlx::Error>
+where
+    C: FnOnce(PgConnectOptions) -> CFut,
+    CFut: Future<Output = Result<Conn, sqlx::Error>>,
+    E: FnOnce(Conn, String) -> EFut,
+    EFut: Future<Output = (Conn, Result<(), sqlx::Error>)>,
+    D: FnOnce(PgConnectOptions, String) -> DFut,
+    DFut: Future<Output = Result<(), sqlx::Error>>,
+    Conn: ScratchAdminConnection,
+{
+    let conn = connect(admin.clone()).await?;
+    // Arm the drop guard after admin connect succeeds and immediately before CREATE DATABASE so
+    // async cancellation, panic, or a non-DatabaseError failure after PostgreSQL commits DDL
+    // still drops the database.
+    let mut guard = ScratchDatabaseGuard::new(admin.clone(), name.to_owned());
+    let statement = format!("CREATE DATABASE {name}");
+    match execute(conn, statement).await {
+        (conn, Ok(())) => Ok((guard, conn)),
+        (conn, Err(err)) => {
+            if err.as_database_error().is_some() {
+                guard.disarm();
+                conn.close_best_effort().await;
+                return Err(err);
+            }
+            conn.close_best_effort().await;
+            if cleanup(admin.clone(), name.to_owned()).await.is_ok() {
+                guard.disarm();
+            }
+            Err(err)
+        }
+    }
 }
 
 async fn create_migrated_template(
@@ -364,14 +421,13 @@ async fn create_database_from_template(
         template,
         |options| async move { PgConnection::connect_with(&options).await },
         |mut connection, statement| async move {
-            match sqlx::query(&statement).execute(&mut connection).await {
-                Ok(_) => Ok(connection),
-                Err(err) => {
-                    let _ = connection.close().await;
-                    Err(err)
-                }
-            }
+            let result = sqlx::query(&statement)
+                .execute(&mut connection)
+                .await
+                .map(|_| ());
+            (connection, result)
         },
+        |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
     )
     .await?;
     if let Err(err) = connection.close().await {
@@ -383,40 +439,62 @@ async fn create_database_from_template(
     Ok(guard)
 }
 
-async fn create_database_from_template_with<C, CFut, E, EFut, Conn>(
+async fn create_database_from_template_with<C, CFut, E, EFut, D, DFut, Conn>(
     admin: &PgConnectOptions,
     name: &str,
     template: &MigratedTemplate,
     mut connect: C,
     mut execute: E,
+    cleanup: D,
 ) -> Result<(ScratchDatabaseGuard, Conn), sqlx::Error>
 where
     C: FnMut(PgConnectOptions) -> CFut,
     CFut: Future<Output = Result<Conn, sqlx::Error>>,
     E: FnMut(Conn, String) -> EFut,
-    EFut: Future<Output = Result<Conn, sqlx::Error>>,
+    EFut: Future<Output = (Conn, Result<(), sqlx::Error>)>,
+    D: FnOnce(PgConnectOptions, String) -> DFut,
+    DFut: Future<Output = Result<(), sqlx::Error>>,
+    Conn: ScratchAdminConnection,
 {
     let _clone_guard = template.clone_lock.lock().await;
     let deadline = tokio::time::Instant::now() + default_lock_timeout();
     let statement = format!("CREATE DATABASE {name} TEMPLATE {}", template.name);
     loop {
-        let attempt = match connect(admin.clone()).await {
-            Ok(conn) => execute(conn, statement.clone()).await,
-            Err(err) => Err(err),
-        };
-        match attempt {
-            Ok(conn) => {
-                // Arm the drop guard only after CREATE DATABASE succeeds.
-                let guard = ScratchDatabaseGuard::new(admin.clone(), name.to_owned());
-                return Ok((guard, conn));
-            }
+        let conn = match connect(admin.clone()).await {
+            Ok(conn) => conn,
             Err(err)
                 if is_retryable_db_lifecycle_error(&err)
                     && tokio::time::Instant::now() < deadline =>
             {
                 tokio::time::sleep(Duration::from_millis(50)).await;
+                continue;
             }
             Err(err) => return Err(err),
+        };
+        // Arm the drop guard after admin connect succeeds and immediately before CREATE DATABASE
+        // so async cancellation, panic, or a non-DatabaseError failure after PostgreSQL commits
+        // DDL still drops the database.
+        let mut guard = ScratchDatabaseGuard::new(admin.clone(), name.to_owned());
+        match execute(conn, statement.clone()).await {
+            (conn, Ok(())) => return Ok((guard, conn)),
+            (conn, Err(err)) => {
+                if err.as_database_error().is_some() {
+                    guard.disarm();
+                    conn.close_best_effort().await;
+                    if is_retryable_db_lifecycle_error(&err)
+                        && tokio::time::Instant::now() < deadline
+                    {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        continue;
+                    }
+                    return Err(err);
+                }
+                conn.close_best_effort().await;
+                if cleanup(admin.clone(), name.to_owned()).await.is_ok() {
+                    guard.disarm();
+                }
+                return Err(err);
+            }
         }
     }
 }
@@ -943,10 +1021,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_database_from_template_retries_53300_on_connect_and_arms_guard_after_create() {
-        let admin: PgConnectOptions = "postgres://postgres@127.0.0.1:5432/postgres"
-            .parse()
-            .unwrap();
+    async fn create_database_from_template_retries_53300_on_connect_without_guarding_connect() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let closed_url = format!("postgres://postgres@127.0.0.1:{closed_port}/postgres");
+        let admin: PgConnectOptions = closed_url.parse().unwrap();
         let template = MigratedTemplate {
             name: "oc_tpl_retry_unit".to_owned(),
             clone_lock: AsyncMutex::new(()),
@@ -954,8 +1034,10 @@ mod tests {
 
         let connect_attempts = Arc::new(AtomicUsize::new(0));
         let execute_attempts = Arc::new(AtomicUsize::new(0));
+        let cleanup_attempts = Arc::new(AtomicUsize::new(0));
         let c_counter = Arc::clone(&connect_attempts);
         let e_counter = Arc::clone(&execute_attempts);
+        let d_counter = Arc::clone(&cleanup_attempts);
 
         let (mut guard, ()) = create_database_from_template_with(
             &admin,
@@ -981,10 +1063,20 @@ mod tests {
                     );
                     let n = e_counter.fetch_add(1, Ordering::SeqCst) + 1;
                     if n == 1 {
-                        Err(sqlx::Error::Database(Box::new(FakePgError("55006"))))
+                        (
+                            (),
+                            Err(sqlx::Error::Database(Box::new(FakePgError("55006")))),
+                        )
                     } else {
-                        Ok(())
+                        ((), Ok(()))
                     }
+                }
+            },
+            move |_opts, _name| {
+                let d_counter = Arc::clone(&d_counter);
+                async move {
+                    d_counter.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
                 }
             },
         )
@@ -992,16 +1084,23 @@ mod tests {
         .expect("53300 during admin connect and 55006 during CREATE DATABASE must retry");
         assert!(
             guard.active,
-            "guard must be armed after CREATE DATABASE succeeds"
+            "guard must remain armed when CREATE DATABASE succeeds"
         );
         guard.disarm();
         assert_eq!(connect_attempts.load(Ordering::SeqCst), 4);
         assert_eq!(execute_attempts.load(Ordering::SeqCst), 2);
+        assert_eq!(cleanup_attempts.load(Ordering::SeqCst), 0);
+        assert!(
+            guard_fallback_drops_with_prefix("oc_scratch_retry_ok").is_empty(),
+            "53300 connect retries and 55006 DDL rejection must not trigger fallback drops"
+        );
 
         let fail_connect_attempts = Arc::new(AtomicUsize::new(0));
         let fail_execute_attempts = Arc::new(AtomicUsize::new(0));
+        let fail_cleanup_attempts = Arc::new(AtomicUsize::new(0));
         let fc = Arc::clone(&fail_connect_attempts);
         let fe = Arc::clone(&fail_execute_attempts);
+        let fd = Arc::clone(&fail_cleanup_attempts);
         let err = create_database_from_template_with(
             &admin,
             "oc_scratch_retry_fail_connect",
@@ -1017,6 +1116,13 @@ mod tests {
                 let fe = Arc::clone(&fe);
                 async move {
                     fe.fetch_add(1, Ordering::SeqCst);
+                    ((), Ok(()))
+                }
+            },
+            move |_opts, _name| {
+                let fd = Arc::clone(&fd);
+                async move {
+                    fd.fetch_add(1, Ordering::SeqCst);
                     Ok(())
                 }
             },
@@ -1032,15 +1138,12 @@ mod tests {
         );
         assert_eq!(fail_connect_attempts.load(Ordering::SeqCst), 1);
         assert_eq!(fail_execute_attempts.load(Ordering::SeqCst), 0);
+        assert_eq!(fail_cleanup_attempts.load(Ordering::SeqCst), 0);
         assert!(
             guard_fallback_drops_with_prefix("oc_scratch_retry_fail_connect").is_empty(),
             "failed template connect must not arm ScratchDatabaseGuard"
         );
 
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let closed_port = listener.local_addr().unwrap().port();
-        drop(listener);
-        let closed_url = format!("postgres://postgres@127.0.0.1:{closed_port}/postgres");
         let blank_err = ScratchDatabase::create_with(
             &closed_url,
             "oc_scratch_no_guard_conn",
@@ -1054,6 +1157,541 @@ mod tests {
         assert!(
             guard_fallback_drops_with_prefix("oc_scratch_no_guard_conn_").is_empty(),
             "failed initial connect must not arm or trigger ScratchDatabaseGuard::drop"
+        );
+    }
+
+    #[tokio::test]
+    async fn create_database_guards_in_flight_cancel_and_io_error_without_dropping_pg_errors() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let closed_url = format!("postgres://postgres@127.0.0.1:{closed_port}/postgres");
+        let admin: PgConnectOptions = closed_url.parse().unwrap();
+        let template = Arc::new(MigratedTemplate {
+            name: "oc_tpl_guard_unit".to_owned(),
+            clone_lock: AsyncMutex::new(()),
+        });
+
+        // 1. PostgreSQL DatabaseError DDL refusals disarm without eager or fallback drop.
+        let blank_pg_cleanups = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&blank_pg_cleanups);
+        let blank_pg_err = create_blank_database_with(
+            &admin,
+            "oc_tpl_guard_pg_err_blank",
+            |_opts| async { Ok(()) },
+            |(), _stmt| async {
+                (
+                    (),
+                    Err(sqlx::Error::Database(Box::new(FakePgError("42P04")))),
+                )
+            },
+            move |_opts, _name| {
+                let counter = Arc::clone(&counter);
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            },
+        )
+        .await
+        .err()
+        .expect("DatabaseError from blank CREATE DATABASE must return Err");
+        assert_eq!(
+            blank_pg_err
+                .as_database_error()
+                .and_then(|db_err| db_err.code())
+                .as_deref(),
+            Some("42P04")
+        );
+        assert_eq!(blank_pg_cleanups.load(Ordering::SeqCst), 0);
+        assert!(
+            guard_fallback_drops_with_prefix("oc_tpl_guard_pg_err_blank").is_empty(),
+            "PostgreSQL DatabaseError on blank CREATE DATABASE must not drop a nonexistent DB"
+        );
+
+        let tpl_pg_execs = Arc::new(AtomicUsize::new(0));
+        let tpl_pg_cleanups = Arc::new(AtomicUsize::new(0));
+        let exec_counter = Arc::clone(&tpl_pg_execs);
+        let cleanup_counter = Arc::clone(&tpl_pg_cleanups);
+        let tpl_pg_err = create_database_from_template_with(
+            &admin,
+            "oc_scratch_guard_pg_err_tpl",
+            &template,
+            |_opts| async { Ok(()) },
+            move |(), _stmt| {
+                let exec_counter = Arc::clone(&exec_counter);
+                async move {
+                    exec_counter.fetch_add(1, Ordering::SeqCst);
+                    (
+                        (),
+                        Err(sqlx::Error::Database(Box::new(FakePgError("42501")))),
+                    )
+                }
+            },
+            move |_opts, _name| {
+                let cleanup_counter = Arc::clone(&cleanup_counter);
+                async move {
+                    cleanup_counter.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            },
+        )
+        .await
+        .err()
+        .expect("non-retryable DatabaseError from template CREATE DATABASE must return Err");
+        assert_eq!(
+            tpl_pg_err
+                .as_database_error()
+                .and_then(|db_err| db_err.code())
+                .as_deref(),
+            Some("42501")
+        );
+        assert_eq!(tpl_pg_execs.load(Ordering::SeqCst), 1);
+        assert_eq!(tpl_pg_cleanups.load(Ordering::SeqCst), 0);
+        assert!(
+            guard_fallback_drops_with_prefix("oc_scratch_guard_pg_err_tpl").is_empty(),
+            "PostgreSQL DatabaseError on template CREATE DATABASE must not trigger fallback drop"
+        );
+
+        // 2. Non-DatabaseError transport failures call eager cleanup and disarm only on Ok.
+        let blank_io_cleaned = Arc::new(StdMutex::new(Vec::new()));
+        let cleaned = Arc::clone(&blank_io_cleaned);
+        let blank_io_ok_err = create_blank_database_with(
+            &admin,
+            "oc_tpl_guard_io_ok_blank",
+            |_opts| async { Ok(()) },
+            |(), _stmt| async {
+                (
+                    (),
+                    Err(sqlx::Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "simulated blank transport EOF",
+                    ))),
+                )
+            },
+            move |_opts, name| {
+                let cleaned = Arc::clone(&cleaned);
+                async move {
+                    cleaned.lock().unwrap().push(name);
+                    Ok(())
+                }
+            },
+        )
+        .await
+        .err()
+        .expect("transport error during blank CREATE DATABASE must return Err");
+        assert!(blank_io_ok_err.as_database_error().is_none());
+        assert_eq!(
+            *blank_io_cleaned.lock().unwrap(),
+            vec!["oc_tpl_guard_io_ok_blank".to_owned()]
+        );
+        assert!(
+            guard_fallback_drops_with_prefix("oc_tpl_guard_io_ok_blank").is_empty(),
+            "successful eager cleanup must disarm guard without redundant fallback drop"
+        );
+
+        let blank_io_fail_cleanups = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&blank_io_fail_cleanups);
+        let _ = create_blank_database_with(
+            &admin,
+            "oc_tpl_guard_io_fail_blank",
+            |_opts| async { Ok(()) },
+            |(), _stmt| async {
+                (
+                    (),
+                    Err(sqlx::Error::Protocol("simulated blank protocol error".into())),
+                )
+            },
+            move |_opts, _name| {
+                let counter = Arc::clone(&counter);
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Err(sqlx::Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::ConnectionReset,
+                        "simulated eager cleanup failure",
+                    )))
+                }
+            },
+        )
+        .await
+        .err()
+        .expect("protocol error during blank CREATE DATABASE must return Err");
+        assert_eq!(blank_io_fail_cleanups.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            guard_fallback_drops_with_prefix("oc_tpl_guard_io_fail_blank"),
+            vec!["oc_tpl_guard_io_fail_blank".to_owned()],
+            "failed eager cleanup on blank CREATE DATABASE must leave guard armed for fallback drop"
+        );
+
+        let tpl_io_cleaned = Arc::new(StdMutex::new(Vec::new()));
+        let cleaned = Arc::clone(&tpl_io_cleaned);
+        let tpl_io_ok_err = create_database_from_template_with(
+            &admin,
+            "oc_scratch_guard_io_ok_tpl",
+            &template,
+            |_opts| async { Ok(()) },
+            |(), _stmt| async {
+                (
+                    (),
+                    Err(sqlx::Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "simulated template transport EOF",
+                    ))),
+                )
+            },
+            move |_opts, name| {
+                let cleaned = Arc::clone(&cleaned);
+                async move {
+                    cleaned.lock().unwrap().push(name);
+                    Ok(())
+                }
+            },
+        )
+        .await
+        .err()
+        .expect("transport error during template CREATE DATABASE must return Err");
+        assert!(tpl_io_ok_err.as_database_error().is_none());
+        assert_eq!(
+            *tpl_io_cleaned.lock().unwrap(),
+            vec!["oc_scratch_guard_io_ok_tpl".to_owned()]
+        );
+        assert!(
+            guard_fallback_drops_with_prefix("oc_scratch_guard_io_ok_tpl").is_empty(),
+            "successful eager cleanup on template CREATE DATABASE must disarm guard"
+        );
+
+        let tpl_io_fail_cleanups = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&tpl_io_fail_cleanups);
+        let _ = create_database_from_template_with(
+            &admin,
+            "oc_scratch_guard_io_fail_tpl",
+            &template,
+            |_opts| async { Ok(()) },
+            |(), _stmt| async {
+                (
+                    (),
+                    Err(sqlx::Error::Protocol(
+                        "simulated template protocol error".into(),
+                    )),
+                )
+            },
+            move |_opts, _name| {
+                let counter = Arc::clone(&counter);
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Err(sqlx::Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::ConnectionReset,
+                        "simulated eager cleanup failure",
+                    )))
+                }
+            },
+        )
+        .await
+        .err()
+        .expect("protocol error during template CREATE DATABASE must return Err");
+        assert_eq!(tpl_io_fail_cleanups.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            guard_fallback_drops_with_prefix("oc_scratch_guard_io_fail_tpl"),
+            vec!["oc_scratch_guard_io_fail_tpl".to_owned()],
+            "failed eager cleanup on template CREATE DATABASE must leave guard armed"
+        );
+
+        // 3. Cancellation and timeout while CREATE DATABASE is in flight trigger fallback drop.
+        let (blank_started_tx, blank_started_rx) = tokio::sync::oneshot::channel::<()>();
+        let blank_cancel_admin = admin.clone();
+        let blank_cancel_handle = tokio::spawn(async move {
+            let _ = create_blank_database_with(
+                &blank_cancel_admin,
+                "oc_tpl_guard_cancel_blank",
+                |_opts| async { Ok(()) },
+                move |(), _stmt| async move {
+                    let _ = blank_started_tx.send(());
+                    std::future::pending::<()>().await;
+                    ((), Ok(()))
+                },
+                |_opts, _name| async { Ok(()) },
+            )
+            .await;
+        });
+        blank_started_rx
+            .await
+            .expect("blank CREATE DATABASE must enter execute before abort");
+        blank_cancel_handle.abort();
+        let blank_join_err = blank_cancel_handle
+            .await
+            .expect_err("aborted blank CREATE DATABASE task must report cancellation");
+        assert!(blank_join_err.is_cancelled());
+        assert_eq!(
+            guard_fallback_drops_with_prefix("oc_tpl_guard_cancel_blank"),
+            vec!["oc_tpl_guard_cancel_blank".to_owned()],
+            "cancelling in-flight blank CREATE DATABASE must trigger ScratchDatabaseGuard::drop"
+        );
+
+        let (tpl_started_tx, tpl_started_rx) = tokio::sync::oneshot::channel::<()>();
+        let mut tpl_started_tx = Some(tpl_started_tx);
+        let tpl_timeout = tokio::time::timeout(
+            Duration::from_millis(20),
+            create_database_from_template_with(
+                &admin,
+                "oc_scratch_guard_timeout_tpl",
+                &template,
+                |_opts| async { Ok(()) },
+                move |(), _stmt| {
+                    let tx = tpl_started_tx.take();
+                    async move {
+                        if let Some(tx) = tx {
+                            let _ = tx.send(());
+                        }
+                        std::future::pending::<()>().await;
+                        ((), Ok(()))
+                    }
+                },
+                |_opts, _name| async { Ok(()) },
+            ),
+        )
+        .await;
+        assert!(
+            tpl_timeout.is_err(),
+            "in-flight template CREATE DATABASE must time out"
+        );
+        tpl_started_rx
+            .await
+            .expect("template CREATE DATABASE must enter execute before timeout");
+        assert_eq!(
+            guard_fallback_drops_with_prefix("oc_scratch_guard_timeout_tpl"),
+            vec!["oc_scratch_guard_timeout_tpl".to_owned()],
+            "timing out in-flight template CREATE DATABASE must trigger ScratchDatabaseGuard::drop"
+        );
+
+        // 4. Cancellation while admin connect is still pending stays unguarded.
+        let (connect_started_tx, connect_started_rx) = tokio::sync::oneshot::channel::<()>();
+        let mut connect_started_tx = Some(connect_started_tx);
+        let connect_cancel_admin = admin.clone();
+        let connect_cancel_template = Arc::clone(&template);
+        let connect_cancel_handle = tokio::spawn(async move {
+            let _ = create_database_from_template_with(
+                &connect_cancel_admin,
+                "oc_scratch_guard_cancel_connect",
+                &connect_cancel_template,
+                move |_opts| {
+                    let tx = connect_started_tx.take();
+                    async move {
+                        if let Some(tx) = tx {
+                            let _ = tx.send(());
+                        }
+                        std::future::pending::<Result<(), sqlx::Error>>().await
+                    }
+                },
+                |(), _stmt| async { unreachable!("connect was cancelled before execute") },
+                |_opts, _name| async { Ok(()) },
+            )
+            .await;
+        });
+        connect_started_rx
+            .await
+            .expect("admin connect must start before abort");
+        connect_cancel_handle.abort();
+        let connect_join_err = connect_cancel_handle
+            .await
+            .expect_err("aborted connect task must report cancellation");
+        assert!(connect_join_err.is_cancelled());
+        assert!(
+            guard_fallback_drops_with_prefix("oc_scratch_guard_cancel_connect").is_empty(),
+            "cancelling before admin connect succeeds must not arm ScratchDatabaseGuard"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn in_flight_create_database_cancel_and_transport_error_drop_committed_db() {
+        let url = std::env::var(DATABASE).unwrap();
+        let admin: PgConnectOptions = url.parse().unwrap();
+
+        // 1. Blank / oc_tpl_* path: cancellation right after PostgreSQL commits CREATE DATABASE.
+        let blank_cancel_name = database_name("oc_tpl");
+        let task_admin = admin.clone();
+        let task_name = blank_cancel_name.clone();
+        let (committed_tx, committed_rx) = tokio::sync::oneshot::channel::<()>();
+        let handle = tokio::spawn(async move {
+            let _ = create_blank_database_with(
+                &task_admin,
+                &task_name,
+                |options| async move { PgConnection::connect_with(&options).await },
+                move |mut connection, statement| async move {
+                    sqlx::query(&statement)
+                        .execute(&mut connection)
+                        .await
+                        .unwrap();
+                    let _ = committed_tx.send(());
+                    std::future::pending::<()>().await;
+                    (connection, Ok(()))
+                },
+                |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
+            )
+            .await;
+        });
+        committed_rx
+            .await
+            .expect("blank CREATE DATABASE must commit before task cancellation");
+        assert!(
+            database_exists(&admin, &blank_cancel_name).await,
+            "committed blank database {blank_cancel_name} must exist before cancellation"
+        );
+        handle.abort();
+        let join_err = handle
+            .await
+            .expect_err("aborted blank CREATE DATABASE task must report cancellation");
+        assert!(join_err.is_cancelled(), "expected cancellation: {join_err}");
+        let still_exists = database_exists(&admin, &blank_cancel_name).await;
+        if still_exists {
+            let _ = drop_named_database_if_exists(&admin, &blank_cancel_name).await;
+        }
+        assert!(
+            !still_exists,
+            "committed blank/template database {blank_cancel_name} leaked after in-flight cancellation"
+        );
+
+        // 2. Blank / oc_tpl_* path: post-commit transport error during CREATE DATABASE.
+        let blank_io_name = database_name("oc_tpl");
+        let blank_io_err = create_blank_database_with(
+            &admin,
+            &blank_io_name,
+            |options| async move { PgConnection::connect_with(&options).await },
+            |mut connection, statement| async move {
+                sqlx::query(&statement)
+                    .execute(&mut connection)
+                    .await
+                    .unwrap();
+                (
+                    connection,
+                    Err(sqlx::Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "simulated post-commit transport error",
+                    ))),
+                )
+            },
+            |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
+        )
+        .await
+        .err()
+        .expect("post-commit transport error on blank CREATE DATABASE must return Err");
+        assert!(blank_io_err.as_database_error().is_none());
+        let still_exists = database_exists(&admin, &blank_io_name).await;
+        if still_exists {
+            let _ = drop_named_database_if_exists(&admin, &blank_io_name).await;
+        }
+        assert!(
+            !still_exists,
+            "committed blank/template database {blank_io_name} leaked after post-commit transport error"
+        );
+
+        // 3. Template-clone path: use a private blank template so MIGRATED_TEMPLATES stays clean.
+        let source_tpl_name = database_name("oc_tpl");
+        let mut source_tpl_guard = create_blank_database(&admin, &source_tpl_name)
+            .await
+            .unwrap();
+        let template = Arc::new(MigratedTemplate {
+            name: source_tpl_name.clone(),
+            clone_lock: AsyncMutex::new(()),
+        });
+
+        let tpl_cancel_name = database_name("oc_scratch");
+        let task_admin = admin.clone();
+        let task_name = tpl_cancel_name.clone();
+        let task_template = Arc::clone(&template);
+        let (tpl_committed_tx, tpl_committed_rx) = tokio::sync::oneshot::channel::<()>();
+        let mut tpl_committed_tx = Some(tpl_committed_tx);
+        let tpl_handle = tokio::spawn(async move {
+            let _ = create_database_from_template_with(
+                &task_admin,
+                &task_name,
+                &task_template,
+                |options| async move { PgConnection::connect_with(&options).await },
+                move |mut connection, statement| {
+                    let tx = tpl_committed_tx.take();
+                    async move {
+                        sqlx::query(&statement)
+                            .execute(&mut connection)
+                            .await
+                            .unwrap();
+                        if let Some(tx) = tx {
+                            let _ = tx.send(());
+                        }
+                        std::future::pending::<()>().await;
+                        (connection, Ok(()))
+                    }
+                },
+                |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
+            )
+            .await;
+        });
+        tpl_committed_rx
+            .await
+            .expect("template CREATE DATABASE must commit before task cancellation");
+        assert!(
+            database_exists(&admin, &tpl_cancel_name).await,
+            "committed cloned database {tpl_cancel_name} must exist before cancellation"
+        );
+        tpl_handle.abort();
+        let tpl_join_err = tpl_handle
+            .await
+            .expect_err("aborted template CREATE DATABASE task must report cancellation");
+        assert!(
+            tpl_join_err.is_cancelled(),
+            "expected cancellation: {tpl_join_err}"
+        );
+        let still_exists = database_exists(&admin, &tpl_cancel_name).await;
+        if still_exists {
+            let _ = drop_named_database_if_exists(&admin, &tpl_cancel_name).await;
+        }
+        assert!(
+            !still_exists,
+            "committed cloned database {tpl_cancel_name} leaked after in-flight cancellation"
+        );
+
+        let tpl_io_name = database_name("oc_scratch");
+        let tpl_io_err = create_database_from_template_with(
+            &admin,
+            &tpl_io_name,
+            &template,
+            |options| async move { PgConnection::connect_with(&options).await },
+            |mut connection, statement| async move {
+                sqlx::query(&statement)
+                    .execute(&mut connection)
+                    .await
+                    .unwrap();
+                (
+                    connection,
+                    Err(sqlx::Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "simulated post-commit transport error",
+                    ))),
+                )
+            },
+            |admin, name| async move { drop_named_database_if_exists(&admin, &name).await },
+        )
+        .await
+        .err()
+        .expect("post-commit transport error on template CREATE DATABASE must return Err");
+        assert!(tpl_io_err.as_database_error().is_none());
+        let still_exists = database_exists(&admin, &tpl_io_name).await;
+        if still_exists {
+            let _ = drop_named_database_if_exists(&admin, &tpl_io_name).await;
+        }
+        assert!(
+            !still_exists,
+            "committed cloned database {tpl_io_name} leaked after post-commit transport error"
+        );
+
+        if drop_named_database_if_exists(&admin, &source_tpl_name)
+            .await
+            .is_ok()
+        {
+            source_tpl_guard.disarm();
+        }
+        assert!(
+            !database_exists(&admin, &source_tpl_name).await,
+            "private source template {source_tpl_name} remained after test cleanup"
         );
     }
 
