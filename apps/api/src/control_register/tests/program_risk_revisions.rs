@@ -685,4 +685,29 @@ async fn bulk_reassign_risk_owners_revises_selected_preserves_scope_replays_and_
     assert_eq!(updated["risk"]["scopeEntries"].as_array().unwrap().len(), 1);
     assert_eq!(updated["risk"]["scopeEntries"][0]["id"], scope_id);
     assert_eq!(updated["risk"]["treatment"]["strategy"], "mitigate");
+
+    // The moved risk has one Activity entry, by the manager, naming it; the skipped one has none.
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let revised: Vec<(String, String, String)> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "risk_revised")
+        .map(|event| {
+            (
+                event["riskId"].as_str().unwrap().to_owned(),
+                event["riskTitle"].as_str().unwrap().to_owned(),
+                event["memberId"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        revised,
+        vec![(
+            risk1.clone(),
+            updated["risk"]["title"].as_str().unwrap().to_owned(),
+            "manager".to_owned()
+        )]
+    );
 }

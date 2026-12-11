@@ -743,6 +743,7 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
             Some(json!({
                 "workspaceId": workspace,
                 "memberId": member,
+                "requestId": "pol-owner-refused",
                 "policyIds": [&active_one],
                 "ownerMemberId": "target",
             })),
@@ -762,6 +763,7 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "manager",
+            "requestId": "pol-owner-foreign",
             "policyIds": [&active_one, &foreign_id],
             "ownerMemberId": "target",
         })),
@@ -774,6 +776,7 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "manager",
+            "requestId": "pol-owner-missing",
             "policyIds": [&active_one, "999999999"],
             "ownerMemberId": "target",
         })),
@@ -793,6 +796,7 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "manager",
+            "requestId": "pol-owner-reviewer",
             "policyIds": [&active_one],
             "ownerMemberId": "reviewer",
         })),
@@ -801,19 +805,15 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // Valid bulk reassignment updates active policies and skips unchanged and retired.
-    let (status, outcome) = call(
-        &app,
-        REASSIGN,
-        Some(&manager),
-        Some(json!({
-            "workspaceId": workspace,
-            "memberId": "manager",
-            "policyIds": [&active_one, &active_two, &already_target, &retired_id],
-            "ownerMemberId": "target",
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{outcome}");
+    let batch = json!({
+        "workspaceId": workspace,
+        "memberId": "manager",
+        "requestId": "pol-owner-1",
+        "policyIds": [&active_one, &active_two, &already_target, &retired_id],
+        "ownerMemberId": "target",
+    });
+    let (status, outcome) = call(&app, REASSIGN, Some(&manager), Some(batch.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{outcome}");
     assert_eq!(
         outcome["updated"],
         json!([{"id": active_one}, {"id": active_two}])
@@ -841,4 +841,51 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
     .await;
     assert_eq!(status, StatusCode::OK, "{retired_detail}");
     assert_eq!(retired_detail["policy"]["ownerMemberId"], "manager");
+
+    // Each policy the batch moved has its own Activity entry, by the manager, naming the policy.
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let mut changed: Vec<(String, String, String)> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "policy_owner_changed")
+        .map(|event| {
+            (
+                event["policyId"].as_str().unwrap().to_owned(),
+                event["policyTitle"].as_str().unwrap().to_owned(),
+                event["memberId"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    changed.sort();
+    let mut expected = vec![
+        (active_one.clone(), "Policy One".to_owned(), "manager".to_owned()),
+        (active_two.clone(), "Policy Two".to_owned(), "manager".to_owned()),
+    ];
+    expected.sort();
+    assert_eq!(changed, expected);
+
+    // An exact retry answers what the first attempt did and records nothing more.
+    let (status, replayed) = call(&app, REASSIGN, Some(&manager), Some(batch.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["updated"], outcome["updated"]);
+    assert_eq!(replayed["skipped"], outcome["skipped"]);
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'policy_owner_changed'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
+
+    // The same request ID for a different batch is refused.
+    let mut reused = batch;
+    reused["ownerMemberId"] = json!("manager");
+    let (status, refused) = call(&app, REASSIGN, Some(&manager), Some(reused)).await;
+    assert_eq!(
+        (status, refused),
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
 }

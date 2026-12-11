@@ -42,6 +42,7 @@ define_openapi! {
         control_register::policies::links::for_policy,
         control_register::policies::links::link,
         control_register::policies::links::unlink,
+        control_register::policies::links::restore,
         control_register::policies::links::for_control,
         control_register::policies::audience::list_people,
         control_register::policies::audience::create_person,

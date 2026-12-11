@@ -13,13 +13,19 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    PolicyPage, PolicySummary, bind_actor, bind_session, require_policy, summaries, summary,
-    validate_calendar_date,
+    PolicyPage, PolicySummary, bind_actor, bind_session, links::head_revision, record_event,
+    require_policy, summaries, summary, validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, text},
+    control_register::{
+        ControlQuery, invalid, not_found, positive_id,
+        revisions::{
+            OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
+        },
+        text,
+    },
     errors, limits, valid_id,
 };
 
@@ -313,6 +319,7 @@ pub async fn review_due(
 pub struct BulkReassignPolicyOwner {
     workspace_id: String,
     member_id: String,
+    request_id: String,
     /// 1 to 30 distinct policy IDs.
     #[schema(min_items = 1, max_items = 30)]
     policy_ids: Vec<String>,
@@ -348,29 +355,27 @@ pub struct BulkPolicyOwnerOutcome {
     skipped: Vec<SkippedPolicyOwner>,
 }
 
-fn batch_policy_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
-    if raw.is_empty() || raw.len() > PAGE_SIZE {
-        return Err(invalid());
-    }
-    let ids = raw
-        .iter()
-        .map(|id| positive_id(id))
-        .collect::<Result<Vec<_>, AppError>>()?;
-    if ids.iter().copied().collect::<BTreeSet<_>>().len() != ids.len() {
-        return Err(invalid());
-    }
-    Ok(ids)
+type PolicyOwnerBatch = OwnerBatchResult<ReassignedPolicy, SkippedPolicyOwner>;
+
+fn policy_owner_outcome(access: Member, result: PolicyOwnerBatch) -> Json<BulkPolicyOwnerOutcome> {
+    Json(BulkPolicyOwnerOutcome {
+        access,
+        updated: result.updated,
+        skipped: result.skipped,
+    })
 }
 
 #[utoipa::path(
     post, path = "/api/program/policies/reassign-owner", operation_id = "reassignPolicyOwners",
     request_body = BulkReassignPolicyOwner,
     responses(
-        (status = 200, description = "Active policies with a different owner moved to the new owner; policies already owned by that member or retired are listed as skipped", body = BulkPolicyOwnerOutcome),
-        (status = 400, description = "Invalid owner or policy list", body = ApiError),
+        (status = 200, description = "Original answer for an exact retry", body = BulkPolicyOwnerOutcome),
+        (status = 201, description = "Active policies with a different owner moved to the new owner, each recorded in Activity; policies already owned by that member or retired are listed as skipped", body = BulkPolicyOwnerOutcome),
+        (status = 400, description = "Invalid owner, request ID or policy list", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "A policy or the requested owner is unavailable in this scope", body = ApiError),
+        (status = 409, description = "Request ID reused for a different batch", body = ApiError),
         (status = 500, description = "The reassignment could not be saved", body = ApiError)
     )
 )]
@@ -378,14 +383,26 @@ pub async fn bulk_reassign_owner(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<BulkReassignPolicyOwner>, JsonRejection>,
-) -> Result<Json<BulkPolicyOwnerOutcome>, AppError> {
+) -> Result<(StatusCode, Json<BulkPolicyOwnerOutcome>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    bind_session(&member, &input.workspace_id, &input.member_id)?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
     if !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
-    let policy_ids = batch_policy_ids(&input.policy_ids)?;
+    let policy_ids = batch_ids(&input.policy_ids)?;
+    let digest = owner_batch_digest(&input.owner_member_id, &policy_ids)?;
+    if let Some(result) =
+        replay_owner_batch(&mut tx, &member, "policy", &input.request_id, &digest).await?
+    {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, policy_owner_outcome(member, result)));
+    }
     access::require_workspace_role(
         &mut tx,
         &member.workspace_id,
@@ -410,21 +427,20 @@ pub async fn bulk_reassign_owner(
         .ok_or_else(not_found)?;
         locked.insert(policy_id, row);
     }
-    let mut updated = Vec::new();
-    let mut skipped = Vec::new();
+    let mut result = PolicyOwnerBatch::default();
     for policy_id in policy_ids {
         let (current_owner, retired) = &locked[&policy_id];
-        if *retired {
-            skipped.push(SkippedPolicyOwner {
+        let skipped = if *retired {
+            Some(PolicyOwnerSkipReason::Retired)
+        } else if current_owner == &input.owner_member_id {
+            Some(PolicyOwnerSkipReason::Unchanged)
+        } else {
+            None
+        };
+        if let Some(reason) = skipped {
+            result.skipped.push(SkippedPolicyOwner {
                 id: policy_id.to_string(),
-                reason: PolicyOwnerSkipReason::Retired,
-            });
-            continue;
-        }
-        if current_owner == &input.owner_member_id {
-            skipped.push(SkippedPolicyOwner {
-                id: policy_id.to_string(),
-                reason: PolicyOwnerSkipReason::Unchanged,
+                reason,
             });
             continue;
         }
@@ -438,14 +454,13 @@ pub async fn bulk_reassign_owner(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
-        updated.push(ReassignedPolicy {
+        let revision = head_revision(&mut tx, &member, policy_id).await?;
+        record_event(&mut tx, &member, policy_id, revision, "policy_owner_changed").await?;
+        result.updated.push(ReassignedPolicy {
             id: policy_id.to_string(),
         });
     }
+    record_owner_batch(&mut tx, &member, "policy", &input.request_id, &digest, &result).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(BulkPolicyOwnerOutcome {
-        access: member,
-        updated,
-        skipped,
-    }))
+    Ok((StatusCode::CREATED, policy_owner_outcome(member, result)))
 }

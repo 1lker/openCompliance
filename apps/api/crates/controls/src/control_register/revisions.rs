@@ -9,7 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -163,12 +163,25 @@ pub struct SkippedControlOwner {
     reason: ControlOwnerSkipReason,
 }
 
-#[derive(Default, Deserialize, Serialize)]
+/// What an owner batch changed and left alone, kept in `program_owner_batches` so an exact
+/// retry answers the same. Controls, Policies and Risks each keep their own record types.
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct BulkOwnerResult {
-    updated: Vec<ReassignedControl>,
-    skipped: Vec<SkippedControlOwner>,
+pub(crate) struct OwnerBatchResult<Updated, Skipped> {
+    pub(crate) updated: Vec<Updated>,
+    pub(crate) skipped: Vec<Skipped>,
 }
+
+impl<Updated, Skipped> Default for OwnerBatchResult<Updated, Skipped> {
+    fn default() -> Self {
+        Self {
+            updated: Vec::new(),
+            skipped: Vec::new(),
+        }
+    }
+}
+
+type BulkOwnerResult = OwnerBatchResult<ReassignedControl, SkippedControlOwner>;
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -470,7 +483,8 @@ pub async fn append(
     finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
 }
 
-fn batch_control_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
+/// The record IDs of an owner batch: 1 to [`PAGE_SIZE`] distinct positive IDs, in request order.
+pub(crate) fn batch_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
     if raw.is_empty() || raw.len() > PAGE_SIZE {
         return Err(invalid());
     }
@@ -536,28 +550,43 @@ pub(super) async fn current_head(
     })
 }
 
-async fn replay_batch(
+/// The digest an owner batch is recorded under: the new owner and the record IDs in request order.
+pub(crate) fn owner_batch_digest(owner_member_id: &str, ids: &[i64]) -> Result<Vec<u8>, AppError> {
+    Ok(Sha256::digest(serde_json::to_vec(&(owner_member_id, ids)).map_err(|_| invalid())?).to_vec())
+}
+
+/// The answer an earlier owner batch of `register` recorded under `request_id`, if any. It holds
+/// a lock on the request until the transaction ends, so a concurrent retry waits for the first
+/// attempt. A request ID reused for a different batch is refused.
+pub(crate) async fn replay_owner_batch<Updated, Skipped>(
     connection: &mut PgConnection,
     member: &Member,
+    register: &str,
     request_id: &str,
     digest: &[u8],
-) -> Result<Option<BulkOwnerResult>, AppError> {
+) -> Result<Option<OwnerBatchResult<Updated, Skipped>>, AppError>
+where
+    Updated: DeserializeOwned + Send + Unpin,
+    Skipped: DeserializeOwned + Send + Unpin,
+{
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended(
-             jsonb_build_array('control-owner-batch'::text, $1::text, $2::text, $3::text)::text, 0))",
+             jsonb_build_array('owner-batch'::text, $1::text, $2::text, $3::text, $4::text)::text, 0))",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
+    .bind(register)
     .bind(request_id)
     .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let recorded: Option<(Vec<u8>, DbJson<BulkOwnerResult>)> = sqlx::query_as(
-        "SELECT request_digest, result FROM program_control_owner_batches
-         WHERE (workspace_id, member_id, request_id) = ($1, $2, $3)",
+    let recorded: Option<(Vec<u8>, DbJson<OwnerBatchResult<Updated, Skipped>>)> = sqlx::query_as(
+        "SELECT request_digest, result FROM program_owner_batches
+         WHERE (workspace_id, member_id, register, request_id) = ($1, $2, $3, $4)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
+    .bind(register)
     .bind(request_id)
     .fetch_optional(connection)
     .await
@@ -569,20 +598,27 @@ async fn replay_batch(
     }
 }
 
-async fn record_batch(
+/// Records an owner batch's answer for [`replay_owner_batch`].
+pub(crate) async fn record_owner_batch<Updated, Skipped>(
     connection: &mut PgConnection,
     member: &Member,
+    register: &str,
     request_id: &str,
     digest: &[u8],
-    result: &BulkOwnerResult,
-) -> Result<(), AppError> {
+    result: &OwnerBatchResult<Updated, Skipped>,
+) -> Result<(), AppError>
+where
+    Updated: Serialize + Sync,
+    Skipped: Serialize + Sync,
+{
     sqlx::query(
-        "INSERT INTO program_control_owner_batches
-             (workspace_id, member_id, request_id, request_digest, result)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO program_owner_batches
+             (workspace_id, member_id, register, request_id, request_digest, result)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
+    .bind(register)
     .bind(request_id)
     .bind(digest)
     .bind(DbJson(result))
@@ -630,11 +666,11 @@ pub async fn bulk_reassign_owner(
     if !valid_id(&input.request_id) || !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
-    let control_ids = batch_control_ids(&input.control_ids)?;
-    let digest = Sha256::digest(
-        serde_json::to_vec(&(&input.owner_member_id, &control_ids)).map_err(|_| invalid())?,
-    );
-    if let Some(result) = replay_batch(&mut tx, &member, &input.request_id, &digest).await? {
+    let control_ids = batch_ids(&input.control_ids)?;
+    let digest = owner_batch_digest(&input.owner_member_id, &control_ids)?;
+    if let Some(result) =
+        replay_owner_batch(&mut tx, &member, "control", &input.request_id, &digest).await?
+    {
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, owner_batch_outcome(member, result)));
     }
@@ -671,7 +707,7 @@ pub async fn bulk_reassign_owner(
             }),
         }
     }
-    record_batch(&mut tx, &member, &input.request_id, &digest, &result).await?;
+    record_owner_batch(&mut tx, &member, "control", &input.request_id, &digest, &result).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, owner_batch_outcome(member, result)))
 }
@@ -1132,19 +1168,19 @@ mod tests {
     }
 
     #[test]
-    fn batch_control_ids_validates_bounds_uniqueness_and_order() {
+    fn batch_ids_validates_bounds_uniqueness_and_order() {
         assert_eq!(
-            batch_control_ids(&["12".to_owned(), "3".to_owned(), "7".to_owned()]).unwrap(),
+            batch_ids(&["12".to_owned(), "3".to_owned(), "7".to_owned()]).unwrap(),
             vec![12, 3, 7]
         );
-        assert!(batch_control_ids(&[]).is_err());
+        assert!(batch_ids(&[]).is_err());
         let max: Vec<String> = (1..=PAGE_SIZE).map(|id| id.to_string()).collect();
-        assert_eq!(batch_control_ids(&max).unwrap().len(), PAGE_SIZE);
+        assert_eq!(batch_ids(&max).unwrap().len(), PAGE_SIZE);
         let too_many: Vec<String> = (1..=(PAGE_SIZE + 1)).map(|id| id.to_string()).collect();
-        assert!(batch_control_ids(&too_many).is_err());
-        assert!(batch_control_ids(&["1".to_owned(), "2".to_owned(), "1".to_owned()]).is_err());
+        assert!(batch_ids(&too_many).is_err());
+        assert!(batch_ids(&["1".to_owned(), "2".to_owned(), "1".to_owned()]).is_err());
         for bad in ["", "0", "-1", "01", "abc"] {
-            assert!(batch_control_ids(&[bad.to_owned()]).is_err(), "{bad}");
+            assert!(batch_ids(&[bad.to_owned()]).is_err(), "{bad}");
         }
     }
 

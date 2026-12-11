@@ -121,6 +121,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/program/policies/{id}/controls/{link_id}/restore",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::links::restore,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/program/policy-audience/people",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
