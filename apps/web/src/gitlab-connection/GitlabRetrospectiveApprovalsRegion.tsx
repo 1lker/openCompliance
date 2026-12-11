@@ -63,7 +63,9 @@ export function GitlabRetrospectiveApprovalsRegion({
       key: "mergeRequest",
       header: "Merge request",
       width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (item) => <MachineText>{`${item.projectPath} !${item.mergeRequestIid}`}</MachineText>,
+      renderCell: (item) => (
+        <MachineText><BreakAtSeparators value={`${item.projectPath} !${item.mergeRequestIid}`} /></MachineText>
+      ),
     },
     {
       key: "approver",
