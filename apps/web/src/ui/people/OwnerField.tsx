@@ -83,6 +83,8 @@ export function OwnerField({
       isLabelHidden
       aria-label={`Owner: ${name}`}
       variant="ghost"
+      // The trigger is as wide as the owner's name, so its chevron sits beside the name, not at the cell's far edge.
+      width="fit-content"
       value={shown?.id ?? ""}
       isLoading={busy}
       triggerLabel={<Person person={shown} operator={shownOperator} inline />}
