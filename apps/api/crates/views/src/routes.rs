@@ -81,6 +81,10 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(ADMINISTER), workspace_activity::export),
         )
         .route(
+            "/workspace/activity/records",
+            route_guard::get(Members(ADMINISTER), workspace_activity::records::list),
+        )
+        .route(
             "/test-catalog",
             route_guard::get(Members(READ_TESTS), test_catalog_routes::list),
         )

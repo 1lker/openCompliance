@@ -4,7 +4,10 @@ import { scanAccessibility } from "./support/accessibility";
 import {
   activityEvent,
   activityPath,
+  activityRecordPage,
+  activityRecordsPath,
   defaultMockMembers,
+  mockActivityRecords,
   mockSession,
   omar,
   operator,
@@ -28,17 +31,12 @@ function wait(ms: number) {
 
 test("filters activity by control, read mode, actor, event type and date range, keeping URL in sync", async ({ page }) => {
   await mockSession(page);
-  await page.route("**/api/controls*", (route) => route.fulfill({
-    json: {
-      access: operator,
-      controls: [
-        { id: "12", title: "Quarterly access review" },
-        { id: "19", title: "Production change approval" },
-      ],
-      owners: [],
-      nextBefore: null,
-    },
-  }));
+  await mockActivityRecords(page, {
+    control: [
+      { id: "12", title: "Quarterly access review" },
+      { id: "19", title: "Production change approval" },
+    ],
+  });
 
   const seenUrls: URL[] = [];
   const control12Event = activityEvent("80", "control_revised", "2026-12-07T10:15:00Z", priya, {
@@ -221,14 +219,7 @@ test("names sign-in throttling, OIDC policy invalidation, and Trust Center publi
 
 test("exports the currently filtered activity range as CSV or JSON and shows a digest receipt", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
-  await page.route("**/api/controls*", (route) => route.fulfill({
-    json: {
-      access: operator,
-      controls: [{ id: "12", title: "Access reviews" }],
-      owners: [],
-      nextBefore: null,
-    },
-  }));
+  await mockActivityRecords(page, { control: [{ id: "12", title: "Access reviews" }] });
   const event = activityEvent("91", "control_revised", "2026-12-07T11:00:00Z", priya, {
     controlId: "12",
     controlRevision: 2,
@@ -685,15 +676,12 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
 test("drives actor, record type, custom rule slug record picker, date fields, Clear filters, and URL cursor pagination", async ({ page }) => {
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
-  await page.route("**/api/custom-rules*", (route) => route.fulfill({
-    json: {
-      access: operator,
-      rules: [
-        { id: "backup.verified", title: "Backup restore verified" },
-        { id: "42", title: "Numeric custom rule" },
-      ],
-    },
-  }));
+  await mockActivityRecords(page, {
+    custom_rule: [
+      { id: "backup.verified", title: "Backup restore verified" },
+      { id: "42", title: "Numeric custom rule" },
+    ],
+  });
 
   const customRuleEvent = activityEvent("200", "custom_rule_created", "2026-12-07T11:00:00Z", priya, {
     customRuleId: "backup.verified",
@@ -834,58 +822,32 @@ test("gates the record picker by session capability, rejects foreign workspace r
   });
 
   const unauthorizedRequests: string[] = [];
-  for (const forbidden of [
-    "**/api/controls*",
-    "**/api/vendors*",
-    "**/api/program/policies*",
-    "**/api/program/scope*",
-  ]) {
-    await page.route(forbidden, (route) => {
-      unauthorizedRequests.push(route.request().url());
-      return route.fulfill({ status: 403, json: { error: "capability_required" } });
-    });
-  }
-  await page.route("**/api/api-tokens*", (route) => route.fulfill({
-    json: {
-      access: sessionAccess,
-      tokens: [{ id: "5", name: "CI deploy token" }],
-    },
-  }));
-  let customRulesMode: "normal" | "foreign-access" | "verified-other" | "deny-403" = "normal";
-  await page.route("**/api/custom-rules*", (route) => {
+  let customRulesMode: "foreign-access" | "verified-other" | "deny-403" = "foreign-access";
+  await page.route(activityRecordsPath, (route) => {
+    const url = new URL(route.request().url());
+    const recordType = url.searchParams.get("recordType");
+    if (recordType === "api_token") {
+      return route.fulfill({
+        json: activityRecordPage(sessionAccess, [{ id: "5", title: "CI deploy token" }], url),
+      });
+    }
+    if (recordType !== "custom_rule") {
+      unauthorizedRequests.push(url.href);
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
     if (customRulesMode === "deny-403") {
-      return route.fulfill({ status: 403, json: { error: "capability_required" } });
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     }
     if (customRulesMode === "foreign-access") {
       customRulesMode = "verified-other";
       return route.fulfill({
-        json: {
-          access: otherWorkspaceOperator,
-          rules: [{ id: "foreign.rule", title: "Foreign workspace secret rule" }],
-        },
-      });
-    }
-    if (customRulesMode === "verified-other") {
-      return route.fulfill({
-        json: {
-          access: otherWorkspaceOperator,
-          rules: [{ id: "verified.rule", title: "Other workspace verified rule" }],
-        },
+        json: activityRecordPage(otherWorkspaceOperator, [{ id: "foreign.rule", title: "Foreign workspace secret rule" }], url),
       });
     }
     return route.fulfill({
-      json: {
-        access: pureAdmin,
-        rules: [{ id: "backup.verified", title: "Backup restore verified" }],
-      },
+      json: activityRecordPage(otherWorkspaceOperator, [{ id: "verified.rule", title: "Other workspace verified rule" }], url),
     });
   });
-  await page.route("**/api/external-findings*", (route) => route.fulfill({
-    json: {
-      findings: [{ id: "ext-9", workspaceId: "third-workspace", title: "Foreign workspace finding" }],
-      nextAfter: null,
-    },
-  }));
 
   const baseEvent = activityEvent("220", "api_token_created", "2026-12-07T10:00:00Z", priya, {
     apiTokenName: "CI deploy token",
@@ -916,47 +878,31 @@ test("gates the record picker by session capability, rejects foreign workspace r
   await expect(page.getByRole("option", { name: "CI deploy token", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Mismatched `payload.access` on a picker endpoint rejects foreign titles, avoids the generic warning, and rechecks /api/session.
+  // An answer for another workspace offers none of its titles, avoids the generic warning, and rechecks /api/session.
   const sessionsBeforeAccessMismatch = sessionRequests;
-  customRulesMode = "foreign-access";
-  sessionAccess = otherWorkspaceOperator;
   await recordTypeCombobox.click();
   await page.getByRole("option", { name: "Custom rule", exact: true }).click();
+  sessionAccess = otherWorkspaceOperator;
+  await recordCombobox.click();
   await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBeforeAccessMismatch);
-  await expect(page.getByText("Could not load all custom rules")).toHaveCount(0);
+  await expect(page.getByText(/Could not load custom rules/)).toHaveCount(0);
   await expect(recordCombobox).toBeVisible();
   await recordCombobox.click();
   await expect(page.getByRole("option", { name: "Other workspace verified rule", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Foreign workspace secret rule" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // Mismatched item `workspaceId` on /api/external-findings rejects foreign titles, avoids the generic warning, and rechecks /api/session.
-  const sessionsBeforeFindingsMismatch = sessionRequests;
-  sessionAccess = pureAdmin;
-  await recordTypeCombobox.click();
-  await page.getByRole("option", { name: "External finding", exact: true }).click();
-  await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBeforeFindingsMismatch);
-  await expect(page.getByText("Foreign workspace finding")).toHaveCount(0);
-  await expect(page.getByText("Could not load all external findings")).toHaveCount(0);
-  await expect(recordCombobox).toHaveCount(0);
-
-  // Unexpected 403 from a permitted record picker endpoint is not swallowed as an empty list.
+  // An unexpected 403 is not swallowed as an empty list.
   const sessionsBefore403 = sessionRequests;
   customRulesMode = "deny-403";
-  await recordTypeCombobox.click();
-  await page.getByRole("option", { name: "Custom rule", exact: true }).click();
+  await recordCombobox.fill("verified");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBefore403);
 });
 
 test("drops malformed URL filter parameters before calling the activity API", async ({ page }) => {
   await mockSession(page);
-  await page.route("**/api/controls*", (route) => route.fulfill({
-    json: { access: operator, controls: [], owners: [], nextBefore: null },
-  }));
-  await page.route("**/api/custom-rules*", (route) => route.fulfill({
-    json: { access: operator, rules: [] },
-  }));
+  const recordReads = await mockActivityRecords(page, {});
 
   const event = activityEvent("230", "control_revised", "2026-12-07T10:00:00Z", priya, {
     controlId: "12",
@@ -998,6 +944,7 @@ test("drops malformed URL filter parameters before calling the activity API", as
   await expect.poll(() => seenUrls.length).toBeGreaterThan(beforeYear9999);
   const year9999Request = seenUrls.at(-1)!;
   expect(year9999Request.searchParams.get("from")).toBeNull();
+  expect(recordReads).toEqual([]);
 });
 
 test("never shows raw member IDs as person labels and marks deleted vendors, governance records, and due-date controls", async ({ page }) => {
@@ -1110,15 +1057,11 @@ test("never shows raw member IDs as person labels and marks deleted vendors, gov
 test("supports J/K peek stepping, Browser Back, engagement and non-control peek actions, and unavailable peek state", async ({ page }) => {
   let sessionRequests = 0;
   await mockSession(page, { onSessionRequest: () => { sessionRequests += 1; } });
-  await page.route("**/api/vendors*", (route) => route.fulfill({
-    json: { access: operator, vendors: [{ id: "12", name: "Payments processor" }] },
-  }));
-  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
-    json: { access: operator, engagements: [{ id: "eng-soc2", title: "2026 SOC 2 audit" }] },
-  }));
-  await page.route("**/api/api-tokens*", (route) => route.fulfill({
-    json: { access: operator, tokens: [{ id: "5", name: "CI deploy token" }] },
-  }));
+  await mockActivityRecords(page, {
+    vendor: [{ id: "12", title: "Payments processor" }],
+    engagement: [{ id: "eng-soc2", title: "2026 SOC 2 audit" }],
+    api_token: [{ id: "5", title: "CI deploy token" }],
+  });
 
   const events = [
     activityEvent("305", "audit_vendor_read", "2026-12-07T14:00:00Z", omar, {

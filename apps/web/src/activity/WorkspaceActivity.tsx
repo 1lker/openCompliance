@@ -11,10 +11,10 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { isAuthError, type ApiError } from "../shared/apiError";
+import type { ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
@@ -36,6 +36,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { ActivityEventPeek } from "./ActivityEventPeek";
 import { ActivityExportDialog } from "./ActivityExportDialog";
 import { ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
+import { ActivityRecordFilter, useActivityRecordFilter } from "./ActivityRecordFilter";
 import {
   actionLabel,
   activityEventTypeOptions,
@@ -64,13 +65,8 @@ import {
   type ActivityQueryFilters,
   type ActivityReadFilter,
 } from "./filters";
-import { ActivityScopeError, type ActivityEvent } from "./transport";
-import {
-  canReadRecordChoices,
-  useActivityActors,
-  useActivityRecordChoices,
-  useWorkspaceActivity,
-} from "./useWorkspaceActivity";
+import type { ActivityEvent } from "./transport";
+import { canReadRecordChoices, useActivityActors, useWorkspaceActivity } from "./useWorkspaceActivity";
 
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
 const SEARCH_DEBOUNCE_MS = 150;
@@ -293,21 +289,14 @@ export default function WorkspaceActivity({
     () => new Map(actorChoices.map((choice) => [choice.value, choice.label])),
     [actorChoices],
   );
-  const recordChoices = useActivityRecordChoices(
+  const recordFilter = useActivityRecordFilter({
     access,
-    parsed.recordType,
-    parsed.recordId,
+    recordType: parsed.recordType,
+    recordId: parsed.recordId,
     events,
-    actorChoices,
-    Boolean(activity.data),
-  );
-  const onAccessChangeRef = useRef(onAccessChange);
-  onAccessChangeRef.current = onAccessChange;
-  useLayoutEffect(() => {
-    if (recordChoices.isScopeError) {
-      onAccessChangeRef.current();
-    }
-  }, [recordChoices.isScopeError]);
+    enabled: Boolean(activity.data),
+    onAccessChange,
+  });
   const visibleActorOptions = useMemo(
     () => (actorMenuOpen
       ? actorChoices
@@ -322,15 +311,6 @@ export default function WorkspaceActivity({
           .map((option) => ({ value: option.value, label: option.label }))),
     [eventTypeMenuOpen, parsed.kinds],
   );
-  const selectedRecordLabel = useMemo(() => {
-    if (!parsed.recordId) return null;
-    const matched = recordChoices.choices.find((choice) => choice.value === parsed.recordId)?.label;
-    if (matched) return matched;
-    if (parsed.recordType === "member") {
-      return parsed.recordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL;
-    }
-    return parsed.recordId;
-  }, [parsed.recordId, parsed.recordType, recordChoices.choices]);
 
   function updateFilters(
     patch: Partial<ActivityFilters>,
@@ -419,11 +399,7 @@ export default function WorkspaceActivity({
   const showRecordPicker = parsed.recordType !== null
     && recordTypeSupportsRecordPicker(parsed.recordType)
     && canReadRecordChoices(access, parsed.recordType);
-  const recordChoicesFailure = showRecordPicker
-    && recordChoices.isError
-    && !recordChoices.isScopeError
-    && !(recordChoices.error instanceof ActivityScopeError)
-    && !isAuthError(recordChoices.error);
+  const recordFilterFailure = showRecordPicker ? recordFilter.failure : null;
 
   const dateRangeControls = (
     <>
@@ -475,20 +451,10 @@ export default function WorkspaceActivity({
         })}
       />
       {showRecordPicker && parsed.recordType !== null && (
-        <Selector
-          label="Record"
-          isLabelHidden
-          placeholder={recordChoices.isLoading
-            ? "Loading records"
-            : `All ${activityRecordTypePlural(parsed.recordType)}`}
-          hasClear
-          isOptional
-          value={parsed.recordId}
-          options={recordChoices.choices}
-          status={recordChoicesFailure
-            ? { type: "error", message: `Could not load ${activityRecordTypePlural(parsed.recordType)}.` }
-            : undefined}
-          onChange={(value) => updateFilters({ recordId: value ?? null, peekId: null })}
+        <ActivityRecordFilter
+          recordType={parsed.recordType}
+          filter={recordFilter}
+          onChange={(recordId) => updateFilters({ recordId, peekId: null })}
         />
       )}
       <MultiSelector
@@ -704,13 +670,17 @@ export default function WorkspaceActivity({
       isRetrying={activity.isFetching && activity.failure !== null}
       onRetry={activity.retry}
     />
-  ) : recordChoicesFailure && parsed.recordType !== null ? (
+  ) : recordFilterFailure !== null && parsed.recordType !== null ? (
     <PageFailure
       kind="refresh"
-      title={`Could not load all ${activityRecordTypePlural(parsed.recordType)}`}
-      description="Showing only records seen on this page. Try loading the full list again."
-      isRetrying={recordChoices.isFetching}
-      onRetry={recordChoices.retry}
+      title={recordFilterFailure === "list"
+        ? `Could not load ${activityRecordTypePlural(parsed.recordType)}`
+        : `Could not name the selected ${activityRecordTypeSingular(parsed.recordType)}`}
+      description={recordFilterFailure === "list"
+        ? "The Record filter has no list to choose from. The other filters still work."
+        : "Activity is still filtered by it."}
+      isRetrying={recordFilter.isRetrying}
+      onRetry={recordFilter.retry}
     />
   ) : undefined;
 
@@ -725,7 +695,7 @@ export default function WorkspaceActivity({
   if (parsed.recordType) {
     activeFilterSummaryParts.push(
       parsed.recordId
-        ? `${activityRecordTypeSingular(parsed.recordType)}: ${selectedRecordLabel ?? parsed.recordId}`
+        ? `${activityRecordTypeSingular(parsed.recordType)}: ${recordFilter.selectedLabel ?? parsed.recordId}`
         : `record type: ${activityRecordTypeLabel(parsed.recordType)}`,
     );
   }
@@ -764,7 +734,7 @@ export default function WorkspaceActivity({
         isOpen={exportOpen}
         filters={queryFilters}
         actorLabels={actorLabelMap}
-        recordLabel={selectedRecordLabel}
+        recordLabel={recordFilter.selectedLabel}
         disabledReason={exportDisabledReason}
         onClose={() => setExportOpen(false)}
         onAccessChange={onAccessChange}

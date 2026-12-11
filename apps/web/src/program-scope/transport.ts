@@ -103,10 +103,6 @@ function decodeEntry(value: unknown): BaseScopeEntry {
 const statuses: ReadonlySet<unknown> = new Set<ScopeStatus>(["pending", "active", "retiring", "retired"]);
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 
-export function isScopeStatus(value: unknown): value is ScopeStatus {
-  return statuses.has(value);
-}
-
 export function isScopeDay(value: unknown): value is string {
   return typeof value === "string" && dayPattern.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
 }
@@ -197,7 +193,7 @@ function controlPath(controlId: string) {
  * `REGISTER_PAGE_SIZE`, strictly decreasing IDs below `before`, and `nextBefore === lastItem.id`.
  * Throws `onInvalid()` on any shape or ordering violation.
  */
-export function decodeDescendingCursorPage<T extends { id: string }>(
+function decodeDescendingCursorPage<T extends { id: string }>(
   payload: Record<string, unknown>,
   collection: string,
   before: string | null,

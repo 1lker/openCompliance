@@ -693,7 +693,10 @@ fn push_record_id_predicate<'a>(
     }
 }
 
-fn parse_record_id(record_type: ActivityRecordType, raw: &str) -> Result<RecordIdFilter, AppError> {
+pub(super) fn parse_record_id(
+    record_type: ActivityRecordType,
+    raw: &str,
+) -> Result<RecordIdFilter, AppError> {
     match record_type {
         ActivityRecordType::Control
         | ActivityRecordType::Policy

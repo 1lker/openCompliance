@@ -1,15 +1,11 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listMembers } from "../members/transport";
-import { decodeDescendingCursorPage, isProgramRecordId, isScopeStatus } from "../program-scope/transport";
-import { sameAccess, sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
-import { isNonBlankString, isRecord } from "../shared/decoders";
-import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { PAGE_WALK_BATCH_PAGES, walkPages } from "../shared/pagedWalk";
-import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { sessionScopeKey } from "../shared/access";
+import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
@@ -37,12 +33,7 @@ export type ActivityPageData = {
 export type FilterChoice = {
   value: string;
   label: string;
-  description?: string;
 };
-
-function makeFilterChoice(value: string, label: string, description?: string): FilterChoice {
-  return description === undefined ? { value, label } : { value, label, description };
-}
 
 /** Query keys of the workspace activity log, scoped to the signed-in session. */
 export const activityKeys = {
@@ -53,8 +44,8 @@ export const activityKeys = {
     filters: ActivityQueryFilters = DEFAULT_ACTIVITY_FILTERS,
   ) => [...activityKeys.all(access), activityFilterScopeKey(filters), before] as const,
   actors: (access: WorkspaceAccess) => ["workspace-activity-actors", ...sessionScopeKey(access)] as const,
-  recordChoices: (access: WorkspaceAccess, recordType: ActivityRecordType) =>
-    ["workspace-activity-records", ...sessionScopeKey(access), recordType] as const,
+  record: (access: WorkspaceAccess, recordType: ActivityRecordType | null, recordId: string | null) =>
+    ["workspace-activity-record", ...sessionScopeKey(access), recordType, recordId] as const,
 };
 
 function isActivityScopeFailure(error: unknown): boolean {
@@ -248,316 +239,11 @@ const RECORD_TYPE_CAPABILITY: Partial<Record<ActivityRecordType, string>> = {
 };
 
 /**
- * Whether the signed-in member's served capabilities reach the register endpoint backing the
- * Activity Record picker for `recordType`, pinned against `openapi.json` via `capabilities.ts`.
+ * Whether the signed-in member's served capabilities reach the register of `recordType`, which the
+ * Activity Record filter's search requires too, pinned against `openapi.json` via `capabilities.ts`.
  */
 export function canReadRecordChoices(access: WorkspaceAccess, recordType: ActivityRecordType): boolean {
   if (!recordTypeSupportsRecordPicker(recordType)) return false;
   const required = RECORD_TYPE_CAPABILITY[recordType];
   return required !== undefined && meets(access, required);
-}
-
-type RecordEndpointSpec = {
-  path: string;
-  key: string;
-  idField?: string;
-  scopeCheck?: "access" | "itemWorkspaceId";
-};
-
-const RECORD_ENDPOINTS: Partial<Record<ActivityRecordType, RecordEndpointSpec>> = {
-  control: { path: "/api/controls", key: "controls" },
-  policy: { path: "/api/program/policies", key: "policies" },
-  document: { path: "/api/documents", key: "documents" },
-  check: { path: "/api/check-summaries", key: "checks" },
-  engagement: { path: "/api/audit-engagements", key: "engagements" },
-  finding: { path: "/api/external-findings", key: "findings", scopeCheck: "itemWorkspaceId" },
-  statement: { path: "/api/program/applicability-statements", key: "statements" },
-  scope_entry: { path: "/api/program/scope?status=all", key: "entries" },
-  risk: { path: "/api/program/risks", key: "risks" },
-  incident: { path: "/api/incidents", key: "incidents" },
-  vulnerability: { path: "/api/vulnerabilities", key: "vulnerabilities" },
-  vendor: { path: "/api/vendors", key: "vendors" },
-  dsr: { path: "/api/data-subject-requests", key: "requests" },
-  internal_audit: { path: "/api/internal-audits", key: "audits" },
-  management_review: { path: "/api/management-reviews", key: "reviews" },
-  nonconformity: { path: "/api/nonconformities", key: "nonconformities" },
-  api_token: { path: "/api/api-tokens", key: "tokens" },
-  custom_rule: { path: "/api/custom-rules", key: "rules" },
-  test: { path: "/api/test-catalog", key: "entries", idField: "ruleId" },
-};
-
-function recordItemLabel(item: Record<string, unknown>, id: string): string {
-  const candidates = [
-    item.title,
-    item.name,
-    item.requesterRef,
-    isRecord(item.currentRevision) ? item.currentRevision.title : undefined,
-    isRecord(item.definition) ? item.definition.title : undefined,
-  ];
-  for (const candidate of candidates) {
-    if (isNonBlankString(candidate)) return candidate.trim();
-  }
-  return id;
-}
-
-function invalidActivityRecordList(): Error {
-  return new Error("Invalid activity record list");
-}
-
-async function fetchRecordListPayload(
-  url: string,
-  access: WorkspaceAccess,
-  scopeCheck: "access" | "itemWorkspaceId",
-  signal: AbortSignal,
-): Promise<Record<string, unknown>> {
-  signal.throwIfAborted();
-  const response = await fetch(url, {
-    cache: "no-store",
-    signal,
-  });
-  signal.throwIfAborted();
-  if (!response.ok) throw new ApiError(response.status);
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    signal.throwIfAborted();
-    throw invalidActivityRecordList();
-  }
-  signal.throwIfAborted();
-  if (!isRecord(payload)) {
-    throw invalidActivityRecordList();
-  }
-  if (scopeCheck === "access") {
-    let responseAccess: WorkspaceAccess;
-    try {
-      responseAccess = decodeWorkspaceAccess(payload.access);
-    } catch {
-      throw new ActivityScopeError();
-    }
-    if (!sameAccess(access, responseAccess)) {
-      throw new ActivityScopeError();
-    }
-  }
-  return payload;
-}
-
-type ScopeChoiceItem = {
-  id: string;
-  choice: FilterChoice;
-};
-
-function decodeScopeChoice(raw: unknown): ScopeChoiceItem {
-  if (!isRecord(raw) || !isProgramRecordId(raw.id) || !isScopeStatus(raw.status)) {
-    throw invalidActivityRecordList();
-  }
-  const description = raw.status === "retired" ? "Retired" : undefined;
-  return {
-    id: raw.id,
-    choice: makeFilterChoice(raw.id, recordItemLabel(raw, raw.id), description),
-  };
-}
-
-async function fetchAllScopeChoices(
-  access: WorkspaceAccess,
-  spec: RecordEndpointSpec,
-  signal: AbortSignal,
-): Promise<FilterChoice[]> {
-  const collected: FilterChoice[] = [];
-  const walk = await walkPages({
-    maxPages: PAGE_WALK_BATCH_PAGES,
-    fullPageSize: REGISTER_PAGE_SIZE,
-    timeoutMs: REQUEST_TIMEOUT_MS,
-    signal,
-    visitPage: async (cursor, walkSignal) => {
-      const url = cursor === null
-        ? spec.path
-        : `${spec.path}&${new URLSearchParams({ before: cursor })}`;
-      const body = await fetchRecordListPayload(url, access, "access", walkSignal);
-      const page = decodeDescendingCursorPage(
-        body,
-        spec.key,
-        cursor,
-        decodeScopeChoice,
-        invalidActivityRecordList,
-      );
-      for (const item of page.items) {
-        collected.push(item.choice);
-      }
-      return { kind: "next", nextCursor: page.nextBefore, itemCount: page.items.length };
-    },
-  });
-  if (walk.kind !== "complete") {
-    throw invalidActivityRecordList();
-  }
-  return collected;
-}
-
-/**
- * Lazily loads selectable records only when the user picks a supported `recordType` that their
- * served capabilities permit reading. Throws `ApiError` on HTTP failures so `401`/`403` reach the
- * session boundary and non-auth failures surface explicitly instead of appearing empty.
- */
-export function useActivityRecordChoices(
-  access: WorkspaceAccess,
-  recordType: ActivityRecordType | null,
-  selectedRecordId: string | null,
-  events: readonly ActivityEvent[],
-  actorChoices: readonly FilterChoice[] = [],
-  enabled = true,
-): {
-  choices: FilterChoice[];
-  isLoading: boolean;
-  isFetching: boolean;
-  isError: boolean;
-  isScopeError: boolean;
-  error: unknown;
-  retry: () => void;
-} {
-  const queryClient = useQueryClient();
-  const canRead = recordType !== null && canReadRecordChoices(access, recordType);
-  const spec = recordType && recordType !== "member" ? RECORD_ENDPOINTS[recordType] : undefined;
-  const activeKey = useMemo(
-    () => (recordType ? JSON.stringify(activityKeys.recordChoices(access, recordType)) : null),
-    [access, recordType],
-  );
-  const [unavailableKey, setUnavailableKey] = useState<string | null>(null);
-  const activeUnavailable = activeKey !== null && unavailableKey === activeKey;
-  const query = useQuery({
-    queryKey: recordType ? activityKeys.recordChoices(access, recordType) : ["workspace-activity-records-none"],
-    enabled: enabled && Boolean(recordType && spec && canRead) && !activeUnavailable,
-    retry: false,
-    staleTime: 60_000,
-    queryFn: async ({ signal }) => {
-      if (!recordType || !spec) return [] as FilterChoice[];
-      if (recordType === "scope_entry") {
-        return fetchAllScopeChoices(access, spec, signal);
-      }
-
-      const scopeCheck = spec.scopeCheck ?? "access";
-      const idField = spec.idField ?? "id";
-      const payload = await fetchRecordListPayload(spec.path, access, scopeCheck, withRequestTimeout(signal));
-      const list = payload[spec.key];
-      if (!Array.isArray(list)) {
-        throw invalidActivityRecordList();
-      }
-      const out: FilterChoice[] = [];
-      for (const raw of list) {
-        if (!isRecord(raw)) {
-          if (scopeCheck === "itemWorkspaceId") throw new ActivityScopeError();
-          continue;
-        }
-        const record = raw;
-        if (scopeCheck === "itemWorkspaceId") {
-          if (typeof record.workspaceId !== "string" || record.workspaceId !== access.workspaceId) {
-            throw new ActivityScopeError();
-          }
-        }
-        const id = typeof record[idField] === "string" ? record[idField] : null;
-        if (!id) continue;
-        out.push(makeFilterChoice(id, recordItemLabel(record, id)));
-      }
-      return out;
-    },
-  });
-
-  const isScopeError = activeUnavailable || query.error instanceof ActivityScopeError;
-
-  useLayoutEffect(() => {
-    if (activeUnavailable || !(query.error instanceof ActivityScopeError) || !recordType) return;
-    setUnavailableKey(activeKey);
-    const key = activityKeys.recordChoices(access, recordType);
-    void queryClient.cancelQueries({ queryKey: key, exact: true });
-    queryClient.removeQueries({ queryKey: key, exact: true });
-  }, [access, activeKey, activeUnavailable, query.error, queryClient, recordType]);
-
-  const choices = useMemo(() => {
-    if (!recordType) return [];
-    const byId = new Map<string, FilterChoice>();
-    const setChoice = (value: string, label: string) => {
-      const existing = byId.get(value);
-      byId.set(value, makeFilterChoice(value, label, existing?.description));
-    };
-    if (recordType === "member") {
-      for (const choice of actorChoices) {
-        if (choice.value === SYSTEM_RETENTION_ACTOR) continue;
-        byId.set(choice.value, makeFilterChoice(choice.value, choice.label, choice.description));
-      }
-    } else if (!isScopeError) {
-      for (const item of query.data ?? []) {
-        byId.set(item.value, makeFilterChoice(item.value, item.label, item.description));
-      }
-    }
-    for (const event of events) {
-      if (recordType === "control" && event.controlId) {
-        setChoice(event.controlId, event.controlTitle ?? byId.get(event.controlId)?.label ?? event.controlId);
-      } else if (recordType === "policy" && event.policyId) {
-        setChoice(event.policyId, event.policyTitle ?? byId.get(event.policyId)?.label ?? event.policyId);
-      } else if (recordType === "document" && event.documentId) {
-        setChoice(event.documentId, event.documentTitle ?? byId.get(event.documentId)?.label ?? event.documentId);
-      } else if (recordType === "check" && event.checkId) {
-        setChoice(event.checkId, event.checkTitle ?? byId.get(event.checkId)?.label ?? event.checkId);
-      } else if (recordType === "engagement" && event.auditEngagementId) {
-        setChoice(event.auditEngagementId, event.auditEngagementTitle ?? byId.get(event.auditEngagementId)?.label ?? event.auditEngagementId);
-      } else if (recordType === "finding" && event.externalFindingId) {
-        setChoice(event.externalFindingId, event.externalFindingTitle ?? byId.get(event.externalFindingId)?.label ?? event.externalFindingId);
-      } else if (recordType === "statement" && event.applicabilityStatementId) {
-        setChoice(event.applicabilityStatementId, event.statementTitle ?? byId.get(event.applicabilityStatementId)?.label ?? event.applicabilityStatementId);
-      } else if (recordType === "scope_entry" && event.scopeEntryId) {
-        setChoice(event.scopeEntryId, event.scopeEntryName ?? byId.get(event.scopeEntryId)?.label ?? event.scopeEntryId);
-      } else if (recordType === "risk" && event.riskId) {
-        setChoice(event.riskId, event.riskTitle ?? byId.get(event.riskId)?.label ?? event.riskId);
-      } else if (recordType === "incident" && event.incidentId) {
-        setChoice(event.incidentId, event.incidentTitle ?? byId.get(event.incidentId)?.label ?? event.incidentId);
-      } else if (recordType === "vulnerability" && event.vulnerabilityId) {
-        setChoice(event.vulnerabilityId, event.vulnerabilityTitle ?? byId.get(event.vulnerabilityId)?.label ?? event.vulnerabilityId);
-      } else if (recordType === "vendor" && event.vendorName && event.auditItemId) {
-        setChoice(event.auditItemId, event.vendorName);
-      } else if (recordType === "dsr" && event.dsrRef && event.auditItemId) {
-        setChoice(event.auditItemId, event.dsrRef);
-      } else if (recordType === "internal_audit" && event.internalAuditTitle && event.auditItemId) {
-        setChoice(event.auditItemId, event.internalAuditTitle);
-      } else if (recordType === "management_review" && event.managementReviewTitle && event.auditItemId) {
-        setChoice(event.auditItemId, event.managementReviewTitle);
-      } else if (recordType === "nonconformity" && event.nonconformityTitle && event.auditItemId) {
-        setChoice(event.auditItemId, event.nonconformityTitle);
-      } else if (recordType === "custom_rule" && event.customRuleId) {
-        setChoice(event.customRuleId, event.customRuleTitle ?? byId.get(event.customRuleId)?.label ?? event.customRuleId);
-      } else if (recordType === "test" && event.testRuleId) {
-        setChoice(event.testRuleId, event.testTitle ?? byId.get(event.testRuleId)?.label ?? event.testRuleId);
-      }
-    }
-    if (selectedRecordId && !byId.has(selectedRecordId)) {
-      byId.set(
-        selectedRecordId,
-        makeFilterChoice(
-          selectedRecordId,
-          recordType === "member"
-            ? (selectedRecordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL)
-            : selectedRecordId,
-        ),
-      );
-    }
-    return [...byId.values()].sort(
-      (a, b) =>
-        a.label.localeCompare(b.label)
-        || (a.description ?? "").localeCompare(b.description ?? "")
-        || a.value.localeCompare(b.value),
-    );
-  }, [actorChoices, events, isScopeError, query.data, recordType, selectedRecordId]);
-
-  const { refetch } = query;
-  const retry = useCallback(() => {
-    if (!isScopeError) void refetch();
-  }, [isScopeError, refetch]);
-
-  return {
-    choices,
-    isLoading: query.isLoading,
-    isFetching: query.isFetching,
-    isError: query.isError,
-    isScopeError,
-    error: query.error,
-    retry,
-  };
 }

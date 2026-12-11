@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Text } from "@astryxdesign/core/Text";
 import {
   Typeahead,
   TypeaheadItem,
@@ -17,6 +16,7 @@ import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { roleLabels } from "../../workspace-nav";
 import { UNKNOWN_MEMBER_LABEL, UNNAMED_PERSON_LABEL, type PersonRecord } from "../Person";
+import { MoreMatches } from "./MoreMatches";
 
 /**
  * A person the picker offers: who they are, their role or contact as supporting text, and, for someone who
@@ -337,11 +337,7 @@ export function PersonPicker(props: PersonPickerProps) {
             <>
               {listbox}
               {hasMore && !isEmptySearch && (
-                <VStack paddingInline={3} paddingBlock={2}>
-                  <Text as="p" type="supporting" color="secondary">
-                    More people match. Type more of the name to narrow the list.
-                  </Text>
-                </VStack>
+                <MoreMatches>More people match. Type more of the name to narrow the list.</MoreMatches>
               )}
             </>
           ),

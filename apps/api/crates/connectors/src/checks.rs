@@ -66,7 +66,7 @@ pub fn exception_proposal_check(member: &str, check: &str) -> String {
 /// restricted, withdrawn, or ended access without another unrestricted open engagement), those an
 /// assignee's open tasks name, and for an approval-only member those with an exception proposal.
 /// `$2` is the reviewer, assignee or approver, null for a full-workspace operator.
-fn check_scope() -> String {
+pub fn check_scope() -> String {
     let team_open = "e.completed_at IS NULL
          AND e.revoked_at IS NULL
          AND e.released_at IS NOT NULL
@@ -378,7 +378,9 @@ struct ObservationIdentifier {
     value: String,
 }
 
-fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
+/// The workspace whose checks `member` reads, and the member [`check_scope`] limits them to;
+/// `None` for a member who reads no checks.
+pub fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
     match member {
         Some(member) if member.is_operator() => Some((&member.workspace_id, None)),
         Some(member) => member

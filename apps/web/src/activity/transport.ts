@@ -26,12 +26,16 @@ import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import {
   activityApiQueryParams,
   DEFAULT_ACTIVITY_FILTERS,
+  isValidActivityRecordId,
   type ActivityQueryFilters,
+  type ActivityRecordType,
 } from "./filters";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
+export type ActivityRecord = components["schemas"]["ActivityRecord"];
+export type ActivityRecordState = components["schemas"]["ActivityRecordState"];
 type RecordTitle =
   | "checkTitle"
   | "externalFindingTitle"
@@ -913,15 +917,13 @@ function decodeTimedRosterDecision(
   };
 }
 
-export async function listActivity(
+/** Reads one activity answer and refuses any that is not for the signed-in session. */
+async function readActivityPayload(
+  path: string,
   access: WorkspaceAccess,
-  before: string | null,
   signal: AbortSignal,
-  filters: ActivityQueryFilters = DEFAULT_ACTIVITY_FILTERS,
-): Promise<Omit<ActivityPage, "events"> & { events: ActivityEvent[] }> {
-  const params = activityApiQueryParams(filters, before);
-  const query = params.toString();
-  const response = await fetch(`/api/workspace/activity${query ? `?${query}` : ""}`, {
+): Promise<{ payload: Record<string, unknown>; access: WorkspaceAccess }> {
+  const response = await fetch(path, {
     cache: "no-store",
     signal: withRequestTimeout(signal),
   });
@@ -943,6 +945,21 @@ export async function listActivity(
     throw new ActivityScopeError();
   }
   if (!sameAccess(access, responseAccess)) throw new ActivityScopeError();
+  return { payload, access: responseAccess };
+}
+
+export async function listActivity(
+  access: WorkspaceAccess,
+  before: string | null,
+  signal: AbortSignal,
+  filters: ActivityQueryFilters = DEFAULT_ACTIVITY_FILTERS,
+): Promise<Omit<ActivityPage, "events"> & { events: ActivityEvent[] }> {
+  const query = activityApiQueryParams(filters, before).toString();
+  const { payload, access: responseAccess } = await readActivityPayload(
+    `/api/workspace/activity${query ? `?${query}` : ""}`,
+    access,
+    signal,
+  );
   if (!Array.isArray(payload.events) || payload.events.length > REGISTER_PAGE_SIZE) throw new Error("Invalid activity page");
   const events = payload.events.map(decodeEvent);
   let upperBound = before === null ? null : BigInt(before);
@@ -956,6 +973,45 @@ export async function listActivity(
     throw new Error("Invalid activity cursor");
   }
   return { access: responseAccess, events, nextBefore };
+}
+
+const recordStates: ReadonlySet<unknown> = new Set<ActivityRecordState>([
+  "retired",
+  "exercise",
+  "revoked",
+  "removed",
+  "deleted",
+]);
+
+function decodeRecord(recordType: ActivityRecordType, value: unknown): ActivityRecord {
+  if (!isRecord(value)) throw new Error("Invalid activity record");
+  const { id, title, detail, recordedAt, state } = value;
+  if (typeof id !== "string" || !isValidActivityRecordId(recordType, id) || typeof title !== "string"
+    || (detail !== null && typeof detail !== "string")
+    || (recordedAt !== null && !isTimestamp(recordedAt))
+    || (state !== null && !recordStates.has(state))) {
+    throw new Error("Invalid activity record");
+  }
+  return { id, title, detail, recordedAt, state: state as ActivityRecordState | null };
+}
+
+/**
+ * The records of one type the Record filter can be set to: those a search finds (the first of the register when it is
+ * empty), or the one record an ID names. The server bounds each answer and says when it left matches out.
+ */
+export async function listActivityRecords(
+  access: WorkspaceAccess,
+  recordType: ActivityRecordType,
+  wanted: { search: string } | { recordId: string },
+  signal: AbortSignal,
+): Promise<{ records: ActivityRecord[]; hasMore: boolean }> {
+  const params = new URLSearchParams({ recordType });
+  if ("recordId" in wanted) params.set("recordId", wanted.recordId);
+  else if (wanted.search !== "") params.set("search", wanted.search);
+  const { payload } = await readActivityPayload(`/api/workspace/activity/records?${params}`, access, signal);
+  const { records, hasMore } = payload;
+  if (!Array.isArray(records) || typeof hasMore !== "boolean") throw new Error("Invalid activity record list");
+  return { records: records.map((record) => decodeRecord(recordType, record)), hasMore };
 }
 
 export type ActivityExportFormat = "csv" | "json";

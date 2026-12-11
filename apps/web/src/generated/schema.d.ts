@@ -8715,6 +8715,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/activity/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaceActivityRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/evidence-requests": {
         parameters: {
             query?: never;
@@ -9163,6 +9179,33 @@ export interface components {
             events: components["schemas"]["ActivityEvent"][];
             nextBefore: string | null;
         };
+        ActivityRecord: {
+            /**
+             * @description What tells the record apart from others of the same title: a check's repository, an
+             *     incident's reference, a vulnerability's scanner key or a member's contact email.
+             */
+            detail: string | null;
+            id: string;
+            /**
+             * Format: date-time
+             * @description When a check ran, or when another record was created. Null for members and tests.
+             */
+            recordedAt: string | null;
+            state: null | components["schemas"]["ActivityRecordState"];
+            /** @description The record's current title; for a member the display name, empty when none is recorded. */
+            title: string;
+        };
+        ActivityRecordPage: {
+            access: components["schemas"]["Member"];
+            /** @description Whether more records match than the answer lists. */
+            hasMore: boolean;
+            records: components["schemas"]["ActivityRecord"][];
+        };
+        /**
+         * @description What sets a record apart from the current ones of its register.
+         * @enum {string}
+         */
+        ActivityRecordState: "retired" | "exercise" | "revoked" | "removed" | "deleted";
         ActivityRestoreDrill: {
             /** Format: int32 */
             durationSeconds: number;
@@ -78020,6 +78063,81 @@ export interface operations {
                 };
             };
             /** @description Activity export could not be generated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listWorkspaceActivityRecords: {
+        parameters: {
+            query: {
+                /** @description The register to search. */
+                recordType: "control" | "policy" | "document" | "check" | "engagement" | "finding" | "statement" | "scope_entry" | "risk" | "incident" | "vulnerability" | "vendor" | "dsr" | "internal_audit" | "management_review" | "nonconformity" | "change" | "processing" | "trust_center" | "api_token" | "custom_rule" | "member" | "connector" | "test" | "restore_drill";
+                /**
+                 * @description Words the record's title or identifying detail contains, in any order and ignoring case, or
+                 *     the record's exact ID; at most 160 characters. Cannot be combined with `recordId`.
+                 */
+                search?: string;
+                /** @description Answers this one record, to name a record that is already selected. */
+                recordId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 records of one type the Record filter of Activity can be set to, including retired records and incident exercises: checks newest first, every other type by title with the closest title matches first. A member is offered only the records that type's own register shows them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRecordPage"];
+                };
+            };
+            /** @description Missing, unknown or unpickable record type, invalid search or record ID, or both a search and a record ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed, for Activity or for the register of this record type; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Records could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

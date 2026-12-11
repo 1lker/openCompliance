@@ -4,6 +4,8 @@ import { person } from "./people";
 
 export const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 
+export const activityRecordsPath = /\/api\/workspace\/activity\/records\?/;
+
 export const operator = {
   workspaceId: "northwind",
   memberId: "priya-shah",
@@ -105,4 +107,49 @@ export async function mockSession(
       },
     });
   });
+}
+
+export type MockActivityRecord = {
+  id: string;
+  title: string;
+  detail?: string;
+  recordedAt?: string;
+  state?: "retired" | "exercise" | "revoked" | "removed" | "deleted";
+};
+
+/** The most records the API offers in one answer (`RECORD_LIMIT`). */
+const recordLimit = 50;
+
+/** Answers one read of the Record filter's records as the API does: every word of the search matches, or the exact ID. */
+export function activityRecordPage(access: WorkspaceAccess, records: readonly MockActivityRecord[], url: URL) {
+  const recordId = url.searchParams.get("recordId");
+  const search = (url.searchParams.get("search") ?? "").toLowerCase();
+  const words = search.split(/\s+/).filter(Boolean);
+  const matches = records.filter((record) => {
+    if (recordId !== null) return record.id === recordId;
+    const text = `${record.title} ${record.detail ?? ""}`.toLowerCase();
+    return record.id.toLowerCase() === search || words.every((word) => text.includes(word));
+  });
+  return {
+    access,
+    records: matches.slice(0, recordLimit).map((record) => ({ detail: null, recordedAt: null, state: null, ...record })),
+    hasMore: matches.length > recordLimit,
+  };
+}
+
+/** Serves the Record filter from `registers`, one list per record type, and returns the reads as they arrive. */
+export async function mockActivityRecords(
+  page: Page,
+  registers: Record<string, readonly MockActivityRecord[]>,
+  access: WorkspaceAccess = operator,
+): Promise<URL[]> {
+  const requests: URL[] = [];
+  await page.route(activityRecordsPath, (route) => {
+    const url = new URL(route.request().url());
+    requests.push(url);
+    return route.fulfill({
+      json: activityRecordPage(access, registers[url.searchParams.get("recordType") ?? ""] ?? [], url),
+    });
+  });
+  return requests;
 }
