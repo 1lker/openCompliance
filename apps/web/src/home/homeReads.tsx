@@ -12,7 +12,10 @@ import {
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
 
-/** The parts of Home that read on their own, in page order, with the name the page banner gives each. */
+/** How many rows a Home preview lists before its `View all` (DESIGN.md pattern 4): Needs attention and Recent activity. */
+export const HOME_PREVIEW_LIMIT = 5;
+
+/** The parts of Home that read on their own, in the order the page banner names them, with the name it gives each. */
 const homeParts = {
   queue: "the queue",
   checklist: "the setup checklist",

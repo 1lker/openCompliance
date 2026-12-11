@@ -18,10 +18,10 @@ import OverduePolicyAcknowledgements from "./OverduePolicyAcknowledgements";
 import SetupChecklist from "./SetupChecklist";
 
 /**
- * The operator's Home (DESIGN pattern 4): what needs them, most urgent first, then coverage as counts
- * with their totals, then the setup checklist while a step of a first audit is still to do, then the
- * recent record. The parts that read on their own share one banner under the page header, which names
- * the ones that could not be read.
+ * The operator's Home (DESIGN pattern 4): coverage as counts with their totals, so the failing checks
+ * are in view first, then what needs them, most urgent first, then the setup checklist while a step of
+ * a first audit is still to do, then the recent record. The parts that read on their own share one
+ * banner under the page header, which names the ones that could not be read.
  */
 export default function OperatorHome({
   access,
@@ -55,10 +55,10 @@ export default function OperatorHome({
           </>
         )}
       >
+        <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
         {!isDemoWorkspace && (
           <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />
         )}
-        <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
         {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
           <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}

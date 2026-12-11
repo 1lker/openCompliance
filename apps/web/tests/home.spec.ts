@@ -211,12 +211,14 @@ async function rowTitles(rows: Locator) {
   }));
 }
 
-test("lists a failed check in the queue with Open check, the queue first on Home", async ({ page }) => {
+test("lists a failed check in the queue with Open check, Coverage first and the queue next on Home", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
 
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toHaveText("Needs attention");
+  const headings = page.getByRole("main").getByRole("heading", { level: 2 });
+  await expect(headings.nth(0)).toHaveText("Coverage");
+  await expect(headings.nth(1)).toHaveText("Needs attention");
   const row = queue(page).getByRole("row").filter({ hasText: checks[0]!.title });
   await expect(row.getByRole("link", { name: "Open check", exact: true })).toHaveAttribute("href", `/evidence?check=${checks[0]!.id}`);
   await expect(row.getByText("Failed", { exact: true })).toBeVisible();

@@ -16,11 +16,9 @@ import { Region } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
-import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-queue-heading";
-/** Reuses Home's five-row preview limit (`HomeRecentActivity.tsx` `RECENT_ACTIVITY_LIMIT = 5`, `OverviewSkeletonBody` 5 rows). */
-const HOME_QUEUE_PREVIEW_LIMIT = 5;
 const MAX_SKELETON_ROWS_WIDE = 35;
 const MAX_SKELETON_ROWS_NARROW = 16;
 
@@ -28,13 +26,13 @@ function queueRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-queue-rows:${sessionScopeKey(access).join("|")}`;
 }
 
-/** Last row count rendered for this member on this device, so returning to Home avoids a layout jump. */
+/** Last row count rendered for this member on this device, so returning to Home avoids a layout jump. Counts stored before the preview was capped are clamped. */
 function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
   try {
     const raw = window.localStorage.getItem(queueRowsKey(access));
     if (raw === null || !/^\d+$/.test(raw)) return undefined;
     const parsed = Number(raw);
-    return Number.isSafeInteger(parsed) ? Math.min(HOME_QUEUE_PREVIEW_LIMIT, parsed) : undefined;
+    return Number.isSafeInteger(parsed) ? Math.min(HOME_PREVIEW_LIMIT, parsed) : undefined;
   } catch {
     return undefined;
   }
@@ -42,7 +40,7 @@ function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
 
 function rememberQueueRows(access: WorkspaceAccess, count: number) {
   try {
-    window.localStorage.setItem(queueRowsKey(access), String(Math.min(HOME_QUEUE_PREVIEW_LIMIT, count)));
+    window.localStorage.setItem(queueRowsKey(access), String(count));
   } catch {
     // Without storage, Home falls back to the preview skeleton height.
   }
@@ -50,7 +48,7 @@ function rememberQueueRows(access: WorkspaceAccess, count: number) {
 
 /** Maps a queue row count to `RegionSkeleton` bars (48 px stride) matching the rendered `WorkTable` height. */
 function queueSkeletonRows(rowCount: number | undefined, narrow: boolean): number {
-  const count = rowCount ?? HOME_QUEUE_PREVIEW_LIMIT;
+  const count = rowCount ?? HOME_PREVIEW_LIMIT;
   if (count === 0) return 3;
   const estimatedHeight = narrow ? 36 + 136 * count : 41 + 65 * count;
   const bars = Math.round((estimatedHeight + 8) / 48);
@@ -99,8 +97,9 @@ function queueMeta(shown: number, total: number, exact: boolean) {
 }
 
 /**
- * What needs the operator: the first page of the same query My work reads, so Home and My work
- * list the same work. Each row carries its own action.
+ * What needs the operator: the most urgent rows of the same query My work reads, so Home and My work
+ * list the same work in the same order. Home previews the first `HOME_PREVIEW_LIMIT` rows with the open
+ * total and `View all`; each row carries its own action.
  */
 export default function HomeQueue({
   access,
@@ -142,7 +141,7 @@ export default function HomeQueue({
   const failed = status === "error";
   useHomeRead("queue", { failed, hasResult: Boolean(data), retry });
   const omitSetup = reachesSection(access, "setupChecklist");
-  const rows = data ? firstPage(data, omitSetup).slice(0, HOME_QUEUE_PREVIEW_LIMIT) : [];
+  const rows = data ? firstPage(data, omitSetup).slice(0, HOME_PREVIEW_LIMIT) : [];
   const shown = rows.length;
   useEffect(() => {
     if (data) rememberQueueRows(access, shown);

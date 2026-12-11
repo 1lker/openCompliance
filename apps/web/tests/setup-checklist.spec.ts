@@ -169,13 +169,13 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audits/engagements"],
 ];
 
-test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", async ({ page }) => {
+test("a fresh workspace shows every stage at 0 with each stage's action on Home, after Coverage and the queue", async ({ page }) => {
   await routeHome(page, operator, fresh);
   await page.goto("/");
   await expect(region(page)).toBeVisible();
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });
-  await expect(headings.nth(0)).toHaveText("Needs attention");
-  await expect(headings.nth(1)).toHaveText("Coverage");
+  await expect(headings.nth(0)).toHaveText("Coverage");
+  await expect(headings.nth(1)).toHaveText("Needs attention");
   await expect(headings.nth(2)).toHaveText("Setup checklist");
   await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length);
   await expect(region(page).getByText("0 of 9 stages done", { exact: true })).toBeVisible();
@@ -250,7 +250,7 @@ test("once every step that can be done is done, Home goes back to its queue", as
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
   await expect.poll(() => reads).toBeGreaterThan(0);
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toHaveText("Needs attention");
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).nth(1)).toHaveText("Needs attention");
   await expect(region(page)).toHaveCount(0);
 });
 
