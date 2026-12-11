@@ -249,10 +249,14 @@ export default function FocusedControl({
       const latest = await readCurrent(controlId, signal);
       if (signal.aborted) return;
       setControl((shown) => (shown && shown.id === latest.id ? latest : shown));
-    } catch {
-      // Quiet freshness refresh after an evidence change must never clear the open control.
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        handleAccessError(failure);
+      }
+      // Other transient failures stay quiet so an evidence change never clears the open control.
     }
-  }, [controlId, readCurrent]);
+  }, [controlId, handleAccessError, readCurrent]);
 
   async function reloadSelectedControl(signal: AbortSignal) {
     if (!control) return undefined;

@@ -9,7 +9,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -247,7 +247,24 @@ export default function ControlProwlerEvidence({
   );
   const hasFindingsError = vm.findingsState.kind === "error" || vm.findingsState.kind === "scope_unavailable";
   const hasLegacyError = vm.listState.kind === "error";
-  if (!hasFullScanContent && !hasLegacyContent && !hasFindingsError && !hasLegacyError) {
+  const hasVisibleProwlerContent =
+    hasFullScanContent
+    || hasSummaryOrScope
+    || vm.includeSuperseded
+    || hasLegacyContent
+    || hasFindingsError
+    || hasLegacyError;
+  const scopeKey = `${control.id}:${control.revision}`;
+  const [revealedScope, setRevealedScope] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasVisibleProwlerContent && revealedScope !== scopeKey) {
+      setRevealedScope(scopeKey);
+    }
+  }, [hasVisibleProwlerContent, revealedScope, scopeKey]);
+  const isReloadingAfterReveal =
+    revealedScope === scopeKey
+    && (vm.findingsState.kind === "loading" || vm.listState.kind === "loading");
+  if (!hasVisibleProwlerContent && !isReloadingAfterReveal) {
     return null;
   }
 

@@ -33,6 +33,7 @@ export function ItemCheckLinkDrawer({
   busy,
   error,
   onLink,
+  onClearError,
   onClose,
   onAccessError,
 }: {
@@ -42,6 +43,7 @@ export function ItemCheckLinkDrawer({
   busy: boolean;
   error: string;
   onLink: (choice: ItemCheckChoice) => void;
+  onClearError?: () => void;
   onClose: () => void;
   onAccessError: (failure: unknown) => boolean;
 }) {
@@ -89,9 +91,14 @@ export function ItemCheckLinkDrawer({
     const { signal } = controller;
     setLoading(true);
     setLoadError("");
+    onClearError?.();
     try {
       const selected = await previewEvidence(access, checkId, withRequestTimeout(signal));
       if (signal.aborted) return;
+      if (selected.status === "not_applicable") {
+        setLoadError("A not applicable check cannot cover an evidence item.");
+        return;
+      }
       setPreview(selected);
       setStage("confirm");
     } catch (failure) {
@@ -103,6 +110,9 @@ export function ItemCheckLinkDrawer({
     }
   }
 
+  const linkableChecks = choices
+    ? choices.checks.filter((check) => check.status !== "not_applicable")
+    : [];
   const shownError = error || loadError || undefined;
   const isWorking = busy || loading;
 
@@ -123,9 +133,9 @@ export function ItemCheckLinkDrawer({
           {loading && !choices && (
             <RegionSkeleton label="Loading check evidence" rows={3} />
           )}
-          {choices?.checks.length ? (
+          {linkableChecks.length ? (
             <Rows aria-label="Available checks">
-              {choices.checks.map((check) => (
+              {linkableChecks.map((check) => (
                 <ListItem
                   key={check.id}
                   label={check.title}
@@ -194,6 +204,7 @@ export function ItemCheckLinkDrawer({
                 setStage("choose");
                 setPreview(undefined);
                 setLoadError("");
+                onClearError?.();
               }}
             />
           </Actions>

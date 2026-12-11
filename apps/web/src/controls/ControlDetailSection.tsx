@@ -185,21 +185,26 @@ export default function ControlDetailSection({
   const [localTab, setLocalTab] = useState<ControlTab>("evidence");
   const [documentPinsGeneration, setDocumentPinsGeneration] = useState(0);
   const [linkedChecksGeneration, setLinkedChecksGeneration] = useState(0);
+  const [evidenceGeneration, setEvidenceGeneration] = useState(0);
   const tab = activeTab ?? localTab;
   const selectTab = onTabChange ?? setLocalTab;
 
   const pin = `${control.id}:${control.revision}`;
   const { markProwler } = stalePins;
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
+  const handleEvidenceChanged = useCallback(() => {
+    setEvidenceGeneration((n) => n + 1);
+    onRefreshEvidence?.();
+  }, [onRefreshEvidence]);
   const handleItemEvidenceChange = useCallback((source: "document" | "check") => {
     if (source === "document") setDocumentPinsGeneration((n) => n + 1);
     else setLinkedChecksGeneration((n) => n + 1);
-    onRefreshEvidence?.();
-  }, [onRefreshEvidence]);
+    handleEvidenceChanged();
+  }, [handleEvidenceChanged]);
   const handleCheckLinked = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: evidenceItemKeys.control(access, control.id), exact: true });
-    onRefreshEvidence?.();
-  }, [access, control.id, onRefreshEvidence, queryClient]);
+    handleEvidenceChanged();
+  }, [access, control.id, handleEvidenceChanged, queryClient]);
 
   const tabRegions = (
     <>
@@ -209,7 +214,13 @@ export default function ControlDetailSection({
             canChange={changesControl(access, control)} onAccessError={onAccessError}
             onEvidenceChange={handleItemEvidenceChange} />
           {control.evidenceCadence === "periodic_manual" && (
-            <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
+            <ControlEvidencePeriods
+              key={`periods:${pin}`}
+              access={access}
+              control={control}
+              refreshToken={evidenceGeneration}
+              onAccessError={onAccessError}
+            />
           )}
           <ControlEvidence
             key={pin}
@@ -238,11 +249,11 @@ export default function ControlDetailSection({
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onStaleControl={() => stalePins.markManual(pin)}
-            onEvidenceChange={onRefreshEvidence}
+            onEvidenceChange={handleEvidenceChanged}
           />
           <ControlDocumentPins key={`documents:${pin}`} access={access} control={control}
             refreshToken={documentPinsGeneration} onAccessError={onAccessError}
-            onEvidenceChange={onRefreshEvidence} />
+            onEvidenceChange={handleEvidenceChanged} />
           <ControlProwlerEvidence
             key={`prowler:${pin}`}
             access={access}

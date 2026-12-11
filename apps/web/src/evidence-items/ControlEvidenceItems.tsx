@@ -47,6 +47,7 @@ const failureMessages: Record<string, string> = {
   evidence_item_retired: "The item was retired.",
   evidence_revision_changed: "The check changed since you selected it. Choose the check again.",
   evidence_tombstoned: "That check was removed under retention and can no longer be linked.",
+  evidence_check_not_applicable: "A not applicable check cannot cover an evidence item.",
   library_changed: "The starter library changed. Close this and review the items again.",
   request_id_reused: "This change conflicts with one already saved. Close this and review the item before trying again.",
 };
@@ -443,6 +444,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
                 evidenceSource: "check",
               });
             }}
+            onClearError={() => setError("")}
             onClose={() => setTask(undefined)}
             onAccessError={onAccessError}
           />
