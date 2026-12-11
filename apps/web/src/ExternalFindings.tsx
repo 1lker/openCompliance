@@ -6,7 +6,7 @@ import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
 import { FindingPeek } from "./external-findings/FindingPeek";
 import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
 import { FindingsFilterBar, FindingsList } from "./external-findings/FindingsList";
-import { buildFindingsRouteSearch, filterFindings } from "./external-findings/helpers";
+import { buildFindingsRouteSearch } from "./external-findings/helpers";
 import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { hrefForViewSearch } from "./routes/paths";
@@ -155,20 +155,23 @@ export default function ExternalFindings({
     ? vm.detailState.loadedAt
     : vm.listState.loadedAt;
   const peekSummary = vm.route.peekId ? findings.find((item) => item.id === vm.route.peekId) : undefined;
-  const visible = filterFindings(findings, vm.route.q, vm.route.status);
-  const peekIndex = vm.route.peekId ? visible.findIndex((item) => item.id === vm.route.peekId) : -1;
-  const previousFindingId = peekIndex > 0 ? visible[peekIndex - 1]?.id : undefined;
-  const nextFindingId = peekIndex >= 0 && peekIndex < visible.length - 1 ? visible[peekIndex + 1]?.id : undefined;
+  const peekIndex = vm.route.peekId ? findings.findIndex((item) => item.id === vm.route.peekId) : -1;
+  const previousFindingId = peekIndex > 0 ? findings[peekIndex - 1]?.id : undefined;
+  const nextFindingId = peekIndex >= 0 && peekIndex < findings.length - 1 ? findings[peekIndex + 1]?.id : undefined;
   const peekRecordHref = (tab: "reports" | "remediation" | "details" = "reports") =>
     vm.route.peekId
       ? hrefForViewSearch(buildFindingsRouteSearch({ ...vm.route, peekId: null, findingId: vm.route.peekId, tab }))
       : vm.listHref;
 
-  const isEmptyRegister = findings.length === 0 && vm.route.after === null;
+  const hasFilters = vm.route.q.trim().length > 0 || vm.route.status.length > 0;
+  const isEmptyRegister = !hasFilters && findings.length === 0 && vm.route.after === null;
 
   const toolbar = !isEmptyRegister ? (
     <FindingsFilterBar
-      findings={findings}
+      pageCount={findings.length}
+      total={vm.listState.total}
+      pageNumber={vm.pageNumber}
+      hasMore={vm.listState.nextAfter !== null}
       route={vm.route}
       onSearchChange={vm.setSearch}
       onStatusChange={vm.setStatuses}
@@ -204,7 +207,7 @@ export default function ExternalFindings({
           onClose={vm.closePeek}
           onPrevious={previousFindingId ? () => vm.stepPeek(previousFindingId) : undefined}
           onNext={nextFindingId ? () => vm.stepPeek(nextFindingId) : undefined}
-          hasNavigation={peekIndex >= 0 && visible.length > 1}
+          hasNavigation={peekIndex >= 0 && findings.length > 1}
           onRetry={vm.retryDetail}
           onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
         />
@@ -275,6 +278,7 @@ export default function ExternalFindings({
       ) : (
         <FindingsList
           findings={findings}
+          busy={vm.listFetching}
           route={vm.route}
           selectedPeekId={vm.route.peekId}
           viewer={access}

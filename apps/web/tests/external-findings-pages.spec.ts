@@ -755,3 +755,75 @@ test("list pagination keeps page number and hrefs anchored on ?after= 503 and re
   await expect(table.getByRole("link", { name: findingGamma.title, exact: true })).toBeVisible();
   await expect(listPages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", /after=cursor-1/);
 });
+
+test("search and status filters query the server across pages so a page-2 match is found (IAN-686)", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+
+  const page2Finding: Finding = {
+    ...findingPaged,
+    id: "finding-page-2",
+    title: "Critical SSRF in webhook relay",
+    scope: "Verify outbound webhook egress allow-listing.",
+    latestOutcome: "resolved",
+  };
+  const allFindings = [findingBeta, findingGamma, page2Finding];
+  const requestedParams: Array<{ after: string | null; q: string | null; status: string | null }> = [];
+
+  await page.route(/\/api\/external-findings(\?|$)/, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const after = params.get("after");
+    const q = params.get("q");
+    const status = params.get("status");
+    requestedParams.push({ after, q, status });
+
+    const needle = (q ?? "").trim().toLowerCase();
+    const statuses = (status ?? "").split(",").filter(Boolean);
+    const filtered = allFindings.filter((finding) => {
+      const effectiveStatus = finding.latestOutcome ?? "awaiting_report";
+      if (statuses.length > 0 && !statuses.includes(effectiveStatus)) return false;
+      if (needle.length > 0 && !`${finding.title}\n${finding.scope}`.toLowerCase().includes(needle)) return false;
+      return true;
+    });
+
+    if (!needle && statuses.length === 0) {
+      if (after === "cursor-page-2") {
+        await route.fulfill({ json: { findings: [page2Finding], total: allFindings.length, nextAfter: null } });
+        return;
+      }
+      await route.fulfill({
+        json: { findings: [findingBeta, findingGamma], total: allFindings.length, nextAfter: "cursor-page-2" },
+      });
+      return;
+    }
+
+    await route.fulfill({ json: { findings: filtered, total: filtered.length, nextAfter: null } });
+  });
+
+  await page.goto("/audits/findings");
+  const table = page.getByRole("table", { name: "Findings", exact: true });
+  const listPages = page.getByRole("navigation", { name: "External findings pages" });
+  await expect(table.getByRole("link", { name: findingBeta.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toHaveCount(0);
+  await expect(listPages.getByRole("link", { name: /next/i })).toBeVisible();
+
+  // Searching from page 1 queries the server with ?q= and returns the page-2 match directly.
+  await page.getByRole("searchbox", { name: "Search findings" }).fill("SSRF");
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: findingBeta.title, exact: true })).toHaveCount(0);
+  await expect(listPages).toHaveCount(0);
+  expect(requestedParams.at(-1)).toEqual({ after: null, q: "SSRF", status: null });
+
+  // Clear search, advance to page 2, then filter by Resolved: server returns the page-2 match cleanly.
+  await page.getByRole("searchbox", { name: "Search findings" }).fill("");
+  await expect(listPages.getByRole("link", { name: /next/i })).toBeVisible();
+  await listPages.getByRole("link", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Resolved", exact: true }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(table.getByRole("link", { name: page2Finding.title, exact: true })).toBeVisible();
+  await expect(listPages).toHaveCount(0);
+  expect(requestedParams.at(-1)).toEqual({ after: null, q: null, status: "resolved" });
+});

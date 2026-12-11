@@ -95,7 +95,7 @@ export function buildFindingsRouteSearch(route: Partial<FindingsRoute>): string 
   return `?${params.toString()}`;
 }
 
-/** Filter loaded findings by search query and selected statuses. */
+/** Match findings against active search and status filters (e.g. newly created rows). */
 export function filterFindings(
   findings: readonly Finding[],
   q: string,
@@ -120,6 +120,8 @@ export type ListState =
   | {
       kind: "ready";
       findings: Finding[];
+      /** Total matching findings reported by the server across all pages, or null if omitted. */
+      total: number | null;
       nextAfter: string | null;
       loadedAfter: string | null;
       loadedAt: string;
