@@ -558,13 +558,18 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
     // Their work list holds their own request only.
     let (status, work) = call(&app, Method::GET, "/api/my-work", &cara, None).await;
     assert_eq!(status, StatusCode::OK, "{work}");
-    let listed: Vec<String> = work
-        .to_string()
-        .match_indices(&format!("\"{}\"", requests[1]))
-        .map(|(_, id)| id.to_owned())
+    let listed: Vec<(&str, &str)> = work["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().unwrap())
+        .map(|item| (item["kind"].as_str().unwrap(), item["id"].as_str().unwrap()))
         .collect();
-    assert!(listed.is_empty(), "{work}");
-    assert!(work.to_string().contains(&requests[0]), "{work}");
+    assert_eq!(
+        listed,
+        [("evidence_request", requests[0].as_str())],
+        "{work}"
+    );
 
     // Remediation tasks: only those they own.
     for (owner, source) in [("cara", "finding-cara"), ("dan", "finding-dan")] {
