@@ -177,8 +177,10 @@ pub fn admin_result(
             observed_at: finished_at,
         }
     }));
-    if matches!(collection.administrators, Err(SourceError::ResponseTooLarge))
-        || matches!(collection.accounts, Err(SourceError::ResponseTooLarge))
+    if matches!(
+        collection.administrators,
+        Err(SourceError::ResponseTooLarge)
+    ) || matches!(collection.accounts, Err(SourceError::ResponseTooLarge))
     {
         facts.push(Observation {
             key: "response-too-large".to_owned(),

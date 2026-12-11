@@ -622,9 +622,9 @@ impl AlertCenterClient {
         )
         .await
         {
-            Ok(
-                open_compliance_core::connector_response_limit::CheckedResponseBody::Success(bytes),
-            ) => WipedBytes(bytes),
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                bytes,
+            )) => WipedBytes(bytes),
             Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
                 status,
                 body,

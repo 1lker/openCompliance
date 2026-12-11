@@ -405,7 +405,12 @@ impl MongodbAtlas {
                         status,
                         body,
                     },
-                ) => return Err(classify_http_error(status, body.as_deref().unwrap_or_default())),
+                ) => {
+                    return Err(classify_http_error(
+                        status,
+                        body.as_deref().unwrap_or_default(),
+                    ));
+                }
                 Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
                     return Err(SourceError::ResponseTooLarge);
                 }

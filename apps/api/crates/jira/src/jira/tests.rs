@@ -9013,9 +9013,11 @@ fn response_too_large_on_remotelink_or_later_search_page_records_deployment_limi
         .find(|obs| obs.key == "ticket-CHG-501-501")
         .unwrap();
     assert!(!ticket_obs.detail.contains("linked PRs: none."));
-    assert!(ticket_obs.detail.contains(
-        open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
-    ));
+    assert!(
+        ticket_obs
+            .detail
+            .contains(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE)
+    );
 
     // 2. Page 2+ search failure with ResponseTooLarge (sampled_tickets > 0) emits the
     //    deployment-limit reason in stored observations.

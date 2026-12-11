@@ -361,11 +361,9 @@ async fn post_client_credentials(
         )
         .await
         {
-            Ok(
-                open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
-                    payload,
-                ),
-            ) => {
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                payload,
+            )) => {
                 let parsed: TokenResponse =
                     serde_json::from_slice(&payload).map_err(|_| AuthError::Unavailable)?;
                 return AccessToken::new(&parsed.access_token).ok_or(AuthError::Unavailable);

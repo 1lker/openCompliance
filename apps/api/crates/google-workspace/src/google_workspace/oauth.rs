@@ -317,9 +317,9 @@ impl BoundedOAuthHttp {
         )
         .await
         {
-            Ok(
-                open_compliance_core::connector_response_limit::CheckedResponseBody::Success(body),
-            ) => body,
+            Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Success(
+                body,
+            )) => body,
             Ok(open_compliance_core::connector_response_limit::CheckedResponseBody::Error {
                 body,
                 ..
