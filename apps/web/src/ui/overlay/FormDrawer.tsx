@@ -60,7 +60,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
  */
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
-  isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
+  isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, children,
 }: {
   title: string;
@@ -74,6 +74,8 @@ export function FormDrawer({
   /** The ghost button that closes the drawer: `Close` where nothing is left to cancel. */
   cancelLabel?: string;
   isSubmitting: boolean;
+  /** True while a footer action other than the primary saves, such as "Save & submit". It is held like `isSubmitting` when a save is refused. */
+  isSecondarySubmitting?: boolean;
   /** True once the input differs from what the drawer opened with: closing then asks to discard it. */
   isDirty: boolean;
   /** A failure that belongs to no field. */
@@ -116,17 +118,17 @@ export function FormDrawer({
   isDirtyRef.current = isDirty;
   const isSubmittingRef = useRef(isSubmitting);
   isSubmittingRef.current = isSubmitting;
+  const isSecondarySubmittingRef = useRef(isSecondarySubmitting);
+  isSecondarySubmittingRef.current = isSecondarySubmitting;
   const isSubmitDisabledRef = useRef(isSubmitDisabled);
   isSubmitDisabledRef.current = isSubmitDisabled;
   const authErrorRef = useRef<FormAuthErrorKind | null>(authError);
   authErrorRef.current = authError;
   const saveActionActiveRef = useRef(false);
-  /** A footer action other than the primary that started saving: it shows its own progress while it saves. */
-  const secondarySaveRef = useRef<HTMLButtonElement | null>(null);
-  /** How many recovery banners this drawer has shown, so a save's own refusal is never cleared as stale. */
-  const bannersShownRef = useRef(0);
   const explicitDismissRef = useRef(false);
   const retryStateRef = useRef<"none" | "failed" | "retrying">("none");
+  /** A refusal reached the session while a retry was saving: it counts once that retry ends with the drawer still open. */
+  const refusedInRetryRef = useRef(false);
   const deferredAuthRef = useRef<FormAuthDeferred | null>(null);
   /** The same member's new session, applied when the drawer closes. */
   const heldSessionChangeRef = useRef<(() => void) | null>(null);
@@ -152,7 +154,7 @@ export function FormDrawer({
     const retryState = retryStateRef.current;
     retryStateRef.current = "none";
     saveActionActiveRef.current = false;
-    secondarySaveRef.current = null;
+    refusedInRetryRef.current = false;
     const sessionChange = heldSessionChangeRef.current;
     heldSessionChangeRef.current = null;
     sessionChange?.();
@@ -164,13 +166,26 @@ export function FormDrawer({
     }
   }, []);
 
+  /** A save starts after a refusal: it is a retry, and the refusal's banner goes while it saves. */
+  const startRetry = useCallback(() => {
+    if (deferredAuthRef.current !== null) retryStateRef.current = "retrying";
+    authErrorRef.current = null;
+    setAuthError(null);
+  }, []);
+
   useEffect(() => {
-    const saving = () => {
-      const secondary = secondarySaveRef.current;
-      return isSubmittingRef.current
-        || saveActionActiveRef.current
-        || (secondary !== null && secondary.isConnected && secondary.getAttribute("aria-busy") === "true");
-    };
+    if (isSecondarySubmitting) startRetry();
+  }, [isSecondarySubmitting, startRetry]);
+
+  useEffect(() => {
+    if (isSubmitting || isSecondarySubmitting || !refusedInRetryRef.current) return;
+    refusedInRetryRef.current = false;
+    if (effectiveOpen && retryStateRef.current === "retrying") retryStateRef.current = "failed";
+  }, [isSubmitting, isSecondarySubmitting, effectiveOpen]);
+
+  useEffect(() => {
+    const inFlight = () => isSubmittingRef.current || isSecondarySubmittingRef.current;
+    const saving = () => inFlight() || saveActionActiveRef.current;
     const showAuthError = (kind: FormAuthErrorKind | null) => {
       authErrorRef.current = kind;
       setAuthError(kind);
@@ -187,8 +202,9 @@ export function FormDrawer({
       defer: (kind, deferred, options) => {
         if (options?.updateOnly && deferredAuthRef.current === null) return;
         deferredAuthRef.current = deferred;
-        retryStateRef.current = "failed";
-        bannersShownRef.current += 1;
+        // A refusal that arrives while a retry saves waits for that retry: if it saves and closes the drawer, the retry stands.
+        if (retryStateRef.current === "retrying" && inFlight()) refusedInRetryRef.current = true;
+        else retryStateRef.current = "failed";
         // A refusal repeated while its banner shows leaves the drawer where the member is.
         const changed = authErrorRef.current !== kind;
         showAuthError(kind);
@@ -202,6 +218,7 @@ export function FormDrawer({
         if (since === undefined || sessionSeq <= since) return;
         deferredAuthRef.current = null;
         retryStateRef.current = "none";
+        refusedInRetryRef.current = false;
         if (authErrorRef.current === 401) showAuthError(null);
       },
       clearDeferred: () => {
@@ -209,7 +226,7 @@ export function FormDrawer({
         retryStateRef.current = "none";
         explicitDismissRef.current = false;
         saveActionActiveRef.current = false;
-        secondarySaveRef.current = null;
+        refusedInRetryRef.current = false;
         heldSessionChangeRef.current = null;
         showAuthError(null);
       },
@@ -459,39 +476,7 @@ export function FormDrawer({
 
   function beginSaveAttempt() {
     saveActionActiveRef.current = true;
-    if (deferredAuthRef.current !== null) {
-      retryStateRef.current = "retrying";
-    }
-    authErrorRef.current = null;
-    setAuthError(null);
-  }
-
-  /**
-   * A footer action other than Cancel and the primary counts as a save attempt only when it starts saving: the drawer
-   * submits or the button shows its own progress. Back and other steps do neither, so the recovery banner stays.
-   */
-  function handleFooterSecondaryClick(event: MouseEvent) {
-    if (!effectiveOpen || isSubmitting) return;
-    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
-    if (!button || button.disabled || button.type === "submit") return;
-    if (button.hasAttribute("aria-haspopup") || button.closest(".oc-drawer-footer-slot")) return;
-    if (button.textContent?.trim() === retained.cancelLabel) return;
-    const failed = retryStateRef.current === "failed";
-    const bannersBefore = bannersShownRef.current;
-    secondarySaveRef.current = button;
-    // Counted as a retry until the next frame, so a retry that saves and closes the drawer before then still counts.
-    if (failed) retryStateRef.current = "retrying";
-    window.requestAnimationFrame(() => {
-      if (secondarySaveRef.current !== button) return;
-      if (isSubmittingRef.current || button.getAttribute("aria-busy") === "true") {
-        if (bannersShownRef.current !== bannersBefore) return;
-        authErrorRef.current = null;
-        setAuthError(null);
-      } else {
-        secondarySaveRef.current = null;
-        if (failed && retryStateRef.current === "retrying") retryStateRef.current = "failed";
-      }
-    });
+    startRetry();
   }
 
   function submit(event: SyntheticEvent) {
@@ -541,7 +526,7 @@ export function FormDrawer({
               )}
               footer={(
                 <LayoutFooter hasDivider>
-                  <VStack gap={2} onClickCapture={handleFooterSecondaryClick}>
+                  <VStack gap={2}>
                     <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
                     {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
                     <OverlayFooterActions
