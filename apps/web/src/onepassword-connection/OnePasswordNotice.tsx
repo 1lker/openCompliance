@@ -53,13 +53,13 @@ const FAILURES: Record<OnepasswordFailure, { status: "error" | "warning"; title:
   },
   rate_limited: {
     status: "warning",
-    title: "1Password rate-limited token issuance",
-    description: "Nothing was read because 1Password throttled token requests beyond the retry budget. Run again later.",
+    title: "1Password rate-limited the latest run",
+    description: "Nothing was read because 1Password temporarily limited sign-in requests. Run again later.",
   },
   token_unavailable: {
     status: "warning",
     title: "1Password could not be reached",
-    description: "Nothing was read from the 1Password OAuth token endpoint. Check network reachability to your 1Password region and run again.",
+    description: "Nothing was read from 1Password. Check that this server can reach your 1Password region and run again.",
   },
 };
 
@@ -192,8 +192,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="Automated provisioning (SCIM) is active on this 1Password account"
-        description="The 1Password Users API is not supported on SCIM-provisioned accounts, so coverage is incomplete and the check recorded insufficient evidence."
+        title="Automated account provisioning (SCIM) is active on this 1Password account"
+        description="1Password cannot list accounts when automated provisioning from an identity provider (SCIM) is active, so coverage is incomplete and the check recorded insufficient evidence."
       />
     );
   }
@@ -227,7 +227,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title="The 1Password listing ended early"
-          description="A pagination error prevented reading the full user list or audit events, so the check recorded insufficient evidence. Run again."
+          description="Not every page of 1Password accounts or audit events could be read, so the check recorded insufficient evidence. Run again."
         />
       );
     }
@@ -255,7 +255,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
           title={`The latest HR people roster from ${assessment.rosterSource} is incomplete`}
           description={(
             <>
-              Workforce enrolment and leaver suspension stay undecided until a complete HR people roster is recorded.
+              Workforce enrollment and leaver suspension stay undecided until a complete HR people roster is recorded.
               Check <Link href={views.connectors.href} hasUnderline>Connectors</Link> and run again once the roster
               completes.
             </>
@@ -281,7 +281,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${missing} before deciding workforce enrolment and leavers`}
+        title={`Set ${missing} before deciding workforce enrollment and leavers`}
         description={(
           <>
             Configure {missing} on{" "}

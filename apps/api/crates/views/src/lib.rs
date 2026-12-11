@@ -32,7 +32,8 @@ use open_compliance_connectors::{
     checks, connector_contract, connector_inventory, device_roster, test_settings,
 };
 use open_compliance_controls::{
-    check_review, check_review_store, control_register, framework_packs, test_catalog,
+    check_review, check_review_store, control_register, evidence_documents, framework_packs,
+    test_catalog,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,
