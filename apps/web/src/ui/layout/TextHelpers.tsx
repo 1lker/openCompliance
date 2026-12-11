@@ -4,7 +4,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
-import { useIsNarrow } from "../breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../breakpoints";
 import { truncateMiddle } from "../truncate";
 import "../ui.css";
 
@@ -232,8 +232,9 @@ export function ProseMeasure({ children }: { children?: ReactNode }) {
 }
 
 /**
- * Sticky bulk-selection toolbar wrapper (DESIGN pattern 10): sits inline from 640 px and sticks
- * to the bottom edge below 640 px while the register table scrolls underneath.
+ * Sticky bulk-selection toolbar wrapper (DESIGN pattern 10): sits inline in `Page`'s header slot
+ * while the header is pinned and sticks to the bottom edge below the table whenever `Page` unpins
+ * its header (`useIsAutoHeightViewport()`, `< 40rem` wide or `< 40rem` tall / root text-zoomed).
  */
 export function SelectionToolbarFrame({
   "aria-label": ariaLabel,
@@ -242,11 +243,12 @@ export function SelectionToolbarFrame({
   "aria-label"?: string;
   children?: ReactNode;
 }) {
+  const isSticky = useIsAutoHeightViewport();
   return (
     <div
       role={ariaLabel ? "region" : undefined}
       aria-label={ariaLabel}
-      className="oc-selection-toolbar"
+      className={isSticky ? "oc-selection-toolbar oc-selection-toolbar-sticky" : "oc-selection-toolbar"}
     >
       <div className="oc-selection-toolbar-inner">{children}</div>
     </div>
@@ -255,10 +257,10 @@ export function SelectionToolbarFrame({
 
 /**
  * Swaps a register's filter bar and desktop bulk-selection toolbar inside one CSS Grid cell
- * at >= 640 px so toggling selection never changes header height or moves the table
- * (DESIGN pattern 10). Below 640 px, omits `selectionToolbar` (the narrow sticky toolbar sits
- * after the table) while keeping `filterBar` in the same slot wrapper so it never remounts
- * when crossing 640 px.
+ * while `Page`'s header is pinned so toggling selection never changes header height or moves the
+ * table (DESIGN pattern 10). Whenever `Page` unpins its header (`useIsAutoHeightViewport()`),
+ * omits `selectionToolbar` (the bottom-sticky toolbar sits after the table) while keeping
+ * `filterBar` in the same slot wrapper so it never remounts when crossing the breakpoint.
  */
 export function SelectionToolbarSlot({
   filterBar,
@@ -267,8 +269,8 @@ export function SelectionToolbarSlot({
   filterBar?: ReactNode;
   selectionToolbar?: ReactNode;
 }) {
-  const narrow = useIsNarrow();
-  const activeSelectionToolbar = narrow ? undefined : selectionToolbar;
+  const isAutoHeight = useIsAutoHeightViewport();
+  const activeSelectionToolbar = isAutoHeight ? undefined : selectionToolbar;
   if (!filterBar && !activeSelectionToolbar) return null;
   const hasSelection = Boolean(activeSelectionToolbar);
   return (
