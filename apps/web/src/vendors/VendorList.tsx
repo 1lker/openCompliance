@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, useMemo, type ReactNode } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import {
   ContentStack,
   FilterBar,
@@ -58,7 +58,6 @@ export function VendorList({
   recentlySavedRowId,
   onRecentlySavedEnd,
   onRetry,
-  onAdd,
   onRoute,
 }: {
   route: VendorRoute;
@@ -71,10 +70,10 @@ export function VendorList({
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
   onRetry: () => void;
-  onAdd: () => void;
   onRoute: (next: Partial<VendorRoute>, replace?: boolean) => void;
 }) {
   const narrow = useIsNarrow();
+  const compact = useIsCompact();
   const allTabId = useId();
   const subTabId = useId();
   const panelId = useId();
@@ -107,6 +106,7 @@ export function VendorList({
   const narrowColumns: TableColumn<Vendor>[] = [{
     key: "vendor",
     header: "Vendor",
+    width: proportional(1, { minWidth: 0 }),
     renderCell: (vendor) => (
       <ItemLines
         lead={(
@@ -131,29 +131,63 @@ export function VendorList({
     ),
   }];
 
-  const columns: TableColumn<Vendor>[] = [
-    {
-      key: "vendor",
-      header: "Vendor",
-      width: proportional(2),
-      renderCell: (vendor) => (
-        <ItemLines
-          lead={(
-            <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
-              {vendor.name}
-            </Link>
-          )}
-          supporting={vendor.service}
-        />
-      ),
-    },
-    { key: "owner", header: "Owner", width: proportional(1.1), renderCell: (vendor) => <VendorOwner vendor={vendor} /> },
-    { key: "status", header: "Status", width: proportional(1), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
-    { key: "tier", header: "Tier", width: proportional(0.9), renderCell: (vendor) => <Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text> },
-    { key: "review", header: "Next review", width: proportional(1.35), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
-    { key: "certificate", header: "Certificate", width: proportional(1.45), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
-  ];
+  // Below 1024 px (tablet, e.g. 768 px), fold Owner and Tier into Vendor's supporting line so Status,
+  // Next review, and Certificate stay legible with zero horizontal overflow; all proportional columns
+  // set minWidth: 0 so they never force the table wider than its container.
+  const columns: TableColumn<Vendor>[] = compact
+    ? [
+      {
+        key: "vendor",
+        header: "Vendor",
+        width: proportional(2.2, { minWidth: 0 }),
+        renderCell: (vendor) => (
+          <ItemLines
+            lead={(
+              <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
+                {vendor.name}
+              </Link>
+            )}
+            supporting={(
+              <InlineFacts
+                items={[
+                  personInSentence(vendor.owner),
+                  vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier",
+                ]}
+              />
+            )}
+          />
+        ),
+      },
+      { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
+      { key: "review", header: "Next review", width: proportional(1.4, { minWidth: 0 }), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
+      { key: "certificate", header: "Certificate", width: proportional(1.4, { minWidth: 0 }), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
+    ]
+    : [
+      {
+        key: "vendor",
+        header: "Vendor",
+        width: proportional(2, { minWidth: 0 }),
+        renderCell: (vendor) => (
+          <ItemLines
+            lead={(
+              <Link href={rowHref(vendor)} aria-current={route.peekId === vendor.id ? "true" : undefined}>
+                {vendor.name}
+              </Link>
+            )}
+            supporting={vendor.service}
+          />
+        ),
+      },
+      { key: "owner", header: "Owner", width: proportional(1.1, { minWidth: 0 }), renderCell: (vendor) => <VendorOwner vendor={vendor} /> },
+      { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: (vendor) => <VendorStatusText status={vendor.status} /> },
+      { key: "tier", header: "Tier", width: proportional(0.9, { minWidth: 0 }), renderCell: (vendor) => <Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text> },
+      { key: "review", header: "Next review", width: proportional(1.35, { minWidth: 0 }), renderCell: (vendor) => <ReviewDue vendor={vendor} /> },
+      { key: "certificate", header: "Certificate", width: proportional(1.45, { minWidth: 0 }), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
+    ];
 
+  const showListChrome = hasFilters
+    || Boolean(route.before)
+    || Boolean(page && (page.total > 0 || vendors.length > 0));
   const countText = page ? `${vendors.length} of ${page.total} ${noun} · newest first` : undefined;
 
   const tabs = (
@@ -231,8 +265,8 @@ export function VendorList({
       overlays={overlays}
     >
       <ContentStack id={panelId} role="tabpanel" aria-labelledby={route.view === "subprocessors" ? subTabId : allTabId}>
-        {toolbar}
-        {route.view === "subprocessors" && (
+        {showListChrome && toolbar}
+        {route.view === "subprocessors" && showListChrome && (
           <Text color="secondary">
             Vendors marked as subprocessors that are in use, for publication and the records of processing.
           </Text>
@@ -296,9 +330,6 @@ export function VendorList({
                 : isReviewer
                   ? "Vendors selected in your audit engagements appear here."
                   : "Vendors added to the register appear here."}
-            actions={canManage && route.view === "all"
-              ? <Button label="Add vendor" variant="secondary" onClick={onAdd} />
-              : undefined}
           />
         )}
       </ContentStack>

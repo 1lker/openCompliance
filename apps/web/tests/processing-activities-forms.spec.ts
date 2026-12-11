@@ -305,10 +305,10 @@ test("creating a processing activity validates required fields, focuses the firs
 
   await nameField.fill("Customer invoicing");
   await drawer.getByRole("textbox", { name: /^Purpose/ }).fill("Generate invoices and reconcile subscription payments.");
-  await drawer.getByRole("radio", { name: /Controller \(Art\. 30\(1\)\)/ }).check();
+  await drawer.getByRole("radio", { name: /^Controller\b/ }).check();
 
   await drawer.getByRole("combobox", { name: /^Legal basis/ }).click();
-  await page.getByRole("option", { name: /Contract \(Art\. 6\(1\)\(b\)\)/ }).click();
+  await page.getByRole("option", { name: /^Contract\b/ }).click();
 
   await drawer.getByRole("textbox", { name: /^Categories of data subjects/ }).fill("Customers\nBilling contacts");
   await drawer.getByRole("textbox", { name: /^Categories of personal data/ }).fill("Names\nBilling addresses");
@@ -900,7 +900,7 @@ test("processing activity form accepts review interval above 3650 up to 65535 an
 
   await drawer.getByRole("textbox", { name: /^Name/ }).fill("Archival ledger");
   await drawer.getByRole("textbox", { name: /^Purpose/ }).fill("Statutory long-term financial archive.");
-  await drawer.getByRole("radio", { name: /Controller \(Art\. 30\(1\)\)/ }).check();
+  await drawer.getByRole("radio", { name: /^Controller\b/ }).check();
 
   const daysInput = drawer.getByRole("spinbutton", { name: /^Review interval/ });
   await daysInput.fill("65536");
@@ -1020,7 +1020,7 @@ test("link pickers auto-load subsequent pages so page-2 records are searchable a
 
   await drawer.getByRole("textbox", { name: /^Name/ }).fill("Archive sync");
   await drawer.getByRole("textbox", { name: /^Purpose/ }).fill("Maintain long-term encrypted archive.");
-  await drawer.getByRole("radio", { name: /Controller \(Art\. 30\(1\)\)/ }).check();
+  await drawer.getByRole("radio", { name: /^Controller\b/ }).check();
 
   const processors = drawer.getByRole("button", { name: /^Processors/ });
   await expect(processors).toBeEnabled();

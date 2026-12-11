@@ -264,7 +264,7 @@ export function EngagementDetailSheet({
     ? (
       <Person
         person={person}
-        secondary={person.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+        markers={person.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
         inline
       />
     )
@@ -272,7 +272,7 @@ export function EngagementDetailSheet({
     ? (
       <Person
         person={{ id: memberId, displayName, active: true }}
-        secondary={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+        markers={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
         inline
       />
     )

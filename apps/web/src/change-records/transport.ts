@@ -60,6 +60,7 @@ const VALID_HISTORY_ACTIONS = new Set<string>([
   "created",
   "edited",
   "submitted",
+  "returned_to_draft",
   "approved",
   "rejected",
   "implemented",
@@ -538,6 +539,22 @@ export async function submitChangeForApproval(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ requestId }),
+    signal,
+  });
+  return decodeChangeRecord(payload.change);
+}
+
+export async function returnChangeToDraft(
+  access: WorkspaceAccess,
+  changeId: string,
+  requestId: string,
+  note: string | null,
+  signal: AbortSignal,
+): Promise<ChangeRecord> {
+  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(changeId)}/return-to-draft`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ requestId, ...(note ? { note } : {}) }),
     signal,
   });
   return decodeChangeRecord(payload.change);

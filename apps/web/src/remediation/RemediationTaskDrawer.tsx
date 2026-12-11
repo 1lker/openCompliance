@@ -244,6 +244,7 @@ export default function RemediationTaskDrawer({
   access,
   taskId,
   originLabel,
+  currentDsrId,
   onClose,
   onFixed,
   onAccessError,
@@ -251,6 +252,8 @@ export default function RemediationTaskDrawer({
   access: WorkspaceAccess;
   taskId: string;
   originLabel?: string;
+  /** When opened from a data subject request's own detail page, omit the redundant `Open request` link. */
+  currentDsrId?: string;
   onClose: () => void;
   /** The task changed state (fix recorded/replaced, verified, or sent back): refresh the queue. */
   onFixed: (message: string) => void;
@@ -349,6 +352,7 @@ export default function RemediationTaskDrawer({
     : undefined;
   const dsrLink = task.sourceKind === "data_subject_request"
     && task.dataSubjectRequest
+    && task.dataSubjectRequest.dsrId !== currentDsrId
     && !isRoleRestricted(access, "data-subject-requests")
     ? dsrDetailHref(task.dataSubjectRequest.dsrId)
     : undefined;

@@ -1,12 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -22,15 +21,23 @@ import {
 import { VendorStatusText } from "./VendorFacts";
 
 /** One recorded fact of a vendor. `read` is the plain value revisions are compared by; `show` is how it reads. */
-interface FieldRow {
+type FieldRow = {
   key: string;
   label: string;
   read: (vendor: Vendor) => string | null;
   show: (vendor: Vendor) => ReactNode;
-}
+};
 
 function textRow(label: string, read: (vendor: Vendor) => string | null): FieldRow {
-  return { key: label, label, read, show: read };
+  return {
+    key: label,
+    label,
+    read,
+    show: (vendor) => {
+      const value = read(vendor);
+      return value && <WrittenText>{value}</WrittenText>;
+    },
+  };
 }
 
 /** A web address: wraps cleanly inside its column at every width, including segments longer than the line. */
@@ -156,38 +163,32 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
   return (
-    <ListItem
-      label={<Heading level={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>}
-      description={(
-        <ContentStack>
-          <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
-          {previous && changed.length > 0 && (
-            <Facts
-              placement="stack"
-              items={changed.map((row) => ({
-                label: row.label,
-                value: (
-                  <InlineRow vAlign="start">
-                    <TightStack>
-                      <Text type="supporting" color="secondary">Was</Text>
-                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
-                    </TightStack>
-                    <TightStack>
-                      <Text type="supporting" color="secondary">Now</Text>
-                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
-                    </TightStack>
-                  </InlineRow>
-                ),
-              }))}
-            />
-          )}
-          {unchanged.length > 0 && (
-            <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-              <RevisionFacts vendor={revision} rows={unchanged} />
-            </Collapsible>
-          )}
-        </ContentStack>
-      )} />
+    <ContentStack>
+      <TightStack>
+        <Heading level={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
+        <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
+      </TightStack>
+      {previous && changed.length > 0 && (
+        <Facts
+          placement="stack"
+          items={changed.map((row) => ({
+            label: row.label,
+            value: (
+              <InlineRow vAlign="start">
+                {row.read(previous) === null ? <Absent /> : row.show(previous)}
+                <Text as="span" color="secondary" role="img" aria-label="changed to">→</Text>
+                {row.read(revision) === null ? <Absent /> : row.show(revision)}
+              </InlineRow>
+            ),
+          }))}
+        />
+      )}
+      {unchanged.length > 0 && (
+        <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
+          <RevisionFacts vendor={revision} rows={unchanged} />
+        </Collapsible>
+      )}
+    </ContentStack>
   );
 }
 
@@ -207,12 +208,12 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   ].sort((a, b) => b.revision - a.revision), [revisions, older.revisions]);
   return (
     <ContentStack>
-      <Rows aria-label="Revisions">
+      <DividerRows aria-label="Revisions">
         {all.map((revision) => (
           <Revision key={revision.revision} revision={revision} rows={rows}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
-      </Rows>
+      </DividerRows>
       {older.failed && (
         <PageFailure
           kind="load"
