@@ -697,6 +697,10 @@ fn select_prefix() -> String {
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
                                = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
+                     WHEN a.kind = 'risk_revised'
+                     THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
+                           WHERE (snapshot.workspace_id, snapshot.risk_id) = (a.workspace_id, a.risk_id)
+                           ORDER BY snapshot.revision DESC LIMIT 1)
                 END AS risk_title,
                 CASE WHEN (a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')
                           AND a.audit_item_id ~ '^[0-9]+$'

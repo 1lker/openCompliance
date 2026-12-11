@@ -82,10 +82,10 @@ function verifyFailure(error: unknown): VerifyFailure {
     case "aws_assume_role_failed":
       return {
         title: "The role could not be assumed",
-        description: "Check the trusted principal, the external ID and that the source credentials have not expired, then verify again. Setup check names the reason.",
+        description: "Check the trusted principal, the external ID and that the source credentials have not expired, then verify again. Workspace settings names the reason.",
       };
     default:
-      return { title: "The connection could not be verified", description: "Try again. Setup check names the reason." };
+      return { title: "The connection could not be verified", description: "Try again. Workspace settings names the reason." };
   }
 }
 

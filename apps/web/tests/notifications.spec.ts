@@ -146,7 +146,7 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
   await expectNotSetUp(page.getByRole("group", { name: "Email and webhook notifications" }), { isOperator: true, inSetupCheck: false });
   await expect(page.locator('[data-status-form="plain"]')).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Delivery log" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
@@ -226,7 +226,7 @@ test("shows NotSetUp without a Setup check link for an unconfigured channel whil
   await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="on"]')).toBeVisible();
   const unconfigured = page.getByRole("group", { name: "Webhook" });
   await expectNotSetUp(unconfigured, { isOperator: true, inSetupCheck: false });
-  await expect(unconfigured.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(unconfigured.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
 
   // When neither channel is configured, stored historical deliveries still stay readable.
@@ -238,7 +238,7 @@ test("shows NotSetUp without a Setup check link for an unconfigured channel whil
 
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
   await expectNotSetUp(page.getByRole("group", { name: "Email and webhook notifications" }), { isOperator: true, inSetupCheck: false });
-  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
 });
 

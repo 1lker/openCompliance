@@ -689,7 +689,7 @@ async fn bulk_reassign_owner_is_atomic_and_enforces_eligibility_and_auth() {
     assert_eq!(history["revisions"][0]["ownerMemberId"], "alice");
     let written: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM program_control_revisions WHERE workspace_id = $1)
-              + (SELECT count(*) FROM program_control_owner_batches WHERE workspace_id = $1)
+              + (SELECT count(*) FROM program_owner_batches WHERE workspace_id = $1)
               + (SELECT count(*) FROM access_events
                  WHERE workspace_id = $1 AND kind = 'control_revised')",
     )

@@ -148,7 +148,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={CREDENTIAL_TITLES[verification.credential]}
-        description={<><Link href={views["setup-check"].href} hasUnderline>Open Setup check</Link> to see what to fix on the server, then verify again.</>}
+        description={<><Link href={views["setup-check"].href} hasUnderline>Open Workspace settings</Link> to see what to fix on the server, then verify again.</>}
       />
     );
   }

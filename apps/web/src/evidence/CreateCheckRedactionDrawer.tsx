@@ -210,7 +210,7 @@ export function CreateCheckRedactionDrawer({
 
       <TextArea
         label="Reason"
-        description="Recorded in Activity and alongside the derivative digest."
+        description="Recorded in Activity log and alongside the derivative digest."
         value={reason}
         onChange={setReason}
         rows={3}

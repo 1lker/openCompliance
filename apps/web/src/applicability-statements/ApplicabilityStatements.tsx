@@ -49,10 +49,12 @@ export type ApplicabilityStatementsRoutes = {
 
 export type ApplicabilityStatementsHost = {
   title: string;
-  mark: MarkRef;
+  /** The framework the list sits under; the Frameworks tab names none. */
+  mark?: MarkRef;
   description: string;
   emptyDescription: string;
-  breadcrumbs: ReactNode;
+  /** The screen's own trail; without one the host's area breadcrumbs stand alone. */
+  breadcrumbs?: ReactNode;
   listDocumentTitle: string;
   detailListLabel: string;
   routes: ApplicabilityStatementsRoutes;
@@ -249,6 +251,7 @@ export default function ApplicabilityStatements({
         type="register"
         title={host?.title}
         mark={host?.mark}
+        description={host?.description}
         breadcrumbs={host?.breadcrumbs}
       >
         <EmptyState
@@ -268,7 +271,9 @@ export default function ApplicabilityStatements({
           type="register"
           title={host.title}
           mark={host.mark}
+          description={host.description}
           breadcrumbs={host.breadcrumbs}
+          primaryAction={<Button label="New statement" variant="primary" isDisabled />}
         >
           <PageSkeleton kind="register" label="Loading applicability statements" rows={5} />
         </Page>

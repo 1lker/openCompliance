@@ -21,13 +21,16 @@ use super::{
     auth::{AuthError, AuthHeader, Credentials, resolve_auth_header},
     constants::{
         ADVSEC_HOST, API_VERSION_7_1, API_VERSION_7_1_PREVIEW_1, API_VERSION_7_2_PREVIEW_1,
-        API_VERSION_7_2_PREVIEW_3, AUDIT_HOST, AUDIT_LOG_NAMESPACE_ID, AUDIT_LOG_READ_ACTION,
-        AUDIT_LOG_TOKEN, CONTINUATION_TOKEN_HEADER, DEFAULT_TOP_PAGE_SIZE, DEV_AZURE_HOST,
-        GRAPH_SERVICE_PRINCIPAL_PREFIX, MAX_ORGANIZATION_LEN, MAX_RATE_LIMIT_RETRIES,
-        MAX_RETRY_AFTER_SECONDS, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, MIN_RETRY_AFTER_SECONDS,
-        PCA_PRINCIPAL_NAME_SUFFIX, SCOPE_ADVSEC, SCOPE_ADVSEC_ALERTS_READ, SCOPE_AUDIT_LOG_READ,
-        SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECTS_READ, VSAEX_HOST,
-        VSSPS_HOST,
+        API_VERSION_7_2_PREVIEW_3, AUDIT_HOST, AUDIT_LOG_NAMESPACE_ID, AUDIT_LOG_PROBE_BATCH_SIZE,
+        AUDIT_LOG_READ_ACTION, AUDIT_LOG_TOKEN, AUDIT_STREAM_STATUS_BACKFILLING,
+        AUDIT_STREAM_STATUS_DELETED, AUDIT_STREAM_STATUS_DISABLED_BY_SYSTEM,
+        AUDIT_STREAM_STATUS_DISABLED_BY_USER, AUDIT_STREAM_STATUS_ENABLED,
+        AUDIT_STREAM_STATUS_UNKNOWN, CONTINUATION_TOKEN_HEADER, DEFAULT_TOP_PAGE_SIZE,
+        DEV_AZURE_HOST, GRAPH_SERVICE_PRINCIPAL_PREFIX, MAX_ORGANIZATION_LEN,
+        MAX_RATE_LIMIT_RETRIES, MAX_RETRY_AFTER_SECONDS, MIN_APPROVAL_COUNT_POLICY_TYPE_ID,
+        MIN_RETRY_AFTER_SECONDS, PCA_PRINCIPAL_NAME_SUFFIX, SCOPE_ADVSEC, SCOPE_ADVSEC_ALERTS_READ,
+        SCOPE_AUDIT_LOG_READ, SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT,
+        SCOPE_PROJECTS_READ, VSAEX_HOST, VSSPS_HOST,
     },
 };
 use crate::{
@@ -852,7 +855,8 @@ impl AdoClient {
     // Auditing (auditservice.dev.azure.com + optional securitynamespaces)
     // -------------------------------------------------------------------------
 
-    /// Queries the organisation audit log over `[start_time, end_time]`.
+    /// Minimal enablement probe of the organisation audit log over `[start_time, end_time]`
+    /// requesting `batchSize=1`. Raw audit event bodies are never deserialized or stored.
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
     pub async fn audit_log_sample(
         &self,
@@ -863,13 +867,14 @@ impl AdoClient {
         let query = vec![
             ("startTime", start_time.to_rfc3339()),
             ("endTime", end_time.to_rfc3339()),
-            ("batchSize", "5".to_owned()),
+            ("batchSize", AUDIT_LOG_PROBE_BATCH_SIZE.to_owned()),
             ("api-version", API_VERSION_7_1_PREVIEW_1.to_owned()),
         ];
         let url = self.build_url(&self.hosts.audit, &["_apis", "audit", "auditlog"], &query);
-        let (raw, _): (RawAuditLogResponse, Option<String>) = self
+        let (envelope, _): (RawAuditLogEnvelope, Option<String>) = self
             .get_json(url, SCOPE_AUDIT_LOG_READ, NotFoundMode::Auditing, deadline)
             .await?;
+        let raw = envelope.into_payload()?;
         let timestamps: Vec<DateTime<Utc>> = raw
             .decorated_audit_log_entries
             .iter()
@@ -883,6 +888,33 @@ impl AdoClient {
             first_timestamp,
             latest_timestamp,
         })
+    }
+
+    /// Lists all configured organisation Audit Streams (`Streams - Query All Streams`).
+    /// Never deserializes `consumerInputs` so Splunk HEC tokens, Event Grid access keys, and
+    /// Azure Monitor shared keys are discarded at the wire boundary.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
+    pub async fn audit_streams(&self, deadline: Instant) -> Result<Vec<AuditStream>, SourceError> {
+        let query = vec![("api-version", API_VERSION_7_1_PREVIEW_1.to_owned())];
+        let url = self.build_url(&self.hosts.audit, &["_apis", "audit", "streams"], &query);
+        let (envelope, _): (RawAuditStreamsResponse, Option<String>) = self
+            .get_json(url, SCOPE_AUDIT_LOG_READ, NotFoundMode::Auditing, deadline)
+            .await?;
+        let raw_streams = envelope.into_vec();
+        let mut seen_ids = BTreeSet::new();
+        let mut streams = Vec::with_capacity(raw_streams.len());
+        for raw in raw_streams {
+            let stream = raw.into_model()?;
+            if !seen_ids.insert(stream.id) {
+                return Err(SourceError::InvalidResponse {
+                    detail: "Azure DevOps audit streams response contained a duplicate stream id"
+                        .to_owned(),
+                });
+            }
+            streams.push(stream);
+        }
+        streams.sort_by_key(|stream| stream.id);
+        Ok(streams)
     }
 
     /// Optional check: asks whether the caller holds `Read` in the `AuditLog` security namespace
@@ -1739,6 +1771,23 @@ pub struct AuditLogSample {
     pub latest_timestamp: Option<DateTime<Utc>>,
 }
 
+/// Safe metadata for one Azure DevOps Audit Stream from `GET /_apis/audit/streams`.
+/// NEVER stores `consumerInputs` (Splunk HEC tokens, Event Grid access keys, Azure Monitor
+/// shared keys, or connection strings) or `displayName` (Microsoft's samples show it holding the
+/// destination URL).
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditStream {
+    pub id: i64,
+    pub consumer_type: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_time: Option<DateTime<Utc>>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphGroup {
@@ -2164,6 +2213,231 @@ struct RawAuditLogResponse {
     decorated_audit_log_entries: Vec<RawAuditEntry>,
     #[serde(default)]
     has_more: Option<bool>,
+}
+
+/// Accepts both Azure DevOps's direct `AuditLogQueryResult` JSON object and the `"value"`-wrapped
+/// shape documented on Microsoft Learn while rejecting empty/unrelated objects `{}`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawAuditLogEnvelope {
+    #[serde(default)]
+    value: Option<RawAuditLogResponse>,
+    #[serde(default)]
+    decorated_audit_log_entries: Option<Option<Vec<RawAuditEntry>>>,
+    #[serde(default)]
+    has_more: Option<bool>,
+}
+
+impl RawAuditLogEnvelope {
+    fn into_payload(self) -> Result<RawAuditLogResponse, SourceError> {
+        if let Some(wrapped) = self.value {
+            return Ok(wrapped);
+        }
+        if self.decorated_audit_log_entries.is_none() && self.has_more.is_none() {
+            return Err(SourceError::InvalidResponse {
+                detail: "Azure DevOps audit log response omitted decoratedAuditLogEntries"
+                    .to_owned(),
+            });
+        }
+        Ok(RawAuditLogResponse {
+            decorated_audit_log_entries: self
+                .decorated_audit_log_entries
+                .flatten()
+                .unwrap_or_default(),
+            has_more: self.has_more,
+        })
+    }
+}
+
+/// Wire shape of `GET /_apis/audit/streams` accepting either `{ "count": ..., "value": [...] }`
+/// (standard Azure DevOps collection wrapper) or a bare JSON array `[...]` while rejecting `{}`
+/// and `{"value": null}`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawAuditStreamsResponse {
+    Envelope(ValueList<RawAuditStream>),
+    Array(Vec<RawAuditStream>),
+}
+
+impl RawAuditStreamsResponse {
+    fn into_vec(self) -> Vec<RawAuditStream> {
+        match self {
+            Self::Envelope(list) => list.value,
+            Self::Array(items) => items,
+        }
+    }
+}
+
+/// `AuditStreamStatus` arrives as a documented string name (`"enabled"`, `"disabledBySystem"`,
+/// etc.) or as its .NET integer ordinal (`0..=5`, as shown in Microsoft Learn's sample response).
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/streams/query-all-streams?view=azure-devops-rest-7.1
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawAuditStreamStatus {
+    String(String),
+    Ordinal(i64),
+}
+
+impl RawAuditStreamStatus {
+    fn into_canonical(self) -> Result<String, SourceError> {
+        match self {
+            Self::Ordinal(code) => match code {
+                0 => Ok(AUDIT_STREAM_STATUS_UNKNOWN.to_owned()),
+                1 => Ok(AUDIT_STREAM_STATUS_ENABLED.to_owned()),
+                2 => Ok(AUDIT_STREAM_STATUS_DISABLED_BY_USER.to_owned()),
+                3 => Ok(AUDIT_STREAM_STATUS_DISABLED_BY_SYSTEM.to_owned()),
+                4 => Ok(AUDIT_STREAM_STATUS_DELETED.to_owned()),
+                5 => Ok(AUDIT_STREAM_STATUS_BACKFILLING.to_owned()),
+                _ => Err(SourceError::InvalidResponse {
+                    detail: "Azure DevOps audit stream status ordinal out of range".to_owned(),
+                }),
+            },
+            Self::String(raw) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+                    return Err(SourceError::InvalidResponse {
+                        detail: "Azure DevOps audit stream status was blank or invalid".to_owned(),
+                    });
+                }
+                let canonical = match trimmed.to_ascii_lowercase().as_str() {
+                    "unknown" => AUDIT_STREAM_STATUS_UNKNOWN.to_owned(),
+                    "enabled" => AUDIT_STREAM_STATUS_ENABLED.to_owned(),
+                    "disabledbyuser" => AUDIT_STREAM_STATUS_DISABLED_BY_USER.to_owned(),
+                    "disabledbysystem" => AUDIT_STREAM_STATUS_DISABLED_BY_SYSTEM.to_owned(),
+                    "deleted" => AUDIT_STREAM_STATUS_DELETED.to_owned(),
+                    "backfilling" => AUDIT_STREAM_STATUS_BACKFILLING.to_owned(),
+                    _ => trimmed.to_owned(),
+                };
+                Ok(canonical)
+            }
+        }
+    }
+}
+
+/// Parses an Azure DevOps timestamp in either ISO-8601 / RFC 3339 form or ASP.NET JSON
+/// `/Date(<millis>[±HHMM])/` form (as shown in Microsoft Learn's `Query All Streams` sample).
+fn parse_ado_timestamp(raw: &str) -> Result<DateTime<Utc>, SourceError> {
+    let trimmed = raw.trim();
+    if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
+        return Ok(dt.with_timezone(&Utc));
+    }
+    if let Some(inner) = trimmed
+        .strip_prefix("/Date(")
+        .and_then(|s| s.strip_suffix(")/"))
+    {
+        let millis_str = match inner
+            .char_indices()
+            .skip(1)
+            .find(|&(_, ch)| ch == '+' || ch == '-')
+        {
+            Some((idx, _)) => &inner[..idx],
+            None => inner,
+        };
+        let millis: i64 = millis_str
+            .parse()
+            .map_err(|_| SourceError::InvalidResponse {
+                detail: "Azure DevOps audit stream updatedTime was not a valid timestamp"
+                    .to_owned(),
+            })?;
+        return DateTime::from_timestamp_millis(millis).ok_or_else(|| {
+            SourceError::InvalidResponse {
+                detail: "Azure DevOps audit stream updatedTime was out of range".to_owned(),
+            }
+        });
+    }
+    Err(SourceError::InvalidResponse {
+        detail: "Azure DevOps audit stream updatedTime was not a valid timestamp".to_owned(),
+    })
+}
+
+fn clean_optional_field(
+    value: Option<String>,
+    field_name: &str,
+) -> Result<Option<String>, SourceError> {
+    let Some(raw) = value else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err(SourceError::InvalidResponse {
+            detail: format!(
+                "Azure DevOps audit stream {field_name} contained invalid control characters"
+            ),
+        });
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
+/// Normalizes the descriptive free-text `statusReason` by collapsing line breaks/tabs into spaces
+/// and stripping other control characters so multi-line Azure DevOps delivery failure reasons
+/// never trigger a false `InvalidResponse`.
+fn sanitize_optional_text(value: Option<String>) -> Option<String> {
+    let raw = value?;
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut last_was_space = false;
+    for ch in raw.chars() {
+        if matches!(ch, '\r' | '\n' | '\t') {
+            if !last_was_space {
+                cleaned.push(' ');
+                last_was_space = true;
+            }
+        } else if !ch.is_control() {
+            let is_space = ch == ' ';
+            if !(is_space && last_was_space) {
+                cleaned.push(ch);
+            }
+            last_was_space = is_space;
+        }
+    }
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
+/// Wire shape of one `AuditStream` from `GET /_apis/audit/streams`.
+/// `consumerInputs` (which carries Splunk HEC tokens, Event Grid access keys, and Azure Monitor
+/// shared keys) and `displayName` (which can be the destination URL) are intentionally omitted so
+/// serde drops them at the wire boundary.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawAuditStream {
+    id: i64,
+    #[serde(default)]
+    consumer_type: Option<String>,
+    status: RawAuditStreamStatus,
+    #[serde(default)]
+    status_reason: Option<String>,
+    #[serde(default)]
+    updated_time: Option<String>,
+}
+
+impl RawAuditStream {
+    fn into_model(self) -> Result<AuditStream, SourceError> {
+        let Some(consumer_type) = clean_optional_field(self.consumer_type, "consumerType")? else {
+            return Err(SourceError::InvalidResponse {
+                detail: "Azure DevOps audit stream response omitted consumerType".to_owned(),
+            });
+        };
+        let status = self.status.into_canonical()?;
+        let status_reason = sanitize_optional_text(self.status_reason);
+        let updated_time = match clean_optional_field(self.updated_time, "updatedTime")? {
+            Some(raw) => Some(parse_ado_timestamp(&raw)?),
+            None => None,
+        };
+        Ok(AuditStream {
+            id: self.id,
+            consumer_type,
+            status,
+            status_reason,
+            updated_time,
+        })
+    }
 }
 
 #[derive(Deserialize)]
