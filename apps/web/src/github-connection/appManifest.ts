@@ -24,20 +24,32 @@ export function validOwner(owner: string): boolean {
 }
 
 /**
+ * Builds the GitHub App manifest for this installation's origin, omitting `hook_attributes` because Open
+ * Compliance does not use GitHub webhooks and GitHub rejects private or loopback webhook URLs even when inactive.
+ */
+export function buildAppManifest(
+  shipped: Record<string, unknown>,
+  name: string,
+  origin: string,
+): Record<string, unknown> {
+  const manifest: Record<string, unknown> = {
+    ...shipped,
+    name,
+    url: origin,
+    redirect_url: `${origin}${RETURN_VIEW}`,
+  };
+  delete manifest.hook_attributes;
+  return manifest;
+}
+
+/**
  * Sends the operator to GitHub with the shipped manifest, named and pointed back at this installation. GitHub
  * creates the App with exactly the manifest's read-only permissions and no webhook, then returns here with a code.
  */
 export async function startAppCreation(owner: string, name: string, signal: AbortSignal): Promise<void> {
   const payload = await connectorRequest(MANIFEST_PATH, { signal });
   if (!isRecord(payload) || !isRecord(payload.manifest)) throw new Error("Invalid GitHub App manifest");
-  const origin = window.location.origin;
-  const manifest = {
-    ...payload.manifest,
-    name,
-    url: origin,
-    redirect_url: `${origin}${RETURN_VIEW}`,
-    hook_attributes: { ...(isRecord(payload.manifest.hook_attributes) ? payload.manifest.hook_attributes : {}), url: origin, active: false },
-  };
+  const manifest = buildAppManifest(payload.manifest, name, window.location.origin);
   const state = crypto.randomUUID();
   sessionStorage.setItem(STATE_KEY, state);
   const base = owner

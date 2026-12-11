@@ -107,14 +107,14 @@ export default function CheckPeek({
       ) : loadFailed ? (
         <PageFailure
           kind="load"
-          title="Could not load the check."
+          title="Could not load the check"
           isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()}
         />
       ) : unavailable || !check ? (
         <PageFailure
           kind="denied"
-          title="Check unavailable."
+          title="Check unavailable"
           description="It may not exist in this workspace, or you may not have access to it."
         />
       ) : (
@@ -123,7 +123,7 @@ export default function CheckPeek({
             {refreshFailed && (
               <PageFailure
                 kind="refresh"
-                title="Could not refresh the check."
+                title="Could not refresh the check"
                 description={query.dataUpdatedAt > 0 ? undefined : "Showing the last loaded check."}
                 loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
                 isRetrying={query.isRefetching}

@@ -743,7 +743,7 @@ fn the_shipped_manifest_grants_exactly_the_read_permissions_the_github_rules_use
         .map(|permission| permission.trim_end_matches(":read").to_owned())
         .collect();
     assert_eq!(granted.keys().cloned().collect::<BTreeSet<_>>(), used);
-    assert_eq!(manifest["hook_attributes"]["active"], json!(false));
+    assert!(manifest.get("hook_attributes").is_none(), "{manifest}");
     assert_eq!(manifest["public"], json!(false));
     assert_eq!(manifest["default_events"], json!([]));
 }
@@ -3362,6 +3362,7 @@ async fn only_operators_of_the_workspace_read_run_and_convert() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(test.state.access.origin(), ORIGIN);
     let (status, manifest) = call(
         &test.router,
         &test.operator,
@@ -3371,10 +3372,11 @@ async fn only_operators_of_the_workspace_read_run_and_convert() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        manifest["manifest"]["hook_attributes"]["active"],
-        json!(false)
+    assert!(
+        manifest["manifest"].get("hook_attributes").is_none(),
+        "{manifest}"
     );
+    assert_eq!(manifest["manifest"]["default_events"], json!([]));
     test.server.abort();
 }
 

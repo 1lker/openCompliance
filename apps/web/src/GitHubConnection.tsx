@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -9,6 +8,7 @@ import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
+import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, notifyInventoryNotLoaded, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
 import { isRecord } from "./shared/decoders";
@@ -35,23 +35,16 @@ import { Actions, ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
-import { viewDescription, views } from "./workspace-nav";
+import { viewDescription } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
 const GITHUB_MARK = { kind: "connector", id: "github" } as const;
-const GITHUB_BREADCRUMBS = (
-  <Breadcrumbs label="Connector navigation">
-    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
-    <BreadcrumbItem isCurrent>GitHub connection</BreadcrumbItem>
-  </Breadcrumbs>
-);
 const GITHUB_HEADER = {
-  title: "GitHub connection",
+  title: providerDisplay.github.label,
   mark: GITHUB_MARK,
   description: viewDescription("github"),
-  breadcrumbs: GITHUB_BREADCRUMBS,
 } as const;
 
 type ConnectionScope = { workspaceId: string; memberId: string };
