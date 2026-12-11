@@ -294,15 +294,15 @@ mod tests {
             ),
             (
                 Purpose::NotificationDestinationUrl,
-                b"ws-1\0dest\042".as_slice(),
-                b"ws-1\0dest\043".as_slice(),
+                b"ws-1\0dest\x0042".as_slice(),
+                b"ws-1\0dest\x0043".as_slice(),
                 b"https://hooks.slack.com/services/T000/B000/XXX".as_slice(),
                 Purpose::NotificationWebhookSecret,
             ),
             (
                 Purpose::NotificationWebhookSecret,
-                b"ws-1\0whsec\042".as_slice(),
-                b"ws-1\0dest\042".as_slice(),
+                b"ws-1\0whsec\x0042".as_slice(),
+                b"ws-1\0dest\x0042".as_slice(),
                 b"whsec-signing-secret-value".as_slice(),
                 Purpose::NotificationSmtpPassword,
             ),
@@ -351,8 +351,8 @@ mod tests {
     fn unsubscribe_hmac_key_verifies_and_isolates_purpose_and_secret() {
         let secret = EncryptionSecret::from_bytes(&[13; SHA256_OUTPUT_LEN]);
         let wrong_secret = EncryptionSecret::from_bytes(&[14; SHA256_OUTPUT_LEN]);
-        let payload = b"ws-1\0member-1\0work_digest\01\01700000000";
-        let wrong_payload = b"ws-2\0member-1\0work_digest\01\01700000000";
+        let payload = b"ws-1\0member-1\0work_digest\x001\x001700000000";
+        let wrong_payload = b"ws-2\0member-1\0work_digest\x001\x001700000000";
 
         let key = secret.hmac_key(Purpose::NotificationUnsubscribeKey);
         let wrong_key = wrong_secret.hmac_key(Purpose::NotificationUnsubscribeKey);

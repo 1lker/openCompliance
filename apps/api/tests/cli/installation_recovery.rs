@@ -974,7 +974,7 @@ async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tamper
 
             let wrong_aad_url = server_secret::seal(
                 &good_secret.key(Purpose::NotificationDestinationUrl),
-                format!("{workspace}\0dest\0999").as_bytes(),
+                format!("{workspace}\0dest\x00999").as_bytes(),
                 slack_url_text.as_bytes(),
             )
             .unwrap();
