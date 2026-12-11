@@ -71,7 +71,16 @@ async fn run_not_null_violation_returns_500_and_logs_error() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn not_null_violation_returns_500_and_logs_error() {
-    run_not_null_violation_returns_500_and_logs_error().await;
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "program_controls",
+        run_not_null_violation_returns_500_and_logs_error,
+        "SELECT count(*) FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'program_controls'
+           AND t.tgname LIKE 'fixture_null_title_trg_%'",
+    )
+    .await;
 }
 
 async fn not_null_violation_returns_500_and_logs_error_in_scratch(scratch: ScratchPool) {
@@ -169,7 +178,16 @@ async fn run_internal_write_and_read_constraint_failures_return_500_and_log() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn internal_write_and_read_constraint_failures_return_500_and_log() {
-    run_internal_write_and_read_constraint_failures_return_500_and_log().await;
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "access_events",
+        run_internal_write_and_read_constraint_failures_return_500_and_log,
+        "SELECT count(*) FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'access_events'
+           AND con.conname LIKE 'fixture_500_%'",
+    )
+    .await;
 }
 
 async fn internal_write_and_read_constraint_failures_return_500_and_log_in_scratch(
@@ -1474,34 +1492,4 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log_in_scrat
         )
         .await;
     }
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn ddl_isolation_error_contract_not_null_does_not_block_shared_main_readers() {
-    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
-        "program_controls",
-        run_not_null_violation_returns_500_and_logs_error,
-        "SELECT count(*) FROM pg_trigger t
-         JOIN pg_class c ON c.oid = t.tgrelid
-         WHERE c.relnamespace = 'public'::regnamespace
-           AND c.relname = 'program_controls'
-           AND t.tgname LIKE 'fixture_null_title_trg_%'",
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn ddl_isolation_error_contract_500_does_not_block_shared_main_readers() {
-    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
-        "access_events",
-        run_internal_write_and_read_constraint_failures_return_500_and_log,
-        "SELECT count(*) FROM pg_constraint con
-         JOIN pg_class c ON c.oid = con.conrelid
-         WHERE c.relnamespace = 'public'::regnamespace
-           AND c.relname = 'access_events'
-           AND con.conname LIKE 'fixture_500_%'",
-    )
-    .await;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { ApiError, Check, CheckCursor, CheckStatus, CheckSummary, WorkspaceAccess } from "../api";
+import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import { hrefForViewSearch } from "../routes/paths";
@@ -8,7 +8,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Page, SplitView } from "../ui/layout";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
-import { evidencePageSearch } from "./route";
+import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
 
 function focusCompactDetail(heading: HTMLHeadingElement | null) {
@@ -19,7 +19,7 @@ export default function EvidenceWorkspace({
   checks,
   cursor,
   nextCursor,
-  result = null,
+  filters = EMPTY_EVIDENCE_FILTERS,
   check,
   retentionDueAt,
   openingId,
@@ -31,7 +31,7 @@ export default function EvidenceWorkspace({
   tabs,
   onFocusRestored,
   onSelect,
-  onResultChange,
+  onFiltersChange,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -40,8 +40,8 @@ export default function EvidenceWorkspace({
   /** The cursor this page starts after; null on the newest page. */
   cursor: CheckCursor | null;
   nextCursor: CheckCursor | null;
-  /** The check result filter active in the URL, or null when showing every result. */
-  result?: CheckStatus | null;
+  /** The check filters active in the URL. */
+  filters?: EvidenceFilters;
   /** The opened check; absent while the detail of `openingId` is being read. */
   check?: Check;
   /** Scheduled deletion date for the opened check under the connector_receipts retention rule. */
@@ -58,7 +58,7 @@ export default function EvidenceWorkspace({
   tabs?: ReactNode;
   onFocusRestored: () => void;
   onSelect: (check: CheckSummary) => void;
-  onResultChange?: (result: CheckStatus | null) => void;
+  onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
   onEvidenceSynced: (evidence: Check) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -118,7 +118,7 @@ export default function EvidenceWorkspace({
     return <WorkspacePending view="evidence" />;
   }
 
-  const checksHref = hrefForViewSearch(evidencePageSearch(cursor, result));
+  const checksHref = hrefForViewSearch(evidencePageSearch(cursor, filters));
 
   return (
     <Page type="split" tabs={tabs}>
@@ -128,9 +128,9 @@ export default function EvidenceWorkspace({
             checks={checks}
             cursor={cursor}
             selectedId={openingId ?? check?.id ?? ""}
-            result={result}
-            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, result)) : undefined}
-            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, result)) : undefined}
+            filters={filters}
+            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
+            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
             selectedLinkRef={selectedLinkRef}
             onSelect={(selected) => {
               onSelect(selected);
@@ -141,7 +141,7 @@ export default function EvidenceWorkspace({
                 focusCompactDetail(headingRef.current);
               });
             }}
-            onResultChange={onResultChange}
+            onFiltersChange={onFiltersChange}
           />
         )}
         detail={check ? (

@@ -214,9 +214,11 @@ async function selectOption(page: Page, scope: Page | Locator, fieldName: RegExp
 }
 
 async function selectPerson(page: Page, scope: Page | Locator, fieldLabel: string) {
+  const token = chosenPerson(scope, fieldLabel);
+  if (await token.isVisible()) return;
   const escaped = fieldLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await selectOption(page, scope, new RegExp(`^${escaped}`));
-  await expect(chosenPerson(scope, fieldLabel)).toBeFocused();
+  await expect(token).toBeFocused();
 }
 
 async function fillDate(scope: Page | Locator, label: string | RegExp, isoDate: string) {

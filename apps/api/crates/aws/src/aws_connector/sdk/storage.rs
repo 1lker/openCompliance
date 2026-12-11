@@ -35,7 +35,7 @@ use super::{
     resources::{PROBE_PAGE, granted_or_not_found},
 };
 use crate::aws_connector::source::{
-    CallError, DaxCluster, Domain, FileSystem, Page, RecoveryPoint, RedshiftCluster,
+    CallError, DaxCluster, Domain, DomainDetails, FileSystem, Page, RecoveryPoint, RedshiftCluster,
     ReplicationGroup, Workgroup,
 };
 
@@ -272,25 +272,47 @@ fn domain_read(client: &aws_sdk_opensearch::Client, domain: &str) -> DescribeDom
     client.describe_domain().domain_name(domain)
 }
 
-/// `EncryptionAtRestOptions.Enabled` as DescribeDomain gives it; None when the answer has no
-/// domain status, no encryption options or no flag.
-fn domain_encryption(output: &DescribeDomainOutput) -> Option<bool> {
-    output
-        .domain_status()
-        .and_then(|status| status.encryption_at_rest_options())
-        .and_then(|options| options.enabled())
+/// `EncryptionAtRestOptions.Enabled` and `VPCOptions` as DescribeDomain gives them.
+fn domain_status_details(output: &DescribeDomainOutput) -> DomainDetails {
+    let Some(status) = output.domain_status() else {
+        return DomainDetails {
+            has_status: false,
+            encrypted_at_rest: None,
+            has_vpc_options: false,
+            vpc_id: None,
+        };
+    };
+    let encrypted_at_rest = status
+        .encryption_at_rest_options()
+        .and_then(|options| options.enabled());
+    let (has_vpc_options, vpc_id) = match status.vpc_options() {
+        Some(vpc) => (
+            true,
+            vpc.vpc_id()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned),
+        ),
+        None => (false, None),
+    };
+    DomainDetails {
+        has_status: true,
+        encrypted_at_rest,
+        has_vpc_options,
+        vpc_id,
+    }
 }
 
-/// Whether one domain in the Region of `config` is encrypted at rest.
-pub(super) async fn domain_encrypted(
+/// Encryption at rest and VPC placement details of one domain in the Region of `config`.
+pub(super) async fn domain_details(
     config: &SdkConfig,
     domain: &str,
-) -> Result<Option<bool>, CallError> {
+) -> Result<DomainDetails, CallError> {
     let output = domain_read(&aws_sdk_opensearch::Client::new(config), domain)
         .send()
         .await
         .map_err(|error| classify(&error))?;
-    Ok(domain_encryption(&output))
+    Ok(domain_status_details(&output))
 }
 
 /// One page of DescribeClusters.
@@ -640,18 +662,19 @@ mod tests {
 
     use aws_sdk_elasticache::types::StorageEncryptionType;
     use aws_sdk_opensearch::types::{
-        DomainInfo, DomainStatus, EncryptionAtRestOptions, EngineType,
+        DomainInfo, DomainStatus, EncryptionAtRestOptions, EngineType, VpcDerivedInfo,
     };
 
     use super::{
         CallError, DAX_CLUSTERS_PAGE, DaxCluster, DaxClustersOutput, DescribeClustersOutput,
         DescribeDomainOutput, DescribeFileSystemsOutput, DescribeReplicationGroupsOutput, Domain,
-        FileSystem, ListDomainNamesOutput, PROBE_NAME, REDSHIFT_CLUSTERS_PAGE,
+        DomainDetails, FileSystem, ListDomainNamesOutput, PROBE_NAME, REDSHIFT_CLUSTERS_PAGE,
         REPLICATION_GROUPS_PAGE, RedshiftCluster, ReplicationGroup, SHORT_PROBE_NAME, StorageProbe,
-        dax_clusters_listing, dax_clusters_page, dax_clusters_probe, domain_encryption,
-        domain_read, domains_listing, file_systems_listing, file_systems_page, file_systems_probe,
-        redshift_clusters_listing, redshift_clusters_page, redshift_clusters_probe,
-        replication_groups_listing, replication_groups_page, replication_groups_probe,
+        dax_clusters_listing, dax_clusters_page, dax_clusters_probe, domain_read,
+        domain_status_details, domains_listing, file_systems_listing, file_systems_page,
+        file_systems_probe, redshift_clusters_listing, redshift_clusters_page,
+        redshift_clusters_probe, replication_groups_listing, replication_groups_page,
+        replication_groups_probe,
     };
     use aws_sdk_dax::types::{ClusterEndpointEncryptionType, SseDescription, SseStatus};
 
@@ -928,29 +951,68 @@ mod tests {
         );
     }
 
-    /// DescribeDomain's flag is read as given; missing options or a missing flag stay unknown.
+    /// DescribeDomain's encryption flag and VPC options are read as given; missing status,
+    /// missing options, or a missing flag stay unknown.
     #[test]
     fn a_domain_keeps_its_encryption_unknown_when_the_service_did_not_say() {
         assert_eq!(
-            domain_encryption(&described(Some(
+            domain_status_details(&described(Some(
                 EncryptionAtRestOptions::builder().enabled(true).build()
             ))),
-            Some(true)
+            DomainDetails {
+                has_status: true,
+                encrypted_at_rest: Some(true),
+                has_vpc_options: false,
+                vpc_id: None,
+            }
         );
         assert_eq!(
-            domain_encryption(&described(Some(
+            domain_status_details(&described(Some(
                 EncryptionAtRestOptions::builder().enabled(false).build()
-            ))),
+            )))
+            .encrypted_at_rest,
             Some(false)
         );
         assert_eq!(
-            domain_encryption(&described(Some(EncryptionAtRestOptions::builder().build()))),
+            domain_status_details(&described(Some(EncryptionAtRestOptions::builder().build())))
+                .encrypted_at_rest,
             None
         );
-        assert_eq!(domain_encryption(&described(None)), None);
         assert_eq!(
-            domain_encryption(&DescribeDomainOutput::builder().build()),
+            domain_status_details(&described(None)).encrypted_at_rest,
             None
+        );
+        assert_eq!(
+            domain_status_details(&DescribeDomainOutput::builder().build()),
+            DomainDetails {
+                has_status: false,
+                encrypted_at_rest: None,
+                has_vpc_options: false,
+                vpc_id: None,
+            }
+        );
+        let in_vpc = DescribeDomainOutput::builder()
+            .domain_status(
+                DomainStatus::builder()
+                    .domain_id("111122223333/search")
+                    .domain_name("search")
+                    .arn("arn:aws:es:us-east-1:111122223333:domain/search")
+                    .encryption_at_rest_options(
+                        EncryptionAtRestOptions::builder().enabled(true).build(),
+                    )
+                    .vpc_options(VpcDerivedInfo::builder().vpc_id("vpc-12345678").build())
+                    .build()
+                    .unwrap(),
+            )
+            .build();
+        assert_eq!(
+            domain_status_details(&in_vpc),
+            DomainDetails {
+                has_status: true,
+                encrypted_at_rest: Some(true),
+                has_vpc_options: true,
+                vpc_id: Some("vpc-12345678".to_owned()),
+            }
         );
     }
 
