@@ -143,6 +143,11 @@ function RestoreDrillsSectionInner({
     [onAccessChange],
   );
 
+  const handleAccessRefresh = useCallback(() => {
+    setAttachingDrill(null);
+    onAccessChange();
+  }, [onAccessChange]);
+
   const handleAttached = useCallback(
     (control: Control) => {
       setAttachingDrill(null);
@@ -361,6 +366,7 @@ function RestoreDrillsSectionInner({
         onClose={() => setAttachingDrill(null)}
         onAttached={handleAttached}
         onScopeFailure={handleScopeFailure}
+        onAccessRefresh={handleAccessRefresh}
       />
     </>
   );

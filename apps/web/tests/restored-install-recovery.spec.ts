@@ -510,8 +510,13 @@ test("non-administrator sees paused state with no action and non-administrators 
 
 test("attach picker limits controls to those the administrator can change and stale-ownership 403 stays inline without refusing Settings › Workspace", async ({ page }) => {
   let currentSession: WorkspaceAccess = adminControlOwner;
+  let nextAttachSession: WorkspaceAccess | undefined;
   let sessionReads = 0;
 
+  const demotedPureAdmin: WorkspaceAccess = {
+    ...pureAdmin,
+    memberId: adminControlOwner.memberId,
+  };
   const ownedControl = {
     ...sampleControl,
     id: "7",
@@ -532,6 +537,24 @@ test("attach picker limits controls to those the administrator can change and st
     sessionReads += 1;
     return route.fulfill({ json: currentSession });
   });
+  await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => {
+    const canAdmin = currentSession.capabilities?.some((grant) => grant.capability === "workspace_administration");
+    if (!canAdmin) {
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    }
+    return route.fulfill({
+      json: {
+        access: currentSession,
+        checkedAt: "2026-12-09T12:00:00Z",
+        ready: true,
+        probes: [{ id: "active_operator", status: "ok", code: "operator_present" }],
+        nextStep: "open_evidence",
+      },
+    });
+  });
+  await page.route(/\/api\/handoff-signing-keys(?:\?|$)/, (route) => route.fulfill({
+    json: { access: currentSession, configured: true, keys: [], nextAfter: null },
+  }));
   await page.route("**/api/installation/identity", (route) => route.fulfill({
     json: {
       access: currentSession,
@@ -550,10 +573,16 @@ test("attach picker limits controls to those the administrator can change and st
       owners: [ownedControl.owner, otherOwnerControl.owner],
     },
   }));
-  await page.route(/\/api\/controls\/([^/]+)\/restore-drills$/, (route) => route.fulfill({
-    status: 403,
-    json: { error: "role_not_allowed" },
-  }));
+  await page.route(/\/api\/controls\/([^/]+)\/restore-drills$/, (route) => {
+    if (nextAttachSession) {
+      currentSession = nextAttachSession;
+      nextAttachSession = undefined;
+    }
+    return route.fulfill({
+      status: 403,
+      json: { error: "role_not_allowed" },
+    });
+  });
 
   await page.goto("/settings/workspace");
   const drillsRegion = page.getByRole("region", { name: "Restore drills" });
@@ -571,7 +600,7 @@ test("attach picker limits controls to those the administrator can change and st
   await expect(drawer.getByRole("checkbox", { name: new RegExp(otherOwnerControl.title) })).toHaveCount(0);
 
   // Race: control ownership was reassigned while the drawer was open, so POST returns 403 role_not_allowed
-  // while the session still holds workspace administration.
+  // while the session still holds attachRestoreDrill capability.
   const readsBeforeSubmit = sessionReads;
   await drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) }).click();
   await drawer.getByRole("button", { name: "Attach as evidence" }).click();
@@ -589,11 +618,29 @@ test("attach picker limits controls to those the administrator can change and st
   await expect(drillsRegion).toBeVisible();
   await expect(peek).toBeVisible();
 
-  // If the session itself has lost workspace administration, 403 role_not_allowed closes the drawer and updates access.
+  // If the administrator loses contribution:own_controls (demoted to pure Administrator), 403 role_not_allowed
+  // closes the drawer and refreshes session access while keeping Settings › Workspace accessible without Attach.
   await peek.getByRole("button", { name: "Attach as evidence" }).click();
   await expect(drawer).toBeVisible();
   await drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) }).click();
-  currentSession = controlOwner;
+  nextAttachSession = demotedPureAdmin;
+  await drawer.getByRole("button", { name: "Attach as evidence" }).click();
+
+  await expect(drawer).toBeHidden();
+  await expect(drillsRegion).toBeVisible();
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Attach as evidence" })).toHaveCount(0);
+
+  // If the session itself has lost workspace administration, 403 role_not_allowed closes the drawer and updates access.
+  currentSession = adminControlOwner;
+  await page.goto("/settings/workspace");
+  await expect(drillsRegion).toBeVisible();
+  await drillsRegion.getByRole("link").first().click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Attach as evidence" }).click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) }).click();
+  nextAttachSession = controlOwner;
   await drawer.getByRole("button", { name: "Attach as evidence" }).click();
 
   await expect(drawer).toBeHidden();

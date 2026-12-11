@@ -39,6 +39,7 @@ export function AttachDrillDrawer({
   onClose,
   onAttached,
   onScopeFailure,
+  onAccessRefresh,
 }: {
   access: WorkspaceAccess;
   drill: RestoreDrill | null;
@@ -46,6 +47,7 @@ export function AttachDrillDrawer({
   onClose: () => void;
   onAttached: (control: Control) => void;
   onScopeFailure: (failure: unknown) => boolean;
+  onAccessRefresh: () => void;
 }) {
   const [controls, setControls] = useState<Control[]>();
   const [loading, setLoading] = useState(false);
@@ -180,6 +182,10 @@ export function AttachDrillDrawer({
           if (signal.aborted) return;
           if (!sameMemberScope(access, session) || !reachesSection(session, "restoreDrills")) {
             onScopeFailure(failure);
+            return;
+          }
+          if (!reachesSection(session, "attachRestoreDrill") || !changesControl(session, selectedControl)) {
+            onAccessRefresh();
             return;
           }
           setError("Only the control owner can attach evidence to this control.");
