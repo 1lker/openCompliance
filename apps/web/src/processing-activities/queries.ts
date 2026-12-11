@@ -223,9 +223,10 @@ export function useHasRetiredProcessingActivitiesQuery(
   }, [access, failure, onAccessError, queryClient, scopeFailed]);
 
   return {
-    hasRetired: scopeFailed ? undefined : query.data,
+    hasRetired: scopeFailed || query.isError ? undefined : query.data,
     isLoading: enabled && !scopeFailed && query.data === undefined && !query.isError,
     isError: enabled && !scopeFailed && query.isError,
+    isFetching: enabled && !scopeFailed && query.isFetching,
     refetch: () => void query.refetch(),
   };
 }

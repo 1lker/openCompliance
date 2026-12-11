@@ -383,6 +383,8 @@ export default function ProcessingActivitiesPage({
 
   const needsRetiredCheck =
     hasLoaded
+    && query.status === "ready"
+    && !query.busy
     && !isFiltered
     && !route.before
     && activities.length === 0
@@ -394,12 +396,19 @@ export default function ProcessingActivitiesPage({
   );
   const checkingEmptyRegister = needsRetiredCheck && retiredCheck.isLoading;
   const retiredCheckFailed = needsRetiredCheck && retiredCheck.isError;
-  const hasRetiredActivities = needsRetiredCheck && retiredCheck.hasRetired === true;
-  const isEmptyRegister = needsRetiredCheck && retiredCheck.hasRetired === false;
+  const isEmptyRegister =
+    hasLoaded
+    && !isFiltered
+    && !route.before
+    && activities.length === 0
+    && (query.summary?.totalActive ?? 0) === 0
+    && !checkingEmptyRegister
+    && !retiredCheckFailed
+    && retiredCheck.hasRetired === false;
   const showToolbar =
     isFiltered
     || Boolean(route.before)
-    || (hasLoaded && !checkingEmptyRegister && !retiredCheckFailed && !isEmptyRegister);
+    || (hasLoaded && !checkingEmptyRegister && !isEmptyRegister);
 
   const showPeek = route.peekId !== null && !isDrawerOverlay(overlay);
   const activePeek = useMemo(
@@ -675,18 +684,22 @@ export default function ProcessingActivitiesPage({
         </>
       )}
       toolbar={showToolbar ? toolbar : undefined}
-      notice={(query.status === "error" || retiredCheckFailed) ? (
+      notice={query.status === "error" ? (
         <PageFailure
-          kind={hasLoaded && !retiredCheckFailed ? "refresh" : "load"}
+          kind={hasLoaded ? "refresh" : "load"}
           announcement="alert"
-          title={hasLoaded && !retiredCheckFailed
+          title={hasLoaded
             ? "Processing activities could not be refreshed."
             : "Processing activities could not be loaded."}
-          description={hasLoaded && !retiredCheckFailed ? "Showing the last loaded list." : undefined}
-          onRetry={() => {
-            if (query.status === "error") query.reload();
-            if (retiredCheckFailed) retiredCheck.refetch();
-          }}
+          description={hasLoaded ? "Showing the last loaded list." : undefined}
+          onRetry={() => query.reload()}
+        />
+      ) : retiredCheckFailed ? (
+        <PageFailure
+          kind="refresh"
+          title="Could not check for retired processing activities."
+          onRetry={() => retiredCheck.refetch()}
+          isRetrying={retiredCheck.isFetching}
         />
       ) : undefined}
       overlays={overlays}
@@ -740,17 +753,17 @@ export default function ProcessingActivitiesPage({
           description="Change or clear the filters to see more processing activities."
           actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
         />
-      ) : hasLoaded && hasRetiredActivities ? (
-        <EmptyState
-          headingLevel={2}
-          title="No active processing activities"
-          description="Switch Lifecycle status to Retired or All statuses to view retired activities."
-        />
       ) : isEmptyRegister ? (
         <EmptyState
           headingLevel={2}
           title="No processing activities yet"
           description="Add your first processing activity to start the GDPR Article 30 register."
+        />
+      ) : hasLoaded ? (
+        <EmptyState
+          headingLevel={2}
+          title="No active processing activities"
+          description="Switch Lifecycle status to Retired or All statuses to view retired activities."
         />
       ) : null}
     </Page>
