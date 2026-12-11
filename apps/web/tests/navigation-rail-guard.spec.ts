@@ -198,6 +198,14 @@ test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigat
   expect(scrollableWithPrivacy).toEqual(EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY);
   expect(scrollableWithPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(17);
 
+  const withPrivacyRecords = resolveWorkflowNavGroups(fullOperator, "overview", {
+    privacyActive: false,
+    hasPrivacyRecords: true,
+  });
+  expect(withPrivacyRecords.flatMap((group) => group.items.map((item) => item.label))).toEqual(
+    EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY,
+  );
+
   // IAN-280 guard: Members and Program scope live under Settings, never in the outer rail.
   const allKeys = [...workflowNavGroups.flatMap((g) => g.items), pinnedFooterItem];
   expect(allKeys).not.toContain("members");
@@ -352,7 +360,192 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await page.goto("/privacy/requests");
   await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("aria-current", "page");
+
+  // Processing activities alone (0 DSRs, GDPR inactive) also keep Privacy visible in the rail.
+  await page.route("**/api/processing-activities*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        summary: {
+          totalActive: 1,
+          controllerCount: 1,
+          processorCount: 0,
+          withoutLegalBasis: 0,
+          withoutRetention: 0,
+          overdueReview: 0,
+          dueSoonReview: 0,
+          neverReviewed: 0,
+          dpiaRequiredPending: 0,
+          dpiaCompleted: 0,
+          allActiveReviewedWithinInterval: true,
+        },
+        activities: [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
 });
+
+test(
+  "17-item rail with privacy records keeps the active last item, Settings, and account dock reachable",
+  { tag: "@matrix" },
+  async ({ page }) => {
+    const viewport = page.viewportSize() ?? { width: 1440, height: 1000 };
+    const compact = viewport.width < 1024;
+    if (!compact) {
+      await page.setViewportSize({ width: viewport.width, height: 900 });
+    }
+
+    await mockOperatorWorkspace(page);
+    await mockReadiness(page, operator);
+
+    let releaseAsyncRailData!: () => void;
+    const asyncRailData = new Promise<void>((resolve) => {
+      releaseAsyncRailData = resolve;
+    });
+
+    await page.route("**/api/framework-packs", (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          packs: [
+            makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
+            makePack("eu-gdpr", "2016/679", "GDPR", false),
+          ],
+        },
+      }),
+    );
+    await page.route("**/api/data-subject-requests*", async (route) => {
+      await asyncRailData;
+      return route.fulfill({
+        json: {
+          access: operator,
+          canReadRequesterDetails: true,
+          canManage: true,
+          settings: { dueSoonDays: null, retentionDays: null, updatedAt: null },
+          counts: {
+            total: 1,
+            open: 1,
+            onTrack: 0,
+            dueSoon: 0,
+            overdue: 1,
+            closedOnTime: 0,
+            closedLate: 0,
+            eligibleForRetention: 0,
+          },
+          requests: [],
+          total: 1,
+          nextBefore: null,
+        },
+      });
+    });
+    await page.route("**/api/example/roster", async (route) => {
+      await asyncRailData;
+      return route.fulfill({
+        json: {
+          workspaceId: operator.workspaceId,
+          members: [
+            { memberId: operator.memberId, displayName: "Priya Shah", role: "operator" },
+          ],
+        },
+      });
+    });
+
+    await page.goto("/trust-center");
+    await expect(page.getByRole("heading", { level: 1, name: "Trust Center", exact: true })).toBeVisible();
+    releaseAsyncRailData();
+
+    const container = compact
+      ? page.getByRole("dialog", { name: "Navigation", exact: true })
+      : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+
+    if (compact) {
+      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+      await expect(container).toBeVisible();
+    } else {
+      await expect(container).toBeVisible();
+    }
+
+    await expect(container.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    const trustLink = container.getByRole("link", { name: "Trust Center", exact: true });
+    const settingsLink = container.getByRole("link", { name: "Settings", exact: true });
+    const dock = container.locator(".workspace-rail-dock");
+
+    await expect(trustLink).toHaveAttribute("aria-current", "page");
+    await expect(settingsLink).toBeVisible();
+    await expect(dock).toBeVisible();
+
+    // Wait for async roster growth + Privacy insertion + RailSelectedItemAligner realignment to settle.
+    await expect.poll(async () => {
+      return trustLink.evaluate((el, isCompactDrawer) => {
+        const host = isCompactDrawer
+          ? document.querySelector<HTMLElement>(".astryx-mobile-nav-drawer")
+          : document.querySelector<HTMLElement>("nav.workspace-sidebar");
+        if (!host) return null;
+        let scroller: HTMLElement | null = el.parentElement;
+        while (scroller && scroller !== host) {
+          const overflowY = window.getComputedStyle(scroller).overflowY;
+          if (overflowY === "auto" || overflowY === "scroll") break;
+          scroller = scroller.parentElement;
+        }
+        if (!scroller || scroller === host) return null;
+
+        const settingsEl = [...host.querySelectorAll<HTMLElement>("a[href]")].find(
+          (link) => link.textContent?.trim() === "Settings",
+        );
+        const dockEl = host.querySelector<HTMLElement>(".workspace-rail-dock");
+        if (!settingsEl || !dockEl) return null;
+
+        const scrollerRect = scroller.getBoundingClientRect();
+        const trustRect = el.getBoundingClientRect();
+        const settingsRect = settingsEl.getBoundingClientRect();
+        const dockRect = dockEl.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          trustRect.left + trustRect.width / 2,
+          trustRect.top + trustRect.height / 2,
+        );
+        const settingsHit = document.elementFromPoint(
+          settingsRect.left + settingsRect.width / 2,
+          settingsRect.top + settingsRect.height / 2,
+        );
+        return {
+          trustInScroller: trustRect.top >= scrollerRect.top - 1 && trustRect.bottom <= scrollerRect.bottom + 1,
+          trustAboveSettings: trustRect.bottom <= settingsRect.top + 1,
+          trustHitsSelf: el.contains(hit),
+          settingsInViewport: settingsRect.top >= 0 && settingsRect.bottom <= window.innerHeight + 1,
+          settingsHitsSelf: settingsEl.contains(settingsHit),
+          dockInViewport: dockRect.top >= 0 && dockRect.bottom <= window.innerHeight + 1,
+        };
+      }, compact);
+    }).toEqual({
+      trustInScroller: true,
+      trustAboveSettings: true,
+      trustHitsSelf: true,
+      settingsInViewport: true,
+      settingsHitsSelf: true,
+      dockInViewport: true,
+    });
+
+    await trustLink.click({ trial: true });
+    await settingsLink.click({ trial: true });
+
+    // Scrolling the middle list back to the top keeps Settings and the account dock pinned in place.
+    const pinnedSettingsBox = await settingsLink.boundingBox();
+    const pinnedDockBox = await dock.boundingBox();
+    expect(pinnedSettingsBox).not.toBeNull();
+    expect(pinnedDockBox).not.toBeNull();
+
+    const myWorkLink = container.getByRole("link", { name: "My work", exact: true });
+    await myWorkLink.scrollIntoViewIfNeeded();
+    await myWorkLink.click({ trial: true });
+
+    expect(await settingsLink.boundingBox()).toEqual(pinnedSettingsBox);
+    expect(await dock.boundingBox()).toEqual(pinnedDockBox);
+  },
+);
 
 test("live non-operator rails omit Settings and match exact role subsets", async ({ page }) => {
   await mockOperatorWorkspace(page);

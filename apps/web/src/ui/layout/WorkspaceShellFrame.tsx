@@ -241,32 +241,102 @@ export function PublicRailDockSlot({
   );
 }
 
+function findRailScroller(container: HTMLElement): HTMLElement | null {
+  const items = container.querySelector<HTMLElement>(".workspace-rail-items");
+  if (!items) return null;
+  for (
+    let node: HTMLElement | null = items;
+    node;
+    node = node === container ? null : node.parentElement
+  ) {
+    const overflowY = window.getComputedStyle(node).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") {
+      return node;
+    }
+  }
+  return null;
+}
+
+function updateRailOverflowEdges(container: HTMLElement, scroller: HTMLElement) {
+  const hasTop = scroller.scrollTop > 1;
+  const hasBottom = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
+  if (hasTop) {
+    container.setAttribute("data-oc-rail-overflow-top", "true");
+  } else {
+    container.removeAttribute("data-oc-rail-overflow-top");
+  }
+  if (hasBottom) {
+    container.setAttribute("data-oc-rail-overflow-bottom", "true");
+  } else {
+    container.removeAttribute("data-oc-rail-overflow-bottom");
+  }
+}
+
 function RailSelectedItemAligner({
   selectedKey,
+  navSignature,
   isCompact,
   mobileNavOpen,
 }: {
   selectedKey: string | undefined;
+  navSignature: string;
   isCompact: boolean;
   mobileNavOpen: boolean;
 }) {
   const { isCollapsed } = useSideNavCollapse();
 
-  // Keep the selected outer rail item scrolled inside the visible scroll region above the dock.
+  // Keep the selected outer rail item scrolled inside the visible middle region above Settings
+  // and the account dock, and keep scroll-edge cues in step with viewport, dock, and nav changes.
   useEffect(() => {
-    if (!selectedKey) return;
     if (isCompact && !mobileNavOpen) return;
 
     let cancelled = false;
     let retryFrameId: number | null = null;
+    let attachedScroller: HTMLElement | null = null;
+    let attachedContainer: HTMLElement | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
-    const scheduleRetry = (allowRetry: boolean) => {
-      if (allowRetry) {
-        retryFrameId = window.requestAnimationFrame(() => alignSelectedRailItem(false));
+    const alignSelectedRailItem = (container: HTMLElement, scroller: HTMLElement) => {
+      if (selectedKey) {
+        const selected = scroller.querySelector<HTMLElement>('a[aria-current="page"]');
+        if (selected) {
+          const scrollerRect = scroller.getBoundingClientRect();
+          const itemRect = selected.getBoundingClientRect();
+          if (scrollerRect.height > 0 && itemRect.height > 0) {
+            const scrollerStyle = window.getComputedStyle(scroller);
+            const padTop = Number.parseFloat(scrollerStyle.paddingBlockStart) || 0;
+            const padBottom = Number.parseFloat(scrollerStyle.paddingBlockEnd) || 0;
+            const dock = container.querySelector<HTMLElement>(".workspace-rail-dock");
+            const dockRect = dock?.getBoundingClientRect();
+            const visibleBottom =
+              dockRect && dockRect.top > scrollerRect.top
+                ? Math.min(scrollerRect.bottom, dockRect.top)
+                : scrollerRect.bottom;
+
+            if (itemRect.top < scrollerRect.top) {
+              scroller.scrollTop -= Math.ceil(scrollerRect.top - itemRect.top + padTop);
+            } else if (itemRect.bottom > visibleBottom) {
+              scroller.scrollTop += Math.ceil(itemRect.bottom - visibleBottom + padBottom);
+            }
+          }
+        }
+      }
+      updateRailOverflowEdges(container, scroller);
+    };
+
+    const onScroll = () => {
+      if (attachedContainer && attachedScroller) {
+        updateRailOverflowEdges(attachedContainer, attachedScroller);
       }
     };
 
-    const alignSelectedRailItem = (allowRetry: boolean) => {
+    const scheduleRetry = (allowRetry: boolean) => {
+      if (allowRetry) {
+        retryFrameId = window.requestAnimationFrame(() => attachAndAlign(false));
+      }
+    };
+
+    const attachAndAlign = (allowRetry: boolean) => {
       if (cancelled) return;
       const container = isCompact
         ? document.querySelector<HTMLElement>(".astryx-mobile-nav-drawer")
@@ -275,55 +345,41 @@ function RailSelectedItemAligner({
         scheduleRetry(allowRetry);
         return;
       }
-      const selected = container.querySelector<HTMLElement>('a[aria-current="page"]');
-      if (!selected) {
-        scheduleRetry(allowRetry);
-        return;
-      }
 
-      let scroller: HTMLElement | null = null;
-      for (
-        let node: HTMLElement | null = selected.parentElement;
-        node;
-        node = node === container ? null : node.parentElement
-      ) {
-        const overflowY = window.getComputedStyle(node).overflowY;
-        if (overflowY === "auto" || overflowY === "scroll") {
-          scroller = node;
-          break;
-        }
-      }
+      const scroller = findRailScroller(container);
       if (!scroller) {
         scheduleRetry(allowRetry);
         return;
       }
 
       const scrollerRect = scroller.getBoundingClientRect();
-      const itemRect = selected.getBoundingClientRect();
-      if (scrollerRect.height <= 0 || itemRect.height <= 0) {
+      if (scrollerRect.height <= 0) {
         scheduleRetry(allowRetry);
         return;
       }
 
-      const dock = container.querySelector<HTMLElement>(".workspace-rail-dock");
-      const dockRect = dock?.getBoundingClientRect();
-      const visibleBottom =
-        dockRect && dockRect.top > scrollerRect.top
-          ? Math.min(scrollerRect.bottom, dockRect.top)
-          : scrollerRect.bottom;
-
-      if (itemRect.top < scrollerRect.top || itemRect.bottom > visibleBottom) {
-        selected.scrollIntoView({ block: "nearest" });
+      attachedContainer = container;
+      attachedScroller = scroller;
+      scroller.addEventListener("scroll", onScroll, { passive: true });
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => {
+          if (!cancelled) alignSelectedRailItem(container, scroller);
+        });
+        resizeObserver.observe(scroller);
       }
+
+      alignSelectedRailItem(container, scroller);
     };
 
-    const frameId = window.requestAnimationFrame(() => alignSelectedRailItem(isCompact));
+    const frameId = window.requestAnimationFrame(() => attachAndAlign(true));
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(frameId);
       if (retryFrameId !== null) window.cancelAnimationFrame(retryFrameId);
+      if (attachedScroller) attachedScroller.removeEventListener("scroll", onScroll);
+      resizeObserver?.disconnect();
     };
-  }, [selectedKey, isCompact, mobileNavOpen, isCollapsed]);
+  }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed]);
 
   return null;
 }
@@ -363,6 +419,12 @@ export function WorkspaceShellFrame({
       : publicLinks?.find((item) => item.isSelected)?.key
         ?? navGroups.flatMap((group) => group.items).find((item) => item.isSelected)?.key;
 
+  const navSignature = [
+    ...(publicLinks?.map((item) => item.key) ?? []),
+    ...navGroups.flatMap((group) => group.items.map((item) => item.key)),
+    pinnedFooterNav?.key ?? "",
+  ].join(",");
+
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
     setMobileNavOpen(open);
     if (open) return;
@@ -395,9 +457,10 @@ export function WorkspaceShellFrame({
         />
       ) : undefined}
       footer={(
-        <>
+        <div className="workspace-rail-footer" data-has-pinned-nav={pinnedFooterNav ? "true" : undefined}>
           <RailSelectedItemAligner
             selectedKey={selectedKey}
+            navSignature={navSignature}
             isCompact={isCompact}
             mobileNavOpen={mobileNavOpen}
           />
@@ -417,10 +480,10 @@ export function WorkspaceShellFrame({
             </div>
           )}
           {footer}
-        </>
+        </div>
       )}
     >
-      <div className="workspace-rail-nav-scope" data-oc-nav="rail">
+      <div className="workspace-rail-nav-scope workspace-rail-items" data-oc-nav="rail">
         {publicLinks?.map((link) => (
           <SideNavItem
             key={link.href}
