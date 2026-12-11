@@ -29,8 +29,9 @@ pub(super) const RETESTS: Source = Source {
 };
 
 /// Confirmed findings that are not resolved and have no remediation task yet, for their
-/// remediation owner to assign one. They have no due date. The owner's own queue only: the
-/// workspace queue already lists the finding for its tester.
+/// remediation owner to assign one when the owner may open a remediation task, and otherwise for
+/// every member who may, naming the owner (`owner_active` false). They have no due date. Each
+/// member's own queue only: the workspace queue already lists the finding for its tester.
 pub(super) const REMEDIATIONS: Source = Source {
     kind: WorkKind::Finding,
     action: WorkAction::AssignRemediation,
@@ -87,14 +88,22 @@ fn remediation_query() -> String {
                 NULL::text AS evidence_revision_digest,finding.title AS title,finding.scope AS detail,
                 NULL::date AS due_on,NULL::date AS waiting_since,
                 finding.remediation_owner_member_id AS owner_member_id,
-                NULL::boolean AS owner_active,FALSE AS can_move_due_date
+                {owner_may_assign} AS owner_active,FALSE AS can_move_due_date
          FROM external_findings finding
-         WHERE finding.workspace_id=$1 AND finding.remediation_owner_member_id=$2
+         WHERE finding.workspace_id=$1
+           AND (finding.remediation_owner_member_id=$2 OR NOT {owner_may_assign})
            AND {LATEST_OUTCOME}{NOT_RESOLVED}
            AND NOT EXISTS (
                SELECT 1 FROM remediation_tasks task
                WHERE (task.workspace_id,task.source_kind,task.source_id)
                    =(finding.workspace_id,'external_finding',finding.id)
-           )"
+           )",
+        owner_may_assign = format_args!(
+            "EXISTS (SELECT 1 FROM workspace_members member
+                     WHERE (member.workspace_id,member.member_id)
+                         =(finding.workspace_id,finding.remediation_owner_member_id)
+                       AND {})",
+            MANAGE_PROGRAM.member_sql("member"),
+        ),
     )
 }
