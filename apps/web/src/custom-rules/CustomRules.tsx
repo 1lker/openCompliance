@@ -83,7 +83,7 @@ export default function CustomRules({
 }: {
   access: WorkspaceAccess;
   catalog: ReturnType<typeof useCustomCatalog>;
-  recentlySavedRowId?: string | null;
+  recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {

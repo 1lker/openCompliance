@@ -361,7 +361,7 @@ function formatAwsPermission(permission: string): string | null {
   if (!verbMatch) return dedupeAdjacentWords(`Read ${serviceName} ${splitWords(action)}`);
   const [, rawVerb, rest] = verbMatch;
   const verb = rawVerb === "List" ? "List" : rawVerb === "Generate" ? "Generate" : "Read";
-  const noun = splitWords(rest);
+  const noun = splitWords(rest ?? "");
   return dedupeAdjacentWords(`${verb} ${serviceName} ${noun}`);
 }
 
