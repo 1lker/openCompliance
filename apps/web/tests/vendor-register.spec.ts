@@ -171,7 +171,7 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   expect(queries.at(-1)?.get("tier")).toBe("none");
 });
 
-test("vendor title links open a side peek with Open full record, survive reload, and close with Back, Escape or Close without leaving duplicate history", async ({ page }) => {
+test("vendor title links open a side peek with Open full record, survive reload, close without duplicate history, and link straight to the record below 640 px", async ({ page }) => {
   await mockFilteredRegister(page);
 
   await page.goto("/controls");
@@ -241,6 +241,25 @@ test("vendor title links open a side peek with Open full record, survive reload,
   await expect(link).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/controls$/);
+
+  // Below 640 px a heavy record title links straight to its page; direct peek links still open the peek
+  // and close back to the filtered list without leaving the app.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/vendors?status=proposed");
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
+  await link.click();
+  await expect(page).toHaveURL(/\/vendors\?status=proposed&vendor=12$/);
+  await expect(page.getByRole("heading", { name: "Courier Mail", level: 1 })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Courier Mail" })).toHaveCount(0);
+
+  await page.goto("/vendors?status=proposed&peek=vendor%3A12");
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL(/\/vendors\?status=proposed$/);
+  await expect(link).toBeVisible();
 });
 
 test("J and K step the side peek through adjacent vendors, update the address, and keep one Back step to the list", async ({ page }) => {
