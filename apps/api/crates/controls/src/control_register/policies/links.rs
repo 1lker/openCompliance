@@ -900,7 +900,9 @@ pub async fn restore(
         .ok_or_else(crate::control_register::not_found)?;
     match (ended_by, ended_request) {
         (None, _) => {}
-        (Some(by), Some(request)) if by == member.member_id && request == input.unlink_request_id => {
+        (Some(by), Some(request))
+            if by == member.member_id && request == input.unlink_request_id =>
+        {
             require_control(&mut tx, &member, control, true).await?;
             let relinked = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS (SELECT 1 FROM program_policy_control_links

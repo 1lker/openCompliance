@@ -552,7 +552,10 @@ pub(super) async fn current_head(
 
 /// The digest an owner batch is recorded under: the new owner and the record IDs in request order.
 pub(crate) fn owner_batch_digest(owner_member_id: &str, ids: &[i64]) -> Result<Vec<u8>, AppError> {
-    Ok(Sha256::digest(serde_json::to_vec(&(owner_member_id, ids)).map_err(|_| invalid())?).to_vec())
+    Ok(
+        Sha256::digest(serde_json::to_vec(&(owner_member_id, ids)).map_err(|_| invalid())?)
+            .to_vec(),
+    )
 }
 
 /// A recorded owner batch: its request digest and its answer.
@@ -710,7 +713,15 @@ pub async fn bulk_reassign_owner(
             }),
         }
     }
-    record_owner_batch(&mut tx, &member, "control", &input.request_id, &digest, &result).await?;
+    record_owner_batch(
+        &mut tx,
+        &member,
+        "control",
+        &input.request_id,
+        &digest,
+        &result,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, owner_batch_outcome(member, result)))
 }

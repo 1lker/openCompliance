@@ -860,8 +860,16 @@ async fn bulk_reassign_policy_owners_updates_active_skips_unchanged_and_retired_
         .collect();
     changed.sort();
     let mut expected = vec![
-        (active_one.clone(), "Policy One".to_owned(), "manager".to_owned()),
-        (active_two.clone(), "Policy Two".to_owned(), "manager".to_owned()),
+        (
+            active_one.clone(),
+            "Policy One".to_owned(),
+            "manager".to_owned(),
+        ),
+        (
+            active_two.clone(),
+            "Policy Two".to_owned(),
+            "manager".to_owned(),
+        ),
     ];
     expected.sort();
     assert_eq!(changed, expected);

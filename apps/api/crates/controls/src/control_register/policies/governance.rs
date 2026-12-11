@@ -455,12 +455,27 @@ pub async fn bulk_reassign_owner(
         .await
         .map_err(errors::database_input)?;
         let revision = head_revision(&mut tx, &member, policy_id).await?;
-        record_event(&mut tx, &member, policy_id, revision, "policy_owner_changed").await?;
+        record_event(
+            &mut tx,
+            &member,
+            policy_id,
+            revision,
+            "policy_owner_changed",
+        )
+        .await?;
         result.updated.push(ReassignedPolicy {
             id: policy_id.to_string(),
         });
     }
-    record_owner_batch(&mut tx, &member, "policy", &input.request_id, &digest, &result).await?;
+    record_owner_batch(
+        &mut tx,
+        &member,
+        "policy",
+        &input.request_id,
+        &digest,
+        &result,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, policy_owner_outcome(member, result)))
 }

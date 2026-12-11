@@ -188,8 +188,14 @@ impl Setup {
     }
 
     async fn restore(&self, policy: &str, link: &str, unlink_request: &str) -> (StatusCode, Value) {
-        self.restore_as(&self.operator, &self.workspace, policy, link, unlink_request)
-            .await
+        self.restore_as(
+            &self.operator,
+            &self.workspace,
+            policy,
+            link,
+            unlink_request,
+        )
+        .await
     }
 
     async fn restore_as(
@@ -711,7 +717,10 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
         assert_eq!(restored["link"][field], original[field], "{field}");
     }
     assert!(restored["link"]["unlinkedAt"].is_null(), "{restored}");
-    assert!(restored["link"]["unlinkedByMemberId"].is_null(), "{restored}");
+    assert!(
+        restored["link"]["unlinkedByMemberId"].is_null(),
+        "{restored}"
+    );
     assert_eq!(restored["link"]["current"], true);
 
     // The policy still has one link, current, and no ended copy of it.
@@ -733,12 +742,16 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
     assert!(
         linked_events
             .iter()
-            .all(|event| event["controlId"] == rules.as_str() && event["policyId"] == policy.as_str())
+            .all(|event| event["controlId"] == rules.as_str()
+                && event["policyId"] == policy.as_str())
     );
 
     // A retry of the same undo answers the current link and records nothing more.
     let (status, again) = setup.restore(&policy, &link, "unlink-1").await;
-    assert_eq!((status, &again["link"]), (StatusCode::OK, &restored["link"]));
+    assert_eq!(
+        (status, &again["link"]),
+        (StatusCode::OK, &restored["link"])
+    );
     assert_eq!(setup.events("policy_control_linked").await, 2);
 
     // Ended again by a later unlink, the first undo no longer applies.
@@ -754,13 +767,23 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
     assert_eq!(status, StatusCode::CREATED, "{relinked}");
     assert_eq!(
         setup.restore(&policy, &link, "unlink-2").await,
-        (StatusCode::CONFLICT, json!({"error":"control_already_linked"}))
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"control_already_linked"})
+        )
     );
     assert_eq!(setup.events("policy_control_linked").await, 3);
 
     // Another workspace's link answers exactly like a missing one and changes nothing.
     let elsewhere = access::random_token().unwrap();
-    let foreign = sign_in(&setup.pool, &setup.app, &elsewhere, "operator", Role::Operator).await;
+    let foreign = sign_in(
+        &setup.pool,
+        &setup.app,
+        &elsewhere,
+        "operator",
+        Role::Operator,
+    )
+    .await;
     let foreign_answer = setup
         .restore_as(&foreign, &elsewhere, &policy, &link, "unlink-2")
         .await;

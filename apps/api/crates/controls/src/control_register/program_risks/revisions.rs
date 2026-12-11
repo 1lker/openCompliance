@@ -608,7 +608,15 @@ pub async fn bulk_reassign_owner(
             revision: next_rev,
         });
     }
-    record_owner_batch(&mut tx, &member, "risk", &input.request_id, &digest, &result).await?;
+    record_owner_batch(
+        &mut tx,
+        &member,
+        "risk",
+        &input.request_id,
+        &digest,
+        &result,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, risk_owner_outcome(member, result)))
 }
