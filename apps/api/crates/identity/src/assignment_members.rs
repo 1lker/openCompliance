@@ -9,7 +9,10 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    errors, valid_id,
+    capabilities::{Capability, Reach},
+    errors,
+    route_guard::Admits,
+    valid_id,
 };
 
 pub(crate) const PAGE_SIZE: usize = 30;
@@ -22,6 +25,8 @@ pub struct MemberQuery {
     role: Role,
     prefix: Option<String>,
     after: Option<String>,
+    capability: Option<Capability>,
+    reach: Option<Reach>,
 }
 
 /// A member offered in the picker, by display name (empty when the member has not set one), with the
@@ -54,11 +59,13 @@ pub struct MemberPage {
         ("memberId" = String, Query, description = "Active operator member ID"),
         ("role" = Role, Query, description = "Role to include in the assignment picker"),
         ("prefix" = Option<String>, Query, description = "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters"),
-        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role and prefix")
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role, prefix, and capability filter"),
+        ("capability" = Option<Capability>, Query, description = "Restrict operator results to members whose presets grant this capability (requires role=operator)"),
+        ("reach" = Option<Reach>, Query, description = "Minimum reach required for capability; defaults to workspace (requires capability)")
     ),
     responses(
         (status = 200, description = "Up to 30 members of the active operator workspace with their display names, role and contact email, in ascending member ID order", body = MemberPage),
-        (status = 400, description = "Invalid role, prefix or cursor", body = ApiError),
+        (status = 400, description = "Invalid role, capability, reach, prefix or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator session binding changed", body = ApiError),
         (status = 404, description = "Member lookup unavailable in this scope", body = ApiError),
@@ -79,25 +86,38 @@ pub async fn list(
         return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     let prefix = query.prefix.as_deref().unwrap_or_default();
+    let requested_role = query.role;
     if prefix.chars().count() > 64
         || prefix.chars().any(char::is_control)
         || query.after.as_deref().is_some_and(|id| !valid_id(id))
+        || (query.reach.is_some() && query.capability.is_none())
+        || (query.capability.is_some() && requested_role != Role::Operator)
     {
         return Err(errors::invalid());
     }
-    let mut members = sqlx::query_as::<_, AssignmentMember>(
+    let capability_clause = match query.capability {
+        Some(capability) => {
+            let reach = query.reach.unwrap_or(Reach::Workspace);
+            format!(
+                " AND {}",
+                Admits::holding(capability, reach).member_sql("member")
+            )
+        }
+        None => String::new(),
+    };
+    let mut members = sqlx::query_as::<_, AssignmentMember>(&format!(
         "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name, member.role,
                 profile.contact_email
          FROM workspace_members member
          LEFT JOIN workspace_member_profiles profile
            ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)
-         WHERE member.workspace_id = $1 AND member.role = $2
+         WHERE member.workspace_id = $1 AND member.role = $2{capability_clause}
            AND ($3::text IS NULL OR member.member_id > $3)
            AND (starts_with(member.member_id, $4) OR starts_with(lower(profile.display_name), lower($4)))
-         ORDER BY member.member_id LIMIT $5",
-    )
+         ORDER BY member.member_id LIMIT $5"
+    ))
     .bind(&access.workspace_id)
-    .bind(query.role)
+    .bind(requested_role)
     .bind(query.after)
     .bind(prefix)
     .bind((PAGE_SIZE + 1) as i64)

@@ -7,6 +7,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 
 use super::{
+    DPIA_APPROVERS,
     export::{AsOfCutoff, ExportActivityRow, RenderedExport, render_export},
     normalize_ids, normalize_string_list, optional_text, payload_digest, required_name,
     types::{
@@ -1667,18 +1668,20 @@ pub async fn list_dpia_screenings(
     Ok((rows, next_before))
 }
 
-/// Returns true when the workspace has at least one active operator other than `member_id`.
-async fn has_other_active_operator(
+/// Returns true when the workspace has at least one active member other than `member_id` who holds
+/// the capability required to approve a DPIA (`DPIA_APPROVERS`).
+async fn has_other_active_dpia_approver(
     connection: &mut PgConnection,
     workspace_id: &str,
     member_id: &str,
 ) -> Result<bool, AppError> {
-    sqlx::query_scalar::<_, bool>(
+    let eligible = DPIA_APPROVERS.member_sql("m");
+    sqlx::query_scalar::<_, bool>(&format!(
         "SELECT EXISTS (
-             SELECT 1 FROM workspace_members
-             WHERE workspace_id = $1 AND role = 'operator' AND member_id <> $2
-         )",
-    )
+             SELECT 1 FROM workspace_members m
+             WHERE m.workspace_id = $1 AND m.member_id <> $2 AND {eligible}
+         )"
+    ))
     .bind(workspace_id)
     .bind(member_id)
     .fetch_one(connection)
@@ -1689,10 +1692,10 @@ async fn has_other_active_operator(
 /// Records a DPIA screening for `activity_id`.
 ///
 /// Enforces Acceptance #3: an activity flagged `special_categories && large_scale` cannot be
-/// marked `not_required` without BOTH a non-empty recorded `reason` AND a verified active
-/// workspace operator `approverMemberId` (returns 422 `dpia_override_requires_reason_and_approver`).
+/// marked `not_required` without BOTH a non-empty recorded `reason` AND a verified eligible
+/// DPIA approver `approverMemberId` (returns 422 `dpia_override_requires_reason_and_approver`).
 /// Self-approval requires `singleOperator: true` and is permitted only when the caller is the sole
-/// active operator in the workspace.
+/// active member eligible to approve DPIAs in the workspace.
 pub async fn record_dpia_screening(
     connection: &mut PgConnection,
     member: &Member,
@@ -1795,18 +1798,22 @@ pub async fn record_dpia_screening(
 
     if approver.as_deref() == Some(member.member_id.as_str())
         && (!input.single_operator
-            || has_other_active_operator(&mut *connection, &member.workspace_id, &member.member_id)
-                .await?)
+            || has_other_active_dpia_approver(
+                &mut *connection,
+                &member.workspace_id,
+                &member.member_id,
+            )
+            .await?)
     {
         return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }
 
     if let Some(approver_id) = approver.as_deref() {
-        access::require_workspace_role(
+        access::require_admitted_member(
             &mut *connection,
             &member.workspace_id,
             approver_id,
-            Role::Operator,
+            &DPIA_APPROVERS,
         )
         .await?;
     }
@@ -1984,17 +1991,21 @@ pub async fn record_dpia(
 
     if input.approver_member_id == member.member_id
         && (!input.single_operator
-            || has_other_active_operator(&mut *connection, &member.workspace_id, &member.member_id)
-                .await?)
+            || has_other_active_dpia_approver(
+                &mut *connection,
+                &member.workspace_id,
+                &member.member_id,
+            )
+            .await?)
     {
         return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }
 
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut *connection,
         &member.workspace_id,
         &input.approver_member_id,
-        Role::Operator,
+        &DPIA_APPROVERS,
     )
     .await?;
     require_risks(&mut *connection, &member.workspace_id, &risk_ids).await?;

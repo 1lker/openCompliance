@@ -334,3 +334,248 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
         unauthenticated
     );
 }
+
+fn path_with_capability(
+    workspace: &str,
+    member: &str,
+    role: &str,
+    prefix: Option<&str>,
+    after: Option<&str>,
+    capability: Option<&str>,
+    reach: Option<&str>,
+) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query
+        .append_pair("workspaceId", workspace)
+        .append_pair("memberId", member)
+        .append_pair("role", role);
+    if let Some(prefix) = prefix {
+        query.append_pair("prefix", prefix);
+    }
+    if let Some(after) = after {
+        query.append_pair("after", after);
+    }
+    if let Some(capability) = capability {
+        query.append_pair("capability", capability);
+    }
+    if let Some(reach) = reach {
+        query.append_pair("reach", reach);
+    }
+    format!("/api/workspace/members?{}", query.finish())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn assignment_members_capability_filter_matches_permission_matrix() {
+    use crate::capabilities::Preset;
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, None).await;
+
+    for (member_id, presets) in [
+        ("m-admin", &[Preset::Administrator][..]),
+        ("m-approver", &[Preset::Approver][..]),
+        ("m-cm", &[Preset::ComplianceManager][..]),
+        ("m-contrib", &[Preset::Contributor][..]),
+        ("m-owner", &[Preset::ControlOwner][..]),
+    ] {
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
+             VALUES ($1, $2, 'operator', $3)",
+        )
+        .bind(&workspace)
+        .bind(member_id)
+        .bind(presets)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role)
+         VALUES ($1, 'm-rev', 'reviewer'), ($1, 'm-tester', 'tester')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Unfiltered role=operator returns every internal member regardless of preset.
+    let (st, all_ops) = get(
+        &app,
+        &path_with_capability(&workspace, "priya", "operator", None, None, None, None),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{all_ops}");
+    assert_eq!(
+        all_ops["memberIds"],
+        json!(["m-admin", "m-approver", "m-cm", "m-contrib", "m-owner", "priya"])
+    );
+
+    // program_management defaults to workspace reach and matches only ComplianceManager holders.
+    for reach in [None, Some("workspace")] {
+        let (st, page) = get(
+            &app,
+            &path_with_capability(
+                &workspace,
+                "priya",
+                "operator",
+                None,
+                None,
+                Some("program_management"),
+                reach,
+            ),
+            Some(&operator),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{page}");
+        assert_eq!(page["memberIds"], json!(["m-cm", "priya"]));
+    }
+
+    // approval includes Approver and ComplianceManager, excluding Administrator/ControlOwner/Contributor.
+    let (st, approvers) = get(
+        &app,
+        &path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            None,
+            None,
+            Some("approval"),
+            None,
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{approvers}");
+    assert_eq!(approvers["memberIds"], json!(["m-approver", "m-cm", "priya"]));
+
+    // reach narrows contribution according to the permission matrix.
+    let (st, own_controls) = get(
+        &app,
+        &path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            None,
+            None,
+            Some("contribution"),
+            Some("own_controls"),
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{own_controls}");
+    assert_eq!(own_controls["memberIds"], json!(["m-cm", "m-owner", "priya"]));
+
+    let (st, assigned_work) = get(
+        &app,
+        &path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            None,
+            None,
+            Some("contribution"),
+            Some("assigned_work"),
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{assigned_work}");
+    assert_eq!(
+        assigned_work["memberIds"],
+        json!(["m-cm", "m-contrib", "m-owner", "priya"])
+    );
+
+    // prefix and cursor pagination work alongside capability filtering.
+    let (st, prefixed) = get(
+        &app,
+        &path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            Some("m-"),
+            None,
+            Some("program_management"),
+            Some("workspace"),
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{prefixed}");
+    assert_eq!(prefixed["memberIds"], json!(["m-cm"]));
+
+    let (st, paged) = get(
+        &app,
+        &path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            None,
+            Some("m-cm"),
+            Some("program_management"),
+            Some("workspace"),
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{paged}");
+    assert_eq!(paged["memberIds"], json!(["priya"]));
+
+    // Invalid combinations are refused with 400 invalid_request.
+    for invalid_path in [
+        path_with_capability(
+            &workspace,
+            "priya",
+            "reviewer",
+            None,
+            None,
+            Some("program_management"),
+            None,
+        ),
+        path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            None,
+            None,
+            None,
+            Some("workspace"),
+        ),
+        path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            None,
+            None,
+            Some("not_a_capability"),
+            None,
+        ),
+        path_with_capability(
+            &workspace,
+            "priya",
+            "operator",
+            None,
+            None,
+            Some("program_management"),
+            Some("not_a_reach"),
+        ),
+    ] {
+        let (st, err) = get(&app, &invalid_path, Some(&operator)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{invalid_path}: {err}");
+        assert_eq!(err["error"], "invalid_request");
+    }
+}

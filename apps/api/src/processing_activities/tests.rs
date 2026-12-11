@@ -13,6 +13,7 @@ use tower::ServiceExt;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    capabilities::Preset,
     config::DueSoonWindow,
     control_register::tests::{ORIGIN, call, sign_in},
 };
@@ -2281,4 +2282,363 @@ async fn record_review_idempotency_digest_hashes_caller_reviewed_on_not_server_t
     .await;
     assert_eq!(st, StatusCode::CONFLICT, "{conflict}");
     assert_eq!(conflict["error"], "request_id_reused");
+}
+
+async fn sign_in_presets(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    presets: &[Preset],
+) -> String {
+    let cookie = sign_in(pool, app, workspace, member, Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(presets)
+    .execute(pool)
+    .await
+    .unwrap();
+    cookie
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_solo_count() {
+    let f = fixture(None).await;
+    // Narrow priya to ComplianceManager alone (the preset granting program_management:workspace).
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind("priya")
+    .bind(&[Preset::ComplianceManager][..])
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Every role and internal preset that lacks program_management:workspace.
+    let reviewer = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Reviewer).await;
+    let tester = sign_in(&f.pool, &f.app, &f.workspace, "lena", Role::Tester).await;
+    let participant = sign_in(&f.pool, &f.app, &f.workspace, "marco", Role::Participant).await;
+    let admin = sign_in_presets(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "adm",
+        &[Preset::Administrator],
+    )
+    .await;
+    let control_owner =
+        sign_in_presets(&f.pool, &f.app, &f.workspace, "co", &[Preset::ControlOwner]).await;
+    let contributor =
+        sign_in_presets(&f.pool, &f.app, &f.workspace, "con", &[Preset::Contributor]).await;
+    let approver_only =
+        sign_in_presets(&f.pool, &f.app, &f.workspace, "app", &[Preset::Approver]).await;
+
+    let non_approvers: [(&str, &str, &str); 7] = [
+        ("reviewer", "daniel", &reviewer),
+        ("tester", "lena", &tester),
+        ("participant", "marco", &participant),
+        ("administrator", "adm", &admin),
+        ("control_owner", "co", &control_owner),
+        ("contributor", "con", &contributor),
+        ("approver", "app", &approver_only),
+    ];
+
+    let high_risk_answers = json!({
+        "systematicEvaluationOrProfiling": false,
+        "automatedDecisionMaking": false,
+        "systematicMonitoring": false,
+        "sensitiveOrSpecialCategoryData": true,
+        "largeScaleProcessing": true,
+        "matchingOrCombiningDatasets": false,
+        "vulnerableDataSubjects": false,
+        "innovativeTechnology": false,
+        "preventsExercisingRightOrService": false
+    });
+
+    let mut override_body = f.activity_body("cap-a1", "Clinical triage scoring", "controller");
+    override_body["specialCategories"] = json!(true);
+    override_body["largeScale"] = json!(true);
+    let (st, created_override) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(override_body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_override}");
+    let override_act_id = created_override["activity"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let mut dpia_body = f.activity_body("cap-a2", "Biometric access logs", "controller");
+    dpia_body["specialCategories"] = json!(true);
+    dpia_body["largeScale"] = json!(true);
+    let (st, created_dpia) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(dpia_body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{created_dpia}");
+    let dpia_act_id = created_dpia["activity"]["id"].as_str().unwrap().to_owned();
+
+    // Screen cap-a2 as required so POST .../dpia/records would otherwise accept valid payloads.
+    let (st, req_scr) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{dpia_act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "cap-scr-req",
+            "answers": high_risk_answers,
+            "outcome": "required",
+            "reason": "Requires full DPIA"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{req_scr}");
+
+    // 1. Every role or preset that may not approve gets 403 role_not_allowed on both write routes
+    //    even with valid singleOperator: true payloads.
+    for (label, member_id, cookie) in non_approvers {
+        let (st, resp) = call(
+            &f.app,
+            &format!("{ACTIVITIES}/{override_act_id}/dpia/screenings"),
+            Some(cookie),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": member_id,
+                "requestId": format!("cap-403-scr-{label}"),
+                "answers": high_risk_answers,
+                "outcome": "not_required",
+                "reason": "Attempted override by non-approver",
+                "approverMemberId": member_id,
+                "singleOperator": true
+            })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "{label} on POST dpia/screenings: {resp}"
+        );
+        assert_eq!(resp["error"], "role_not_allowed");
+
+        let (st, resp) = call(
+            &f.app,
+            &format!("{ACTIVITIES}/{dpia_act_id}/dpia/records"),
+            Some(cookie),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": member_id,
+                "requestId": format!("cap-403-rec-{label}"),
+                "description": "Biometric access assessment",
+                "necessityAndProportionality": "Restricted doors only",
+                "riskIds": [],
+                "measures": "Encrypted templates",
+                "decision": "approved",
+                "approverMemberId": member_id,
+                "singleOperator": true
+            })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "{label} on POST dpia/records: {resp}"
+        );
+        assert_eq!(resp["error"], "role_not_allowed");
+    }
+
+    // 2. Naming any non-approver role or internal non-approver preset as approverMemberId is
+    //    refused on both screening and DPIA record writes.
+    for (label, member_id, _) in non_approvers {
+        let (st, resp) = call(
+            &f.app,
+            &format!("{ACTIVITIES}/{override_act_id}/dpia/screenings"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": format!("cap-bad-scr-{label}"),
+                "answers": high_risk_answers,
+                "outcome": "not_required",
+                "reason": "Covered by prior sector assessment",
+                "approverMemberId": member_id
+            })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::NOT_FOUND,
+            "naming {label} ({member_id}) as screening approver must be refused: {resp}"
+        );
+
+        let (st, resp) = call(
+            &f.app,
+            &format!("{ACTIVITIES}/{dpia_act_id}/dpia/records"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": format!("cap-bad-rec-{label}"),
+                "description": "Biometric access assessment",
+                "necessityAndProportionality": "Restricted doors only",
+                "riskIds": [],
+                "measures": "Encrypted templates",
+                "decision": "approved",
+                "approverMemberId": member_id
+            })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::NOT_FOUND,
+            "naming {label} ({member_id}) as DPIA approver must be refused: {resp}"
+        );
+    }
+
+    // 3. The members route filtered by program_management:workspace returns only priya, and priya
+    //    can still solo-approve both the screening override and the DPIA record despite the
+    //    Administrator, ControlOwner, Contributor, Approver, and external members in the workspace.
+    let picker_url = format!(
+        "/api/workspace/members?workspaceId={}&memberId=priya&role=operator&capability=program_management&reach=workspace",
+        f.workspace
+    );
+    let (st, picker_before) = call(&f.app, &picker_url, Some(&f.operator), None).await;
+    assert_eq!(st, StatusCode::OK, "{picker_before}");
+    assert_eq!(picker_before["memberIds"], json!(["priya"]));
+
+    let (st, solo_scr) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{override_act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "cap-solo-scr",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "reason": "Covered by existing national health registry assessment",
+            "approverMemberId": "priya",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{solo_scr}");
+    assert_eq!(solo_scr["screening"]["singleOperator"], true);
+    assert_eq!(solo_scr["screening"]["approverMemberId"], "priya");
+
+    let (st, solo_rec) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{dpia_act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "cap-solo-rec",
+            "description": "Biometric access assessment",
+            "necessityAndProportionality": "Restricted doors only",
+            "riskIds": [],
+            "measures": "Encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "priya",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{solo_rec}");
+    assert_eq!(solo_rec["record"]["singleOperator"], true);
+    assert_eq!(solo_rec["record"]["approverMemberId"], "priya");
+
+    // 4. Adding a second ComplianceManager appears in the picker, blocks self-approval even with
+    //    singleOperator: true, and succeeds as an independent approver on both write routes.
+    let _cm2 = sign_in_presets(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "cm2",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    let (st, picker_after) = call(&f.app, &picker_url, Some(&f.operator), None).await;
+    assert_eq!(st, StatusCode::OK, "{picker_after}");
+    assert_eq!(picker_after["memberIds"], json!(["cm2", "priya"]));
+
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{override_act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "cap-two-cm-scr-self",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "reason": "Covered by existing national health registry assessment",
+            "approverMemberId": "priya",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    let (st, err) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{dpia_act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "cap-two-cm-rec-self",
+            "description": "Biometric access assessment",
+            "necessityAndProportionality": "Restricted doors only",
+            "riskIds": [],
+            "measures": "Encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "priya",
+            "singleOperator": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+
+    let (st, ind_scr) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{override_act_id}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "cap-two-cm-scr-ok",
+            "answers": high_risk_answers,
+            "outcome": "not_required",
+            "reason": "Covered by existing national health registry assessment",
+            "approverMemberId": "cm2"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{ind_scr}");
+    assert_eq!(ind_scr["screening"]["singleOperator"], false);
+    assert_eq!(ind_scr["screening"]["approverMemberId"], "cm2");
+
+    let (st, ind_rec) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{dpia_act_id}/dpia/records"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "cap-two-cm-rec-ok",
+            "description": "Biometric access assessment",
+            "necessityAndProportionality": "Restricted doors only",
+            "riskIds": [],
+            "measures": "Encrypted templates",
+            "decision": "approved",
+            "approverMemberId": "cm2"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{ind_rec}");
+    assert_eq!(ind_rec["record"]["singleOperator"], false);
+    assert_eq!(ind_rec["record"]["approverMemberId"], "cm2");
 }
