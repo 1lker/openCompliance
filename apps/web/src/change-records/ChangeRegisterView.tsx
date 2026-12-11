@@ -277,6 +277,7 @@ export default function ChangeRegisterView({
   function handleRecordSaved(saved: ChangeRecord, message: string) {
     setCreating(false);
     setActiveAction(null);
+    list.reinstate();
     list.remember(saved);
     markSaved(saved.id);
     invalidateListAndRecord(saved.id);
@@ -288,6 +289,7 @@ export default function ChangeRegisterView({
 
   function handleImported(result: CsvImportResult, message: string) {
     setImporting(false);
+    list.reinstate();
     invalidateListAndRecord();
     toast.done(message || `Imported ${result.createdCount} ${result.createdCount === 1 ? "change" : "changes"}.`);
   }
