@@ -16,7 +16,6 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
 import { CoverageText } from "../ui/status/CoverageText";
 import { ReadinessText } from "../ui/status/ReadinessText";
@@ -352,36 +351,34 @@ export default function MapRequirementDrawer({
             placeholder={packs.isPending ? "Loading frameworks" : "Choose an active framework"}
           />
           {chosenPack && (
-            <PeekBlock title="Requirements">
-              <RecordPicker
-                label="Requirements"
-                columns={{ record: "Requirement", result: "Coverage", date: null }}
-                records={pickerRecords}
-                selectedKeys={selectedSet}
-                count={selectedIds.length}
-                onToggle={toggleOne}
-                onToggleAll={toggleMany}
-                search={search}
-                onSearch={setSearch}
-                searchLabel="Search requirements"
-                searchDescription="Matches code, title, or section. Press Enter to search."
-                filters={[{
-                  label: "Coverage",
-                  options: COVERAGE_OPTIONS,
-                  value: coverageFilter,
-                  onChange: (values) => setCoverageFilter(values.filter(isCoverageFilter)),
-                }]}
-                loading={loadingReqs}
-                error={reqsError || undefined}
-                onRetry={() => setReqsAttempt((n) => n + 1)}
-                hasMore={false}
-                loadingMore={false}
-                onLoadMore={() => undefined}
-                isDisabled={busy}
-                emptyText="All requirements in this framework are mapped to this control."
-                noMatchText="No requirements match this search."
-              />
-            </PeekBlock>
+            <RecordPicker
+              label="Requirements"
+              columns={{ record: "Requirement", result: "Status", date: null }}
+              records={pickerRecords}
+              selectedKeys={selectedSet}
+              count={selectedIds.length}
+              onToggle={toggleOne}
+              onToggleAll={toggleMany}
+              search={search}
+              onSearch={setSearch}
+              searchLabel="Search requirements"
+              searchDescription="Matches code, title, or section. Press Enter to search."
+              filters={[{
+                label: "Coverage",
+                options: COVERAGE_OPTIONS,
+                value: coverageFilter,
+                onChange: (values) => setCoverageFilter(values.filter(isCoverageFilter)),
+              }]}
+              loading={loadingReqs}
+              error={reqsError || undefined}
+              onRetry={() => setReqsAttempt((n) => n + 1)}
+              hasMore={false}
+              loadingMore={false}
+              onLoadMore={() => undefined}
+              isDisabled={busy}
+              emptyText="All requirements in this framework are mapped to this control."
+              noMatchText="No requirements match this search."
+            />
           )}
         </>
       )}

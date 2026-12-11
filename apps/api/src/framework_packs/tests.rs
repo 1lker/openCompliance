@@ -1711,7 +1711,8 @@ async fn unmapping_a_control_updates_readiness_and_enforces_scope_and_roles() {
 
     // Import an active custom pack with one section and two requirements.
     let pack = "/api/framework-packs/custom/unmap-ops/2026";
-    let csv = "identifier,title,parent\nS1,Section one,\nR1,Requirement one,S1\nR2,Requirement two,S1\n";
+    let csv =
+        "identifier,title,parent\nS1,Section one,\nR1,Requirement one,S1\nR2,Requirement two,S1\n";
     let (status, imported) = call(
         &app,
         &format!("{PACKS}/imports"),
@@ -1812,19 +1813,39 @@ async fn unmapping_a_control_updates_readiness_and_enforces_scope_and_roles() {
             "{who} must be refused"
         );
     }
-    let missing_resp = delete_call(&app, &format!("{pack}/mappings/R1/999999999"), Some(&operator)).await;
-    assert_eq!(missing_resp, (StatusCode::NOT_FOUND, json!({"error": "not_found"})));
-    assert_eq!(delete_call(&app, &unmap_path, Some(&foreign)).await, missing_resp);
+    let missing_resp = delete_call(
+        &app,
+        &format!("{pack}/mappings/R1/999999999"),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(
+        missing_resp,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+    assert_eq!(
+        delete_call(&app, &unmap_path, Some(&foreign)).await,
+        missing_resp
+    );
 
     // Malformed control ID returns 400; section returns 409.
     assert_eq!(
-        delete_call(&app, &format!("{pack}/mappings/R1/not-an-id"), Some(&operator))
-            .await
-            .0,
+        delete_call(
+            &app,
+            &format!("{pack}/mappings/R1/not-an-id"),
+            Some(&operator)
+        )
+        .await
+        .0,
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        delete_call(&app, &format!("{pack}/mappings/S1/{control}"), Some(&operator)).await,
+        delete_call(
+            &app,
+            &format!("{pack}/mappings/S1/{control}"),
+            Some(&operator)
+        )
+        .await,
         (
             StatusCode::CONFLICT,
             json!({"error": "requirement_is_section"})
@@ -1861,7 +1882,10 @@ async fn unmapping_a_control_updates_readiness_and_enforces_scope_and_roles() {
     assert_eq!(removed["mapping"]["controlId"], control);
 
     // A second unmap reports 404.
-    assert_eq!(delete_call(&app, &unmap_path, Some(&operator)).await, missing_resp);
+    assert_eq!(
+        delete_call(&app, &unmap_path, Some(&operator)).await,
+        missing_resp
+    );
 
     // Control requirements list, gap view counts, pack summary and readiness all reflect the unmap.
     let (status, for_control) = call(

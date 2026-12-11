@@ -88,8 +88,7 @@ export default function LinkPolicyDrawer({
   const pickerRecords: PickerRecord[] = useMemo(() => visiblePolicies.map((policy) => ({
     key: policy.id,
     title: policy.title,
-    kind: "Policy",
-    reference: policy.owner ? personName(policy.owner) : undefined,
+    kind: policy.owner ? personName(policy.owner) : "",
     result: <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />,
     date: <PolicyNextReview policy={policy} />,
   })), [visiblePolicies]);
