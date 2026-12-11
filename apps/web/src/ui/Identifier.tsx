@@ -3,6 +3,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { useClipboard } from "@astryxdesign/core/hooks";
+import type { ReactNode } from "react";
 import { BreakAtSeparators } from "./BreakAtSeparators";
 import { truncateMiddle } from "./truncate";
 import "./ui.css";
@@ -29,6 +30,43 @@ export function Identifier({ value, label, isWhole = false }: { value: string; l
         variant="ghost"
         size="sm"
         onClick={() => void copy(value)}
+      />
+    </HStack>
+  );
+}
+
+/**
+ * Pairs an inline value (such as a link inside `Facts`) with the same compact copy control and
+ * Astryx clipboard hook as `Identifier`, copying the full `value`.
+ */
+export function CopyInline({
+  value,
+  label,
+  announce,
+  onCopyFailed,
+  children,
+}: {
+  value: string;
+  label: string;
+  announce?: string;
+  onCopyFailed?: () => void;
+  children: ReactNode;
+}) {
+  const { copy, isCopied } = useClipboard({ announce: announce ?? `Copied ${label}` });
+  return (
+    <HStack as="span" gap={1} vAlign="center">
+      {children}
+      <IconButton
+        label={label}
+        tooltip={isCopied ? "Copied" : label}
+        icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          void copy(value).then((ok) => {
+            if (!ok) onCopyFailed?.();
+          });
+        }}
       />
     </HStack>
   );
