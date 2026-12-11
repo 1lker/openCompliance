@@ -13,7 +13,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { useIsCompact, useIsNarrow } from "../breakpoints";
+import { useIsAutoHeightViewport, useIsCompact, useIsNarrow } from "../breakpoints";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import { PageHostProvider } from "./PageHostContext";
@@ -82,6 +82,7 @@ export function InnerNavLayout({
 }: InnerNavLayoutProps) {
   const isCompact = useIsCompact();
   const isNarrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const panelRef = useRef<HTMLDivElement>(null);
   const groupIdPrefix = useId();
   const resolvedDensity = kind === "settings" ? "spacious" : "balanced";
@@ -168,7 +169,7 @@ export function InnerNavLayout({
     <LayoutPanel
       ref={panelRef}
       hasDivider
-      isScrollable
+      isScrollable={!isAutoHeight}
       role="navigation"
       label={label}
       padding={0}
@@ -224,7 +225,7 @@ export function InnerNavLayout({
       hasInnerNav={Boolean(panel)}
     >
       <Layout
-        height={isNarrow ? "auto" : "fill"}
+        height={isAutoHeight ? "auto" : "fill"}
         start={panel}
         content={children}
       />

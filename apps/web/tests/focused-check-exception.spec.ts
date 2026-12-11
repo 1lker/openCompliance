@@ -67,7 +67,7 @@ function breadcrumbs(page: Page) {
 
 async function expectUnavailableException(page: Page, reasonPattern: RegExp) {
   await expect(page.getByRole("heading", { name: "Evidence", level: 1, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Exception evidence unavailable", level: 2, exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByText(reasonPattern)).toBeVisible();
