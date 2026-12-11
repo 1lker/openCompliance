@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use axum::{
     Extension, Json,
     extract::{
@@ -20,7 +22,6 @@ use crate::{
     evidence_documents::{self, settings::DocumentLimits},
     evidence_store::validate_digest,
     limits::{TEXT_MAX, TITLE_MAX},
-    page_cursor::{AfterQuery, after_cursor},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
     validation::{positive_id, text},
@@ -34,6 +35,28 @@ const FINDING_SCOPE: &str = "f.workspace_id = $1 AND ($2 OR EXISTS (
     SELECT 1 FROM external_finding_assignments a
     WHERE a.workspace_id = f.workspace_id AND a.finding_id = f.id AND a.member_id = $3
 ))";
+const FINDING_LATEST_OUTCOME_JOIN: &str = "LEFT JOIN LATERAL (
+    SELECT r.outcome FROM external_finding_reports r
+    WHERE r.workspace_id = f.workspace_id AND r.finding_id = f.id
+    ORDER BY r.revision_number DESC LIMIT 1
+) latest ON TRUE";
+const FINDING_FILTER: &str = "f.workspace_id = $1 AND ($2 OR EXISTS (
+    SELECT 1 FROM external_finding_assignments a
+    WHERE a.workspace_id = f.workspace_id AND a.finding_id = f.id AND a.member_id = $3
+))
+AND ($4::text IS NULL
+     OR strpos(lower(f.title), lower($4)) > 0
+     OR strpos(lower(f.scope), lower($4)) > 0)
+AND ($5::text[] IS NULL
+     OR COALESCE(latest.outcome::text, 'awaiting_report') = ANY($5))";
+const AWAITING_REPORT_STATUS: &str = "awaiting_report";
+const VALID_FINDING_STATUSES: [&str; 5] = [
+    AWAITING_REPORT_STATUS,
+    "finding_confirmed",
+    "still_open",
+    "inconclusive",
+    "resolved",
+];
 const PAGE_SIZE: usize = 50;
 /// Report columns with the stored original report file, if any, for a report aliased `r`.
 pub const REPORT_COLUMNS: &str = "r.id, r.finding_id, r.revision_number,
@@ -272,38 +295,101 @@ pub struct ReportPageQuery {
     before_revision: Option<i32>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListFindingsQuery {
+    after: Option<String>,
+    q: Option<String>,
+    status: Option<String>,
+}
+
+fn parse_status_filter(raw: Option<&str>) -> Result<Option<Vec<String>>, AppError> {
+    let Some(raw) = raw.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let mut parsed = BTreeSet::new();
+    for part in raw.split(',') {
+        if !VALID_FINDING_STATUSES.contains(&part) {
+            return Err(invalid());
+        }
+        parsed.insert(part.to_owned());
+    }
+    Ok(Some(parsed.into_iter().collect()))
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingPage {
     findings: Vec<Finding>,
+    total: i64,
     next_after: Option<String>,
 }
 
 #[utoipa::path(
     get, path = "/api/external-findings", operation_id = "listExternalFindings",
-    params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
+    params(
+        ("after" = Option<String>, Query, description = "Use nextAfter from the preceding page"),
+        ("q" = Option<String>, Query, description = "Case-insensitive text search across finding title and scope"),
+        ("status" = Option<String>, Query, description = "Comma-separated statuses: awaiting_report, finding_confirmed, still_open, inconclusive, resolved")
+    ),
     responses(
         (status = 200, description = "Finding scopes visible to this member", body = FindingPage),
-        (status = 400, description = "Invalid cursor", body = ApiError),
+        (status = 400, description = "Invalid cursor or filter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "External findings unavailable", body = ApiError)
     )
 )]
 pub async fn list(
     State(state): State<AppState>,
-    page: Result<Query<AfterQuery>, QueryRejection>,
+    page: Result<Query<ListFindingsQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<FindingPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let after = after_cursor(page)?;
+    let Query(page) = page.map_err(|_| invalid())?;
+    let after = match page.after {
+        Some(after) if after.contains('\0') => return Err(invalid()),
+        Some(after) if after.is_empty() => None,
+        after => after,
+    };
+    let search = match page.q.as_deref() {
+        None => None,
+        Some(raw) if raw.contains('\0') => return Err(invalid()),
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                None
+            } else if trimmed.chars().count() > TITLE_MAX {
+                return Err(invalid());
+            } else {
+                Some(trimmed.to_owned())
+            }
+        }
+    };
+    let statuses = parse_status_filter(page.status.as_deref())?;
+    let total = sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT count(*) FROM external_findings f {FINDING_LATEST_OUTCOME_JOIN} WHERE {FINDING_FILTER}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(member.is_operator())
+    .bind(&member.member_id)
+    .bind(search.as_deref())
+    .bind(statuses.as_deref())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
     let query = format!(
-        "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f WHERE {FINDING_SCOPE}
-         AND ($4::text IS NULL OR f.id > $4) ORDER BY f.id LIMIT $5"
+        "SELECT f.*, {FINDING_PEOPLE}, latest.outcome AS latest_outcome
+         FROM external_findings f {FINDING_LATEST_OUTCOME_JOIN}
+         WHERE {FINDING_FILTER}
+           AND ($6::text IS NULL OR f.id > $6)
+         ORDER BY f.id LIMIT $7"
     );
     let mut findings = sqlx::query_as::<_, Finding>(&query)
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)
+        .bind(search.as_deref())
+        .bind(statuses.as_deref())
         .bind(after)
         .bind(PAGE_SIZE as i64 + 1)
         .fetch_all(&mut *tx)
@@ -320,6 +406,7 @@ pub async fn list(
     people::as_seen_by(member.role, &mut findings);
     Ok(Json(FindingPage {
         findings,
+        total,
         next_after,
     }))
 }
