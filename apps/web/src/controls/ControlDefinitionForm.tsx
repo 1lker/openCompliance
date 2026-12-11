@@ -241,7 +241,7 @@ export default function ControlDefinitionForm({
       setGraceDays(null);
       setGraceTooLong(false);
       setAssigneeMemberId("");
-      setProblems((current) => clearFieldProblem(clearFieldProblem(current, "interval"), "graceDays"));
+      setProblems((current) => clearFieldProblem(current, "interval", "graceDays"));
     }
   }
 

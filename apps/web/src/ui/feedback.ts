@@ -47,14 +47,14 @@ export function hasFieldProblems<Field extends string>(problems: FormFieldProble
   return Object.values(problems).some((message) => typeof message === "string" && message.length > 0);
 }
 
-/** Returns `problems` with `field` cleared, keeping the same reference when `field` had no message. */
+/** Returns `problems` with every listed field cleared, keeping the same reference when none had a message. */
 export function clearFieldProblem<Field extends string>(
   problems: FieldProblems<Field>,
-  field: Field,
+  ...fields: NoInfer<Field>[]
 ): FieldProblems<Field> {
-  if (problems[field] === undefined) return problems;
+  if (!fields.some((field) => problems[field] !== undefined)) return problems;
   const next = { ...problems };
-  delete next[field];
+  for (const field of fields) delete next[field];
   return next;
 }
 

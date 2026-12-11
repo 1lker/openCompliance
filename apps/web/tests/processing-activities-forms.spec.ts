@@ -296,10 +296,13 @@ test("creating a processing activity validates required fields, focuses the firs
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
 
-  // Submitting empty triggers validation and moves focus to the first invalid field (Name).
+  // Submitting empty flags all missing fields and moves focus to the shared error summary, whose Name link reaches Name.
   await drawer.getByRole("button", { name: "Add processing activity", exact: true }).click();
   const nameField = drawer.getByRole("textbox", { name: /^Name/ });
   await expect(nameField).toHaveAttribute("aria-invalid", "true");
+  const summary = drawer.getByRole("region", { name: /need attention/i });
+  await expect(summary).toBeFocused();
+  await summary.getByRole("link", { name: /^Name\b/ }).click();
   await expect(nameField).toBeFocused();
   expect(createBodies).toHaveLength(0);
 
