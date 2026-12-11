@@ -1319,3 +1319,314 @@ async fn overview_returns_nearest_open_audit_milestone_and_ignores_closed_or_rev
         "{demo_overview}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_summaries_filter_by_search_provider_and_repository_within_workspace_scope() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let _foreign_operator = sign_in(
+        &app,
+        &pool,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+
+    // Seed more than one default page of filler checks so every filtered match below proves
+    // server-side filtering over the entire workspace rather than page-1 client filtering.
+    seed_many(&pool, &workspace, 35).await;
+
+    let insert_connector_check = |ws: String,
+                                  id: &'static str,
+                                  title: &'static str,
+                                  repository: &'static str,
+                                  checked_at: &'static str,
+                                  status: &'static str,
+                                  provider: &'static str,
+                                  rule_id: &'static str,
+                                  target_name: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO checks
+                     (workspace_id, id, title, description, repository, checked_at, status, rule)
+                 VALUES ($1, $2, $3, 'Synthetic fixture', $4, $5::timestamptz, $6::check_status, 'Fixture')",
+            )
+            .bind(&ws)
+            .bind(id)
+            .bind(title)
+            .bind(repository)
+            .bind(checked_at)
+            .bind(status)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO connector_check_records
+                     (workspace_id, check_id, provider, rule_id, rule_version, target_id,
+                      target_name, coverage, coverage_reasons, record)
+                 VALUES ($1, $2, $3, $4, '1', $5, $6, 'complete', '{}'::text[], '{}'::jsonb)",
+            )
+            .bind(&ws)
+            .bind(id)
+            .bind(provider)
+            .bind(rule_id)
+            .bind(format!("target-{id}"))
+            .bind(target_name)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    // Place the target checks older than seed_many (2026-12-01..), so all of them sit past page 1.
+    insert_connector_check(
+        workspace.clone(),
+        "chk-gh-payments",
+        "Change approval on payments",
+        "Northwind/Payments-API",
+        "2026-10-01T10:04:00Z",
+        "failed",
+        "github",
+        "github.change-approval",
+        "Northwind/Payments-API",
+    )
+    .await;
+    insert_connector_check(
+        workspace.clone(),
+        "chk-gh-payments-v2",
+        "Branch protection on payments v2",
+        "northwind/payments-api-v2",
+        "2026-10-01T10:03:00Z",
+        "passed",
+        "github",
+        "github.branch-protection",
+        "northwind/payments-api-v2",
+    )
+    .await;
+    insert_connector_check(
+        workspace.clone(),
+        "chk-aws-s3",
+        "Block public S3 buckets",
+        "prod-aws-111",
+        "2026-10-01T10:02:00Z",
+        "failed",
+        "aws",
+        "aws.s3-public-access",
+        "AWS Production Account",
+    )
+    .await;
+    insert_connector_check(
+        workspace.clone(),
+        "chk-gws-2sv",
+        "Enforce 2-Step Verification",
+        "Google Workspace C01abc",
+        "2026-10-01T10:01:00Z",
+        "insufficient_evidence",
+        "google_workspace",
+        "google-workspace.2sv-enforced",
+        "Workspace Tenant C01abc",
+    )
+    .await;
+    // A check in the same repository with no connector record (for example pre-contract/self-reported).
+    sqlx::query(
+        "INSERT INTO checks
+             (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-no-provider', 'Legacy release sign-off', 'Synthetic',
+                 'northwind/payments-api', '2026-10-01T10:00:00Z'::timestamptz, 'passed', 'Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Foreign workspace mirrors the exact same provider, rule_id, target_name and repository.
+    insert_connector_check(
+        foreign_workspace.clone(),
+        "foreign-aws-s3",
+        "Block public S3 buckets",
+        "Northwind/Payments-API",
+        "2026-12-10T10:00:00Z",
+        "failed",
+        "aws",
+        "aws.s3-public-access",
+        "AWS Production Account",
+    )
+    .await;
+
+    let reviewer = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "auditor",
+        Role::Reviewer,
+        Some("chk-aws-s3"),
+    )
+    .await;
+
+    let read = |query: &[(&str, &str)]| {
+        let encoded = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(query)
+            .finish();
+        format!("/api/check-summaries?{encoded}")
+    };
+
+    // 1. Search finds checks past page 1 by rule_id and target_name, never leaking foreign data.
+    let (status, by_rule) = get(
+        &app,
+        &read(&[("search", "AWS.S3-PUBLIC-ACCESS")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_rule}");
+    assert_eq!(summary_ids(&by_rule), ["chk-aws-s3"]);
+
+    let (status, by_target) = get(
+        &app,
+        &read(&[("search", "aws production account")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_target}");
+    assert_eq!(summary_ids(&by_target), ["chk-aws-s3"]);
+
+    // 2. Connector filter (`provider`) keeps only checks from the named connector(s).
+    let (status, aws_only) = get(&app, &read(&[("provider", "aws")]), Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{aws_only}");
+    assert_eq!(summary_ids(&aws_only), ["chk-aws-s3"]);
+
+    let (status, gh_and_gws) = get(
+        &app,
+        &read(&[("provider", "github,google_workspace")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gh_and_gws}");
+    assert_eq!(
+        summary_ids(&gh_and_gws),
+        ["chk-gh-payments", "chk-gh-payments-v2", "chk-gws-2sv"]
+    );
+
+    let (status, gh_failed) = get(
+        &app,
+        &read(&[("provider", "github"), ("result", "failed")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gh_failed}");
+    assert_eq!(summary_ids(&gh_failed), ["chk-gh-payments"]);
+
+    for bad in ["", "github,", "GitHub", "unknown_connector"] {
+        assert_eq!(
+            get(&app, &read(&[("provider", bad)]), Some(&operator)).await,
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+            "provider={bad:?}"
+        );
+    }
+
+    // 3. Repository filter matches exact repository case-insensitively (never prefix matches).
+    let (status, by_repo) = get(
+        &app,
+        &read(&[("repository", "  northwind/payments-api  ")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_repo}");
+    assert_eq!(summary_ids(&by_repo), ["chk-gh-payments", "chk-no-provider"]);
+
+    let (status, repo_and_provider) = get(
+        &app,
+        &read(&[
+            ("repository", "northwind/payments-api"),
+            ("provider", "github"),
+        ]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{repo_and_provider}");
+    assert_eq!(summary_ids(&repo_and_provider), ["chk-gh-payments"]);
+
+    // Blank repository behaves as unfiltered; NUL byte is refused.
+    let (status, blank_repo) = get(&app, &read(&[("repository", "   ")]), Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{blank_repo}");
+    assert_eq!(
+        summary_ids(&blank_repo).len(),
+        usize::from(super::DEFAULT_PAGE_SIZE)
+    );
+    assert_eq!(
+        get(&app, "/api/check-summaries?repository=bad%00repo", Some(&operator)).await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
+    // 4. Cursor pagination preserves provider filters across pages.
+    let (status, page1) = get(
+        &app,
+        &read(&[("provider", "github"), ("limit", "1")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    assert_eq!(summary_ids(&page1), ["chk-gh-payments"]);
+    let cursor = &page1["nextCursor"];
+    let (status, page2) = get(
+        &app,
+        &read(&[
+            ("provider", "github"),
+            ("limit", "1"),
+            ("afterCheckedAt", cursor["checkedAt"].as_str().unwrap()),
+            ("afterId", cursor["id"].as_str().unwrap()),
+        ]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page2}");
+    assert_eq!(summary_ids(&page2), ["chk-gh-payments-v2"]);
+    assert!(page2["nextCursor"].is_null());
+
+    // 5. Filtered provider/repository reads do not append extra evidence_read activity events.
+    let reads_before = evidence_read_events(&pool, &workspace, "operator").await;
+    let (status, _) = get(&app, &read(&[("provider", "github")]), Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = get(
+        &app,
+        &read(&[("repository", "northwind/payments-api")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        evidence_read_events(&pool, &workspace, "operator").await,
+        reads_before
+    );
+
+    // 6. Reviewer scoping holds under every filter combination.
+    let (status, rev_aws) = get(&app, &read(&[("provider", "aws")]), Some(&reviewer)).await;
+    assert_eq!(status, StatusCode::OK, "{rev_aws}");
+    assert_eq!(summary_ids(&rev_aws), ["chk-aws-s3"]);
+
+    for query in [
+        &[("provider", "github")][..],
+        &[("repository", "northwind/payments-api")][..],
+        &[("search", "github.change-approval")][..],
+    ] {
+        let (status, hidden) = get(&app, &read(query), Some(&reviewer)).await;
+        assert_eq!(status, StatusCode::OK, "{hidden}");
+        assert!(summary_ids(&hidden).is_empty(), "{query:?}: {hidden}");
+    }
+}
