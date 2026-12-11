@@ -29,6 +29,7 @@ const TAB_SUMMARIES: Record<ControlTab, string> = {
 export default function ControlPeek({
   access,
   peek,
+  tab,
   from,
   revision,
   originLabel,
@@ -42,6 +43,7 @@ export default function ControlPeek({
 }: {
   access: WorkspaceAccess;
   peek: Exclude<PeekedControlState, { kind: "closed" }>;
+  tab?: ControlTab;
   from?: string;
   revision?: number;
   originLabel?: string;
@@ -74,8 +76,8 @@ export default function ControlPeek({
       <OriginScope origin={originLabel}>
         <Button
           label="Open full record"
-          variant={canEdit && onEdit ? "secondary" : "primary"}
-          href={controlRecordHref(control.id, { from, revision })}
+          variant="secondary"
+          href={controlRecordHref(control.id, { tab, from, revision })}
         />
       </OriginScope>
       {canRequest && onRequestEvidence && (

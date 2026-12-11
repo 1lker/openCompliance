@@ -4,7 +4,7 @@ import type { MyWork, WorkAction, WorkGroup, WorkItem, WorkKind, WorkScope } fro
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -775,9 +775,6 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
 
   const readsBeforeRespond = myWorkReads;
   await respondLink.click();
-  const checkPeek = page.getByRole("dialog", { name: check.title });
-  await expect(checkPeek).toBeVisible();
-  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(`/evidence?check=${check.id}&followUp=17`);
   const composer = page.getByLabel("Operator response");
   await expect(composer).toBeVisible();
@@ -1367,6 +1364,17 @@ test("assigns five selected items across urgency groups to a new owner in one st
           dueOn: "2026-12-08", owner, ownerActive: true, canAssignOwner: true, canMoveDueDate: true,
         }),
       ],
+      upcoming: [
+        item({
+          kind: "remediation_task", id: "910", checkId: "chk-910", primaryAction: "verify_fix",
+          title: "Verify branch protection fix", dueOn: "2026-12-18",
+          owner: dana, ownerActive: true, canAssignOwner: false, canMoveDueDate: true,
+        }),
+        item({
+          kind: "control_review", id: "804", revision: 1, title: "Backup restore review",
+          dueOn: "2026-12-19", owner: dana, ownerActive: true, canAssignOwner: true, canMoveDueDate: true,
+        }),
+      ],
     };
   };
 
@@ -1379,7 +1387,17 @@ test("assigns five selected items across urgency groups to a new owner in one st
     return route.fulfill({ json: buildFilteredQueue(operator, scope, fiveItems(), null) });
   });
   await page.route("**/api/workspace/members?*", (route) =>
-    route.fulfill({ json: memberPage(operator, [[omar.id, omar.displayName], [dana.id, dana.displayName]]) }));
+    route.fulfill({
+      json: {
+        access: operator,
+        memberIds: [omar.id, dana.id],
+        members: [
+          { memberId: omar.id, displayName: omar.displayName, contactEmail: "omar.haddad@northwind.example" },
+          { memberId: dana.id, displayName: dana.displayName, contactEmail: "dana.lee@northwind.example" },
+        ],
+        nextAfter: null,
+      },
+    }));
   await page.route("**/api/my-work/bulk/assign-owner", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     writes.push(body);
@@ -1415,7 +1433,134 @@ test("assigns five selected items across urgency groups to a new owner in one st
   await dialog.getByRole("button", { name: "Assign 5 items", exact: true }).click();
   expect(writes).toHaveLength(0);
 
-  await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  // The attached FieldStatus stays wired to the input while the open menu overlays a plain,
+  // non-live, aria-hidden copy above the listbox without shifting fields below or re-announcing.
+  const ownerInput = dialog.getByRole("combobox", { name: /^New owner\b/ });
+  const listbox = page.getByRole("listbox");
+  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
+  await expect(listbox).toBeVisible();
+
+  const describedById = await ownerInput.getAttribute("aria-describedby");
+  expect(describedById).toBeTruthy();
+  const attachedStatus = dialog.locator(`[id="${describedById}"]`);
+  await expect(attachedStatus).toHaveCount(1);
+  await expect(attachedStatus).toContainText("Select an active operator.");
+
+  const menuPopover = listbox.locator("..");
+  await expect(menuPopover.locator(`[id="${describedById}"]`)).toHaveCount(0);
+  const menuError = menuPopover.getByText("Select an active operator.", { exact: true });
+  await expect(menuError).toBeVisible();
+  expect(await menuError.evaluate((el) => ({
+    ariaHidden: Boolean(el.closest('[aria-hidden="true"]')),
+    liveRegion: Boolean(el.closest('[role="alert"], [aria-live]')),
+  }))).toEqual({ ariaHidden: true, liveRegion: false });
+  const menuErrorBox = await menuError.boundingBox();
+  const listboxBox = await listbox.boundingBox();
+  expect(menuErrorBox).not.toBeNull();
+  expect(listboxBox).not.toBeNull();
+  expect(menuErrorBox!.y + menuErrorBox!.height).toBeLessThanOrEqual(listboxBox!.y + 2);
+
+  const reasonField = dialog.getByLabel("Reason");
+  const reasonYOpen = (await reasonField.boundingBox())!.y;
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const state = window as unknown as {
+        __ocAssertiveEvents?: string[];
+        __ocAssertiveObserver?: MutationObserver;
+      };
+      state.__ocAssertiveEvents = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          const target = record.target instanceof Element ? record.target : record.target.parentElement;
+          const region = target?.closest('[aria-live="assertive"], [role="alert"]');
+          const text = region?.textContent?.trim();
+          if (text) state.__ocAssertiveEvents!.push(text);
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      state.__ocAssertiveObserver = observer;
+      resolve();
+    }));
+  }));
+  await page.keyboard.press("Escape");
+  await expect(listbox).toHaveCount(0);
+  await expect(ownerInput).toHaveAttribute("aria-describedby", describedById!);
+  await expect(attachedStatus).toBeVisible();
+  expect(Math.abs((await reasonField.boundingBox())!.y - reasonYOpen)).toBeLessThanOrEqual(1);
+  await ownerInput.click();
+  await expect(listbox).toBeVisible();
+  expect(Math.abs((await reasonField.boundingBox())!.y - reasonYOpen)).toBeLessThanOrEqual(1);
+  const assertiveAfterToggle = await page.evaluate(() => new Promise<string[]>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const state = window as unknown as {
+        __ocAssertiveEvents?: string[];
+        __ocAssertiveObserver?: MutationObserver;
+      };
+      state.__ocAssertiveObserver?.disconnect();
+      resolve(state.__ocAssertiveEvents ?? []);
+    }));
+  }));
+  expect(assertiveAfterToggle).toEqual([]);
+
+  // Shared current owner is disabled with the reason first, contact email dropped, readable without
+  // clipping across 1440, 768, and 360 px, and rejects both pointer click and Enter.
+  const omarOption = page.getByRole("option", { name: /^Omar Haddad/ });
+  const danaOption = page.getByRole("option", { name: /^Dana Lee/ });
+  await expect(omarOption).toContainText("omar.haddad@northwind.example");
+  await expect(omarOption).not.toHaveAttribute("aria-disabled", "true");
+  await expect(danaOption).toHaveAttribute("aria-disabled", "true");
+  await expect(danaOption).toContainText("Already owns all selected items");
+  await expect(danaOption).not.toContainText("dana.lee@northwind.example");
+  const danaText = (await danaOption.textContent()) ?? "";
+  expect(danaText.indexOf("Already owns all selected items")).toBeLessThan(danaText.indexOf("Operator"));
+
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 768, height: 1024 },
+    { width: 360, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    if (!(await listbox.isVisible())) await ownerInput.click();
+    await expect(danaOption).toBeVisible();
+    const fit = await danaOption.evaluate((option) => {
+      const optionRect = option.getBoundingClientRect();
+      const reasonSpan = Array.from(option.querySelectorAll("span"))
+        .find((span) => span.childElementCount === 0 && span.textContent?.includes("Already owns all selected items"));
+      const reasonRect = reasonSpan?.getBoundingClientRect();
+      const itemContent = option.firstElementChild;
+      return {
+        found: Boolean(reasonSpan),
+        noTextOverflow: reasonSpan ? reasonSpan.scrollWidth <= reasonSpan.clientWidth + 1 : false,
+        noSlotOverflow: itemContent ? itemContent.scrollWidth <= itemContent.clientWidth + 1 : false,
+        insideOption: reasonRect ? reasonRect.right <= optionRect.right + 1 : false,
+      };
+    });
+    expect(fit, `disabled reason fit at ${viewport.width}px`).toEqual({
+      found: true,
+      noTextOverflow: true,
+      noSlotOverflow: true,
+      insideOption: true,
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  if (!(await listbox.isVisible())) await ownerInput.click();
+
+  await danaOption.click({ force: true });
+  await expect(chosenPerson(dialog, "New owner")).toHaveCount(0);
+  await expect(listbox).toBeVisible();
+  const danaId = await danaOption.getAttribute("id");
+  expect(danaId).toBeTruthy();
+  for (let step = 0; step < 3 && (await ownerInput.getAttribute("aria-activedescendant")) !== danaId; step += 1) {
+    await ownerInput.press("ArrowDown");
+  }
+  await expect(ownerInput).toHaveAttribute("aria-activedescendant", danaId!);
+  await ownerInput.press("Enter");
+  await expect(chosenPerson(dialog, "New owner")).toHaveCount(0);
+  await expect(listbox).toBeVisible();
+  await dialog.getByRole("button", { name: "Assign 5 items", exact: true }).click();
+  expect(writes).toHaveLength(0);
+
+  if (!(await listbox.isVisible())) await ownerInput.click();
   await page.getByRole("option", { name: /^Omar Haddad/ }).click();
   await dialog.getByLabel("Reason").fill("Omar owns Q1 change and review work.");
 
@@ -1453,6 +1598,30 @@ test("assigns five selected items across urgency groups to a new owner in one st
   });
   await expect(overdue.getByRole("row").filter({ hasText: "Change approval log" })).toContainText("Omar Haddad");
   await expect(dueSoon.getByRole("row").filter({ hasText: "Vendor onboarding review" })).toContainText("Omar Haddad");
+
+  // Mixed selection: names ineligible items and items already owned by the chosen owner under
+  // Skipped items, and leaves skipped items out of the submit button count.
+  const upcoming = page.getByRole("region", { name: "Upcoming" });
+  await overdue.getByRole("checkbox", { name: "Change approval log" }).check();
+  await upcoming.getByRole("checkbox", { name: "Backup restore review" }).check();
+  await upcoming.getByRole("checkbox", { name: "Verify branch protection fix" }).check();
+  await expect(toolbar).toContainText("3 selected");
+  await toolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+
+  const mixedDialog = page.getByRole("dialog", { name: "Assign owner" });
+  await expect(mixedDialog.getByText("2 of 3 selected items allow assigning an owner")).toBeVisible();
+  const skippedList = mixedDialog.getByRole("list", { name: "Skipped items" });
+  await expect(skippedList).toContainText("Verify branch protection fix");
+  await expect(skippedList).toContainText("Waiting for fix verification");
+  await expect(mixedDialog.getByRole("button", { name: "Assign 2 items", exact: true })).toBeVisible();
+
+  await mixedDialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+  await expect(skippedList).toContainText("Change approval log");
+  await expect(skippedList).toContainText("Already assigned to this owner");
+  await expect(mixedDialog.getByRole("button", { name: "Assign 1 item", exact: true })).toBeVisible();
+  await mixedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(mixedDialog).toHaveCount(0);
 });
 
 test("moves due dates only for movable selected items, rejects past dates, and names skipped items", async ({ page }) => {
@@ -1506,6 +1675,7 @@ test("moves due dates only for movable selected items, rejects past dates, and n
   await page.getByRole("toolbar", { name: "Selected work items" }).getByRole("button", { name: "Move due date", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Move due date" });
   await expect(dialog.getByText("2 of 3 selected items allow moving due dates")).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Skipped items" })).toContainText("Fix branch protection");
 
   await dialog.getByLabel("New due date (UTC)").fill("2026-12-02");
   await dialog.getByLabel("Reason").fill("Audit window shifted.");

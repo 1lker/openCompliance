@@ -194,8 +194,8 @@ const SKIP_REASONS: Record<BulkWorkSkipReason, string> = {
 };
 
 type BulkDialogState =
-  | { kind: "assign"; items: QueueRow[]; totalSelectedCount: number }
-  | { kind: "due"; items: QueueRow[]; totalSelectedCount: number }
+  | { kind: "assign"; items: QueueRow[]; skippedItems: QueueRow[] }
+  | { kind: "due"; items: QueueRow[]; skippedItems: QueueRow[] }
   | null;
 
 type BulkInput =
@@ -653,12 +653,15 @@ export default function MyWork({
   function openBulk(kind: "assign" | "due") {
     const items = kind === "assign" ? assignableChosen : movableChosen;
     if (items.length === 0) return;
+    const skippedItems = chosen.filter((row) =>
+      kind === "assign" ? row.canAssignOwner !== true : row.canMoveDueDate !== true,
+    );
     if (peekKey !== null) {
       navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
     }
     setActionItem(undefined);
     setBulkError("");
-    setDialog({ kind, items, totalSelectedCount: chosen.length });
+    setDialog({ kind, items, skippedItems });
   }
 
   function closeBulkDialog() {
@@ -845,7 +848,6 @@ export default function MyWork({
       <WorkItemPeek
         access={access}
         rows={allVisibleRows}
-        asOf={data?.asOf ?? ""}
         ready={Boolean(data)}
         peekKey={dialog !== null ? null : peekKey}
         actionItem={actionItem}
@@ -866,7 +868,7 @@ export default function MyWork({
           <BulkAssignOwnerDialog
             access={access}
             items={activeDialog.items}
-            totalSelectedCount={activeDialog.totalSelectedCount}
+            skippedItems={activeDialog.skippedItems}
             busy={bulkMutation.isPending}
             error={bulkError}
             returnFocusFallbackRef={headingRef}
@@ -880,7 +882,7 @@ export default function MyWork({
         {(activeDialog) => (
           <BulkDueDateDialog
             items={activeDialog.items}
-            totalSelectedCount={activeDialog.totalSelectedCount}
+            skippedItems={activeDialog.skippedItems}
             asOf={data?.asOf ?? ""}
             busy={bulkMutation.isPending}
             error={bulkError}
