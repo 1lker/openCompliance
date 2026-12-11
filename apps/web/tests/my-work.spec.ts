@@ -775,9 +775,6 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
 
   const readsBeforeRespond = myWorkReads;
   await respondLink.click();
-  const checkPeek = page.getByRole("dialog", { name: check.title });
-  await expect(checkPeek).toBeVisible();
-  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(`/evidence?check=${check.id}&followUp=17`);
   const composer = page.getByLabel("Operator response");
   await expect(composer).toBeVisible();
@@ -1506,6 +1503,7 @@ test("moves due dates only for movable selected items, rejects past dates, and n
   await page.getByRole("toolbar", { name: "Selected work items" }).getByRole("button", { name: "Move due date", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Move due date" });
   await expect(dialog.getByText("2 of 3 selected items allow moving due dates")).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Skipped items" })).toContainText("Fix branch protection");
 
   await dialog.getByLabel("New due date (UTC)").fill("2026-12-02");
   await dialog.getByLabel("Reason").fill("Audit window shifted.");

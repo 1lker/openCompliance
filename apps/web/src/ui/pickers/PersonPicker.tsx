@@ -1,5 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Text } from "@astryxdesign/core/Text";
 import {
   Typeahead,
@@ -10,7 +12,7 @@ import {
   type TypeaheadStatus,
 } from "@astryxdesign/core/Typeahead";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { listAssignmentMembers, type AssignmentMember, type AssignmentRole } from "../../assignment-members/transport";
 import { sameMemberScope } from "../../shared/access";
@@ -33,6 +35,8 @@ type RoleSource = {
   onAuthFailure: (error?: ApiError) => void;
   /** Every member ID the server has returned in this scope, for forms that only submit a returned member. */
   onReturnedIdsChange?: (returnedIds: ReadonlySet<string>) => void;
+  /** Optional reason disabling an otherwise selectable member (such as the current owner of every selected item). */
+  disabledMemberReason?: (memberId: string) => string | undefined;
   people?: never;
 };
 
@@ -43,6 +47,7 @@ type ListSource = {
   role?: never;
   onAuthFailure?: never;
   onReturnedIdsChange?: never;
+  disabledMemberReason?: never;
 };
 
 export type PersonPickerProps = (RoleSource | ListSource) & {
@@ -139,6 +144,8 @@ export function PersonPicker(props: PersonPickerProps) {
   const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(() => new Set());
   // The chosen member whose lookup failed: their name is not known, which is not the same as no such member.
   const [lookupFailed, setLookupFailed] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuStatusId = useId();
   const returned = useRef<Set<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
   const menu = useRef<BaseTypeaheadHandle>(null);
@@ -226,6 +233,7 @@ export function PersonPicker(props: PersonPickerProps) {
           memberId,
           displayName: pageName(memberId, members),
           detail: serverDetail(roleLabel, members.get(memberId)),
+          disabledReason: latest.current.disabledMemberReason?.(memberId),
         }));
       } catch (failure: unknown) {
         if (own.signal.aborted && !(failure instanceof DOMException && failure.name === "TimeoutError")) return [];
@@ -307,6 +315,10 @@ export function PersonPicker(props: PersonPickerProps) {
   const fieldStatus: TypeaheadStatus | undefined = nobody && !loadError
     ? { type: "warning", message: `No ${roleNoun} members in this workspace yet. Add one in Members.` }
     : status;
+  const showMenuStatus = menuOpen && Boolean(fieldStatus?.message);
+  const typeaheadStatus: TypeaheadStatus | undefined = fieldStatus
+    ? (showMenuStatus ? { type: fieldStatus.type } : fieldStatus)
+    : undefined;
 
   // One block: a failure and its Retry stay under this field in any row of fields.
   return (
@@ -322,6 +334,7 @@ export function PersonPicker(props: PersonPickerProps) {
         onChange={(item) => {
           if (!item?.auxiliaryData?.disabledReason) onChange(item?.id ?? "");
         }}
+        onOpenChange={setMenuOpen}
         hasEntriesOnFocus
         maxMenuItems={EVERY_RESULT}
         isRequired={isRequired}
@@ -330,11 +343,25 @@ export function PersonPicker(props: PersonPickerProps) {
         width={width === undefined ? undefined : "100%"}
         startIcon="search"
         emptySearchText={loadError ? failure : `No ${roleNoun} matches this name`}
-        status={fieldStatus}
+        status={typeaheadStatus}
+        aria-describedby={showMenuStatus ? menuStatusId : undefined}
         menu={{
           role: "listbox",
           render: ({ listbox, isEmptySearch }) => (
             <>
+              {showMenuStatus && fieldStatus?.message && (
+                <>
+                  <VStack paddingInline={3} paddingBlock={2}>
+                    <FieldStatus
+                      id={menuStatusId}
+                      type={fieldStatus.type}
+                      message={fieldStatus.message}
+                      variant="detached"
+                    />
+                  </VStack>
+                  <Divider />
+                </>
+              )}
               {listbox}
               {hasMore && !isEmptySearch && (
                 <VStack paddingInline={3} paddingBlock={2}>

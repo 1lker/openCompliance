@@ -9,7 +9,8 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, TEXT_MAX } from "../shared/limits";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import type { WorkItem } from "./transport";
+import { BulkSkippedList, type BulkSkippedEntry } from "./BulkSkippedList";
+import { workItemKey, type WorkItem } from "./transport";
 
 const ROLE_LABELS: Record<AssignableRole, string> = {
   operator: "An operator",
@@ -20,6 +21,12 @@ function itemCount(count: number): string {
   return `${count} ${count === 1 ? "item" : "items"}`;
 }
 
+function assignSkipReason(item: WorkItem): string {
+  return item.kind === "remediation_task" && item.primaryAction === "verify_fix"
+    ? "Waiting for fix verification"
+    : "Owner cannot be changed in bulk";
+}
+
 /**
  * Assigns one new owner across up to 30 selected work items in a single step.
  * Offers participants only when every selected item is an evidence request, and requires a reason
@@ -28,7 +35,7 @@ function itemCount(count: number): string {
 export default function BulkAssignOwnerDialog({
   access,
   items,
-  totalSelectedCount,
+  skippedItems = [],
   busy,
   error,
   returnFocusFallbackRef,
@@ -38,7 +45,7 @@ export default function BulkAssignOwnerDialog({
 }: {
   access: WorkspaceAccess;
   items: readonly WorkItem[];
-  totalSelectedCount: number;
+  skippedItems?: readonly WorkItem[];
   busy: boolean;
   error: string;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
@@ -46,6 +53,7 @@ export default function BulkAssignOwnerDialog({
   onConfirm: (input: { ownerMemberId: string; reason?: string }) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const totalSelectedCount = items.length + skippedItems.length;
   const allEvidenceRequests = items.length > 0 && items.every((item) => item.kind === "evidence_request");
   const hasEvidenceRequest = items.some((item) => item.kind === "evidence_request");
   const [role, setRole] = useState<AssignableRole>("operator");
@@ -56,6 +64,12 @@ export default function BulkAssignOwnerDialog({
   const [submitted, setSubmitted] = useState(false);
   const [validationTick, setValidationTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
+
+  const firstActiveOwnerId = items[0]?.ownerActive === true ? items[0].owner?.id : undefined;
+  const sharedActiveOwnerId =
+    firstActiveOwnerId && items.every((item) => item.ownerActive === true && item.owner?.id === firstActiveOwnerId)
+      ? firstActiveOwnerId
+      : undefined;
 
   const trimmedReason = trimProgramText(reason);
   const allAlreadyOwnedByChosen =
@@ -106,6 +120,23 @@ export default function BulkAssignOwnerDialog({
       ? items[0]!.title
       : `${itemCount(items.length)} selected`;
 
+  const alreadyOwnedByChosen =
+    ownerMemberId && !allAlreadyOwnedByChosen
+      ? items.filter((item) => item.ownerActive === true && item.owner?.id === ownerMemberId)
+      : [];
+  const skippedEntries: BulkSkippedEntry[] = [
+    ...skippedItems.map((item) => ({
+      key: workItemKey(item),
+      title: item.title,
+      reason: assignSkipReason(item),
+    })),
+    ...alreadyOwnedByChosen.map((item) => ({
+      key: `unchanged:${workItemKey(item)}`,
+      title: item.title,
+      reason: "Already assigned to this owner",
+    })),
+  ];
+
   return (
     <FormDialog
       isOpen
@@ -121,6 +152,7 @@ export default function BulkAssignOwnerDialog({
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
+      <BulkSkippedList items={skippedEntries} />
       {allEvidenceRequests && (
         <RadioList
           label="Assign to"
@@ -146,6 +178,13 @@ export default function BulkAssignOwnerDialog({
         value={ownerMemberId}
         onChange={setOwnerMemberId}
         onReturnedIdsChange={setReturned}
+        disabledMemberReason={sharedActiveOwnerId
+          ? (memberId) => (
+            memberId === sharedActiveOwnerId
+              ? (items.length > 1 ? "Already owns all selected items" : "Current owner")
+              : undefined
+          )
+          : undefined}
         onAuthFailure={(failure) => onAuthFailure(failure?.status === 404 ? undefined : failure)}
         isRequired
         isDisabled={busy}

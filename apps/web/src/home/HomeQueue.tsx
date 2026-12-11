@@ -187,7 +187,6 @@ export default function HomeQueue({
       <WorkItemPeek
         access={access}
         rows={rows}
-        asOf={data?.asOf ?? ""}
         ready={Boolean(data)}
         peekKey={peekKey}
         actionItem={actionItem}
