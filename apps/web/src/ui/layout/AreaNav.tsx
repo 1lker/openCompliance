@@ -1,0 +1,57 @@
+import "./inner-nav.css";
+
+export type AreaNavItem = {
+  id: string;
+  label: string;
+  href: string;
+};
+
+export type AreaNavProps = {
+  /** Accessible name for the `<nav>` landmark (e.g. `"Privacy sections"`). */
+  label: string;
+  items: readonly AreaNavItem[];
+  currentId: string;
+  /** Draws a bottom hairline divider when rendered outside `LayoutHeader`'s own divider. */
+  hasDivider?: boolean;
+};
+
+/**
+ * Shared horizontal area navigation strip for sibling views (`Privacy`, `Connectors`, `Evidence`,
+ * and non-ISO framework packs).
+ *
+ * Uses plain `<a>` links inside `<nav>` with `aria-current="page"` so every sibling link stays
+ * directly reachable with `Tab`, wraps across lines on narrow viewports without overlapping scroll
+ * controls, and inherits SPA routing from `<NavigationRoot>`.
+ */
+export function AreaNav({
+  label,
+  items,
+  currentId,
+  hasDivider = false,
+}: AreaNavProps) {
+  if (items.length <= 1) return null;
+
+  return (
+    <nav
+      aria-label={label}
+      className={hasDivider ? "oc-area-nav oc-area-nav-divider" : "oc-area-nav"}
+    >
+      <ul className="oc-area-nav-list">
+        {items.map((item) => {
+          const isCurrent = item.id === currentId;
+          return (
+            <li key={item.id} className="oc-area-nav-item">
+              <a
+                href={item.href}
+                className="oc-area-nav-link"
+                aria-current={isCurrent ? "page" : undefined}
+              >
+                {item.label}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

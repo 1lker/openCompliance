@@ -18,7 +18,7 @@ export const control = {
 
 const base = {
   revision: 1, status: "active", notApplicableReason: null, interval: null, requiredWhen: null, rule: null,
-  dueOn: null, latestDocument: null, documentCount: 0,
+  dueOn: null, latestDocument: null, documentCount: 0, latestCheck: null, checkCount: 0,
   revisedBy: person(operator.memberId, "Priya Shah"), revisedAt: "2026-12-01T09:00:00Z",
 } as const;
 

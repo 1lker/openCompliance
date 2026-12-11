@@ -173,9 +173,9 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           )}
           {method === "reference" && (
             <>
-              <TextInput label="Custodian document reference" description="Use the document identifier assigned by the custodian."
+              <TextInput label="Document reference" description="Identifier or location of the file kept outside Open Compliance."
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
-              <TextInput label="SHA-256 checksum" description="Paste the 64-character hexadecimal checksum. The sha256: prefix is optional."
+              <TextInput label="File checksum" description="64-character checksum from the file (the sha256: prefix is optional)."
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}

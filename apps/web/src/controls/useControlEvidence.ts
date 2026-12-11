@@ -16,6 +16,8 @@ export function useControlEvidence(
   control: Control,
   onAccessError: (failure: unknown) => boolean,
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
+  onEvidenceChange?: () => void,
+  refreshToken?: number,
 ) {
   const { id, revision } = control;
   const [page, setPage] = useState<Links>();
@@ -51,6 +53,8 @@ export function useControlEvidence(
     }
   }, [access, id, onAccessError]);
 
+  const initialRefresh = useRef(refreshToken);
+
   useEffect(() => {
     void loadLinks();
     return () => {
@@ -58,6 +62,13 @@ export function useControlEvidence(
       interaction.current?.abort();
     };
   }, [loadLinks]);
+
+  useEffect(() => {
+    if (refreshToken !== initialRefresh.current) {
+      initialRefresh.current = refreshToken;
+      void loadLinks();
+    }
+  }, [refreshToken, loadLinks]);
 
   async function act(operation: (signal: AbortSignal) => Promise<unknown>, failureMessage: string) {
     interaction.current?.abort();
@@ -120,6 +131,7 @@ export function useControlEvidence(
       toast.done("Evidence linked.");
       setStage("closed");
       void loadLinks();
+      onEvidenceChange?.();
     }, "Could not link this evidence. The selection has not changed.");
   }
 
