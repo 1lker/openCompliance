@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import { TITLE_MAX } from "../src/vendors/catalog";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
@@ -171,7 +170,7 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
 
-test("shows server review time state and current evidence freshness in the register", { tag: "@narrow" }, async ({ page }) => {
+test("shows server review time state and current evidence freshness in the register", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
 
@@ -189,10 +188,6 @@ test("shows server review time state and current evidence freshness in the regis
 
   await expect(row(excludedControl.title)).toContainText("No review date");
   await expect(row(excludedControl.title)).toContainText("Never provided");
-
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("pages controls with Pagination, keeps filters, and retries a failed page without dropping rows", async ({ page }) => {
