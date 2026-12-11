@@ -807,6 +807,7 @@ test("EngagementPeek loads fresh server preview without detail pass-through, enf
   switchScopeOnNextPreview = true;
   await peek.getByRole("button", { name: "Export handoff", exact: true }).click();
   await expect.poll(() => sessionCalls).toBeGreaterThan(sessionsBeforeMismatch);
+  await page.getByRole("link", { name: engagement.title, exact: true }).click();
   await expect(page.getByRole("heading", { name: engagement.title, level: 1, exact: true })).toBeVisible();
 
   // 3. Reviewer opens Export handoff -> displays reviewer-scoped server preview (auditTeam: 1).

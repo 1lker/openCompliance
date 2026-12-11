@@ -626,6 +626,9 @@ fn event_summary(event: &ActivityEvent) -> String {
     if event.kind == "oidc_policy_invalidated" {
         parts.push("Existing sign-in sessions and access codes ended".to_owned());
     }
+    if let Some(item) = &event.audit_feedback_item_title {
+        parts.push(format!("Item: {item}"));
+    }
     if let Some(rev) = event.control_revision {
         parts.push(format!("Control revision {rev}"));
     }
@@ -676,6 +679,22 @@ fn event_summary(event: &ActivityEvent) -> String {
     );
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
+    }
+    if let Some(ack) = &event.disclosure_acknowledgement {
+        let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
+        let confirmer = if confirmer.is_empty() {
+            ack.confirmed_by.id.as_str()
+        } else {
+            confirmer
+        };
+        let classification = match ack.classification {
+            crate::evidence_documents::Classification::Internal => "Internal",
+            crate::evidence_documents::Classification::Confidential => "Confidential",
+            crate::evidence_documents::Classification::Restricted => "Restricted",
+        };
+        parts.push(format!(
+            "Non-public disclosure confirmed by {confirmer} ({classification})"
+        ));
     }
     parts.join("; ")
 }
@@ -789,6 +808,7 @@ mod tests {
             previous_member: None,
             report_file_id: None,
             audit_engagement_title: None,
+            audit_feedback_item_title: None,
             reviewer: None,
             access_change_reason: None,
             access_ends_on: None,
@@ -852,6 +872,7 @@ mod tests {
             previous_in_scope_from: None,
             in_scope_from: None,
             scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
         }
     }
 

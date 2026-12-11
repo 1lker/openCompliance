@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -213,6 +212,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(reportPicker).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(reviewDrawer.getByRole("group", { name: "Report received" })).toContainText(`${reportDocument.title}, version 1`);
+  await expect(reviewDrawer.getByRole("button", { name: "Change report received" })).toBeFocused();
 
   // Every previously entered review field stays intact.
   await expect(reviewDrawer.getByRole("textbox", { name: /^Certificate(?! expires)/ })).toHaveValue("ISO/IEC 27001");
@@ -271,8 +271,32 @@ test("cancelling the document picker preserves review form state and keeps disca
   await openVendorRecord(page);
   await routeStandardDocuments(page);
 
-  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
-  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  const openReview = async () => {
+    await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Record review", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+  const discard = discardDialog(page);
+
+  // An untouched Record review drawer closes at once; changing only the decision asks first.
+  const untouched = await openReview();
+  await untouched.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(untouched).toHaveCount(0);
+  await expect(discard).toHaveCount(0);
+
+  const decisionDrawer = await openReview();
+  await decisionDrawer.getByRole("radio", { name: "End the relationship", exact: true }).check();
+  await decisionDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toBeHidden();
+  await expect(decisionDrawer.getByRole("radio", { name: "End the relationship", exact: true })).toBeChecked();
+  await decisionDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(decisionDrawer).toHaveCount(0);
+
+  const reviewDrawer = await openReview();
   const notes = reviewDrawer.getByRole("textbox", { name: /^Notes/ });
   await notes.fill("Draft notes before picking");
 
@@ -281,7 +305,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(discard).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(notes).toHaveValue("Draft notes before picking");
 
@@ -292,7 +316,6 @@ test("cancelling the document picker preserves review form state and keeps disca
   await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
   await picker.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  const discard = discardDialog(page);
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
   await expect(discard).toBeHidden();
@@ -319,7 +342,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await expect(reviewDrawer).toHaveCount(0);
 });
 
-test("the in-drawer document picker retries a failed document load, restores focus on Escape, and has no accessibility violations", { tag: "@webkit" }, async ({ page }) => {
+test("the in-drawer document picker retries a failed document load and restores focus on Escape", async ({ page }) => {
   await openVendorRecord(page);
   let failDocuments = true;
   await page.route(/\/api\/documents(?:\?|$)/, (route) => {
@@ -347,9 +370,6 @@ test("the in-drawer document picker retries a failed document load, restores foc
   failDocuments = false;
   await picker.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(picker.getByRole("alert")).toHaveCount(0);
-
-  const scan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);

@@ -1,5 +1,6 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
+import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import {
   isEvidenceRetentionClass,
   SYSTEM_RETENTION_ACTOR,
@@ -74,12 +75,18 @@ export type RestoreDrillDetail = {
   notes: string | null;
 };
 
+export type DisclosureAcknowledgementDetail = {
+  confirmedBy: PersonRef;
+  classification: Classification;
+};
+
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
   | "member"
   | "actor"
   | "previousMember"
   | "reviewer"
+  | "auditFeedbackItemTitle"
   | "exceptionDecision"
   | "exceptionReasonCode"
   | "exceptionReason"
@@ -98,6 +105,7 @@ export type ActivityEvent = Omit<
   | "lifecycleEvent"
   | "restoreDrill"
   | "signInThrottle"
+  | "disclosureAcknowledgement"
   | "incidentId"
   | "incidentTitle"
   | "vulnerabilityId"
@@ -127,6 +135,7 @@ export type ActivityEvent = Omit<
   reviewer: PersonRef | null;
   reportFileId: string | null;
   auditEngagementTitle: string | null;
+  auditFeedbackItemTitle: string | null;
   accessChangeReason: string | null;
   accessEndsOn: string | null;
   vendorName: string | null;
@@ -198,6 +207,8 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
+  /** Explicit non-public disclosure acknowledgement for `trust_center_document_published`. */
+  disclosureAcknowledgement: DisclosureAcknowledgementDetail | null;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -434,11 +445,19 @@ function optionalPositiveId(value: unknown): string | null {
 }
 
 /** Names and the recorded reason the server adds to audit engagement and vendor read events. */
-function decodeAuditDetails({ auditEngagementTitle, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
+function decodeAuditDetails({
+  auditEngagementTitle,
+  auditFeedbackItemTitle,
+  accessChangeReason,
+  accessEndsOn,
+  vendorName,
+  githubRepositoryName,
+}: Record<string, unknown>) {
   const endsOn = optionalText(accessEndsOn);
   if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
   return {
     auditEngagementTitle: optionalText(auditEngagementTitle),
+    auditFeedbackItemTitle: optionalText(auditFeedbackItemTitle),
     accessChangeReason: optionalText(accessChangeReason),
     accessEndsOn: endsOn,
     vendorName: optionalText(vendorName),
@@ -516,6 +535,27 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
     verifyRecoveryPassed,
     durationSeconds,
     notes: optionalText(notes),
+  };
+}
+
+function decodeDisclosureAcknowledgement(
+  kind: string,
+  { disclosureAcknowledgement }: Record<string, unknown>,
+): DisclosureAcknowledgementDetail | null {
+  if (disclosureAcknowledgement === undefined || disclosureAcknowledgement === null) return null;
+  if (kind !== "trust_center_document_published" || !isRecord(disclosureAcknowledgement)) {
+    throw new Error("Invalid activity disclosure acknowledgement");
+  }
+  const { confirmedBy, classification } = disclosureAcknowledgement;
+  const confirmer = isRecord(confirmedBy) && isValidId(confirmedBy.id)
+    ? personOf(confirmedBy, confirmedBy.id)
+    : undefined;
+  if (!confirmer || typeof classification !== "string" || !Object.hasOwn(classificationLabels, classification)) {
+    throw new Error("Invalid activity disclosure acknowledgement");
+  }
+  return {
+    confirmedBy: confirmer,
+    classification: classification as Classification,
   };
 }
 
@@ -644,6 +684,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
+    disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     ...decodeExtendedTargets(value),
   };
 }

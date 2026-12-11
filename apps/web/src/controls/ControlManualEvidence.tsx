@@ -25,6 +25,7 @@ export default function ControlManualEvidence({
   onAccessError,
   onStaleControl,
   onReloadControl,
+  onEvidenceChange,
 }: {
   access: WorkspaceAccess;
   control: Control;
@@ -32,10 +33,11 @@ export default function ControlManualEvidence({
   onAccessError: (failure: unknown) => boolean;
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  onEvidenceChange?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const vm = useControlManualEvidence(access, control, needsReload, onAccessError, onStaleControl, onReloadControl);
+  const vm = useControlManualEvidence(access, control, needsReload, onAccessError, onStaleControl, onReloadControl, onEvidenceChange);
   const recordButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -130,7 +132,7 @@ export default function ControlManualEvidence({
           isCompact
           headingLevel={subsectionLevel}
           title="No manual evidence has been recorded."
-          description="Record a custodian document reference and SHA-256 checksum for this control."
+          description="Reference a file kept outside Open Compliance. To store the file here, pin a document below."
         />
       )}
       {vm.page?.nextBefore && (

@@ -464,10 +464,10 @@ test("renders fresher run, workforce/unresolved/MFA standings, unmatched approva
   await expect(mfaRow.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", "/evidence?check=chk-1p-mfa-latest");
   await expect(mfaRow).toContainText("Failed");
-  await expect(mfaRow).toContainText("1 active account with unremediated MFA disable");
+  await expect(mfaRow).toContainText("1 active account with MFA still disabled");
 
   // Workforce region shows facts, enrolled/missing/leaver/unresolved rows, MFA-disable events, and unmatched accounts.
-  const workforceRegion = page.getByRole("region", { name: "Workforce enrolment and leavers" });
+  const workforceRegion = page.getByRole("region", { name: "Workforce enrollment and leavers" });
   await expect(workforceRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers&tab=settings");
   const workforceFacts = workforceRegion.locator("dl");
@@ -475,7 +475,7 @@ test("renders fresher run, workforce/unresolved/MFA standings, unmatched approva
   await expect(workforceFacts).toContainText("1 of 3");
   await expect(workforceFacts).not.toContainText("Leavers checked");
 
-  const peopleTable = page.getByRole("table", { name: "1Password workforce enrolment and leavers" });
+  const peopleTable = page.getByRole("table", { name: "1Password workforce enrollment and leavers" });
   await expect(peopleTable).toContainText("wendy@northwind.example");
   await expect(peopleTable).toContainText("Enrolled");
   await expect(peopleTable).toContainText("18 sign-ins");
@@ -514,10 +514,10 @@ test("renders fresher run, workforce/unresolved/MFA standings, unmatched approva
   await expect(mfaRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-mfa-not-disabled&tab=settings");
   await expect(mfaRegion.locator("dl")).toContainText("Not enforced");
-  const mfaDisabledRegion = mfaRegion.getByRole("region", { name: "Account MFA-disable events" });
+  const mfaDisabledRegion = mfaRegion.getByRole("region", { name: "Account-wide MFA disabled" });
   await expect(mfaDisabledRegion).toBeVisible();
   await expect(mfaDisabledRegion).toContainText("2");
-  await expect(mfaDisabledRegion).toContainText("account.mfa.disable");
+  await expect(mfaDisabledRegion).not.toContainText("account.mfa.disable");
   const mfaAccountsTable = page.getByRole("table", { name: "1Password active-account MFA events" });
   await expect(mfaAccountsTable).toContainText("Alex Mercer");
   await expect(mfaAccountsTable).toContainText("MFA disabled");
@@ -530,12 +530,12 @@ test("renders fresher run, workforce/unresolved/MFA standings, unmatched approva
   await expect(accessRegion.getByRole("listitem").filter({ hasText: "users.view" })).toContainText("Granted");
   await expect(accessRegion.getByRole("listitem").filter({ hasText: "audit-events.view" })).toContainText("Granted");
 
-  // Account MFA-disable events sub-region is omitted when the count is zero.
+  // Account-wide MFA disabled sub-region is omitted when the count is zero.
   catalogEntries = [];
   state = completedConnection();
   await page.reload();
   await expect(peopleTable).toBeVisible();
-  await expect(page.getByRole("region", { name: "Account MFA-disable events" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Account-wide MFA disabled" })).toHaveCount(0);
 
   // 1. Unset approvedUnmatchedAccounts -> warning banner links to enrolment settings, unmatched row shows Approval not set.
   state = completedConnection({
@@ -660,7 +660,7 @@ test("renders fresher run, workforce/unresolved/MFA standings, unmatched approva
   await page.reload();
   await expect(mfaRow).toContainText("Insufficient evidence");
   await expect(mfaRow).not.toContainText("3 of 3 active clean");
-  await expect(mfaRow).toContainText(/1 unattributed/i);
+  await expect(mfaRow).toContainText(/1 unmatched/i);
   await expect(mfaRegion).toContainText(/left this check undecided/i);
 
   // 5. Unattributed MFA-disable event when SSO is enforced (not_applicable) or an active account failed (failed) does NOT claim undecided.
@@ -969,7 +969,7 @@ test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset
   });
   await page.reload();
   await expect(page.getByRole("alert")).toContainText(/SCIM/i);
-  const workforceRegion = page.getByRole("region", { name: "Workforce enrolment and leavers" });
+  const workforceRegion = page.getByRole("region", { name: "Workforce enrollment and leavers" });
   await expect(workforceRegion.locator("dl dt", { hasText: /^Active enrolled$/ })).toHaveCount(0);
   await expect(workforceRegion).toContainText(/SCIM/i);
 
@@ -1104,7 +1104,7 @@ test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset
   await expect(page.getByRole("link", { name: "the test's Settings page" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers&tab=settings");
   await expect(page.getByRole("table", { name: "1Password tests" })).toContainText(/Leaver grace period/i);
-  await expect(page.getByRole("table", { name: "1Password workforce enrolment and leavers" }))
+  await expect(page.getByRole("table", { name: "1Password workforce enrollment and leavers" }))
     .toContainText("wendy@northwind.example");
 
   // Malformed non-calendar endDate fails strict transport decoding and recovers on Retry.

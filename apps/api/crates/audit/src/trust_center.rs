@@ -161,6 +161,10 @@ pub struct PublishTrustCenterDocument {
     /// Optional public description shown alongside the document, up to 2,000 characters.
     #[serde(default)]
     public_summary: Option<String>,
+    /// Explicit operator acknowledgement required before publishing an `internal`, `confidential`,
+    /// or `restricted` evidence document publicly on the Trust Center.
+    #[serde(default)]
+    confirm_non_public_disclosure: bool,
 }
 
 /// Response after publishing or withdrawing a Trust Center document.
@@ -534,6 +538,27 @@ pub async fn update_settings(
     }))
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DisclosureCheck {
+    NoConfirmationNeeded,
+    ConfirmedNonPublic,
+}
+
+fn check_disclosure_confirmation(
+    classification: &str,
+    confirm_non_public_disclosure: bool,
+) -> Result<DisclosureCheck, AppError> {
+    if classification == "public" {
+        return Ok(DisclosureCheck::NoConfirmationNeeded);
+    }
+    // Every non-public classification (`internal`, `confidential`, `restricted`, and any unknown
+    // future non-public value) requires explicit operator confirmation before public disclosure.
+    if !confirm_non_public_disclosure {
+        return Err(conflict(ErrorCode::DisclosureConfirmationRequired));
+    }
+    Ok(DisclosureCheck::ConfirmedNonPublic)
+}
+
 fn matches_publish_request(
     existing: &TrustCenterDocument,
     document_id: i64,
@@ -555,7 +580,7 @@ fn matches_publish_request(
         (status = 201, description = "Document version published on the Trust Center and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid publication request", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
-        (status = 409, description = "Request ID reused with different inputs, or this document version is already published", body = ApiError),
+        (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, or this document version is already published", body = ApiError),
         (status = 500, description = "Document could not be published", body = ApiError)
     )
 )]
@@ -579,8 +604,11 @@ pub async fn publish_document(
 
     // Lock the workspace's evidence document row first so concurrent publishes of the same
     // document serialize cleanly and another workspace's document always answers 404.
-    let doc_title: String = sqlx::query_scalar(
-        "SELECT title FROM evidence_documents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let (doc_title, doc_classification): (String, String) = sqlx::query_as(
+        "SELECT title, classification::text
+         FROM evidence_documents
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(document_id)
@@ -588,6 +616,16 @@ pub async fn publish_document(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+
+    let disclosure =
+        check_disclosure_confirmation(&doc_classification, input.confirm_non_public_disclosure)?;
+    let (confirmed_by, confirmed_classification) = match disclosure {
+        DisclosureCheck::ConfirmedNonPublic => (
+            Some(member.member_id.as_str()),
+            Some(doc_classification.as_str()),
+        ),
+        DisclosureCheck::NoConfirmationNeeded => (None, None),
+    };
 
     let final_title = requested_title.unwrap_or(doc_title);
 
@@ -690,8 +728,9 @@ pub async fn publish_document(
     let inserted: Option<String> = sqlx::query_scalar(
         "INSERT INTO trust_center_documents
              (workspace_id, id, document_id, document_version, content_digest,
-              public_title, public_summary, published_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+              public_title, public_summary, published_by_member_id, request_id,
+              published_document_classification, disclosure_confirmed_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (workspace_id, published_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
@@ -704,6 +743,8 @@ pub async fn publish_document(
     .bind(&requested_summary)
     .bind(&member.member_id)
     .bind(&input.request_id)
+    .bind(&doc_classification)
+    .bind(confirmed_by)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -733,8 +774,10 @@ pub async fn publish_document(
 
     sqlx::query(
         "INSERT INTO access_events
-             (workspace_id, member_id, kind, document_id, document_version, trust_center_document_id)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+             (workspace_id, member_id, kind, document_id, document_version,
+              trust_center_document_id, disclosure_confirmed_by_member_id,
+              disclosure_document_classification)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -742,6 +785,8 @@ pub async fn publish_document(
     .bind(document_id)
     .bind(version)
     .bind(&inserted_id)
+    .bind(confirmed_by)
+    .bind(confirmed_classification)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1078,6 +1123,49 @@ mod tests {
         );
         assert!(optional_text(Some("bad\0title"), TITLE_MAX).is_err());
         assert!(optional_text(Some(&"a".repeat(TITLE_MAX + 1)), TITLE_MAX).is_err());
+    }
+
+    #[test]
+    fn disclosure_confirmation_requires_flag_for_non_public_and_not_for_public() {
+        for classification in ["internal", "confidential", "restricted"] {
+            let refused = check_disclosure_confirmation(classification, false).unwrap_err();
+            assert_eq!(refused.status(), StatusCode::CONFLICT, "{classification}");
+            assert_eq!(
+                refused.code(),
+                ErrorCode::DisclosureConfirmationRequired,
+                "{classification}"
+            );
+            assert_eq!(
+                check_disclosure_confirmation(classification, true).unwrap(),
+                DisclosureCheck::ConfirmedNonPublic,
+                "{classification}"
+            );
+        }
+
+        // A public document needs no confirmation field.
+        assert_eq!(
+            check_disclosure_confirmation("public", false).unwrap(),
+            DisclosureCheck::NoConfirmationNeeded
+        );
+
+        let omitted: PublishTrustCenterDocument = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "requestId": "req-1",
+            "documentId": "42"
+        }))
+        .unwrap();
+        assert!(!omitted.confirm_non_public_disclosure);
+
+        let confirmed: PublishTrustCenterDocument = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "requestId": "req-1",
+            "documentId": "42",
+            "confirmNonPublicDisclosure": true
+        }))
+        .unwrap();
+        assert!(confirmed.confirm_non_public_disclosure);
     }
 
     #[test]

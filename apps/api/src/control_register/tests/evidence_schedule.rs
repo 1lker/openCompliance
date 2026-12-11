@@ -2253,3 +2253,216 @@ async fn an_expired_record_does_not_cover_a_period() {
     assert_eq!(fixture.request_rows(expired).await, 1);
     assert_eq!(fixture.request_rows(valid).await, 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pinned_document_updates_control_freshness_and_covers_a_periodic_period() {
+    let fixture = fixture().await;
+    let event_control = fixture
+        .control("pinned-event", "event_driven", None, None, None)
+        .await;
+    let periodic_control = fixture
+        .control(
+            "pinned-periodic",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(
+        fixture.row(event_control).await["freshness"]["state"],
+        "never_provided"
+    );
+    assert_eq!(
+        fixture.row(periodic_control).await["freshness"]["state"],
+        "never_provided"
+    );
+
+    let digest = "a".repeat(64);
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,'Access review register','confidential','operator','operator','doc-pin-freshness')
+         RETURNING id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id,document_id,version,content_digest,size_bytes,content_type,file_name,
+             uploaded_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,128,'text/csv','access-review.csv','operator','doc-ver-pin-freshness')",
+    )
+    .bind(&fixture.workspace)
+    .bind(doc_id)
+    .bind(&digest)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+
+    for (control, req) in [
+        (event_control, "pin-event"),
+        (periodic_control, "pin-periodic"),
+    ] {
+        sqlx::query(
+            "INSERT INTO control_document_pins
+                (workspace_id,control_id,control_revision,document_id,document_version,
+                 content_digest,evidence_on,pinned_by_member_id,request_id)
+             VALUES ($1,$2,1,$3,1,$4,$5,'operator',$6)",
+        )
+        .bind(&fixture.workspace)
+        .bind(control)
+        .bind(doc_id)
+        .bind(&digest)
+        .bind(fixture.today)
+        .bind(req)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    }
+
+    let event_row = fixture.row(event_control).await;
+    assert_eq!(event_row["freshness"]["state"], "current", "{event_row}");
+    assert_eq!(
+        event_row["freshness"]["date"],
+        fixture.today.to_string(),
+        "{event_row}"
+    );
+    assert_eq!(event_row["evidenceStatus"], "current");
+
+    let periodic_row = fixture.row(periodic_control).await;
+    assert_eq!(
+        periodic_row["freshness"]["state"], "current",
+        "{periodic_row}"
+    );
+    let (month_start, _) = fixture.period("monthly", fixture.today).await;
+    let periods = fixture.periods(periodic_control, "").await;
+    let current_month = periods["periods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|period| period["start"] == month_start.to_string())
+        .unwrap();
+    assert_eq!(current_month["state"], "covered", "{current_month}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn out_of_period_and_prior_revision_pinned_documents_report_stale_gap_and_earlier_only() {
+    let fixture = fixture().await;
+    let periodic_control = fixture
+        .control(
+            "pinned-stale-periodic",
+            "periodic_manual",
+            Some("monthly"),
+            Some(0),
+            None,
+        )
+        .await;
+    let revised_control = fixture
+        .control("pinned-prior-rev", "event_driven", None, None, None)
+        .await;
+
+    let digest = "c".repeat(64);
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,'Older access review','confidential','operator','operator','doc-pin-stale-prior')
+         RETURNING id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id,document_id,version,content_digest,size_bytes,content_type,file_name,
+             uploaded_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,128,'text/csv','older-review.csv','operator','doc-ver-stale-prior')",
+    )
+    .bind(&fixture.workspace)
+    .bind(doc_id)
+    .bind(&digest)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+
+    // 1. Periodic monthly control: pin a document dated two months ago (out of current and
+    //    previous period). Freshness and scoped readiness must stay stale, never current, and the
+    //    ended previous month stays a gap.
+    let two_months_ago = fixture.today.checked_sub_months(Months::new(2)).unwrap();
+    let prev_month_day = fixture.today.checked_sub_months(Months::new(1)).unwrap();
+    let (prev_month_start, _) = fixture.period("monthly", prev_month_day).await;
+    let (current_month_start, _) = fixture.period("monthly", fixture.today).await;
+    sqlx::query(
+        "INSERT INTO control_document_pins
+            (workspace_id,control_id,control_revision,document_id,document_version,
+             content_digest,evidence_on,pinned_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,1,$4,$5,'operator','pin-out-of-period')",
+    )
+    .bind(&fixture.workspace)
+    .bind(periodic_control)
+    .bind(doc_id)
+    .bind(&digest)
+    .bind(two_months_ago)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+
+    let stale_row = fixture.row(periodic_control).await;
+    assert_eq!(stale_row["freshness"]["state"], "stale", "{stale_row}");
+    assert_eq!(stale_row["evidenceStatus"], "stale", "{stale_row}");
+    assert_eq!(stale_row["evidenced"], false, "{stale_row}");
+
+    let periods = fixture.periods(periodic_control, "").await;
+    let period_list = periods["periods"].as_array().unwrap();
+    let current_period = period_list
+        .iter()
+        .find(|p| p["start"] == current_month_start.to_string())
+        .unwrap();
+    let previous_period = period_list
+        .iter()
+        .find(|p| p["start"] == prev_month_start.to_string())
+        .unwrap();
+    assert_eq!(current_period["state"], "open", "{current_period}");
+    assert_eq!(previous_period["state"], "gap", "{previous_period}");
+
+    // 2. Event-driven control: pin a document on revision 1, then revise to revision 2 and keep
+    //    the scope entry linked on revision 2. Freshness must be never_provided and scoped
+    //    readiness must classify it as earlier_only (not current, not none).
+    sqlx::query(
+        "INSERT INTO control_document_pins
+            (workspace_id,control_id,control_revision,document_id,document_version,
+             content_digest,evidence_on,pinned_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,1,$4,$5,'operator','pin-prior-rev')",
+    )
+    .bind(&fixture.workspace)
+    .bind(revised_control)
+    .bind(doc_id)
+    .bind(&digest)
+    .bind(fixture.today)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        fixture.row(revised_control).await["evidenceStatus"],
+        "current"
+    );
+
+    fixture
+        .revise_on(revised_control, 2, None, fixture.today)
+        .await;
+    fixture.link(revised_control, 2).await;
+
+    let prior_row = fixture.row(revised_control).await;
+    assert_eq!(prior_row["revision"], 2, "{prior_row}");
+    assert_eq!(
+        prior_row["freshness"]["state"], "never_provided",
+        "{prior_row}"
+    );
+    assert_eq!(prior_row["evidenceStatus"], "earlier_only", "{prior_row}");
+    assert_eq!(prior_row["evidenced"], false, "{prior_row}");
+}

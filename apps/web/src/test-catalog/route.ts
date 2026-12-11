@@ -10,6 +10,12 @@ export const CATALOG_PAGE_SIZE = REGISTER_PAGE_SIZE;
 export const TEST_TABS = ["runs", "details", "settings", "mappings", "versions"] as const;
 export type TestTab = (typeof TEST_TABS)[number];
 
+export const CATALOG_TABS = ["built-in", "custom"] as const;
+export type CatalogTab = (typeof CATALOG_TABS)[number];
+
+/** Reserved `framework` query value that shows every shipped framework in catalog rows instead of active ones only. */
+export const ALL_FRAMEWORKS_PARAM = "all";
+
 export const TEST_STATUS_VALUES = [
   "failed",
   "insufficient_evidence",
@@ -25,6 +31,7 @@ export type CatalogFilters = {
   provider: string[];
   status: TestStatusFilter[];
   framework: string[];
+  allFrameworks: boolean;
   page: number;
 };
 
@@ -33,13 +40,14 @@ export const EMPTY_FILTERS: CatalogFilters = {
   provider: [],
   status: [],
   framework: [],
+  allFrameworks: false,
   page: 1,
 };
 
 export type TestsRoute =
   | { kind: "record"; ruleId: string; tab: TestTab; filters: CatalogFilters }
   | { kind: "custom"; ruleId: string }
-  | { kind: "catalog"; filters: CatalogFilters; peekRuleId: string | null };
+  | { kind: "catalog"; tab: CatalogTab | null; filters: CatalogFilters; peekRuleId: string | null };
 
 const PEEK_PREFIX = "test:";
 
@@ -70,43 +78,57 @@ function parseTab(raw: string | null): TestTab {
   return raw && (TEST_TABS as readonly string[]).includes(raw) ? (raw as TestTab) : "runs";
 }
 
-export function hasActiveFilters(filters: CatalogFilters): boolean {
-  return Boolean(
-    filters.q.trim()
-    || filters.provider.length > 0
-    || filters.status.length > 0
-    || filters.framework.length > 0,
-  );
+function parseCatalogTab(raw: string | null): CatalogTab | null {
+  if (raw === "custom") return "custom";
+  if (raw === "built-in") return "built-in";
+  return null;
 }
 
 export function parseTestsRoute(search: string): TestsRoute {
   const params = new URLSearchParams(search);
+  const rawFrameworks = listParam(params, "framework");
+  const allFrameworks = rawFrameworks.includes(ALL_FRAMEWORKS_PARAM);
+  const framework = rawFrameworks.filter((value) => value !== ALL_FRAMEWORKS_PARAM);
   const filters: CatalogFilters = {
     q: params.get("q") ?? "",
     provider: listParam(params, "provider"),
     status: listParam(params, "status").filter(
       (value): value is TestStatusFilter => (TEST_STATUS_VALUES as readonly string[]).includes(value),
     ),
-    framework: listParam(params, "framework"),
+    framework,
+    allFrameworks,
     page: parsePage(params.get("page")),
   };
   const ruleId = params.get("rule");
   if (ruleId) return { kind: "record", ruleId, tab: parseTab(params.get("tab")), filters };
   const customId = params.get("custom");
   if (customId) return { kind: "custom", ruleId: customId };
-  return { kind: "catalog", filters, peekRuleId: parsePeekRuleId(params.get("peek")) };
+  return {
+    kind: "catalog",
+    tab: parseCatalogTab(params.get("tab")),
+    filters,
+    peekRuleId: parsePeekRuleId(params.get("peek")),
+  };
 }
 
 function appendFilters(params: URLSearchParams, filters?: Partial<CatalogFilters>) {
   if (filters?.q) params.set("q", filters.q);
   for (const provider of filters?.provider ?? []) params.append("provider", provider);
   for (const status of filters?.status ?? []) params.append("status", status);
-  for (const framework of filters?.framework ?? []) params.append("framework", framework);
+  if (filters?.allFrameworks) params.append("framework", ALL_FRAMEWORKS_PARAM);
+  for (const framework of filters?.framework ?? []) {
+    if (framework !== ALL_FRAMEWORKS_PARAM) params.append("framework", framework);
+  }
   if ((filters?.page ?? 1) > 1) params.set("page", String(filters!.page));
 }
 
-export function buildCatalogSearch(filters?: Partial<CatalogFilters>, peekRuleId?: string | null): string {
+export function buildCatalogSearch(
+  filters?: Partial<CatalogFilters>,
+  peekRuleId?: string | null,
+  tab?: CatalogTab | null,
+): string {
   const params = new URLSearchParams({ view: "tests" });
+  if (tab === "custom") params.set("tab", "custom");
   appendFilters(params, filters);
   if (peekRuleId) params.set("peek", `${PEEK_PREFIX}${peekRuleId}`);
   return `?${params}`;
@@ -123,8 +145,12 @@ export function buildTestRecordSearch(
   return `?${params}`;
 }
 
-export function catalogHref(filters?: Partial<CatalogFilters>, peekRuleId?: string | null): string {
-  return hrefForViewSearch(buildCatalogSearch(filters, peekRuleId));
+export function catalogHref(
+  filters?: Partial<CatalogFilters>,
+  peekRuleId?: string | null,
+  tab?: CatalogTab | null,
+): string {
+  return hrefForViewSearch(buildCatalogSearch(filters, peekRuleId, tab));
 }
 
 export function testRecordHref(
