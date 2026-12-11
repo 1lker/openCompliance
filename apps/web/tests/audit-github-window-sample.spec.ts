@@ -364,3 +364,24 @@ test("discards a late candidate response after a different collection window is 
   await expect(form).toBeVisible();
   await expect(form.getByRole("region", { name: "Collection window preview" }).getByRole("button", { name: "Pin window sample" })).toBeEnabled();
 });
+
+test("counts retained Prowler results toward the shared window selection limit", async ({ page }) => {
+  await mockWorkspace(page, operator);
+  await page.route(auditsPath, (route) => route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
+  const prowlerEvidence = Array.from({ length: 49 }, (_, index) => ({
+    controlId: "7",
+    evidence: {
+      id: String(index + 1), controlRevision: 1, scannerVersion: "5.53.0", accountId: "111122223333",
+      checkId: "s3_account_level_public_access_blocks", resourceId: "arn:aws:s3:us-east-1:111122223333:account",
+      observedAt: "2026-10-15T12:00:00Z", sourceDigest: digest, reportedVerdict: "pass", reportedCoverage: "partial",
+      freshnessAtImport: "recent", submittedByMemberId: operator.memberId, recordedAt: "2026-10-15T13:00:00Z",
+    },
+  }));
+  await page.route(detailPath, (route) => route.fulfill({ json: {
+    access: operator, engagement, selections: [pinnedLegacy], prowlerEvidence,
+  } }));
+  await page.goto("/?view=engagements&engagement=window-audit&section=evidence");
+  await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Attach collection window" })).toHaveCount(0);
+});

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount } from "./support/engagementPicker";
@@ -157,6 +158,31 @@ async function openForm(page: Page) {
   await page.getByLabel("Access starts").fill("2026-12-01");
   await page.getByLabel("Access ends").fill("2027-12-31");
 }
+
+test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", async ({ page }) => {
+  await setUp(page);
+  // Hold the engagements screen's code until the press has landed.
+  let releaseScreen = () => {};
+  const screenHeld = new Promise<void>((resolve) => { releaseScreen = resolve; });
+  await page.route(/\/assets\/EngagementsScreen-[^/]+\.js$/, async (route) => {
+    await screenHeld;
+    await route.continue();
+  });
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await expect(drawer).toHaveCount(0);
+  releaseScreen();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toHaveCount(0);
+
+  // Leaving the screen and coming back does not open it again.
+  await page.getByRole("link", { name: "Evidence", exact: true }).click();
+  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No audit engagements yet" })).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+});
 
 test("a refused submit marks the row, summarises once and keeps the operator's input", async ({ page }) => {
   const { governing } = await setUp(page);
@@ -336,4 +362,42 @@ test("a failed period check shows the failure with retry, keeps earlier answers 
   await expect(failure).toHaveCount(0);
   await expect(selected.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
   await expect(selected.getByText("Period check failed")).toHaveCount(0);
+});
+
+test("an engagement shows the server's period state next to its audit team state", async ({ page }) => {
+  // By the browser's clock all three periods are running; only the server's answer can say otherwise.
+  await page.clock.setFixedTime(new Date("2026-02-15T10:00:00Z"));
+  const engagement = {
+    id: "eng-ended", workspaceId: "alpha", title: "Quarterly review", ...releasedTeam,
+    periodFrom: "2026-01-01", periodUntil: "2026-04-01", periodState: "ended",
+    createdByMemberId: "operator", createdAt: "2026-01-02T09:00:00Z", revokedAt: null, revokedByMemberId: null,
+  };
+  const upcoming = { ...engagement, id: "eng-upcoming", title: "Planned review", periodState: "not_started" };
+  const revoked = { ...engagement, id: "eng-revoked", title: "Withdrawn review", periodState: "in_progress",
+    revokedAt: "2026-01-05T09:00:00Z", revokedByMemberId: "operator", state: "access_ended" };
+  await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: operatorAccess, engagements: [engagement, upcoming, revoked], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-ended", (route) => route.fulfill({
+    json: { access: operatorAccess, engagement, selections: [] },
+  }));
+  await page.route("**/api/audit-engagements/eng-ended/feedback", (route) => route.fulfill({
+    json: { access: operatorAccess, entries: [], nextBefore: null },
+  }));
+  await page.goto("/?view=engagements");
+
+  const list = page.getByRole("region", { name: /engagements/i }).or(page.locator("body"));
+  const row = (title: string) => list.getByRole("row").filter({ hasText: title });
+  await expect(row("Quarterly review").getByText("Released", { exact: true })).toBeVisible();
+  await expect(row("Withdrawn review").getByText("Access ended", { exact: true })).toBeVisible();
+  await expect(row("Withdrawn review").locator("[data-status-form]")).toHaveCount(1);
+
+  // In the header an ended period is a governing date that carries the period's end; a running one adds no mark.
+  await page.getByRole("link", { name: "Quarterly review", exact: true }).click();
+  await page.getByRole("dialog", { name: "Quarterly review" }).getByRole("link", { name: "Open full record" }).click();
+  const detail = page.getByLabel("Quarterly review", { exact: true });
+  await expect(detail.getByText("Released", { exact: true }).first()).toBeVisible();
+  await expect(detail.locator('[data-status-form="plain"] time[datetime="2026-04-01"]')).toBeVisible();
+  await expect(detail.getByText("Period in progress")).toHaveCount(0);
 });
