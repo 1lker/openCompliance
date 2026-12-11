@@ -137,7 +137,6 @@ type Options = {
   retired?: boolean;
   /** The first required-policies read fails so the error banner and Retry path can be tested. */
   requiredFailsOnce?: boolean;
-  /** The first policies list read fails so collapsed dual-failure handling and Retry can be tested. */
 };
 
 const controlRecord = (control: { id: string; title: string }) => ({

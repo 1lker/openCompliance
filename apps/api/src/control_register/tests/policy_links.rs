@@ -189,8 +189,7 @@ impl Setup {
 
     async fn restore(&self, policy: &str, link: &str, unlink_request: &str) -> (StatusCode, Value) {
         self.restore_as(
-            &self.operator,
-            &self.workspace,
+            (&self.operator, &self.workspace, "operator"),
             policy,
             link,
             unlink_request,
@@ -200,8 +199,7 @@ impl Setup {
 
     async fn restore_as(
         &self,
-        cookie: &str,
-        workspace: &str,
+        (cookie, workspace, member): (&str, &str, &str),
         policy: &str,
         link: &str,
         unlink_request: &str,
@@ -212,7 +210,7 @@ impl Setup {
             Some(cookie),
             Some(json!({
                 "workspaceId": workspace,
-                "memberId": "operator",
+                "memberId": member,
                 "unlinkRequestId": unlink_request,
             })),
         )
@@ -761,6 +759,19 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
         setup.restore(&policy, &link, "unlink-1").await,
         (StatusCode::CONFLICT, json!({"error":"link_changed"}))
     );
+    // Only the member who unlinked can undo it.
+    assert_eq!(
+        setup
+            .restore_as(
+                (&setup.approver, &setup.workspace, "approver"),
+                &policy,
+                &link,
+                "unlink-2"
+            )
+            .await,
+        (StatusCode::CONFLICT, json!({"error":"link_changed"}))
+    );
+    assert_eq!(setup.events("policy_control_linked").await, 2);
 
     // Once the control is linked again, the old link is not brought back beside it.
     let (status, relinked) = setup.link(&policy, "link-2", &[&rules]).await;
@@ -785,10 +796,15 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
     )
     .await;
     let foreign_answer = setup
-        .restore_as(&foreign, &elsewhere, &policy, &link, "unlink-2")
+        .restore_as((&foreign, &elsewhere, "operator"), &policy, &link, "unlink-2")
         .await;
     let missing_answer = setup
-        .restore_as(&foreign, &elsewhere, "999999999", "999999999", "unlink-2")
+        .restore_as(
+            (&foreign, &elsewhere, "operator"),
+            "999999999",
+            "999999999",
+            "unlink-2",
+        )
         .await;
     assert_eq!(
         foreign_answer,
