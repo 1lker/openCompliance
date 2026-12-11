@@ -46,7 +46,15 @@ async fn run_evidence_upload_preserves_non_idempotency_409_conflicts() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
-    run_evidence_upload_preserves_non_idempotency_409_conflicts().await;
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "evidence_documents",
+        run_evidence_upload_preserves_non_idempotency_409_conflicts,
+        "SELECT count(*) FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND tablename = 'evidence_documents'
+           AND indexname LIKE 'fixture_unique_ev_docs_%'",
+    )
+    .await;
 }
 
 async fn evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scratch: ScratchPool) {
@@ -743,18 +751,4 @@ async fn slack_connector_real_router_error_paths() {
             .await
             .unwrap();
     assert_eq!(stored, 0);
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn ddl_isolation_error_contract_upload_conflict_does_not_block_shared_main_readers() {
-    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
-        "evidence_documents",
-        run_evidence_upload_preserves_non_idempotency_409_conflicts,
-        "SELECT count(*) FROM pg_indexes
-         WHERE schemaname = 'public'
-           AND tablename = 'evidence_documents'
-           AND indexname LIKE 'fixture_unique_ev_docs_%'",
-    )
-    .await;
 }
