@@ -74,7 +74,6 @@ export default function PublishedDocumentsSection({
   access,
   documentStorageAvailable,
   documents,
-  publishedCount,
   withdrawnCount,
   filter,
   openedId,
@@ -87,7 +86,6 @@ export default function PublishedDocumentsSection({
   access: WorkspaceAccess;
   documentStorageAvailable: boolean;
   documents: readonly TrustCenterDocument[];
-  publishedCount: number;
   withdrawnCount: number;
   filter: TrustCenterDocumentFilter;
   openedId: string | null;
@@ -102,12 +100,6 @@ export default function PublishedDocumentsSection({
   const filtered = filter === "all"
     ? [...documents]
     : documents.filter((item) => item.status === filter);
-
-  const metaParts = [
-    publishedCount === 1 ? "1 published" : `${publishedCount} published`,
-    ...(withdrawnCount > 0 ? [withdrawnCount === 1 ? "1 withdrawn" : `${withdrawnCount} withdrawn`] : []),
-    ...(documents.length > 0 ? ["newest first"] : []),
-  ];
 
   const desktopIdentityColumn: TableColumn<TrustCenterDocument> = {
     key: "document",
@@ -182,18 +174,19 @@ export default function PublishedDocumentsSection({
   };
 
   const columns: TableColumn<TrustCenterDocument>[] = isCompact
-    ? [desktopIdentityColumn, statusColumn, publishedAtColumn, actionsColumn]
+    ? [desktopIdentityColumn, publishedAtColumn, statusColumn, actionsColumn]
     : [desktopIdentityColumn, publishedByColumn, publishedAtColumn, statusColumn, actionsColumn];
 
   const narrowColumns: TableColumn<TrustCenterDocument>[] = [narrowIdentityColumn, actionsColumn];
 
-  const countText = filtered.length === 1 ? "1 document" : `${filtered.length} documents`;
+  const countText = filter === "withdrawn"
+    ? (filtered.length === 1 ? "1 withdrawn" : `${filtered.length} withdrawn`)
+    : (filter === "all" && withdrawnCount > 0 ? `${documents.length} total` : undefined);
 
   return (
     <Region
       title="Published documents"
-      meta={metaParts.join(" · ")}
-      description="Selected evidence documents served on the public Trust Center. Withdrawing stops public access immediately."
+      description="Evidence documents shared on the public Trust Center."
     >
       <ContentStack>
         {!documentStorageAvailable && (

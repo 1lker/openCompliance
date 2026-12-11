@@ -4,51 +4,170 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { Ref } from "react";
-import { isCheckStatus, type CheckCursor, type CheckStatus, type CheckSummary } from "../api";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import {
+  isCheckStatus,
+  isConnectorProvider,
+  type CheckCursor,
+  type CheckSource,
+  type CheckStatus,
+  type CheckSummary,
+} from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { hrefForViewSearch } from "../routes/paths";
+import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Actions, FilterBar, InlineRow, ItemLines, MachineText, Region, RegisterTable } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
-import { evidencePageSearch, openCheckSearch } from "./route";
+import {
+  EMPTY_EVIDENCE_FILTERS,
+  evidencePageSearch,
+  hasActiveEvidenceFilters,
+  openCheckSearch,
+  parseEvidenceRoute,
+  type EvidenceFilters,
+} from "./route";
 
-const ALL_RESULTS = "all";
-
-const RESULT_OPTIONS: { value: string; label: string }[] = [
-  { value: ALL_RESULTS, label: "All results" },
+const RESULT_OPTIONS: { value: CheckStatus; label: string }[] = [
   { value: "failed", label: CHECK_RESULT_FORMS.failed.label },
   { value: "insufficient_evidence", label: CHECK_RESULT_FORMS.insufficient_evidence.label },
   { value: "passed", label: CHECK_RESULT_FORMS.passed.label },
   { value: "not_applicable", label: CHECK_RESULT_FORMS.not_applicable.label },
 ];
 
+const CONNECTOR_OPTIONS: { value: CheckSource["provider"]; label: string }[] = (
+  Object.keys(providerDisplay) as CheckSource["provider"][]
+)
+  .map((value) => ({ value, label: providerDisplay[value].label }))
+  .sort((left, right) => left.label.localeCompare(right.label));
+
 export function CheckTable({
   checks,
   cursor,
   selectedId,
-  result = null,
+  filters = EMPTY_EVIDENCE_FILTERS,
   newestHref,
   olderHref,
   selectedLinkRef,
   onSelect,
-  onResultChange,
+  onFiltersChange,
 }: {
   checks: CheckSummary[];
   cursor: CheckCursor | null;
   selectedId: string;
-  /** The active result filter from the URL, or null when showing every result. */
-  result?: CheckStatus | null;
+  /** The active URL filters for the Checks list. */
+  filters?: EvidenceFilters;
   /** The first page, shown only while a later page is open. */
   newestHref?: string;
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
   selectedLinkRef: Ref<HTMLAnchorElement>;
   onSelect: (check: CheckSummary) => void;
-  onResultChange?: (result: CheckStatus | null) => void;
+  onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
-  const pageSearch = evidencePageSearch(cursor, result);
+  const pageSearch = evidencePageSearch(cursor, filters);
+  const hasFilters = hasActiveEvidenceFilters(filters);
+
+  const [searchDraft, setSearchDraft] = useState(filters.q);
+  const lastCommittedQRef = useRef(filters.q.trim());
+  const debounceTimerRef = useRef<number | null>(null);
+  const prevPageSearchRef = useRef(pageSearch);
+  const pendingSelfSearchRef = useRef<string | null>(null);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const onFiltersChangeRef = useRef(onFiltersChange);
+  onFiltersChangeRef.current = onFiltersChange;
+
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    cancelPendingSearch();
+  }, [cancelPendingSearch]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      cancelPendingSearch();
+      pendingSelfSearchRef.current = null;
+      if (window.location.pathname === "/evidence") {
+        const nextQ = parseEvidenceRoute(window.location.search).q;
+        lastCommittedQRef.current = nextQ;
+        setSearchDraft(nextQ);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [cancelPendingSearch]);
+
+  useEffect(() => {
+    if (pageSearch === prevPageSearchRef.current) return;
+    prevPageSearchRef.current = pageSearch;
+    const trimmed = filters.q.trim();
+    if (pendingSelfSearchRef.current === pageSearch) {
+      pendingSelfSearchRef.current = null;
+      lastCommittedQRef.current = trimmed;
+      return;
+    }
+    pendingSelfSearchRef.current = null;
+    cancelPendingSearch();
+    lastCommittedQRef.current = trimmed;
+    setSearchDraft(filters.q);
+  }, [cancelPendingSearch, filters.q, pageSearch]);
+
+  const commitSearch = useCallback((draft: string) => {
+    const trimmed = draft.replace(/\0/g, "").trim();
+    const prevCommitted = lastCommittedQRef.current;
+    const current = filtersRef.current;
+    lastCommittedQRef.current = trimmed;
+    if (trimmed === current.q.trim() && trimmed === prevCommitted) return;
+    const nextFilters: EvidenceFilters = { ...current, q: trimmed };
+    pendingSelfSearchRef.current = evidencePageSearch(null, nextFilters);
+    onFiltersChangeRef.current?.(nextFilters, { replace: true });
+  }, []);
+
+  const handleSearchChange = useCallback((value: string) => {
+    const next = value.replace(/\0/g, "");
+    setSearchDraft(next);
+    cancelPendingSearch();
+    const trimmed = next.trim();
+    if (trimmed === "") {
+      commitSearch(next);
+      return;
+    }
+    if (trimmed === filtersRef.current.q.trim() && trimmed === lastCommittedQRef.current) return;
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      commitSearch(next);
+    }, SEARCH_DEBOUNCE_MS);
+  }, [cancelPendingSearch, commitSearch]);
+
+  function commitDiscreteFilter(patch: Partial<Pick<EvidenceFilters, "result" | "provider">>) {
+    cancelPendingSearch();
+    const trimmedDraft = searchDraft.replace(/\0/g, "").trim();
+    const nextFilters: EvidenceFilters = { ...filters, ...patch, q: trimmedDraft };
+    lastCommittedQRef.current = trimmedDraft;
+    const nextPageSearch = evidencePageSearch(null, nextFilters);
+    if (nextPageSearch === pageSearch) return;
+    pendingSelfSearchRef.current = nextPageSearch;
+    onFiltersChange?.(nextFilters);
+  }
+
+  function handleClearFilters() {
+    cancelPendingSearch();
+    lastCommittedQRef.current = "";
+    setSearchDraft("");
+    const nextPageSearch = evidencePageSearch(null, EMPTY_EVIDENCE_FILTERS);
+    if (nextPageSearch === pageSearch) return;
+    pendingSelfSearchRef.current = nextPageSearch;
+    onFiltersChange?.(EMPTY_EVIDENCE_FILTERS);
+  }
 
   function renderTitleLink(check: CheckSummary, selected: boolean) {
     const href = hrefForViewSearch(openCheckSearch(pageSearch, check));
@@ -66,6 +185,10 @@ export function CheckTable({
         onClick={(event) => {
           if (!isPlainLinkClick(event)) return;
           event.preventDefault();
+          if (debounceTimerRef.current !== null) {
+            cancelPendingSearch();
+            setSearchDraft(filters.q);
+          }
           onSelect(check);
         }}
       >
@@ -146,16 +269,51 @@ export function CheckTable({
 
   return (
     <Region title="Checks" headingId="checks-heading" isFocusTarget>
-      {onResultChange && (
+      {onFiltersChange && (
         <FilterBar label="Filter checks">
+          <TextInput
+            label="Search checks"
+            isLabelHidden
+            type="search"
+            enterKeyHint="search"
+            startIcon="search"
+            placeholder="Search checks"
+            hasClear
+            value={searchDraft}
+            onChange={handleSearchChange}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                cancelPendingSearch();
+                commitSearch(searchDraft);
+              }
+            }}
+          />
           <Selector
             label="Result"
+            isLabelHidden
+            placeholder="All results"
+            hasClear
             options={RESULT_OPTIONS}
-            value={result ?? ALL_RESULTS}
-            onChange={(value) => onResultChange(isCheckStatus(value) ? value : null)}
+            value={filters.result}
+            onChange={(value) => commitDiscreteFilter({ result: isCheckStatus(value) ? value : null })}
           />
-          {result !== null && checks.length > 0 && (
-            <Button label="Clear filter" variant="ghost" onClick={() => onResultChange(null)} />
+          <Selector
+            label="Connector"
+            isLabelHidden
+            placeholder="All connectors"
+            hasSearch
+            hasClear
+            options={CONNECTOR_OPTIONS}
+            value={filters.provider}
+            onChange={(value) => commitDiscreteFilter({ provider: isConnectorProvider(value) ? value : null })}
+          />
+          {hasFilters && checks.length > 0 && (
+            <Button
+              label="Clear filters"
+              variant="ghost"
+              onClick={handleClearFilters}
+            />
           )}
         </FilterBar>
       )}
@@ -166,11 +324,15 @@ export function CheckTable({
           title={newestHref ? "No checks on this page" : "No checks match"}
           description={newestHref
             ? "The checks changed since this page was read; they start again on the newest page."
-            : "Choose All results to see every check."}
+            : "Try another search or clear the active filters."}
           actions={newestHref ? (
             <Link href={newestHref} hasUnderline>Newest checks</Link>
-          ) : onResultChange && result !== null ? (
-            <Button label="Clear filter" variant="secondary" onClick={() => onResultChange(null)} />
+          ) : onFiltersChange && hasFilters ? (
+            <Button
+              label="Clear filters"
+              variant="secondary"
+              onClick={handleClearFilters}
+            />
           ) : undefined}
         />
       ) : (

@@ -136,6 +136,7 @@ define_error_codes! {
     DigitaloceanTokenRefused => "digitalocean_token_refused",
     DigitaloceanTokenUnreadable => "digitalocean_token_unreadable",
     DigitaloceanUnavailable => "digitalocean_unavailable",
+    DisclosureConfirmationRequired => "disclosure_confirmation_required",
     DispositionNotExceptionNoted => "disposition_not_exception_noted",
     DocumentAccessDenied => "document_access_denied",
     DocumentAlreadyPublished => "document_already_published",

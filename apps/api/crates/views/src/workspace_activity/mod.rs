@@ -326,6 +326,21 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_first_day_reason: Option<String>,
+    /// Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`
+    /// when publishing a non-public evidence document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) disclosure_acknowledgement: Option<ActivityDisclosureAcknowledgement>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityDisclosureAcknowledgement {
+    /// The operator who explicitly confirmed publishing the non-public document.
+    pub(crate) confirmed_by: PersonRef,
+    /// The evidence document's classification at the time it was published.
+    pub(crate) classification: crate::evidence_documents::Classification,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -545,7 +560,8 @@ fn select_prefix() -> String {
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,
-                scope_correction.reason AS scope_first_day_reason
+                scope_correction.reason AS scope_first_day_reason,
+                {disclosure_acknowledgement}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -907,6 +923,16 @@ fn select_prefix() -> String {
                   THEN {} END AS reviewer",
             person_json("a.workspace_id", "a.audit_item_id")
         ),
+        disclosure_acknowledgement = format_args!(
+            "CASE WHEN a.kind = 'trust_center_document_published'
+                       AND a.disclosure_confirmed_by_member_id IS NOT NULL
+                       AND a.disclosure_document_classification IS NOT NULL
+                  THEN jsonb_build_object(
+                        'confirmedBy', {},
+                        'classification', a.disclosure_document_classification)
+             END AS disclosure_acknowledgement",
+            person_json("a.workspace_id", "a.disclosure_confirmed_by_member_id")
+        ),
     )
 }
 
@@ -1168,6 +1194,7 @@ mod tests {
             previous_in_scope_from: None,
             in_scope_from: None,
             scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
         }
     }
 

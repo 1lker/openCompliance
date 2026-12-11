@@ -618,6 +618,52 @@
       "mappings": []
     },
     {
+      "rule": "aws-autoscaling-launchconfig-no-public-ip",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-autoscaling-launchconfig-no-public-ip"
+      },
+      "review": "Evidences that EC2 Auto Scaling launch configurations disable public IPv4 address assignment at the network boundary (Security Hub CSPM Autoscaling.5). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-backup-plan-coverage-and-jobs",
       "source": {
         "file": "tests-aws.json",
@@ -949,6 +995,212 @@
       ]
     },
     {
+      "rule": "aws-bedrockagentcore-browser-vpc",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-bedrockagentcore-browser-vpc"
+      },
+      "review": "Evidences that custom Amazon Bedrock AgentCore browsers use VPC network mode rather than public mode (Security Hub CSPM BedrockAgentCore.5). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-bedrockagentcore-code-interpreter-private",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-bedrockagentcore-code-interpreter-private"
+      },
+      "review": "Evidences that custom Amazon Bedrock AgentCore code interpreters use private VPC network mode rather than PUBLIC or SANDBOX (Security Hub CSPM BedrockAgentCore.7). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-bedrockagentcore-gateway-authorizer",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-bedrockagentcore-gateway-authorizer"
+      },
+      "review": "Evidences that every Amazon Bedrock AgentCore gateway enforces inbound authorization with CUSTOM_JWT or AWS_IAM rather than allowing unauthenticated callers (Security Hub CSPM BedrockAgentCore.2), matching peer aws-lambda-function-url-auth. Directly evidences SOC 2 CC6.1 and CC6.6, ISO 27001 A.8.3, GDPR and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials authenticated access (CE-2.5).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-bedrockagentcore-runtime-vpc",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-bedrockagentcore-runtime-vpc"
+      },
+      "review": "Evidences that in-scope Amazon Bedrock AgentCore runtimes use VPC network mode rather than public mode (Security Hub CSPM BedrockAgentCore.1). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-cloudtrail-all-regions",
       "source": {
         "file": "tests-aws.json",
@@ -1200,6 +1452,74 @@
       ]
     },
     {
+      "rule": "aws-codebuild-no-plaintext-aws-credentials",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-codebuild-no-plaintext-aws-credentials"
+      },
+      "review": "Evidences that no CodeBuild project stores static AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY credentials as PLAINTEXT environment variables (Security Hub CSPM CodeBuild.2). Directly evidences SOC 2 CC6.1, ISO 27001 A.5.17 and A.8.12, GDPR and UK GDPR Article 32, KVKK MADDE-12-1, TR-BIG-Rehberi 3.2.1.4, NIS2 confidential credential management (CIR-11.6.2) and DORA data-leakage prevention (RTS-1774-ART-11, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-config-recorder-enabled",
       "source": {
         "file": "tests-aws.json",
@@ -1299,6 +1619,73 @@
           "requirements": [
             "RTS-1774-ART-6",
             "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-dms-replication-instance-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-dms-replication-instance-not-public"
+      },
+      "review": "Evidences that no AWS DMS replication instance carrying database replication traffic is marked publicly accessible (Security Hub CSPM DMS.1). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, GDPR and UK GDPR Article 32, KVKK MADDE-12-1, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
             "RTS-1774-ART-35"
           ]
         },
@@ -1966,6 +2353,98 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-emr-block-public-access",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-emr-block-public-access"
+      },
+      "review": "Evidences that Amazon EMR block public access is enabled in each Region and permits no public security group rule ports other than port 22 (Security Hub CSPM EMR.2). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-emr-primary-node-no-public-ip",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-emr-primary-node-no-public-ip"
+      },
+      "review": "Evidences that no primary node of a running or waiting Amazon EMR cluster holds a public IP address (Security Hub CSPM EMR.1). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
           ]
         }
       ]
@@ -2702,6 +3181,73 @@
       ]
     },
     {
+      "rule": "aws-msk-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-msk-not-public"
+      },
+      "review": "Evidences that every provisioned Amazon MSK cluster disables public broker access (Security Hub CSPM MSK.4). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, GDPR and UK GDPR Article 32, KVKK MADDE-12-1, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-neptune-encrypted-at-rest",
       "source": {
         "file": "tests-aws.json",
@@ -2886,6 +3432,75 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-6",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-opensearch-in-vpc",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-opensearch-in-vpc"
+      },
+      "review": "Evidences that every OpenSearch and Elasticsearch domain is deployed inside a VPC rather than on a public endpoint (Security Hub CSPM Opensearch.2 and ES.2), matching peers aws-rds-not-public and aws-redshift-not-public. Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, GDPR and UK GDPR Article 32, KVKK MADDE-12-1, TR-BIG-Rehberi 3.1.6.8, 3.2.7.11 and 5.2.1.5, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
             "RTS-1774-ART-35"
           ]
         },
@@ -3642,6 +4257,83 @@
       ]
     },
     {
+      "rule": "aws-s3-buckets-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-s3-buckets-not-public"
+      },
+      "review": "Evidences that no general purpose S3 bucket allows effective public read or write access via bucket policy or ACL under account and bucket Block Public Access settings (Security Hub CSPM S3.2 and S3.3), matching peer aws-s3-account-public-access-block. Directly evidences SOC 2 CC6.1, ISO 27001 A.8.3 and A.8.12, GDPR and UK GDPR Article 32, KVKK MADDE-12-1, TR-BIG-Rehberi 3.2.7.3, NIS2 access-rights restriction (CIR-11.2.2), DORA data-leakage prevention and access control (RTS-1774-ART-11, RTS-1774-ART-21, RTS-1774-ART-33, RTS-1774-ART-35) and Cyber Essentials authenticated access (CE-2.5).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.3",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-s3-object-lock-compliance",
       "source": {
         "file": "tests-aws.json",
@@ -3689,6 +4381,52 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-sagemaker-notebook-no-direct-internet",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-sagemaker-notebook-no-direct-internet"
+      },
+      "review": "Evidences that every Amazon SageMaker notebook instance disables direct internet access from the service network (Security Hub CSPM SageMaker.1). Directly evidences SOC 2 CC6.6, ISO 27001 A.8.20, TR-BIG-Rehberi 3.1.6.8, NIS2 network security (CIR-6.7.2) and DORA network security management (RTS-1774-ART-13, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
           ]
         }
       ]

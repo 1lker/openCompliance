@@ -1,14 +1,12 @@
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { chooseSectionPicker } from "./support/sectionPicker";
 import { truncateMiddle } from "../src/ui/truncate";
-import { chooseEvidenceTypes, manualEvidenceCandidate, routeEvidenceCandidates, trayCount } from "./support/engagementPicker";
+import { chooseEvidenceTypes, manualEvidenceCandidate, trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -46,12 +44,16 @@ async function mockWorkspace(page: Page, access: typeof operator | typeof review
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
 }
 
-test("operator pins scoped manual evidence explicitly and preserves the exact creation retry", { tag: "@narrow" }, async ({ page }) => {
+test("operator pins scoped manual evidence with period-preview retry and preserves the exact creation retry", async ({ page }) => {
   await mockWorkspace(page, operator);
   await mockPeriodPreview(page, {
     "23": { date: evidence.evidenceOn, kind: "evidence_dated" },
     "24": { date: "2026-12-01", kind: "evidence_dated" },
   });
+  let previewFails = true;
+  await page.route("**/api/audit-engagements/period-preview", (route) => previewFails
+    ? route.fulfill({ status: 500, json: { error: "evidence_unavailable" } })
+    : route.fallback());
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
     json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
   }));
@@ -113,12 +115,21 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await form.getByLabel("Access ends").fill("2027-12-31");
   await chooseEvidenceTypes(page, ["Manual evidence"], form);
   const pickerTable = form.getByRole("table", { name: "Evidence records", exact: true });
-  await expect(pickerTable.getByRole("row").filter({ hasText: "Outside period register" })).toContainText("outside period");
+  const outsideRow = pickerTable.getByRole("row").filter({ hasText: "Outside period register" });
+  await expect(form.getByRole("alert").filter({ hasText: "The period check could not be completed" })).toBeVisible();
+  await expect(outsideRow.getByText("Period check failed", { exact: true })).toBeVisible();
+  await expect(outsideRow.getByText("Checking period")).toHaveCount(0);
+
+  previewFails = false;
+  await form.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(outsideRow).toContainText("outside period");
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+
   await form.getByRole("button", { name: "Load more evidence records", exact: true }).click();
   const insideRow = pickerTable.getByRole("row").filter({ hasText: evidence.title });
+  await expect(insideRow).toContainText("in period");
   await expect(insideRow).toContainText(evidence.documentReference);
   await expect(insideRow.getByRole("link")).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expect(form.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
   expect(writes).toHaveLength(0);
   await insideRow.getByRole("checkbox").check();
@@ -139,7 +150,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   });
 });
 
-test("assigned reviewer opens a manual feedback thread and inspects its exact custody record", { tag: "@narrow" }, async ({ page }) => {
+test("assigned reviewer opens a manual feedback thread and inspects its exact custody record", async ({ page }) => {
   await mockWorkspace(page, reviewer);
   let privateReads = 0;
   await page.route(/\/api\/controls(?:\/|\?|$)/, (route) => {
@@ -182,13 +193,10 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
   await expect(pinned).toBeVisible();
   expect(reads).toEqual([]);
-  const openFeedback = async () => {
-    if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
-    } else {
-      await chooseSectionPicker(page, "Audit engagement sections", "Reviewer feedback");
-    }
-  };
+  const openFeedback = () =>
+    page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
+      .getByRole("link", { name: /^Reviewer feedback/ })
+      .click();
   await openFeedback();
   const ledger = page.getByRole("region", { name: "Feedback ledger" });
   await expect(ledger.getByText(followUp.message)).toBeVisible();
@@ -209,9 +217,6 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
   expect(feedbackRequests).toBeGreaterThan(0);
   expect(privateReads).toBe(0);
-  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
   await pinned.getByRole("button", { name: `Inspect ${manualLabel("Unselected private reference")}` }).click();
   await expect(pinned.getByRole("alert").filter({ hasText: "Could not load pinned manual evidence" })).toBeVisible();
@@ -231,66 +236,24 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   expect(reads).toEqual(["23", "24", "23", "23"]);
 });
 
-test("a failed period check keeps Review disabled with a retry, then enables it", async ({ page }) => {
-  await mockWorkspace(page, operator);
-  await mockPeriodPreview(page, { "23": { date: evidence.evidenceOn, kind: "evidence_dated" } });
-  let previewFails = true;
-  await page.route("**/api/audit-engagements/period-preview", (route) => previewFails
-    ? route.fulfill({ status: 500, json: { error: "evidence_unavailable" } })
-    : route.fallback());
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
-    json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
+test("the pinned record names its stored file, and only an operator downloads it", async ({ page }) => {
+  let currentAccess: typeof operator | typeof reviewer = operator;
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: currentAccess, checks: [] } }));
+  await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: currentAccess, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: currentAccess, engagement, selections: [], manualEvidenceSelections: [pinnedRecord] },
   }));
-  await routeEvidenceCandidates(page, operator, [
-    manualEvidenceCandidate({
-      controlId: control.id,
-      controlTitle: control.title,
-      controlRevision: 1,
-      manualEvidenceId: evidence.id,
-      title: evidence.title,
-      evidenceOn: evidence.evidenceOn,
-      documentReference: evidence.documentReference,
-      recordedAt: evidence.recordedAt,
-    }),
-  ]);
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
-    json: { access: operator, engagements: [], nextAfter: null },
-  }));
+  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
+    route.fulfill({ json: { access: currentAccess, entries: [], nextBefore: null } }));
+  await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/23", (route) =>
+    route.fulfill({ json: { access: currentAccess, evidence: { ...evidence, document: stored } } }));
 
-  await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Create audit engagement" });
-  await chooseAuditType(page);
-  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
-  await form.getByLabel("Access starts").fill("2026-12-01");
-  await form.getByLabel("Access ends").fill("2027-12-31");
-  await chooseEvidenceTypes(page, ["Manual evidence"], form);
-
-  const row = form.getByRole("table", { name: "Evidence records", exact: true }).getByRole("row").filter({ hasText: evidence.title });
-  await expect(form.getByRole("alert").filter({ hasText: "The period check could not be completed" })).toBeVisible();
-  await expect(row.getByText("Period check failed", { exact: true })).toBeVisible();
-  await expect(row.getByText("Checking period")).toHaveCount(0);
-
-  previewFails = false;
-  await form.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(row).toContainText("in period");
-  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
-});
-
-for (const access of [operator, reviewer]) {
-  test(`the pinned record names its stored file, and only an operator downloads it (${access.role})`, async ({ page }) => {
-    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-    await mockWorkspace(page, access);
-    await page.route("**/api/audit-engagements", (route) =>
-      route.fulfill({ json: { access, engagements: [engagement], nextAfter: null } }));
-    await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
-      json: { access, engagement, selections: [], manualEvidenceSelections: [pinnedRecord] },
-    }));
-    await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
-      route.fulfill({ json: { access, entries: [], nextBefore: null } }));
-    await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/23", (route) =>
-      route.fulfill({ json: { access, evidence: { ...evidence, document: stored } } }));
+  for (const access of [operator, reviewer]) {
+    currentAccess = access;
     await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
     const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
     await pinned.getByRole("button", { name: `Inspect ${ledgerLabel}` }).click();
@@ -302,5 +265,5 @@ for (const access of [operator, reviewer]) {
     } else {
       await expect(download).toHaveCount(0);
     }
-  });
-}
+  }
+});

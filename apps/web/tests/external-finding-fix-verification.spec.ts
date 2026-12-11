@@ -309,8 +309,9 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
   expect(verifyRequests).toEqual([{ workspaceId: "northwind", memberId: "mia" }]);
 });
 
-test("separation of duties on external finding tasks: fixer cannot self-verify while another program manager exists, and contributor cannot verify or send back", async ({ page }) => {
+test("separation of duties, unowned external finding routing, and in-drawer fix replacement", async ({ page }) => {
   const fixedDoc: FixDoc = { id: "95", version: 1, title: "Key rotation log" };
+  const unownedTitle = "Rotate expired webhook signing key";
   let current = externalFindingTask({
     status: "fixed",
     owner: cara,
@@ -319,10 +320,14 @@ test("separation of duties on external finding tasks: fixer cannot self-verify w
     fixedBy: mia,
     fixerMayVerify: false,
   });
+  const postedFixes: unknown[] = [];
 
   await signedInAs(page, complianceManager);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
-    json: workQueue(complianceManager, [externalFindingRow("verify_fix")]),
+    json: workQueue(complianceManager, [
+      externalFindingRow("verify_fix"),
+      externalFindingRow("assign_owner", "72", unownedTitle),
+    ]),
   }));
   await page.route(new RegExp(`/api/remediations/${TASK_ID}(?:\\?|$)`), (route) => route.fulfill({ json: current }));
   await page.route(`**/api/remediations/${TASK_ID}/verify`, (route) => {
@@ -336,8 +341,25 @@ test("separation of duties on external finding tasks: fixer cannot self-verify w
     };
     return route.fulfill({ json: current });
   });
+  await page.route(new RegExp(`/api/remediations/${TASK_ID}/documents\\?`), (route) =>
+    route.fulfill({ status: 201, json: { document: { id: "97" }, version: { version: 1 } } }));
+  await page.route(`**/api/remediations/${TASK_ID}/fix`, (route) => {
+    postedFixes.push(route.request().postDataJSON());
+    current = {
+      ...current,
+      fixDocument: { id: "97", version: 1, title: "Verified TLS scan output" },
+      fixedAt: "2026-12-06T11:00:00Z",
+    };
+    return route.fulfill({ json: current });
+  });
 
   await page.goto("/my-work");
+  // An unowned external finding remediation row links to External findings without opening a drawer.
+  const unownedRow = page.getByRole("row").filter({ hasText: unownedTitle });
+  await expect(unownedRow.getByRole("link", { name: "Assign owner", exact: true }))
+    .toHaveAttribute("href", "/audits/findings");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   const row = page.getByRole("row").filter({ hasText: TASK_TITLE });
   await row.getByRole("button", { name: "Verify fix", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
@@ -357,7 +379,7 @@ test("separation of duties on external finding tasks: fixer cannot self-verify w
   await expect(drawer.getByText("Self-verified", { exact: false })).toBeVisible();
   await drawer.getByRole("button", { name: "Close", exact: true }).last().click();
 
-  // Someone without program management never sees Verify fix or Send back.
+  // Someone without program management never sees Verify fix or Send back, and can replace an unverified fix.
   await signedInAs(page, contributor);
   await page.unroute(/\/api\/my-work(?:\?|$)/);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
@@ -374,46 +396,15 @@ test("separation of duties on external finding tasks: fixer cannot self-verify w
   await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("button", { name: "Open task", exact: true }).click();
   await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Send back", exact: true })).toHaveCount(0);
-});
-
-test("assignee can replace an unverified recorded fix directly from the drawer", async ({ page }) => {
-  const fixedDoc: FixDoc = { id: "96", version: 1, title: "Draft screenshot" };
-  let current = externalFindingTask({
-    status: "fixed",
-    owner: cara,
-    fixDocument: fixedDoc,
-    fixedAt: "2026-12-06T10:00:00Z",
-    fixedBy: cara,
-  });
-  const postedFixes: unknown[] = [];
-
-  await signedInAs(page, contributor);
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
-    json: workQueue(contributor, [externalFindingRow("open_check")]),
-  }));
-  await page.route(new RegExp(`/api/remediations/${TASK_ID}(?:\\?|$)`), (route) => route.fulfill({ json: current }));
-  await page.route(new RegExp(`/api/remediations/${TASK_ID}/documents\\?`), (route) =>
-    route.fulfill({ status: 201, json: { document: { id: "97" }, version: { version: 1 } } }));
-  await page.route(`**/api/remediations/${TASK_ID}/fix`, (route) => {
-    postedFixes.push(route.request().postDataJSON());
-    current = {
-      ...current,
-      fixDocument: { id: "97", version: 1, title: "Verified TLS scan output" },
-      fixedAt: "2026-12-06T11:00:00Z",
-    };
-    return route.fulfill({ json: current });
-  });
-
-  await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("button", { name: "Open task", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.locator('input[type="file"]')).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toHaveCount(0);
+
   await drawer.getByRole("button", { name: "Replace fix", exact: true }).click();
   await expect(drawer.locator('input[type="file"]')).toHaveCount(1);
 
   // Backing out restores the recorded fix summary without closing the drawer.
   await drawer.getByRole("button", { name: "Keep recorded fix", exact: true }).click();
+  await expect(drawer).toBeVisible();
   await expect(drawer.locator('input[type="file"]')).toHaveCount(0);
 
   await drawer.getByRole("button", { name: "Replace fix", exact: true }).click();
@@ -500,16 +491,4 @@ test("send-back recovers from server failure, reloads on conflict, and revalidat
   await dialog.getByLabel("Reason").fill("Unauthorized retry.");
   await dialog.getByRole("button", { name: "Send back", exact: true }).click();
   await expect.poll(() => sessions).toBeGreaterThan(seenSessions);
-});
-
-test("an unowned external finding remediation row links to External findings without opening a drawer", async ({ page }) => {
-  await signedInAs(page, complianceManager);
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({
-    json: workQueue(complianceManager, [externalFindingRow("assign_owner")]),
-  }));
-
-  await page.goto("/my-work");
-  const row = page.getByRole("row").filter({ hasText: TASK_TITLE });
-  await expect(row.getByRole("link", { name: "Assign owner", exact: true })).toHaveAttribute("href", "/audits/findings");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

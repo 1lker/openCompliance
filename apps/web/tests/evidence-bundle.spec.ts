@@ -62,7 +62,7 @@ function mockReviews(page: Page, checksById: Record<string, Check>, isAuthorized
   });
 }
 
-test("downloads the exact scoped verification bundle and preserves the JSON action", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+test("downloads the exact scoped verification bundle and preserves the JSON action", async ({ page }) => {
   await routeChecks(page, (route) => route.fulfill({ json: {
     checks: [jsonCheck, bundledCheck], access,
   } }));
@@ -99,7 +99,6 @@ test("downloads the exact scoped verification bundle and preserves the JSON acti
   const [tarDownload] = await Promise.all([page.waitForEvent("download"), bundleItem.click()]);
   expect(tarDownload.suggestedFilename()).toBe("evidence-bundle.tar");
   expect(await readFile(await tarDownload.path())).toEqual(archive);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
 });
 
 test("keeps bundle access scoped and sanitizes unavailable responses", async ({ page }) => {

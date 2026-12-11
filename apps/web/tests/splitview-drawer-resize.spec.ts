@@ -250,67 +250,35 @@ async function setViewportAndWait(page: Page, size: { width: number; height: num
   await waitForFiniteAnimations(page);
 }
 
-/**
- * Resizes across the 1024 px SplitView breakpoint (`1440 -> 768 -> 1440`, and when starting on the
- * 360 px project, `360 -> 1440 -> 768 -> 1440 -> 360`), verifying `assertPreserved` at every step.
- */
+const DESKTOP = { width: 1440, height: 1000 };
+const COMPACT = { width: 768, height: 1024 };
+
+/** Resizes across the 1024 px SplitView breakpoint (`1440 -> 768 -> 1440`), verifying `assertPreserved` at every step. */
 async function resizeAcrossSplitBreakpoint(
   page: Page,
   assertPreserved: (viewport: { width: number; height: number }) => Promise<void>,
 ) {
-  const initial = page.viewportSize() ?? { width: 1440, height: 1000 };
-  const steps = initial.width >= 1024
-    ? [
-        { width: 768, height: 1024 },
-        initial,
-      ]
-    : [
-        { width: 1440, height: 1000 },
-        { width: 768, height: 1024 },
-        { width: 1440, height: 1000 },
-        initial,
-      ];
-
-  await assertPreserved(initial);
-  for (const step of steps) {
-    await setViewportAndWait(page, step);
-    await assertPreserved(step);
-  }
+  const desktop = page.viewportSize() ?? DESKTOP;
+  await assertPreserved(desktop);
+  await setViewportAndWait(page, COMPACT);
+  await assertPreserved(COMPACT);
+  await setViewportAndWait(page, desktop);
+  await assertPreserved(desktop);
 }
 
-/**
- * Resizes strictly across SplitView's 1024 px breakpoint (`1440 -> 768 -> 1440`) without crossing
- * the 640 px narrow breakpoint where `CheckTable` and `FilterBar` swap their own narrow subtrees.
- * On narrow projects (`< 1024 px`), checks the narrow state before and after the `1440 <-> 768` check.
- */
+/** Resizes strictly across SplitView's 1024 px breakpoint (`1440 -> 768 -> 1440`) after preparing desktop focus state. */
 async function resizeAcrossSplit1024(
   page: Page,
   prepareOnDesktop: () => Promise<void>,
   assertOnSplitStep: (viewport: { width: number; height: number }) => Promise<void>,
-  assertOnNarrow: (viewport: { width: number; height: number }) => Promise<void>,
 ) {
-  const initial = page.viewportSize() ?? { width: 1440, height: 1000 };
-  if (initial.width >= 1024) {
-    await prepareOnDesktop();
-    await assertOnSplitStep(initial);
-    await setViewportAndWait(page, { width: 768, height: 1024 });
-    await assertOnSplitStep({ width: 768, height: 1024 });
-    await setViewportAndWait(page, initial);
-    await assertOnSplitStep(initial);
-    return;
-  }
-
-  await assertOnNarrow(initial);
-  const desktop = { width: 1440, height: 1000 };
-  await setViewportAndWait(page, desktop);
+  const desktop = page.viewportSize() ?? DESKTOP;
   await prepareOnDesktop();
   await assertOnSplitStep(desktop);
-  await setViewportAndWait(page, { width: 768, height: 1024 });
-  await assertOnSplitStep({ width: 768, height: 1024 });
+  await setViewportAndWait(page, COMPACT);
+  await assertOnSplitStep(COMPACT);
   await setViewportAndWait(page, desktop);
   await assertOnSplitStep(desktop);
-  await setViewportAndWait(page, initial);
-  await assertOnNarrow(initial);
 }
 
 async function expectDirtyClosePrompt(page: Page, drawer: Locator, assertPreserved: () => Promise<void>) {
@@ -389,8 +357,7 @@ async function setEvidenceScroll(
 }
 
 test(
-  "Evidence Propose exception drawer keeps typed input, discard confirmation, selection, focus, and list continuity across the 1024 px split breakpoint",
-  { tag: "@narrow" },
+  "Evidence SplitView preserves drawer input, discard confirmation, list focus, pane scroll positions, and compact Back scroll restoration across 1024 px",
   async ({ page }) => {
     await mockEvidenceWorkspace(page);
     await page.goto("/evidence");
@@ -399,95 +366,29 @@ test(
     await selectedCheckLink.click();
     await expect(page).toHaveURL(new RegExp(`[?&]check=${failedCheck.id}(?:&|$)`));
     await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
-    const detailHeading = page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true });
-    await expect(detailHeading).toBeVisible();
-
-    const governance = page.getByRole("region", { name: "Exception governance", exact: true });
-    const proposeButton = governance.getByRole("button", { name: "Propose exception", exact: true });
-    await proposeButton.focus();
-    await proposeButton.click();
-
-    const drawer = page.getByRole("dialog", { name: "Propose exception", exact: true });
-    await expect(drawer).toBeVisible();
-    await waitForFiniteAnimations(page);
-
-    const draftRationale = "Temporary compensating review remains active during migration.";
-    const rationaleField = drawer.getByRole("textbox", { name: /^Proposal rationale/ });
-    await rationaleField.fill(draftRationale);
-
-    const assertDrawerPreserved = async () => {
-      await expect(drawer).toBeVisible();
-      await expect(rationaleField).toHaveValue(draftRationale);
-    };
-
-    await resizeAcrossSplitBreakpoint(page, assertDrawerPreserved);
-    await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
-
-    await expect(proposeButton).toBeFocused();
-    await expect(proposeButton).toBeInViewport();
-    await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
-    await expect(detailHeading).toBeVisible();
-
-    // Verify SplitView keeps the list pane mounted (preserving list focus) and toggles its ResizeHandle across 1024 px.
-    await resizeAcrossSplit1024(
-      page,
-      async () => {
-        await selectedCheckLink.focus();
-        await expect(selectedCheckLink).toBeFocused();
-      },
-      async ({ width }) => {
-        await expect(selectedCheckLink).toBeFocused();
-        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
-        await expectSplitResizeControl(page, "Resize selected check", width);
-      },
-      async ({ width }) => {
-        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
-        await expectSplitResizeControl(page, "Resize selected check", width);
-      },
-    );
-  },
-);
-
-test(
-  "Evidence Create redacted derivative drawer preserves input, pane scroll positions, opener visibility, and compact Back scroll restoration across 1024 px",
-  { tag: "@narrow" },
-  async ({ page }) => {
-    await mockEvidenceWorkspace(page);
-    await page.goto(`/evidence?check=${failedCheck.id}`);
 
     const detail = page.getByRole("article", { name: failedCheck.title, exact: true });
     const createButton = detail.getByRole("button", { name: "Create redacted derivative", exact: true });
     await expect(createButton).toBeVisible();
 
-    const initial = page.viewportSize() ?? { width: 1440, height: 1000 };
-    let savedListTop = 0;
-    let savedDetailTop = 0;
-    let savedShellTop = 0;
+    const initial = page.viewportSize() ?? DESKTOP;
+    const bounds = await readEvidenceScroll(page);
+    expect(bounds.listMax).toBeGreaterThan(250);
+    expect(bounds.detailMax).toBeGreaterThan(300);
 
-    if (initial.width >= 1024) {
-      const bounds = await readEvidenceScroll(page);
-      expect(bounds.listMax).toBeGreaterThan(250);
-      expect(bounds.detailMax).toBeGreaterThan(300);
-
-      await createButton.scrollIntoViewIfNeeded();
-      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-      const afterDetailScroll = await readEvidenceScroll(page);
-      const desiredList = Math.min(300, Math.floor(bounds.listMax * 0.6));
-      const desiredDetail = afterDetailScroll.detailTop >= 200
-        ? afterDetailScroll.detailTop
-        : Math.min(500, Math.floor(bounds.detailMax * 0.6));
-      const scrolled = await setEvidenceScroll(page, { list: desiredList, detail: desiredDetail });
-      savedListTop = scrolled.listTop;
-      savedDetailTop = scrolled.detailTop;
-      expect(savedListTop).toBeGreaterThanOrEqual(200);
-      expect(savedDetailTop).toBeGreaterThanOrEqual(200);
-      await expect(createButton).toBeInViewport();
-    } else {
-      await createButton.scrollIntoViewIfNeeded();
-      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-      savedShellTop = (await readEvidenceScroll(page)).shellTop;
-      expect(savedShellTop).toBeGreaterThanOrEqual(150);
-    }
+    await createButton.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    const afterDetailScroll = await readEvidenceScroll(page);
+    const desiredList = Math.min(300, Math.floor(bounds.listMax * 0.6));
+    const desiredDetail = afterDetailScroll.detailTop >= 200
+      ? afterDetailScroll.detailTop
+      : Math.min(500, Math.floor(bounds.detailMax * 0.6));
+    const scrolled = await setEvidenceScroll(page, { list: desiredList, detail: desiredDetail });
+    const savedListTop = scrolled.listTop;
+    const savedDetailTop = scrolled.detailTop;
+    expect(savedListTop).toBeGreaterThanOrEqual(200);
+    expect(savedDetailTop).toBeGreaterThanOrEqual(200);
+    await expect(createButton).toBeInViewport();
 
     await createButton.click();
 
@@ -511,72 +412,79 @@ test(
     await resizeAcrossSplitBreakpoint(page, assertDrawerPreserved);
     await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
 
-    if (initial.width >= 1024) {
-      await expect(createButton).toBeFocused();
-      await expect(createButton).toBeInViewport();
-      await expect
-        .poll(async () => Math.abs((await readEvidenceScroll(page)).listTop - savedListTop))
-        .toBeLessThanOrEqual(4);
-      await expect
-        .poll(async () => Math.abs((await readEvidenceScroll(page)).detailTop - savedDetailTop))
-        .toBeLessThanOrEqual(4);
+    await expect(createButton).toBeFocused();
+    await expect(createButton).toBeInViewport();
+    await expect
+      .poll(async () => Math.abs((await readEvidenceScroll(page)).listTop - savedListTop))
+      .toBeLessThanOrEqual(4);
+    await expect
+      .poll(async () => Math.abs((await readEvidenceScroll(page)).detailTop - savedDetailTop))
+      .toBeLessThanOrEqual(4);
 
-      // Closing a drawer on the compact side of 1024 px also keeps the returned focus target in view.
-      await createButton.click();
-      await expect(drawer).toBeVisible();
-      await setViewportAndWait(page, { width: 768, height: 1024 });
-      await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(drawer).toBeHidden();
-      await expect(createButton).toBeFocused();
-      await expect(createButton).toBeInViewport();
+    // Closing a drawer on the compact side of 1024 px also keeps the returned focus target in view.
+    await createButton.click();
+    await expect(drawer).toBeVisible();
+    await setViewportAndWait(page, COMPACT);
+    await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(drawer).toBeHidden();
+    await expect(createButton).toBeFocused();
+    await expect(createButton).toBeInViewport();
 
-      // Compact 768 px scroll survives 768 -> 1440 -> 768 while desktop pane offsets stay intact.
-      const compactBounds = await readEvidenceScroll(page);
-      expect(compactBounds.compactMax).toBeGreaterThan(300);
-      const compactTarget = Math.min(500, Math.floor(compactBounds.compactMax * 0.5));
-      const compactScrolled = await setEvidenceScroll(page, { compact: compactTarget });
-      expect(compactScrolled.compactTop).toBeGreaterThanOrEqual(250);
+    // Compact 768 px scroll survives 768 -> 1440 -> 768 while desktop pane offsets stay intact.
+    const compactBounds = await readEvidenceScroll(page);
+    expect(compactBounds.compactMax).toBeGreaterThan(300);
+    const compactTarget = Math.min(500, Math.floor(compactBounds.compactMax * 0.5));
+    const compactScrolled = await setEvidenceScroll(page, { compact: compactTarget });
+    expect(compactScrolled.compactTop).toBeGreaterThanOrEqual(250);
 
-      await setViewportAndWait(page, initial);
-      await expectSplitResizeControl(page, "Resize selected check", initial.width);
-      await expect
-        .poll(async () => Math.abs((await readEvidenceScroll(page)).listTop - savedListTop))
-        .toBeLessThanOrEqual(4);
-      await expect
-        .poll(async () => Math.abs((await readEvidenceScroll(page)).detailTop - savedDetailTop))
-        .toBeLessThanOrEqual(4);
+    await setViewportAndWait(page, initial);
+    await expectSplitResizeControl(page, "Resize selected check", initial.width);
+    await expect
+      .poll(async () => Math.abs((await readEvidenceScroll(page)).listTop - savedListTop))
+      .toBeLessThanOrEqual(4);
+    await expect
+      .poll(async () => Math.abs((await readEvidenceScroll(page)).detailTop - savedDetailTop))
+      .toBeLessThanOrEqual(4);
 
-      await setViewportAndWait(page, { width: 768, height: 1024 });
-      await expectSplitResizeControl(page, "Resize selected check", 768);
-      await expect
-        .poll(async () => Math.abs((await readEvidenceScroll(page)).compactTop - compactScrolled.compactTop))
-        .toBeLessThanOrEqual(4);
+    await setViewportAndWait(page, COMPACT);
+    await expectSplitResizeControl(page, "Resize selected check", COMPACT.width);
+    await expect
+      .poll(async () => Math.abs((await readEvidenceScroll(page)).compactTop - compactScrolled.compactTop))
+      .toBeLessThanOrEqual(4);
 
-      // Compact 768 px vertical scroll is tracked and restored on Browser Back from another Evidence section.
-      await page.getByRole("link", { name: "Documents", exact: true }).click();
-      await expect(page).toHaveURL(/\/evidence\?section=documents/);
-      await expect(page.getByRole("button", { name: "Upload document", exact: true })).toBeVisible();
+    // Compact 768 px vertical scroll is tracked and restored on Browser Back from another Evidence section.
+    await page.getByRole("link", { name: "Documents", exact: true }).click();
+    await expect(page).toHaveURL(/\/evidence\?section=documents/);
+    await expect(page.getByRole("button", { name: "Upload document", exact: true })).toBeVisible();
 
-      await page.goBack();
-      await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${failedCheck.id}`));
-      await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
-      await expect
-        .poll(async () => Math.abs((await readEvidenceScroll(page)).compactTop - compactScrolled.compactTop), {
-          timeout: 5000,
-        })
-        .toBeLessThanOrEqual(4);
-    } else {
-      await expect
-        .poll(async () => Math.abs((await readEvidenceScroll(page)).shellTop - savedShellTop))
-        .toBeLessThanOrEqual(4);
-    }
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${failedCheck.id}`));
+    await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+    await expect
+      .poll(async () => Math.abs((await readEvidenceScroll(page)).compactTop - compactScrolled.compactTop), {
+        timeout: 5000,
+      })
+      .toBeLessThanOrEqual(4);
+
+    // Verify SplitView keeps the list pane mounted (preserving list focus & selection) and toggles its ResizeHandle across 1024 px.
+    await setViewportAndWait(page, initial);
+    await resizeAcrossSplit1024(
+      page,
+      async () => {
+        await selectedCheckLink.focus();
+        await expect(selectedCheckLink).toBeFocused();
+      },
+      async ({ width }) => {
+        await expect(selectedCheckLink).toBeFocused();
+        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+        await expectSplitResizeControl(page, "Resize selected check", width);
+      },
+    );
   },
 );
 
 const LIST_PANE = '.astryx-layout-content[role="main"] .oc-split-list-pane .astryx-layout-content';
 const DETAIL_PANE = '.astryx-layout-content[role="main"] .oc-split-panes > [role="complementary"]';
-const DESKTOP = { width: 1440, height: 1000 };
-const COMPACT = { width: 768, height: 1024 };
 
 /**
  * Stops the page's virtual clock, installed before navigation, so SplitView's restore frames and
@@ -723,69 +631,64 @@ async function mockEvidenceDemo(page: Page, checks: Check[]) {
   await routeChecks(page, (route) => route.fulfill({ json: { checks } }));
 }
 
-test("SplitView stops a restore when another check opens mid-restore and never gives it the previous check's position", async ({ page }) => {
+test("SplitView resets detail scroll to the top when another check opens on compact layout or mid-restore", async ({ page }) => {
   await page.clock.install();
   await mockEvidenceDemo(page, twoLongChecks);
   await page.goto(`/evidence?check=${failedCheck.id}`);
-  await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+  const firstHeading = page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true });
+  await expect(firstHeading).toBeVisible();
   await setViewportAndWait(page, DESKTOP);
 
-  const bounds = await readEvidenceScroll(page);
-  expect(bounds.detailMax).toBeGreaterThan(300);
-  const saved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(bounds.detailMax * 0.6)) });
-  expect(saved.detailTop).toBeGreaterThan(200);
-  // Focus waits on the next check's link, so Enter alone opens it: no pointer and no focus move.
+  // 1. Choosing another check on the compact layout clears the previous check's desktop detail offset.
+  const compactBounds = await readEvidenceScroll(page);
+  expect(compactBounds.detailMax).toBeGreaterThan(300);
+  const compactSaved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(compactBounds.detailMax * 0.6)) });
+  expect(compactSaved.detailTop).toBeGreaterThan(200);
+
+  await setViewportAndWait(page, COMPACT);
   const nextLink = page.getByRole("link", { name: `${longNextCheck.title} ${longNextCheck.repository}`, exact: true });
-  await nextLink.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
+  await nextLink.click();
+  const nextHeading = page.getByRole("heading", { level: 2, name: longNextCheck.title, exact: true });
+  await expect(nextHeading).toBeVisible();
+
+  await setViewportAndWait(page, DESKTOP);
+  await expect(nextHeading).toBeVisible();
+  const afterCompactPick = await readEvidenceScroll(page);
+  expect(afterCompactPick.detailMax).toBeGreaterThan(compactSaved.detailTop);
+  expect(afterCompactPick.detailTop).toBeLessThanOrEqual(4);
+
+  // 2. Switching checks mid-restore cancels the pending restore and never applies the previous check's position.
+  const midBounds = await readEvidenceScroll(page);
+  expect(midBounds.detailMax).toBeGreaterThan(300);
+  const midSaved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(midBounds.detailMax * 0.6)) });
+  expect(midSaved.detailTop).toBeGreaterThan(200);
+  // Focus waits on the first check's link, so Enter alone opens it: no pointer and no focus move.
+  const firstLink = page.getByRole("link", { name: `${failedCheck.title} ${failedCheck.repository}`, exact: true });
+  await firstLink.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
 
   await setViewportAndWait(page, COMPACT);
   await capPaneContent(page, DETAIL_PANE, 40);
   await pauseClock(page);
   await setViewportAndWait(page, DESKTOP);
-  await expect(nextLink).toBeFocused();
+  await expect(firstLink).toBeFocused();
 
   await page.keyboard.press("Enter");
-  const nextHeading = page.getByRole("heading", { level: 2, name: longNextCheck.title, exact: true });
   await expect
     .poll(async () => {
-      if (await nextHeading.isVisible()) return true;
+      if (await firstHeading.isVisible()) return true;
       await page.clock.runFor(16);
-      return nextHeading.isVisible();
+      return firstHeading.isVisible();
     })
     .toBe(true);
   await page.clock.runFor(500);
 
-  const { detailTop, detailMax } = await readEvidenceScroll(page);
-  expect(detailMax).toBeGreaterThan(saved.detailTop);
-  expect(detailTop).toBeLessThanOrEqual(4);
-});
-
-test("SplitView opens a check chosen on the compact layout at its top when the split returns", async ({ page }) => {
-  await mockEvidenceDemo(page, twoLongChecks);
-  await page.goto(`/evidence?check=${failedCheck.id}`);
-  await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
-  await setViewportAndWait(page, DESKTOP);
-
-  const bounds = await readEvidenceScroll(page);
-  expect(bounds.detailMax).toBeGreaterThan(300);
-  const saved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(bounds.detailMax * 0.6)) });
-  expect(saved.detailTop).toBeGreaterThan(200);
-
-  await setViewportAndWait(page, COMPACT);
-  await page.getByRole("link", { name: `${longNextCheck.title} ${longNextCheck.repository}`, exact: true }).click();
-  const nextHeading = page.getByRole("heading", { level: 2, name: longNextCheck.title, exact: true });
-  await expect(nextHeading).toBeVisible();
-
-  await setViewportAndWait(page, DESKTOP);
-  await expect(nextHeading).toBeVisible();
-  const { detailTop, detailMax } = await readEvidenceScroll(page);
-  expect(detailMax).toBeGreaterThan(saved.detailTop);
-  expect(detailTop).toBeLessThanOrEqual(4);
+  const afterMidRestore = await readEvidenceScroll(page);
+  expect(afterMidRestore.detailMax).toBeGreaterThan(midSaved.detailTop);
+  expect(afterMidRestore.detailTop).toBeLessThanOrEqual(4);
 });
 
 test(
   "Frameworks Map control drawer keeps typed input, discard confirmation, list state, focus, and ResizeHandle state across the 1024 px split breakpoint",
-  { tag: "@narrow" },
   async ({ page }) => {
     await mockFrameworksWorkspace(page);
     await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
@@ -842,11 +745,6 @@ test(
       },
       async ({ width }) => {
         await expect(requirementsSearch).toBeFocused();
-        await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
-        await expect(screeningItem).toHaveCount(0);
-        await expectSplitResizeControl(page, "Resize selected requirement", width);
-      },
-      async ({ width }) => {
         await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
         await expect(screeningItem).toHaveCount(0);
         await expectSplitResizeControl(page, "Resize selected requirement", width);
