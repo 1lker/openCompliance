@@ -58,7 +58,8 @@ use crate::{
     control_register::{
         ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
-            EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus, item_state,
+            EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
+            current_control_revision_join_sql, item_state, latest_covering_evidence_on_sql,
         },
         evidence_schedule::{
             Freshness, FreshnessState, OnDay, freshness_join_on, period_answer_on,
@@ -850,13 +851,18 @@ async fn finish_batch(
     };
     let mut items_by_control: HashMap<i64, Vec<ItemRow>> = HashMap::new();
     if !applicable_all.is_empty() {
-        let items = sqlx::query_as::<_, ItemRow>(
+        let current_rev = current_control_revision_join_sql("i", Some("$3::timestamptz"));
+        let latest_on = latest_covering_evidence_on_sql(
+            "i",
+            "latest.definition",
+            "current_rev.revision",
+            Some("$3::timestamptz"),
+        );
+        let items = sqlx::query_as::<_, ItemRow>(&format!(
             "SELECT i.control_id, i.id::text AS id, latest.definition,
-                    (SELECT max(p.evidence_on) FROM control_evidence_item_documents l
-                     JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
-                     WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
-                       AND ($3::timestamptz IS NULL OR (l.linked_at < $3 AND p.pinned_at < $3))) AS latest_on
+                    {latest_on} AS latest_on
              FROM control_evidence_items i
+             {current_rev}
              CROSS JOIN LATERAL (
                  SELECT r.definition, r.status FROM control_evidence_item_revisions r
                  WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
@@ -867,7 +873,7 @@ async fn finish_batch(
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
              ORDER BY i.control_id, i.id",
-        )
+        ))
         .bind(workspace)
         .bind(&applicable_all)
         .bind(before)

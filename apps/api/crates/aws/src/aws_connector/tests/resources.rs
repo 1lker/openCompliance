@@ -1438,16 +1438,14 @@ async fn too_large(build: impl Fn(&mut Fake, usize)) -> Crowd {
     too_large_for(rules::QUEUE_POLICY, build).await
 }
 
-/// Runs `rule` on the account `build` fills for `many` resources, and records it. `many` is
-/// the first of 1, 2, 4... that outgrows an export, doubled once more, so that the whole
-/// result is far larger than the export and a recorded result keeps well under half of it.
+/// Runs `rule` on the account `build` fills for `many` resources, and records it. `many` starts at
+/// 1,024 and doubles until the whole result outgrows an export, avoiding repeated small probes
+/// while still ensuring the recorded result trims well below `many`.
 async fn too_large_for(rule: RuleIdentity, build: impl Fn(&mut Fake, usize)) -> Crowd {
-    let mut many = 1;
-    for _ in 0..20 {
-        let (_, whole) = run_test(rule, &build, many).await;
-        many *= 2;
+    let mut many = 1_024;
+    for _ in 0..12 {
+        let (evaluation, whole) = run_test(rule, &build, many).await;
         if !portable::fits(WORKSPACE, &whole) {
-            let (evaluation, whole) = run_test(rule, &build, many).await;
             let regions = vec![EU.to_owned(), US.to_owned()];
             let now = chrono::Utc::now();
             let recorded = collect::recorded(
@@ -1466,6 +1464,7 @@ async fn too_large_for(rule: RuleIdentity, build: impl Fn(&mut Fake, usize)) -> 
                 many,
             };
         }
+        many *= 2;
     }
     panic!("the fixture never outgrew an export");
 }

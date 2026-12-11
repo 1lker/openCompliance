@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
@@ -9,14 +8,10 @@ import { publicProcessingRoleLabels, type PublicSubprocessor } from "./types";
 
 type SubprocessorRow = PublicSubprocessor & { rowKey: string };
 
-function subprocessorCountText(count: number): string {
-  return count === 1 ? "1 subprocessor" : `${count} subprocessors`;
-}
-
 /**
  * Read-only public list of subprocessors from the vendor register (IAN-311). Rendered only when
- * the operator has enabled the subprocessor list, showing strictly vendor name, processing role,
- * and status.
+ * the operator has enabled the subprocessor list and at least one active subprocessor exists,
+ * showing strictly vendor name, processing role, and status.
  */
 export function PublicSubprocessorsSection({
   enabled,
@@ -70,33 +65,23 @@ export function PublicSubprocessorsSection({
     [],
   );
 
-  if (!enabled) return null;
+  if (!enabled || rows.length === 0) return null;
 
   return (
     <Region
       title="Subprocessors"
       level={2}
-      meta={rows.length > 0 ? subprocessorCountText(rows.length) : undefined}
-      description="Vendors recorded as subprocessors that process data on this organization's behalf."
+      description="Vendors that process data on this organization's behalf."
     >
-      {rows.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No subprocessors listed"
-          description="No vendors are currently listed as subprocessors."
-        />
-      ) : (
-        <RegisterTable
-          kind="records"
-          aria-label="Subprocessors"
-          data={rows}
-          idKey="rowKey"
-          columns={columns}
-          narrowColumns={narrowColumns}
-          verticalAlign="middle"
-        />
-      )}
+      <RegisterTable
+        kind="records"
+        aria-label="Subprocessors"
+        data={rows}
+        idKey="rowKey"
+        columns={columns}
+        narrowColumns={narrowColumns}
+        verticalAlign="middle"
+      />
     </Region>
   );
 }

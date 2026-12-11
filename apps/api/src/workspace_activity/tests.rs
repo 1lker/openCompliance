@@ -1153,7 +1153,8 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
                         "requestId": "tc-pub-1",
                         "documentId": doc_id.to_string(),
                         "version": 1,
-                        "publicTitle": "SOC 2 Type II Summary"
+                        "publicTitle": "SOC 2 Type II Summary",
+                        "confirmNonPublicDisclosure": true
                     })
                     .to_string(),
                 ))
@@ -1257,6 +1258,14 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
     assert_eq!(published_with_doc["documentId"], doc_id.to_string());
     assert_eq!(published_with_doc["documentVersion"], 1);
     assert_eq!(published_with_doc["documentTitle"], "SOC 2 Type II Summary");
+    assert_eq!(
+        published_with_doc["disclosureAcknowledgement"]["confirmedBy"]["id"],
+        "owner"
+    );
+    assert_eq!(
+        published_with_doc["disclosureAcknowledgement"]["classification"],
+        "internal"
+    );
 
     let withdrawn = events
         .iter()

@@ -1,4 +1,5 @@
 export { Actions, type ActionsProps } from "./Actions";
+export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { Facts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, type FilterBarProps } from "./FilterBar";
 export { SecretCard, Tile, TileGrid } from "./Grids";

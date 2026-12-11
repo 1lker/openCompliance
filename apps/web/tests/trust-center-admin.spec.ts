@@ -124,15 +124,38 @@ async function openNavigation(page: Page) {
 }
 
 test("shows empty Trust Center state with link to public page and disabled subprocessor list", async ({ page }) => {
+  await page.addInitScript(() => {
+    const writes: string[] = [];
+    Object.defineProperty(window, "__copiedTrustCenterLinks", { value: writes, configurable: true });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value: string) => {
+          writes.push(value);
+        },
+      },
+      configurable: true,
+    });
+  });
   await signedInAs(page, operator);
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: makeOverview() }));
 
   await page.goto("/trust-center");
   await expect(page.getByRole("heading", { name: "Trust Center", exact: true, level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "/trust/northwind", exact: true })).toHaveAttribute("href", "/trust/northwind");
+  const publicLink = page.getByRole("link", { name: "/trust/northwind", exact: true });
+  await expect(publicLink).toHaveAttribute("href", "/trust/northwind");
+  await expect(publicLink).toHaveAttribute("target", "_blank");
+  await expect(publicLink).toHaveAttribute("rel", /noopener/);
+  await page.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect.poll(() =>
+    page.evaluate(() => (window as unknown as { __copiedTrustCenterLinks?: string[] }).__copiedTrustCenterLinks ?? []),
+  ).toEqual([`${new URL(page.url()).origin}/trust/northwind`]);
+
   await expect(page.getByRole("button", { name: "Publish document", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "More Trust Center actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Open public page", exact: true })).toHaveAttribute("href", "/trust/northwind");
+  const openPublicItem = page.getByRole("menuitem", { name: "Open public page", exact: true });
+  await expect(openPublicItem).toHaveAttribute("href", "/trust/northwind");
+  await expect(openPublicItem).toHaveAttribute("target", "_blank");
+  await expect(openPublicItem).toHaveAttribute("rel", /noopener/);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "No documents published yet", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn on", exact: true })).toBeVisible();
@@ -207,6 +230,8 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
 
   const drawer = page.getByRole("dialog", { name: "Publish document" });
   await expect(drawer).toBeVisible();
+  const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
+  await expect(submitButton).toBeDisabled();
 
   await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
   await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
@@ -220,9 +245,22 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toBeHidden();
   await expect(drawer).toBeVisible();
 
-  await drawer.getByRole("button", { name: "Publish document", exact: true }).click();
+  // Submitting a non-public document opens confirmation first; Cancel sends no request.
+  await submitButton.click();
+  const disclosureConfirm = page.getByRole("alertdialog", { name: /Publish/i });
+  await expect(disclosureConfirm).toBeVisible();
+  expect(publishRequests).toHaveLength(0);
+  await disclosureConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(disclosureConfirm).toBeHidden();
+  await expect(drawer).toBeVisible();
+  expect(publishRequests).toHaveLength(0);
+
+  // Confirming disclosure sends confirmNonPublicDisclosure: true and publishes.
+  await submitButton.click();
+  await disclosureConfirm.getByRole("button", { name: "Publish publicly", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(notifications(page)).toContainText("Document published");
 
@@ -234,6 +272,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
     version: 2,
     publicTitle: "SOC 2 Type II Report (2026)",
     publicSummary: "Independent auditor report covering the 2026 observation period.",
+    confirmNonPublicDisclosure: true,
   });
 
   // Saved record opens in the peek and stays in the URL.
@@ -388,6 +427,7 @@ test("blocks publishing while the selected document's versions are loading or fa
     await expect(submitButton).toBeEnabled();
 
     await submitButton.click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Publish publicly", exact: true }).click();
     await expect(drawer).toBeHidden();
     await expect(notifications(page)).toContainText("Document published");
     expect(publishRequests).toHaveLength(1);
@@ -396,9 +436,121 @@ test("blocks publishing while the selected document's versions are loading or fa
       memberId: "priya-shah",
       documentId: "42",
       version: 1,
+      confirmNonPublicDisclosure: true,
     });
   } finally {
     releasePendingVersions();
+  }
+});
+
+test("requires disclosure confirmation before sending publish requests for internal and restricted documents", async ({ page }) => {
+  const publishRequests: unknown[] = [];
+  let overview = makeOverview();
+  const limits: components["schemas"]["DocumentLimits"] = {
+    maxBytes: 8 * 1024 * 1024,
+    contentTypes: ["application/pdf"],
+  };
+  const makeMockDoc = (id: string, title: string, classification: components["schemas"]["Classification"]): components["schemas"]["Document"] => ({
+    id,
+    title,
+    classification,
+    ownerMemberId: operator.memberId,
+    owner: priya,
+    createdAt: "2026-12-08T10:00:00Z",
+    createdByMemberId: operator.memberId,
+    createdBy: priya,
+    versionCount: 1,
+    currentVersion: {
+      version: 1,
+      fileName: `${classification}.pdf`,
+      contentType: "application/pdf",
+      sizeBytes: 1024,
+      digest: publishedDoc.digest,
+      uploadedAt: "2026-12-08T10:00:00Z",
+      uploadedByMemberId: operator.memberId,
+      uploadedBy: priya,
+      retentionDueAt: null,
+      tombstonedAt: null,
+    },
+  });
+  const docs = [
+    makeMockDoc("51", "Access review register", "internal"),
+    makeMockDoc("52", "Incident postmortem", "restricted"),
+  ];
+
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        limits,
+        documents: docs,
+        total: docs.length,
+        nextBefore: null,
+      } satisfies components["schemas"]["DocumentPage"],
+    }),
+  );
+  for (const doc of docs) {
+    await page.route(new RegExp(`/api/documents/${doc.id}(?:\\?|$)`), (route) =>
+      route.fulfill({
+        json: {
+          access: operator,
+          limits,
+          document: doc,
+          versions: [doc.currentVersion],
+          nextBefore: null,
+        } satisfies components["schemas"]["DocumentDetail"],
+      }),
+    );
+  }
+  await page.route("**/api/trust-center/documents", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as { documentId: string };
+    publishRequests.push(body);
+    const chosen = docs.find((d) => d.id === body.documentId)!;
+    const created: TrustCenterDocument = {
+      ...publishedDoc,
+      id: `pub-${chosen.id}`,
+      documentId: chosen.id,
+      documentTitle: chosen.title,
+      documentVersion: 1,
+      publicTitle: chosen.title,
+      publicSummary: null,
+    };
+    overview = makeOverview({ documents: [...overview.documents, created] });
+    return route.fulfill({ status: 201, json: { access: operator, document: created } });
+  });
+
+  await page.goto("/trust-center");
+  const drawer = page.getByRole("dialog", { name: "Publish document" });
+  const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
+  const confirmDialog = page.getByRole("alertdialog", { name: /Publish/i });
+
+  for (const [index, doc] of docs.entries()) {
+    await page.getByRole("button", { name: "Publish document", exact: true }).click();
+    await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+    await page.getByRole("option", { name: new RegExp(doc.title) }).click();
+    await expect(submitButton).toBeEnabled();
+
+    // Cancel sends nothing.
+    await submitButton.click();
+    await expect(confirmDialog).toBeVisible();
+    expect(publishRequests).toHaveLength(index);
+    await confirmDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(confirmDialog).toBeHidden();
+    expect(publishRequests).toHaveLength(index);
+
+    // Confirm sends confirmNonPublicDisclosure: true.
+    await submitButton.click();
+    await confirmDialog.getByRole("button", { name: "Publish publicly", exact: true }).click();
+    await expect(drawer).toBeHidden();
+    expect(publishRequests).toHaveLength(index + 1);
+    expect(publishRequests[index]).toMatchObject({
+      documentId: doc.id,
+      confirmNonPublicDisclosure: true,
+    });
+    await page.keyboard.press("Escape");
   }
 });
 

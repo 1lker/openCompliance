@@ -98,15 +98,17 @@ const STACKED_COLUMNS: TableColumn<PeriodRow>[] = [
 export default function ControlEvidencePeriods({
   access,
   control,
+  refreshToken,
   onAccessError,
 }: {
   access: WorkspaceAccess;
   control: Control;
+  refreshToken?: number;
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const { state, paging, loadOlder, retry } = useControlEvidencePeriods(access, control.id, onAccessError);
+  const { state, paging, loadOlder, retry } = useControlEvidencePeriods(access, control.id, onAccessError, refreshToken);
   return (
     <Region
       title="Evidence periods"

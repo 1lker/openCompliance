@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 63,
+  "version": 64,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1592,7 +1592,10 @@
         "mongodb-atlas-org-api-access-list-required@1",
         "mongodb-atlas-database-users-least-privilege@1",
         "mongodb-atlas-org-users-allowed-domains@1",
-        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+        "aws-s3-buckets-not-public@1",
+        "aws-bedrockagentcore-gateway-authorizer@1",
+        "aws-emr-block-public-access@1"
       ],
       "mappings": [
         {
@@ -2487,7 +2490,9 @@
         "bitbucket-members-2fa@1",
         "microsoft-entra-id-m365-sharepoint-external-sharing@1",
         "aws-identity-center-session-duration@1",
-        "onepassword-mfa-not-disabled@1"
+        "onepassword-mfa-not-disabled@1",
+        "aws-bedrockagentcore-gateway-authorizer@1",
+        "aws-codebuild-no-plaintext-aws-credentials@1"
       ],
       "mappings": [
         {
@@ -2882,7 +2887,8 @@
       "connectorTests": [
         "vercel-git-fork-protection@1",
         "netlify-secrets-scanning-not-disabled@1",
-        "digitalocean-app-platform-secrets-encrypted@1"
+        "digitalocean-app-platform-secrets-encrypted@1",
+        "aws-codebuild-no-plaintext-aws-credentials@1"
       ],
       "mappings": [
         {
@@ -5164,7 +5170,13 @@
         "ado-public-projects-approved@1",
         "ado-advsec-scanning-enabled@1",
         "bitbucket-repository-visibility-approved@1",
-        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+        "aws-s3-buckets-not-public@1",
+        "aws-autoscaling-launchconfig-no-public-ip@1",
+        "aws-dms-replication-instance-not-public@1",
+        "aws-emr-primary-node-no-public-ip@1",
+        "aws-opensearch-in-vpc@1",
+        "aws-msk-not-public@1"
       ],
       "mappings": [
         {
@@ -5927,7 +5939,18 @@
         "mongodb-atlas-org-api-access-list-required@1",
         "mongodb-atlas-ip-access-list-no-wildcard@1",
         "mongodb-atlas-private-connectivity@2",
-        "mongodb-atlas-cmk-private-networking@1"
+        "mongodb-atlas-cmk-private-networking@1",
+        "aws-autoscaling-launchconfig-no-public-ip@1",
+        "aws-bedrockagentcore-runtime-vpc@1",
+        "aws-bedrockagentcore-gateway-authorizer@1",
+        "aws-bedrockagentcore-browser-vpc@1",
+        "aws-bedrockagentcore-code-interpreter-private@1",
+        "aws-dms-replication-instance-not-public@1",
+        "aws-emr-primary-node-no-public-ip@1",
+        "aws-emr-block-public-access@1",
+        "aws-opensearch-in-vpc@1",
+        "aws-msk-not-public@1",
+        "aws-sagemaker-notebook-no-direct-internet@1"
       ],
       "mappings": [
         {
