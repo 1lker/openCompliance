@@ -232,9 +232,11 @@ export function DecisionRemediation({
   ) : null;
 
   return (
-    <ContentStack role="group" aria-label={label}>
-      {children}
-      {itemBlock && (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock)}
+    <>
+      <ContentStack role="group" aria-label={label}>
+        {children}
+        {itemBlock && (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock)}
+      </ContentStack>
       <OverlayPresence value={manages && drawer === "assign" && (!item || open) ? { task: open ? item : null } : null}>
         {(active) => (
           <AssignTaskDrawer isOpen access={access} task={active.task} onClose={closeDrawer}
@@ -254,7 +256,7 @@ export function DecisionRemediation({
             }} />
         )}
       </OverlayPresence>
-    </ContentStack>
+    </>
   );
 }
 
