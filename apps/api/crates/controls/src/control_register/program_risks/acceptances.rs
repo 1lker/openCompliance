@@ -533,18 +533,16 @@ pub async fn propose(
         if input.include_owner_sign_off && owner_replay.is_some() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
-        let (current, owner, strategy) = sqlx::query_as::<
-            _,
-            (i32, String, Option<super::RiskTreatmentStrategy>),
-        >(
-            "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
+        let (current, owner, strategy) =
+            sqlx::query_as::<_, (i32, String, Option<super::RiskTreatmentStrategy>)>(
+                "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
              WHERE workspace_id=$1 AND risk_id=$2 ORDER BY revision DESC LIMIT 1",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
         if input.include_owner_sign_off && owner != member.member_id {
             return Err(forbidden(ErrorCode::NotRiskOwner));
         }

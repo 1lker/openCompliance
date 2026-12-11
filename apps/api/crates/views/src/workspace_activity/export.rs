@@ -680,11 +680,17 @@ fn event_summary(event: &ActivityEvent) -> String {
     if let Some(ra) = &event.risk_acceptance {
         match event.kind.as_str() {
             "risk_acceptance_proposed" => {
-                parts.push(format!("Reason: {}", exception_reason_label(ra.reason_code)));
+                parts.push(format!(
+                    "Reason: {}",
+                    exception_reason_label(ra.reason_code)
+                ));
                 parts.push(format!("Requested review on {}", ra.review_on));
             }
             "risk_acceptance_withdrawn" => {
-                parts.push(format!("Reason: {}", exception_reason_label(ra.reason_code)));
+                parts.push(format!(
+                    "Reason: {}",
+                    exception_reason_label(ra.reason_code)
+                ));
             }
             "risk_acceptance_approved" => {
                 let proposer = csv_person_name(&ra.proposed_by.id, &ra.proposed_by.display_name);
@@ -1262,7 +1268,10 @@ mod tests {
             lines[1].contains(",risk_acceptance_withdrawn,Risk acceptance withdrawn,"),
             "{csv}"
         );
-        assert!(lines[1].contains(",risk,29,Legacy batch signing,,,"), "{csv}");
+        assert!(
+            lines[1].contains(",risk,29,Legacy batch signing,,,"),
+            "{csv}"
+        );
         assert!(
             lines[1].contains("Reason: Mitigation cost grossly disproportionate to low impact"),
             "{csv}"
