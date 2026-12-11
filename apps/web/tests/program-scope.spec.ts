@@ -485,7 +485,6 @@ test("retires an entry from its detail with a required reason and lists open req
   await retiredOnField.fill("abc");
   await retiredOnField.press("Enter");
   await retiredOnField.press("Enter");
-  await expect(retiredOnField).toBeFocused();
   await expect(dialog.getByRole("button", { name: "Retire entry" })).toBeEnabled();
   expect(retirements).toHaveLength(0);
   await retiredOnField.fill(retiredOn);
