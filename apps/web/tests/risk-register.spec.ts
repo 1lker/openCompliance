@@ -167,7 +167,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
 
   // Full risk record page: breadcrumb back to register, H1 title, Reassess risk primary, tabs.
   await expect(page.getByRole("heading", { name: assessed.title, level: 1 })).toBeVisible();
-  const backToRegister = page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true });
+  const backToRegister = page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true });
   await expect(backToRegister).toHaveAttribute("href", "/risk-register");
   await expect(page.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment controls", exact: true })).toBeVisible();
@@ -738,8 +738,8 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
   await expect(missingPeek.getByRole("heading", { name: "Risk not found", exact: true })).toBeVisible();
 
   await page.goto("/risk-register?risk=999");
-  await expect(page.getByRole("heading", { name: "Risk not found", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to risk register", exact: true })).toHaveAttribute("href", "/risk-register");
+  await expect(page.getByRole("heading", { name: "Risk not found", level: 2 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to risks", exact: true })).toHaveAttribute("href", "/risk-register");
 
   // 3. 503 surfaces the error banner and recovers on Retry in both RiskPeek and RiskRecordPage.
   for (const [mode, url] of [["peek", "/risk-register?peek=risk:98"], ["record", "/risk-register?risk=98"]] as const) {
