@@ -472,7 +472,7 @@ function IncidentFormDrawerBody({
 
       <RadioList
         label="Incident kind"
-        description="Breach assessment and GDPR 72-hour clock fields apply only when personal data is involved."
+        description="Personal data breaches include a breach assessment and 72-hour clock (GDPR Art. 33)."
         value={draft.kind}
         onChange={(value) => {
           if ((INCIDENT_KINDS as readonly string[]).includes(value)) {
@@ -503,7 +503,6 @@ function IncidentFormDrawerBody({
 
       <Selector
         label="Severity"
-        description="Workspace severity tiers are editable defaults; internal response SLAs are set by the operator."
         options={severities}
         value={draft.severity}
         onChange={(value) => {
@@ -561,8 +560,8 @@ function IncidentFormDrawerBody({
       />
 
       <Selector
-        label="NIST CSF 2.0 function"
-        description="Operational lifecycle function per NIST SP 800-61 Rev. 3."
+        label="Response phase"
+        description="NIST CSF 2.0 / SP 800-61 Rev. 3"
         options={csfOptions}
         value={draft.csfFunction}
         onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}
@@ -579,7 +578,7 @@ function IncidentFormDrawerBody({
           </Heading>
           <Selector
             label="Processing role"
-            description="Determines whether GDPR Art. 33(1) authority notification or Art. 33(2) controller notice applies."
+            description="Controllers notify authorities within 72 hours; processors notify controllers (GDPR Art. 33)."
             options={processingRoleOptions}
             value={draft.processingRole}
             onChange={(value) => {
@@ -589,7 +588,7 @@ function IncidentFormDrawerBody({
           />
           <UtcDateTimeField
             label="Awareness"
-            description="UTC time the organisation had reasonable certainty a personal data breach occurred. Starts the 72-hour GDPR Art. 33(1) deadline."
+            description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
             value={draft.awareAt}
             onChange={(value) => { setDraft((current) => ({ ...current, awareAt: value })); clearField("awareAt"); }}
             onBlur={() => blurDateTime("awareAt", "Awareness time", false)}
@@ -599,7 +598,7 @@ function IncidentFormDrawerBody({
           />
           {awarePreview && (
             <Text type="supporting" color="secondary">
-              72-hour statutory deadline (GDPR Art. 33(1)): <DateText value={awarePreview} withTime />
+              72-hour deadline (GDPR Art. 33(1)): <DateText value={awarePreview} withTime />
             </Text>
           )}
         </>
