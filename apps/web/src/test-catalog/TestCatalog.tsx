@@ -19,6 +19,7 @@ import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { viewSearchForLocation } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   FilterBar,
@@ -243,14 +244,25 @@ function CatalogList({
   const hasTabs = entries.length > 0 && showCustomTab;
   const activeTab: CatalogTab = hasTabs && catalogTab === "custom" ? "custom" : "built-in";
 
+  const searchBox = useDebouncedSearch(filters.q, (committed) => {
+    const next: CatalogFilters = { ...filters, q: committed, page: 1 };
+    onNavigateSearch(
+      buildCatalogSearch(next, null, activeTab === "custom" ? "custom" : null),
+      { replace: true, settled: true },
+    );
+  });
+  const { discardPending, reset: resetSearch, takeCommittedDraft } = searchBox;
+
   const defineRule = useDefineCustomRule({
     access,
     catalog: custom,
     onAccessChange,
     onDefined: () => {
       if (hasTabs) {
+        resetSearch("");
         onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null, "custom"), { replace: true, settled: true });
       } else if (filters.q) {
+        resetSearch("");
         onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null, null), { replace: true, settled: true });
       }
     },
@@ -310,30 +322,234 @@ function CatalogList({
 
   const updateFilters = useCallback(
     (patch: Partial<CatalogFilters>) => {
-      const next: CatalogFilters = { ...filters, ...patch, page: patch.page ?? 1 };
+      let q = filters.q;
+      if ("q" in patch) {
+        q = patch.q ?? "";
+        resetSearch(q);
+      } else if ("page" in patch) {
+        discardPending();
+      } else {
+        q = takeCommittedDraft();
+      }
+      const next: CatalogFilters = { ...filters, ...patch, q, page: patch.page ?? 1 };
       onNavigateSearch(buildCatalogSearch(next, null, activeTab === "custom" ? "custom" : null), { replace: true, settled: true });
     },
-    [activeTab, filters, onNavigateSearch],
+    [activeTab, discardPending, filters, onNavigateSearch, resetSearch, takeCommittedDraft],
   );
 
   const selectCatalogTab = useCallback(
     (value: string) => {
       const nextTab: CatalogTab = value === "custom" ? "custom" : "built-in";
-      onNavigateSearch(buildCatalogSearch(filters, null, nextTab === "custom" ? "custom" : null), { replace: true, settled: true });
+      const q = takeCommittedDraft();
+      onNavigateSearch(buildCatalogSearch({ ...filters, q }, null, nextTab === "custom" ? "custom" : null), { replace: true, settled: true });
     },
-    [filters, onNavigateSearch],
+    [filters, onNavigateSearch, takeCommittedDraft],
   );
 
   const openPeek = useCallback(
     (ruleId: string, replace = false) => {
+      discardPending();
       onNavigateSearch(buildCatalogSearch(filters, ruleId), { replace, settled: true });
     },
-    [filters, onNavigateSearch],
+    [discardPending, filters, onNavigateSearch],
   );
 
   const closePeek = useCallback(() => {
     onNavigateSearch(buildCatalogSearch(filters, null), { unwindPeek: true, settled: true });
   }, [filters, onNavigateSearch]);
+
+  const onPaginationClick = useCallback((event: MouseEvent) => {
+    if (!isPlainLinkClick(event)) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!link) return;
+    const destination = new URL(link.href, window.location.origin);
+    if (destination.origin !== window.location.origin) return;
+    event.preventDefault();
+    event.stopPropagation();
+    discardPending();
+    onNavigateSearch(viewSearchForLocation(destination.pathname, destination.search), { replace: true, settled: true });
+  }, [discardPending, onNavigateSearch]);
+
+  const clearFilters = useCallback(() => {
+    resetSearch("");
+    onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null), { replace: true, settled: true });
+  }, [onNavigateSearch, resetSearch]);
+
+  const peekEntry = peekRuleId ? entries.find((entry) => entry.ruleId === peekRuleId) ?? null : null;
+
+  // "No tests to show" follows the page actually shown: only an unfiltered custom-rules page with zero rules counts
+  // as an empty catalog. Search tests stays mounted while a cleared search loads or fails after an earlier search.
+  const customUnfilteredTotal = custom.unfiltered && custom.data && (custom.current || custom.failure)
+    ? custom.data.total
+    : undefined;
+  const noTests = entries.length === 0 && customUnfilteredTotal === 0;
+  const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0
+    || (custom.searchedBefore && !noTests && !custom.unavailable);
+
+  const builtInTable = useMemo(() => {
+    if (!searchable || entries.length === 0) return null;
+
+    const narrowColumns: TableColumn<TestCatalogEntry>[] = [{
+      key: "title",
+      header: "Test",
+      renderCell: (entry) => {
+        const lastComplete = lastCompleteRun(entry.scopes);
+        return (
+          <ItemLines
+            lead={(
+              <Mark kind="connector" id={entry.provider}>
+                <Link
+                  href={testRecordHref(entry.ruleId, "runs", filters)}
+                  hasUnderline
+                  aria-current={peekRuleId === entry.ruleId ? "true" : undefined}
+                >
+                  {entry.title}
+                </Link>
+              </Mark>
+            )}
+            supporting={(
+              <InlineFacts
+                items={[
+                  providerDisplay[entry.provider].label,
+                  versionLabel(entry.version),
+                  narrowSupportsContent(entry, activeFrameworks, filters.allFrameworks, filters.framework),
+                ]}
+              />
+            )}
+          >
+            <InlineRow>
+              <NarrowEntryState entry={entry} reviewer={reviewer} />
+              <Text type="supporting" color="secondary">
+                {lastComplete ? <>Last complete run <DateText value={lastComplete} withTime /></> : "No complete run"}
+              </Text>
+            </InlineRow>
+          </ItemLines>
+        );
+      },
+    }];
+
+    const columns: TableColumn<TestCatalogEntry>[] = [
+      {
+        key: "title",
+        header: "Test",
+        width: proportional(2),
+        renderCell: (entry) => {
+          const isCurrent = peekEntry?.ruleId === entry.ruleId;
+          return (
+            <ItemLines
+              lead={(
+                <Mark kind="connector" id={entry.provider}>
+                  <Link
+                    href={catalogHref(filters, entry.ruleId)}
+                    hasUnderline
+                    aria-current={isCurrent ? "true" : undefined}
+                    onClick={(event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      // Push history only when opening from the closed list; replace when switching rows while open (DESIGN.md 1.4).
+                      openPeek(entry.ruleId, peekRuleId !== null);
+                    }}
+                  >
+                    {entry.title}
+                  </Link>
+                </Mark>
+              )}
+              supporting={`${providerDisplay[entry.provider].label} · ${versionLabel(entry.version)}`}
+            />
+          );
+        },
+      },
+      { key: "state", header: "Latest result", renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} /> },
+      { key: "lastComplete", header: "Last complete run", renderCell: (entry) => <LastCompleteRun entry={entry} /> },
+      { key: "cadence", header: "Runs", renderCell: (entry) => <Text>{cadenceText(entry.cadence, reviewer)}</Text> },
+      {
+        key: "requirements",
+        header: "Supports",
+        renderCell: (entry) => (
+          <Requirements
+            entry={entry}
+            activeFrameworks={activeFrameworks}
+            allFrameworks={filters.allFrameworks}
+            explicitFrameworks={filters.framework}
+          />
+        ),
+      },
+    ];
+
+    const emptyTable = filtered.length === 0 ? (
+      <EmptyState
+        title="No tests match"
+        description="Try another search or clear the active filters."
+        isCompact
+        actions={(
+          <Button
+            label="Clear filters"
+            variant="secondary"
+            onClick={clearFilters}
+          />
+        )}
+      />
+    ) : (
+      <EmptyState
+        title="No tests on this page"
+        description="The test list changed since this page was read; go to the first page to see the current tests."
+        isCompact
+        actions={(
+          <Link
+            href={catalogHref({ ...filters, page: 1 })}
+            hasUnderline
+            onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              updateFilters({ page: 1 });
+            }}
+          >
+            Go to the first page
+          </Link>
+        )}
+      />
+    );
+
+    return (
+      <RegisterTable
+        kind="records"
+        aria-label="Tests"
+        data={pageRows}
+        idKey="ruleId"
+        columns={columns}
+        narrowColumns={narrowColumns}
+        emptyState={emptyTable}
+        pagination={showPagination ? (
+          <NavigationRoot onClick={onPaginationClick}>
+            <Pagination
+              variant="none"
+              label="Tests pages"
+              page={filters.page}
+              hasMore={hasMore}
+              onChange={() => undefined}
+              getPageHref={(target) => catalogHref({ ...filters, page: target }, null)}
+            />
+          </NavigationRoot>
+        ) : undefined}
+      />
+    );
+  }, [
+    activeFrameworks,
+    clearFilters,
+    entries.length,
+    filtered.length,
+    filters,
+    hasMore,
+    onPaginationClick,
+    openPeek,
+    pageRows,
+    peekEntry?.ruleId,
+    peekRuleId,
+    reviewer,
+    searchable,
+    showPagination,
+    updateFilters,
+  ]);
 
   if (catalog.status === "unavailable") {
     return (
@@ -358,156 +574,15 @@ function CatalogList({
     ) : <WorkspacePending view="tests" />;
   }
 
-  const peekEntry = peekRuleId ? entries.find((entry) => entry.ruleId === peekRuleId) ?? null : null;
   const peekIndex = peekEntry ? pageRows.findIndex((entry) => entry.ruleId === peekEntry.ruleId) : -1;
   const onPrevious = peekIndex > 0 ? () => openPeek(pageRows[peekIndex - 1]!.ruleId, true) : undefined;
   const onNext = peekIndex >= 0 && peekIndex < pageRows.length - 1
     ? () => openPeek(pageRows[peekIndex + 1]!.ruleId, true)
     : undefined;
 
-  const narrowColumns: TableColumn<TestCatalogEntry>[] = [{
-    key: "title",
-    header: "Test",
-    renderCell: (entry) => {
-      const lastComplete = lastCompleteRun(entry.scopes);
-      return (
-        <ItemLines
-          lead={(
-            <Mark kind="connector" id={entry.provider}>
-              <Link
-                href={testRecordHref(entry.ruleId, "runs", filters)}
-                hasUnderline
-                aria-current={peekRuleId === entry.ruleId ? "true" : undefined}
-              >
-                {entry.title}
-              </Link>
-            </Mark>
-          )}
-          supporting={(
-            <InlineFacts
-              items={[
-                providerDisplay[entry.provider].label,
-                versionLabel(entry.version),
-                narrowSupportsContent(entry, activeFrameworks, filters.allFrameworks, filters.framework),
-              ]}
-            />
-          )}
-        >
-          <InlineRow>
-            <NarrowEntryState entry={entry} reviewer={reviewer} />
-            <Text type="supporting" color="secondary">
-              {lastComplete ? <>Last complete run <DateText value={lastComplete} withTime /></> : "No complete run"}
-            </Text>
-          </InlineRow>
-        </ItemLines>
-      );
-    },
-  }];
-
-  const columns: TableColumn<TestCatalogEntry>[] = [
-    {
-      key: "title",
-      header: "Test",
-      width: proportional(2),
-      renderCell: (entry) => {
-        const isCurrent = peekEntry?.ruleId === entry.ruleId;
-        return (
-          <ItemLines
-            lead={(
-              <Mark kind="connector" id={entry.provider}>
-                <Link
-                  href={catalogHref(filters, entry.ruleId)}
-                  hasUnderline
-                  aria-current={isCurrent ? "true" : undefined}
-                  onClick={(event) => {
-                    if (!isPlainLinkClick(event)) return;
-                    event.preventDefault();
-                    // Push history only when opening from the closed list; replace when switching rows while open (DESIGN.md 1.4).
-                    openPeek(entry.ruleId, peekRuleId !== null);
-                  }}
-                >
-                  {entry.title}
-                </Link>
-              </Mark>
-            )}
-            supporting={`${providerDisplay[entry.provider].label} · ${versionLabel(entry.version)}`}
-          />
-        );
-      },
-    },
-    { key: "state", header: "Latest result", renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} /> },
-    { key: "lastComplete", header: "Last complete run", renderCell: (entry) => <LastCompleteRun entry={entry} /> },
-    { key: "cadence", header: "Runs", renderCell: (entry) => <Text>{cadenceText(entry.cadence, reviewer)}</Text> },
-    {
-      key: "requirements",
-      header: "Supports",
-      renderCell: (entry) => (
-        <Requirements
-          entry={entry}
-          activeFrameworks={activeFrameworks}
-          allFrameworks={filters.allFrameworks}
-          explicitFrameworks={filters.framework}
-        />
-      ),
-    },
-  ];
-
-  // "No tests to show" follows the page actually shown: only an unfiltered custom-rules page with zero rules counts
-  // as an empty catalog. Search tests stays mounted while a cleared search loads or fails after an earlier search.
-  const customUnfilteredTotal = custom.unfiltered && custom.data && (custom.current || custom.failure)
-    ? custom.data.total
-    : undefined;
-  const noTests = entries.length === 0 && customUnfilteredTotal === 0;
-  const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0
-    || (custom.searchedBefore && !noTests && !custom.unavailable);
   const countText = showPagination && pageRows.length > 0
     ? `Showing ${pageStart + 1}–${pageStart + pageRows.length} of ${filtered.length} ${filtered.length === 1 ? "test" : "tests"}`
     : `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`;
-
-  const onPaginationClick = (event: MouseEvent) => {
-    if (!isPlainLinkClick(event)) return;
-    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link) return;
-    const destination = new URL(link.href, window.location.origin);
-    if (destination.origin !== window.location.origin) return;
-    event.preventDefault();
-    event.stopPropagation();
-    onNavigateSearch(viewSearchForLocation(destination.pathname, destination.search), { replace: true, settled: true });
-  };
-
-  const emptyTable = filtered.length === 0 ? (
-    <EmptyState
-      title="No tests match"
-      description="Try another search or clear the active filters."
-      isCompact
-      actions={(
-        <Button
-          label="Clear filters"
-          variant="secondary"
-          onClick={() => onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null), { replace: true, settled: true })}
-        />
-      )}
-    />
-  ) : (
-    <EmptyState
-      title="No tests on this page"
-      description="The test list changed since this page was read; go to the first page to see the current tests."
-      isCompact
-      actions={(
-        <Link
-          href={catalogHref({ ...filters, page: 1 })}
-          hasUnderline
-          onClick={(event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            updateFilters({ page: 1 });
-          }}
-        >
-          Go to the first page
-        </Link>
-      )}
-    />
-  );
 
   const statusOptions = (reviewer
     ? TEST_STATUS_OPTIONS.filter((option) => option.value !== "disabled")
@@ -520,10 +595,12 @@ function CatalogList({
         label="Search tests"
         isLabelHidden
         placeholder="Search tests"
+        enterKeyHint="search"
         startIcon="search"
         hasClear
-        value={filters.q}
-        onChange={(value) => updateFilters({ q: value })}
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
       />
       {entries.length > 0 && (
         <>
@@ -576,10 +653,12 @@ function CatalogList({
         label="Search tests"
         isLabelHidden
         placeholder="Search tests"
+        enterKeyHint="search"
         startIcon="search"
         hasClear
-        value={filters.q}
-        onChange={(value) => updateFilters({ q: value })}
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
       />
     </FilterBar>
   ) : undefined;
@@ -641,30 +720,6 @@ function CatalogList({
       </OverlayPresence>
     </>
   );
-
-  const builtInTable = searchable && entries.length > 0 ? (
-    <RegisterTable
-      kind="records"
-      aria-label="Tests"
-      data={pageRows}
-      idKey="ruleId"
-      columns={columns}
-      narrowColumns={narrowColumns}
-      emptyState={emptyTable}
-      pagination={showPagination ? (
-        <NavigationRoot onClick={onPaginationClick}>
-          <Pagination
-            variant="none"
-            label="Tests pages"
-            page={filters.page}
-            hasMore={hasMore}
-            onChange={() => undefined}
-            getPageHref={(target) => catalogHref({ ...filters, page: target }, null)}
-          />
-        </NavigationRoot>
-      ) : undefined}
-    />
-  ) : null;
 
   const customRulesSection = (
     <CustomRules
@@ -739,7 +794,7 @@ export default function TestCatalog({
   onNavigateSearch: NavigateSearch;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const route = parseTestsRoute(search);
+  const route = useMemo(() => parseTestsRoute(search), [search]);
   if (route.kind === "record") {
     return (
       <TestRecord
