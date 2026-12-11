@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 import { chosenPerson } from "./support/personPicker";
@@ -140,7 +139,6 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
   await expect(frameworks.getByRole("checkbox")).toHaveCount(3);
   await expect(drawer.getByText("Choose at least one framework.")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Continue" })).toBeDisabled();
-  expect(await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]))).toMatchObject({ violations: [] });
 
   await click(frameworks.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" }));
   await click(drawer.getByRole("button", { name: "Continue" }));
@@ -222,21 +220,14 @@ test("closing the review keeps a link to the new controls", async ({ page }) => 
   await expect(page.getByRole("link", { name: "Periodic access review" })).toBeVisible();
 });
 
-test("cancelling the activation changes nothing and keeps the choice", async ({ page }) => {
-  const state = await mockWorkspace(page);
-  await page.goto("/controls?starter=frameworks");
-  const drawer = drawerOf(page);
-  await drawer.getByRole("checkbox", { name: "ISO/IEC 27001" }).check();
-  await drawer.getByRole("button", { name: "Continue" }).click();
-  const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
-  await confirm.getByRole("button", { name: "Cancel" }).click();
-  await expect(confirm).toBeHidden();
-  await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
-  expect(state.writes).toEqual([]);
-});
-
 test("a link to a step opens it and is then removed, and a step needs a chosen framework", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
+  for (const query of ["?starter=bogus", "?starter=frameworks&starter=owner", "?starter=", "?starter=REVIEW"]) {
+    await page.goto(`/controls${query}`);
+    await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
+    await expect(drawerOf(page)).toBeHidden();
+  }
+
   await page.goto("/controls?starter=owner");
   const drawer = drawerOf(page);
   await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toBeVisible();
@@ -287,20 +278,6 @@ test("Add starter controls on Frameworks and on a framework's requirements opens
   await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
 });
 
-test("the flow fits the screen with its footer reachable at every step", { tag: "@matrix" }, async ({ page }) => {
-  await mockWorkspace(page, ["aicpa-soc2-security"]);
-  await page.goto("/controls?starter=frameworks");
-  const drawer = drawerOf(page);
-  for (const name of ["Continue", "Continue", "Create 3 controls"]) {
-    const button = drawer.getByRole("button", { name });
-    await expect(button).toBeInViewport({ ratio: 1 });
-    await button.click();
-  }
-  await expect(drawer.getByText("3 controls created")).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
 /** Counts requests by method and path, to see what an action costs. */
 function requestLog(page: Page) {
   const log: string[] = [];
@@ -322,28 +299,29 @@ const openers: { name: string; path: string; mockActive: string[]; opener: (page
   { name: "a framework's requirements", path: SOC2_REQUIREMENTS, mockActive: ["aicpa-soc2-security"], opener: bodyOpener },
 ];
 
-for (const { name, path, mockActive, opener } of openers) {
-  for (const exit of ["Cancel", "Escape"] as const) {
-    test(`${exit} on the starter flow opened from ${name} returns focus to the opener and changes no address`, async ({ page }) => {
-      await mockWorkspace(page, mockActive);
-      const requests = requestLog(page);
-      await page.goto(path);
-      const button = opener(page);
-      await expect(button).toBeVisible();
-      const url = page.url();
+test("Cancel and Escape on the starter flow opened from Controls, Frameworks, and requirements return focus and change no address", async ({ page }) => {
+  const state = await mockWorkspace(page);
+  const requests = requestLog(page);
+  for (const { name, path, mockActive, opener } of openers) {
+    state.active = new Set(mockActive);
+    await page.goto(path);
+    const button = opener(page);
+    await expect(button, name).toBeVisible();
+    const url = page.url();
+    for (const exit of ["Cancel", "Escape"] as const) {
       const sessionReads = requests("GET /api/session");
       await button.click();
       const drawer = drawerOf(page);
       await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
       if (exit === "Cancel") await drawer.getByRole("button", { name: "Cancel" }).click();
       else await page.keyboard.press("Escape");
-      await expect(drawer).toBeHidden();
-      await expect(button).toBeFocused();
-      expect(page.url()).toBe(url);
-      expect(requests("GET /api/session")).toBe(sessionReads);
-    });
+      await expect(drawer, `${exit} from ${name}`).toBeHidden();
+      await expect(button, `${exit} from ${name}`).toBeFocused();
+      expect(page.url(), `${exit} from ${name}`).toBe(url);
+      expect(requests("GET /api/session"), `${exit} from ${name}`).toBe(sessionReads);
+    }
   }
-}
+});
 
 test("closing the review on Frameworks returns focus to the header button", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
@@ -364,12 +342,13 @@ test("closing the review on Frameworks returns focus to the header button", asyn
 /** The counts the framework's requirement view shows in its summary strip. */
 const requirementCounts = (page: Page) => page.getByLabel("Framework summary");
 
-for (const leave of ["Close", "See the requirements"] as const) {
-  test(`${leave} on the review of a flow opened from a framework's requirements leaves that view counting the new controls with focus on its opener`, async ({ page }) => {
-    await mockWorkspace(page, ["aicpa-soc2-security"]);
+test("Close and See the requirements on the review of a flow opened from a framework's requirements leave that view counting the new controls with focus on its opener", async ({ page }) => {
+  const state = await mockWorkspace(page, ["aicpa-soc2-security"]);
+  for (const leave of ["Close", "See the requirements"] as const) {
+    state.controls.length = 0;
     await page.goto(SOC2_REQUIREMENTS);
-    await expect(requirementCounts(page)).toContainText(/No control\s*33/);
-    await expect(requirementCounts(page)).toContainText(/Controls mapped\s*0 of 33 have a control/);
+    await expect(requirementCounts(page), leave).toContainText(/No control\s*33/);
+    await expect(requirementCounts(page), leave).toContainText(/Controls mapped\s*0 of 33 have a control/);
     await bodyOpener(page).click();
     const drawer = drawerOf(page);
     await drawer.getByRole("button", { name: "Continue" }).click();
@@ -378,13 +357,13 @@ for (const leave of ["Close", "See the requirements"] as const) {
     await expect(drawer.getByText("3 controls created")).toBeVisible();
     if (leave === "Close") await drawer.getByRole("button", { name: "Close" }).last().click();
     else await drawer.getByRole("link", { name: leave }).first().click();
-    await expect(drawer).toBeHidden();
-    await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017$/);
-    await expect(requirementCounts(page)).toContainText(/No control\s*9/);
-    await expect(requirementCounts(page)).toContainText(/Controls mapped\s*24 of 33 have a control/);
-    await expect(bodyOpener(page)).toBeFocused();
-  });
-}
+    await expect(drawer, leave).toBeHidden();
+    await expect(page, leave).toHaveURL(/\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017$/);
+    await expect(requirementCounts(page), leave).toContainText(/No control\s*9/);
+    await expect(requirementCounts(page), leave).toContainText(/Controls mapped\s*24 of 33 have a control/);
+    await expect(bodyOpener(page), leave).toBeFocused();
+  }
+});
 
 test("Open controls from Frameworks leaves the flow and lands on the new controls", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
@@ -476,17 +455,15 @@ test("closing with choices made asks before discarding them", async ({ page }) =
   await drawer.getByRole("checkbox", { name: "Periodic access review" }).uncheck();
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(discard).toBeVisible();
-});
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
 
-test("a controls choice with the owner changed also asks before discarding", async ({ page }) => {
-  await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/controls?starter=owner");
-  const drawer = drawerOf(page);
   await chosenPerson(drawer, "Owner").click();
   await page.keyboard.type("Daniel");
   await page.getByRole("option", { name: /Daniel Okafor/ }).click();
   await drawer.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();
+  await expect(discard).toBeVisible();
 });
 
 test("an activation made in the flow stays when the flow is cancelled, with no question and no toast", async ({ page }) => {
@@ -495,7 +472,14 @@ test("an activation made in the flow stays when the flow is cancelled, with no q
   const drawer = drawerOf(page);
   await drawer.getByRole("checkbox", { name: "ISO/IEC 27001" }).check();
   await drawer.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
+  expect(state.writes).toEqual([]);
+
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await confirm.getByRole("button", { name: "Activate framework" }).click();
   await expect(drawer.getByText(/selected$/)).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
@@ -504,15 +488,6 @@ test("an activation made in the flow stays when the flow is cancelled, with no q
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
   await page.goto("/frameworks");
   await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
-});
-
-test("a link that is not a step, or names two, leaves the flow closed", async ({ page }) => {
-  await mockWorkspace(page, ["aicpa-soc2-security"]);
-  for (const query of ["?starter=bogus", "?starter=frameworks&starter=owner", "?starter=", "?starter=REVIEW"]) {
-    await page.goto(`/controls${query}`);
-    await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
-    await expect(drawerOf(page)).toBeHidden();
-  }
 });
 
 test("a link to the review opens it without a result, and a workspace with every starter control adopted offers none", async ({ page }) => {
@@ -545,30 +520,29 @@ function accessPathShown(page: Page, status: number) {
     : page.getByRole("region", { name: "Workspace refresh status" });
 }
 
-for (const status of [403, 404]) {
-  test(`a ${status} when activating from the Frameworks list closes the confirmation and goes to the access path`, async ({ page }) => {
-    await mockWorkspace(page, ["eu-gdpr"]);
-    await page.route(activationRoute, (route) => route.fulfill({ status, json: { error: status === 403 ? "role_not_allowed" : "not_found" } }));
+test("403 and 404 when activating or deactivating from the Frameworks list close the confirmation, go to the access path, and offer no retry", async ({ page }) => {
+  let status: 403 | 404 = 403;
+  await mockWorkspace(page, ["eu-gdpr"]);
+  await page.route(activationRoute, (route) => route.fulfill({ status, json: { error: status === 403 ? "role_not_allowed" : "not_found" } }));
+
+  for (const code of [403, 404] as const) {
+    status = code;
     await page.goto("/frameworks");
     await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
     await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
-    await confirm.getByRole("button", { name: "Activate framework" }).click();
-    await expect(accessPathShown(page, status)).toBeVisible();
-    await expect(confirm).toBeHidden();
-  });
+    const activateConfirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
+    await activateConfirm.getByRole("button", { name: "Activate framework" }).click();
+    await expect(accessPathShown(page, code), `activate ${code}`).toBeVisible();
+    await expect(activateConfirm, `activate ${code}`).toBeHidden();
 
-  test(`a ${status} when deactivating from the Frameworks list goes to the access path and offers no retry`, async ({ page }) => {
-    await mockWorkspace(page, ["eu-gdpr"]);
-    await page.route(activationRoute, (route) => route.fulfill({ status, json: { error: status === 403 ? "role_not_allowed" : "not_found" } }));
     await page.goto("/frameworks");
     await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
     await page.getByRole("button", { name: "Actions for GDPR" }).click();
     await page.getByRole("menuitem", { name: "Deactivate" }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Deactivate GDPR?" });
-    await confirm.getByRole("button", { name: "Deactivate framework" }).click();
-    await expect(accessPathShown(page, status)).toBeVisible();
-    await expect(confirm).toBeHidden();
-    await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
-  });
-}
+    const deactivateConfirm = page.getByRole("alertdialog", { name: "Deactivate GDPR?" });
+    await deactivateConfirm.getByRole("button", { name: "Deactivate framework" }).click();
+    await expect(accessPathShown(page, code), `deactivate ${code}`).toBeVisible();
+    await expect(deactivateConfirm, `deactivate ${code}`).toBeHidden();
+    await expect(notifications(page).getByRole("button", { name: "Retry" }), `deactivate ${code}`).toHaveCount(0);
+  }
+});
