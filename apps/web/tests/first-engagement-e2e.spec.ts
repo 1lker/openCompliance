@@ -479,8 +479,12 @@ test(
       // Link the uploaded document to the control's required evidence item.
       await navigateTo(page, "Controls", /\/controls$/);
       await openRecord(page, controlTitle);
-      await page.getByRole("button", { name: `More actions for ${evidenceItemName}`, exact: true }).click();
-      await page.getByRole("menuitem", { name: "Link document", exact: true }).click();
+      await page
+        .getByRole("region", { name: "Evidence items", exact: true })
+        .getByRole("listitem")
+        .filter({ hasText: evidenceItemName })
+        .getByRole("button", { name: "Link document", exact: true })
+        .click();
       const linkDocDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
       await expect(linkDocDrawer).toBeVisible();
       await selectOption(page, linkDocDrawer, /^Document/, documentTitle);

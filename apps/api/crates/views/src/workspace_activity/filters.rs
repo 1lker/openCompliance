@@ -397,6 +397,10 @@ impl ParsedActivityFilters {
                 qb.push(" AND NOT (a.kind = ANY(");
                 qb.push_bind(VIEWED_EVENT_KINDS);
                 qb.push("))");
+                if self.kinds.is_empty() && !self.record_types.contains(&ActivityRecordType::Member)
+                {
+                    qb.push(" AND a.kind <> 'example_role_switched'");
+                }
             }
             ActivityReadFilter::Only => {
                 qb.push(" AND a.kind = ANY(");
@@ -551,6 +555,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "statement.title",
     "scope_entry.name",
     "engagement.title",
+    "resolved.audit_feedback_item_title",
     "custom_rule.title",
     "api_token.name",
     "incident.title",
@@ -954,6 +959,7 @@ mod tests {
         assert!(!sql.contains("$4"), "search text must be bound once: {sql}");
         for column in [
             "resolved.vendor_name",
+            "resolved.audit_feedback_item_title",
             "resolved.risk_title",
             "resolved.dsr_ref",
             "resolved.internal_audit_title",
@@ -968,6 +974,69 @@ mod tests {
         }
         assert!(!sql.contains("github_repositories"));
         assert!(!sql.contains("program_risk_snapshots"));
+    }
+
+    #[test]
+    fn default_changes_excludes_example_role_switched_until_member_all_or_kind_requested() {
+        let sql_for = |params: RawActivityFilterParams<'_>| {
+            let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
+            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            qb.push_bind("ws-1");
+            parsed.push_where(&mut qb);
+            qb.sql().to_owned()
+        };
+
+        let default_sql = sql_for(RawActivityFilterParams::default());
+        assert!(
+            default_sql.contains("a.kind <> 'example_role_switched'"),
+            "default Changes must exclude example_role_switched: {default_sql}"
+        );
+
+        let explicit_exclude_sql = sql_for(RawActivityFilterParams {
+            reads: Some(ActivityReadFilter::Exclude),
+            ..Default::default()
+        });
+        assert!(
+            explicit_exclude_sql.contains("a.kind <> 'example_role_switched'"),
+            "explicit reads=exclude must exclude example_role_switched: {explicit_exclude_sql}"
+        );
+
+        let member_sql = sql_for(RawActivityFilterParams {
+            record_type: Some("member"),
+            ..Default::default()
+        });
+        assert!(
+            !member_sql.contains("a.kind <> 'example_role_switched'"),
+            "recordType=member must keep example_role_switched: {member_sql}"
+        );
+
+        let include_sql = sql_for(RawActivityFilterParams {
+            reads: Some(ActivityReadFilter::Include),
+            ..Default::default()
+        });
+        assert!(
+            !include_sql.contains("a.kind <> 'example_role_switched'"),
+            "reads=include must keep example_role_switched: {include_sql}"
+        );
+
+        let kind_sql = sql_for(RawActivityFilterParams {
+            kind: Some("example_role_switched"),
+            ..Default::default()
+        });
+        assert!(
+            !kind_sql.contains("a.kind <> 'example_role_switched'"),
+            "explicit kind=example_role_switched must keep it: {kind_sql}"
+        );
+
+        let exclude_with_kind_sql = sql_for(RawActivityFilterParams {
+            reads: Some(ActivityReadFilter::Exclude),
+            kind: Some("example_role_switched"),
+            ..Default::default()
+        });
+        assert!(
+            !exclude_with_kind_sql.contains("a.kind <> 'example_role_switched'"),
+            "reads=exclude with explicit kind must keep example_role_switched: {exclude_with_kind_sql}"
+        );
     }
 
     #[test]

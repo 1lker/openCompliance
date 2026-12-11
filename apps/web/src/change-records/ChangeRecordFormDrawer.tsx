@@ -14,6 +14,7 @@ import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  CHANGE_ACTION_NOT_FOUND_MESSAGES,
   CHANGE_CATEGORIES,
   CHANGE_CATEGORY_LABELS,
   CHANGE_CHECKLIST_STEPS,
@@ -31,6 +32,7 @@ import { useChangeSystemsQuery } from "./queries";
 import {
   ChangeApiError,
   ChangeScopeError,
+  changeErrorMessage,
   createChangeRecord,
   updateChangeRecord,
 } from "./transport";
@@ -226,22 +228,15 @@ const VALIDATION_ORDER: readonly FormField[] = [
   "linkedTicketRef",
 ];
 
-function errorMessageForCode(error: ChangeApiError): string {
-  switch (error.code) {
-    case "emergency_type_permanent":
-      return "Emergency changes stay marked emergency permanently and cannot be changed to another type.";
-    case "unknown_system":
-      return "The selected Program scope system is no longer available. Choose another system or clear it.";
-    case "invalid_state_transition":
-      return "This change record can no longer be edited in its current state.";
-    case "request_id_reused":
-      return "This request was already used for a different change. Try saving again.";
-    case "invalid_request":
-      return error.message || "Check the entered fields and try again.";
-    default:
-      return error.message || "The change record could not be saved. Try again.";
-  }
-}
+const SAVE_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+  invalid_state_transition: "This change record can no longer be edited in its current state.",
+  request_id_reused: "This request was already used for a different change. Try saving again.",
+};
+
+const CREATE_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
+  ...SAVE_ERROR_OVERRIDES,
+  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.create,
+};
 
 /**
  * Form drawer for requesting a new non-code change or editing an existing one (DESIGN.md 1.6).
@@ -407,14 +402,16 @@ export function ChangeRecordFormDrawer({
         onAccessChange();
         return;
       }
-      if (failure instanceof ChangeApiError) {
-        if (failure.code === "request_id_reused") {
-          requestIdRef.current = createRequestId();
-        }
-        setErrorText(errorMessageForCode(failure));
-      } else {
-        setErrorText("The change record could not be saved. Try again.");
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
       }
+      setErrorText(
+        changeErrorMessage(
+          failure,
+          "The change record could not be saved. Try again.",
+          record ? SAVE_ERROR_OVERRIDES : CREATE_ERROR_OVERRIDES,
+        ),
+      );
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;

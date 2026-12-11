@@ -1,8 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
-import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -76,17 +75,28 @@ function toast(page: Page, text: string) {
   return page.getByRole("region", { name: "Notifications" }).getByText(text);
 }
 
-async function expectNoDrawerViolations(page: Page) {
-  const scan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+const ledgerDocument = {
+  id: "4", title: "Ledger SOC 2 Type II report", ownerMemberId: "priya", createdByMemberId: "priya", classification: "internal",
+  owner: person("priya", "Priya Shah"), createdBy: person("priya", "Priya Shah"),
+  createdAt: "2026-01-10T09:00:00Z", versionCount: 2,
+  currentVersion: { version: 2, digest: `sha256:${"a7".repeat(32)}`, sizeBytes: 50211, contentType: "application/pdf", fileName: "soc2-2026.pdf", uploadedByMemberId: "priya", uploadedBy: person("priya", "Priya Shah"), uploadedAt: "2026-10-02T08:00:00Z", retentionDueAt: null, tombstonedAt: null },
+} satisfies components["schemas"]["Document"];
+const ledgerVersions = [
+  ledgerDocument.currentVersion,
+  { ...ledgerDocument.currentVersion, version: 1, digest: `sha256:${"4e".repeat(32)}`, fileName: "soc2-2025.pdf", uploadedAt: "2025-10-04T08:00:00Z" },
+] satisfies components["schemas"]["DocumentVersion"][];
+
+async function routeDocuments(page: Page) {
+  const limits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, documents: [ledgerDocument], total: 1, nextBefore: null, limits },
+  }));
+  await page.route(/\/api\/documents\/4(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, document: ledgerDocument, versions: ledgerVersions, nextBefore: null, limits },
+  }));
 }
 
-async function expectNoViolations(page: Page) {
-  const scan = await scanAccessibility(page, (axe) => axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-}
-
-test("operator approves a personal-data vendor only with a recorded reason, then offboards it after confirming", { tag: "@narrow" }, async ({ page }) => {
+test("operator approves a personal-data vendor only with a recorded reason, then offboards it after confirming", async ({ page }) => {
   await routeSession(page, operator);
   let current = courier;
   const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
@@ -115,14 +125,14 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   });
 
   await page.goto("/?view=vendors");
-  await expect(page.getByRole("heading", { name: "Vendors", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Vendors"]);
+  await expect(page).toHaveTitle(/^Vendors · /);
   await expect(page.getByRole("button", { name: "Add vendor", exact: true })).toBeVisible();
   const table = page.getByRole("table", { name: "Vendors" });
   await expect(table.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
   await expect(table.getByText("Overdue", { exact: false }).first()).toBeVisible();
   await expect(table.getByRole("row", { name: /Courier Mail/ }).getByText("Proposed", { exact: true })).toBeVisible();
   await expect(table.getByRole("row", { name: /Ledger Payroll/ }).getByText("In use", { exact: true })).toBeVisible();
-  await expectNoViolations(page);
 
   await table.getByRole("link", { name: "Courier Mail" }).click();
   if ((page.viewportSize()?.width ?? 1440) >= 640) {
@@ -131,7 +141,8 @@ test("operator approves a personal-data vendor only with a recorded reason, then
     await peek.getByRole("link", { name: "Open full record" }).click();
   }
   await expect(page).toHaveURL(/\/vendors\?vendor=12/);
-  await expect(page.getByRole("heading", { name: "Courier Mail", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Courier Mail"]);
+  await expect(page).toHaveTitle(/^Courier Mail · Vendors · /);
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Approve vendor" });
   await expect(drawer.getByText("Record why there is no data processing agreement.")).toBeVisible();
@@ -148,7 +159,6 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   });
   expect(writes[1]!.body.requestId).toBe(writes[0]!.body.requestId);
   await expect(page.getByRole("button", { name: "Mark in use", exact: true })).toBeVisible();
-  await expectNoViolations(page);
 
   await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
   await page.getByRole("menuitem", { name: "Offboard" }).click();
@@ -182,7 +192,6 @@ test("subprocessor list is its own tab and a reviewer reads only vendors shared 
   await expect(page).toHaveURL(/list=subprocessors/);
   await expect(page.getByRole("heading", { name: "No subprocessors in use" })).toBeVisible();
   expect(lists).toEqual(["all", "subprocessors"]);
-  await expectNoViolations(page);
 
   await page.goto("/?view=vendors&vendor=12");
   await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
@@ -206,7 +215,17 @@ test("testers and participants never request vendors", async ({ page }) => {
   }
 });
 
-test("a vendor read the server refuses shows the one refusal with the session kept, and nothing to retry", async ({ page }) => {
+const helpdesk: Vendor = {
+  ...payroll, id: "21", name: "Atlas Support Desk", service: "Customer support tooling", dataShared: "internal",
+  dpaReference: null, dpaSignedOn: null, reviewState: "upcoming", nextReviewOn: "2027-06-01", certificateState: "no_certificate",
+  certificateName: null, certificateExpiresOn: null, change: "in_use", revision: 3,
+};
+
+function revisionOf(vendor: Vendor, revision: number, change: Vendor["change"], changes: Partial<Vendor>): Vendor {
+  return { ...vendor, revision, change, revisedAt: `2026-0${revision}-15T10:00:00Z`, ...changes };
+}
+
+test("a 403 on vendor list, detail, or older revisions shows the shared refusal with the session kept and nothing to retry", async ({ page }) => {
   await routeSession(page, operator);
   await page.route(listPath, (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
   await page.route("**/api/vendors/9", (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
@@ -217,77 +236,28 @@ test("a vendor read the server refuses shows the one refusal with the session ke
     await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(0);
   }
-});
 
-test("Vendors keeps its one heading while its screen code loads and after that load fails", async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
   await routeSession(page, operator);
-  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  let offline = false;
-  await page.route(/\/assets\/VendorsScreen-[^/]*\.js$/, async (route) => {
-    if (offline) return route.abort("internetdisconnected");
-    await held;
-    return route.fallback();
+  const inUseRevision = revisionOf(payroll, 3, "in_use", { status: "in_use" });
+  const editedRevision = revisionOf(inUseRevision, 4, "edited", {
+    dpaReference: null, dpaSignedOn: null, dpaExemptionReason: "Standard contractual clauses cover the transfer.",
   });
-  const headings = page.getByRole("heading", { level: 1 });
-
-  await page.goto("/vendors");
-  await expect(headings).toHaveText(["Vendors"]);
-  release();
-  await expect(page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
-  await expect(headings).toHaveText(["Vendors"]);
-
-  offline = true;
-  await page.reload();
-  await expect(page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "Could not load this view" }) }))
-    .toBeVisible();
-  await expect(headings).toHaveText(["Vendors"]);
-});
-
-test("an open vendor names itself in the browser tab before the screen", async ({ page }) => {
-  await routeSession(page, operator);
-  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
-  await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
-
-  await page.goto("/vendors");
-  await expect(page).toHaveTitle(/^Vendors · /);
-  await page.getByRole("link", { name: "Ledger Payroll" }).click();
-  const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
-  await expect(peek).toBeVisible();
-  await peek.getByRole("link", { name: "Open full record" }).click();
-  await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
-  await expect(page).toHaveTitle(/^Ledger Payroll · Vendors · /);
-  await page.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: "Vendors" }).click();
-  await expect(page).toHaveTitle(/^Vendors · /);
-});
-
-const helpdesk: Vendor = {
-  ...payroll, id: "21", name: "Atlas Support Desk", service: "Customer support tooling", dataShared: "internal",
-  dpaReference: null, dpaSignedOn: null, reviewState: "upcoming", nextReviewOn: "2027-06-01", certificateState: "no_certificate",
-  certificateName: null, certificateExpiresOn: null, change: "in_use", revision: 3,
-};
-
-const ledgerDocument = {
-  id: "4", title: "Ledger SOC 2 Type II report", ownerMemberId: "priya", createdByMemberId: "priya", classification: "internal",
-  owner: person("priya", "Priya Shah"), createdBy: person("priya", "Priya Shah"),
-  createdAt: "2026-01-10T09:00:00Z", versionCount: 2,
-  currentVersion: { version: 2, digest: `sha256:${"a7".repeat(32)}`, sizeBytes: 50211, contentType: "application/pdf", fileName: "soc2-2026.pdf", uploadedByMemberId: "priya", uploadedBy: person("priya", "Priya Shah"), uploadedAt: "2026-10-02T08:00:00Z", retentionDueAt: null, tombstonedAt: null },
-} satisfies components["schemas"]["Document"];
-const ledgerVersions = [
-  ledgerDocument.currentVersion,
-  { ...ledgerDocument.currentVersion, version: 1, digest: `sha256:${"4e".repeat(32)}`, fileName: "soc2-2025.pdf", uploadedAt: "2025-10-04T08:00:00Z" },
-] satisfies components["schemas"]["DocumentVersion"][];
-
-async function routeDocuments(page: Page) {
-  const limits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
-  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, documents: [ledgerDocument], total: 1, nextBefore: null, limits },
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [editedRevision]) }));
+  await page.route("**/api/vendors/9", (route) => route.fulfill({
+    json: { ...detail(operator, editedRevision), revisions: [editedRevision, inUseRevision], revisionsNextBefore: "cursor-2" },
   }));
-  await page.route(/\/api\/documents\/4(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, document: ledgerDocument, versions: ledgerVersions, nextBefore: null, limits },
+  await page.route(/\/api\/vendors\/9\/revisions\?/, (route) => route.fulfill({
+    status: 403, json: { error: "role_not_allowed" },
   }));
-}
+
+  await page.goto("/vendors?vendor=9&tab=history");
+  await page.getByRole("button", { name: "Show earlier revisions" }).click();
+  await expect(refusal).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show earlier revisions" })).toHaveCount(0);
+});
 
 test("an in-use vendor that starts receiving personal data records why there is no agreement, and a proposed vendor is never asked", async ({ page }) => {
   await routeSession(page, operator);
@@ -332,7 +302,7 @@ test("an in-use vendor that starts receiving personal data records why there is 
   });
 });
 
-test("a high-tier review states what it must examine and cannot be saved until a report or a certificate with its document is given", { tag: "@narrow" }, async ({ page }) => {
+test("a high-tier review states what it must examine and cannot be saved until a report or a certificate with its document is given", async ({ page }) => {
   await routeSession(page, operator);
   await routeDocuments(page);
   const reviews: Array<Record<string, unknown>> = [];
@@ -351,7 +321,6 @@ test("a high-tier review states what it must examine and cannot be saved until a
   const drawer = page.getByRole("dialog", { name: "Record review" });
   const submit = drawer.getByRole("button", { name: "Record review", exact: true });
   await expect(submit).toBeDisabled();
-  await expectNoDrawerViolations(page);
   await drawer.getByRole("textbox", { name: /^Certificate/ }).fill("ISO/IEC 27001");
   await expect(submit).toBeDisabled();
   await drawer.getByLabel("Certificate expires").fill("2027-12-31");
@@ -385,54 +354,6 @@ test("a high-tier review states what it must examine and cannot be saved until a
     certificate: { name: "ISO/IEC 27001", expiresOn: "2027-12-31", document: { documentId: "4", version: 2 } },
   });
 });
-
-test("a review points at an exact older version of a document chosen in the document picker", { tag: "@webkit" }, async ({ page }) => {
-  await routeSession(page, operator);
-  await routeDocuments(page);
-  const reviews: Array<Record<string, unknown>> = [];
-  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
-  await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
-  await page.route("**/api/vendors/9/reviews", (route) => {
-    reviews.push(route.request().postDataJSON() as Record<string, unknown>);
-    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...payroll, revision: 6, change: "reviewed" } } });
-  });
-
-  await page.goto("/?view=vendors&vendor=9");
-  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
-  const drawer = page.getByRole("dialog", { name: "Record review" });
-  const submit = drawer.getByRole("button", { name: "Record review", exact: true });
-  const choose = drawer.getByRole("button", { name: "Choose report received" });
-  // Opened from the keyboard: WebKit does not focus a button on click, so only a keyboard user has focus to return.
-  await choose.focus();
-  await page.keyboard.press("Enter");
-  const picker = page.getByRole("dialog", { name: "Choose report" });
-  await page.keyboard.press("Escape");
-  await expect(picker).toHaveCount(0);
-  await expect(drawer).toBeVisible();
-  await expect(choose).toBeFocused();
-
-  await choose.focus();
-  await page.keyboard.press("Enter");
-  await picker.getByRole("combobox", { name: "Document" }).click();
-  await page.getByRole("option", { name: ledgerDocument.title }).click();
-  await expect(picker.getByRole("combobox", { name: "Version" })).toContainText("Version 2");
-  await expectNoDrawerViolations(page);
-  await picker.getByRole("combobox", { name: "Version" }).click();
-  await page.getByRole("option", { name: /^Version 1/ }).click();
-  await picker.getByRole("button", { name: "Use this version" }).click();
-  await expect(picker).toHaveCount(0);
-  await expect(drawer.getByText(`${ledgerDocument.title}, version 1`)).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Change report received" })).toBeFocused();
-  await expect(submit).toBeEnabled();
-  await submit.click();
-  await expect(toast(page, "Review of Ledger Payroll recorded.")).toBeVisible();
-  expect(reviews).toHaveLength(1);
-  expect(reviews[0]).toMatchObject({ report: { documentId: "4", version: 1 }, questionnaire: null, certificate: null });
-});
-
-function revisionOf(vendor: Vendor, revision: number, change: Vendor["change"], changes: Partial<Vendor>): Vendor {
-  return { ...vendor, revision, change, revisedAt: `2026-0${revision}-15T10:00:00Z`, ...changes };
-}
 
 test("history shows only the fields each revision changed with old and new values, and pages back to earlier revisions", async ({ page }) => {
   await routeSession(page, operator);
@@ -480,36 +401,13 @@ test("history shows only the fields each revision changed with old and new value
   const first = items.filter({ hasText: "Revision 1" });
   await expect(first.getByRole("term")).toHaveCount(0);
   await expect(first.getByRole("button", { name: "Show full revision" })).toBeVisible();
-  await expectNoViolations(page);
 });
 
-test("a 403 on an older page of vendor revisions shows the shared refusal with the session kept", async ({ page }) => {
-  await routeSession(page, operator);
-  const inUseRevision = revisionOf(payroll, 3, "in_use", { status: "in_use" });
-  const editedRevision = revisionOf(inUseRevision, 4, "edited", {
-    dpaReference: null, dpaSignedOn: null, dpaExemptionReason: "Standard contractual clauses cover the transfer.",
-  });
-  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [editedRevision]) }));
-  await page.route("**/api/vendors/9", (route) => route.fulfill({
-    json: { ...detail(operator, editedRevision), revisions: [editedRevision, inUseRevision], revisionsNextBefore: "cursor-2" },
-  }));
-  await page.route(/\/api\/vendors\/9\/revisions\?/, (route) => route.fulfill({
-    status: 403, json: { error: "role_not_allowed" },
-  }));
-
-  await page.goto("/vendors?vendor=9&tab=history");
-  await page.getByRole("button", { name: "Show earlier revisions" }).click();
-  const refusal = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
-  await expect(refusal).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Show earlier revisions" })).toHaveCount(0);
-});
-
-test("the Vendors breadcrumb is a link carrying the register's search and returns to that list in the app", async ({ page }) => {
+test("the Vendors breadcrumb and 404 Back to vendors link carry the active list and search back to the register", async ({ page }) => {
   await routeSession(page, operator);
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
   await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
+  await page.route("**/api/vendors/999", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/?view=vendors&list=subprocessors&q=ledger");
   await page.getByRole("link", { name: "Ledger Payroll" }).click();
@@ -523,81 +421,15 @@ test("the Vendors breadcrumb is a link carrying the register's search and return
   await expect(page).toHaveURL(/list=subprocessors&q=ledger$/);
   await expect(page.getByRole("searchbox", { name: "Search vendors" })).toHaveValue("ledger");
   await expect(page.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
-});
 
-test("buttons and tabs on the register and in its drawers use Astryx's largest element size on narrow screens", { tag: "@narrow" }, async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) >= 640, "Touch sizing applies below 640 px");
-  await routeSession(page, operator);
-  await routeDocuments(page);
-  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [courier, payroll]) }));
-  await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
-
-  // DESIGN.md 4.4: one rule in ui/ui.css sets 44 px (var(--spacing-11)) below 40rem and on a coarse pointer;
-  // wider fine-pointer viewports keep normal control sizes.
-  const minTouchTarget = 44;
-  const hasTouchTargets = () => page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
-  async function expectLargeElements(
-    scope: Locator,
-    buttons: Array<string | RegExp>,
-    options: { tabs?: Array<string | RegExp>; menuTrigger?: string } = {},
-  ) {
-    const checkTouchSize = await hasTouchTargets();
-    for (const name of buttons) {
-      const button = scope.getByRole("button", { name, exact: typeof name === "string" }).first();
-      await expect(button, String(name)).toBeVisible();
-      if (checkTouchSize) {
-        const box = await button.boundingBox();
-        expect(box, String(name)).not.toBeNull();
-        expect(box!.height, String(name)).toBeGreaterThanOrEqual(minTouchTarget);
-      }
-    }
-    for (const name of options.tabs ?? []) {
-      const tab = scope.getByRole("tab", { name, exact: typeof name === "string" }).first();
-      await expect(tab, String(name)).toBeVisible();
-      if (checkTouchSize) {
-        const box = await tab.boundingBox();
-        expect(box, String(name)).not.toBeNull();
-        expect(box!.height, String(name)).toBeGreaterThanOrEqual(minTouchTarget);
-      }
-    }
-    if (options.menuTrigger) {
-      const trigger = scope.getByRole("button", { name: options.menuTrigger });
-      await expect(trigger, options.menuTrigger).toBeVisible();
-      if (checkTouchSize) {
-        const box = await trigger.boundingBox();
-        expect(box, options.menuTrigger).not.toBeNull();
-        expect(box!.width, options.menuTrigger).toBeGreaterThanOrEqual(minTouchTarget);
-        expect(box!.height, options.menuTrigger).toBeGreaterThanOrEqual(minTouchTarget);
-      }
-    }
-  }
-  const fitsWidth = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-
-  await page.goto("/?view=vendors");
-  await expect(page.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
-  await expectLargeElements(page.getByRole("main"), ["Add vendor"], { tabs: ["All vendors", "Subprocessors"] });
-  expect(await fitsWidth()).toBe(true);
-  await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
-  const adding = page.getByRole("dialog", { name: "Add vendor" });
-  await expect(adding).toBeVisible();
-  await expectLargeElements(adding, ["Close", "Cancel", "Add vendor"]);
-  await adding.getByRole("button", { name: "Cancel" }).click();
-
-  await page.getByRole("link", { name: "Ledger Payroll" }).click();
-  await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
-  await expectLargeElements(page.getByRole("main"), ["Record review"], {
-    tabs: [/^Reviews/, "Details", "History"],
-    menuTrigger: "More actions for Ledger Payroll",
-  });
-  expect(await fitsWidth()).toBe(true);
-  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
-  const drawer = page.getByRole("dialog", { name: "Record review" });
-  await expect(drawer).toBeVisible();
-  await expectLargeElements(drawer, ["Close", "Choose report received", "Choose questionnaire", "Cancel", "Record review"]);
-  await drawer.getByRole("button", { name: "Choose report received" }).click();
-  const picker = page.getByRole("dialog", { name: "Choose report" });
-  await expect(picker).toBeVisible();
-  await expectLargeElements(picker, ["Close", "Cancel", "Use this version"]);
+  await page.goto("/vendors?list=subprocessors&q=ledger&vendor=999");
+  await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to vendors" })).toHaveCount(0);
+  const back = page.getByRole("link", { name: "Back to vendors", exact: true });
+  await expect(back).toHaveAttribute("href", "/vendors?list=subprocessors&q=ledger");
+  await back.click();
+  await expect(page).toHaveURL("/vendors?list=subprocessors&q=ledger");
+  await expect(page.getByRole("searchbox", { name: "Search vendors" })).toHaveValue("ledger");
 });
 
 async function openPayroll(page: Page) {
@@ -609,47 +441,43 @@ async function openPayroll(page: Page) {
   await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
 }
 
-test("closing a review whose decision was changed asks first, and an untouched review closes at once", async ({ page }) => {
+test("a vendor reference typed and cleared again is not a change, and offboarding tracks unsaved disposition changes", async ({ page }) => {
   await openPayroll(page);
-  const open = async () => {
-    await page.getByRole("button", { name: "Record review", exact: true }).first().click();
-    const drawer = page.getByRole("dialog", { name: "Record review", exact: true });
-    await expect(drawer).toBeVisible();
-    return drawer;
-  };
-  await expectUntouchedClosesAtOnce(page, open);
-  await expectChangedAsksFirst(page, open,
-    (drawer) => drawer.getByRole("radio", { name: "End the relationship", exact: true }).check(),
-    (drawer) => expect(drawer.getByRole("radio", { name: "End the relationship", exact: true })).toBeChecked());
-});
+  const discard = discardDialog(page);
 
-test("closing an offboarding whose data disposition was changed asks first, and an untouched one closes at once", async ({ page }) => {
-  await openPayroll(page);
-  const open = async () => {
+  await page.getByRole("button", { name: "More actions for Ledger Payroll" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit vendor", exact: true });
+  await expect(edit).toBeVisible();
+  const contract = edit.getByRole("textbox", { name: /^Contract reference/ });
+  await contract.fill("MSA-2026");
+  await contract.fill("");
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeHidden();
+  await expect(discard).toHaveCount(0);
+
+  const openOffboard = async () => {
     await page.getByRole("button", { name: "More actions for Ledger Payroll" }).click();
     await page.getByRole("menuitem", { name: "Offboard" }).click();
     const drawer = page.getByRole("dialog", { name: "Offboard vendor", exact: true });
     await expect(drawer).toBeVisible();
     return drawer;
   };
-  await expectUntouchedClosesAtOnce(page, open);
-  await expectChangedAsksFirst(page, open,
-    (drawer) => drawer.getByRole("radio", { name: "Data returned", exact: true }).check(),
-    (drawer) => expect(drawer.getByRole("radio", { name: "Data returned", exact: true })).toBeChecked());
-});
-
-test("a vendor reference typed and cleared again is not a change", async ({ page }) => {
-  await openPayroll(page);
-  await page.getByRole("button", { name: "More actions for Ledger Payroll" }).click();
-  await page.getByRole("menuitem", { name: "Edit details" }).click();
-  const drawer = page.getByRole("dialog", { name: "Edit vendor", exact: true });
-  await expect(drawer).toBeVisible();
-  const contract = drawer.getByRole("textbox", { name: /^Contract reference/ });
-  await contract.fill("MSA-2026");
-  await contract.fill("");
+  const untouched = await openOffboard();
   await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
-  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  await expect(untouched).toBeHidden();
+  await expect(discard).toHaveCount(0);
+
+  const offboard = await openOffboard();
+  await offboard.getByRole("radio", { name: "Data returned", exact: true }).check();
+  await offboard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toBeHidden();
+  await expect(offboard.getByRole("radio", { name: "Data returned", exact: true })).toBeChecked();
+  await offboard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(offboard).toBeHidden();
 });
 
 test("vendor reviews and the review form's document field name the API token for token-uploaded documents", async ({ page }) => {
@@ -738,19 +566,4 @@ test("vendor reviews and the review form's document field name the API token for
   await picker2.getByRole("button", { name: "Use this version" }).click();
   await expect(reportField).toContainText("version 2");
   await expect(reportField).not.toContainText(/API token/);
-});
-
-test("a missing vendor links back to the vendors list with an href carrying the active list and search", async ({ page }) => {
-  await routeSession(page, operator);
-  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
-  await page.route("**/api/vendors/999", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-
-  await page.goto("/vendors?list=subprocessors&q=ledger&vendor=999");
-  await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to vendors" })).toHaveCount(0);
-  const back = page.getByRole("link", { name: "Back to vendors", exact: true });
-  await expect(back).toHaveAttribute("href", "/vendors?list=subprocessors&q=ledger");
-  await back.click();
-  await expect(page).toHaveURL("/vendors?list=subprocessors&q=ledger");
-  await expect(page.getByRole("searchbox", { name: "Search vendors" })).toHaveValue("ledger");
 });

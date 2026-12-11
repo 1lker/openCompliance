@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { chooseSectionPicker } from "./support/sectionPicker";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -192,7 +193,8 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
     await page.getByRole("menuitemradio", { name: "Blue" }).click();
     await navForTheme.getByRole("link", { name: "Audits", exact: true }).click();
     await expect(page).toHaveURL("/audits/engagements");
-    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+    const auditsHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "Audit engagements";
+    await expect(page.getByRole("heading", { name: auditsHeading, exact: true, level: 1 })).toBeVisible();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
   });
@@ -316,24 +318,32 @@ test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () =>
       holdSession = undefined;
       releaseSession?.();
     }
-    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: compact ? "Audits" : "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
-    // Hold /api/session when switching to External findings tab -> shows pending skeleton
+    // Hold /api/session when switching to External findings -> shows pending skeleton
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
     try {
-      await page.getByRole("main").getByRole("link", { name: "External findings", exact: true }).click();
+      if (compact) {
+        await chooseSectionPicker(page, "Audits sections", "External findings");
+      } else {
+        await page.getByRole("navigation", { name: "Audits sections", exact: true }).getByRole("link", { name: "External findings", exact: true }).click();
+      }
       await expect(page).toHaveURL("/audits/findings");
       await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
     } finally {
       holdSession = undefined;
       releaseSession?.();
     }
-    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: compact ? "Audits" : "External findings", exact: true, level: 1 })).toBeVisible();
 
     // Return to Audit engagements, navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
-    await page.getByRole("main").getByRole("link", { name: "Audit engagements", exact: true }).click();
+    if (compact) {
+      await chooseSectionPicker(page, "Audits sections", "Audit engagements");
+    } else {
+      await page.getByRole("navigation", { name: "Audits sections", exact: true }).getByRole("link", { name: "Audit engagements", exact: true }).click();
+    }
     await expect(page).toHaveURL("/audits/engagements");
-    await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: compact ? "Audits" : "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
     const navToEvidence = await openNavigation(page);
     await navToEvidence.getByRole("link", { name: "Evidence", exact: true }).click();
@@ -400,7 +410,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matr
       await expect(audPage.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
       await audPage.getByLabel("Access code").fill(audCode);
       await audPage.getByLabel("Access code").press("Enter");
-      await expect(audPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
+      const audHeading = (audPage.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "Audit engagements";
+      await expect(audPage.getByRole("heading", { name: audHeading, exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         audPage,
         "alpha",

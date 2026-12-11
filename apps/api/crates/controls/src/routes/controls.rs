@@ -236,6 +236,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/controls/{id}/evidence-items/{item}/checks",
+            route_guard::post(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::link_check,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/controls",
             route_guard::get(Members(OWN_CONTROLS), control_register::list)
                 .post(Members(MANAGE_PROGRAM), control_register::create)
