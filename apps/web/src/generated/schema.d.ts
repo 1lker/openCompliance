@@ -36063,10 +36063,14 @@ export interface operations {
             query?: {
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
-                /** @description Text the check title, repository or identifier contains, ignoring case and surrounding whitespace */
+                /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */
                 search?: string;
                 /** @description Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result. */
                 result?: string;
+                /** @description Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check. */
+                provider?: string;
+                /** @description Repository or target name to keep, ignoring case and surrounding whitespace. */
+                repository?: string;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -36087,7 +36091,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckSummaries"];
                 };
             };
-            /** @description Invalid page size, result or exclusive cursor */
+            /** @description Invalid page size, result, provider, repository or exclusive cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

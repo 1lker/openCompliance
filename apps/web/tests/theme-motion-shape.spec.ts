@@ -4,7 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { person } from "./support/people";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 type CreateScopeEntry = components["schemas"]["CreateScopeEntry"];
@@ -408,11 +408,7 @@ test("does not replay a saved-row highlight when a filtered-out save mounts afte
   await form.getByLabel("Title").fill("Verify backup restores");
   await form.getByLabel("Objective").fill("Backups are restored quarterly.");
   await form.getByLabel("Scope").fill("Production databases");
-  const owner = form.getByRole("combobox", { name: "Control owner" });
-  await owner.click();
-  await expect(page.getByRole("option", { name: /^Priya Shah/ })).toBeVisible();
-  await owner.press("ArrowDown");
-  await page.keyboard.press("Enter");
+  await expect(chosenPerson(form, "Control owner")).toHaveText(priya.displayName);
   await form.getByLabel("Next review date").fill("2027-02-01");
   await form.getByRole("button", { name: "Save control", exact: true }).click();
 

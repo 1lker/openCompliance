@@ -106,24 +106,14 @@ async function routeSignedInWorkspace(
   };
 }
 
-function isCompact(page: Page) {
-  return (page.viewportSize()?.width ?? 1440) < 1024;
-}
-
 async function openAccountArea(page: Page): Promise<Locator> {
-  if (!isCompact(page)) {
-    const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(rail).toBeVisible();
-    return rail;
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-  await expect(drawer).toBeVisible();
-  return drawer;
+  const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(rail).toBeVisible();
+  return rail;
 }
 
 test.describe("account menu (IAN-332)", () => {
-  test("opens from the rail dock with Switch role, Appearance, About and Sign out in the example workspace, with no separate dock buttons", { tag: "@matrix" }, async ({ page }) => {
+  test("opens from the rail dock with Switch role, Appearance, About and Sign out in the example workspace, with no separate dock buttons", async ({ page }) => {
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -139,19 +129,29 @@ test.describe("account menu (IAN-332)", () => {
 
     const trigger = area.getByRole("button", { name: /Priya Shah/ });
     await expect(trigger).toBeVisible();
-    await trigger.click();
+    await trigger.focus();
+    await trigger.press("Enter");
 
     await expect(page.getByRole("menuitem", { name: "Switch role", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "About", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
 
+    await page.getByRole("menuitem", { name: "About", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "About Open Compliance", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Interface built with Astryx" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
     await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });
 
-  test("switches role from the account menu in the example workspace", { tag: "@narrow" }, async ({ page }) => {
+  test("switches role from the account menu in the example workspace", async ({ page }) => {
     const state = await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -172,27 +172,7 @@ test.describe("account menu (IAN-332)", () => {
     await expect(nextArea.getByRole("button", { name: /Marco Alvarez/ })).toBeVisible();
   });
 
-  test("opens About from the account menu and returns focus to the trigger when closed", { tag: "@webkit" }, async ({ page }) => {
-    await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
-    await page.goto("/");
-
-    const area = await openAccountArea(page);
-    const trigger = area.getByRole("button", { name: /Priya Shah/ });
-    await expect(trigger).toBeVisible();
-    await trigger.focus();
-    await trigger.press("Enter");
-    await page.getByRole("menuitem", { name: "About", exact: true }).click();
-
-    const dialog = page.getByRole("dialog", { name: "About Open Compliance", exact: true });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("heading", { name: "Interface built with Astryx" })).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect(trigger).toBeFocused();
-  });
-
-  test("signs out from the account menu", { tag: "@narrow" }, async ({ page }) => {
+  test("signs out from the account menu", async ({ page }) => {
     const state = await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -260,28 +240,7 @@ test.describe("account menu (IAN-332)", () => {
     expect(signOutAttempts).toBe(2);
   });
 
-  test("omits Switch role outside the example workspace while keeping Appearance, About and Sign out", async ({ page }) => {
-    await routeSignedInWorkspace(page, regularOperator, { roster: null });
-    await page.goto("/");
-
-    const area = await openAccountArea(page);
-    await expect(area.getByText("Example workspace", { exact: true })).toHaveCount(0);
-    for (const label of ["Switch role", "Appearance", "About", "Sign out"]) {
-      await expect(area.getByRole("button", { name: label, exact: true })).toHaveCount(0);
-    }
-
-    const trigger = area.getByRole("button", { name: "Operator", exact: true });
-    await expect(trigger).toBeVisible();
-    await trigger.click();
-
-    await expect(page.getByRole("menuitem", { name: "Switch role", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "About", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
-  });
-
-  test("opens from the collapsed rail with the same menu items and no separate dock buttons", { tag: "@webkit" }, async ({ page }) => {
-    test.skip(isCompact(page), "The rail collapses only on a desktop-width screen.");
+  test("opens from the collapsed rail with the same menu items and no separate dock buttons", async ({ page }) => {
     await routeSignedInWorkspace(page, exampleOperator, { roster: exampleRoster });
     await page.goto("/");
 
@@ -311,17 +270,25 @@ test.describe("account menu (IAN-332)", () => {
     await expect(trigger).toBeFocused();
   });
 
-  test("opens with Enter and Space, closes with Escape, and returns focus to its trigger", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+  test("opens with Enter and Space, closes with Escape, and returns focus to its trigger", async ({ page }) => {
     await routeSignedInWorkspace(page, regularOperator, { roster: null });
     await page.goto("/");
 
     const area = await openAccountArea(page);
+    await expect(area.getByText("Example workspace", { exact: true })).toHaveCount(0);
+    for (const label of ["Switch role", "Appearance", "About", "Sign out"]) {
+      await expect(area.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+    }
+
     const trigger = area.getByRole("button", { name: "Operator", exact: true });
     await expect(trigger).toBeVisible();
 
     await trigger.focus();
     await page.keyboard.press("Enter");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("menuitem", { name: "Switch role", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "About", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -335,7 +302,7 @@ test.describe("account menu (IAN-332)", () => {
     await expect(trigger).toBeFocused();
   });
 
-  test("keeps Appearance and About without identity or Sign out in the read-only shell", { tag: "@narrow" }, async ({ page }) => {
+  test("keeps Appearance and About without identity or Sign out in the read-only shell", async ({ page }) => {
     await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
     await routeChecks(page, (route) => route.fulfill({ json: { checks: [] } }));

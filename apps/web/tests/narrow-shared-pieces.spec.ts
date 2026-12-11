@@ -876,12 +876,12 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
     }),
   );
 
-  // 1. EvidenceRequestPeek on Home: primary Upload evidence + OriginScope-wrapped secondary Open.
+  // 1. EvidenceRequestPeek on Home: primary Upload evidence + OriginScope-wrapped secondary Open full record.
   await page.goto("/?peek=evidence_request%3A301");
   const requestPeek = page.getByRole("dialog", { name: "Export quarterly access review log", exact: true });
   await expect(requestPeek).toBeVisible();
   await waitForFiniteAnimations(page);
-  const requestOpen = requestPeek.getByRole("link", { name: "Open", exact: true });
+  const requestOpen = requestPeek.getByRole("link", { name: "Open full record", exact: true });
   const requestUpload = requestPeek.getByRole("button", { name: "Upload evidence", exact: true });
   await expect(requestOpen).toBeVisible();
   await expect(requestUpload).toBeVisible();
@@ -889,16 +889,16 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
   await expectOverlayFooterOrdered(
     requestPeek.locator(".oc-actions").last(),
     [requestOpen, requestUpload],
-    ["Open", "Upload evidence"],
+    ["Open full record", "Upload evidence"],
     [requestUpload, requestOpen],
-    ["Upload evidence", "Open"],
+    ["Upload evidence", "Open full record"],
     viewportWidth,
     "EvidenceRequestPeek with OriginScope",
   );
   await page.keyboard.press("Escape");
   await expect(requestPeek).toBeHidden();
 
-  // 2. ControlPeek on Home: OriginScope-wrapped primary Open full record fills width below 640 px.
+  // 2. ControlPeek on Home: OriginScope-wrapped secondary Open full record fills width below 640 px.
   await page.goto(`/?peek=control_review%3A${control.id}`);
   const homeControlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(homeControlPeek).toBeVisible();
