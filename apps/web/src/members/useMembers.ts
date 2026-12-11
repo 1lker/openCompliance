@@ -20,7 +20,7 @@ export const MEMBER_CHANGED = "member_changed";
 
 const refusals: Record<string, string> = {
   member_exists: "This member ID is already in use in this workspace.",
-  last_operator: "The workspace needs at least one administrator. Give another operator the Administrator preset first.",
+  last_operator: "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
   role_unchanged: "This member already has that role.",
   identity_linked: "This identity or member is already linked.",
   sign_in_method_unavailable: "Sign-in codes are not used in this workspace.",
