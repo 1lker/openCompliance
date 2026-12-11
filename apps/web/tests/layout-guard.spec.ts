@@ -1,8 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { ESLint } from "eslint";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { activityEvent, activityPath, operator, priya } from "./support/activityMocks";
+import { checkSummaryPage } from "./support/checkRoutes";
+import { mockOperatorWorkspace } from "./support/headerViews";
 
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const srcRoot = join(webRoot, "src");
@@ -71,4 +74,134 @@ test("eslint-suppressions.json has no oc-layout/*, no-restricted-imports, or no-
 
 test("no stylesheet exists under src outside src/ui", () => {
   expect(findCssOutsideUi(srcRoot)).toEqual([]);
+});
+
+async function measurePageScrollOwnership(page: Page) {
+  return page.evaluate(() => {
+    const main = document.querySelector<HTMLElement>('.astryx-layout-content[role="main"]');
+    const heading = document.querySelector<HTMLElement>("h1");
+    const inner = main
+      ? [...main.querySelectorAll<HTMLElement>(".astryx-layout-content")].find(
+          (el) => !el.closest('dialog, [role="dialog"], [role="alertdialog"]'),
+        ) ?? null
+      : null;
+    const splitPanes = main?.querySelector<HTMLElement>(".oc-split-panes") ?? null;
+    const isScrollable = (el: HTMLElement | null) => {
+      if (!el) return false;
+      const style = window.getComputedStyle(el);
+      return (style.overflowY === "auto" || style.overflowY === "scroll") && el.scrollHeight > el.clientHeight + 2;
+    };
+
+    const mainScrollable = isScrollable(main);
+    const innerScrollable = isScrollable(inner);
+    const splitPanesScrollable = isScrollable(splitPanes);
+    const headingTopBefore = heading?.getBoundingClientRect().top ?? 0;
+
+    let headingScrolledWithMain = false;
+    if (main && mainScrollable) {
+      const target = Math.min(240, main.scrollHeight - main.clientHeight);
+      main.scrollTop = target;
+      const after = heading?.getBoundingClientRect().top ?? headingTopBefore;
+      headingScrolledWithMain = after < headingTopBefore - 10;
+      main.scrollTop = 0;
+    }
+
+    let headingStayedPinnedOnInnerScroll = false;
+    if (inner && innerScrollable) {
+      const target = Math.min(240, inner.scrollHeight - inner.clientHeight);
+      inner.scrollTop = target;
+      const after = heading?.getBoundingClientRect().top ?? headingTopBefore;
+      headingStayedPinnedOnInnerScroll = Math.abs(after - headingTopBefore) <= 1;
+      inner.scrollTop = 0;
+    }
+
+    return {
+      mainScrollable,
+      innerScrollable,
+      splitPanesScrollable,
+      mainHeight: main ? main.getBoundingClientRect().height : 0,
+      viewportHeight: window.innerHeight,
+      headingScrolledWithMain,
+      headingStayedPinnedOnInnerScroll,
+      horizontalOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+}
+
+test("Page unpins its header on short and text-zoomed viewports and keeps it pinned at desktop height", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  const events = Array.from({ length: 25 }, (_, index) =>
+    activityEvent(
+      String(1000 - index),
+      "control_revised",
+      `2026-12-07T${String(10 + Math.floor(index / 60)).padStart(2, "0")}:${String(59 - index).padStart(2, "0")}:00Z`,
+      priya,
+      { controlId: String(index + 1), controlRevision: 2, controlTitle: `Control ${index + 1}` },
+    ),
+  );
+  await page.route(activityPath, (route) =>
+    route.fulfill({ json: { access: operator, events, nextBefore: null } }),
+  );
+  const checks = Array.from({ length: 25 }, (_, index) => ({
+    id: `check-${index + 1}`,
+    title: `Automated check ${index + 1}`,
+    repository: "northwind/platform",
+    checkedAt: `2026-12-07T09:${String(59 - index).padStart(2, "0")}:00Z`,
+    status: index % 3 === 0 ? "failed" : "passed",
+  }));
+  await page.route("**/api/check-summaries*", (route) =>
+    route.fulfill({ json: checkSummaryPage({ access: operator, checks }, route.request().url()) }),
+  );
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/settings/activity");
+  await expect(page.getByRole("table", { name: "Activity events", exact: true }).locator("tbody tr").first()).toBeVisible();
+
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: false,
+    innerScrollable: true,
+    headingStayedPinnedOnInnerScroll: true,
+    horizontalOverflow: 0,
+  });
+
+  // 200% browser zoom on a 1440x900 display (720x450 CSS px): header unpins and main scrolls the full page.
+  await page.setViewportSize({ width: 720, height: 450 });
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: true,
+    innerScrollable: false,
+    headingScrolledWithMain: true,
+    horizontalOverflow: 0,
+  });
+  const zoomedActivity = await measurePageScrollOwnership(page);
+  expect(zoomedActivity.mainHeight).toBeGreaterThan(zoomedActivity.viewportHeight * 0.6);
+
+  // 200% root text resize at desktop height also unpins the header, then restores pinning at default scale.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: true,
+    innerScrollable: false,
+    headingScrolledWithMain: true,
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: false,
+    innerScrollable: true,
+    headingStayedPinnedOnInnerScroll: true,
+  });
+
+  // Split-view Page (/evidence) also unpins its header at 200% zoom so split panes do not trap scroll.
+  await page.setViewportSize({ width: 720, height: 450 });
+  await page.goto("/evidence");
+  await expect(page.getByRole("link", { name: /Automated check 1\b/ }).first()).toBeVisible();
+  await expect.poll(() => measurePageScrollOwnership(page)).toMatchObject({
+    mainScrollable: true,
+    splitPanesScrollable: false,
+    headingScrolledWithMain: true,
+    horizontalOverflow: 0,
+  });
 });
