@@ -27,7 +27,7 @@ import {
   type RequirementFacetFilters,
   type RequirementFacetKey,
 } from "./requirementDetails";
-import { OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
+import { OriginLabel, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource } from "./useFrameworkPacks";
 import { invalidatePackReads, readinessQuery } from "./queries";
@@ -37,9 +37,10 @@ import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedTex
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { PinnedChecksText } from "../ui/status/PinnedChecksText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { useIsNarrow } from "../ui/breakpoints";
+import { COMPACT_MEDIA_QUERY, isAutoHeightViewportNow, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
+  Actions,
   ContentStack,
   DividerRows,
   Facts,
@@ -55,13 +56,60 @@ import {
   TightStack,
 } from "../ui/layout";
 import { NO_OWNER_LABEL, Person, personName, personStatus } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { useActionToast } from "../ui/feedback";
-import { workspaceHref } from "../routes/paths";
+import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { controlHref } from "../controls/links";
+
+function withSectionSearch(rawSearch: string, section?: string): string {
+  if (!section) return rawSearch;
+  const next = new URLSearchParams(rawSearch);
+  if (!next.has("section")) next.set("section", section);
+  return `?${next}`;
+}
+
+function findPageScrollContainer(anchor: HTMLElement | null): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  if (isAutoHeightViewportNow()) {
+    return document.querySelector<HTMLElement>('[role="main"]');
+  }
+  return anchor?.closest<HTMLElement>(".astryx-layout-content")
+    ?? document.querySelector<HTMLElement>('[role="main"] .astryx-layout-content')
+    ?? document.querySelector<HTMLElement>('[role="main"]');
+}
+
+function setScrollTopInstant(el: HTMLElement | null, top: number): void {
+  if (!el) return;
+  if (typeof el.scrollTo === "function") {
+    el.scrollTo({ top, behavior: "instant" });
+  } else {
+    el.scrollTop = top;
+  }
+}
+
+function focusRequirementTreeNode(identifier: string): void {
+  const byAttr = document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(identifier)}"]`);
+  if (byAttr) {
+    byAttr.focus({ preventScroll: true });
+    return;
+  }
+  const tree = document.querySelector<HTMLElement>('[role="tree"]');
+  if (tree) {
+    const items = tree.querySelectorAll<HTMLElement>('[role="treeitem"]');
+    for (const item of items) {
+      const text = item.textContent?.trim() ?? "";
+      if (text === identifier || text.startsWith(`${identifier} `)) {
+        item.focus({ preventScroll: true });
+        return;
+      }
+    }
+  }
+  document.getElementById("framework-requirements-heading")?.focus({ preventScroll: true });
+}
 
 /** True when a non-section requirement matches the active state, metadata facet, and search filters. */
 function matchesFilter(
@@ -252,7 +300,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   );
 }
 
-export default function GapView({ access, pack, requirement, missing, period, search = "", onNavigateSearch, onAccessChange, onAddStarter, additions }: {
+export default function GapView({ access, pack, requirement, missing, period, search = "", section, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
@@ -262,6 +310,8 @@ export default function GapView({ access, pack, requirement, missing, period, se
   period: string | null;
   /** Current Frameworks view search string, carrying the gap view's `state` filter and `q` search query. */
   search?: string;
+  /** Optional framework section query param preserved on requirement navigation links (e.g. `"requirements"` on ISO 27001). */
+  section?: string;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow with this framework chosen. */
@@ -299,8 +349,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const [mapOpen, setMapOpen] = useState(false);
   const [licenceOpen, setLicenceOpen] = useState(false);
   const [mapStart, setMapStart] = useState<MapStart>({ requirement: null, controlId: null });
+  const [isSplitCollapsed, setIsSplitCollapsed] = useState(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(COMPACT_MEDIA_QUERY).matches,
+  );
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const lastRequirement = useRef<string | null>(null);
+  const savedTreeScroll = useRef<number | null>(null);
 
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
@@ -321,22 +375,45 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [requirements, requirement, keep]);
   const selectedId = selected?.identifier ?? null;
 
+  const buildRequirementSearch = useCallback(
+    (
+      nextRequirement?: string,
+      nextMissing?: string,
+      nextPeriod: string | null = period,
+      nextFilters: PackSearchFilters = filters,
+    ) => withSectionSearch(packSearch(pack, nextRequirement, nextMissing, nextPeriod, nextFilters), section),
+    [pack, period, filters, section],
+  );
+  const buildRequirementHref = useCallback(
+    (
+      nextRequirement?: string,
+      nextMissing?: string,
+      nextPeriod: string | null = period,
+      nextFilters: PackSearchFilters = filters,
+    ) => hrefForViewSearch(buildRequirementSearch(nextRequirement, nextMissing, nextPeriod, nextFilters)),
+    [buildRequirementSearch, period, filters],
+  );
+
   const open = useCallback((id: string | null) => {
-    onNavigateSearch(packSearch(pack, id ?? undefined, undefined, period, filters));
-  }, [onNavigateSearch, pack, period, filters]);
+    if (isSplitCollapsed && id !== null && !selectedId) {
+      const scroller = findPageScrollContainer(detailHeading.current);
+      savedTreeScroll.current = scroller?.scrollTop ?? 0;
+    }
+    onNavigateSearch(buildRequirementSearch(id ?? undefined, undefined, period, filters));
+  }, [buildRequirementSearch, filters, isSplitCollapsed, onNavigateSearch, period, selectedId]);
   const readOn = useCallback((next: string | null) => {
-    onNavigateSearch(packSearch(pack, selectedId ?? undefined, missing, next, filters));
-  }, [onNavigateSearch, pack, selectedId, missing, filters]);
+    onNavigateSearch(buildRequirementSearch(selectedId ?? undefined, missing, next, filters));
+  }, [buildRequirementSearch, filters, missing, onNavigateSearch, selectedId]);
   const updateFilters = useCallback((patch: Partial<PackSearchFilters>) => {
     const nextFilters: PackSearchFilters = { ...filters, ...patch };
     const nextRequirement = requirementMatches(requirements, requirement, nextFilters)
       ? requirement ?? undefined
       : undefined;
     onNavigateSearch(
-      packSearch(pack, nextRequirement, undefined, period, nextFilters),
+      buildRequirementSearch(nextRequirement, undefined, period, nextFilters),
       { replace: true, settled: true },
     );
-  }, [filters, onNavigateSearch, pack, period, requirement, requirements]);
+  }, [buildRequirementSearch, filters, onNavigateSearch, period, requirement, requirements]);
   const updateFacet = useCallback((key: RequirementFacetKey, value: string | undefined) => {
     const patch: RequirementFacetFilters = {};
     patch[key] = value;
@@ -348,30 +425,45 @@ export default function GapView({ access, pack, requirement, missing, period, se
       ? requirement ?? undefined
       : undefined;
     onNavigateSearch(
-      packSearch(pack, nextRequirement, undefined, period, empty),
+      buildRequirementSearch(nextRequirement, undefined, period, empty),
       { replace: true, settled: true },
     );
-  }, [onNavigateSearch, pack, period, requirement, requirements]);
+  }, [buildRequirementSearch, onNavigateSearch, period, requirement, requirements]);
 
   // Drop a requirement from the URL once loaded data confirms it is not in the filtered requirement tree.
   useEffect(() => {
     if (gaps.status !== "ready" || !view || missing || !requirement || selected) return;
-    onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
-  }, [gaps.status, view, missing, requirement, selected, onNavigateSearch, pack, period, filters]);
+    onNavigateSearch(buildRequirementSearch(undefined, undefined, period, filters), { replace: true, settled: true });
+  }, [gaps.status, view, missing, requirement, selected, buildRequirementSearch, onNavigateSearch, period, filters]);
 
   const detailShown = Boolean(selected) && !missing;
+  const isCollapsedDetail = isSplitCollapsed && detailShown;
 
-  // On narrow screens the detail replaces the tree: move focus to its heading, and back to the node on return.
+  // When collapsed (below 1024 px or beside an inner sidebar), detail replaces the tree: scroll to the
+  // top and focus the detail heading on entry, then restore tree scroll and focus on return.
   useLayoutEffect(() => {
-    if (!window.matchMedia("(width < 64rem)").matches) return;
-    if (detailShown && selectedId !== lastRequirement.current) {
-      detailHeading.current?.focus();
-      lastRequirement.current = selectedId;
-    } else if (!detailShown && lastRequirement.current) {
-      document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(lastRequirement.current)}"]`)?.focus();
-      lastRequirement.current = null;
+    if (!isSplitCollapsed) {
+      lastRequirement.current = detailShown ? selectedId : null;
+      return;
     }
-  }, [selectedId, detailShown]);
+    if (detailShown && selectedId !== lastRequirement.current) {
+      lastRequirement.current = selectedId;
+      if (!document.querySelector("dialog[open]")) {
+        setScrollTopInstant(findPageScrollContainer(detailHeading.current), 0);
+        detailHeading.current?.focus({ preventScroll: true });
+      }
+    } else if (!detailShown && lastRequirement.current) {
+      const returnId = lastRequirement.current;
+      lastRequirement.current = null;
+      if (savedTreeScroll.current !== null) {
+        setScrollTopInstant(findPageScrollContainer(null), savedTreeScroll.current);
+        savedTreeScroll.current = null;
+      }
+      if (!document.querySelector("dialog[open]")) {
+        focusRequirementTreeNode(returnId);
+      }
+    }
+  }, [isSplitCollapsed, selectedId, detailShown]);
 
   const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow]);
   useRecordTitle(view && [selected && `${selected.identifier} ${selected.title}`, view.pack.name]
@@ -582,13 +674,30 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </Region>
   ) : undefined;
 
+  const requirementsHref = buildRequirementHref(undefined, undefined, period, filters);
+
   const detailPane = selected && !missingList ? (
     <ContentStack as="section" aria-labelledby="framework-requirement-heading">
       <TightStack>
+        {isSplitCollapsed && (
+          <Actions>
+            <Link
+              href={requirementsHref}
+              hasUnderline
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                open(null);
+              }}
+            >
+              Back to requirements
+            </Link>
+          </Actions>
+        )}
         <Breadcrumbs label="Requirement navigation">
-          <BreadcrumbItem href={packHref(pack, undefined, undefined, period, filters)}>Requirements</BreadcrumbItem>
+          <BreadcrumbItem href={requirementsHref}>Requirements</BreadcrumbItem>
           {ancestors.map((ancestor) => (
-            <BreadcrumbItem key={ancestor.identifier} href={packHref(pack, ancestor.identifier, undefined, period, filters)}>
+            <BreadcrumbItem key={ancestor.identifier} href={buildRequirementHref(ancestor.identifier, undefined, period, filters)}>
               {ancestor.identifier}
             </BreadcrumbItem>
           ))}
@@ -646,7 +755,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             if (nextKeep.has(identifier)) {
               open(identifier);
             } else if (requirement && !nextKeep.has(requirement)) {
-              onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
+              onNavigateSearch(buildRequirementSearch(undefined, undefined, period, filters), { replace: true, settled: true });
             }
             void gaps.load();
             readAgain();
@@ -654,6 +763,19 @@ export default function GapView({ access, pack, requirement, missing, period, se
           onScopeFailure={gaps.rejectScope} />
       )}
     </>
+  );
+
+  const packAttribution = narrow ? (
+    <TightStack>
+      <OriginLabel pack={view.pack} />
+      <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+    </TightStack>
+  ) : (
+    <InlineRow>
+      <OriginLabel pack={view.pack} />
+      <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+      <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+    </InlineRow>
   );
 
   return (
@@ -665,36 +787,33 @@ export default function GapView({ access, pack, requirement, missing, period, se
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}
       notice={staleBanner}
-      facts={<Facts placement="page" aria-label="Framework summary" items={summaryFacts} />}
-      toolbar={narrow ? (
+      facts={isCollapsedDetail ? undefined : (
         <TightStack>
-          <OriginLabel pack={view.pack} />
-          <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+          <Facts placement="page" aria-label="Framework summary" items={summaryFacts} />
+          {packAttribution}
         </TightStack>
-      ) : (
-        <InlineRow>
-          <OriginLabel pack={view.pack} />
-          <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-          <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
-        </InlineRow>
       )}
       overlays={overlays}
     >
-      <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
-        periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
-        onRetry={() => void readiness.refetch()} onReadOn={readOn} />
-      {reading?.period?.startsOn && (
+      {!isCollapsedDetail && (
+        <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
+          periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
+          onRetry={() => void readiness.refetch()} onReadOn={readOn} />
+      )}
+      {!isCollapsedDetail && reading?.period?.startsOn && (
         <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} />
       )}
       {missingList ?? (
         <SplitView
           embedded
+          compactLayout="replace"
+          onCollapsedChange={setIsSplitCollapsed}
           detailLabel="Selected requirement"
           list={requirementsRegion}
           detail={detailPane}
         />
       )}
-      {!missingList && unmappedCitations}
+      {!missingList && !isCollapsedDetail && unmappedCitations}
     </Page>
   );
 }

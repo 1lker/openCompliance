@@ -12,17 +12,19 @@ import {
 } from "../scrollRestore";
 import "../ui.css";
 import { useShellPageContext } from "./PageContext";
+import { PageHostProvider, usePageHostContext } from "./PageHostContext";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
 const LIST_MIN_WIDTH = 320;
+const SPLIT_MIN_WIDTH = LIST_MIN_WIDTH + PANE_MIN_WIDTH;
 
 type SplitScrollMode = "desktop" | "compact" | "narrow";
 
-function readLiveScrollMode(): SplitScrollMode {
+function readLiveScrollMode(isTooNarrowForSplit: boolean): SplitScrollMode {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "desktop";
   if (isAutoHeightViewportNow()) return "narrow";
-  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) return "compact";
+  if (window.matchMedia(COMPACT_MEDIA_QUERY).matches || isTooNarrowForSplit) return "compact";
   return "desktop";
 }
 
@@ -58,6 +60,16 @@ export type SplitViewProps = {
    * applied to another.
    */
   detailKey?: string;
+  /**
+   * How the list and detail arrange when the split collapses (below 1024 px, or when the split
+   * surface is narrower than `LIST_MIN_WIDTH + PANE_MIN_WIDTH`):
+   * - `"stack"` (default): list, divider, and detail stack vertically in reading order.
+   * - `"replace"`: when `detail` is present, keeps the list mounted in React but hides it so the
+   *   detail replaces it at the top while preserving list state across resizes.
+   */
+  compactLayout?: "stack" | "replace";
+  /** Notifies the caller when the split enters or leaves its collapsed (non-side-by-side) layout. */
+  onCollapsedChange?: (collapsed: boolean) => void;
 };
 
 /**
@@ -81,22 +93,36 @@ export function SplitView({
   notice,
   embedded = false,
   detailKey,
+  compactLayout = "stack",
+  onCollapsedChange,
 }: SplitViewProps) {
   const isCompact = useIsCompact();
   const isAutoHeight = useIsAutoHeightViewport();
   const shell = useShellPageContext();
+  const host = usePageHostContext();
   const containerRef = useRef<HTMLDivElement>(null);
   const panesRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLDivElement>(null);
   const [surfaceWidth, setSurfaceWidth] = useState(0);
   const hasUserMovedPane = useRef(false);
   const isPlacingPane = useRef(false);
+  const onCollapsedChangeRef = useRef(onCollapsedChange);
+  onCollapsedChangeRef.current = onCollapsedChange;
+
+  const isTooNarrowForSplit = !isCompact && surfaceWidth > 0 && surfaceWidth < SPLIT_MIN_WIDTH;
+  const isStacked = isCompact || isTooNarrowForSplit;
+  const isTooNarrowRef = useRef(isTooNarrowForSplit);
+  isTooNarrowRef.current = isTooNarrowForSplit;
+
+  useLayoutEffect(() => {
+    onCollapsedChangeRef.current?.(isStacked);
+  }, [isStacked]);
 
   const scrollMode: SplitScrollMode | null = embedded
     ? null
     : isAutoHeight
       ? "narrow"
-      : isCompact
+      : isStacked
         ? "compact"
         : "desktop";
   const activeScrollModeRef = useRef<SplitScrollMode | null>(scrollMode);
@@ -118,10 +144,16 @@ export function SplitView({
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current;
-    if (!el || isCompact) return;
-    const measure = () => setSurfaceWidth(el.getBoundingClientRect().width);
+    if (!el || isCompact) {
+      setSurfaceWidth(0);
+      return;
+    }
+    const measure = () => {
+      const next = Math.round(el.getBoundingClientRect().width);
+      setSurfaceWidth((prev) => (prev === next ? prev : next));
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -144,7 +176,7 @@ export function SplitView({
 
   const { resize: resizePane } = pane;
   useLayoutEffect(() => {
-    if (isCompact || hasUserMovedPane.current || surfaceWidth <= 0) return;
+    if (isStacked || hasUserMovedPane.current || surfaceWidth <= 0) return;
     const target = Math.min(
       Math.round(surfaceWidth * PANE_DEFAULT_SHARE),
       Math.max(PANE_MIN_WIDTH, Math.floor(surfaceWidth - LIST_MIN_WIDTH)),
@@ -152,20 +184,21 @@ export function SplitView({
     isPlacingPane.current = true;
     resizePane(target);
     isPlacingPane.current = false;
-  }, [isCompact, surfaceWidth, resizePane]);
+  }, [isStacked, surfaceWidth, resizePane]);
 
   const hasDetail = Boolean(detail);
+  const replaceListWithDetail = compactLayout === "replace" && isStacked && hasDetail;
   useEffect(() => {
     if (embedded || scrollMode === null) return;
     if (scrollMode === "desktop") {
       const listEl = listScrollRef.current;
       const detailEl = getDetailScrollEl();
       const onListScroll = () => {
-        if (isRestoringScrollRef.current || readLiveScrollMode() !== "desktop" || !listEl) return;
+        if (isRestoringScrollRef.current || readLiveScrollMode(isTooNarrowRef.current) !== "desktop" || !listEl) return;
         savedScrollRef.current.desktop.list = listEl.scrollTop;
       };
       const onDetailScroll = () => {
-        if (isRestoringScrollRef.current || readLiveScrollMode() !== "desktop" || !detailEl) return;
+        if (isRestoringScrollRef.current || readLiveScrollMode(isTooNarrowRef.current) !== "desktop" || !detailEl) return;
         savedScrollRef.current.desktop.detail = detailEl.scrollTop;
       };
       listEl?.addEventListener("scroll", onListScroll, { passive: true });
@@ -178,7 +211,7 @@ export function SplitView({
     if (scrollMode === "compact") {
       const panesEl = panesRef.current;
       const onCompactScroll = () => {
-        if (isRestoringScrollRef.current || readLiveScrollMode() !== "compact" || !panesEl) return;
+        if (isRestoringScrollRef.current || readLiveScrollMode(isTooNarrowRef.current) !== "compact" || !panesEl) return;
         savedScrollRef.current.compact = panesEl.scrollTop;
       };
       panesEl?.addEventListener("scroll", onCompactScroll, { passive: true });
@@ -186,7 +219,7 @@ export function SplitView({
     }
     const shellEl = getShellScrollEl();
     const onNarrowScroll = () => {
-      if (isRestoringScrollRef.current || readLiveScrollMode() !== "narrow" || !shellEl) return;
+      if (isRestoringScrollRef.current || readLiveScrollMode(isTooNarrowRef.current) !== "narrow" || !shellEl) return;
       savedScrollRef.current.narrow = shellEl.scrollTop;
     };
     shellEl?.addEventListener("scroll", onNarrowScroll, { passive: true });
@@ -417,8 +450,13 @@ export function SplitView({
 
   const panesClassName = [
     "oc-split-panes",
-    isCompact ? "oc-split-panes-compact" : undefined,
+    isStacked ? "oc-split-panes-compact" : undefined,
     !embedded && isAutoHeight ? "oc-page-body-narrow" : undefined,
+  ].filter(Boolean).join(" ");
+
+  const listPaneClassName = [
+    "oc-split-list-pane",
+    replaceListWithDetail ? "oc-split-pane-hidden" : undefined,
   ].filter(Boolean).join(" ");
 
   return (
@@ -428,9 +466,9 @@ export function SplitView({
         className={panesClassName}
         data-oc-page-scroller={scrollMode === "compact" ? "true" : undefined}
       >
-        <div className="oc-split-list-pane">
-          <LayoutContent ref={listScrollRef} padding={embedded ? 0 : 6} isScrollable={!embedded && !isCompact && !isAutoHeight}>
-            <VStack gap={6} className={embedded && !isCompact && detail ? "oc-split-embedded-list" : undefined}>
+        <div className={listPaneClassName} hidden={replaceListWithDetail || undefined}>
+          <LayoutContent ref={listScrollRef} padding={embedded ? 0 : 6} isScrollable={!embedded && !isStacked && !isAutoHeight}>
+            <VStack gap={6} className={embedded && !isStacked && detail ? "oc-split-embedded-list" : undefined}>
               {!embedded && shell?.banners}
               {notice}
               {list}
@@ -439,10 +477,12 @@ export function SplitView({
         </div>
         {detail && (
           <>
-            {isCompact ? (
-              <div className="oc-split-compact-divider">
-                <Divider />
-              </div>
+            {isStacked ? (
+              !replaceListWithDetail ? (
+                <div className="oc-split-compact-divider">
+                  <Divider />
+                </div>
+              ) : null
             ) : (
               <ResizeHandle
                 direction="horizontal"
@@ -454,18 +494,20 @@ export function SplitView({
               />
             )}
             <LayoutPanel
-              resizable={isCompact ? undefined : pane.props}
-              width={isCompact ? "100%" : undefined}
+              resizable={isStacked ? undefined : pane.props}
+              width={isStacked ? "100%" : undefined}
               padding={embedded ? 0 : 6}
-              isScrollable={!embedded && !isCompact && !isAutoHeight}
+              isScrollable={!embedded && !isStacked && !isAutoHeight}
               role="complementary"
               label={detailLabel}
             >
-              {embedded ? (
-                <div className={isCompact ? undefined : "oc-split-embedded-detail"}>{detail}</div>
-              ) : (
-                detail
-              )}
+              <PageHostProvider hasInnerNav={!isStacked || host?.hasInnerNav}>
+                {embedded ? (
+                  <div className={isStacked ? undefined : "oc-split-embedded-detail"}>{detail}</div>
+                ) : (
+                  detail
+                )}
+              </PageHostProvider>
             </LayoutPanel>
           </>
         )}
