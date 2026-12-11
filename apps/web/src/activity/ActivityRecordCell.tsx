@@ -231,7 +231,7 @@ function renderNamedTargetValue(target: NamedTarget, omitLinkHref?: string | nul
   ) : (
     <bdi>{displayValue}</bdi>
   );
-  const showLink = target.link !== undefined && target.link.href !== omitLinkHref;
+  const showLink = target.link != null && target.link.href !== omitLinkHref;
   return showLink ? <Link href={target.link!.href} hasUnderline>{inner}</Link> : inner;
 }
 

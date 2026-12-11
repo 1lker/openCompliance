@@ -3111,7 +3111,7 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
 
     // 1. Check receipt target
     sqlx::query(
-        "INSERT INTO checks (workspace_id, id, title, description, target, evaluated_at, status, source)
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
          VALUES ($1, 'chk-fb-1', 'Fallback check title', 'Desc', 'org/repo', '2026-05-01', 'passed', 'Rule')",
     )
     .bind(&workspace)
@@ -3396,9 +3396,10 @@ async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_a
     assert_eq!(events.len(), 7, "{body}");
 
     let title_for = |kind: &str, item_id: i64| -> &str {
+        let expected_id = item_id.to_string();
         events
             .iter()
-            .find(|e| e["kind"] == kind && e["auditItemId"] == item_id.to_string())
+            .find(|e| e["kind"] == kind && e["auditItemId"].as_str() == Some(expected_id.as_str()))
             .and_then(|e| e["auditFeedbackItemTitle"].as_str())
             .unwrap_or_else(|| {
                 panic!("missing auditFeedbackItemTitle for {kind}/{item_id}: {body}")

@@ -68,7 +68,7 @@ test(
 
       // Expanding Filters shows full-width date inputs aligned with the selector controls above them.
       await page.getByRole("button", { name: /^Filters/ }).click();
-      const recordTypeBox = await page.getByRole("combobox", { name: /^Record type/ }).boundingBox();
+      const recordTypeBox = await page.getByRole("combobox", { name: /^Record type/ }).locator("..").boundingBox();
       const fromBox = await page.getByLabel("From (UTC)").locator("..").boundingBox();
       const toBox = await page.getByLabel("To (UTC)").locator("..").boundingBox();
       expect(recordTypeBox).not.toBeNull();
@@ -87,7 +87,7 @@ test(
 
       const fromBox = await page.getByLabel("From (UTC)").locator("..").boundingBox();
       const toBox = await page.getByLabel("To (UTC)").locator("..").boundingBox();
-      const recordTypeBox = await page.getByRole("combobox", { name: /^Record type/ }).boundingBox();
+      const recordTypeBox = await page.getByRole("combobox", { name: /^Record type/ }).locator("..").boundingBox();
       expect(fromBox).not.toBeNull();
       expect(toBox).not.toBeNull();
       expect(recordTypeBox).not.toBeNull();
@@ -200,7 +200,7 @@ test("opens wide event peek without repeated timestamp, repeated primary link, r
   const vendorPeek = page.getByRole("dialog", { name: "Vendor viewed" });
   await expect(vendorPeek).toBeVisible();
   await expect(vendorPeek.locator('a[href="/vendors?vendor=19"]')).toHaveCount(1);
-  await expect(vendorPeek.locator('a[href="/engagements?engagement=eng-soc2"]')).toHaveCount(1);
+  await expect(vendorPeek.locator('a[href="/audit-engagements?engagement=eng-soc2"]')).toHaveCount(1);
 
   // Unavailable event peek keeps wide width and renders exactly one Close button.
   await page.goto("/activity?peek=999999");

@@ -425,6 +425,27 @@ export default function WorkspaceActivity({
     && !(recordChoices.error instanceof ActivityScopeError)
     && !isAuthError(recordChoices.error);
 
+  const dateRangeControls = (
+    <>
+      <DateField
+        label="From (UTC)"
+        isLabelHidden
+        placeholder="From (UTC)"
+        hasClear
+        value={toDateFieldValue(parsed.from)}
+        onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
+      />
+      <DateField
+        label="To (UTC)"
+        isLabelHidden
+        placeholder="To (UTC)"
+        hasClear
+        value={toDateFieldValue(parsed.to)}
+        onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
+      />
+    </>
+  );
+
   const secondaryFilterControls = (
     <>
       <MultiSelector
@@ -482,22 +503,7 @@ export default function WorkspaceActivity({
         onOpenChange={setEventTypeMenuOpen}
         onChange={(values) => updateFilters({ kinds: values, peekId: null })}
       />
-      <DateField
-        label="From (UTC)"
-        isLabelHidden
-        placeholder="From (UTC)"
-        hasClear
-        value={toDateFieldValue(parsed.from)}
-        onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
-      />
-      <DateField
-        label="To (UTC)"
-        isLabelHidden
-        placeholder="To (UTC)"
-        hasClear
-        value={toDateFieldValue(parsed.to)}
-        onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
-      />
+      {narrow ? dateRangeControls : <InlineRow>{dateRangeControls}</InlineRow>}
     </>
   );
 
