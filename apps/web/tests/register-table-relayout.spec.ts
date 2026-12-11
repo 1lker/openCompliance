@@ -1,0 +1,126 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { activityEvent, activityPath, omar, operator, priya } from "./support/activityMocks";
+import { mockOperatorWorkspace } from "./support/headerViews";
+
+// Two days of events, so the Activity log shows two registers. The older day names an API token
+// with one long unbroken word, which does not fit the Record column at laptop width.
+const events = [
+  activityEvent("50", "control_revised", "2026-12-06T14:00:00Z", priya, {
+    controlId: "12",
+    controlRevision: 3,
+    controlTitle: "Production change approval",
+  }),
+  activityEvent("49", "signed_in", "2026-12-06T13:00:00Z", omar),
+  activityEvent("48", "api_token_created", "2026-12-04T12:00:00Z", omar, {
+    apiTokenName: "evidence_export_production_pipeline_token",
+  }),
+];
+
+type TableLayout = {
+  columns: number;
+  sideways: boolean;
+  clippedCells: number;
+  splitWords: string[];
+};
+
+/** What the reader sees of one register: its columns, and whether anything is cut or split. */
+function readLayout(table: Locator): Promise<TableLayout> {
+  return table.evaluate((element) => {
+    const visible = (node: Element) => node.getClientRects().length > 0;
+    const firstRow = element.querySelector(":scope > tbody > tr");
+    const scrollRegion = element.closest('[role="group"]');
+    const cells = [...element.querySelectorAll<HTMLElement>(":scope > thead > tr > th, :scope > tbody > tr > td")].filter(visible);
+    const splitWords: string[] = [];
+    for (const cell of cells) {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+        for (const match of text.data.matchAll(/[^\s-]+/g)) {
+          const range = document.createRange();
+          const start = match.index ?? 0;
+          range.setStart(text, start);
+          range.setEnd(text, start + match[0].length);
+          const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)));
+          if (lines.size > 1) splitWords.push(match[0]);
+        }
+      }
+    }
+    return {
+      columns: firstRow ? [...firstRow.children].filter(visible).length : 0,
+      sideways: scrollRegion ? scrollRegion.scrollWidth > scrollRegion.clientWidth : false,
+      clippedCells: cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length,
+      splitWords,
+    };
+  });
+}
+
+async function toggleRail(page: Page, name: "Collapse sidebar" | "Expand sidebar") {
+  const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await rail.getByRole("button", { name, exact: true }).click();
+  const next = name === "Collapse sidebar" ? "Expand sidebar" : "Collapse sidebar";
+  await expect(rail.getByRole("button", { name: next, exact: true })).toBeVisible();
+}
+
+const stacked: TableLayout = { columns: 1, sideways: false, clippedCells: 0, splitWords: [] };
+const wide: TableLayout = { columns: 4, sideways: false, clippedCells: 0, splitWords: [] };
+
+test("at 1024 px each Activity log register re-lays out on every rail toggle and never cuts a column or splits a word", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/settings/activity");
+  const tables = page.getByRole("table", { name: /^Activity events on / });
+  await expect(tables).toHaveCount(2);
+  const [recent, older] = [tables.nth(0), tables.nth(1)];
+  await expect(recent.locator("tbody tr")).toHaveCount(2);
+  await expect(older).toContainText("evidence_export_production_pipeline_token");
+
+  // Rail and Settings sidebar open: the box is narrower than 640 px, so both registers stack.
+  await expect.poll(() => readLayout(recent)).toEqual(stacked);
+  await expect.poll(() => readLayout(older)).toEqual(stacked);
+  // The stacked list's one header still names the column for screen readers.
+  await expect(recent.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
+
+  // Rail collapsed: the recent day fits four columns; the older day's long word would not, so it stays stacked.
+  await toggleRail(page, "Collapse sidebar");
+  await expect.poll(() => readLayout(recent)).toEqual(wide);
+  await expect.poll(() => readLayout(older)).toEqual(stacked);
+
+  // Rail expanded again, with no reload: both registers stack again.
+  await toggleRail(page, "Expand sidebar");
+  await expect.poll(() => readLayout(recent)).toEqual(stacked);
+  await expect.poll(() => readLayout(older)).toEqual(stacked);
+
+  await toggleRail(page, "Collapse sidebar");
+  await expect.poll(() => readLayout(recent)).toEqual(wide);
+  await expect.poll(() => readLayout(older)).toEqual(stacked);
+});
+
+test("at 1024 px an Activity log register keeps following the rail after its pagination goes away", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  const recentDay = events.slice(0, 2);
+  await page.route(activityPath, (route) => {
+    const searched = new URL(route.request().url()).searchParams.has("q");
+    return route.fulfill({ json: { access: operator, events: recentDay, nextBefore: searched ? null : "49" } });
+  });
+
+  await page.goto("/settings/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  const pages = page.getByRole("navigation", { name: "Activity pages", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(pages).toBeVisible();
+  await toggleRail(page, "Collapse sidebar");
+  await expect.poll(() => readLayout(table)).toEqual(wide);
+
+  // A search that fits one page takes the pagination away from under the register, which stays on screen.
+  await page.getByRole("searchbox", { name: "Search activity" }).fill("Omar");
+  await expect(pages).toHaveCount(0);
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect.poll(() => readLayout(table)).toEqual(wide);
+
+  await toggleRail(page, "Expand sidebar");
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
+  await toggleRail(page, "Collapse sidebar");
+  await expect.poll(() => readLayout(table)).toEqual(wide);
+});

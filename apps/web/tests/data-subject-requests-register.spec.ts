@@ -623,3 +623,52 @@ test("enforces role boundaries: non-privacy admin redaction, reviewer pseudonymi
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   expect(apiCalls).toBe(0);
 });
+
+test("at 1024 px with scrollbars that take up width, the register settles on one layout whether or not its height brings up the page's scrollbar", async ({ playwright, baseURL }) => {
+  // Headless Chromium hides scrollbars unless told not to; a desktop browser with classic scrollbars shows them.
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1024, height: 768 } });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // React's update-depth limit: "Maximum update depth exceeded", minified as error 185 in the production build.
+    page.on("console", (message) => {
+      if (message.type() === "error" && /Maximum update depth|errors\/185\b/.test(message.text())) errors.push(message.text());
+    });
+    await mockSession(page, privacyOperator);
+    await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+      route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, closedLateRow], { total: 3 }) }));
+
+    await page.goto("/data-subject-requests");
+    const table = page.getByRole("table", { name: "Data subject requests" });
+    const columns = async () => (await table.count()) === 0 ? 0 : table.evaluate((element) =>
+      [...(element.querySelector(":scope > tbody > tr")?.children ?? [])].filter((cell) => cell.getClientRects().length > 0).length);
+    // The register settles stacked: the wide table does not fit, scrollbar or not.
+    const settled = async () => ({ errors: [...errors], columns: await columns() });
+    await expect.poll(settled).toEqual({ errors: [], columns: 1 });
+    const scrollbarWidth = await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.style.cssText = "overflow:scroll;width:100px;height:100px;position:absolute";
+      document.body.append(box);
+      const width = box.offsetWidth - box.clientWidth;
+      box.remove();
+      return width;
+    });
+    expect(scrollbarWidth).toBeGreaterThan(0);
+
+    // The window height at which the stacked list just fits the page's scroll box. The wide table is
+    // taller, so showing it brings up the scrollbar, which takes width from the register.
+    const fitHeight = await table.evaluate((element) => {
+      let scroller = element.parentElement;
+      while (scroller && !["auto", "scroll"].includes(window.getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      if (!scroller) return window.innerHeight;
+      return window.innerHeight - scroller.clientHeight + scroller.scrollHeight;
+    });
+    await page.setViewportSize({ width: 1024, height: fitHeight });
+    await page.reload();
+    await expect(table).toContainText("DSR-2026-003");
+    await expect.poll(settled).toEqual({ errors: [], columns: 1 });
+  } finally {
+    await browser.close();
+  }
+});
