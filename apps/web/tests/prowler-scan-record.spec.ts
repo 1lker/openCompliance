@@ -479,7 +479,7 @@ test("renders scan record facts, expected scope (assessed and not assessed), sup
     page
       .getByRole("navigation", { name: "Prowler scan navigation" })
       .getByRole("link", { name: "Prowler scans", exact: true }),
-  ).toHaveAttribute("href", "/prowler-scans");
+  ).toHaveAttribute("href", "/connectors/prowler-scans");
 
   // Facts strip surfaces account, Prowler version, observed window, and counts.
   const facts = page.getByLabel("Prowler scan key facts");
@@ -489,7 +489,7 @@ test("renders scan record facts, expected scope (assessed and not assessed), sup
   await expect(facts).toContainText("3 findings");
 
   // Superseded scan links to the superseding scan.
-  await expect(page.getByRole("link", { name: /Open newer scan/i })).toHaveAttribute("href", "/prowler-scans/88");
+  await expect(page.getByRole("link", { name: /Open newer scan/i })).toHaveAttribute("href", "/connectors/prowler-scans/88");
 
   // Expected scope renders both assessed items and not_assessed items without treating not_assessed as passing.
   const scopeSection = page.getByRole("region", { name: "Expected scope" });
@@ -842,7 +842,7 @@ test("handles 404, 409, 403, and 401 responses on scan record and findings clean
   );
   await page.goto("/prowler-scans/999");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/not found/i);
-  await expect(page.getByRole("link", { name: /Prowler scans/i }).first()).toHaveAttribute("href", "/prowler-scans");
+  await expect(page.getByRole("link", { name: /Prowler scans/i }).first()).toHaveAttribute("href", "/connectors/prowler-scans");
 
   // 409 on scan record -> Retry recovers.
   let detailAttempts = 0;
@@ -1251,7 +1251,7 @@ test("shows Superseded status and link on superseded findings at 360 px", async 
   await expect(findingsSection.getByRole("columnheader", { name: "Observed" })).toHaveCount(0);
 
   const linkedRow = findingsSection.getByRole("row", { name: /IAM root account hardware MFA enabled/ });
-  await expect(linkedRow.getByRole("link", { name: "Superseded" })).toHaveAttribute("href", "/prowler-scans/88");
+  await expect(linkedRow.getByRole("link", { name: "Superseded" })).toHaveAttribute("href", "/connectors/prowler-scans/88");
 
   const plainRow = findingsSection.getByRole("row", { name: /Legacy bucket encryption check/ });
   await expect(plainRow).toContainText("Superseded");

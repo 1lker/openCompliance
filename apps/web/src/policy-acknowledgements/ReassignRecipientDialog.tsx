@@ -264,7 +264,7 @@ export default function ReassignRecipientDialog({
       <TextInput
         label="Reason"
         isOptional
-        description="Recorded in the round snapshot history and workspace activity."
+        description="Recorded in round history and workspace activity."
         placeholder="For example Extended due window or Role transfer"
         value={reason}
         isDisabled={submitting}

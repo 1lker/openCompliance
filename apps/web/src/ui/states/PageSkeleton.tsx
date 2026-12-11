@@ -287,6 +287,15 @@ export function InlineRowSkeleton({ label }: { label: string }) {
   );
 }
 
+/** Single-line inline text skeleton matching body line height (`--spacing-5`) for metadata values. */
+export function InlineTextSkeleton({ label }: { label: string }) {
+  return (
+    <span role="status" aria-busy="true" aria-label={label}>
+      <Bar width="8.5rem" height={5} />
+    </span>
+  );
+}
+
 /** Decorative loading bar for an individual cell inside a table that already announces busy state. */
 export function CellPendingSkeleton() {
   return (

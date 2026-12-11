@@ -211,7 +211,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
 
-    await page.goto(`/audit-engagements?engagement=${engagementId}`);
+    await page.goto(`/audit-engagements?engagement=${engagementId}&section=evidence`);
     const openAddEvidence = page
       .getByRole("region", { name: /^Selected evidence/ })
       .getByRole("button", { name: "Add evidence", exact: true });
@@ -505,7 +505,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
       return route.fulfill({ json: { access: operator, items: "bad", nextCursor: null } });
     });
 
-    await page.goto(`/audit-engagements?engagement=${engagementId}`);
+    await page.goto(`/audit-engagements?engagement=${engagementId}&section=evidence`);
     await page
       .getByRole("region", { name: /^Selected evidence/ })
       .getByRole("button", { name: "Add evidence", exact: true })
@@ -614,10 +614,10 @@ test("remounting evidence candidates picker on the same session with a cached 40
 
   // Navigate away and back within the same SPA session so QueryCache still holds the 403 error.
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("link", { name: "Risk register", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Risk register", exact: true })).toBeVisible();
-  await nav.getByRole("link", { name: "Audit engagements", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Risks", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Risks", exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Audits", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   await expect(dialog).toBeVisible();

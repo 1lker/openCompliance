@@ -251,7 +251,7 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
   const managerRow = page.getByRole("row").filter({ hasText: TASK_TITLE });
   await managerRow.getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
-    .toHaveAttribute("href", `/external-findings?finding=${FINDING_ID}&tab=remediation`);
+    .toHaveAttribute("href", `/audits/findings?finding=${FINDING_ID}&tab=remediation`);
   await expect(drawer.locator("dl").getByRole("link", { name: "Initial ingress config", exact: true }))
     .toHaveAttribute("href", /document=91/);
   await expect(drawer.getByRole("list", { name: "Task history" }).getByRole("link", { name: "Initial ingress config", exact: true }))
@@ -342,7 +342,7 @@ test("separation of duties on external finding tasks: fixer cannot self-verify w
   await row.getByRole("button", { name: "Verify fix", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
-    .toHaveAttribute("href", `/external-findings?finding=${FINDING_ID}&tab=remediation`);
+    .toHaveAttribute("href", `/audits/findings?finding=${FINDING_ID}&tab=remediation`);
   await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Send back", exact: true })).toBeVisible();
   await drawer.getByRole("button", { name: "Close", exact: true }).last().click();
@@ -510,6 +510,6 @@ test("an unowned external finding remediation row links to External findings wit
 
   await page.goto("/my-work");
   const row = page.getByRole("row").filter({ hasText: TASK_TITLE });
-  await expect(row.getByRole("link", { name: "Assign owner", exact: true })).toHaveAttribute("href", "/external-findings");
+  await expect(row.getByRole("link", { name: "Assign owner", exact: true })).toHaveAttribute("href", "/audits/findings");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

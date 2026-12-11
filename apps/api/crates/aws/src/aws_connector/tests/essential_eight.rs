@@ -182,7 +182,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     let now = fixed_now();
     let r = region.to_owned();
 
-    // EC2 instances (one public Linux, one internal Windows).
+    // EC2 instances (one public Linux, one internal Windows) + empty load balancer listings.
     fake.ec2_instances.insert(
         (r.clone(), None),
         page(vec![
@@ -190,16 +190,22 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 id: LINUX_INSTANCE_ID.to_owned(),
                 running: true,
                 public_ip: true,
+                private_ips: vec!["10.0.1.10".to_owned()],
                 is_windows: false,
             },
             Ec2Instance {
                 id: WIN_INSTANCE_ID.to_owned(),
                 running: true,
                 public_ip: false,
+                private_ips: vec!["10.0.1.20".to_owned()],
                 is_windows: true,
             },
         ]),
     );
+    fake.elb_v2_load_balancers
+        .insert((r.clone(), None), page(Vec::new()));
+    fake.classic_load_balancers
+        .insert((r.clone(), None), page(Vec::new()));
 
     // Amazon Inspector v2 enabled with findings within SLA & active recent coverage.
     fake.inspector_account_status.insert(
@@ -3806,18 +3812,21 @@ async fn p2_281_12_ssm_tests_exclude_stopped_ec2_instances_but_flag_offline_runn
                 id: LINUX_INSTANCE_ID.to_owned(),
                 running: true,
                 public_ip: true,
+                private_ips: vec!["10.0.1.10".to_owned()],
                 is_windows: false,
             },
             Ec2Instance {
                 id: WIN_INSTANCE_ID.to_owned(),
                 running: true,
                 public_ip: false,
+                private_ips: vec!["10.0.1.20".to_owned()],
                 is_windows: true,
             },
             Ec2Instance {
                 id: "i-0stoppedwin000001".to_owned(),
                 running: false,
                 public_ip: false,
+                private_ips: vec!["10.0.1.30".to_owned()],
                 is_windows: true,
             },
         ]),

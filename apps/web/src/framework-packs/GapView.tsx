@@ -452,7 +452,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
       : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
         : undefined;
 
-  const isIso27001 = pack.origin === "shipped" && pack.framework === "iso-iec-27001" && pack.edition === "2022";
   const headerPrimary = (
     <Button label="Map control" variant="primary"
       onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
@@ -672,27 +671,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <TightStack>
           <OriginLabel pack={view.pack} />
           <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
-          {isIso27001 && (
-            <Link href={workspaceHref("iso27001-isms")} hasUnderline>
-              Open ISO 27001 ISMS workspace
-            </Link>
-          )}
         </TightStack>
       ) : (
         <InlineRow>
           <OriginLabel pack={view.pack} />
           <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
           <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
-          {isIso27001 && (
-            <>
-              <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-              <Text type="supporting">
-                <Link href={workspaceHref("iso27001-isms")} type="inherit" hasUnderline>
-                  Open ISO 27001 ISMS workspace
-                </Link>
-              </Text>
-            </>
-          )}
         </InlineRow>
       )}
       overlays={overlays}

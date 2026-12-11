@@ -238,7 +238,7 @@ test.describe("account menu (IAN-332)", () => {
     // The pending view shows the same heading before the screen mounts, so wait for something only the loaded screen renders.
     for (const [path, heading, loadedAction] of [
       ["/controls", "Controls", null],
-      ["/migrations", "Migrations", "New migration"],
+      ["/settings/import", "Import", "New import"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
@@ -358,5 +358,30 @@ test.describe("account menu (IAN-332)", () => {
     await area.getByRole("button", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  });
+
+  test("shows a preset operator's real role label in the account chip instead of generic Operator", async ({ page }) => {
+    const complianceManager: WorkspaceAccess = {
+      workspaceId: "northwind",
+      memberId: "sam-manager",
+      role: "operator",
+      presets: ["compliance_manager"],
+    };
+    await routeSignedInWorkspace(page, complianceManager, { roster: null });
+    await page.goto("/");
+
+    const area = await openAccountArea(page);
+    await expect(area.getByRole("button", { name: "Compliance manager", exact: true })).toBeVisible();
+    await expect(area.getByRole("button", { name: "Operator", exact: true })).toHaveCount(0);
+
+    const dualPresetOperator: WorkspaceAccess = {
+      workspaceId: "northwind",
+      memberId: "priya-shah",
+      role: "operator",
+      presets: ["administrator", "compliance_manager"],
+    };
+    await routeSignedInWorkspace(page, dualPresetOperator, { roster: null });
+    await page.goto("/");
+    await expect(area.getByRole("button", { name: "Administrator, Compliance manager", exact: true })).toBeVisible();
   });
 });

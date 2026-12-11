@@ -95,14 +95,14 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Overview", "Evidence", "Audit engagements", "Connectors"]) {
+  for (const name of ["Home", "Evidence", "Audits", "Connectors"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
   for (const name of ["GitHub connection", "Google Workspace", "Roadmap"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toHaveCount(0);
   }
   await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
-  await expect(overviewNavigation.getByText("Operator", { exact: true })).toBeVisible();
+  await expect(overviewNavigation.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
   await expect(overviewNavigation.getByRole("link", { name: "Home", exact: true }))
     .toHaveAttribute("aria-current", "page");
   await overviewNavigation.getByRole("link", { name: "Evidence", exact: true }).click();
@@ -114,13 +114,13 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(detail.getByText("Bundled synthetic evidence", { exact: true }).first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await (await navigation()).getByRole("link", { name: "Audit engagements", exact: true }).click();
-  await expect(heading("Audit engagements")).toBeVisible();
+  await (await navigation()).getByRole("link", { name: "Audits", exact: true }).click();
+  await expect(heading("Audits")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await (await navigation()).getByRole("link", { name: "Home", exact: true }).click();
   await expect(heading("Home")).toBeVisible();
 
-  await (await navigation()).getByRole("button", { name: /Operator/ }).click();
+  await (await navigation()).getByRole("button", { name: /Administrator, Compliance manager/ }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(signIn).toBeVisible();
   await expect(sidebar).toHaveCount(0);

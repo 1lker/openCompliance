@@ -122,7 +122,7 @@ test.describe("sign-in UI (IAN-308)", () => {
     expect(await submit.getAttribute("aria-describedby")).toBeNull();
 
     await submit.click();
-    await expect(page).toHaveURL(/\/program-scope$/);
+    await expect(page).toHaveURL(/\/settings\/program-scope$/);
     await expect(page.getByRole("heading", { level: 1, name: "Program scope" })).toBeVisible();
   });
 
@@ -180,9 +180,9 @@ test.describe("OIDC return-to deep link (IAN-347)", () => {
     await page.getByLabel("Workspace ID").fill(workspaceId);
     await page.getByRole("button", { name: "Continue with SSO", exact: true }).click();
 
-    await expect(page).toHaveURL(/\/program-scope\?show=active$/);
+    await expect(page).toHaveURL(/\/settings\/program-scope\?show=active$/);
     await expect(page.getByRole("heading", { level: 1, name: "Program scope" })).toBeVisible();
-    expect(posted).toEqual([{ workspaceId, returnTo: "/program-scope?show=active" }]);
+    expect(posted).toEqual([{ workspaceId, returnTo: "/settings/program-scope?show=active" }]);
   });
 
   test("omits returnTo on home and access-ended sign-in, strips connector session-ended params, and omits oversized paths", async ({ page }) => {
