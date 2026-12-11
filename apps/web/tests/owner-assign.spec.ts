@@ -206,11 +206,14 @@ test("@narrow a privacy request's owner is assigned by clicking it, and the choi
   await expect(picker).toBeHidden();
   await expect(owner).toBeFocused();
 
-  // Typing filters the people, and choosing one saves at once.
+  // Typing filters the people, and choosing one with the keyboard saves at once.
   await page.keyboard.press("Enter");
   await expect(picker).toBeVisible();
   await page.keyboard.type("Omar");
-  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(page.getByRole("option", { name: /Priya Shah/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /Omar Haddad/ })).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
   await expect(picker).toBeHidden();
   await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
   expect(ownerPosts).toEqual([
@@ -245,6 +248,7 @@ test("a vulnerability's owner is assigned by clicking it, and a failed save keep
   await page.goto("/vulnerabilities");
   const table = page.getByRole("table", { name: "Vulnerabilities" });
   const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
+  await expect(owner).toBeVisible();
 
   await owner.click();
   await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
