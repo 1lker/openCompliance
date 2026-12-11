@@ -104,6 +104,20 @@ const badgeComponents = {
   },
 } as const;
 
+/**
+ * The in-progress dot never takes the accent: four of the eight accents (Amber, Orange, Pink, Teal) sit beside the
+ * warning, error and success hues, so the dot would read as one of those states. Like the On mark, it takes the
+ * primary ink in every accent, near black in light and near white in dark (DESIGN.md 2.1). The in-progress form is the
+ * only accent dot (`StatusDot` is drawn only by the status forms).
+ */
+const statusDotComponents = {
+  "status-dot": {
+    "variant:accent": {
+      backgroundColor: "var(--color-icon-primary)",
+    },
+  },
+} as const;
+
 /** Loading skeletons render as static placeholders with no pulse or shimmer (DESIGN.md, IAN-251 G-010). */
 const skeletonComponents = {
   skeleton: {
@@ -113,7 +127,7 @@ const skeletonComponents = {
   },
 } as const;
 
-const appComponents = { ...progressBarComponents, ...badgeComponents, ...skeletonComponents };
+const appComponents = { ...progressBarComponents, ...badgeComponents, ...statusDotComponents, ...skeletonComponents };
 
 /** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
 const appRadius = { base: 4, multiplier: 1.5 } as const;
@@ -140,7 +154,10 @@ function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
         "--oc-row-current-bg": currentFill,
         "--oc-row-saved-bg": selectedFill,
       },
-      "selected:selected": { backgroundColor: selectedFill },
+      "selected:selected": {
+        backgroundColor: selectedFill,
+        "--color-icon-warning": `light-dark(${warningMark.selectedRow}, ${warningMark.dark})`,
+      },
     },
   } as const;
 }
@@ -155,6 +172,21 @@ const darkSurfaceStep = "15";
 const statusFills = {
   "--color-warning-muted": [neutralPalettes.yellow.dark["90"], neutralPalettes.yellow.dark[darkSurfaceStep]],
   "--color-error-muted": [neutralPalettes.red.light["85"], neutralPalettes.red.dark[darkSurfaceStep]],
+} satisfies Record<string, [string, string]>;
+
+/**
+ * Neutral's light warning icon (yellow 45) reads olive brown beside the gold warning badge, so the Attention mark takes
+ * yellow 55, which reads gold and keeps 3:1 on the surface, the body and the current row. On a checkbox-selected row
+ * (the accent's muted fill) yellow 55 falls under 3:1 in every accent, so there it takes yellow 50, which keeps 3:1 on
+ * all of them (`selectedRowComponents`). Dark mode keeps Neutral's stop.
+ */
+const warningMark = {
+  light: neutralPalettes.yellow.light["55"],
+  selectedRow: neutralPalettes.yellow.light["50"],
+  dark: neutralPalettes.yellow.light["80"],
+} as const;
+const statusMarks = {
+  "--color-icon-warning": [warningMark.light, warningMark.dark],
 } satisfies Record<string, [string, string]>;
 
 function accentColors(value: Accent): [string, string] {
@@ -173,6 +205,7 @@ const monochromeTheme = defineTheme({
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
     ...statusFills,
+    ...statusMarks,
   },
   components: { ...appComponents, ...selectedRowComponents(accents.monochrome.palette) },
 });
@@ -193,6 +226,7 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-icon-accent": accent,
       "--color-border-emphasized": emphasizedBorder,
       ...statusFills,
+      ...statusMarks,
     },
     components: { ...appComponents, ...selectedRowComponents(palette) },
   });

@@ -21,8 +21,9 @@ const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
 /**
  * The state of a record or a piece of work, per record kind. Lifecycle carries no tone:
  * in force, active and enabled are on; ended, revoked and retired are plain words; work that
- * waits on someone is in progress; a finished step is done; only a state where someone
- * must act asks for attention.
+ * waits on someone is in progress; a step that finished well is done, while a conclusion the
+ * product does not judge (rejected, changed, a risk accepted instead of fixed) is a plain word;
+ * only a state where someone must act asks for attention.
  */
 export const LIFECYCLES = {
   record: {
@@ -89,7 +90,7 @@ export const LIFECYCLES = {
   },
   control_review: {
     confirmed_unchanged: done("Confirmed unchanged"),
-    changed: done("Changed"),
+    changed: plain("Changed"),
     not_applicable: plain("Not applicable any more"),
     needs_work: attention("Needs work"),
   },
@@ -132,7 +133,7 @@ export const LIFECYCLES = {
   evidence_request: {
     submitted: done("Submitted"),
     returned: progress("Returned for changes"),
-    rejected: done("Rejected"),
+    rejected: plain("Rejected"),
     assignee_inactive: attention("Assignee no longer active"),
   },
   evidence_review: { not_independent: attention("No independent reviewer") },
@@ -381,7 +382,7 @@ export const LIFECYCLES = {
     overdue: attention("Past deadline"),
     within_deadline: progress("Within deadline"),
     deadline_unset: attention("Deadline not set"),
-    accepted: done("Accepted"),
+    accepted: plain("Accepted"),
     false_positive: plain("False positive"),
     ignored: plain("Ignored in Snyk"),
   },

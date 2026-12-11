@@ -23,7 +23,7 @@ const STATUS_FORMS: Record<VulnerabilityStatus, Exclude<StatusForm, "badge">> = 
   open: "progress",
   in_progress: "progress",
   fixed: "done",
-  accepted: "done",
+  accepted: "plain",
   false_positive: "plain",
 };
 
@@ -59,7 +59,7 @@ export function VulnerabilityTimelinessText({
     case "late":
       return <StatusMark form="attention" label={timelinessLabels.late} />;
     case "accepted":
-      return <StatusMark form="done" label={timelinessLabels.accepted} detail={detail} />;
+      return <StatusMark form="plain" label={timelinessLabels.accepted} detail={detail} />;
     case "false_positive":
       return <StatusMark form="plain" label={timelinessLabels.false_positive} detail={detail} />;
   }

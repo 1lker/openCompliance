@@ -1,12 +1,12 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import "./icons";
 import "./ui.css";
 import { InlineFacts } from "./layout/InlineFacts";
+import { StatusMark } from "./status/StatusMark";
 import { UNNAMED_PERSON_LABEL, personName } from "./personName";
 
 export { UNNAMED_PERSON_LABEL, personName };
@@ -153,9 +153,8 @@ export function Person({
 }) {
   if (!person) {
     return (
-      <HStack gap={1.5} vAlign="center" className="oc-person">
-        <Icon icon="oc:noOwner" size="sm" color="warning" />
-        <Text type={size} color="secondary">{emptyLabel}</Text>
+      <HStack vAlign="center" className="oc-person">
+        <StatusMark form="attention" label={emptyLabel} size={size} />
       </HStack>
     );
   }

@@ -45,7 +45,6 @@ import {
   Stamp,
   Undo2,
   Unplug,
-  UserX,
 } from "lucide-react";
 
 const iconProps = { size: "1em", "aria-hidden": true } as const;
@@ -67,7 +66,6 @@ const ocIcons = {
   "oc:findings": <Bug {...iconProps} />,
   "oc:settings": <Settings {...iconProps} />,
   "oc:tasks": <ClipboardList {...iconProps} />,
-  "oc:noOwner": <UserX {...iconProps} />,
   "oc:notApplicable": <CircleSlash {...iconProps} />,
   "oc:notRun": <CircleDashed {...iconProps} />,
   "oc:draft": <PencilLine {...iconProps} />,
