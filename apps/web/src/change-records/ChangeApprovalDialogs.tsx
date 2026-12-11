@@ -179,9 +179,16 @@ function SubmitForApprovalDialogContent({
       onSubmit={() => void confirm()}
       submitLabel={isStandard ? "Mark pre-approved" : "Submit for approval"}
       isSubmitting={busy}
-      error={error || undefined}
       useFormLayout={false}
     >
+      {error && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not submit change"
+          description={error}
+        />
+      )}
       <Text>{detailText}</Text>
     </FormDialog>
   );
