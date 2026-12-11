@@ -160,6 +160,7 @@ define_openapi! {
         framework_packs::gaps::requirements,
         framework_packs::readiness::read,
         framework_packs::gaps::map,
+        framework_packs::gaps::unmap,
         framework_packs::gaps::for_control,
         framework_packs::control_tests::read,
         check_drafts::read,

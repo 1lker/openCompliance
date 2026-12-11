@@ -207,6 +207,7 @@ pub async fn read(
              SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
          ) snapshot
          WHERE m.workspace_id = $1 AND req.pack_id = $2 AND req.identifier = $3
+           AND m.unmapped_at IS NULL
          ORDER BY m.id"
     ))
     .bind(&member.workspace_id)

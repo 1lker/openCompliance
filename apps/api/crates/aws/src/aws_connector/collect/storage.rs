@@ -8,17 +8,24 @@ use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, redshift, regional};
 use crate::aws_connector::source::{
-    CallError, DaxCluster, Domain, FileSystem, RecoveryPoint, RedshiftCluster, ReplicationGroup,
-    Source,
+    CallError, DaxCluster, Domain, DomainDetails, FileSystem, RecoveryPoint, RedshiftCluster,
+    ReplicationGroup, Source,
 };
 
 const FILE_SYSTEMS_CALL: &str = "EFS DescribeFileSystems";
 const REPLICATION_GROUPS_CALL: &str = "ElastiCache DescribeReplicationGroups";
-const DOMAINS_CALL: &str = "OpenSearch ListDomainNames";
-const DOMAIN_CALL: &str = "OpenSearch DescribeDomain";
+pub(super) const DOMAINS_CALL: &str = "OpenSearch ListDomainNames";
+pub(super) const DOMAIN_CALL: &str = "OpenSearch DescribeDomain";
 const DAX_CLUSTERS_CALL: &str = "DAX DescribeClusters";
 const BACKUP_VAULTS_CALL: &str = "Backup ListBackupVaults";
 const RECOVERY_POINTS_CALL: &str = "Backup ListRecoveryPointsByBackupVault";
+
+/// Every selected Region's OpenSearch/Elasticsearch domains and their `DescribeDomain` details,
+/// read once and shared by `aws-opensearch-encrypted-at-rest` and `aws-opensearch-in-vpc`.
+pub(crate) type RegionalDomains = Vec<(
+    String,
+    Result<Vec<(Domain, Result<DomainDetails, CallError>)>, CallError>,
+)>;
 
 /// What one Region's reads found for one test: one sentence for each resource that fails, the
 /// reads that left a gap, and whether any read answered.
@@ -203,41 +210,74 @@ pub(crate) async fn replication_groups_encrypted<S: Source>(
 }
 
 /// A domain in evidence text with its engine, when the service named one.
-fn domain(listed: &Domain) -> String {
+pub(super) fn domain_label(listed: &Domain) -> String {
     with_engine(format!("domain {}", listed.name), listed.engine.as_deref())
+}
+
+/// Reads every selected Region's OpenSearch/Elasticsearch domain list and `DescribeDomain`
+/// details once for reuse across `aws-opensearch-encrypted-at-rest` and `aws-opensearch-in-vpc`.
+/// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_ListDomainNames.html
+/// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_DescribeDomain.html
+pub(crate) async fn read_domains<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> RegionalDomains {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        let listing = by(deadline, source.domains(region)).await;
+        let region_read = match listing {
+            Err(error) => Err(error),
+            Ok(domains) => {
+                let mut described = Vec::with_capacity(domains.len());
+                for listed in domains {
+                    let details = by(deadline, source.domain_details(region, &listed.name)).await;
+                    described.push((listed, details));
+                }
+                Ok(described)
+            }
+        };
+        out.push((region.clone(), region_read));
+    }
+    out
 }
 
 /// `aws-opensearch-encrypted-at-rest`: `EncryptionAtRestOptions.Enabled` of every OpenSearch
 /// and Elasticsearch domain of the account, in every selected Region (Security Hub CSPM
-/// Opensearch.1 and ES.1). ListDomainNames answers every domain at once; DescribeDomain is read
-/// once for each, and a domain it did not answer for is a gap that names it.
-/// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_ListDomainNames.html
-/// https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_DescribeDomain.html
-pub(crate) async fn domains_encrypted<S: Source>(
-    source: &S,
-    regions: &[String],
-    deadline: Instant,
-) -> Evaluation {
-    let mut verdicts = Vec::new();
-    for region in regions {
+/// Opensearch.1 and ES.1).
+pub(crate) fn domains_encrypted_from_reads(domains: &RegionalDomains) -> Evaluation {
+    let mut verdicts = Vec::with_capacity(domains.len());
+    for (region, region_read) in domains {
         let mut found = Found::default();
-        let listing = by(deadline, source.domains(region)).await;
-        let domains = found.listed(DOMAINS_CALL, listing);
-        for listed in &domains {
-            let name = domain(listed);
-            match by(deadline, source.domain_encrypted(region, &listed.name)).await {
-                Ok(Some(true)) => {}
-                Ok(Some(false)) => found
-                    .failures
-                    .push(format!("The {name} is not encrypted at rest.")),
-                Ok(None) => found.unread(
-                    DOMAIN_CALL,
-                    format!("{DOMAIN_CALL} did not say whether the {name} is encrypted at rest."),
-                ),
-                Err(error) => found.gaps.push(Gap::call_for(DOMAIN_CALL, &name, error)),
+        let entries = match region_read {
+            Ok(entries) => {
+                found.read = true;
+                entries.as_slice()
+            }
+            Err(error) => {
+                found.gaps.push(Gap::call(DOMAINS_CALL, *error));
+                &[]
+            }
+        };
+        for (listed, details_res) in entries {
+            let name = domain_label(listed);
+            match details_res {
+                Ok(details) => match details.encrypted_at_rest {
+                    Some(true) => {}
+                    Some(false) => found
+                        .failures
+                        .push(format!("The {name} is not encrypted at rest.")),
+                    None => found.unread(
+                        DOMAIN_CALL,
+                        format!(
+                            "{DOMAIN_CALL} did not say whether the {name} is encrypted at rest."
+                        ),
+                    ),
+                },
+                Err(error) => found.gaps.push(Gap::call_for(DOMAIN_CALL, &name, *error)),
             }
         }
-        let passes = all_encrypted(domains.len(), "domain");
+        let passes = all_encrypted(entries.len(), "domain");
         verdicts.push((region.clone(), found.verdict(passes)));
     }
     regional(

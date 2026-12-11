@@ -1180,8 +1180,8 @@ async fn persist_plan_tx(
             continue;
         };
 
-        let existing_mapping = sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM framework_requirement_mappings
+        let existing_mapping = sqlx::query_as::<_, (i64, bool)>(
+            "SELECT id, unmapped_at IS NOT NULL FROM framework_requirement_mappings
              WHERE workspace_id = $1 AND requirement_id = $2 AND control_id = $3",
         )
         .bind(&member.workspace_id)
@@ -1191,9 +1191,23 @@ async fn persist_plan_tx(
         .await
         .map_err(errors::database_unavailable)?;
 
-        let (mapping_id, disposition) = if let Some(existing_id) = existing_mapping {
+        let (mapping_id, disposition) = if let Some((existing_id, false)) = existing_mapping {
             checked_inc(&mut actual_counts.requirement_mappings_reused).map_err(|()| overflow())?;
             (existing_id, MigrationLinkDisposition::Reused)
+        } else if let Some((existing_id, true)) = existing_mapping {
+            sqlx::query(
+                "UPDATE framework_requirement_mappings
+                 SET unmapped_at = NULL, unmapped_by_member_id = NULL
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(existing_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            checked_inc(&mut actual_counts.requirement_mappings_created)
+                .map_err(|()| overflow())?;
+            (existing_id, MigrationLinkDisposition::Created)
         } else {
             let map_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:reqmap:{map_idx}");
             let new_id = sqlx::query_scalar::<_, i64>(

@@ -1,9 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { invalidatePolicyData, policyKeys } from "./queries";
 import { listPolicies, writePolicy, type PolicyDraft, type PolicyRevision } from "./transport";
 
 export type { PolicyAction } from "./usePolicyRecord";
@@ -13,6 +15,7 @@ function pinCreate(draft: PolicyDraft) {
 }
 
 export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
@@ -31,8 +34,9 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
 
+  const queryKey = useMemo(() => policyKeys.list(access), [access]);
   const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
-  const records = useScopeRecords(read, onScopeError);
+  const records = usePagedRecordsQuery(queryKey, read, onScopeError);
   const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
@@ -53,6 +57,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
         if (controller.signal.aborted) return;
         pendingRequest.current = undefined;
         setCreating(false);
+        invalidatePolicyData(queryClient, access);
         onCreated(revision);
       },
       (failure: unknown) => {

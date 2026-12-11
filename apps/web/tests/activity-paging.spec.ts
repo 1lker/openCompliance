@@ -78,7 +78,7 @@ function activityPagination(page: Page) {
   return page.getByRole("navigation", { name: "Activity pages", exact: true });
 }
 
-test("activity renders as a table with Time, Actor, Action and Record columns and pages forward and back with Pagination", async ({ page }) => {
+test("activity pages forward and back with Pagination and keeps inline Person selection free of separators", async ({ page }) => {
   await mockSession(page);
   const cursors: Array<string | null> = [];
   await page.route(activityPath, (route) => {
@@ -93,18 +93,20 @@ test("activity renders as a table with Time, Actor, Action and Record columns an
   await page.goto("/activity");
   const table = activityTable(page);
   await expect(table).toBeVisible();
-  for (const header of ["Time", "Actor", "Action", "Record"]) {
-    await expect(table.getByRole("columnheader", { name: header, exact: true })).toBeVisible();
-  }
-  await expect(page.getByRole("button", { name: /Load older/i })).toHaveCount(0);
 
   const rows = activityRows(page);
   await expect(rows).toHaveCount(2);
   const firstRow = rows.nth(0);
   await expect(firstRow).toContainText("Production change approval, revision 3");
-  // Signed-in actor shows avatar, name and "You" inline on one line.
+  // Signed-in actor shows name and "You" inline without copying a decorative separator.
   const selfActor = firstRow.getByRole("cell").nth(1);
   await expect(selfActor).toContainText(/Priya Shah\s+You/);
+  const selected = await selectElementText(selfActor);
+  expect(selected).toContain("Priya Shah");
+  expect(selected).toContain("You");
+  expect(selected).not.toContain("·");
+  expect(await selfActor.textContent()).not.toContain("·");
+  expect(await selfActor.ariaSnapshot()).not.toContain("·");
 
   const pager = activityPagination(page);
   const previous = pager.getByRole("button", { name: "Go to previous page" });
@@ -207,7 +209,7 @@ test("an empty later page keeps Pagination so the previous page stays reachable,
   await expect(activityPagination(page)).toHaveCount(0);
 });
 
-test("multi-detail activity events and numbered audit items keep all details readable across viewports", { tag: "@narrow" }, async ({ page }) => {
+test("multi-detail activity events and numbered audit items keep all details readable without copy buttons for numeric IDs", async ({ page }) => {
   await mockSession(page);
   const events = [
     activityEvent("60", "audit_feedback_recorded", "2026-12-06T17:37:00Z", priya, {
@@ -265,36 +267,3 @@ test("multi-detail activity events and numbered audit items keep all details rea
   await expect(extended).toContainText("Access until 30 Apr 2027");
   await expect(extended).toContainText("Fieldwork moved by two weeks at the auditor's request.");
 });
-
-test(
-  "selecting an inline Person's supporting text on Activity never includes a separator",
-  { tag: "@webkit" },
-  async ({ page }) => {
-    await mockSession(page);
-    await page.route(activityPath, (route) => route.fulfill({
-      json: {
-        access: operator,
-        events: [
-          activityEvent("70", "control_revised", "2026-12-06T17:40:00Z", priya, {
-            controlId: "12",
-            controlRevision: 3,
-            controlTitle: "Production change approval",
-          }),
-        ],
-        nextBefore: null,
-      },
-    }));
-
-    await page.goto("/activity");
-    const actorCell = activityRows(page).first().getByRole("cell").nth(1);
-    await expect(actorCell).toContainText("Priya Shah");
-    await expect(actorCell).toContainText("You");
-
-    const selected = await selectElementText(actorCell);
-    expect(selected).toContain("Priya Shah");
-    expect(selected).toContain("You");
-    expect(selected).not.toContain("·");
-    expect(await actorCell.textContent()).not.toContain("·");
-    expect(await actorCell.ariaSnapshot()).not.toContain("·");
-  },
-);

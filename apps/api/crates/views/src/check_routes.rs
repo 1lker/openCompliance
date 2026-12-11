@@ -15,12 +15,14 @@ use sqlx::{Postgres, Transaction};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Role},
+    access::{self, DEMO_WORKSPACE, Role},
     audit_engagement,
     checks::{
-        self, Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
+        self, Check, CheckCursor, CheckDetail, CheckSummaries, CheckSummaryFilters,
+        CollectionPauseNotice, Overview,
         export::{ExportRequest, finish_export, scoped_export},
     },
+    connector_contract::Provider,
     errors, github_store, limits, portable_bundle,
     route_guard::{
         self, ApiRoutes, OWN_CONTROLS, READ_CHECKS_OR_APPROVE,
@@ -93,6 +95,18 @@ pub async fn workspace_overview(
             .map_err(errors::database_unavailable)?,
         None => None,
     };
+    overview.collection_pause = match member.as_ref() {
+        Some(member) if member.is_operator() && member.workspace_id != DEMO_WORKSPACE => {
+            let identity = open_compliance_core::installation_identity::read(&mut tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+            identity.collection_paused.then_some(CollectionPauseNotice {
+                mode: identity.mode,
+                restored_from_backup_at: identity.restored_from_backup_at,
+            })
+        }
+        _ => None,
+    };
     finish_checks_read(tx, member.as_ref(), None).await?;
     overview.access = member;
     Ok(Json(overview))
@@ -106,20 +120,24 @@ pub struct CheckSummaryQuery {
     after_id: Option<String>,
     search: Option<String>,
     result: Option<String>,
+    provider: Option<String>,
+    repository: Option<String>,
 }
 
 #[utoipa::path(
     get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
     params(
         ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
-        ("search" = Option<String>, Query, description = "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace"),
+        ("search" = Option<String>, Query, description = "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace"),
         ("result" = Option<String>, Query, description = "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result."),
+        ("provider" = Option<String>, Query, description = "Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check."),
+        ("repository" = Option<String>, Query, description = "Repository or target name to keep, ignoring case and surrounding whitespace."),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
         ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
     ),
     responses(
         (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
-        (status = 400, description = "Invalid page size, result or exclusive cursor", body = ApiError),
+        (status = 400, description = "Invalid page size, result, provider, repository or exclusive cursor", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Check summaries could not be read", body = ApiError)
     )
@@ -155,6 +173,24 @@ pub async fn list_check_summaries(
         })
         .transpose()
         .map_err(|_| errors::invalid())?;
+    let providers = query
+        .provider
+        .as_deref()
+        .map(|list| {
+            list.split(',')
+                .map(|provider| Provider::parse(provider).ok_or(()))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()
+        .map_err(|()| errors::invalid())?;
+    let repository = query
+        .repository
+        .as_deref()
+        .map(str::trim)
+        .filter(|repository| !repository.is_empty());
+    if repository.is_some_and(|repository| repository.contains('\0')) {
+        return Err(errors::invalid());
+    }
     let cursor = match (query.after_checked_at, query.after_id) {
         (None, None) => None,
         (Some(checked_at), Some(id))
@@ -165,14 +201,22 @@ pub async fn list_check_summaries(
         _ => return Err(errors::invalid()),
     };
     // Later pages, searches and filters are reads inside one visit; only opening the list leaves an event.
-    let opens_list = cursor.is_none() && search.is_none() && results.is_none();
+    let opens_list = cursor.is_none()
+        && search.is_none()
+        && results.is_none()
+        && providers.is_none()
+        && repository.is_none();
     let mut summaries = checks::summaries(
         &mut tx,
         member.as_ref(),
         limit,
         cursor,
-        search,
-        results.as_deref(),
+        CheckSummaryFilters {
+            search,
+            results: results.as_deref(),
+            providers: providers.as_deref(),
+            repository,
+        },
     )
     .await
     .map_err(errors::database_unavailable)?;

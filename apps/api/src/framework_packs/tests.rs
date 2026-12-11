@@ -1658,3 +1658,459 @@ async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
         );
     }
 }
+
+async fn delete_call(app: &axum::Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Method, Request, header},
+    };
+    use tower::ServiceExt;
+
+    let mut request = Request::builder()
+        .method(Method::DELETE)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, body)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_restores_on_undo() {
+    use chrono::{Days, Utc};
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let second_operator = sign_in(&pool, &app, &workspace, "second-operator", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    // Import the same active custom pack in both workspaces so the cross-workspace check exercises
+    // require_control and the write predicate rather than stopping at active_pack.
+    let pack = "/api/framework-packs/custom/unmap-ops/2026";
+    let csv =
+        "identifier,title,parent\nS1,Section one,\nR1,Requirement one,S1\nR2,Requirement two,S1\n";
+    for (ws, cookie, req) in [
+        (&workspace, &operator, "import-unmap-pack"),
+        (&foreign_workspace, &foreign, "import-foreign-unmap-pack"),
+    ] {
+        let (status, imported) = call(
+            &app,
+            &format!("{PACKS}/imports"),
+            Some(cookie),
+            Some(json!({
+                "workspaceId": ws,
+                "memberId": "operator",
+                "requestId": req,
+                "format": "csv",
+                "content": csv,
+                "framework": "unmap-ops",
+                "name": "Unmap operations",
+                "edition": "2026",
+                "sourceNote": "Operator defined",
+                "licenceNote": "Internal use"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+    }
+
+    // Create a control with current manual evidence so mapping it makes each requirement met.
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "create-unmap-control",
+            "title": "Change approval",
+            "objective": "Approve changes before release.",
+            "scope": "Production",
+            "ownerMemberId": "operator",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let control_row_id: i64 = control.parse().unwrap();
+
+    sqlx::query(
+        "INSERT INTO control_manual_evidence
+            (workspace_id, control_id, control_revision, title, document_reference, document_digest,
+             evidence_on, valid_until, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'Synthetic record', 'synthetic-record', $3,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date - 30, NULL, 'operator', 'manual-unmap-1')",
+    )
+    .bind(&workspace)
+    .bind(control_row_id)
+    .bind(format!("sha256:{}", "a".repeat(64)))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Map both R1 and sibling R2 -> readiness climbs from 0 to 2 met of 2.
+    let (status, before_readiness) =
+        call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{before_readiness}");
+    assert_eq!(before_readiness["readiness"]["figure"]["met"], 0);
+    assert_eq!(before_readiness["readiness"]["figure"]["applicable"], 2);
+
+    let (status, mapped_r1) = call(
+        &app,
+        &format!("{pack}/mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "map-r1",
+            "requirementIdentifier": "R1",
+            "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped_r1}");
+    let mapping_r1_id = mapped_r1["mapping"]["id"].as_str().unwrap().to_owned();
+
+    let (status, mapped_r2) = call(
+        &app,
+        &format!("{pack}/mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "map-r2",
+            "requirementIdentifier": "R2",
+            "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped_r2}");
+
+    // Activity recorded a map event for each mapping.
+    let (status, map_activity) = call(
+        &app,
+        "/api/workspace/activity?kind=framework_requirement_mapped",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{map_activity}");
+    let initial_map_events = map_activity["events"].as_array().unwrap();
+    assert_eq!(initial_map_events.len(), 2, "{map_activity}");
+    assert_eq!(initial_map_events[0]["controlId"], control);
+    assert_eq!(initial_map_events[0]["controlRevision"], 1);
+
+    // Backdate control, mappings, and manual evidence before a closed audit period ending 10 days ago.
+    for (table, column) in [
+        ("program_controls", "created_at"),
+        ("framework_requirement_mappings", "mapped_at"),
+        ("control_manual_evidence", "recorded_at"),
+    ] {
+        sqlx::query(&format!(
+            "UPDATE {table} SET {column} = statement_timestamp() - make_interval(days => 40)
+             WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let (status, initial_for_control) = call(
+        &app,
+        &format!("/api/framework-packs/controls/{control}/requirements"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{initial_for_control}");
+    let original_r1_mapped_at = initial_for_control["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["requirementIdentifier"] == "R1")
+        .unwrap()["mappedAt"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let today = Utc::now().date_naive();
+    let closed_period: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+            (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+             request_digest, framework_pack_id)
+         VALUES ($1, 'Closed 2026 period', $2, $3, 'operator', 'closed-unmap-period',
+                 sha256('closed-unmap-period'::bytea),
+                 (SELECT p.id FROM framework_packs p
+                  WHERE p.workspace_id = $1 AND p.framework = 'unmap-ops'))
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(today - Days::new(60))
+    .bind(today - Days::new(9))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let (status, closed_before) = call(
+        &app,
+        &format!("{pack}/readiness?period={closed_period}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed_before}");
+    assert_eq!(closed_before["readiness"]["figure"]["met"], 2);
+    assert_eq!(closed_before["readiness"]["figure"]["percent"], 100);
+
+    // Cross-workspace DELETE answers byte-identical 404 even when the foreign workspace holds the
+    // same active pack; malformed control ID returns 400 and section returns 409.
+    let unmap_path = format!("{pack}/mappings/R1/{control}");
+    let missing_resp = delete_call(
+        &app,
+        &format!("{pack}/mappings/R1/999999999"),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(
+        missing_resp,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+    assert_eq!(
+        delete_call(&app, &unmap_path, Some(&foreign)).await,
+        missing_resp
+    );
+    assert_eq!(
+        delete_call(
+            &app,
+            &format!("{pack}/mappings/R1/not-an-id"),
+            Some(&operator)
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        delete_call(
+            &app,
+            &format!("{pack}/mappings/S1/{control}"),
+            Some(&operator)
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "requirement_is_section"})
+        )
+    );
+
+    // Deactivating the pack refuses unmap with 409 pack_inactive, keeping both mappings intact.
+    let (status, _) = call(
+        &app,
+        &format!("{pack}/activation"),
+        Some(&operator),
+        Some(activation(&workspace, "deactivate-unmap-pack", false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        delete_call(&app, &unmap_path, Some(&operator)).await,
+        (StatusCode::CONFLICT, json!({"error": "pack_inactive"}))
+    );
+    let (status, _) = call(
+        &app,
+        &format!("{pack}/activation"),
+        Some(&operator),
+        Some(activation(&workspace, "reactivate-unmap-pack", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Unmapping R1 today ends only R1; sibling R2 survives and closed-period readiness is unchanged.
+    let (status, removed) = delete_call(&app, &unmap_path, Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert_eq!(removed["mapping"]["id"], mapping_r1_id);
+    assert_eq!(removed["mapping"]["requirementIdentifier"], "R1");
+    assert_eq!(removed["mapping"]["controlId"], control);
+
+    // A second unmap reports 404.
+    assert_eq!(
+        delete_call(&app, &unmap_path, Some(&operator)).await,
+        missing_resp
+    );
+
+    // Control requirements, gap view, pack summary and today's readiness drop R1 while keeping R2.
+    let (status, for_control) = call(
+        &app,
+        &format!("/api/framework-packs/controls/{control}/requirements"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{for_control}");
+    let remaining_ids: Vec<&str> = for_control["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["requirementIdentifier"].as_str().unwrap())
+        .collect();
+    assert_eq!(remaining_ids, vec!["R2"]);
+
+    let (status, gaps) = call(&app, &format!("{pack}/requirements"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{gaps}");
+    assert_eq!(gaps["counts"], json!({"noControl": 1, "mapped": 1}));
+    assert_eq!(requirement(&gaps, "R1")["state"], "no_control");
+    assert_eq!(requirement(&gaps, "R2")["state"], "mapped");
+
+    let (status, after_readiness) =
+        call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{after_readiness}");
+    assert_eq!(after_readiness["readiness"]["figure"]["met"], 1);
+    assert_eq!(after_readiness["readiness"]["figure"]["percent"], 50);
+
+    // Historical readiness for the closed audit period still sees R1 and R2 as met.
+    let (status, closed_after_unmap) = call(
+        &app,
+        &format!("{pack}/readiness?period={closed_period}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed_after_unmap}");
+    assert_eq!(closed_after_unmap["readiness"]["figure"]["met"], 2);
+    assert_eq!(closed_after_unmap["readiness"]["figure"]["percent"], 100);
+
+    // Activity recorded the unmap event.
+    let (status, unmap_activity) = call(
+        &app,
+        "/api/workspace/activity?kind=framework_requirement_unmapped",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unmap_activity}");
+    let unmap_events = unmap_activity["events"].as_array().unwrap();
+    assert_eq!(unmap_events.len(), 1, "{unmap_activity}");
+    assert_eq!(unmap_events[0]["controlId"], control);
+    assert_eq!(unmap_events[0]["controlRevision"], 1);
+
+    // Revise the control to revision 2, then Undo / remap R1 as another operator: the original row
+    // is re-opened in place (same id, mappedAt, controlRevision=1, mappedByMemberId="operator"),
+    // with no duplicate row and a new map Activity event.
+    sqlx::query(
+        "INSERT INTO program_control_revisions
+            (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
+         SELECT c.workspace_id, c.id, 2, jsonb_build_object(
+                    'title', c.title, 'objective', c.objective, 'scope', c.scope,
+                    'ownerMemberId', c.owner_member_id, 'applicability', c.applicability,
+                    'nextReviewOn', c.next_review_on, 'evidenceCadence', c.evidence_cadence,
+                    'evidenceInterval', c.evidence_interval),
+                'second-operator', 'revise-unmap-control-2'
+         FROM program_controls c WHERE c.workspace_id = $1 AND c.id = $2",
+    )
+    .bind(&workspace)
+    .bind(control_row_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_manual_evidence
+            (workspace_id, control_id, control_revision, title, document_reference, document_digest,
+             evidence_on, valid_until, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 2, 'Synthetic record rev 2', 'synthetic-record-2', $3,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date - 1, NULL, 'second-operator', 'manual-unmap-2')",
+    )
+    .bind(&workspace)
+    .bind(control_row_id)
+    .bind(format!("sha256:{}", "b".repeat(64)))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, remapped) = call(
+        &app,
+        &format!("{pack}/mappings"),
+        Some(&second_operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "second-operator",
+            "requestId": "undo-r1",
+            "requirementIdentifier": "R1",
+            "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{remapped}");
+    assert_eq!(remapped["mapping"]["id"], mapping_r1_id);
+    assert_eq!(remapped["mapping"]["mappedAt"], original_r1_mapped_at);
+    assert_eq!(remapped["mapping"]["controlRevision"], 1);
+    assert_eq!(remapped["mapping"]["mappedByMemberId"], "operator");
+
+    let row_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM framework_requirement_mappings
+         WHERE workspace_id = $1 AND control_id = $2",
+    )
+    .bind(&workspace)
+    .bind(control_row_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        row_count, 2,
+        "undo must re-open R1 in place with no duplicate row"
+    );
+
+    let (status, remapped_readiness) =
+        call(&app, &format!("{pack}/readiness"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{remapped_readiness}");
+    assert_eq!(remapped_readiness["readiness"]["figure"]["met"], 2);
+
+    let (status, closed_after_undo) = call(
+        &app,
+        &format!("{pack}/readiness?period={closed_period}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed_after_undo}");
+    assert_eq!(closed_after_undo["readiness"]["figure"]["met"], 2);
+
+    // Undo recorded a new map Activity event at the control's current revision (2).
+    let (status, after_undo_activity) = call(
+        &app,
+        "/api/workspace/activity?kind=framework_requirement_mapped",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after_undo_activity}");
+    let after_undo_events = after_undo_activity["events"].as_array().unwrap();
+    assert_eq!(after_undo_events.len(), 3, "{after_undo_activity}");
+    assert_eq!(after_undo_events[0]["controlId"], control);
+    assert_eq!(after_undo_events[0]["controlRevision"], 2);
+}

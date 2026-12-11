@@ -531,6 +531,7 @@ pub(crate) async fn page(
     workspace: &str,
     after: Option<&str>,
     only: Option<&str>,
+    search: Option<&str>,
     limit: i64,
 ) -> Result<Vec<MemberRow>, sqlx::Error> {
     sqlx::query_as(
@@ -565,12 +566,17 @@ pub(crate) async fn page(
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)
          ) members
-         WHERE ($2::text IS NULL OR member_id > $2) AND ($3::text IS NULL OR member_id = $3)
-         ORDER BY member_id LIMIT $4",
+         WHERE ($2::text IS NULL OR member_id > $2)
+           AND ($3::text IS NULL OR member_id = $3)
+           AND ($4::text IS NULL
+                OR strpos(lower(COALESCE(display_name, '')), lower($4)) > 0
+                OR strpos(lower(COALESCE(contact_email, '')), lower($4)) > 0)
+         ORDER BY member_id LIMIT $5",
     )
     .bind(workspace)
     .bind(after)
     .bind(only)
+    .bind(search)
     .bind(limit)
     .fetch_all(connection)
     .await
@@ -581,7 +587,7 @@ pub(crate) async fn row(
     workspace: &str,
     member: &str,
 ) -> Result<MemberRow, MemberError> {
-    page(connection, workspace, None, Some(member), 1)
+    page(connection, workspace, None, Some(member), None, 1)
         .await?
         .pop()
         .ok_or(MemberError::NotFound)

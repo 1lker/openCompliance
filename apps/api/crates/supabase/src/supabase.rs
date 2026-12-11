@@ -241,7 +241,7 @@ fn operational_error_priority(error: SourceError) -> Option<(u8, CoverageReason)
         }
         SourceError::RateLimited => Some((1, CoverageReason::RateLimit)),
         SourceError::PaginationGap => Some((2, CoverageReason::PaginationGap)),
-        SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
             Some((3, CoverageReason::SourceUnavailable))
         }
     }

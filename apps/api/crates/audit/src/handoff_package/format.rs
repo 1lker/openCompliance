@@ -20,6 +20,8 @@ pub(crate) const DOCUMENTS_FOLDER: &str = "documents";
 pub(crate) const POLICIES_FOLDER: &str = "policies";
 /// Folder holding frozen dated policy acknowledgement rosters (CSV and JSON).
 pub(crate) const POLICY_ROSTERS_FOLDER: &str = "policy-rosters";
+/// Folder holding canonical control revision records pinned to the engagement.
+pub(crate) const CONTROLS_FOLDER: &str = "controls";
 /// The file name used when a document's own name has no usable character left.
 pub(crate) const FALLBACK_DOCUMENT_NAME: &str = "content";
 

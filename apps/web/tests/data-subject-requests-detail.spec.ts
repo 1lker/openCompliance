@@ -522,8 +522,10 @@ test(
     // Refused when both notification date and reason are blank
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
     expect(extensionBodies).toHaveLength(0);
-    await expect(dialog.locator("form").getByText(/date the requester was notified/i)).toBeVisible();
-    await expect(dialog.locator("form").getByText(/reason for extending/i)).toBeVisible();
+    await expect(dialog.getByLabel(/^Requester notified on/)).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByRole("textbox", { name: /^Extension reason/ })).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.locator("form").getByText(/date the requester was notified/i).last()).toBeVisible();
+    await expect(dialog.locator("form").getByText(/reason for extending/i).last()).toBeVisible();
 
     // Refused when notification date is after the initial one-month due date
     await dialog.getByLabel(/^Requester notified on/).fill("2026-03-05");

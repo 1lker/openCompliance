@@ -930,20 +930,29 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         &[Preset::ComplianceManager],
     )
     .await;
+    let admin_owner = preview_sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "admin-owner",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ControlOwner],
+    )
+    .await;
+    let other_admin_owner = preview_sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "other-admin-owner",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ControlOwner],
+    )
+    .await;
     let owner = preview_sign_in_as(
         &pool,
         &app,
         &workspace,
         "owner",
-        Role::Operator,
-        &[Preset::ControlOwner],
-    )
-    .await;
-    let other_owner = preview_sign_in_as(
-        &pool,
-        &app,
-        &workspace,
-        "other-owner",
         Role::Operator,
         &[Preset::ControlOwner],
     )
@@ -969,7 +978,7 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
     )
     .await;
 
-    // Create two controls owned by `owner`.
+    // Create two controls owned by `admin_owner`.
     let (status, ctrl_body) = send(
         &app,
         Method::POST,
@@ -982,7 +991,7 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
             "title": "Database restore drill",
             "objective": "Prove backups restore cleanly without duplicate collection.",
             "scope": "Primary PostgreSQL database",
-            "ownerMemberId": "owner",
+            "ownerMemberId": "admin-owner",
             "applicability": "applicable",
             "nextReviewOn": "2027-06-01"
         })),
@@ -1004,7 +1013,7 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
             "title": "Failing drill control",
             "objective": "Ensure failing drills do not mark control evidence current.",
             "scope": "Secondary drill check",
-            "ownerMemberId": "owner",
+            "ownerMemberId": "admin-owner",
             "applicability": "applicable",
             "nextReviewOn": "2027-06-01"
         })),
@@ -1149,8 +1158,8 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         format!("sha256:{digest_hex}")
     );
 
-    // ControlOwner can list and read restore drills, and attach them to their own control.
-    let (status, list) = send(&app, Method::GET, "/api/recovery/drills", &owner, None).await;
+    // Workspace administrator can list and read restore drills.
+    let (status, list) = send(&app, Method::GET, "/api/recovery/drills", &admin, None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         list["drills"]
@@ -1163,22 +1172,22 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         &app,
         Method::GET,
         &format!("/api/recovery/drills/{drill_id}"),
-        &owner,
+        &admin,
         None,
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["drill"]["id"], drill_id);
 
-    // Another ControlOwner who does NOT own this control is refused attachment.
+    // A pure Administrator without control-evidence capability is refused attachment.
     let (status, body) = send(
         &app,
         Method::POST,
         &format!("/api/controls/{control_id}/restore-drills"),
-        &other_owner,
+        &admin,
         Some(json!({
             "workspaceId": workspace,
-            "memberId": "other-owner",
+            "memberId": "admin",
             "restoreDrillId": drill_id
         })),
     )
@@ -1186,15 +1195,31 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["error"], "role_not_allowed");
 
-    // ControlOwner attaches the passing drill to their control (idempotent on replay).
+    // Another Administrator+ControlOwner who does NOT own this control is refused attachment.
+    let (status, body) = send(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{control_id}/restore-drills"),
+        &other_admin_owner,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "other-admin-owner",
+            "restoreDrillId": drill_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+
+    // Administrator+ControlOwner attaches the passing drill to their control (idempotent on replay).
     let (status, link) = send(
         &app,
         Method::POST,
         &format!("/api/controls/{control_id}/restore-drills"),
-        &owner,
+        &admin_owner,
         Some(json!({
             "workspaceId": workspace,
-            "memberId": "owner",
+            "memberId": "admin-owner",
             "restoreDrillId": drill_id
         })),
     )
@@ -1207,10 +1232,10 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         &app,
         Method::POST,
         &format!("/api/controls/{control_id}/restore-drills"),
-        &owner,
+        &admin_owner,
         Some(json!({
             "workspaceId": workspace,
-            "memberId": "owner",
+            "memberId": "admin-owner",
             "restoreDrillId": drill_id
         })),
     )
@@ -1235,10 +1260,10 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         &app,
         Method::POST,
         &format!("/api/controls/{control2_id}/restore-drills"),
-        &owner,
+        &admin_owner,
         Some(json!({
             "workspaceId": workspace,
-            "memberId": "owner",
+            "memberId": "admin-owner",
             "restoreDrillId": failed_drill_id
         })),
     )
@@ -1283,7 +1308,7 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         &other_workspace,
         "other-manager",
         Role::Operator,
-        &[Preset::ComplianceManager],
+        &[Preset::Administrator, Preset::ComplianceManager],
     )
     .await;
     let (status, other_ctrl_body) = send(
@@ -1415,6 +1440,246 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(body["error"], "role_not_allowed");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn restore_drills_require_workspace_administration_and_refuse_control_owners_and_reviewers() {
+    let pool = crate::test_support::connect_and_migrate_env(MAIN_DATABASE).await;
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+
+    let workspace = access::random_token().unwrap();
+    let admin = preview_sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let manager = preview_sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let admin_owner = preview_sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "admin-owner",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ControlOwner],
+    )
+    .await;
+    let control_owner = preview_sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "control-owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let reviewer =
+        preview_sign_in_as(&pool, &app, &workspace, "reviewer", Role::Reviewer, &[]).await;
+
+    let (status, owner_ctrl) = send(
+        &app,
+        Method::POST,
+        "/api/controls",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "access-drill-owner-ctrl",
+            "title": "Owner backup control",
+            "objective": "Verify non-admin control owners cannot read or attach restore drills.",
+            "scope": "Primary database",
+            "ownerMemberId": "control-owner",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let owner_control_id = owner_ctrl["control"]["id"].as_str().unwrap().to_owned();
+
+    let (status, admin_ctrl) = send(
+        &app,
+        Method::POST,
+        "/api/controls",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "access-drill-admin-ctrl",
+            "title": "Admin backup control",
+            "objective": "Verify administrator with control contribution can attach restore drills.",
+            "scope": "Primary database",
+            "ownerMemberId": "admin-owner",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let admin_control_id = admin_ctrl["control"]["id"].as_str().unwrap().to_owned();
+
+    let digest_hex = "c".repeat(64);
+    let drill_note = "Admin-only recovery verification note.";
+    let passing_report = RecoveryVerificationReport {
+        database: RecoveryDatabaseState::Current,
+        transient_sign_in: RecoveryTransientSignIn::Absent,
+        private_evidence: RecoveryPrivateEvidence::Verified,
+        encryption_secret: None,
+    };
+    let (status, drill_body) = send(
+        &app,
+        Method::POST,
+        "/api/recovery/drills",
+        &admin,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "admin",
+            "requestId": "access-drill-1",
+            "performedAt": "2026-12-08T10:00:00Z",
+            "sourceBackupDigest": digest_hex,
+            "verifyRecoveryResult": passing_report,
+            "durationSeconds": 140,
+            "notes": drill_note
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let drill_id = drill_body["drill"]["id"].as_str().unwrap().to_owned();
+
+    // ControlOwner without workspace administration is refused on listing, reading, recording, and
+    // attaching drills, returning no drill data.
+    for (cookie, member_id) in [(&control_owner, "control-owner"), (&reviewer, "reviewer")] {
+        for path in [
+            "/api/recovery/drills".to_owned(),
+            format!("/api/recovery/drills/{drill_id}"),
+        ] {
+            let (status, body) = send(&app, Method::GET, &path, cookie, None).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{member_id} must be refused GET {path}"
+            );
+            assert_eq!(body["error"], "role_not_allowed");
+            assert!(body.get("drills").is_none(), "no drills list on refusal");
+            assert!(body.get("drill").is_none(), "no drill record on refusal");
+            let text = body.to_string();
+            assert!(!text.contains(&digest_hex), "no backup digest leaked");
+            assert!(!text.contains(drill_note), "no drill notes leaked");
+        }
+
+        let (status, body) = send(
+            &app,
+            Method::POST,
+            "/api/recovery/drills",
+            cookie,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": member_id,
+                "requestId": format!("denied-record-{member_id}"),
+                "performedAt": "2026-12-08T11:00:00Z",
+                "sourceBackupDigest": "b".repeat(64),
+                "verifyRecoveryResult": passing_report,
+                "durationSeconds": 45
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_not_allowed");
+        assert!(body.get("drill").is_none());
+
+        let (status, body) = send(
+            &app,
+            Method::POST,
+            &format!("/api/controls/{owner_control_id}/restore-drills"),
+            cookie,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": member_id,
+                "restoreDrillId": drill_id
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_not_allowed");
+        assert!(body.get("link").is_none());
+        let text = body.to_string();
+        assert!(
+            !text.contains(&digest_hex),
+            "no backup digest leaked on attach refusal"
+        );
+        assert!(
+            !text.contains(drill_note),
+            "no drill notes leaked on attach refusal"
+        );
+    }
+
+    // Reviewer also stays refused on control-attached drill listing.
+    let (status, body) = send(
+        &app,
+        Method::GET,
+        &format!("/api/controls/{owner_control_id}/restore-drills"),
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "role_not_allowed");
+    assert!(body.get("links").is_none());
+
+    // Pure Administrator (without control contribution) can list/read drills but cannot attach.
+    let (status, list_body) = send(&app, Method::GET, "/api/recovery/drills", &admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list_body["drills"].as_array().unwrap().len(), 1);
+    let (status, attach_refused) = send(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{admin_control_id}/restore-drills"),
+        &admin,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "admin",
+            "restoreDrillId": drill_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(attach_refused["error"], "role_not_allowed");
+    assert!(attach_refused.get("link").is_none());
+
+    // Administrator who also holds control-evidence capability can attach to their own control.
+    let (status, attached) = send(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{admin_control_id}/restore-drills"),
+        &admin_owner,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "admin-owner",
+            "restoreDrillId": drill_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(attached["link"]["restoreDrillId"], drill_id);
 }
 
 #[tokio::test]
@@ -2399,7 +2664,11 @@ async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale()
         &workspace,
         "manager",
         Role::Operator,
-        &[Preset::ComplianceManager, Preset::ControlOwner],
+        &[
+            Preset::Administrator,
+            Preset::ComplianceManager,
+            Preset::ControlOwner,
+        ],
     )
     .await;
 

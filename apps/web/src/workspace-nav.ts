@@ -150,7 +150,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "google-workspace": "What Open Compliance reads from Google Workspace, when it runs and how its tests ran.",
   "google-cloud": "What Open Compliance reads from Google Cloud, when it runs and how its tests ran.",
   slack: "What Open Compliance reads from Slack, when it runs and how its tests ran.",
-  "email-domains": "The domains you send mail from, checked for SPF, DKIM and DMARC.",
+  "email-domains": "Checks senders, signing and spoofing rules (SPF, DKIM, DMARC).",
   azure: "What Open Compliance reads from Azure, when it runs and how its tests ran.",
   aws: "What Open Compliance reads from AWS, when it runs and how its tests ran.",
   entra: "What Open Compliance reads from Microsoft Entra ID, when it runs and how its tests ran.",
@@ -463,6 +463,8 @@ export type ResolvedNavGroup = {
 export type ResolveWorkflowNavOptions = {
   /** True when at least one privacy framework (`eu-gdpr`, `uk-gdpr`, `tr-kvkk`) is active. */
   privacyActive?: boolean;
+  /** True when the workspace has at least one data subject request or processing activity. */
+  hasPrivacyRecords?: boolean;
 };
 
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
@@ -474,13 +476,13 @@ function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined 
 
 function shouldShowPrivacyRailItem(
   access: WorkspaceAccess,
-  privacyActive: boolean | undefined,
+  options: ResolveWorkflowNavOptions | undefined,
   selectedKey: RailNavKey | undefined,
 ): boolean {
   if (isRoleRestricted(access, "privacy")) return false;
   if (selectedKey === "privacy") return true;
   if (access.role === "operator" && reachesSection(access, "frameworkCounts")) {
-    return Boolean(privacyActive);
+    return Boolean(options?.privacyActive || options?.hasPrivacyRecords);
   }
   return true;
 }
@@ -494,7 +496,7 @@ export function resolveWorkflowNavGroups(
     roleViewKeys[access.role].filter((key) => !isRoleRestricted(access, key)),
   );
   const selectedKey = activeRailKey(currentView);
-  const showPrivacy = shouldShowPrivacyRailItem(access, options?.privacyActive, selectedKey);
+  const showPrivacy = shouldShowPrivacyRailItem(access, options, selectedKey);
   const connectorsHref = resolveConnectorsRailHref(access);
 
   return workflowNavGroups

@@ -110,6 +110,8 @@ pub enum TokenFailure {
     /// returned an unexpected non-refusal status (for example HTTP 403, 405, 408, 415, 429, or
     /// 5xx).
     Unavailable,
+    /// Jamf Pro's token response was larger than the deployment's connector response size limit.
+    ResponseTooLarge,
 }
 
 /// One inventory listing as far as it was read: the computers, the reported `totalCount`, and any
@@ -429,10 +431,24 @@ impl JamfPro {
             code if !code.is_success() => return Err(TokenFailure::Unavailable),
             _ => {}
         }
-        let parsed = response
-            .json::<TokenResponse>()
-            .await
-            .map_err(|_| TokenFailure::Unavailable)?;
+        let bytes = match open_compliance_core::connector_response_limit::read_response_body(
+            response,
+            Some(deadline),
+            None,
+        )
+        .await
+        {
+            Ok(bytes) => bytes,
+            Err(open_compliance_core::connector_response_limit::BodyReadError::TooLarge) => {
+                return Err(TokenFailure::ResponseTooLarge);
+            }
+            Err(
+                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+            ) => return Err(TokenFailure::Unavailable),
+        };
+        let parsed: TokenResponse =
+            serde_json::from_slice(&bytes).map_err(|_| TokenFailure::Unavailable)?;
         let access_token = parsed.access_token.trim();
         if access_token.is_empty() {
             return Err(TokenFailure::Unavailable);
@@ -477,11 +493,24 @@ impl JamfPro {
             let elapsed = started.elapsed();
             match response.status() {
                 StatusCode::OK => {
-                    let bytes = tokio::time::timeout_at(deadline, response.bytes())
+                    let bytes =
+                        match open_compliance_core::connector_response_limit::read_response_body(
+                            response,
+                            Some(deadline),
+                            None,
+                        )
                         .await
-                        .map_err(|_| SourceError::Unavailable)?
-                        .map_err(|_| SourceError::Unavailable)?;
-                    return Ok((bytes.to_vec(), elapsed));
+                        {
+                            Ok(bytes) => bytes,
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TooLarge,
+                            ) => return Err(SourceError::ResponseTooLarge),
+                            Err(
+                                open_compliance_core::connector_response_limit::BodyReadError::TimedOut
+                                | open_compliance_core::connector_response_limit::BodyReadError::Transport,
+                            ) => return Err(SourceError::Unavailable),
+                        };
+                    return Ok((bytes, elapsed));
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => return Err(SourceError::PrivilegeDenied),
@@ -549,6 +578,13 @@ impl JamfPro {
                             error: Some(SourceError::Unavailable),
                         });
                     }
+                    Err(TokenFailure::ResponseTooLarge) => {
+                        return Ok(Listing {
+                            items,
+                            expected_total,
+                            error: Some(SourceError::ResponseTooLarge),
+                        });
+                    }
                 }
             }
 
@@ -565,6 +601,7 @@ impl JamfPro {
                             Err(SourceError::UnsupportedVersion)
                         }
                         Err(TokenFailure::Unavailable) => Err(SourceError::Unavailable),
+                        Err(TokenFailure::ResponseTooLarge) => Err(SourceError::ResponseTooLarge),
                     }
                 }
                 other => other,
@@ -576,7 +613,8 @@ impl JamfPro {
                     let classified = match error {
                         SourceError::PrivilegeDenied
                         | SourceError::Authentication
-                        | SourceError::RateLimited => error,
+                        | SourceError::RateLimited
+                        | SourceError::ResponseTooLarge => error,
                         other if page == 0 => other,
                         _ => SourceError::PaginationGap,
                     };

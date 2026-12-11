@@ -123,6 +123,9 @@ export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";
 /** What recording and managing incidents requires: `POST /api/incidents` and all incident write routes. */
 export const MANAGE_INCIDENTS_REQUIRES = "program_management:workspace";
 
+/** What approving a DPIA screening override or DPIA record requires: `POST /api/processing-activities/{id}/dpia/screenings` and `POST /api/processing-activities/{id}/dpia/records`. */
+export const DPIA_APPROVAL_REQUIRES = "program_management:workspace";
+
 /**
  * What each section a view shows beside its first read requires, as the contract names the route
  * the section reads or writes first. A member whose capabilities do not reach a section never sees
@@ -250,6 +253,18 @@ export const sectionRequirements = {
   vendorReviewQuestions: {
     route: "GET /api/vendors/{id}/review-questions",
     requires: "program_management:workspace",
+  },
+  installationIdentity: {
+    route: "GET /api/installation/identity",
+    requires: "workspace_administration:workspace",
+  },
+  restoreDrills: {
+    route: "GET /api/recovery/drills",
+    requires: "workspace_administration:workspace",
+  },
+  attachRestoreDrill: {
+    route: "POST /api/controls/{id}/restore-drills",
+    requires: "workspace_administration:workspace & contribution:own_controls",
   },
 } as const satisfies Record<string, { route: string; requires: string }>;
 

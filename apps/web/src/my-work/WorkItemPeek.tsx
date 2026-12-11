@@ -3,13 +3,14 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { ApiError, isConnectorProvider, type WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import ControlPeek from "../controls/ControlPeek";
 import { EvidenceRequestStatus } from "../controls/EvidenceRequestFacts";
 import { awaitsSubmission, readEvidenceRequest } from "../controls/evidenceRequestTransport";
+import type { ControlTab } from "../controls/links";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError, listControlRevisions } from "../controls/transport";
-import type { PeekedControlState } from "../controls/useControlRegister";
+import { controlRegisterKeys, type PeekedControlState } from "../controls/useControlRegister";
 import CheckPeek from "../evidence/CheckPeek";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -24,13 +25,11 @@ import { OriginScope } from "../ui/layout/OriginScope";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { workItemKey as workItemPeekKey, workRowHref, type WorkItem } from "./transport";
 import {
-  hasReason,
   isPeekableWorkItem,
   kindLabels,
   opensTaskInPlace,
@@ -54,6 +53,7 @@ export function workPeekSearch(currentSearch: string, nextPeek: string | null): 
 function ControlWorkItemPeek({
   access,
   controlId,
+  tab,
   revision,
   originLabel,
   focusKey,
@@ -64,6 +64,7 @@ function ControlWorkItemPeek({
 }: {
   access: WorkspaceAccess;
   controlId: string;
+  tab?: ControlTab;
   revision?: number;
   originLabel?: string;
   focusKey?: string | null;
@@ -74,7 +75,7 @@ function ControlWorkItemPeek({
 }) {
   const validId = isProgramRecordId(controlId);
   const query = useQuery({
-    queryKey: ["control-peek", ...sessionScopeKey(access), controlId],
+    queryKey: controlRegisterKeys.peek(access, controlId),
     enabled: validId,
     queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
     retry: false,
@@ -118,6 +119,7 @@ function ControlWorkItemPeek({
     <ControlPeek
       access={access}
       peek={peekState}
+      tab={tab}
       revision={revision}
       originLabel={originLabel}
       focusKey={focusKey}
@@ -185,8 +187,8 @@ function EvidenceRequestPeek({
       {canOpen && (
         <OriginScope origin={originLabel}>
           <Button
-            label="Open"
-            variant={canUpload ? "secondary" : "primary"}
+            label="Open full record"
+            variant="secondary"
             href={openHref}
           />
         </OriginScope>
@@ -270,91 +272,9 @@ function EvidenceRequestPeek({
   );
 }
 
-function WorkItemSummaryPeek({
-  item,
-  asOf,
-  openHref,
-  originLabel,
-  focusKey,
-  onPrevious,
-  onNext,
-  hasNavigation,
-  onClose,
-}: {
-  item: QueueRow;
-  asOf: string;
-  openHref: string;
-  originLabel?: string;
-  focusKey?: string | null;
-  onPrevious?: () => void;
-  onNext?: () => void;
-  hasNavigation?: boolean;
-  onClose: () => void;
-}) {
-  const mark = item.kind === "connector_attention" && isConnectorProvider(item.id)
-    ? { kind: "connector" as const, id: item.id }
-    : undefined;
-  const hasOwnerFact = item.owner !== undefined && (item.owner !== null || item.ownerActive === false);
-  const showStatusFact = !hasOwnerFact || item.group !== "noDate" || hasReason(item, true);
-
-  return (
-    <PeekPanel
-      title={item.title}
-      subtitle={kindLabels[item.kind]}
-      mark={mark}
-      isOpen
-      wholeTimes
-      onClose={onClose}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      hasNavigation={hasNavigation}
-      focusKey={focusKey}
-      footer={(
-        <OriginScope origin={originLabel}>
-          <Button label="Open" variant="primary" href={openHref} />
-        </OriginScope>
-      )}
-    >
-      <ContentStack>
-        <Facts placement="peek">
-          {hasOwnerFact && (
-            <MetadataListItem label="Owner">
-              <Person person={item.owner ?? null} operator={item.ownerActive ?? undefined} />
-            </MetadataListItem>
-          )}
-          {showStatusFact && (
-            <MetadataListItem label="Status">
-              <Why item={item} asOf={asOf} showOwner={hasOwnerFact} />
-            </MetadataListItem>
-          )}
-          {item.dueOn && (
-            <MetadataListItem label="Due">
-              <DateText value={item.dueOn} />
-            </MetadataListItem>
-          )}
-          {item.waitingSince && (
-            <MetadataListItem label="Waiting since">
-              <DateText value={item.waitingSince} />
-            </MetadataListItem>
-          )}
-        </Facts>
-      </ContentStack>
-
-      {item.detail && (
-        <PeekBlock title="Details">
-          <WrittenText>
-            {checkSubjectText({ repository: item.detail, selfReported: item.selfReported })}
-          </WrittenText>
-        </PeekBlock>
-      )}
-    </PeekPanel>
-  );
-}
-
 export type WorkItemPeekProps = {
   access: WorkspaceAccess;
   rows: readonly QueueRow[];
-  asOf: string;
   ready?: boolean;
   peekKey: string | null;
   actionItem?: WorkItem;
@@ -370,13 +290,12 @@ export type WorkItemPeekProps = {
 
 /**
  * Shared record peek and in-place action overlay for Home's Needs attention queue and My work.
- * Opens controls, checks, evidence requests, remediation tasks, and summary items over the list
- * with `J`/`K` stepping and portal-safe cross-area origin tagging.
+ * Opens controls, checks, evidence requests, and remediation tasks over the list with `J`/`K`
+ * stepping and portal-safe cross-area origin tagging.
  */
 export default function WorkItemPeek({
   access,
   rows,
-  asOf,
   ready = true,
   peekKey,
   actionItem,
@@ -488,6 +407,7 @@ export default function WorkItemPeek({
                 <ControlWorkItemPeek
                   access={access}
                   controlId={controlId}
+                  tab={peekItem.kind === "setup_evidence" ? "evidence" : undefined}
                   revision={peekItem.revision ?? undefined}
                   originLabel={originLabel}
                   focusKey={focusKey}
@@ -547,17 +467,13 @@ export default function WorkItemPeek({
           }
 
           return (
-            <WorkItemSummaryPeek
-              item={peekItem}
-              asOf={asOf}
-              openHref={openHref}
-              originLabel={originLabel}
-              focusKey={focusKey}
-              onPrevious={onPrevious}
-              onNext={onNext}
-              hasNavigation={hasNavigation}
-              onClose={onClosePeek}
-            />
+            <PeekPanel title="Item unavailable" isOpen onClose={onClosePeek}>
+              <PageFailure
+                kind="denied"
+                title="Open this item directly from your queue."
+                description="This work item opens on its full record instead of a side peek."
+              />
+            </PeekPanel>
           );
         }}
       </OverlayPresence>

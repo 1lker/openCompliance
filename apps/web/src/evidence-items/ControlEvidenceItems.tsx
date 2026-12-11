@@ -41,6 +41,7 @@ import {
   type EvidenceItem, type EvidenceItemDefinition, type EvidenceItemLibraryChange, type ItemCheckChoice, type ItemDocumentChoice,
 } from "./transport";
 import { useControlSectionLevel } from "../controls/outline";
+import { invalidateControlData } from "../controls/useControlRegister";
 
 const failureMessages: Record<string, string> = {
   revision_changed: "The item changed since you opened it. Close this and try again.",
@@ -243,7 +244,10 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
           exact: revises !== "all",
         });
       }
-      if (evidenceSource) onEvidenceChange?.(evidenceSource);
+      if (evidenceSource) {
+        invalidateControlData(queryClient, access);
+        onEvidenceChange?.(evidenceSource);
+      }
     },
   });
 

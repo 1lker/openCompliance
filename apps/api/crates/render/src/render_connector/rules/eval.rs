@@ -614,6 +614,10 @@ fn error_detail(error: SourceError, scope_name: &str) -> String {
         SourceError::InvalidResponse => {
             "Render returned an unexpected response format that could not be trusted.".to_owned()
         }
+        SourceError::ResponseTooLarge => format!(
+            "Render returned a response, but {}.",
+            open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
+        ),
     }
 }
 

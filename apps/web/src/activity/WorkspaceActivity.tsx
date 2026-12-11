@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { isAuthError, type ApiError } from "../shared/apiError";
-import { TITLE_MAX } from "../shared/limits";
+import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -72,13 +72,11 @@ import {
   useWorkspaceActivity,
 } from "./useWorkspaceActivity";
 
-/** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
-const SEARCH_DEBOUNCE_MS = 150;
-
 type NavigateOptions = {
   replace?: boolean;
   settled?: boolean;
   back?: boolean;
+  unwindPeek?: boolean;
 };
 
 function toDateFieldValue(iso: string | null): DateInputProps["value"] {
@@ -601,7 +599,7 @@ export default function WorkspaceActivity({
   const previousPeekEvent = peekIndex > 0 ? events[peekIndex - 1] : undefined;
   const nextPeekEvent = peekIndex >= 0 && peekIndex < events.length - 1 ? events[peekIndex + 1] : undefined;
 
-  const openPeek = (eventId: string, replace = false) => {
+  const openPeek = (eventId: string, replace = parsed.peekId !== null) => {
     cancelPendingSearch();
     commitFilters({ ...parsed, peekId: eventId }, { replace, settled: true });
   };
@@ -637,7 +635,7 @@ export default function WorkspaceActivity({
           onClick={(ev) => {
             if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
             ev.preventDefault();
-            openPeek(event.id, false);
+            openPeek(event.id);
           }}
         >
           <Text weight="semibold">{actionLabel(event)}</Text>
@@ -668,7 +666,7 @@ export default function WorkspaceActivity({
           event={event}
           peekHref={activityHref({ ...parsed, peekId: event.id })}
           isSelected={parsed.peekId === event.id}
-          onOpenPeek={() => openPeek(event.id, false)}
+          onOpenPeek={() => openPeek(event.id)}
           renderPerson={renderPerson}
           selfMemberId={access.memberId}
         />
@@ -752,7 +750,7 @@ export default function WorkspaceActivity({
         isSettled={activity.settled && Boolean(activity.data) && activity.failure === null}
         onClose={() => {
           cancelPendingSearch();
-          commitFilters({ ...parsed, peekId: null }, { replace: true, settled: true });
+          commitFilters({ ...parsed, peekId: null }, { unwindPeek: true, settled: true });
         }}
         onPrevious={previousPeekEvent ? () => openPeek(previousPeekEvent.id, true) : undefined}
         onNext={nextPeekEvent ? () => openPeek(nextPeekEvent.id, true) : undefined}

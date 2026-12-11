@@ -247,6 +247,7 @@ pub(super) async fn read_unlinked_annex_a(
                      ON (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
                    JOIN framework_requirement_mappings m
                      ON (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
+                    AND m.unmapped_at IS NULL
                    JOIN program_controls c
                      ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
                    {LATEST_CONTROL_REVISION}
@@ -288,6 +289,7 @@ pub(super) async fn read_unlinked_annex_a(
            AND NOT EXISTS (
                SELECT 1 FROM framework_requirement_mappings m
                WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
+                 AND m.unmapped_at IS NULL
            )
          ORDER BY r.position ASC"
     ))

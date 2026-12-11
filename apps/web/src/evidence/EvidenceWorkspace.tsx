@@ -1,14 +1,15 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import type { ApiError, Check, CheckCursor, CheckStatus, CheckSummary, WorkspaceAccess } from "../api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
-import { CheckDetailPending } from "../WorkspaceFeedback";
+import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import { hrefForViewSearch } from "../routes/paths";
 import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Page, SplitView } from "../ui/layout";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
-import { evidencePageSearch } from "./route";
+import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, type EvidenceFilters } from "./route";
+import { useCheckDetailData } from "./useCheckDetailData";
 
 function focusCompactDetail(heading: HTMLHeadingElement | null) {
   if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) heading?.focus();
@@ -18,7 +19,7 @@ export default function EvidenceWorkspace({
   checks,
   cursor,
   nextCursor,
-  result = null,
+  filters = EMPTY_EVIDENCE_FILTERS,
   check,
   retentionDueAt,
   openingId,
@@ -30,7 +31,7 @@ export default function EvidenceWorkspace({
   tabs,
   onFocusRestored,
   onSelect,
-  onResultChange,
+  onFiltersChange,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -39,8 +40,8 @@ export default function EvidenceWorkspace({
   /** The cursor this page starts after; null on the newest page. */
   cursor: CheckCursor | null;
   nextCursor: CheckCursor | null;
-  /** The check result filter active in the URL, or null when showing every result. */
-  result?: CheckStatus | null;
+  /** The check filters active in the URL. */
+  filters?: EvidenceFilters;
   /** The opened check; absent while the detail of `openingId` is being read. */
   check?: Check;
   /** Scheduled deletion date for the opened check under the connector_receipts retention rule. */
@@ -57,7 +58,7 @@ export default function EvidenceWorkspace({
   tabs?: ReactNode;
   onFocusRestored: () => void;
   onSelect: (check: CheckSummary) => void;
-  onResultChange?: (result: CheckStatus | null) => void;
+  onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
   onEvidenceSynced: (evidence: Check) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -69,14 +70,35 @@ export default function EvidenceWorkspace({
   const detailId = check?.id;
   useRecordTitle(openDetail ? check?.title : undefined);
 
+  const detailData = useCheckDetailData({
+    check,
+    checks,
+    access,
+    confirmedReview404,
+    onEvidenceSynced,
+    onReviewNotFound,
+    onAccessChange,
+  });
+
+  // Hold the whole first-load split skeleton until the initial check's sub-queries settle so the
+  // check list and detail regions appear together in one step with zero layout shift. Once shown,
+  // switching checks keeps the list mounted and shows CheckDetailPending only in the detail pane.
+  const [revealed, setRevealed] = useState(() => !check || !detailData.initialPending);
+  if (!revealed && (!check || !detailData.initialPending)) {
+    setRevealed(true);
+  }
+  const detailReady = revealed && !detailData.initialPending;
+
   useEffect(() => {
+    if (!detailReady) return;
     if (detailId !== undefined && focusDetailRef.current) {
       focusDetailRef.current = false;
       focusCompactDetail(headingRef.current);
     }
-  }, [detailId]);
+  }, [detailId, detailReady]);
 
   useEffect(() => {
+    if (!detailReady) return;
     if (restoreSelectionFocus) {
       if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) {
         headingRef.current?.focus();
@@ -86,10 +108,17 @@ export default function EvidenceWorkspace({
       onFocusRestored();
       return;
     }
-    if (focusOnMount.current) focusCompactDetail(headingRef.current);
-  }, [onFocusRestored, restoreSelectionFocus]);
+    if (focusOnMount.current) {
+      focusOnMount.current = false;
+      focusCompactDetail(headingRef.current);
+    }
+  }, [detailReady, onFocusRestored, restoreSelectionFocus]);
 
-  const checksHref = hrefForViewSearch(evidencePageSearch(cursor, result));
+  if (!revealed) {
+    return <WorkspacePending view="evidence" />;
+  }
+
+  const checksHref = hrefForViewSearch(evidencePageSearch(cursor, filters));
 
   return (
     <Page type="split" tabs={tabs}>
@@ -99,9 +128,9 @@ export default function EvidenceWorkspace({
             checks={checks}
             cursor={cursor}
             selectedId={openingId ?? check?.id ?? ""}
-            result={result}
-            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, result)) : undefined}
-            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, result)) : undefined}
+            filters={filters}
+            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
+            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
             selectedLinkRef={selectedLinkRef}
             onSelect={(selected) => {
               onSelect(selected);
@@ -112,25 +141,30 @@ export default function EvidenceWorkspace({
                 focusCompactDetail(headingRef.current);
               });
             }}
-            onResultChange={onResultChange}
+            onFiltersChange={onFiltersChange}
           />
         )}
         detail={check ? (
-          <CheckDetail
-            key={check.id}
-            check={check}
-            checks={checks}
-            checksHref={checksHref}
-            retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
-            access={access}
-            followUpId={followUpId}
-            confirmedReview404={confirmedReview404}
-            headingRef={headingRef}
-            onBack={() => (selectedLinkRef.current ?? document.getElementById("checks-heading"))?.focus()}
-            onEvidenceSynced={onEvidenceSynced}
-            onReviewNotFound={onReviewNotFound}
-            onAccessChange={onAccessChange}
-          />
+          detailData.initialPending ? (
+            <CheckDetailPending />
+          ) : (
+            <CheckDetail
+              key={check.id}
+              check={check}
+              checks={checks}
+              checksHref={checksHref}
+              retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
+              access={access}
+              followUpId={followUpId}
+              confirmedReview404={confirmedReview404}
+              detailData={detailData}
+              headingRef={headingRef}
+              onBack={() => (selectedLinkRef.current ?? document.getElementById("checks-heading"))?.focus()}
+              onEvidenceSynced={onEvidenceSynced}
+              onReviewNotFound={onReviewNotFound}
+              onAccessChange={onAccessChange}
+            />
+          )
         ) : openingId ? (
           <CheckDetailPending />
         ) : undefined}

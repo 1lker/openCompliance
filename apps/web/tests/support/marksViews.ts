@@ -14,6 +14,9 @@ export async function mockSession(page: Page) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "not_mocked" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access: operator, identity: { mode: "production", collectionPaused: false } },
+  }));
 }
 
 const iso: Pack = {

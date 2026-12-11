@@ -69,12 +69,12 @@ async function mockWorkspace(page: Page, current = () => control, access: () => 
 
 async function openMappingsTab(page: Page) {
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
-  return page.getByRole("region", { name: "Framework references", exact: true });
+  return page.getByRole("region", { name: "Framework requirements", exact: true });
 }
 
 async function addCitation(page: Page, section: Locator, framework: string, edition: string, code: string) {
-  await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Add framework reference", exact: true });
+  await section.getByRole("button", { name: "Add external reference", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await form.getByRole("combobox", { name: "Framework" }).click();
   await page.getByRole("option", { name: framework, exact: true }).click();
   await form.getByRole("textbox", { name: /^Edition/ }).fill(edition);
@@ -112,15 +112,15 @@ test("loads citations lazily, retries canonical input and keeps the original map
   await expect(page.getByRole("heading", { level: 1, name: control.title, exact: true })).toBeVisible();
   expect(cursors).toHaveLength(0);
   const section = await openMappingsTab(page);
-  const list = section.getByRole("list", { name: "Control framework references", exact: true });
+  const list = section.getByRole("list", { name: "External references", exact: true });
   await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
-  await section.getByRole("button", { name: "Load older framework references" }).click();
+  await section.getByRole("button", { name: "Load older external references" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Control revision 1");
   expect(cursors.every((cursor) => cursor === null || cursor === replay.id)).toBe(true);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual([replay.id]);
 
   const form = await addCitation(page, section, "NIST CSF", " 2.0 ", "https://fixture.invalid/citation");
-  const submit = form.getByRole("button", { name: "Save framework reference" });
+  const submit = form.getByRole("button", { name: "Save external reference" });
   await submit.click();
   // The check belongs to the reference code, so it shows on that field and not in the form's error banner.
   await expect(form.getByRole("textbox", { name: /^Reference code/ })).toHaveAttribute("aria-invalid", "true");
@@ -129,10 +129,10 @@ test("loads citations lazily, retries canonical input and keeps the original map
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Reference code/ }).fill(" gv.oc-01 ");
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Could not save the framework reference." })).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save the external reference." })).toBeVisible();
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("GV.OC-01");
   await submit.click();
-  await expect(notifications(page).getByText("Framework reference already recorded.")).toBeVisible();
+  await expect(notifications(page).getByText("External reference already recorded.")).toBeVisible();
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: 2,
     framework: "nist_csf", edition: "2.0", referenceCode: "GV.OC-01",
@@ -173,18 +173,18 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   });
 
   await page.goto("/controls/12?tab=mappings");
-  const section = page.getByRole("region", { name: "Framework references", exact: true });
+  const section = page.getByRole("region", { name: "Framework requirements", exact: true });
   let form = await addCitation(page, section, "CIS Controls", "V8-1", "4.1");
-  await form.getByRole("button", { name: "Save framework reference" }).click();
+  await form.getByRole("button", { name: "Save external reference" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(revisionReads).toBe(1);
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
-  await expect(section.getByRole("button", { name: "Add framework reference", exact: true })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Add external reference", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
-  await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
-  form = page.getByRole("dialog", { name: "Add framework reference", exact: true });
+  await section.getByRole("button", { name: "Add external reference", exact: true }).click();
+  form = page.getByRole("dialog", { name: "Add external reference", exact: true });
   await expect(form).toContainText("Control revision 3");
   await expect(form.getByRole("textbox", { name: /^Edition/ })).toBeEmpty();
   await expect(form.getByRole("textbox", { name: /^Reference code/ })).toBeEmpty();
@@ -192,9 +192,9 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await page.getByRole("option", { name: "CIS Controls", exact: true }).click();
   await form.getByRole("textbox", { name: /^Edition/ }).fill("V8-1");
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("4.1");
-  await form.getByRole("button", { name: "Save framework reference" }).click();
-  await expect(notifications(page).getByText("Framework reference saved.")).toBeVisible();
-  const list = section.getByRole("list", { name: "Control framework references", exact: true });
+  await form.getByRole("button", { name: "Save external reference" }).click();
+  await expect(notifications(page).getByText("External reference saved.")).toBeVisible();
+  const list = section.getByRole("list", { name: "External references", exact: true });
   const current = list.getByRole("listitem").filter({ hasText: "CIS Controls" });
   await expect(current).toContainText("Control revision 3");
   await expect(current).toContainText("Edition v8-1");
@@ -217,16 +217,16 @@ test("rejects an invalid successful receipt and an unreadable older page without
   });
 
   await page.goto("/controls/12?tab=mappings");
-  const section = page.getByRole("region", { name: "Framework references", exact: true });
+  const section = page.getByRole("region", { name: "Framework requirements", exact: true });
   await expect(section.getByText(replay.referenceCode, { exact: true })).toBeVisible();
   const form = await addCitation(page, section, "SOC 2", "2017", "cc6.1");
-  await form.getByRole("button", { name: "Save framework reference" }).click();
+  await form.getByRole("button", { name: "Save external reference" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
   await expect(section).toHaveCount(0);
   await expect(page.getByText("unexpected-operator")).toHaveCount(0);
 
   await page.goto("/controls/12?tab=mappings");
-  await section.getByRole("button", { name: "Load older framework references" }).click();
+  await section.getByRole("button", { name: "Load older external references" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
   await expect(section).toHaveCount(0);
 });
@@ -277,15 +277,15 @@ test("lists a control mapped only to GDPR, which has no recorded citation", asyn
   await page.route(referencesPath, (route) => route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
 
   await page.goto("/controls/12?tab=mappings");
-  const section = page.getByRole("region", { name: "Framework references", exact: true });
-  const list = section.getByRole("list", { name: "Control framework references", exact: true });
+  const section = page.getByRole("region", { name: "Framework requirements", exact: true });
+  const list = section.getByRole("list", { name: "Mapped framework requirements", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   const row = list.getByRole("listitem").filter({ hasText: "GDPR" });
   await expect(row).toContainText("ART-32");
   await expect(row).toContainText("Security of processing");
   await expect(row).toContainText("Edition 2016-679");
   await expect(row.locator('time[datetime="2026-12-03T20:23:13Z"]')).toBeVisible();
-  await expect(section.getByText("No framework references recorded")).toHaveCount(0);
+  await expect(section.getByText("No requirements mapped")).toHaveCount(0);
 });
 
 test("lists every pack requirement across pages with its framework and shows a recorded citation only once", async ({ page }) => {
@@ -309,27 +309,31 @@ test("lists every pack requirement across pages with its framework and shows a r
   }));
 
   await page.goto("/controls/12?tab=mappings");
-  const section = page.getByRole("region", { name: "Framework references", exact: true });
-  const list = section.getByRole("list", { name: "Control framework references", exact: true });
-  await expect(list.getByRole("listitem")).toHaveCount(6);
+  const section = page.getByRole("region", { name: "Framework requirements", exact: true });
+  const mappedList = section.getByRole("list", { name: "Mapped framework requirements", exact: true });
+  const externalList = section.getByRole("list", { name: "External references", exact: true });
+  await expect(mappedList.getByRole("listitem")).toHaveCount(5);
+  await expect(externalList.getByRole("listitem")).toHaveCount(1);
   expect(cursors).toEqual([null, "40"]);
-  for (const code of ["ART-32", "CC6.1", "A.5.17", "OPS-7", "A.9.4.2", "GV.OC-01"]) {
-    await expect(list.getByText(code, { exact: true })).toHaveCount(1);
+  for (const code of ["ART-32", "CC6.1", "A.5.17", "OPS-7", "A.9.4.2"]) {
+    await expect(mappedList.getByText(code, { exact: true })).toHaveCount(1);
   }
-  await expect(list.getByRole("listitem").filter({ hasText: "SOC 2 Security (Common Criteria)" })).toContainText("Edition 2017");
-  await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
+  await expect(externalList.getByText("GV.OC-01", { exact: true })).toHaveCount(1);
+  await expect(section.getByText("A.5.17", { exact: true })).toHaveCount(1);
+  await expect(mappedList.getByRole("listitem").filter({ hasText: "SOC 2 Security (Common Criteria)" })).toContainText("Edition 2017");
+  await expect(externalList.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
 
-  const custom_ = list.getByRole("listitem").filter({ hasText: "Internal operations" });
+  const custom_ = mappedList.getByRole("listitem").filter({ hasText: "Internal operations" });
   await expect(custom_).toContainText("Custom pack");
-  await expect(list.getByRole("listitem").filter({ hasText: "GDPR" })).not.toContainText("Custom pack");
+  await expect(mappedList.getByRole("listitem").filter({ hasText: "GDPR" })).not.toContainText("Custom pack");
 
   // A requirement of an active pack opens in the Frameworks view; one of an inactive pack says so and has no link.
-  const link = list.getByRole("link", { name: /ART-32/ });
+  const link = mappedList.getByRole("link", { name: /ART-32/ });
   await expect(link).toHaveAttribute("href", /^\/frameworks\?pack=shipped%2Feu-gdpr%2F2016-679&requirement=ART-32$/);
-  const inactive = list.getByRole("listitem").filter({ hasText: "A.9.4.2" });
+  const inactive = mappedList.getByRole("listitem").filter({ hasText: "A.9.4.2" });
   await expect(inactive).toContainText("Pack not active");
   await expect(inactive.getByRole("link")).toHaveCount(0);
-  await expect(list.getByText("prior-operator")).toHaveCount(0);
+  await expect(section.getByText("prior-operator")).toHaveCount(0);
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -344,13 +348,14 @@ test("keeps recorded citations when the requirements cannot be read, and retries
   await page.route(referencesPath, (route) => route.fulfill({ json: { access: operator, references: [replay], nextBefore: null } }));
 
   await page.goto("/controls/12?tab=mappings");
-  const section = page.getByRole("region", { name: "Framework references", exact: true });
-  const list = section.getByRole("list", { name: "Control framework references", exact: true });
+  const section = page.getByRole("region", { name: "Framework requirements", exact: true });
+  const externalList = section.getByRole("list", { name: "External references", exact: true });
   await expect(section.getByRole("alert").filter({ hasText: "Could not load framework requirements." })).toBeVisible();
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list).toContainText("GV.OC-01");
+  await expect(externalList.getByRole("listitem")).toHaveCount(1);
+  await expect(externalList).toContainText("GV.OC-01");
   failing = false;
   await section.getByRole("button", { name: "Retry" }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(section.getByRole("list", { name: "Mapped framework requirements", exact: true }).getByRole("listitem")).toHaveCount(1);
+  await expect(externalList.getByRole("listitem")).toHaveCount(1);
   await expect(section.getByRole("alert")).toHaveCount(0);
 });

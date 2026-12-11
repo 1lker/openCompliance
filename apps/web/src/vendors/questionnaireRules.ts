@@ -204,7 +204,7 @@ export function evaluateTriggeredFindingRules(
     const raw = answers[question.id];
     if (!answerTriggersRule(question, raw, questionSet.tier, todayUtc, gateIds)) continue;
     const answerDisplay = formatAnswerLabel(question, raw);
-    const suggestedTitle = clampCodePoints(`${question.id}: ${question.text}`, TITLE_MAX);
+    const suggestedTitle = clampCodePoints(question.text, TITLE_MAX);
     const suggestedDescription = clampCodePoints(
       `Answer: ${answerDisplay}. Rule: ${question.findingTrigger}`,
       TEXT_MAX,
