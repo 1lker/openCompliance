@@ -356,9 +356,6 @@ test("check, external-finding, and vendor-finding fix tasks open in place; contr
     .toHaveAttribute("href", "/controls?control=12&revision=1");
 
   await page.getByRole("row").filter({ hasText: unowned.title }).getByRole("link", { name: "Assign owner", exact: true }).click();
-  const unownedPeek = page.getByRole("dialog", { name: unowned.title });
-  await expect(unownedPeek).toBeVisible();
-  await unownedPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${check.id}$`));
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

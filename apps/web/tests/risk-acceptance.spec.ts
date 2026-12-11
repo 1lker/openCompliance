@@ -857,9 +857,6 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   const acceptLink = row.getByRole("link", { name: "Accept residual risk", exact: true });
   await expect(acceptLink).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
   await acceptLink.click();
-  const riskPeek = page.getByRole("dialog", { name: ownedRisk.title, exact: true });
-  await expect(riskPeek).toBeVisible();
-  await riskPeek.getByRole("link", { name: "Open", exact: true }).click();
 
   // 2. Opens the risk read-only, shows what they are asked to accept (statement + treatment rationale),
   //    hides management controls and History, and records owner acceptance.

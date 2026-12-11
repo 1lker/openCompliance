@@ -1237,9 +1237,6 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
   await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: "Review policy", exact: true }).click();
-  const policyPeek = page.getByRole("dialog", { name: policySummary.title, exact: true });
-  await expect(policyPeek).toBeVisible();
-  await policyPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
@@ -1275,9 +1272,6 @@ test("an Approver opens each approval queue item from My work and approves polic
   // 3. Check exception decision from My work -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: "Decide", exact: true }).click();
-  const checkPeek = page.getByRole("dialog", { name: failedCheck.title, exact: true });
-  await expect(checkPeek).toBeVisible();
-  await checkPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence\?check=chk-exc-1/);
   await expect(page.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
@@ -1293,9 +1287,6 @@ test("an Approver opens each approval queue item from My work and approves polic
   // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
-  const riskPeek = page.getByRole("dialog", { name: riskRecord.title, exact: true });
-  await expect(riskPeek).toBeVisible();
-  await riskPeek.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
   await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();
