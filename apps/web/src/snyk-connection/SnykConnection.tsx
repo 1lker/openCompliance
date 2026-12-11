@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection } from "../connectors/runCoverage";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -19,7 +20,6 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import type { Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import { snykConnectionKeys, snykConnectionQuery } from "./queries";
 import SnykNotice, { hasObservedOrgData, parameterLabel, type RefreshFailure } from "./SnykNotice";
 import {
@@ -385,8 +385,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]

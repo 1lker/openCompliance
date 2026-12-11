@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -39,7 +40,6 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import OnePasswordAccessRegion, { onePasswordRegionLabel } from "./OnePasswordAccessRegion";
 import OnePasswordMfaRegion from "./OnePasswordMfaRegion";
 import OnePasswordNotice, {
@@ -598,8 +598,7 @@ export default function OnePasswordConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]

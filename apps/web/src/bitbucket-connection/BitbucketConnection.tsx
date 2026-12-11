@@ -9,6 +9,7 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { SettingChange, TestSetting } from "../test-catalog/settings";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -30,7 +31,6 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import {
   BitbucketEmergencySettingsSection,
   BitbucketRetrospectiveApprovalsSection,
@@ -392,8 +392,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           ...(isConnected
             ? [{ label: "Verify or update workspace", isDisabled: connectMutation.isPending, onClick: openConnect }]
             : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           ...(isConnected
             ? [
               { type: "divider" as const },

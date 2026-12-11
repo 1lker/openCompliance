@@ -13,6 +13,7 @@ import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { testHref } from "../test-catalog/display";
@@ -38,7 +39,6 @@ import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from ".
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import { slackConnectionKeys, slackConnectionQuery } from "./queries";
 import {
   disconnectSlack, readSlackConnection, runSlackTests, scheduleSlackTests, startSlackInstall, verifySlackConnection,
@@ -364,10 +364,6 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   const connected = connection.connection ?? null;
   const hasLatestRun = connection.latestRun !== null && connection.latestRun !== undefined;
   const runLabel = hasLatestRun ? "Run again" : "Run now";
-  const linksOut = [
-    { label: "Open Setup check", href: views["setup-check"].href },
-    { label: "Manage connectors", href: views.connectors.href },
-  ];
   const headerActions = !connected ? (
     <>
       <Button
@@ -376,7 +372,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
         isDisabled={busy !== ""}
         onClick={() => { setDrawerError(""); setDrawer("connect"); }}
       />
-      <PageHeaderMenu label="Slack connection actions" items={linksOut} />
+      <PageHeaderMenu label="Slack connection actions" items={connectionHeaderLinks} />
     </>
   ) : (
     <>
@@ -393,7 +389,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
           { label: "Verify connection", isDisabled: busy !== "", onClick: () => { mutate({ kind: "verify", action: verifySlackConnection }); } },
           { label: "Edit schedule", isDisabled: busy !== "", onClick: () => { setDrawerError(""); setDrawer("schedule"); } },
           { type: "divider" as const },
-          ...linksOut,
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           { label: "Disconnect", variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
         ]}

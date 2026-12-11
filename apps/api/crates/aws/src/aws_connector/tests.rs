@@ -1989,9 +1989,20 @@ fn replay_eval(
 #[tokio::test]
 async fn every_test_passes_on_a_healthy_account() {
     let fake = healthy();
+    let (evaluations, _finished_at) = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
+        fake.now_utc,
+        lease(),
+    )
+    .await;
     for rule in rules::ALL {
         assert_eq!(
-            settled(&fake, rule).await,
+            settle(evaluations.clone(), rule),
             (Outcome::Passed, CoverageState::Complete, Vec::new()),
             "{}",
             rule.id
