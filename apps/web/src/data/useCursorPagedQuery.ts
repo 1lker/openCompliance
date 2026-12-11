@@ -14,7 +14,7 @@ export type CursorPagedQueryOptions<T> = {
   read: (cursor: string | null, signal: AbortSignal) => Promise<T>;
   /** Extracts the cursor for the following page (`null` when there are no more pages). */
   getNextCursor: (page: T) => string | null;
-  /** Errors that withdraw the whole feature's cached pages as out of scope. Defaults to `isScopeFailure`. */
+  /** Errors that withdraw the list as out of scope. Defaults to `isScopeFailure`. */
   isOutOfScope?: (error: unknown) => boolean;
   /** Optional cleanup invoked synchronously when cached pages are withdrawn (e.g. aborting mutation signals). */
   onWithdraw?: () => void;
@@ -34,9 +34,11 @@ type KeptPage<T> = {
  * under the error banner so Retry and Pagination remain in reach.
  *
  * Scope failures (mismatched workspace/member access, unreadable replies, 401/403/404) cancel and
- * remove every cached page in `family` and settle in `unavailable` without calling `onAccessChange`
- * automatically — `useQuerySessionScope` forwards 401/403 from queries, while ControlScopeError
- * settles in `unavailable` until the user manually triggers "Recheck access".
+ * remove the page on screen and the cached pages in `family` that nothing shows; another list in
+ * `family` still on screen keeps its own page and reports its own failure. The list settles in
+ * `unavailable` without calling `onAccessChange` automatically — `useQuerySessionScope` forwards
+ * 401/403 from queries, while ControlScopeError settles in `unavailable` until the user manually
+ * triggers "Recheck access".
  */
 export function useCursorPagedQuery<T>({
   family,

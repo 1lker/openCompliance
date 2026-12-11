@@ -165,7 +165,7 @@ function MultiRecordLinkField<T>({
   isDisabled?: boolean;
   status?: LinkFieldStatus;
 }) {
-  const { withdrawn: outOfScope } = useScopeWithdrawal({
+  const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
     queryKey,
     scope: JSON.stringify(queryKey),
     onWithdraw: (failure) => {
@@ -216,7 +216,7 @@ function MultiRecordLinkField<T>({
               variant="secondary"
               isLoading={query.isFetching}
               isDisabled={isDisabled}
-              onClick={() => void query.refetch()}
+              onClick={() => readByHand(query.refetch)}
             />
           )}
         />
@@ -515,7 +515,7 @@ export function useDpiaApprovers(
   onAuthFailure: (error?: ApiError) => void,
 ): DpiaApproversState {
   const queryKey = processingActivityLinkKeys.dpiaApprovers(access);
-  const { withdrawn: outOfScope } = useScopeWithdrawal({
+  const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
     queryKey,
     scope: JSON.stringify(queryKey),
     onWithdraw: (failure) => {
@@ -546,9 +546,7 @@ export function useDpiaApprovers(
     isError: query.isError,
     isFetching: query.isFetching,
     outOfScope,
-    refetch: () => {
-      void query.refetch();
-    },
+    refetch: () => readByHand(query.refetch),
   };
 }
 

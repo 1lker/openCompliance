@@ -25,9 +25,10 @@ export const customRuleKeys = {
 /**
  * One page read through the query cache. While another page or search loads, and after it fails, the page read last
  * stays shown under the failure, so Pagination and Retry stay in reach. A scope failure (an unreadable or mismatched
- * reply, a missing or hidden record, or 401/403) withdraws every page of `family` at once and settles as unavailable
- * without calling `onAccessChange` automatically; `useQuerySessionScope` forwards 401 and 403 to the shared handler,
- * while an unreadable or mismatched page waits for the person to recheck access by hand.
+ * reply, a missing or hidden record, or 401/403) withdraws this page and the cached pages of `family` that nothing
+ * shows, and settles as unavailable without calling `onAccessChange` automatically; another page of `family` still on
+ * screen reports its own failure. `useQuerySessionScope` forwards 401 and 403 to the shared handler, while an unreadable
+ * or mismatched page waits for the person to recheck access by hand.
  */
 function useKeptPage<T>(family: QueryKey, queryKey: QueryKey, read: (signal: AbortSignal) => Promise<T>,
   enabled = true) {

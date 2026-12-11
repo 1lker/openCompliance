@@ -24,7 +24,8 @@ import type {
 /**
  * Keeps the last good page visible while another page or filter loads and across a transient failure,
  * so Retry keeps loaded rows on screen. A scope failure (401/403 or workspace/member mismatch)
- * withdraws every cached query for the family immediately.
+ * withdraws this query and the family's cached queries that nothing shows; one still on screen
+ * reports its own failure.
  */
 function useScopedKeptQuery<T>(
   familyKey: QueryKey,

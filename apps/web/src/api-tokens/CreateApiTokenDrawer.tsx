@@ -77,7 +77,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
   // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
   // before are withdrawn, and none is read again.
-  const { withdrawn: rulesOutOfScope } = useScopeWithdrawal({
+  const { withdrawn: rulesOutOfScope, readByHand: readRulesByHand } = useScopeWithdrawal({
     queryKey: rulesKey,
     onWithdraw: (failure) => {
       setCustomRules([]);
@@ -196,7 +196,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
         <PageFailure
           kind="load"
           title="Could not load the custom rules."
-          onRetry={() => void rules.refetch()}
+          onRetry={() => readRulesByHand(rules.refetch)}
         />
       ) : !ruleChoices.length ? (
         <EmptyState isCompact headingLevel={3} title="No custom rules yet"
@@ -215,12 +215,12 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
               kind="load"
               title="Could not load more custom rules."
               isRetrying={rules.isFetchingNextPage}
-              onRetry={() => void rules.fetchNextPage()}
+              onRetry={() => readRulesByHand(rules.fetchNextPage)}
             />
           )}
           {rules.hasNextPage && !rules.isFetchNextPageError && (
             <Button label="Load more custom rules" variant="ghost" isLoading={rules.isFetchingNextPage}
-              onClick={() => void rules.fetchNextPage()} />
+              onClick={() => readRulesByHand(rules.fetchNextPage)} />
           )}
         </>
       ))}
