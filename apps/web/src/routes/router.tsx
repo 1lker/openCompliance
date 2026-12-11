@@ -867,9 +867,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     context: { session: {} },
     parseSearch: parseUrlSearch,
     stringifySearch: stringifyUrlSearch,
-    // The companion skeleton replaces the screen for exactly as long as its code loads.
-    defaultPendingMs: 0,
-    defaultPendingMinMs: 0,
   });
   installWorkspaceScrollRestoration(router);
   return router;

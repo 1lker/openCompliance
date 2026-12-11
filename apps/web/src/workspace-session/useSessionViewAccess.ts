@@ -47,11 +47,13 @@ export function useSessionViewAccess({
 }) {
   const gatedNavigationRef = useRef(gatedNavigation);
   gatedNavigationRef.current = gatedNavigation;
+  const sessionScopeNameRef = useRef(sessionScopeName);
+  sessionScopeNameRef.current = sessionScopeName;
 
   useEffect(() => {
     if (!sessionView) return;
     const startedNav = navRevision;
-    const startedScope = sessionScopeName;
+    const startedScope = sessionScopeNameRef.current;
     const wasGated = gatedNavigationRef.current;
     if (consumeLanding(attempt)) {
       if (accessRef.current) onScopeVerified(accessRef.current, startedScope);
@@ -102,7 +104,6 @@ export function useSessionViewAccess({
     return () => controller.abort();
   }, [
     sessionView,
-    sessionScopeName,
     attempt,
     navRevision,
     scopeRevision,
