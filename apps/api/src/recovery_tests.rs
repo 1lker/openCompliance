@@ -1019,6 +1019,7 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         database: RecoveryDatabaseState::Current,
         transient_sign_in: RecoveryTransientSignIn::Absent,
         private_evidence: RecoveryPrivateEvidence::Verified,
+        encryption_secret: None,
     };
     let drill_payload = json!({
         "workspaceId": workspace,
@@ -1107,6 +1108,7 @@ async fn restore_drill_records_appear_in_activity_attach_to_controls_and_refuse_
         database: RecoveryDatabaseState::Current,
         transient_sign_in: RecoveryTransientSignIn::Present,
         private_evidence: RecoveryPrivateEvidence::NotReferenced,
+        encryption_secret: None,
     };
     let (status, failed_body) = send(
         &app,
@@ -2479,6 +2481,7 @@ async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale()
                 database: RecoveryDatabaseState::Current,
                 transient_sign_in: RecoveryTransientSignIn::Absent,
                 private_evidence: RecoveryPrivateEvidence::Verified,
+                encryption_secret: None,
             },
             "durationSeconds": 120
         })),
@@ -2502,6 +2505,7 @@ async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale()
                 database: RecoveryDatabaseState::Current,
                 transient_sign_in: RecoveryTransientSignIn::Present,
                 private_evidence: RecoveryPrivateEvidence::NotReferenced,
+                encryption_secret: None,
             },
             "durationSeconds": 90
         })),
