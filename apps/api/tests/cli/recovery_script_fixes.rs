@@ -1897,7 +1897,7 @@ async fn atomic_restore_pause_leaves_no_production_window_and_rolls_back_on_paus
     let base_url = std::env::var(TEST_DATABASE).unwrap();
     let parsed_base = Url::parse(&base_url).unwrap();
     ScratchDatabase::run_with_options(
-        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        &base_url,
         "oc_31814_src",
         4,
         |src_pool, src_options| async move {
@@ -1915,11 +1915,14 @@ async fn atomic_restore_pause_leaves_no_production_window_and_rolls_back_on_paus
                 let path_env = std::env::var("PATH").unwrap_or_default();
                 let temp = tempfile::tempdir().unwrap();
 
-                // Source DB starts pre-migrated from the template; seed a production
-                // installation_identity row and a trigger that fails ONLY when the pause step
-                // updates mode -> 'unconfirmed'. Because pg_restore loads table data before
-                // post-data CREATE TRIGGER, restore.sql loads mode = 'production' and installs the
-                // trigger; pause.sql then triggers the error.
+                // Seed source DB with full migrations, a production installation_identity row, and a
+                // trigger that fails ONLY when the pause step updates mode -> 'unconfirmed'. Because
+                // pg_restore loads table data before post-data CREATE TRIGGER, restore.sql loads
+                // mode = 'production' and installs the trigger; pause.sql then triggers the error.
+                open_compliance_migrations::MIGRATOR
+                    .run(&src_pool)
+                    .await
+                    .unwrap();
                 sqlx::query("INSERT INTO workspaces (id) VALUES ('ws-318-14')")
                     .execute(&src_pool)
                     .await
