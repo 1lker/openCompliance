@@ -670,7 +670,7 @@ fn migration_upload_config_validates_optional_limits_and_directory() {
 }
 
 #[test]
-fn default_staged_upload_survives_a_restart_until_the_sweep_removes_it() {
+fn default_staged_upload_survives_a_restart() {
     use std::{
         io::Read,
         os::unix::fs::{MetadataExt, PermissionsExt},
@@ -706,7 +706,7 @@ fn default_staged_upload_survives_a_restart_until_the_sweep_removes_it() {
         .unwrap();
     assert_eq!(read_back, staged);
 
-    // The expiry sweep of the restarted process unlinks the earlier process's file.
+    // The restarted process unlinks the file the way its expiry sweep does for an expired session.
     remove_staged_file(&restarted, &upload_id);
     assert!(!staged_file_path(&restarted, &upload_id).exists());
 }

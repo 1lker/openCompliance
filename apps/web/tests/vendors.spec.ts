@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { discardDialog } from "./support/discard";
+import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -519,20 +520,15 @@ test("vendor reviews and the review form's document field name the API token for
   }
 
   // Picking a token-uploaded version in the Record review drawer shows the token label in DocumentField immediately.
-  const uploader = person(operator.memberId, "Priya Shah");
-  const memberVersion = {
+  const memberVersion = documentVersion({
     version: 2, digest: `sha256:${"b".repeat(64)}`, sizeBytes: 1024, contentType: "application/pdf", fileName: "soc2-v2.pdf",
-    uploadedByMemberId: operator.memberId, uploadedBy: uploader, uploadedAt: "2026-11-25T10:00:00Z", retentionDueAt: null, tombstonedAt: null,
-  } satisfies components["schemas"]["DocumentVersion"];
+    uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-25T10:00:00Z",
+  });
   const tokenVersions = [
     memberVersion,
     { ...memberVersion, version: 1, digest: `sha256:${"a".repeat(64)}`, fileName: "soc2-v1.pdf", uploadedAt: "2026-11-20T10:00:00Z", uploadedThrough: tokenName },
-  ] satisfies components["schemas"]["DocumentVersion"][];
-  const tokenDocument = {
-    id: "4", title: "SOC 2 Type II report", classification: "internal", ownerMemberId: operator.memberId, owner: uploader,
-    createdByMemberId: operator.memberId, createdBy: uploader, createdAt: "2026-11-20T10:00:00Z", versionCount: 2,
-    currentVersion: memberVersion,
-  } satisfies components["schemas"]["Document"];
+  ];
+  const tokenDocument = apiDocument("4", "SOC 2 Type II report", memberVersion);
   const documentLimits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
   await routeSession(page, operator);
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
