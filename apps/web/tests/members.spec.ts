@@ -327,6 +327,7 @@ test("deactivation confirms with focus on Cancel and stays open after a failure"
   expect(retry).toBe(first);
   const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Quinn Participant" });
   await expect(row.getByText("Ended")).toBeVisible();
+  await expect(row.locator('time[datetime="2026-12-03T10:00:00Z"]')).toHaveText("3 Dec 2026, 10:00 UTC");
   await expect(page.getByRole("button", { name: "Actions for Quinn Participant" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
 });

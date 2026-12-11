@@ -70,7 +70,16 @@ async fn run_input_constraint_violations_return_4xx_across_modules() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn input_constraint_violations_return_4xx_across_modules() {
-    run_input_constraint_violations_return_4xx_across_modules().await;
+    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
+        "audit_engagements",
+        run_input_constraint_violations_return_4xx_across_modules,
+        "SELECT count(*) FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND c.relname = 'audit_engagements'
+           AND con.conname LIKE 'fixture_reject_%'",
+    )
+    .await;
 }
 
 async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratch: ScratchPool) {
@@ -1287,19 +1296,4 @@ async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratc
             "unique violation returned {dup_status} {dup_body}"
         );
     }
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn ddl_isolation_error_contract_4xx_does_not_block_shared_main_readers() {
-    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
-        "audit_engagements",
-        run_input_constraint_violations_return_4xx_across_modules,
-        "SELECT count(*) FROM pg_constraint con
-         JOIN pg_class c ON c.oid = con.conrelid
-         WHERE c.relnamespace = 'public'::regnamespace
-           AND c.relname = 'audit_engagements'
-           AND con.conname LIKE 'fixture_reject_%'",
-    )
-    .await;
 }
