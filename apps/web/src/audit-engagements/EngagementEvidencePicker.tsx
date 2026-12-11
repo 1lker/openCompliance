@@ -158,23 +158,7 @@ export type HeldEvidence = {
   applicabilityStatementId?: string | null;
 };
 
-const CREATE_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
-  { value: "check", label: "Check" },
-  { value: "report", label: "External report" },
-  { value: "manual_evidence", label: "Manual evidence" },
-  { value: "document_version", label: "Document version" },
-  { value: "evidence_request_upload", label: "Evidence upload" },
-  { value: "control", label: "Control" },
-  { value: "prowler", label: "Prowler result" },
-  { value: "policy", label: "Policy" },
-  { value: "applicability_statement", label: "Applicability statement" },
-  { value: "risk", label: "Risk" },
-  { value: "internal_audit", label: "Internal audit" },
-  { value: "management_review", label: "Management review" },
-  { value: "nonconformity", label: "Corrective action" },
-];
-
-const ADD_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
+const EVIDENCE_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
   { value: "check", label: "Check" },
   { value: "report", label: "External report" },
   { value: "manual_evidence", label: "Manual evidence" },
@@ -527,12 +511,12 @@ export function EngagementEvidencePicker({
   const [manualReportId, setManualReportId] = useState("");
   const [manualError, setManualError] = useState("");
 
-  const typeOptions = useMemo(() => {
-    const base = mode === "add" ? ADD_TYPE_OPTIONS : CREATE_TYPE_OPTIONS;
-    return access.workspaceId === "demo"
-      ? base.filter((option) => option.value !== "prowler")
-      : base;
-  }, [access.workspaceId, mode]);
+  const typeOptions = useMemo(
+    () => (access.workspaceId === "demo"
+      ? EVIDENCE_TYPE_OPTIONS.filter((option) => option.value !== "prowler")
+      : EVIDENCE_TYPE_OPTIONS),
+    [access.workspaceId],
+  );
 
   const allowedKindSet = useMemo(
     () => new Set<EvidenceCandidateFilterKind>(typeOptions.map((option) => option.value)),

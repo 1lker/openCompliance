@@ -62,14 +62,13 @@ export type AuditEngagementDetail =
     iso27001Soa?: Iso27001SoaHeader;
     riskSnapshots?: RiskAssessmentSnapshotHeader[];
     frameworkReadiness?: EngagementFrameworkReadiness | null;
+    hasFeedback?: boolean;
     reviewSummary?: ReviewSummary;
     risks?: SelectedRisk[];
     internalAudits?: SelectedInternalAudit[];
     managementReviews?: SelectedManagementReview[];
     nonconformities?: SelectedNonconformity[];
   };
-export type AuditEngagementControl =
-  paths["/api/audit-engagements/{id}/controls/{control_id}/revisions/{revision}"]["get"]["responses"][200]["content"]["application/json"];
 export type SelectedControl = components["schemas"]["SelectedControl"];
 export type PinnedControlApplicability = components["schemas"]["PinnedControlApplicability"];
 export type EngagementFrameworkReadiness = components["schemas"]["EngagementFrameworkReadiness"];

@@ -389,7 +389,7 @@ export function evidenceRequestUploadCandidate(input: {
       version: input.version,
       fileName: input.fileName,
       evidenceOn: input.evidenceOn,
-      ...(input.reviewDecision !== undefined ? { reviewDecision: input.reviewDecision } : {}),
+      reviewDecision: input.reviewDecision ?? "accepted",
       ...(input.uploadedThrough !== undefined ? { uploadedThrough: input.uploadedThrough } : {}),
     },
   };

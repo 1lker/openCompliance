@@ -493,18 +493,23 @@ export function EngagementDetailSheet({
         break;
     }
   }
+  const hasRecordedFeedback = Boolean(
+    detail?.hasFeedback
+    || (detail?.engagement.openFollowUps ?? 0) > 0
+    || detail?.engagement.state === "in_review"
+    || (detail?.reviewSummary && (detail.reviewSummary.accepted > 0 || detail.reviewSummary.flagged > 0)),
+  );
   const hasFeedbackTargets = Boolean(
     requestedSection === "feedback"
     || requestedFollowUpId
     || activeFeedback
-    || inspectedControl
+    || hasRecordedFeedback
     || detail?.selections.length
     || detail?.manualEvidenceSelections?.length
     || detail?.policies?.length
     || detail?.policyRosters?.length
     || detail?.iso27001Soa
-    || detail?.riskSnapshots?.length
-    || (detail?.reviewSummary && (detail.reviewSummary.accepted > 0 || detail.reviewSummary.flagged > 0)),
+    || detail?.riskSnapshots?.length,
   );
   const {
     entries: feedbackEntries,
@@ -635,15 +640,21 @@ export function EngagementDetailSheet({
     const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
     const selectedIsoSoa = canReadPinned ? detail.iso27001Soa : undefined;
     const selectedRiskSnapshots = canReadPinned ? detail.riskSnapshots ?? [] : [];
-    const totalCount = selections.length
+    const selectedCount = selections.length
       + (canReadPinned ? (detail.manualEvidenceSelections?.length ?? 0) : 0)
       + (canReadPinned ? (detail.prowlerEvidence?.length ?? 0) : 0)
       + (canReadPinned ? (detail.documentVersions?.length ?? 0) : 0)
-      + (canReadPinned ? (detail.controls?.length ?? 0) : 0)
-      + (canReadPinned ? (detail.policies?.length ?? 0) : 0)
-      + (canReadPinned ? (detail.policyRosters?.length ?? 0) : 0);
-    const evidenceShown = (!pinnedStatement && !detail.githubWindowSample && !selectedIsoSoa && selectedRiskSnapshots.length === 0)
-      || totalCount > 0;
+      + (canReadPinned ? (detail.controls?.length ?? 0) : 0);
+    const hasGovernancePinned = Boolean(
+      pinnedStatement
+      || detail.githubWindowSample
+      || selectedIsoSoa
+      || selectedRiskSnapshots.length > 0
+      || (canReadPinned && (detail.policies?.length ?? 0) > 0)
+      || (canReadPinned && (detail.policyRosters?.length ?? 0) > 0)
+      || (canReadPinned && (detail.risks?.length ?? 0) > 0),
+    );
+    const evidenceShown = !hasGovernancePinned || selectedCount > 0;
     const hasEvidence = evidenceShown || (operator && !locked);
     if (!hasEvidence) return false;
     if (requestedSection === "evidence") return true;
@@ -876,10 +887,17 @@ export function EngagementDetailSheet({
       scheduleDrawerFocus(() => headingRef.current);
     }
   }
-  const nonPolicyEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length + pinnedControls.length;
-  const totalEvidenceCount = nonPolicyEvidenceCount + pinnedPolicies.length + pinnedPolicyRosters.length;
-  const evidenceShown = (!pinnedStatement && !detail.githubWindowSample && !selectedIsoSoa && selectedRiskSnapshots.length === 0)
-    || totalEvidenceCount > 0;
+  const selectedEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length + pinnedControls.length;
+  const hasGovernancePinned = Boolean(
+    pinnedStatement
+    || detail.githubWindowSample
+    || selectedIsoSoa
+    || selectedRiskSnapshots.length > 0
+    || pinnedPolicies.length > 0
+    || pinnedPolicyRosters.length > 0
+    || (canReadPinned && (detail.risks?.length ?? 0) > 0),
+  );
+  const evidenceShown = !hasGovernancePinned || selectedEvidenceCount > 0;
   const canAddEvidence = operator && !locked;
   const heldPolicyIds = [...new Set(pinnedPolicies.map((policy) => policy.policyId))];
   const heldFrozenPolicyCount = pinnedPolicies.filter((policy) => policy.frozen).length;
@@ -944,14 +962,7 @@ export function EngagementDetailSheet({
   const showPinnedPanel = evidenceShown && (
     selections.length > 0
     || isInvalidItem
-    || (
-      !manualSelections.length
-      && !prowlerEvidence.length
-      && !documentVersions.length
-      && !pinnedControls.length
-      && !pinnedPolicies.length
-      && !pinnedPolicyRosters.length
-    )
+    || selectedEvidenceCount === 0
   );
   const showReviewerFeedback = access.role === "reviewer" && !locked && activeSelection && !isInvalidItem
     && !activeSelection.withdrawnAt
@@ -1180,7 +1191,7 @@ export function EngagementDetailSheet({
           heldNonconformityIds={(detail.nonconformities ?? []).map((item) => item.id)}
           heldIsoSoaVersionId={selectedIsoSoa?.id ?? null}
           heldRiskSnapshotIds={selectedRiskSnapshots.map((item) => item.id)}
-          heldCount={nonPolicyEvidenceCount
+          heldCount={selectedEvidenceCount
             + heldPolicyCount + pinnedPolicyRosters.length
             + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
             + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)
@@ -1326,11 +1337,8 @@ export function EngagementDetailSheet({
       <OverlayPresence value={inspectedControl}>
         {(activeControl) => (
           <ControlInspectDrawer
-            access={access}
-            engagementId={engagement.id}
-            target={activeControl}
-            summary={pinnedControls.find((control) =>
-              control.controlId === activeControl.controlId && control.revision === activeControl.revision)}
+            control={pinnedControls.find((control) =>
+              control.controlId === activeControl.controlId && control.revision === activeControl.revision) ?? null}
             isOpen={!activeFeedback}
             canReview={access.role === "reviewer" && !locked}
             canRespond={operator && !locked}
@@ -1346,11 +1354,6 @@ export function EngagementDetailSheet({
               clearActiveDrawers();
               onOpenFollowUp(followUpId);
             }}
-            onEngagementMissing={() => {
-              setInspectedControl(null);
-              refreshDetail();
-            }}
-            onAuthFailure={onAuthFailure}
           />
         )}
       </OverlayPresence>
@@ -1430,7 +1433,7 @@ export function EngagementDetailSheet({
         label: "Selected evidence",
         endContent: (
           <Text type="supporting" color="secondary" hasTabularNumbers>
-            {totalEvidenceCount}
+            {selectedEvidenceCount}
           </Text>
         ),
       }]
@@ -1478,26 +1481,21 @@ export function EngagementDetailSheet({
       + detail.reviewSummary.flagged
       + detail.reviewSummary.notProvided
     : 0;
-  const hasReviewSummary = Boolean(
-    detail.reviewSummary
-    && (reviewSummaryTotal > 0
-      || selections.length > 0
-      || pinnedPolicies.length > 0
-      || pinnedPolicyRosters.length > 0
-      || documentVersions.length > 0
-      || pinnedControls.length > 0),
-  );
-  const evidenceSummaryItems: readonly (ReactNode | false)[] = totalEvidenceCount === 0
-    ? ["No evidence selected yet"]
-    : [
-        pluralCount(totalEvidenceCount, "item"),
-        hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.accepted} accepted` : false,
-        hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.waitingForReview} waiting for review` : false,
-        hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.flagged} flagged` : false,
-        hasReviewSummary && detail.reviewSummary && detail.reviewSummary.notProvided > 0
-          ? `${detail.reviewSummary.notProvided} not provided`
-          : false,
-      ];
+  const hasReviewSummary = Boolean(canReadPinned && detail.reviewSummary && reviewSummaryTotal > 0);
+  const checkCount = selections.filter((selection) => selection.kind === "check").length;
+  const reportCount = selections.length - checkCount;
+  const selectedEvidenceParts = [
+    checkCount > 0 ? pluralCount(checkCount, "check") : false,
+    reportCount > 0 ? pluralCount(reportCount, "external report") : false,
+    manualSelections.length > 0 ? pluralCount(manualSelections.length, "manual evidence item") : false,
+    prowlerEvidence.length > 0 ? pluralCount(prowlerEvidence.length, "Prowler result") : false,
+    documentVersions.length > 0 ? pluralCount(documentVersions.length, "document") : false,
+    pinnedControls.length > 0 ? pluralCount(pinnedControls.length, "control") : false,
+  ].filter((item): item is string => Boolean(item));
+  const evidenceSummaryItems: readonly (ReactNode | false)[] =
+    selectedEvidenceParts.length > 0
+      ? selectedEvidenceParts
+      : [hasGovernancePinned || reviewSummaryTotal > 0 ? "0 items" : "No evidence selected yet"];
 
   const govRecordCount = canReadPinned
     ? (detail.internalAudits?.length ?? 0)
@@ -1617,6 +1615,10 @@ export function EngagementDetailSheet({
           facts={facts}
           overlays={overlays}
         >
+          {hasReviewSummary && detail.reviewSummary && (
+            <EngagementReviewSummary summary={detail.reviewSummary} />
+          )}
+
           {isOverview && (
             <Region title="Overview" headingId="engagement-overview-heading" level={2}>
               <Rows aria-label="Engagement sections">
@@ -1667,17 +1669,13 @@ export function EngagementDetailSheet({
 
           {showEvidence && (
             <Region
-              title={`Selected evidence (${totalEvidenceCount})`}
+              title={`Selected evidence (${selectedEvidenceCount})`}
               headingId="selected-evidence-heading"
               level={2}
               isFocusTarget
               actions={addEvidence}
             >
-              <ContentStack>
-                {hasReviewSummary && detail.reviewSummary && (
-                  <EngagementReviewSummary summary={detail.reviewSummary} />
-                )}
-                {selections.length > 0 && (
+              {selections.length > 0 && (
                   <Rows aria-label="Pinned checks and reports">
                     {selections.map((selection) => {
                       const key = selectionKey(selection);
@@ -1775,7 +1773,6 @@ export function EngagementDetailSheet({
                     })}
                   </Rows>
                 )}
-              </ContentStack>
             </Region>
           )}
 

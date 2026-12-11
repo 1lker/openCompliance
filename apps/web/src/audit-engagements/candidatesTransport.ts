@@ -252,8 +252,8 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         throw new ControlScopeError();
       }
       if (
-        value.reviewDecision !== undefined
-        && (typeof value.reviewDecision !== "string" || value.reviewDecision.trim() === "")
+        value.reviewDecision !== "accepted"
+        && value.reviewDecision !== "follow_up_requested"
       ) {
         throw new ControlScopeError();
       }
@@ -274,7 +274,7 @@ function decodeDetail(value: unknown): EvidenceCandidateDetail {
         version: value.version,
         fileName: value.fileName,
         evidenceOn: value.evidenceOn,
-        ...(value.reviewDecision !== undefined ? { reviewDecision: value.reviewDecision } : {}),
+        reviewDecision: value.reviewDecision,
         ...(value.uploadedThrough !== undefined ? { uploadedThrough: value.uploadedThrough } : {}),
       };
     }

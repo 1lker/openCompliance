@@ -56,7 +56,6 @@ import {
 import {
   type AuditCheckEvidence,
   type AuditEngagement,
-  type AuditEngagementControl,
   type AuditEngagementDetail,
   type AuditEngagementPage,
   type AuditEngagementPolicyResponse,
@@ -565,6 +564,10 @@ export async function getAuditEngagement(
   if (frameworkReadiness !== undefined && frameworkReadiness !== null && !isEngagementFrameworkReadiness(frameworkReadiness)) {
     throw new Error("Invalid audit engagement detail");
   }
+  if (payload.hasFeedback !== undefined && typeof payload.hasFeedback !== "boolean") {
+    throw new ControlScopeError();
+  }
+  const hasFeedback = payload.hasFeedback === true;
   const reviewSummary = payload.reviewSummary === undefined ? undefined : decodeReviewSummary(payload.reviewSummary);
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
@@ -602,30 +605,9 @@ export async function getAuditEngagement(
     ...(managementReviews.length ? { managementReviews } : {}),
     ...(nonconformities.length ? { nonconformities } : {}),
     ...(frameworkReadiness != null ? { frameworkReadiness } : {}),
+    ...(hasFeedback ? { hasFeedback: true } : {}),
     ...(reviewSummary && { reviewSummary }),
   };
-}
-
-export async function readAuditControlRevision(
-  access: WorkspaceAccess,
-  engagementId: string,
-  controlId: string,
-  revision: number,
-  signal: AbortSignal,
-): Promise<AuditEngagementControl> {
-  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/controls/${encodeURIComponent(controlId)}/revisions/${revision}`;
-  const payload = await fetchJson(path, { method: "GET", signal });
-  if (
-    !isRecord(payload)
-    || !isMember(payload.access)
-    || !sameMemberScope(payload.access, access)
-    || !isSelectedControl(payload.control)
-    || payload.control.controlId !== controlId
-    || payload.control.revision !== revision
-  ) {
-    throw new ControlScopeError();
-  }
-  return { access: payload.access, control: payload.control };
 }
 
 export async function readAuditStatement(

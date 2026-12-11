@@ -1,6 +1,7 @@
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { Facts, InlineFacts, TightStack } from "../ui/layout";
+import { Region } from "../ui/Region";
 import type { ReviewEvidenceKind, ReviewKindSummary, ReviewSummary } from "./types";
 
 const KIND_LABELS: Record<ReviewEvidenceKind, readonly [singular: string, plural: string]> = {
@@ -30,30 +31,33 @@ function formatKindSummary(entry: ReviewKindSummary): string {
 }
 
 /**
- * Review-state summary rendered above Selected evidence: counts across every pinned evidence kind
- * from the engagement's feedback ledger, plus a compact breakdown by evidence kind.
+ * Engagement-wide review-state summary rendered above the active engagement section: counts across
+ * every pinned reviewable evidence kind from the engagement's feedback ledger, plus a compact
+ * breakdown by evidence kind.
  */
 export function EngagementReviewSummary({ summary }: { summary: ReviewSummary }) {
   const byKind = summary.byKind ?? [];
   return (
-    <TightStack>
-      <Facts placement="page" aria-label="Review summary">
-        <MetadataListItem label="Accepted">
-          <Text hasTabularNumbers>{summary.accepted}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Waiting for review">
-          <Text hasTabularNumbers>{summary.waitingForReview}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Flagged">
-          <Text hasTabularNumbers>{summary.flagged}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Not provided">
-          <Text hasTabularNumbers>{summary.notProvided}</Text>
-        </MetadataListItem>
-      </Facts>
-      {byKind.length > 0 && (
-        <InlineFacts items={byKind.map(formatKindSummary)} />
-      )}
-    </TightStack>
+    <Region title="Review summary" headingId="engagement-review-summary-heading" level={2}>
+      <TightStack>
+        <Facts placement="page">
+          <MetadataListItem label="Accepted">
+            <Text hasTabularNumbers>{summary.accepted}</Text>
+          </MetadataListItem>
+          <MetadataListItem label="Waiting for review">
+            <Text hasTabularNumbers>{summary.waitingForReview}</Text>
+          </MetadataListItem>
+          <MetadataListItem label="Flagged">
+            <Text hasTabularNumbers>{summary.flagged}</Text>
+          </MetadataListItem>
+          <MetadataListItem label="Not provided">
+            <Text hasTabularNumbers>{summary.notProvided}</Text>
+          </MetadataListItem>
+        </Facts>
+        {byKind.length > 0 && (
+          <InlineFacts items={byKind.map(formatKindSummary)} />
+        )}
+      </TightStack>
+    </Region>
   );
 }

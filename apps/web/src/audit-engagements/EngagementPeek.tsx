@@ -143,7 +143,14 @@ export function EngagementPeek({
     { label: "Selected evidence", count: `${evidenceCount}` },
     { label: "Audit team", count: teamSummary(detail.engagement) },
     ...(detail.policies?.length ? [{ label: "Policies", count: `${detail.policies.length}` }] : []),
+    ...(detail.policyRosters?.length
+      ? [{ label: "Policy rosters", count: `${detail.policyRosters.length}` }]
+      : []),
     ...(detail.risks?.length ? [{ label: "Risks", count: `${detail.risks.length}` }] : []),
+    ...(detail.iso27001Soa ? [{ label: "ISO 27001 SoA", count: "1" }] : []),
+    ...(detail.riskSnapshots?.length
+      ? [{ label: "Risk snapshots", count: `${detail.riskSnapshots.length}` }]
+      : []),
     ...(detail.internalAudits?.length
       ? [{ label: "Internal audits", count: `${detail.internalAudits.length}` }]
       : []),
@@ -159,6 +166,12 @@ export function EngagementPeek({
     ...(detail.applicabilityStatement ? [{ label: "Applicability statement", count: "1" }] : []),
     ...(detail.githubWindowSample ? [{ label: "GitHub collection window", count: "1" }] : []),
   ] : [];
+  const reviewSummaryTotal = detail?.reviewSummary
+    ? detail.reviewSummary.accepted
+      + detail.reviewSummary.waitingForReview
+      + detail.reviewSummary.flagged
+      + detail.reviewSummary.notProvided
+    : 0;
 
   return (
     <>
@@ -270,9 +283,10 @@ export function EngagementPeek({
               )}
               {detail && (
                 <>
-                  {detail.selections.length > 0 && detail.reviewSummary && (
+                  {reviewSummaryTotal > 0 && detail.reviewSummary && (
                     <Text type="supporting" color="secondary" hasTabularNumbers>
                       Accepted {detail.reviewSummary.accepted} · Waiting for review {detail.reviewSummary.waitingForReview} · Flagged {detail.reviewSummary.flagged}
+                      {detail.reviewSummary.notProvided > 0 ? ` · Not provided ${detail.reviewSummary.notProvided}` : ""}
                     </Text>
                   )}
                   <Rows aria-label="Engagement sections">

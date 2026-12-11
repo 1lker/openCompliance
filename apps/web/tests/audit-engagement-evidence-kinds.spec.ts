@@ -264,6 +264,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
     const summary = computeSummary(state);
     return {
       ...engagementBase,
+      state: state.feedback.length > 0 ? "in_review" : "released",
       reviewItems: summary.accepted + summary.flagged + summary.waitingForReview,
       itemsToReview: summary.waitingForReview,
     };
@@ -354,6 +355,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
       documentVersions: state.documentVersions,
       controls: state.controls,
       frameworkReadiness: currentAccess.role === "operator" ? readiness : null,
+      hasFeedback: state.feedback.length > 0,
       reviewSummary: computeSummary(state),
     },
   }));
@@ -376,9 +378,6 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
     }
     return route.fulfill({ status: 201, json: currentEngagement() });
   });
-  await page.route("**/api/audit-engagements/eng-kinds/controls/12/revisions/1", (route) => route.fulfill({
-    json: { access: currentAccess, control: pinnedControl },
-  }));
   await page.route("**/api/audit-engagements/eng-kinds/policies/49/revisions/1", (route) => route.fulfill({
     json: { access: currentAccess, policy: pinnedPolicyDetail },
   }));
@@ -447,9 +446,10 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
     evidenceRequestUploadSelections: [{ controlId: "12", evidenceRequestId: "801", attempt: 1 }],
   });
 
-  const operatorSummary = page.getByLabel("Review summary");
+  const operatorSummary = page.getByRole("region", { name: "Review summary", exact: true });
   await expect(operatorSummary).toContainText(/Accepted\s*0/);
   await expect(operatorSummary).toContainText(/Waiting for review\s*4/);
+  await expect(detail.getByRole("region", { name: "Selected evidence (3)", exact: true })).toBeVisible();
   await expect(detail.getByRole("region", { name: "Documents" })).toContainText("Q1 Access Review");
   await expect(detail.getByRole("region", { name: "Documents" })).toContainText("Privileged Access Export");
   await expect(detail.getByRole("region", { name: "Documents" })).toContainText("Evidence upload");
@@ -464,7 +464,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
   await expect(detail).not.toContainText("75% · 24 of 32");
   await expect(detail.getByRole("button", { name: "Set audit type" })).toHaveCount(0);
 
-  const reviewerSummary = page.getByLabel("Review summary");
+  const reviewerSummary = page.getByRole("region", { name: "Review summary", exact: true });
   await expect(reviewerSummary).toContainText(/Accepted\s*0/);
   await expect(reviewerSummary).toContainText(/Waiting for review\s*4/);
   await expect(reviewerSummary).toContainText(/Flagged\s*0/);
@@ -511,9 +511,236 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
   await expect(polDispDrawer).toHaveCount(0);
   await policyDrawer.getByRole("button", { name: "Close" }).click();
 
-  // Returning to Selected evidence shows the updated summary across all kinds.
-  await page.getByRole("navigation", { name: "Audit engagement sections" }).getByRole("link", { name: /^Selected evidence/ }).click();
+  // Review summary stays visible on Policies & scope and updates live after policy acceptance.
   await expect(reviewerSummary).toContainText(/Accepted\s*2/);
   await expect(reviewerSummary).toContainText(/Waiting for review\s*1/);
   await expect(reviewerSummary).toContainText(/Flagged\s*1/);
+});
+
+test("governance-only engagement shows review summary with consistent counts and zero feedback reads", async ({ page }) => {
+  let currentAccess: WorkspaceAccess = reviewer;
+  let feedbackReads = 0;
+
+  const statement = {
+    id: "91",
+    title: "SOC 2 Applicability Statement",
+    createdAt: "2026-01-15T10:00:00Z",
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    entryCount: 1,
+    entries: [],
+  };
+  const engagement = {
+    id: "eng-gov-only",
+    workspaceId: operator.workspaceId,
+    title: "Governance-Only Engagement",
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-04-01",
+    asOfOn: null,
+    periodState: "ended",
+    assuranceType: "soc2_type2",
+    lifecycle: "active",
+    scopeEntries: [],
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    createdAt: "2026-01-01T09:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+    state: "released",
+    releasedAt: "2026-01-02T09:00:00Z",
+    completedAt: null,
+    accessStartsOn: "2026-01-01",
+    accessEndsOn: "9999-12-31",
+    activeReviewers: 1,
+    removedReviewers: 0,
+    reviewItems: 1,
+    itemsToReview: 1,
+    openFollowUps: 0,
+    invitedByDisplayName: "Priya Shah",
+    restrictedExportClasses: [],
+  };
+  const reviewSummary: ReviewSummary = {
+    accepted: 0,
+    flagged: 0,
+    waitingForReview: 1,
+    notProvided: 0,
+    byKind: [
+      {
+        kind: "applicability_statement",
+        total: 1,
+        accepted: 0,
+        waitingForReview: 1,
+        flagged: 0,
+        notProvided: 0,
+      },
+    ],
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: currentAccess, engagements: [engagement], nextAfter: null },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-gov-only$/, (route) => route.fulfill({
+    json: {
+      access: currentAccess,
+      engagement,
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true })],
+      selections: [],
+      applicabilityStatement: statement,
+      reviewSummary,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-gov-only/feedback*", (route) => {
+    feedbackReads += 1;
+    return route.fulfill({ json: { access: currentAccess, entries: [], nextBefore: null } });
+  });
+  await page.route("**/api/audit-engagements/eng-gov-only/continuity*", (route) => route.fulfill({
+    json: {
+      access: currentAccess,
+      from: "2026-01-01T00:00:00Z",
+      until: "2026-04-01T00:00:00Z",
+      githubConnected: false,
+      uncheckedConnectors: [],
+      checks: [],
+    },
+  }));
+
+  // Reviewer sees the engagement-wide Review summary even with no Selected evidence tab, and zero /feedback reads occur.
+  await page.goto("/?view=engagements&engagement=eng-gov-only");
+  const summaryRegion = page.getByRole("region", { name: "Review summary", exact: true });
+  await expect(summaryRegion).toBeVisible();
+  await expect(summaryRegion).toContainText(/Waiting for review\s*1/);
+  await expect(summaryRegion).toContainText("1 applicability statement");
+  await expect(
+    page.getByRole("navigation", { name: "Audit engagement sections" }).getByRole("link", { name: /^Selected evidence/ }),
+  ).toHaveCount(0);
+  expect(feedbackReads).toBe(0);
+
+  // Operator Overview does not falsely say "No evidence selected yet" while a reviewable governance item is pinned.
+  currentAccess = operator;
+  await page.goto("/?view=engagements&engagement=eng-gov-only");
+  await expect(summaryRegion).toBeVisible();
+  const overview = page.getByRole("region", { name: "Overview", exact: true });
+  await expect(overview).not.toContainText("No evidence selected yet");
+  await expect(overview).toContainText("Applicability statement");
+  expect(feedbackReads).toBe(0);
+});
+
+test("follow-up without disposition on a pinned control keeps Reviewer feedback reachable without unnecessary feedback reads", async ({ page }) => {
+  let currentAccess: WorkspaceAccess = reviewer;
+  let feedbackReads = 0;
+  const feedback: AuditFeedbackEvent[] = [];
+
+  function currentEngagement() {
+    const openFollowUps = feedback.filter((entry) => entry.kind === "follow_up").length;
+    return {
+      id: "eng-ctrl-followup",
+      workspaceId: operator.workspaceId,
+      title: "Control Follow-Up Engagement",
+      periodFrom: "2026-01-01",
+      periodUntil: "2026-04-01",
+      asOfOn: null,
+      periodState: "ended",
+      assuranceType: "soc2_type2",
+      lifecycle: "active",
+      scopeEntries: [],
+      createdByMemberId: operator.memberId,
+      createdBy: person(operator.memberId, "Priya Shah"),
+      createdAt: "2026-01-01T09:00:00Z",
+      revokedAt: null,
+      revokedByMemberId: null,
+      state: feedback.length > 0 ? "in_review" : "released",
+      releasedAt: "2026-01-02T09:00:00Z",
+      completedAt: null,
+      accessStartsOn: "2026-01-01",
+      accessEndsOn: "9999-12-31",
+      activeReviewers: 1,
+      removedReviewers: 0,
+      reviewItems: 1,
+      itemsToReview: 1,
+      openFollowUps,
+      invitedByDisplayName: "Priya Shah",
+      restrictedExportClasses: [],
+    };
+  }
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: currentAccess, engagements: [currentEngagement()], nextAfter: null },
+  }));
+  await page.route(/\/api\/audit-engagements\/eng-ctrl-followup$/, (route) => route.fulfill({
+    json: {
+      access: currentAccess,
+      engagement: currentEngagement(),
+      reviewers: [reviewerRecord(reviewer.memberId, "Daniel Okafor", { lead: true })],
+      selections: [],
+      controls: [pinnedControl],
+      hasFeedback: feedback.length > 0,
+      reviewSummary: {
+        accepted: 0,
+        flagged: 0,
+        waitingForReview: 1,
+        notProvided: 0,
+        byKind: [
+          {
+            kind: "control",
+            total: 1,
+            accepted: 0,
+            waitingForReview: 1,
+            flagged: 0,
+            notProvided: 0,
+          },
+        ],
+      },
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-ctrl-followup/feedback*", (route) => {
+    if (route.request().method() === "GET") {
+      feedbackReads += 1;
+      return route.fulfill({ json: { access: currentAccess, entries: feedback, nextBefore: null } });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const event: AuditFeedbackEvent = {
+      id: "fu-1",
+      kind: "follow_up",
+      selection: body.selection as AuditFeedbackEvent["selection"],
+      followUpId: "fu-1",
+      disposition: null,
+      message: String(body.prompt ?? ""),
+      authorMemberId: currentAccess.memberId,
+      authorDisplayName: "Daniel Okafor",
+      author: person(currentAccess.memberId, "Daniel Okafor"),
+      authorRole: "reviewer",
+      recordedAt: "2026-04-02T10:00:00Z",
+    };
+    feedback.push(event);
+    return route.fulfill({ status: 201, json: event });
+  });
+
+  // 1. Before any feedback exists, loading the control-only engagement issues zero /feedback reads.
+  await page.goto("/?view=engagements&engagement=eng-ctrl-followup&section=evidence");
+  const detail = page.locator("#engagement-detail");
+  await expect(detail.getByRole("region", { name: "Controls (1)" })).toContainText(pinnedControl.title);
+  expect(feedbackReads).toBe(0);
+
+  // 2. Reviewer opens ControlInspectDrawer (zero extra GET) and opens a follow-up with no disposition.
+  await detail.getByRole("button", { name: "Inspect Quarterly Access Review, revision 1" }).click();
+  const ctrlDrawer = page.getByRole("dialog", { name: pinnedControl.title });
+  await expect(ctrlDrawer).toContainText(pinnedControl.objective);
+  await ctrlDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
+  const followUpDrawer = page.getByRole("dialog", { name: "Open follow-up question" });
+  await followUpDrawer.getByLabel("Follow-up prompt").fill("Confirm who signed off Q1 revocations.");
+  await followUpDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
+  await expect(followUpDrawer).toHaveCount(0);
+  await ctrlDrawer.getByRole("button", { name: "Close" }).click();
+
+  // 3. Operator reloads the engagement: Reviewer feedback is reachable in nav and Overview, showing the follow-up.
+  currentAccess = operator;
+  await page.goto("/?view=engagements&engagement=eng-ctrl-followup");
+  const nav = page.getByRole("navigation", { name: "Audit engagement sections" });
+  const feedbackLink = nav.getByRole("link", { name: "Reviewer feedback", exact: true });
+  await expect(feedbackLink).toBeVisible();
+  await expect(page.getByRole("region", { name: "Overview", exact: true })).toContainText("1 open follow-up");
+  await feedbackLink.click();
+  await expect(detail.getByRole("region", { name: "Feedback ledger" })).toContainText("Confirm who signed off Q1 revocations.");
 });
