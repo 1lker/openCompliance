@@ -2,24 +2,26 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { packKeys, packsQuery } from "../framework-packs/queries";
+import { gapsQuery, invalidatePackReads, packKeys, packsQuery } from "../framework-packs/queries";
 import {
-  mapControl, packKey, readGaps, type PackKey, type PackSummary, type Requirement,
+  mapControl, packKey, type PackKey, type PackSummary,
 } from "../framework-packs/transport";
-import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
-import { apiErrorCode } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
-import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
+import {
+  RecordPicker, SelectionTray, usePickerSelection, type PickerRecord, type TrayItem,
+} from "../ui/pickers/RecordPicker";
 import { CoverageText } from "../ui/status/CoverageText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { requirementKey, type ControlRequirement } from "./controlRequirementTransport";
+import type { ReloadOutcome } from "./useControlRequirements";
 
 type CoverageFilter = "no_control" | "mapped";
 
@@ -45,6 +47,7 @@ export default function MapRequirementDrawer({
   isOpen,
   onClose,
   onMapped,
+  onSyncMappings,
   onScopeFailure,
 }: {
   access: WorkspaceAccess;
@@ -54,17 +57,15 @@ export default function MapRequirementDrawer({
   isOpen: boolean;
   onClose: () => void;
   onMapped: (pack: PackKey, mapped: readonly { identifier: string; title: string }[]) => void;
+  onSyncMappings: () => Promise<ReloadOutcome>;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
   const queryClient = useQueryClient();
   const [selectedPackKey, setSelectedPackKey] = useState<string>();
-  const [requirements, setRequirements] = useState<Requirement[]>();
-  const [loadingReqs, setLoadingReqs] = useState(false);
-  const [reqsError, setReqsError] = useState("");
-  const [reqsAttempt, setReqsAttempt] = useState(0);
   const [search, setSearch] = useState("");
   const [coverageFilter, setCoverageFilter] = useState<CoverageFilter[]>([]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const { selectedIds, selectedSet, setSelectedIds, toggleOne, toggleMany, removeKey, clear } = usePickerSelection();
+  const [mappedInSession, setMappedInSession] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requests = useRef(new Map<string, string>());
@@ -75,7 +76,7 @@ export default function MapRequirementDrawer({
   const packs = useQuery({ ...packsQuery(access), enabled: isOpen });
   const packsFailure = packs.error;
   useLayoutEffect(() => {
-    if (packsFailure && isScopeFailure(packsFailure)) {
+    if (packsFailure && isAuthError(packsFailure)) {
       onScopeFailureRef.current(packsFailure);
     }
   }, [packsFailure]);
@@ -100,21 +101,34 @@ export default function MapRequirementDrawer({
     [activePacks, selectedPackKey],
   );
 
+  const gaps = useQuery(
+    isOpen && chosenPack
+      ? gapsQuery(access, chosenPack)
+      : { queryKey: [...packKeys.all(access), "gaps", "idle"] as const, queryFn: skipToken },
+  );
+  const gapsFailure = gaps.error;
+  useLayoutEffect(() => {
+    if (!gapsFailure) return;
+    if (isAuthError(gapsFailure)) {
+      onScopeFailureRef.current(gapsFailure);
+    } else if (apiErrorCode(gapsFailure) === "pack_inactive" || (gapsFailure instanceof ApiError && gapsFailure.status === 404)) {
+      void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+    }
+  }, [access, gapsFailure, queryClient]);
+
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
     lifetime.current = controller;
     setSelectedPackKey(undefined);
-    setRequirements(undefined);
-    setLoadingReqs(false);
-    setReqsError("");
     setSearch("");
     setCoverageFilter([]);
-    setSelectedIds([]);
+    clear();
+    setMappedInSession([]);
     setError("");
     requests.current.clear();
     return () => controller.abort();
-  }, [isOpen]);
+  }, [clear, isOpen]);
 
   useEffect(() => {
     if (!isOpen || activePacks.length === 0) return;
@@ -124,40 +138,19 @@ export default function MapRequirementDrawer({
     });
   }, [isOpen, activePacks]);
 
-  useEffect(() => {
-    if (!isOpen || !chosenPack) {
-      setRequirements(undefined);
-      setLoadingReqs(false);
-      setReqsError("");
-      return;
-    }
-    const controller = new AbortController();
-    const signal = controller.signal;
-    setRequirements(undefined);
-    setLoadingReqs(true);
-    setReqsError("");
-    void readGaps(access, chosenPack, withRequestTimeout(signal)).then((view) => {
-      if (signal.aborted) return;
-      setRequirements(view.requirements);
-      setLoadingReqs(false);
-    }).catch((failure: unknown) => {
-      if (signal.aborted) return;
-      setLoadingReqs(false);
-      if (isScopeFailure(failure)) {
-        onScopeFailureRef.current(failure);
-      } else if (apiErrorCode(failure) === "pack_inactive") {
-        setReqsError("This framework pack is no longer active.");
-        void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
-      } else {
-        setReqsError("Could not load framework requirements.");
-      }
-    });
-    return () => controller.abort();
-  }, [access, chosenPack, isOpen, queryClient, reqsAttempt]);
+  const requirements = gaps.data?.requirements;
+  const loadingReqs = Boolean(chosenPack) && gaps.isPending;
+  const reqsError = gapsFailure && !isAuthError(gapsFailure)
+    ? apiErrorCode(gapsFailure) === "pack_inactive"
+      ? "This framework pack is no longer active."
+      : gapsFailure instanceof ApiError && gapsFailure.status === 404
+        ? "This framework pack is no longer available."
+        : "Could not load framework requirements."
+    : "";
 
   const mappedKeys = useMemo(
-    () => new Set(existingRequirements.map(requirementKey)),
-    [existingRequirements],
+    () => new Set([...existingRequirements.map(requirementKey), ...mappedInSession]),
+    [existingRequirements, mappedInSession],
   );
 
   const byIdentifier = useMemo(
@@ -169,6 +162,9 @@ export default function MapRequirementDrawer({
     if (!chosenPack || !requirements) return [];
     return requirements.filter((requirement) => {
       if (requirement.state === "section") return false;
+      if (requirement.controls.some((mappedControl) => mappedControl.controlId === controlId)) {
+        return false;
+      }
       const key = requirementKey({
         origin: chosenPack.origin,
         framework: chosenPack.framework,
@@ -177,7 +173,7 @@ export default function MapRequirementDrawer({
       });
       return !mappedKeys.has(key);
     });
-  }, [chosenPack, mappedKeys, requirements]);
+  }, [chosenPack, controlId, mappedKeys, requirements]);
 
   const needle = search.trim().toLowerCase();
   const visibleRequirements = useMemo(
@@ -209,44 +205,21 @@ export default function MapRequirementDrawer({
     };
   }), [byIdentifier, chosenPack?.name, visibleRequirements]);
 
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const trayItems: TrayItem[] = useMemo(() => selectedIds.map((identifier) => {
     const requirement = byIdentifier.get(identifier);
     return {
       key: identifier,
       label: requirement ? `${requirement.identifier} ${requirement.title}` : identifier,
-      onRemove: () => setSelectedIds((current) => current.filter((item) => item !== identifier)),
+      onRemove: () => removeKey(identifier),
     };
-  }), [byIdentifier, selectedIds]);
+  }), [byIdentifier, removeKey, selectedIds]);
 
   function handlePackChange(next: string | undefined) {
     setSelectedPackKey(next);
-    setSelectedIds([]);
+    clear();
     setSearch("");
     setCoverageFilter([]);
     setError("");
-  }
-
-  function toggleOne(record: PickerRecord, checked: boolean) {
-    setSelectedIds((current) => {
-      if (checked) return current.includes(record.key) ? current : [...current, record.key];
-      return current.filter((item) => item !== record.key);
-    });
-  }
-
-  function toggleMany(rows: PickerRecord[], checked: boolean) {
-    const keys = rows.map((row) => row.key);
-    setSelectedIds((current) => {
-      if (checked) {
-        const next = [...current];
-        for (const key of keys) {
-          if (!next.includes(key)) next.push(key);
-        }
-        return next;
-      }
-      const removed = new Set(keys);
-      return current.filter((item) => !removed.has(item));
-    });
   }
 
   async function submit() {
@@ -269,22 +242,47 @@ export default function MapRequirementDrawer({
         const idx = remaining.indexOf(identifier);
         if (idx >= 0) remaining.splice(idx, 1);
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
-        queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, chosenPack) }),
-      ]);
+      await invalidatePackReads(queryClient, access, chosenPack);
       onMapped(chosenPack, completed);
     } catch (failure) {
-      if (signal.aborted || onScopeFailureRef.current(failure)) return;
+      if (signal.aborted) return;
+      if (isAuthError(failure) && onScopeFailureRef.current(failure)) return;
       if (completed.length > 0) {
+        const completedKeys = completed.map((item) => requirementKey({
+          origin: chosenPack.origin,
+          framework: chosenPack.framework,
+          edition: chosenPack.edition,
+          requirementIdentifier: item.identifier,
+        }));
+        setMappedInSession((current) => [...current, ...completedKeys]);
         setSelectedIds(remaining);
-        void Promise.all([
-          queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
-          queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, chosenPack) }),
-        ]);
+        void invalidatePackReads(queryClient, access, chosenPack);
       }
       const code = apiErrorCode(failure);
-      if (code === "pack_inactive") {
+      if (failure instanceof ApiError && failure.status === 404) {
+        const outcome = await onSyncMappings();
+        if (signal.aborted || outcome === "access") return;
+        void invalidatePackReads(queryClient, access, chosenPack);
+        if (completed.length > 0) {
+          const mappedText = completed.length === 1 ? "1 requirement was mapped" : `${completed.length} requirements were mapped`;
+          const remainText = remaining.length === 1 ? "1 remains" : `${remaining.length} remain`;
+          setError(`${mappedText}, and ${remainText}. That requirement or framework is no longer available.`);
+        } else {
+          setError("This requirement or framework is no longer available.");
+        }
+        return;
+      }
+      if (completed.length > 0) {
+        void onSyncMappings();
+        const mappedText = completed.length === 1 ? "1 requirement was mapped" : `${completed.length} requirements were mapped`;
+        const remainText = remaining.length === 1 ? "1 remains" : `${remaining.length} remain`;
+        if (code === "pack_inactive") {
+          setError(`${mappedText}, and ${remainText}. This framework pack is no longer active.`);
+        } else {
+          setError(`${mappedText}, and ${remainText}. Try again.`);
+        }
+      } else if (code === "pack_inactive") {
+        void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
         setError("This framework pack is no longer active.");
       } else {
         setError("Could not map the requirement. Try again.");
@@ -294,7 +292,7 @@ export default function MapRequirementDrawer({
     }
   }
 
-  const packsError = packs.isError && !isScopeFailure(packs.error);
+  const packsError = packs.isError && !isAuthError(packs.error);
   const noActivePacks = packs.data !== undefined && activePacks.length === 0;
   const submitLabel = selectedIds.length > 1 ? `Map ${selectedIds.length} requirements` : "Map requirement";
   const missing = noActivePacks
@@ -371,7 +369,7 @@ export default function MapRequirementDrawer({
               }]}
               loading={loadingReqs}
               error={reqsError || undefined}
-              onRetry={() => setReqsAttempt((n) => n + 1)}
+              onRetry={() => void gaps.refetch()}
               hasMore={false}
               loadingMore={false}
               onLoadMore={() => undefined}

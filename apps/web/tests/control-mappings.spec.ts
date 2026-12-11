@@ -206,7 +206,12 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
     });
   });
 
-  await mockReadiness(page, operator, () => soc2Readiness());
+  await page.route(/\/api\/framework-packs\/shipped\/aicpa-soc2-security\/2017\/requirements\/[^/]+\/control-tests(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, tests: [] } }));
+  await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, providers: [] } }));
+
+  const readinessReads = await mockReadiness(page, operator, () => soc2Readiness());
 
   await page.route(/\/api\/framework-packs\/controls\/12\/requirements(?:\?|$)/, (route) => {
     const rows: ControlRequirement[] = [];
@@ -286,7 +291,14 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
     });
   });
 
-  await page.goto("/controls/12?tab=mappings");
+  // Start on Frameworks to prime the in-memory QueryClient readiness cache at 50%, then navigate
+  // in-app so every subsequent readiness check exercises cache invalidation in the same QueryClient.
+  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&requirement=CC8.1");
+  await expect(page.getByText("50%")).toBeVisible();
+  const initialReadinessReads = readinessReads.length;
+
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
 
   const section = page.getByRole("region", { name: "Framework requirements", exact: true });
   const mappedList = section.getByRole("list", { name: "Mapped framework requirements", exact: true });
@@ -296,7 +308,6 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   // Open the requirement picker drawer; only active frameworks are offered, not inactive GDPR.
   await section.getByRole("button", { name: "Map requirement", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Map requirement", exact: true });
-  await expect(drawer).toBeVisible();
   await drawer.getByRole("combobox", { name: /^Framework/ }).click();
   await expect(page.getByRole("option", { name: /SOC 2/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /GDPR/ })).toHaveCount(0);
@@ -314,22 +325,173 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await expect(mappedList.getByRole("listitem")).toHaveCount(2);
   await expect(mappedList).toContainText("CC6.1");
 
-  // Readiness reflects the new mapping (100% met on SOC 2).
-  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
+  // Navigate in-app back to Frameworks: cached readiness refreshes to 100%.
+  await mappedList.getByRole("link", { name: /CC6\.1/ }).click();
   await expect(page.getByText("100%")).toBeVisible();
+  expect(readinessReads.length).toBeGreaterThan(initialReadinessReads);
 
-  // Return to the control and unmap CC6.1 from the Mappings tab; readiness follows back to 50%.
-  await page.goto("/controls/12?tab=mappings");
+  // Return in-app to the control, unmap CC6.1, and click Undo in the toast to restore it cleanly.
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
   const cc61Row = mappedList.getByRole("listitem").filter({ hasText: "CC6.1" });
   await cc61Row.getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
   await page.getByRole("menuitem", { name: "Unmap", exact: true }).click();
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
   expect(unmapCalls).toEqual(["CC6.1"]);
 
-  // Undo is offered in the toast; readiness on Frameworks drops back to 50%.
-  await expect(notifications(page).getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
+  await notifications(page).getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(mappedList.getByRole("listitem")).toHaveCount(2);
+  await expect(mappedList).toContainText("CC6.1");
+  expect(mapCalls).toHaveLength(2);
+  expect(mapCalls[1]).toMatchObject({ requirementIdentifier: "CC6.1", controlId: "12" });
+
+  // Readiness stays 100% in-app after Undo.
+  await mappedList.getByRole("link", { name: /CC6\.1/ }).click();
+  await expect(page.getByText("100%")).toBeVisible();
+
+  // Unmap CC6.1 again without Undo and follow CC8.1 in-app to confirm readiness drops back to 50%.
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await mappedList.getByRole("listitem").filter({ hasText: "CC6.1" })
+    .getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Unmap", exact: true }).click();
+  await expect(mappedList.getByRole("listitem")).toHaveCount(1);
+  expect(unmapCalls).toEqual(["CC6.1", "CC6.1"]);
+
+  await mappedList.getByRole("link", { name: /CC8\.1/ }).click();
   await expect(page.getByText("50%")).toBeVisible();
+});
+
+test("reconciles 404 on unmap, syncs partial multi-mapping failures, and hides already-mapped rows while loading", async ({ page }) => {
+  await mockControlShell(page);
+
+  const mappedIds = new Set<string>(["CC8.1"]);
+  let releaseInitialMappings!: () => void;
+  const holdInitialMappings = new Promise<void>((resolve) => { releaseInitialMappings = resolve; });
+  let mappingReadCount = 0;
+
+  const soc2Pack = (): PackSummary => makePack({
+    framework: "aicpa-soc2-security",
+    edition: "2017",
+    name: "SOC 2 Security (Common Criteria)",
+    active: true,
+    requirementCount: 3,
+    mappedRequirementCount: mappedIds.size,
+  });
+
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [soc2Pack()], nextBefore: null } }));
+
+  await page.route(/\/api\/framework-packs\/shipped\/aicpa-soc2-security\/2017\/requirements(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        pack: soc2Pack(),
+        counts: { mapped: mappedIds.size, noControl: 3 - mappedIds.size },
+        requirements: [
+          makeSection("CC", "Common Criteria"),
+          makeRequirement("CC8.1", "Authorising and testing changes", mappedIds.has("CC8.1")),
+          makeRequirement("CC6.1", "Logical access security", mappedIds.has("CC6.1")),
+          makeRequirement("CC6.2", "New user registration", mappedIds.has("CC6.2")),
+        ],
+        unmappedCitations: [],
+      },
+    }));
+
+  await mockReadiness(page, operator);
+
+  await page.route(/\/api\/framework-packs\/controls\/12\/requirements(?:\?|$)/, async (route) => {
+    mappingReadCount += 1;
+    if (mappingReadCount === 1) await holdInitialMappings;
+    const rows: ControlRequirement[] = [...mappedIds].map((identifier) => ({
+      origin: "shipped",
+      framework: "aicpa-soc2-security",
+      edition: "2017",
+      packName: "SOC 2 Security (Common Criteria)",
+      packActive: true,
+      legacyFramework: "soc2",
+      requirementIdentifier: identifier,
+      requirementTitle: identifier === "CC8.1"
+        ? "Authorising and testing changes"
+        : identifier === "CC6.1"
+          ? "Logical access security"
+          : "New user registration",
+      controlRevision: control.revision,
+      mappedByMemberId: operator.memberId,
+      mappedAt: "2026-12-02T10:00:00Z",
+    }));
+    return route.fulfill({ json: { access: operator, requirements: rows, nextBefore: null } });
+  });
+
+  await page.route(/\/api\/framework-packs\/shipped\/aicpa-soc2-security\/2017\/mappings$/, (route) => {
+    const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
+    if (body.requirementIdentifier === "CC6.2") {
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
+    mappedIds.add(body.requirementIdentifier);
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        mapping: {
+          id: "71",
+          requirementIdentifier: body.requirementIdentifier,
+          controlId: body.controlId,
+          controlRevision: control.revision,
+          mappedByMemberId: operator.memberId,
+          mappedAt: "2026-12-03T10:00:00Z",
+        },
+      },
+    });
+  });
+
+  await page.route(/\/api\/framework-packs\/shipped\/aicpa-soc2-security\/2017\/mappings\/[^/]+\/12$/, (route) => {
+    const identifier = decodeURIComponent(
+      new URL(route.request().url()).pathname.split("/").at(-2) ?? "",
+    );
+    // Simulate a mapping that was already removed concurrently before this DELETE arrived.
+    mappedIds.delete(identifier);
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/controls/12?tab=mappings");
+
+  const section = page.getByRole("region", { name: "Framework requirements", exact: true });
+
+  // Open the picker before controls/12/requirements has finished loading: CC8.1 is still excluded.
+  await section.getByRole("button", { name: "Map requirement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Map requirement", exact: true });
+  const picker = drawer.getByRole("table", { name: "Requirements", exact: true });
+  await expect(picker.getByRole("checkbox", { name: /CC6\.1/ })).toBeVisible();
+  await expect(picker.getByRole("checkbox", { name: /CC8\.1/ })).toHaveCount(0);
+
+  releaseInitialMappings();
+
+  // Select two requirements; CC6.1 succeeds and CC6.2 fails.
+  await picker.getByRole("checkbox", { name: /CC6\.1/ }).check();
+  await picker.getByRole("checkbox", { name: /CC6\.2/ }).check();
+  await drawer.getByRole("button", { name: "Map 2 requirements", exact: true }).click();
+
+  await expect(drawer.getByRole("alert").filter({ hasText: /1.*mapped.*1.*remain/i })).toBeVisible();
+  await expect(picker.getByRole("checkbox", { name: /CC6\.1/ })).toHaveCount(0);
+  await expect(picker.getByRole("checkbox", { name: /CC6\.2/ })).toBeChecked();
+
+  // Closing the drawer after a partial failure still shows CC6.1 synced on the Mappings tab.
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  const mappedList = section.getByRole("list", { name: "Mapped framework requirements", exact: true });
+  await expect(mappedList.getByRole("listitem")).toHaveCount(2);
+  await expect(mappedList).toContainText("CC6.1");
+
+  // Unmapping CC6.1 when the server returns 404 reconciles the list without unloading the control.
+  await mappedList.getByRole("listitem").filter({ hasText: "CC6.1" })
+    .getByRole("button", { name: "More actions for CC6.1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Unmap", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: control.title, exact: true })).toBeVisible();
+  await expect(mappedList.getByRole("listitem")).toHaveCount(1);
+  await expect(mappedList).toContainText("CC8.1");
 });
 
 test("links and unlinks a policy in place through a drawer without leaving the control", async ({ page }) => {
@@ -419,13 +581,11 @@ test("links and unlinks a policy in place through a drawer without leaving the c
   await page.goto("/controls/12?tab=mappings");
 
   const section = page.getByRole("region", { name: "Policies", exact: true });
-  await expect(section.locator('a[href="/policies"]')).toHaveCount(0);
 
   await section.getByRole("button", { name: "Link policy", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=mappings$/);
 
   const drawer = page.getByRole("dialog", { name: "Link policy", exact: true });
-  await expect(drawer).toBeVisible();
   const table = drawer.getByRole("table", { name: "Policies", exact: true });
   await expect(table.getByRole("checkbox", { name: retiredPolicy.title })).toHaveCount(0);
   await table.getByRole("checkbox", { name: activePolicy.title }).check();

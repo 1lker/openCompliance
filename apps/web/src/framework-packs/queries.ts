@@ -1,13 +1,15 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { listPacks, packKey, readReadiness, type PackKey, type ReadinessReading } from "./transport";
+import { listPacks, packKey, readGaps, readReadiness, type PackKey, type ReadinessReading } from "./transport";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
 export const packKeys = {
   all: (access: WorkspaceAccess) => ["framework-packs", ...sessionScopeKey(access)] as const,
   list: (access: WorkspaceAccess) => [...packKeys.all(access), "list"] as const,
+  /** Requirements, mapped controls, and coverage counts for one active framework pack. */
+  gaps: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "gaps", packKey(pack)] as const,
   /** Keyed by the mapped controls too, so mapping a control reads the tests again. */
   controlTests: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
     [...packKeys.all(access), "control-tests", packKey(pack), identifier, ...controlIds] as const,
@@ -23,6 +25,23 @@ export function packsQuery(access: WorkspaceAccess) {
     queryKey: packKeys.list(access),
     queryFn: ({ signal }) => listPacks(access, withRequestTimeout(signal)),
   });
+}
+
+/** Requirements and current control mappings of one active framework pack. */
+export function gapsQuery(access: WorkspaceAccess, pack: PackKey) {
+  return queryOptions({
+    queryKey: packKeys.gaps(access, pack),
+    queryFn: ({ signal }) => readGaps(access, pack, withRequestTimeout(signal)),
+  });
+}
+
+/** Invalidates the pack list, gap requirements, and readiness readings affected by a mapping change. */
+export function invalidatePackReads(queryClient: QueryClient, access: WorkspaceAccess, pack: PackKey) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: packKeys.gaps(access, pack), exact: true }),
+    queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) }),
+  ]);
 }
 
 type ReadinessKey = ReturnType<typeof packKeys.readiness>;

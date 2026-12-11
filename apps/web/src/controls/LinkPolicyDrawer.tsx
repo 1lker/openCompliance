@@ -10,7 +10,9 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { personName } from "../ui/Person";
-import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
+import {
+  RecordPicker, SelectionTray, usePickerSelection, type PickerRecord, type TrayItem,
+} from "../ui/pickers/RecordPicker";
 
 /**
  * Links one or more workspace policies to a control in place, through the same policy-control
@@ -35,7 +37,7 @@ export default function LinkPolicyDrawer({
 }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const { selectedIds, selectedSet, setSelectedIds, toggleOne, toggleMany, removeKey, clear } = usePickerSelection();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const requests = useRef(new Map<string, string>());
@@ -61,11 +63,11 @@ export default function LinkPolicyDrawer({
     const controller = new AbortController();
     lifetime.current = controller;
     setSearch("");
-    setSelectedIds([]);
+    clear();
     setError("");
     requests.current.clear();
     return () => controller.abort();
-  }, [isOpen]);
+  }, [clear, isOpen]);
 
   const availablePolicies = useMemo(
     () => (policies.data ?? []).filter((policy) => policy.retiredAt === null && !linkedPolicyIds.has(policy.id)),
@@ -93,37 +95,14 @@ export default function LinkPolicyDrawer({
     date: <PolicyNextReview policy={policy} />,
   })), [visiblePolicies]);
 
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const trayItems: TrayItem[] = useMemo(() => selectedIds.map((policyId) => {
     const policy = byId.get(policyId);
     return {
       key: policyId,
       label: policy?.title ?? policyId,
-      onRemove: () => setSelectedIds((current) => current.filter((item) => item !== policyId)),
+      onRemove: () => removeKey(policyId),
     };
-  }), [byId, selectedIds]);
-
-  function toggleOne(record: PickerRecord, checked: boolean) {
-    setSelectedIds((current) => {
-      if (checked) return current.includes(record.key) ? current : [...current, record.key];
-      return current.filter((item) => item !== record.key);
-    });
-  }
-
-  function toggleMany(rows: PickerRecord[], checked: boolean) {
-    const keys = rows.map((row) => row.key);
-    setSelectedIds((current) => {
-      if (checked) {
-        const next = [...current];
-        for (const key of keys) {
-          if (!next.includes(key)) next.push(key);
-        }
-        return next;
-      }
-      const removed = new Set(keys);
-      return current.filter((item) => !removed.has(item));
-    });
-  }
+  }), [byId, removeKey, selectedIds]);
 
   async function submit() {
     const signal = lifetime.current?.signal;

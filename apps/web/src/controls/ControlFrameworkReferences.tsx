@@ -10,9 +10,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
-import { packKeys } from "../framework-packs/queries";
+import { invalidatePackReads } from "../framework-packs/queries";
 import { mapControl, unmapControl, type PackKey } from "../framework-packs/transport";
-import { apiErrorCode } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -179,13 +179,6 @@ export default function ControlFrameworkReferences({
     }
   }, [mapOpen]);
 
-  async function invalidatePackReadiness(pack: PackKey) {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
-      queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) }),
-    ]);
-  }
-
   async function remap(pack: PackKey, identifier: string) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || mutating.current) return;
@@ -194,10 +187,18 @@ export default function ControlFrameworkReferences({
     try {
       await mapControl(access, pack, identifier, control.id, createRequestId(), withRequestTimeout(signal));
       if (signal.aborted) return;
-      await Promise.all([mapped.reload(), invalidatePackReadiness(pack)]);
+      await Promise.all([mapped.reload(), invalidatePackReads(queryClient, access, pack)]);
       toast.done(`Mapped ${identifier}.`);
     } catch (failure) {
-      if (!signal.aborted && !onAccessError(failure)) {
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 404) {
+        const outcome = await mapped.reload();
+        if (signal.aborted || outcome === "access") return;
+        await invalidatePackReads(queryClient, access, pack);
+        toast.failed(`Could not remap ${identifier}.`);
+        return;
+      }
+      if (!onAccessError(failure)) {
         toast.failed(`Could not remap ${identifier}.`, { retry: () => void remap(pack, identifier) });
       }
     } finally {
@@ -216,10 +217,18 @@ export default function ControlFrameworkReferences({
     try {
       await unmapControl(access, pack, identifier, control.id, withRequestTimeout(signal));
       if (signal.aborted) return;
-      await Promise.all([mapped.reload(), invalidatePackReadiness(pack)]);
+      await Promise.all([mapped.reload(), invalidatePackReads(queryClient, access, pack)]);
       toast.done(`Unmapped ${identifier}.`, { undo: () => void remap(pack, identifier) });
     } catch (failure) {
-      if (signal.aborted || onAccessError(failure)) return;
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 404) {
+        const outcome = await mapped.reload();
+        if (signal.aborted || outcome === "access") return;
+        await invalidatePackReads(queryClient, access, pack);
+        if (outcome === "ok") toast.done(`${identifier} was already unmapped.`);
+        return;
+      }
+      if (onAccessError(failure)) return;
       if (apiErrorCode(failure) === "pack_inactive") {
         void mapped.reload();
         toast.failed("This framework pack is no longer active.");
@@ -234,7 +243,9 @@ export default function ControlFrameworkReferences({
     }
   }
 
-  const showExternalSection = canAdd || citations.length > 0 || needsReload || vm.listStatus === "error" || nextBefore !== null;
+  const loadingInitialExternal = canManage && !needsReload && listBusy && !vm.page;
+  const showExternalSection = canAdd || loadingInitialExternal || citations.length > 0 || needsReload
+    || vm.listStatus === "error" || nextBefore !== null;
 
   return (
     <Region
@@ -259,7 +270,8 @@ export default function ControlFrameworkReferences({
           existingRequirements={requirements}
           isOpen
           onClose={() => setMapOpen(false)}
-          onScopeFailure={onAccessError}
+          onScopeFailure={(failure) => (isAuthError(failure) ? onAccessError(failure) : false)}
+          onSyncMappings={mapped.reload}
           onMapped={(pack, added) => {
             setMapOpen(false);
             void mapped.reload();
@@ -311,12 +323,12 @@ export default function ControlFrameworkReferences({
           level={3}
           headingId="external-references-heading"
           description="Citations that do not count toward readiness."
-          actions={canAdd ? (
+          actions={(canAdd || loadingInitialExternal) ? (
             <Button
               ref={addButton}
               label="Add external reference"
               variant="secondary"
-              isDisabled={listBusy || vm.formOpen || mapOpen}
+              isDisabled={listBusy || !vm.page || vm.formOpen || mapOpen}
               onClick={vm.openForm}
             />
           ) : undefined}
