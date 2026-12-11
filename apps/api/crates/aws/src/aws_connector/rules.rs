@@ -926,6 +926,9 @@ pub(crate) const CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS: RuleIdentity = ide
     &[
         "ec2:DescribeRegions",
         "ec2:DescribeInstances",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
         "logs:DescribeLogGroups",
         "logs:DescribeMetricFilters",
         "logs:DescribeSubscriptionFilters",
@@ -943,6 +946,9 @@ pub(crate) const GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE: RuleIdentity = identity(
     &[
         "ec2:DescribeRegions",
         "ec2:DescribeInstances",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
         "guardduty:ListDetectors",
         "guardduty:GetDetector",
         "guardduty:ListCoverage",
@@ -1019,8 +1025,170 @@ pub(crate) const IDENTITY_CENTER_SESSION_DURATION: RuleIdentity = identity(
     "Every AWS IAM Identity Center permission set enforces a session duration at or below the configured maximum.",
 );
 
+pub(crate) const S3_BUCKETS_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-s3-buckets-not-public",
+    "aws-s3-buckets-not-public@1",
+    "aws-s3-buckets-not-public",
+    &[
+        "s3:ListAllMyBuckets",
+        "s3:GetAccountPublicAccessBlock",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketPolicyStatus",
+        "s3:GetBucketAcl",
+    ],
+    "No S3 bucket allows public read or write access",
+    "No general purpose S3 bucket is effectively public by bucket policy or bucket ACL under account and bucket Block Public Access settings.",
+);
+
+pub(crate) const AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP: RuleIdentity = identity(
+    "aws-autoscaling-launchconfig-no-public-ip",
+    "aws-autoscaling-launchconfig-no-public-ip@1",
+    "aws-autoscaling-launchconfig-no-public-ip",
+    &[
+        "ec2:DescribeRegions",
+        "autoscaling:DescribeLaunchConfigurations",
+    ],
+    "Auto Scaling launch configurations do not assign public IP addresses",
+    "Every EC2 Auto Scaling launch configuration in every selected Region disables public IP address assignment.",
+);
+
+pub(crate) const BEDROCK_AGENTCORE_RUNTIME_VPC: RuleIdentity = identity(
+    "aws-bedrockagentcore-runtime-vpc",
+    "aws-bedrockagentcore-runtime-vpc@1",
+    "aws-bedrockagentcore-runtime-vpc",
+    &[
+        "ec2:DescribeRegions",
+        "bedrock-agentcore:ListAgentRuntimes",
+        "bedrock-agentcore:GetAgentRuntime",
+    ],
+    "Bedrock AgentCore runtimes use VPC network mode, not public",
+    "Every in-scope Amazon Bedrock AgentCore runtime in every selected Region uses VPC network mode rather than public mode.",
+);
+
+pub(crate) const BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER: RuleIdentity = identity(
+    "aws-bedrockagentcore-gateway-authorizer",
+    "aws-bedrockagentcore-gateway-authorizer@1",
+    "aws-bedrockagentcore-gateway-authorizer",
+    &[
+        "ec2:DescribeRegions",
+        "bedrock-agentcore:ListGateways",
+        "bedrock-agentcore:GetGateway",
+    ],
+    "Bedrock AgentCore gateways require inbound authorization",
+    "Every Amazon Bedrock AgentCore gateway in every selected Region enforces inbound authorization with CUSTOM_JWT or AWS_IAM.",
+);
+
+pub(crate) const BEDROCK_AGENTCORE_BROWSER_VPC: RuleIdentity = identity(
+    "aws-bedrockagentcore-browser-vpc",
+    "aws-bedrockagentcore-browser-vpc@1",
+    "aws-bedrockagentcore-browser-vpc",
+    &[
+        "ec2:DescribeRegions",
+        "bedrock-agentcore:ListBrowsers",
+        "bedrock-agentcore:GetBrowser",
+    ],
+    "Bedrock AgentCore custom browsers do not use public network mode",
+    "Every custom Amazon Bedrock AgentCore browser in every selected Region uses VPC network mode rather than public mode.",
+);
+
+pub(crate) const BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE: RuleIdentity = identity(
+    "aws-bedrockagentcore-code-interpreter-private",
+    "aws-bedrockagentcore-code-interpreter-private@1",
+    "aws-bedrockagentcore-code-interpreter-private",
+    &[
+        "ec2:DescribeRegions",
+        "bedrock-agentcore:ListCodeInterpreters",
+        "bedrock-agentcore:GetCodeInterpreter",
+    ],
+    "Bedrock AgentCore custom code interpreters use a private network configuration",
+    "Every custom Amazon Bedrock AgentCore code interpreter in every selected Region uses VPC network mode rather than public or sandbox mode.",
+);
+
+pub(crate) const CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS: RuleIdentity = identity(
+    "aws-codebuild-no-plaintext-aws-credentials",
+    "aws-codebuild-no-plaintext-aws-credentials@1",
+    "aws-codebuild-no-plaintext-aws-credentials",
+    &[
+        "ec2:DescribeRegions",
+        "codebuild:ListProjects",
+        "codebuild:BatchGetProjects",
+    ],
+    "CodeBuild projects do not hold AWS access keys in environment variables",
+    "No AWS CodeBuild project in any selected Region stores AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY as a PLAINTEXT environment variable.",
+);
+
+pub(crate) const DMS_REPLICATION_INSTANCE_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-dms-replication-instance-not-public",
+    "aws-dms-replication-instance-not-public@1",
+    "aws-dms-replication-instance-not-public",
+    &["ec2:DescribeRegions", "dms:DescribeReplicationInstances"],
+    "DMS replication instances are not publicly accessible",
+    "No AWS DMS replication instance in any selected Region is marked publicly accessible.",
+);
+
+pub(crate) const EMR_PRIMARY_NODE_NO_PUBLIC_IP: RuleIdentity = identity(
+    "aws-emr-primary-node-no-public-ip",
+    "aws-emr-primary-node-no-public-ip@1",
+    "aws-emr-primary-node-no-public-ip",
+    &[
+        "ec2:DescribeRegions",
+        "elasticmapreduce:ListClusters",
+        "elasticmapreduce:DescribeCluster",
+        "elasticmapreduce:ListInstances",
+    ],
+    "EMR primary nodes have no public IP address",
+    "No primary node of a running or waiting Amazon EMR cluster in any selected Region has a public IP address.",
+);
+
+pub(crate) const EMR_BLOCK_PUBLIC_ACCESS: RuleIdentity = identity(
+    "aws-emr-block-public-access",
+    "aws-emr-block-public-access@1",
+    "aws-emr-block-public-access",
+    &[
+        "ec2:DescribeRegions",
+        "elasticmapreduce:GetBlockPublicAccessConfiguration",
+    ],
+    "EMR block public access is on in each Region",
+    "Amazon EMR block public access is enabled in every selected Region and permits no public security group rule ports other than port 22.",
+);
+
+pub(crate) const OPENSEARCH_IN_VPC: RuleIdentity = identity(
+    "aws-opensearch-in-vpc",
+    "aws-opensearch-in-vpc@1",
+    "aws-opensearch-in-vpc",
+    &[
+        "ec2:DescribeRegions",
+        "es:ListDomainNames",
+        "es:DescribeDomain",
+    ],
+    "OpenSearch and Elasticsearch domains are inside a VPC",
+    "Every Amazon OpenSearch Service and Elasticsearch domain in every selected Region is deployed inside a VPC rather than on a public endpoint.",
+);
+
+pub(crate) const MSK_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-msk-not-public",
+    "aws-msk-not-public@1",
+    "aws-msk-not-public",
+    &["ec2:DescribeRegions", "kafka:ListClustersV2"],
+    "MSK clusters have public access disabled",
+    "Every provisioned Amazon MSK cluster in every selected Region has public access disabled.",
+);
+
+pub(crate) const SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET: RuleIdentity = identity(
+    "aws-sagemaker-notebook-no-direct-internet",
+    "aws-sagemaker-notebook-no-direct-internet@1",
+    "aws-sagemaker-notebook-no-direct-internet",
+    &[
+        "ec2:DescribeRegions",
+        "sagemaker:ListNotebookInstances",
+        "sagemaker:DescribeNotebookInstance",
+    ],
+    "SageMaker notebook instances have no direct internet access",
+    "Every Amazon SageMaker notebook instance in every selected Region has direct internet access disabled.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 65] = [
+pub const ALL: [RuleIdentity; 78] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -1086,6 +1254,19 @@ pub const ALL: [RuleIdentity; 65] = [
     IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     IDENTITY_CENTER_LEAVERS_DEACTIVATED,
     IDENTITY_CENTER_SESSION_DURATION,
+    S3_BUCKETS_NOT_PUBLIC,
+    AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP,
+    BEDROCK_AGENTCORE_RUNTIME_VPC,
+    BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
+    BEDROCK_AGENTCORE_BROWSER_VPC,
+    BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
+    CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS,
+    DMS_REPLICATION_INSTANCE_NOT_PUBLIC,
+    EMR_PRIMARY_NODE_NO_PUBLIC_IP,
+    EMR_BLOCK_PUBLIC_ACCESS,
+    OPENSEARCH_IN_VPC,
+    MSK_NOT_PUBLIC,
+    SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
 ];
 
 /// Historical `@1` versions of the ten parameterized AWS Essential Eight rules, kept so older
@@ -2125,5 +2306,174 @@ pub const CATALOG_IDENTITY_CENTER_SESSION_DURATION: CatalogRule = catalog(
         passes_when: "Maximum session duration is set, at least one active IAM Identity Center instance with permission sets enabled and at least one permission set exist, and every permission set reports a valid session duration at or below Maximum session duration.",
         fails_when: "Maximum session duration is set and any permission set reports a session duration longer than Maximum session duration.",
         insufficient_when: "Maximum session duration is unset, no active IAM Identity Center instance with permission sets enabled or no permission set exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, a permission set omits its session duration or reports an unreadable duration, or IAM Identity Center could not be read in full.",
+    }],
+);
+
+pub const CATALOG_S3_BUCKETS_NOT_PUBLIC: CatalogRule = catalog(
+    S3_BUCKETS_NOT_PUBLIC,
+    ACCOUNT_SCOPE,
+    "Turn on Block Public Access on the bucket or account and remove public bucket policy statements and public ACL grants, or record a check exception with its reason for an intentionally public bucket.",
+    &[RuleVersion {
+        version: "aws-s3-buckets-not-public@1",
+        checks: "Each general purpose S3 bucket's effective public status from account and bucket Block Public Access settings, S3's own GetBucketPolicyStatus IsPublic evaluation, and bucket ACL grants to AllUsers or AuthenticatedUsers (Security Hub CSPM S3.2 and S3.3).",
+        passes_when: "Every general purpose bucket is neither effectively public by bucket policy (IsPublic true while RestrictPublicBuckets is off at both account and bucket levels) nor effectively public by ACL (AllUsers or AuthenticatedUsers grant while IgnorePublicAcls is off at both levels).",
+        fails_when: "Any bucket is effectively public by bucket policy or by bucket ACL while the corresponding Block Public Access setting is off at both account and bucket levels. The result names each public bucket and why it counts as public.",
+        insufficient_when: "Account Block Public Access, bucket listing, or any per-bucket Block Public Access, policy status, or ACL call could not be read or returned NoSuchBucket mid-run.",
+    }],
+);
+
+pub const CATALOG_AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP: CatalogRule = catalog(
+    AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP,
+    REGION_SCOPE,
+    "Create a new launch configuration or launch template with public IP assignment disabled and switch the Auto Scaling group to it.",
+    &[RuleVersion {
+        version: "aws-autoscaling-launchconfig-no-public-ip@1",
+        checks: "AssociatePublicIpAddress of every EC2 Auto Scaling launch configuration in every selected Region (Security Hub CSPM Autoscaling.5).",
+        passes_when: "Every launch configuration has AssociatePublicIpAddress set to false, or no launch configurations exist.",
+        fails_when: "Any launch configuration has AssociatePublicIpAddress set to true.",
+        insufficient_when: "Any launch configuration omits AssociatePublicIpAddress (so the subnet default applies and cannot be proven private from the launch configuration alone), or DescribeLaunchConfigurations could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_BEDROCK_AGENTCORE_RUNTIME_VPC: CatalogRule = catalog(
+    BEDROCK_AGENTCORE_RUNTIME_VPC,
+    REGION_SCOPE,
+    "Update the Amazon Bedrock AgentCore runtime to use VPC network mode.",
+    &[RuleVersion {
+        version: "aws-bedrockagentcore-runtime-vpc@1",
+        checks: "networkConfiguration.networkMode of every in-scope Amazon Bedrock AgentCore runtime in every selected Region; runtimes backed by a capacity provider (capacityProviderConfiguration present) are out of scope (Security Hub CSPM BedrockAgentCore.1).",
+        passes_when: "Every in-scope runtime has networkMode VPC, or no in-scope runtimes exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        fails_when: "Any in-scope runtime has networkMode PUBLIC.",
+        insufficient_when: "Any in-scope runtime omits networkConfiguration.networkMode or reports an undocumented network mode, or ListAgentRuntimes or GetAgentRuntime could not be read in full.",
+    }],
+);
+
+pub const CATALOG_BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER: CatalogRule = catalog(
+    BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
+    REGION_SCOPE,
+    "Configure inbound authorization (CUSTOM_JWT or AWS_IAM) on the Amazon Bedrock AgentCore gateway.",
+    &[RuleVersion {
+        version: "aws-bedrockagentcore-gateway-authorizer@1",
+        checks: "authorizerType of every Amazon Bedrock AgentCore gateway in every selected Region (Security Hub CSPM BedrockAgentCore.2).",
+        passes_when: "Every gateway has authorizerType CUSTOM_JWT or AWS_IAM, or no gateways exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        fails_when: "Any gateway has authorizerType NONE.",
+        insufficient_when: "Any gateway has authorizerType AUTHENTICATE_ONLY (reported for review) or an undocumented value, or ListGateways or GetGateway could not be read in full.",
+    }],
+);
+
+pub const CATALOG_BEDROCK_AGENTCORE_BROWSER_VPC: CatalogRule = catalog(
+    BEDROCK_AGENTCORE_BROWSER_VPC,
+    REGION_SCOPE,
+    "Delete the custom Amazon Bedrock AgentCore browser and recreate it in VPC network mode.",
+    &[RuleVersion {
+        version: "aws-bedrockagentcore-browser-vpc@1",
+        checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore browser (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.5).",
+        passes_when: "Every custom browser has networkMode VPC, or no custom browsers exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        fails_when: "Any custom browser has networkMode PUBLIC.",
+        insufficient_when: "Any custom browser omits networkConfiguration.networkMode or reports an undocumented network mode, or ListBrowsers or GetBrowser could not be read in full.",
+    }],
+);
+
+pub const CATALOG_BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE: CatalogRule = catalog(
+    BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
+    REGION_SCOPE,
+    "Delete the custom Amazon Bedrock AgentCore code interpreter and recreate it in VPC network mode.",
+    &[RuleVersion {
+        version: "aws-bedrockagentcore-code-interpreter-private@1",
+        checks: "networkConfiguration.networkMode of every custom Amazon Bedrock AgentCore code interpreter (type CUSTOM) in every selected Region (Security Hub CSPM BedrockAgentCore.7).",
+        passes_when: "Every custom code interpreter has networkMode VPC, or no custom code interpreters exist. Regions where Amazon Bedrock AgentCore is not available are recorded plainly and do not count as a gap.",
+        fails_when: "Any custom code interpreter has networkMode PUBLIC or SANDBOX.",
+        insufficient_when: "Any custom code interpreter omits networkConfiguration.networkMode or reports an undocumented network mode, or ListCodeInterpreters or GetCodeInterpreter could not be read in full.",
+    }],
+);
+
+pub const CATALOG_CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS: CatalogRule = catalog(
+    CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS,
+    REGION_SCOPE,
+    "Remove plaintext AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY variables from the CodeBuild project and grant permissions through its IAM service role or reference Parameter Store or Secrets Manager.",
+    &[RuleVersion {
+        version: "aws-codebuild-no-plaintext-aws-credentials@1",
+        checks: "Whether any CodeBuild project environment variable named AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY uses type PLAINTEXT (including omitted type, which defaults to PLAINTEXT) in every selected Region (Security Hub CSPM CodeBuild.2). Only variable names and types are read; values are never stored.",
+        passes_when: "No project defines AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY as a PLAINTEXT environment variable, or no projects exist.",
+        fails_when: "Any project defines AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY with type PLAINTEXT or omitted type.",
+        insufficient_when: "BatchGetProjects reports a listed project in projectsNotFound or omits a project or its environment, an AWS credential variable reports an undocumented type, or ListProjects or BatchGetProjects could not be read in full.",
+    }],
+);
+
+pub const CATALOG_DMS_REPLICATION_INSTANCE_NOT_PUBLIC: CatalogRule = catalog(
+    DMS_REPLICATION_INSTANCE_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Recreate the AWS DMS replication instance without the Publicly accessible option and migrate tasks to it.",
+    &[RuleVersion {
+        version: "aws-dms-replication-instance-not-public@1",
+        checks: "PubliclyAccessible of every AWS DMS replication instance in every selected Region (Security Hub CSPM DMS.1).",
+        passes_when: "Every replication instance has PubliclyAccessible false, or no replication instances exist.",
+        fails_when: "Any replication instance has PubliclyAccessible true.",
+        insufficient_when: "Any replication instance omits PubliclyAccessible, or DescribeReplicationInstances could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_EMR_PRIMARY_NODE_NO_PUBLIC_IP: CatalogRule = catalog(
+    EMR_PRIMARY_NODE_NO_PUBLIC_IP,
+    REGION_SCOPE,
+    "Launch a replacement Amazon EMR cluster in a private VPC subnet that does not assign public IPv4 addresses.",
+    &[RuleVersion {
+        version: "aws-emr-primary-node-no-public-ip@1",
+        checks: "PublicIpAddress of every non-terminated primary (master) node of every RUNNING or WAITING Amazon EMR cluster in every selected Region (Security Hub CSPM EMR.1).",
+        passes_when: "No non-terminated primary node of any RUNNING or WAITING cluster has a public IP address, or no such clusters exist.",
+        fails_when: "Any non-terminated primary node of a RUNNING or WAITING cluster has a public IP address.",
+        insufficient_when: "DescribeCluster omits or reports an undocumented InstanceCollectionType for a cluster, or ListClusters, DescribeCluster, or ListInstances could not be read in full.",
+    }],
+);
+
+pub const CATALOG_EMR_BLOCK_PUBLIC_ACCESS: CatalogRule = catalog(
+    EMR_BLOCK_PUBLIC_ACCESS,
+    REGION_SCOPE,
+    "Enable Amazon EMR block public access in the Region and remove any permitted public security group rule port ranges other than port 22.",
+    &[RuleVersion {
+        version: "aws-emr-block-public-access@1",
+        checks: "BlockPublicSecurityGroupRules and PermittedPublicSecurityGroupRuleRanges from Amazon EMR GetBlockPublicAccessConfiguration in every selected Region (Security Hub CSPM EMR.2).",
+        passes_when: "In every selected Region, BlockPublicSecurityGroupRules is true and PermittedPublicSecurityGroupRuleRanges contains no port other than 22.",
+        fails_when: "In any selected Region, BlockPublicSecurityGroupRules is false or any permitted port range covers a port other than 22.",
+        insufficient_when: "GetBlockPublicAccessConfiguration omitted its configuration, BlockPublicSecurityGroupRules flag, or a range's MinRange, or the call could not be read.",
+    }],
+);
+
+pub const CATALOG_OPENSEARCH_IN_VPC: CatalogRule = catalog(
+    OPENSEARCH_IN_VPC,
+    REGION_SCOPE,
+    "Create a replacement Amazon OpenSearch Service domain inside a VPC and migrate the data; a public domain cannot be moved into a VPC.",
+    &[RuleVersion {
+        version: "aws-opensearch-in-vpc@1",
+        checks: "VPCOptions of every Amazon OpenSearch Service and Elasticsearch domain in every selected Region (Security Hub CSPM Opensearch.2 and ES.2).",
+        passes_when: "Every domain has VPCOptions with a non-empty VPCId, or no domains exist.",
+        fails_when: "Any domain has no VPCOptions (public endpoint).",
+        insufficient_when: "DescribeDomain omitted DomainStatus or returned VPCOptions without a VPCId, or ListDomainNames or DescribeDomain could not be read.",
+    }],
+);
+
+pub const CATALOG_MSK_NOT_PUBLIC: CatalogRule = catalog(
+    MSK_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Turn off public access on the provisioned Amazon MSK cluster.",
+    &[RuleVersion {
+        version: "aws-msk-not-public@1",
+        checks: "Provisioned.BrokerNodeGroupInfo.ConnectivityInfo.PublicAccess.Type of every provisioned Amazon MSK cluster in every selected Region; serverless clusters are out of scope (Security Hub CSPM MSK.4).",
+        passes_when: "Every provisioned cluster has PublicAccess.Type DISABLED, or no provisioned clusters exist.",
+        fails_when: "Any provisioned cluster has PublicAccess.Type SERVICE_PROVIDED_EIPS.",
+        insufficient_when: "Any cluster omits or reports an undocumented ClusterType, any provisioned cluster omits or reports an undocumented PublicAccess.Type, or ListClustersV2 could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET: CatalogRule = catalog(
+    SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
+    REGION_SCOPE,
+    "Recreate the Amazon SageMaker notebook instance inside a VPC with DirectInternetAccess disabled.",
+    &[RuleVersion {
+        version: "aws-sagemaker-notebook-no-direct-internet@1",
+        checks: "DirectInternetAccess of every Amazon SageMaker notebook instance in every selected Region (Security Hub CSPM SageMaker.1).",
+        passes_when: "Every notebook instance has DirectInternetAccess Disabled, or no notebook instances exist.",
+        fails_when: "Any notebook instance has DirectInternetAccess Enabled.",
+        insufficient_when: "DescribeNotebookInstance omitted or reported an undocumented DirectInternetAccess value, or ListNotebookInstances or DescribeNotebookInstance could not be read in full.",
     }],
 );

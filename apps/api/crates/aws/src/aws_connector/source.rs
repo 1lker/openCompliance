@@ -45,6 +45,16 @@ pub(crate) struct Page<T> {
     pub(crate) next: Option<String>,
 }
 
+/// Result of reading a regional AWS service that is not deployed in every AWS Region.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RegionalService<T> {
+    /// The service endpoint exists in this Region and answered with `T`.
+    Available(T),
+    /// The service is not deployed in this Region (endpoint does not resolve or AWS explicitly
+    /// reports the Region as unsupported).
+    NotAvailableInRegion,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PublicAccessBlock {
     pub(crate) block_public_acls: bool,
@@ -255,6 +265,20 @@ pub(crate) struct Domain {
     pub(crate) name: String,
     /// `EngineType`, OpenSearch or Elasticsearch; none when the service did not say.
     pub(crate) engine: Option<String>,
+}
+
+/// What OpenSearch `DescribeDomain` reports for one domain's encryption at rest and VPC
+/// placement (`es:DescribeDomain`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DomainDetails {
+    /// False when `DescribeDomain` returned no `DomainStatus`.
+    pub(crate) has_status: bool,
+    /// `DomainStatus.EncryptionAtRestOptions.Enabled`.
+    pub(crate) encrypted_at_rest: Option<bool>,
+    /// True when `DomainStatus.VPCOptions` is present.
+    pub(crate) has_vpc_options: bool,
+    /// `DomainStatus.VPCOptions.VPCId`.
+    pub(crate) vpc_id: Option<String>,
 }
 
 /// A provisioned Redshift cluster as DescribeClusters lists it.
@@ -800,6 +824,206 @@ pub(crate) enum S3BucketPolicyStatusRead {
     BucketNotFound,
 }
 
+/// One grant in an S3 bucket ACL (`s3:GetBucketAcl`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct S3BucketAclGrant {
+    /// Predefined group URI (`Grantee.URI`), when the grantee is a group.
+    pub(crate) grantee_uri: Option<String>,
+    /// Granted permission (`READ`, `WRITE`, `READ_ACP`, `WRITE_ACP`, `FULL_CONTROL`).
+    pub(crate) permission: Option<String>,
+}
+
+/// Result of reading one S3 bucket's ACL (`s3:GetBucketAcl`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum S3BucketAclRead {
+    Grants(Vec<S3BucketAclGrant>),
+    BucketNotFound,
+}
+
+/// An EC2 Auto Scaling launch configuration (`autoscaling:DescribeLaunchConfigurations`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LaunchConfiguration {
+    pub(crate) name: String,
+    /// `AssociatePublicIpAddress`; `None` when omitted (subnet default applies).
+    pub(crate) associate_public_ip_address: Option<bool>,
+    pub(crate) security_groups: Vec<String>,
+}
+
+/// Summary of an Amazon Bedrock AgentCore runtime (`bedrock-agentcore:ListAgentRuntimes`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentRuntimeSummary {
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
+/// Details of an Amazon Bedrock AgentCore runtime (`bedrock-agentcore:GetAgentRuntime`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentRuntimeDetails {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) version: String,
+    /// `networkConfiguration.networkMode` (`PUBLIC` or `VPC`).
+    pub(crate) network_mode: Option<String>,
+    /// True when `capacityProviderConfiguration` is present (out of scope per BedrockAgentCore.1).
+    pub(crate) has_capacity_provider: bool,
+}
+
+/// Summary of an Amazon Bedrock AgentCore gateway (`bedrock-agentcore:ListGateways`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentGatewaySummary {
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
+/// Details of an Amazon Bedrock AgentCore gateway (`bedrock-agentcore:GetGateway`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentGatewayDetails {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// `authorizerType`: `CUSTOM_JWT`, `AWS_IAM`, `NONE`, `AUTHENTICATE_ONLY`, or unknown.
+    pub(crate) authorizer_type: String,
+    pub(crate) protocol_type: String,
+    pub(crate) gateway_url: Option<String>,
+}
+
+/// Summary of a custom Amazon Bedrock AgentCore browser
+/// (`bedrock-agentcore:ListBrowsers`, `type=CUSTOM`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentBrowserSummary {
+    pub(crate) id: String,
+    pub(crate) name: Option<String>,
+}
+
+/// Details of a custom Amazon Bedrock AgentCore browser (`bedrock-agentcore:GetBrowser`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentBrowserDetails {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// `networkConfiguration.networkMode` (`PUBLIC` or `VPC`).
+    pub(crate) network_mode: Option<String>,
+}
+
+/// Summary of a custom Amazon Bedrock AgentCore code interpreter
+/// (`bedrock-agentcore:ListCodeInterpreters`, `type=CUSTOM`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentCodeInterpreterSummary {
+    pub(crate) id: String,
+    pub(crate) name: Option<String>,
+}
+
+/// Details of a custom Amazon Bedrock AgentCore code interpreter
+/// (`bedrock-agentcore:GetCodeInterpreter`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentCodeInterpreterDetails {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// `networkConfiguration.networkMode` (`PUBLIC`, `SANDBOX`, or `VPC`).
+    pub(crate) network_mode: Option<String>,
+}
+
+/// Name and storage type of one CodeBuild project environment variable. The value is
+/// intentionally never read or stored so secrets cannot leak into observations or receipts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CodeBuildEnvVar {
+    pub(crate) name: String,
+    /// `PLAINTEXT`, `PARAMETER_STORE`, `SECRETS_MANAGER`, or `None` (AWS defaults to `PLAINTEXT`).
+    pub(crate) var_type: Option<String>,
+}
+
+/// One CodeBuild project returned by `codebuild:BatchGetProjects`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CodeBuildProject {
+    pub(crate) name: String,
+    /// `None` when `environment` was omitted by CodeBuild.
+    pub(crate) environment_variables: Option<Vec<CodeBuildEnvVar>>,
+}
+
+/// One response of `codebuild:BatchGetProjects`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CodeBuildBatch {
+    pub(crate) projects: Vec<CodeBuildProject>,
+    pub(crate) projects_not_found: Vec<String>,
+}
+
+/// An AWS DMS replication instance (`dms:DescribeReplicationInstances`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DmsReplicationInstance {
+    pub(crate) id: String,
+    pub(crate) class: Option<String>,
+    pub(crate) status: Option<String>,
+    /// `PubliclyAccessible`; `None` when omitted by DMS (fails closed as insufficient evidence).
+    pub(crate) publicly_accessible: Option<bool>,
+    pub(crate) vpc_id: Option<String>,
+    pub(crate) security_groups: Vec<String>,
+}
+
+/// Summary of an Amazon EMR cluster (`elasticmapreduce:ListClusters`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EmrClusterSummary {
+    pub(crate) id: String,
+    pub(crate) name: Option<String>,
+}
+
+/// How an Amazon EMR cluster organizes its instances (`DescribeCluster.InstanceCollectionType`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum EmrInstanceCollection {
+    InstanceGroup,
+    InstanceFleet,
+}
+
+/// Details of an Amazon EMR cluster (`elasticmapreduce:DescribeCluster`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EmrClusterDetails {
+    /// `INSTANCE_GROUP`, `INSTANCE_FLEET`, or another/missing value.
+    pub(crate) instance_collection_type: Option<String>,
+}
+
+/// One primary (master) instance of an Amazon EMR cluster (`elasticmapreduce:ListInstances`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EmrInstance {
+    /// EC2 instance ID when present, otherwise EMR instance ID.
+    pub(crate) id: String,
+    pub(crate) public_ip_address: Option<String>,
+    pub(crate) state: Option<String>,
+}
+
+/// One permitted public security group port range in Amazon EMR Block Public Access.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EmrPortRange {
+    pub(crate) min_range: Option<i32>,
+    pub(crate) max_range: Option<i32>,
+}
+
+/// Amazon EMR Block Public Access configuration in one Region
+/// (`elasticmapreduce:GetBlockPublicAccessConfiguration`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EmrBlockPublicAccess {
+    /// False when `BlockPublicAccessConfiguration` was absent in the response.
+    pub(crate) has_configuration: bool,
+    pub(crate) block_public_security_group_rules: Option<bool>,
+    pub(crate) permitted_ranges: Vec<EmrPortRange>,
+}
+
+/// An Amazon MSK cluster (`kafka:ListClustersV2`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MskCluster {
+    pub(crate) name: String,
+    /// `PROVISIONED` or `SERVERLESS` (or unknown/missing).
+    pub(crate) cluster_type: Option<String>,
+    /// `Provisioned.BrokerNodeGroupInfo.ConnectivityInfo.PublicAccess.Type`:
+    /// `DISABLED`, `SERVICE_PROVIDED_EIPS`, or unknown/missing.
+    pub(crate) public_access_type: Option<String>,
+    pub(crate) security_groups: Vec<String>,
+}
+
+/// Details of an Amazon SageMaker notebook instance (`sagemaker:DescribeNotebookInstance`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SageMakerNotebookDetails {
+    pub(crate) name: String,
+    /// `DirectInternetAccess`: `Enabled`, `Disabled`, or unknown/missing.
+    pub(crate) direct_internet_access: Option<String>,
+}
+
 /// Result of reading one S3 bucket's policy document (`s3:GetBucketPolicy`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum S3BucketPolicyRead {
@@ -1264,13 +1488,12 @@ pub(crate) trait Source: Sync {
     /// The account's OpenSearch Service domains of both engines in one Region (OpenSearch
     /// ListDomainNames, which answers every domain at once).
     fn domains(&self, region: &str) -> impl Future<Output = Result<Vec<Domain>, CallError>> + Send;
-    /// `EncryptionAtRestOptions.Enabled` of one domain (OpenSearch DescribeDomain); None when
-    /// the service did not say.
-    fn domain_encrypted(
+    /// Encryption at rest and VPC placement details of one domain (OpenSearch `DescribeDomain`).
+    fn domain_details(
         &self,
         region: &str,
         domain: &str,
-    ) -> impl Future<Output = Result<Option<bool>, CallError>> + Send;
+    ) -> impl Future<Output = Result<DomainDetails, CallError>> + Send;
     /// One page of the account's provisioned Redshift clusters (Redshift DescribeClusters).
     fn redshift_clusters(
         &self,
@@ -1687,6 +1910,132 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<ClassicLoadBalancer>, CallError>> + Send;
+    /// S3 bucket ACL grants (`s3:GetBucketAcl`).
+    fn s3_bucket_acl(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> impl Future<Output = Result<S3BucketAclRead, CallError>> + Send;
+    /// One page of EC2 Auto Scaling launch configurations
+    /// (`autoscaling:DescribeLaunchConfigurations`).
+    fn launch_configurations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<LaunchConfiguration>, CallError>> + Send;
+    /// One page of Bedrock AgentCore runtimes (`bedrock-agentcore:ListAgentRuntimes`).
+    fn agent_runtimes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentRuntimeSummary>>, CallError>> + Send;
+    /// Details of one Bedrock AgentCore runtime (`bedrock-agentcore:GetAgentRuntime`).
+    fn agent_runtime(
+        &self,
+        region: &str,
+        runtime_id: &str,
+    ) -> impl Future<Output = Result<AgentRuntimeDetails, CallError>> + Send;
+    /// One page of Bedrock AgentCore gateways (`bedrock-agentcore:ListGateways`).
+    fn agent_gateways(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentGatewaySummary>>, CallError>> + Send;
+    /// Details of one Bedrock AgentCore gateway (`bedrock-agentcore:GetGateway`).
+    fn agent_gateway(
+        &self,
+        region: &str,
+        gateway_id: &str,
+    ) -> impl Future<Output = Result<AgentGatewayDetails, CallError>> + Send;
+    /// One page of custom Bedrock AgentCore browsers
+    /// (`bedrock-agentcore:ListBrowsers`, `type=CUSTOM`).
+    fn agent_browsers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentBrowserSummary>>, CallError>> + Send;
+    /// Details of one custom Bedrock AgentCore browser (`bedrock-agentcore:GetBrowser`).
+    fn agent_browser(
+        &self,
+        region: &str,
+        browser_id: &str,
+    ) -> impl Future<Output = Result<AgentBrowserDetails, CallError>> + Send;
+    /// One page of custom Bedrock AgentCore code interpreters
+    /// (`bedrock-agentcore:ListCodeInterpreters`, `type=CUSTOM`).
+    fn agent_code_interpreters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<RegionalService<Page<AgentCodeInterpreterSummary>>, CallError>> + Send;
+    /// Details of one custom Bedrock AgentCore code interpreter
+    /// (`bedrock-agentcore:GetCodeInterpreter`).
+    fn agent_code_interpreter(
+        &self,
+        region: &str,
+        code_interpreter_id: &str,
+    ) -> impl Future<Output = Result<AgentCodeInterpreterDetails, CallError>> + Send;
+    /// One page of CodeBuild project names (`codebuild:ListProjects`).
+    fn codebuild_project_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Batch read of up to 100 CodeBuild projects (`codebuild:BatchGetProjects`).
+    fn codebuild_projects(
+        &self,
+        region: &str,
+        names: &[String],
+    ) -> impl Future<Output = Result<CodeBuildBatch, CallError>> + Send;
+    /// One page of DMS replication instances (`dms:DescribeReplicationInstances`).
+    fn dms_replication_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DmsReplicationInstance>, CallError>> + Send;
+    /// One page of RUNNING and WAITING EMR clusters (`elasticmapreduce:ListClusters`).
+    fn emr_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<EmrClusterSummary>, CallError>> + Send;
+    /// Details of one EMR cluster (`elasticmapreduce:DescribeCluster`).
+    fn emr_cluster(
+        &self,
+        region: &str,
+        cluster_id: &str,
+    ) -> impl Future<Output = Result<EmrClusterDetails, CallError>> + Send;
+    /// One page of primary (master) nodes of one EMR cluster (`elasticmapreduce:ListInstances`).
+    fn emr_primary_instances(
+        &self,
+        region: &str,
+        cluster_id: &str,
+        collection: EmrInstanceCollection,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<EmrInstance>, CallError>> + Send;
+    /// EMR Block Public Access configuration in one Region
+    /// (`elasticmapreduce:GetBlockPublicAccessConfiguration`).
+    fn emr_block_public_access(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<EmrBlockPublicAccess, CallError>> + Send;
+    /// One page of Amazon MSK clusters (`kafka:ListClustersV2`).
+    fn msk_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<MskCluster>, CallError>> + Send;
+    /// One page of Amazon SageMaker notebook instance names (`sagemaker:ListNotebookInstances`).
+    fn sagemaker_notebook_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Details of one Amazon SageMaker notebook instance (`sagemaker:DescribeNotebookInstance`).
+    fn sagemaker_notebook(
+        &self,
+        region: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<SageMakerNotebookDetails, CallError>> + Send;
     /// The connected AWS account ID, used when inspecting cross-account Backup CopyActions.
     fn account_id(&self) -> &str;
     /// Wall-clock UTC time used for SLA, scan-recency, and lock-expiry comparisons.
