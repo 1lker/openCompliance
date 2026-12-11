@@ -261,6 +261,7 @@ test("a policy search survives opening a policy, going Back and a reload", async
   await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
   await expect(table.getByRole("button", { name: draftPolicy.title, exact: true })).toBeVisible();
   await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
 });
 
 test("a member without policy management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
