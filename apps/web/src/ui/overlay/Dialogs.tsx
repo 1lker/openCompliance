@@ -14,7 +14,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
@@ -33,6 +32,7 @@ import {
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useDialogExitTransition } from "./useDialogExitTransition";
+import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
@@ -180,9 +180,7 @@ export function FormDialog({
     presence,
     returnFocusFallbackRef,
   );
-  const [confirming, setConfirming] = useState(false);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
-  const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
 
   const { isDirty: effectiveDirty, checkDirtyNow } = useDialogDirtyDetection({
     isOpen: effectiveOpen,
@@ -193,14 +191,15 @@ export function FormDialog({
     children,
   });
 
-  useTrackUnsavedChanges(effectiveOpen && effectiveDirty, title);
+  const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
+    isOpen: effectiveOpen,
+    isSubmitting,
+    isClosing,
+    checkDirty: checkDirtyNow,
+    onClose,
+  });
 
-  useEffect(() => {
-    if (!effectiveOpen) {
-      setConfirming(false);
-      leaving.current = null;
-    }
-  }, [effectiveOpen]);
+  useTrackUnsavedChanges(effectiveOpen && effectiveDirty, title);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -225,51 +224,7 @@ export function FormDialog({
 
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
 
-  function requestClose() {
-    if (isSubmitting || isClosing || !effectiveOpen || confirming) return;
-    if (checkDirtyNow()) {
-      setConfirming(true);
-    } else {
-      onClose();
-    }
-  }
-
   const close = (open: boolean) => { if (!open) requestClose(); };
-
-  function guardLink(event: MouseEvent) {
-    if (
-      !effectiveOpen
-      || isSubmitting
-      || isClosing
-      || confirming
-      || leaving.current?.discarded
-      || event.button !== 0
-      || event.metaKey
-      || event.ctrlKey
-      || event.shiftKey
-      || event.altKey
-    ) {
-      return;
-    }
-    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-    if (!checkDirtyNow()) return;
-    event.preventDefault();
-    event.stopPropagation();
-    leaving.current = { link, discarded: false };
-    setConfirming(true);
-  }
-
-  function discard() {
-    setConfirming(false);
-    const pending = leaving.current;
-    if (pending) {
-      pending.discarded = true;
-      pending.link.click();
-      leaving.current = null;
-    }
-    onClose();
-  }
 
   function handleSubmit(event: SyntheticEvent) {
     event.preventDefault();
@@ -354,14 +309,11 @@ export function FormDialog({
       </Dialog>
       {(renderedOpen || confirming) ? (
         <OverlayPresenceReset>
-          <ConfirmDialog
+          <DiscardChangesDialog
             isOpen={confirming}
-            onClose={() => { setConfirming(false); leaving.current = null; }}
-            title="Discard changes?"
-            description={`What you entered in ${retained.title} will be lost.`}
-            actionLabel="Discard changes"
-            cancelLabel="Keep editing"
-            onConfirm={discard}
+            subject={retained.title}
+            onKeepEditing={keepEditing}
+            onDiscard={discard}
           />
         </OverlayPresenceReset>
       ) : null}
@@ -476,6 +428,33 @@ export function ConfirmDialog({
 
   const portalTarget = getOverlayPortalContainer();
   return portalTarget ? createPortal(alertNode, portalTarget) : alertNode;
+}
+
+/**
+ * Shared dirty-close confirmation used by `FormDrawer` and `FormDialog` (DESIGN.md 1.6).
+ */
+export function DiscardChangesDialog({
+  isOpen,
+  subject,
+  onKeepEditing,
+  onDiscard,
+}: {
+  isOpen: boolean;
+  subject: string;
+  onKeepEditing: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      isOpen={isOpen}
+      onClose={onKeepEditing}
+      title="Discard changes?"
+      description={`What you entered in ${subject} will be lost.`}
+      actionLabel="Discard changes"
+      cancelLabel="Keep editing"
+      onConfirm={onDiscard}
+    />
+  );
 }
 
 export type ReasonDialogProps = {
