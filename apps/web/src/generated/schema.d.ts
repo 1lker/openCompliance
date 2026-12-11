@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/controls/{control_id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementControl"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/download": {
         parameters: {
             query?: never;
@@ -9160,8 +9176,12 @@ export interface components {
         AddEngagementEvidence: components["schemas"]["EngagementActor"] & {
             /** @description Optional saved applicability statement, counted as one selection. */
             applicabilityStatementId?: string | null;
+            /** @description Control register records, each pinned at its current revision. */
+            controlIds?: string[];
             /** @description Document versions pinned to controls, dated inside the engagement's period. */
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
+            /** @description Document versions uploaded on evidence requests, dated inside the engagement's period. */
+            evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
             /** @description Internal audits pinned at their current revision. */
             internalAuditIds?: string[];
             /** @description Management reviews pinned at their current revision. */
@@ -9918,11 +9938,18 @@ export interface components {
             title: string;
             workspaceId: string;
         };
+        AuditEngagementControl: {
+            access: components["schemas"]["Member"];
+            control: components["schemas"]["SelectedControl"];
+        };
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
             applicabilityStatement?: null | components["schemas"]["StatementHeader"];
+            /** @description Control register records pinned at their exact revision when added. */
+            controls?: components["schemas"]["SelectedControl"][];
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
+            frameworkReadiness?: null | components["schemas"]["EngagementFrameworkReadiness"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             /** @description Internal audits pinned at the revision current when each was added. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
@@ -12609,8 +12636,12 @@ export interface components {
              */
             assuranceType?: components["schemas"]["AssuranceType"];
             auditorFirm?: string | null;
+            /** @description Control register records pinned at their current revision, included in the shared 50-item limit. */
+            controlIds?: string[];
             /** @description Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit. */
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
+            /** @description Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit. */
+            evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
             frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
             githubWindowSample?: null | components["schemas"]["PinGitHubWindowSample"];
             /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
@@ -12655,6 +12686,8 @@ export interface components {
             restrictedExportClasses?: components["schemas"]["RestrictedExportClass"][];
             /** @description Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement. */
             reviewerMemberId?: string | null;
+            /** @description Risk register records pinned at their current revision, included in the shared 50-item limit. */
+            riskIds?: string[];
             /** @description Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit. */
             riskSnapshotIds?: string[];
             /** @description Program scope entries of this workspace, included in the shared 50-item limit. */
@@ -14641,7 +14674,7 @@ export interface components {
             /** Format: int32 */
             revisionNumber: number;
         };
-        DispositionSelection: components["schemas"]["AuditSelection"] | components["schemas"]["Iso27001FeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"];
+        DispositionSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"] | components["schemas"]["Iso27001FeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"] | components["schemas"]["EvidenceKindFeedbackTarget"];
         Document: {
             classification: components["schemas"]["Classification"];
             /** Format: date-time */
@@ -15343,6 +15376,15 @@ export interface components {
             engagementId: string;
             restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
         };
+        /** @description Framework readiness figure attached to an engagement detail for operators. */
+        EngagementFrameworkReadiness: {
+            figure: components["schemas"]["ReadinessFigure"];
+            /**
+             * Format: date
+             * @description UTC day the readiness figure was judged on: the last day of a closed period or today.
+             */
+            judgedOn: string;
+        };
         EngagementIso27001SoaResponse: {
             access: components["schemas"]["Member"];
             iso27001Soa: components["schemas"]["Iso27001SoaHeader"];
@@ -15744,6 +15786,35 @@ export interface components {
             /** Format: int32 */
             version: number;
         } | {
+            /** Format: int32 */
+            attempt: number;
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            documentId: string;
+            /** Format: date */
+            evidenceOn: string;
+            evidenceRequestId: string;
+            fileName: string;
+            /** @enum {string} */
+            kind: "evidence_request_upload";
+            reviewDecision?: string;
+            uploadedThrough?: string;
+            /** Format: int32 */
+            version: number;
+        } | {
+            applicability: components["schemas"]["PinnedControlApplicability"];
+            controlId: string;
+            /** @enum {string} */
+            kind: "control";
+            /** Format: date */
+            nextReviewOn: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /** Format: int32 */
+            revision: number;
+        } | {
             checkId: string;
             effectiveVerdict: components["schemas"]["ProwlerEffectiveVerdict"];
             exceptionActive: boolean;
@@ -15851,7 +15922,7 @@ export interface components {
          * @description Concrete item kind discriminator returned on each candidate and cursor.
          * @enum {string}
          */
-        EvidenceCandidateItemKind: "check" | "report" | "manual_evidence" | "document_version" | "prowler_finding" | "prowler_evidence" | "policy" | "risk" | "internal_audit" | "management_review" | "nonconformity" | "applicability_statement";
+        EvidenceCandidateItemKind: "check" | "report" | "manual_evidence" | "document_version" | "evidence_request_upload" | "control" | "prowler_finding" | "prowler_evidence" | "policy" | "risk" | "internal_audit" | "management_review" | "nonconformity" | "applicability_statement";
         EvidenceCandidatePage: {
             access: components["schemas"]["Member"];
             items: components["schemas"]["EvidenceCandidate"][];
@@ -15997,6 +16068,36 @@ export interface components {
          * @enum {string}
          */
         EvidenceItemType: "document" | "record" | "recurring" | "automated";
+        EvidenceKindFeedbackTarget: {
+            documentId: string;
+            /** @enum {string} */
+            kind: "document_version";
+            /** Format: int32 */
+            version: number;
+        } | {
+            controlId: string;
+            /** @enum {string} */
+            kind: "control";
+            /** Format: int32 */
+            revision: number;
+        } | {
+            /** @enum {string} */
+            kind: "risk";
+            /** Format: int32 */
+            revision: number;
+            riskId: string;
+        } | {
+            /** @enum {string} */
+            kind: "applicability_statement";
+            statementId: string;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            /** @enum {string} */
+            kind: "prowler_evidence";
+            prowlerEvidenceId: string;
+        };
         EvidenceLink: {
             checkId: string;
             checkTitle: string;
@@ -16207,6 +16308,13 @@ export interface components {
             /** @description The submitter by display name. */
             submittedBy: components["schemas"]["PersonRef"];
             submittedByMemberId: string;
+        };
+        /** @description A document version uploaded on an evidence request submission, frozen into the engagement. */
+        EvidenceRequestUploadSelection: {
+            /** Format: int32 */
+            attempt: number;
+            controlId: string;
+            evidenceRequestId: string;
         };
         /**
          * @description Evidence classes governed by per-workspace retention rules and legal holds.
@@ -16499,7 +16607,7 @@ export interface components {
          * @enum {string}
          */
         FalsePositiveState: "pending" | "confirmed" | "rejected";
-        FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"] | components["schemas"]["Iso27001FeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"];
+        FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"] | components["schemas"]["Iso27001FeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"] | components["schemas"]["EvidenceKindFeedbackTarget"];
         FieldChange: {
             /** @description The library text the control was adopted or last updated from. */
             adopted: string;
@@ -17588,6 +17696,11 @@ export interface components {
             /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
             auditTeam: components["schemas"]["EngagementReviewer"][];
             checks: components["schemas"]["HandoffCheck"][];
+            /**
+             * @description Selected control register records at their pinned revisions, each with its canonical JSON
+             *     file path inside the package.
+             */
+            controls?: components["schemas"]["HandoffControl"][];
             /** @description Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest. */
             documentVersions?: components["schemas"]["HandoffDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
@@ -17637,6 +17750,10 @@ export interface components {
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
         };
         HandoffCheck: components["schemas"]["SelectedCheck"] | components["schemas"]["OmittedSelectedCheck"];
+        HandoffControl: components["schemas"]["SelectedControl"] & {
+            /** @description Path of the canonical control revision JSON record inside the package. */
+            file: string;
+        };
         HandoffDocumentVersion: components["schemas"]["SelectedDocumentVersion"] & {
             /** @description Path of the exact bytes inside the package. Absent once withdrawn or tombstoned. */
             file?: string | null;
@@ -17743,6 +17860,8 @@ export interface components {
             auditTeam: number;
             /** Format: int32 */
             checks: number;
+            /** Format: int32 */
+            controls: number;
             /** Format: int32 */
             documentVersions: number;
             /** Format: int32 */
@@ -23590,6 +23709,13 @@ export interface components {
             kind: "document_version";
             pinId: string;
         } | {
+            /** Format: int32 */
+            attempt: number;
+            controlId: string;
+            evidenceRequestId: string;
+            /** @enum {string} */
+            kind: "evidence_request_upload";
+        } | {
             /** @enum {string} */
             kind: "policy";
             policyId: string;
@@ -23672,6 +23798,8 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @enum {string} */
+        PinnedControlApplicability: "applicable" | "excluded";
         /** @enum {string} */
         PinnedExceptionCheckResult: "failed";
         /**
@@ -26906,6 +27034,11 @@ export interface components {
             currentRevisionDigest?: string | null;
             error: components["schemas"]["ErrorCode"];
         };
+        /**
+         * @description Evidence kind bucket reported inside [`ReviewSummary::by_kind`].
+         * @enum {string}
+         */
+        ReviewEvidenceKind: "check" | "report" | "policy" | "policy_roster" | "document_version" | "evidence_request_upload" | "control" | "manual_evidence" | "prowler_evidence" | "applicability_statement" | "iso27001_soa" | "risk" | "risk_snapshot";
         ReviewEvidenceRequest: {
             /**
              * Format: int32
@@ -26962,6 +27095,20 @@ export interface components {
         ReviewInputStatus: "pending" | "addressed" | "not_applicable";
         /** @enum {string} */
         ReviewInterval: "monthly" | "quarterly" | "half_yearly" | "yearly";
+        /** @description Review-state breakdown for one evidence kind present in the engagement. */
+        ReviewKindSummary: {
+            /** Format: int64 */
+            accepted: number;
+            /** Format: int64 */
+            flagged: number;
+            kind: components["schemas"]["ReviewEvidenceKind"];
+            /** Format: int64 */
+            notProvided: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            waitingForReview: number;
+        };
         ReviewMutationResponse: components["schemas"]["ReviewResponse"] | components["schemas"]["ReplayAcknowledgement"];
         ReviewPolicy: {
             decision: components["schemas"]["PolicyReviewDecision"];
@@ -27007,16 +27154,19 @@ export interface components {
          */
         ReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
         /**
-         * @description The selected checks, external reports, pinned policies, frozen policy rosters, ISO 27001
-         *     Statements of Applicability, and frozen risk assessment snapshots by the latest disposition the
-         *     audit team recorded on each: `accepted`, `flagged` (follow-up requested or exception noted) or
-         *     `waitingForReview` (none yet). Other kinds carry no disposition, so they are not counted.
+         * @description Every pinned reviewable evidence item by the latest disposition the audit team recorded in the
+         *     feedback ledger (`accepted`, `flagged`, `waitingForReview`), plus items currently unavailable
+         *     to the reviewer (`notProvided`: withdrawn, tombstoned without redaction, or awaiting a required
+         *     redacted copy), and the same counts broken down by evidence kind.
          */
         ReviewSummary: {
             /** Format: int64 */
             accepted: number;
+            byKind: components["schemas"]["ReviewKindSummary"][];
             /** Format: int64 */
             flagged: number;
+            /** Format: int64 */
+            notProvided: number;
             /** Format: int64 */
             waitingForReview: number;
         };
@@ -27879,6 +28029,33 @@ export interface components {
              */
             remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
+        /** @description A control register record pinned into an audit engagement at an exact revision. */
+        SelectedControl: {
+            applicability: components["schemas"]["PinnedControlApplicability"];
+            applicabilityRationale: string | null;
+            controlId: string;
+            /** Format: date */
+            nextReviewOn: string;
+            objective: string;
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            /** Format: date-time */
+            revisedAt: string;
+            /**
+             * Format: int32
+             * @description Exact control revision frozen when the control was pinned to this engagement.
+             */
+            revision: number;
+            /**
+             * @description Deterministic `sha256:<hex>` digest of the canonical control revision record exported in
+             *     `controls/{controlId}/v{revision}.json`.
+             */
+            revisionDigest: string;
+            scope: string;
+            /** Format: date-time */
+            selectedAt: string;
+            title: string;
+        };
         /**
          * @description The exact version and digest frozen when the engagement was created (or its immutable redacted
          *     derivative when restricted export applies).
@@ -27899,10 +28076,13 @@ export interface components {
              * @description The date the evidence is about; the period check uses it.
              */
             evidenceOn: string;
+            /** @description Evidence request ID when pinned from an evidence-request upload; absent for control pins. */
+            evidenceRequestId?: string;
             fileName: string;
             /** @description Original immutable SHA-256 digest when `redacted` is true. */
             originalDigest?: string | null;
-            pinId: string;
+            /** @description Control document pin ID when pinned from control documents; absent for evidence-request uploads. */
+            pinId?: string;
             /** @description True when this selection resolves to an immutable redacted derivative. */
             redacted?: boolean;
             redaction?: null | components["schemas"]["RedactionSummary"];
@@ -27910,6 +28090,11 @@ export interface components {
             redactionMissing?: boolean;
             /** Format: int64 */
             sizeBytes: number;
+            /**
+             * Format: int32
+             * @description Submission attempt number when pinned from an evidence-request upload.
+             */
+            submissionAttempt?: number;
             /**
              * Format: date-time
              * @description Set when retention or DSR erasure deleted the original stored bytes to a digest tombstone.
@@ -31326,8 +31511,8 @@ export interface operations {
                 search?: string;
                 /**
                  * @description Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
-                 *     prowler, policy, risk, internal_audit, management_review, nonconformity,
-                 *     applicability_statement. Absent keeps every kind.
+                 *     evidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,
+                 *     nonconformity, applicability_statement. Absent keeps every kind.
                  */
                 kind?: string;
                 /**
@@ -32237,6 +32422,78 @@ export interface operations {
             };
             /** @description Manual evidence unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditEngagementControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Pinned control ID */
+                control_id: string;
+                /** @description Pinned control revision number */
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The control record at the exact revision pinned to this engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagementControl"];
+                };
+            };
+            /** @description Invalid control ID or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or pinned control revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pinned control could not be read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

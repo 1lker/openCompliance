@@ -7,13 +7,20 @@ import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, PageFailure, Rows } from "../ui/layout";
+import { Actions, ContentStack, PageFailure, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { pinnedManualEvidenceLabel } from "./helpers";
+import { DispositionText } from "../ui/status/DispositionText";
+import { manualSelectionKey, pinnedManualEvidenceLabel, type TargetDispositionSummary } from "./helpers";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
+import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import { readAuditManualEvidence } from "./transport";
-import type { ManualEvidenceSelection, ManualFeedbackTarget, PinnedManualEvidenceSelection } from "./types";
+import type {
+  DispositionSelection,
+  ManualEvidenceSelection,
+  ManualFeedbackTarget,
+  PinnedManualEvidenceSelection,
+} from "./types";
 
 type Inspection = {
   selection: ManualEvidenceSelection;
@@ -30,7 +37,9 @@ export default function PinnedManualEvidence({
   engagementId,
   inspectorRef,
   selections,
+  dispositions,
   headingLevel = 3,
+  onOpenFeedback,
   onAuthFailure,
   onEngagementMissing,
 }: {
@@ -38,7 +47,13 @@ export default function PinnedManualEvidence({
   engagementId: string;
   inspectorRef: Ref<(target: ManualFeedbackTarget) => void>;
   selections: PinnedManualEvidenceSelection[];
+  dispositions?: ReadonlyMap<string, TargetDispositionSummary>;
   headingLevel?: 2 | 3;
+  onOpenFeedback?: (
+    target: DispositionSelection,
+    label: string,
+    mode: Exclude<FeedbackDrawerKind, null>,
+  ) => void;
   onAuthFailure: (error?: ApiError) => void;
   onEngagementMissing: () => void;
 }) {
@@ -109,10 +124,17 @@ export default function PinnedManualEvidence({
             const key = selectionKey(selection);
             const label = pinnedManualEvidenceLabel(selection);
             const selected = Boolean(active && selectionKey(active.selection) === key);
+            const disposition = dispositions?.get(manualSelectionKey(selection));
             return (
               <ListItem
                 key={key}
                 label={<Text>{label}</Text>}
+                description={disposition ? (
+                  <DispositionText
+                    disposition={disposition.disposition}
+                    reviewer={disposition.reviewerName}
+                  />
+                ) : undefined}
                 endContent={
                   <Button
                     label={`Inspect ${label}`}
@@ -128,7 +150,52 @@ export default function PinnedManualEvidence({
           })}
         </Rows>
         {active?.result.kind === "loading" && <RegionSkeleton label="Loading pinned manual evidence" rows={2} />}
-        {active?.result.kind === "ready" && <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />}
+        {active?.result.kind === "ready" && (
+          <ContentStack>
+            <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />
+            {onOpenFeedback && (
+              <Region
+                title="Reviewer feedback"
+                headingId="pinned-manual-feedback-heading"
+                level={headingLevel}
+                actions={(
+                  <Actions stretchBelow="narrow">
+                    <Button
+                      label="Record disposition"
+                      variant="secondary"
+                      onClick={() => {
+                        const matched = selections.find((item) => selectionKey(item) === selectionKey(active.selection));
+                        const target: DispositionSelection = {
+                          kind: "manual_evidence",
+                          controlId: active.selection.controlId,
+                          manualEvidenceId: active.selection.manualEvidenceId,
+                          controlRevision: active.result.evidence.controlRevision,
+                          documentDigest: active.result.evidence.documentDigest,
+                        };
+                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : active.result.evidence.title, "disposition");
+                      }}
+                    />
+                    <Button
+                      label="Open follow-up"
+                      variant="secondary"
+                      onClick={() => {
+                        const matched = selections.find((item) => selectionKey(item) === selectionKey(active.selection));
+                        const target: DispositionSelection = {
+                          kind: "manual_evidence",
+                          controlId: active.selection.controlId,
+                          manualEvidenceId: active.selection.manualEvidenceId,
+                          controlRevision: active.result.evidence.controlRevision,
+                          documentDigest: active.result.evidence.documentDigest,
+                        };
+                        onOpenFeedback(target, matched ? pinnedManualEvidenceLabel(matched) : active.result.evidence.title, "follow_up");
+                      }}
+                    />
+                  </Actions>
+                )}
+              />
+            )}
+          </ContentStack>
+        )}
         {active?.result.kind === "error" && (
           <PageFailure
             kind="load"

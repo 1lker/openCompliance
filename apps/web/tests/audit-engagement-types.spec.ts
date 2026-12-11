@@ -597,7 +597,7 @@ test("the review summary counts change when the reviewer accepts an item", async
     });
   });
   await page.goto("/?view=engagements&engagement=eng-1&section=evidence");
-  const review = page.getByLabel("Review of checks and reports");
+  const review = page.getByLabel("Review summary");
   await expect(review).toContainText(/Accepted\s*0/);
   await expect(review).toContainText(/Waiting for review\s*1/);
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();

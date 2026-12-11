@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,15 +8,25 @@ import type { Statement } from "../applicability-statements/transport";
 import { useStatementControls } from "../applicability-statements/useStatementControls";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
-import { ContentStack, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { DispositionText } from "../ui/status/DispositionText";
+import { pinnedStatementLabel, type TargetDispositionSummary } from "./helpers";
+import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import { readAuditStatement } from "./transport";
+import type { DispositionSelection } from "./types";
 
 type Props = {
   access: WorkspaceAccess;
   engagementId: string;
   statement: Statement;
+  disposition?: TargetDispositionSummary;
   headingLevel?: 2 | 3;
+  onOpenFeedback?: (
+    target: DispositionSelection,
+    label: string,
+    mode: Exclude<FeedbackDrawerKind, null>,
+  ) => void;
   onAuthFailure: (failure?: ApiError) => void;
   onEngagementMissing: () => void;
 };
@@ -60,16 +71,30 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
 export default function PinnedStatement(props: Props) {
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const { statement, headingLevel = 2 } = props;
+  const { statement, disposition, headingLevel = 2, onOpenFeedback } = props;
+  const target: DispositionSelection = { kind: "applicability_statement", statementId: statement.id };
+  const label = pinnedStatementLabel(statement);
 
   const toggleButton = (
-    <Button
-      label={open ? "Hide pinned statement" : "View pinned statement"}
-      variant="secondary"
-      aria-expanded={open}
-      aria-controls={open ? "pinned-applicability-statement" : undefined}
-      onClick={() => setOpen((visible) => !visible)}
-    />
+    <InlineRow>
+      <Button
+        label={open ? "Hide pinned statement" : "View pinned statement"}
+        variant="secondary"
+        aria-expanded={open}
+        aria-controls={open ? "pinned-applicability-statement" : undefined}
+        onClick={() => setOpen((visible) => !visible)}
+      />
+      {onOpenFeedback && (
+        <MoreMenu
+          label={`Review actions for ${statement.title}`}
+          alignment="end"
+          items={[
+            { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
+            { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+          ]}
+        />
+      )}
+    </InlineRow>
   );
 
   return (
@@ -83,6 +108,12 @@ export default function PinnedStatement(props: Props) {
         <TightStack>
           <Text as="p">{statement.title}</Text>
           <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+          {disposition && (
+            <DispositionText
+              disposition={disposition.disposition}
+              reviewer={disposition.reviewerName}
+            />
+          )}
         </TightStack>
         {open && (
           <ContentStack id="pinned-applicability-statement">

@@ -44,15 +44,18 @@ import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
+import { readinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
-import { assuranceLabel, isAuditTypeStated, isPointInTime, NO_AUDIT_TYPE, type EngagementScopeEntry } from "./assurance";
+import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeEntry } from "./assurance";
+import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { AccessWindowText } from "./EngagementList";
+import { EngagementReviewSummary } from "./EngagementReviewSummary";
 import { EngagementRecordSkeleton } from "./EngagementsSkeleton";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementTeamSection } from "./EngagementTeamSection";
@@ -60,8 +63,10 @@ import ExceptionToNonconformityDrawer from "./ExceptionToNonconformityDrawer";
 import { ExportRestrictionsDialog } from "./ExportRestrictionsDrawer";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import {
+  applicabilityStatementSelectionKey,
   buildEngagementsSearch,
   buildHandoffRecordTitles,
+  controlSelectionKey,
   engagementHref,
   followUpsForTarget,
   formatSelectionLabel,
@@ -76,6 +81,7 @@ import {
   withdrawnByPerson,
 } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
+import PinnedControls from "./PinnedControls";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedGovernanceRecords from "./PinnedGovernanceRecords";
@@ -99,10 +105,10 @@ import { withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./trans
 import type {
   AuditFeedbackEvent,
   AuditSelection,
+  DispositionSelection,
   FeedbackSelection,
   ManualFeedbackTarget,
   PinnedSelection,
-  PolicyFeedbackTarget,
 } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
 import { useEngagementDetail } from "./useEngagementDetail";
@@ -298,8 +304,9 @@ export function EngagementDetailSheet({
   useEffect(() => () => withdrawController.current?.abort(), []);
   const [inspectedPolicy, setInspectedPolicy] = useState<{ policyId: string; revision: number } | null>(null);
   const [inspectedPolicyRosterId, setInspectedPolicyRosterId] = useState<string | null>(null);
-  const [policyFeedback, setPolicyFeedback] = useState<{
-    target: PolicyFeedbackTarget;
+  const [inspectedControl, setInspectedControl] = useState<{ controlId: string; revision: number } | null>(null);
+  const [activeFeedback, setActiveFeedback] = useState<{
+    target: DispositionSelection;
     label: string;
     mode: Exclude<FeedbackDrawerKind, null>;
   } | null>(null);
@@ -318,7 +325,7 @@ export function EngagementDetailSheet({
   const invitingRef = useRef(inviting);
   invitingRef.current = inviting;
   const policyPeekActiveRef = useRef(false);
-  policyPeekActiveRef.current = Boolean(inspectedPolicy || inspectedPolicyRosterId || policyFeedback);
+  policyPeekActiveRef.current = Boolean(inspectedPolicy || inspectedPolicyRosterId || inspectedControl || activeFeedback);
   const scheduleDrawerFocus = useCallback((getTarget: () => HTMLElement | null | undefined) => {
     drawerFocusCleanupRef.current?.();
     drawerFocusCleanupRef.current = focusAfterClosingModals(getTarget);
@@ -347,10 +354,11 @@ export function EngagementDetailSheet({
     pendingInspectRef.current = null;
     setInspectedPolicy(null);
     setInspectedPolicyRosterId(null);
-    setPolicyFeedback(null);
+    setInspectedControl(null);
+    setActiveFeedback(null);
   }, [access.memberId, access.role, access.workspaceId, engagementId]);
   useLayoutEffect(() => {
-    if (inspectedPolicy || inspectedPolicyRosterId || !pendingInspectFocusRestoreRef.current) return;
+    if (inspectedPolicy || inspectedPolicyRosterId || inspectedControl || !pendingInspectFocusRestoreRef.current) return;
     pendingInspectFocusRestoreRef.current = false;
     const saved = policyInspectOpenerRef.current;
     policyInspectOpenerRef.current = null;
@@ -360,7 +368,7 @@ export function EngagementDetailSheet({
     inspectFocusCleanupRef.current = focusAfterClosingModals(() => (
       policyPeekActiveRef.current || !fallback.isConnected ? null : fallback
     ));
-  }, [headingRef, inspectedPolicy, inspectedPolicyRosterId]);
+  }, [headingRef, inspectedControl, inspectedPolicy, inspectedPolicyRosterId]);
   useEffect(() => {
     if (exporting) clearToasts();
   }, [exporting]);
@@ -394,7 +402,8 @@ export function EngagementDetailSheet({
     policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
     setInspectedPolicyRosterId(null);
-    setPolicyFeedback(null);
+    setInspectedControl(null);
+    setActiveFeedback(null);
     setExporting(false);
     setAddingEvidence(false);
     setInviting(false);
@@ -416,6 +425,20 @@ export function EngagementDetailSheet({
     policyInspectOpenerRef.current = trigger;
     setInspectedPolicyRosterId(rosterId);
   }
+  function openControlInspect(control: { controlId: string; revision: number }) {
+    const trigger = captureInspectOpener();
+    clearActiveDrawers();
+    policyInspectOpenerRef.current = trigger;
+    setInspectedControl(control);
+  }
+  function openFeedbackDrawer(
+    target: DispositionSelection,
+    label: string,
+    mode: Exclude<FeedbackDrawerKind, null>,
+  ) {
+    clearActiveDrawers();
+    setActiveFeedback({ target, label, mode });
+  }
   function inspectFeedbackTarget(target: FeedbackSelection) {
     switch (target.kind) {
       case "manual_evidence":
@@ -432,6 +455,19 @@ export function EngagementDetailSheet({
         break;
       case "policy_roster":
         openPolicyRosterInspect(target.policyRosterId);
+        break;
+      case "control":
+        openControlInspect({ controlId: target.controlId, revision: target.revision });
+        break;
+      case "document_version":
+      case "prowler_evidence":
+        clearActiveDrawers();
+        selectSection("evidence");
+        break;
+      case "risk":
+      case "applicability_statement":
+        clearActiveDrawers();
+        selectSection("governance");
         break;
       case "iso27001_soa":
         clearActiveDrawers();
@@ -460,8 +496,13 @@ export function EngagementDetailSheet({
   const hasFeedbackTargets = Boolean(
     detail?.selections.length
     || detail?.manualEvidenceSelections?.length
+    || detail?.prowlerEvidence?.length
+    || detail?.documentVersions?.length
+    || detail?.controls?.length
     || detail?.policies?.length
     || detail?.policyRosters?.length
+    || detail?.risks?.length
+    || detail?.applicabilityStatement
     || detail?.iso27001Soa
     || detail?.riskSnapshots?.length,
   );
@@ -508,6 +549,16 @@ export function EngagementDetailSheet({
         })
       : []),
     [feedbackEntries, inspectedPolicyRosterId],
+  );
+  const inspectedControlFollowUps = useMemo(
+    () => (inspectedControl
+      ? followUpsForTarget(feedbackEntries, {
+          kind: "control",
+          controlId: inspectedControl.controlId,
+          revision: inspectedControl.revision,
+        })
+      : []),
+    [feedbackEntries, inspectedControl],
   );
   const readEngagementNonconformities = useCallback(
     (before: string | null, signal: AbortSignal) =>
@@ -588,6 +639,7 @@ export function EngagementDetailSheet({
       + (canReadPinned ? (detail.manualEvidenceSelections?.length ?? 0) : 0)
       + (canReadPinned ? (detail.prowlerEvidence?.length ?? 0) : 0)
       + (canReadPinned ? (detail.documentVersions?.length ?? 0) : 0)
+      + (canReadPinned ? (detail.controls?.length ?? 0) : 0)
       + (canReadPinned ? (detail.policies?.length ?? 0) : 0)
       + (canReadPinned ? (detail.policyRosters?.length ?? 0) : 0);
     const evidenceShown = (!pinnedStatement && !detail.githubWindowSample && !selectedIsoSoa && selectedRiskSnapshots.length === 0)
@@ -705,13 +757,23 @@ export function EngagementDetailSheet({
   const canReviewSelections = access.role === "reviewer" && !locked;
   const pinnedPolicies = canReadPinned ? detail.policies ?? [] : [];
   const pinnedPolicyRosters = canReadPinned ? detail.policyRosters ?? [] : [];
+  const pinnedControls = canReadPinned ? detail.controls ?? [] : [];
+  const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
+  const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
+  const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
+  const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
   const titles = selectionTitles(
     selections,
-    detail.manualEvidenceSelections,
+    manualSelections,
     pinnedPolicies,
     pinnedPolicyRosters,
     selectedIsoSoa,
     selectedRiskSnapshots,
+    documentVersions,
+    pinnedControls,
+    canReadPinned ? detail.risks ?? [] : [],
+    pinnedStatement,
+    prowlerEvidence,
   );
   const menuItems = [
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
@@ -814,11 +876,7 @@ export function EngagementDetailSheet({
       scheduleDrawerFocus(() => headingRef.current);
     }
   }
-  const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
-  const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
-  const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
-  const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
-  const nonPolicyEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length;
+  const nonPolicyEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length + pinnedControls.length;
   const totalEvidenceCount = nonPolicyEvidenceCount + pinnedPolicies.length + pinnedPolicyRosters.length;
   const evidenceShown = (!pinnedStatement && !detail.githubWindowSample && !selectedIsoSoa && selectedRiskSnapshots.length === 0)
     || totalEvidenceCount > 0;
@@ -890,6 +948,7 @@ export function EngagementDetailSheet({
       !manualSelections.length
       && !prowlerEvidence.length
       && !documentVersions.length
+      && !pinnedControls.length
       && !pinnedPolicies.length
       && !pinnedPolicyRosters.length
     )
@@ -944,7 +1003,18 @@ export function EngagementDetailSheet({
       <MetadataListItem label="Audit type">
         {isAuditTypeStated(engagement.assuranceType)
           ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
-          : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+          : operator && !locked
+            ? (
+              <Button
+                label="Set audit type"
+                variant="ghost"
+                onClick={() => {
+                  clearActiveDrawers();
+                  setSettingType(true);
+                }}
+              />
+            )
+            : <Text color="secondary">Not set</Text>}
       </MetadataListItem>
       {engagement.asOfOn ? (
         <MetadataListItem label="As of (UTC)">
@@ -963,9 +1033,17 @@ export function EngagementDetailSheet({
       </MetadataListItem>
       {engagement.frameworkPack && (
         <MetadataListItem label="Framework">
-          <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-            <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
-          </Mark>
+          <TightStack>
+            <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
+              <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+            </Mark>
+            {detail.frameworkReadiness && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {readinessWords(detail.frameworkReadiness.figure, "short")} · as of{" "}
+                <DateText value={detail.frameworkReadiness.judgedOn} />
+              </Text>
+            )}
+          </TightStack>
         </MetadataListItem>
       )}
       {engagement.auditorFirm && (
@@ -1093,6 +1171,7 @@ export function EngagementDetailSheet({
             asOfOn,
             roundNumber,
           }))}
+          heldControlIds={pinnedControls.map((control) => control.controlId)}
           heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}
           heldInternalAuditIds={(detail.internalAudits ?? []).map((item) => item.id)}
@@ -1188,7 +1267,7 @@ export function EngagementDetailSheet({
             target={activePolicy}
             summary={pinnedPolicies.find((policy) =>
               policy.policyId === activePolicy.policyId && policy.revision === activePolicy.revision)}
-            isOpen={!policyFeedback}
+            isOpen={!activeFeedback}
             canReview={access.role === "reviewer" && !locked}
             canRespond={operator && !locked}
             disposition={dispositionsByTarget.get(policyVersionSelectionKey(activePolicy))}
@@ -1197,8 +1276,8 @@ export function EngagementDetailSheet({
               pendingInspectFocusRestoreRef.current = true;
               setInspectedPolicy(null);
             }}
-            onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
-            onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
+            onRecordDisposition={(target, label) => setActiveFeedback({ target, label, mode: "disposition" })}
+            onOpenFollowUpDrawer={(target, label) => setActiveFeedback({ target, label, mode: "follow_up" })}
             onViewFollowUpThread={(followUpId) => {
               clearActiveDrawers();
               onOpenFollowUp(followUpId);
@@ -1219,7 +1298,7 @@ export function EngagementDetailSheet({
             engagementId={engagement.id}
             rosterId={activeRosterId}
             summary={pinnedPolicyRosters.find((roster) => roster.id === activeRosterId)}
-            isOpen={!policyFeedback}
+            isOpen={!activeFeedback}
             canReview={access.role === "reviewer" && !locked}
             canRespond={operator && !locked}
             disposition={dispositionsByTarget.get(policyRosterTargetKey(activeRosterId))}
@@ -1228,8 +1307,8 @@ export function EngagementDetailSheet({
               pendingInspectFocusRestoreRef.current = true;
               setInspectedPolicyRosterId(null);
             }}
-            onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
-            onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
+            onRecordDisposition={(target, label) => setActiveFeedback({ target, label, mode: "disposition" })}
+            onOpenFollowUpDrawer={(target, label) => setActiveFeedback({ target, label, mode: "follow_up" })}
             onViewFollowUpThread={(followUpId) => {
               clearActiveDrawers();
               onOpenFollowUp(followUpId);
@@ -1243,21 +1322,53 @@ export function EngagementDetailSheet({
         )}
       </OverlayPresence>
 
-      <OverlayPresence value={policyFeedback && access.role === "reviewer" && !locked ? policyFeedback : null}>
-        {(activeFeedback) => (
+      <OverlayPresence value={inspectedControl}>
+        {(activeControl) => (
+          <ControlInspectDrawer
+            access={access}
+            engagementId={engagement.id}
+            target={activeControl}
+            summary={pinnedControls.find((control) =>
+              control.controlId === activeControl.controlId && control.revision === activeControl.revision)}
+            isOpen={!activeFeedback}
+            canReview={access.role === "reviewer" && !locked}
+            canRespond={operator && !locked}
+            disposition={dispositionsByTarget.get(controlSelectionKey(activeControl))}
+            followUps={inspectedControlFollowUps}
+            onClose={() => {
+              pendingInspectFocusRestoreRef.current = true;
+              setInspectedControl(null);
+            }}
+            onRecordDisposition={(target, label) => setActiveFeedback({ target, label, mode: "disposition" })}
+            onOpenFollowUpDrawer={(target, label) => setActiveFeedback({ target, label, mode: "follow_up" })}
+            onViewFollowUpThread={(followUpId) => {
+              clearActiveDrawers();
+              onOpenFollowUp(followUpId);
+            }}
+            onEngagementMissing={() => {
+              setInspectedControl(null);
+              refreshDetail();
+            }}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={activeFeedback && access.role === "reviewer" && !locked ? activeFeedback : null}>
+        {(currentFeedback) => (
           <ReviewerFeedbackDrawers
             access={access}
             engagementId={engagement.id}
-            selection={activeFeedback.target}
-            selectionLabel={activeFeedback.label}
-            activeDrawer={activeFeedback.mode}
-            onClose={() => setPolicyFeedback(null)}
+            selection={currentFeedback.target}
+            selectionLabel={currentFeedback.label}
+            activeDrawer={currentFeedback.mode}
+            onClose={() => setActiveFeedback(null)}
             onCommitted={() => {
               refreshLedger();
               refreshDetail();
             }}
             onEngagementMissing={() => {
-              setPolicyFeedback(null);
+              setActiveFeedback(null);
               refreshDetail();
             }}
             onAuthFailure={onAuthFailure}
@@ -1360,9 +1471,20 @@ export function EngagementDetailSheet({
         removedReviewerCount > 0 ? `${removedReviewerCount} removed` : false,
       ];
 
+  const reviewSummaryTotal = detail.reviewSummary
+    ? detail.reviewSummary.accepted
+      + detail.reviewSummary.waitingForReview
+      + detail.reviewSummary.flagged
+      + detail.reviewSummary.notProvided
+    : 0;
   const hasReviewSummary = Boolean(
-    (selections.length > 0 || pinnedPolicies.length > 0 || pinnedPolicyRosters.length > 0)
-    && detail.reviewSummary,
+    detail.reviewSummary
+    && (reviewSummaryTotal > 0
+      || selections.length > 0
+      || pinnedPolicies.length > 0
+      || pinnedPolicyRosters.length > 0
+      || documentVersions.length > 0
+      || pinnedControls.length > 0),
   );
   const evidenceSummaryItems: readonly (ReactNode | false)[] = totalEvidenceCount === 0
     ? ["No evidence selected yet"]
@@ -1371,6 +1493,9 @@ export function EngagementDetailSheet({
         hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.accepted} accepted` : false,
         hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.waitingForReview} waiting for review` : false,
         hasReviewSummary && detail.reviewSummary ? `${detail.reviewSummary.flagged} flagged` : false,
+        hasReviewSummary && detail.reviewSummary && detail.reviewSummary.notProvided > 0
+          ? `${detail.reviewSummary.notProvided} not provided`
+          : false,
       ];
 
   const govRecordCount = canReadPinned
@@ -1548,18 +1673,8 @@ export function EngagementDetailSheet({
               actions={addEvidence}
             >
               <ContentStack>
-                {(selections.length > 0 || pinnedPolicies.length > 0 || pinnedPolicyRosters.length > 0) && detail.reviewSummary && (
-                  <Facts placement="page" aria-label="Review of checks and reports">
-                    <MetadataListItem label="Accepted">
-                      <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text>
-                    </MetadataListItem>
-                    <MetadataListItem label="Waiting for review">
-                      <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text>
-                    </MetadataListItem>
-                    <MetadataListItem label="Flagged">
-                      <Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text>
-                    </MetadataListItem>
-                  </Facts>
+                {hasReviewSummary && detail.reviewSummary && (
+                  <EngagementReviewSummary summary={detail.reviewSummary} />
                 )}
                 {selections.length > 0 && (
                   <Rows aria-label="Pinned checks and reports">
@@ -1704,6 +1819,8 @@ export function EngagementDetailSheet({
               access={access}
               engagementId={engagement.id}
               selections={manualSelections}
+              dispositions={dispositionsByTarget}
+              onOpenFeedback={canReviewSelections ? openFeedbackDrawer : undefined}
               onAuthFailure={onAuthFailure}
               onEngagementMissing={refreshDetail}
             />
@@ -1716,7 +1833,9 @@ export function EngagementDetailSheet({
               access={access}
               engagementId={engagement.id}
               activeSelection={activeSelection}
+              dispositions={dispositionsByTarget}
               onInspectCheck={onSelectItem}
+              onOpenFeedback={canReviewSelections ? openFeedbackDrawer : undefined}
               onAuthFailure={onAuthFailure}
             />
           )}
@@ -1728,8 +1847,19 @@ export function EngagementDetailSheet({
               engagementId={engagement.id}
               revoked={locked}
               items={documentVersions}
+              dispositions={dispositionsByTarget}
+              onOpenFeedback={canReviewSelections ? openFeedbackDrawer : undefined}
               onChanged={refreshDetail}
               onAuthFailure={onAuthFailure}
+            />
+          )}
+
+          {showEvidence && pinnedControls.length > 0 && (
+            <PinnedControls
+              items={pinnedControls}
+              dispositions={dispositionsByTarget}
+              activeControl={inspectedControl}
+              onInspect={(control) => openControlInspect({ controlId: control.controlId, revision: control.revision })}
             />
           )}
 
@@ -1755,7 +1885,11 @@ export function EngagementDetailSheet({
               )}
 
               {detail.risks && detail.risks.length > 0 && (
-                <PinnedRisks items={detail.risks} />
+                <PinnedRisks
+                  items={detail.risks}
+                  dispositions={dispositionsByTarget}
+                  onOpenFeedback={canReviewSelections ? openFeedbackDrawer : undefined}
+                />
               )}
 
               {hasGovernanceRecords && (
@@ -1840,6 +1974,8 @@ export function EngagementDetailSheet({
                   access={access}
                   engagementId={engagement.id}
                   statement={pinnedStatement}
+                  disposition={dispositionsByTarget.get(applicabilityStatementSelectionKey(pinnedStatement.id))}
+                  onOpenFeedback={canReviewSelections ? openFeedbackDrawer : undefined}
                   onAuthFailure={onAuthFailure}
                   onEngagementMissing={refreshDetail}
                 />

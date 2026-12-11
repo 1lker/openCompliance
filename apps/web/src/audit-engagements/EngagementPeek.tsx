@@ -7,19 +7,20 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { readinessWords } from "../framework-packs/Readiness";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
-import { Facts, InlineRow, PageFailure, Rows } from "../ui/layout";
+import { Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { assuranceLabel, isAuditTypeStated, NO_AUDIT_TYPE } from "./assurance";
+import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { AccessWindowText, teamSummary } from "./EngagementList";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
 import { buildHandoffRecordTitles, engagementHref } from "./helpers";
@@ -135,6 +136,7 @@ export function EngagementPeek({
       + (detail.manualEvidenceSelections?.length ?? 0)
       + (detail.prowlerEvidence?.length ?? 0)
       + (detail.documentVersions?.length ?? 0)
+      + (detail.controls?.length ?? 0)
     : undefined;
 
   const sections = detail ? [
@@ -205,7 +207,13 @@ export function EngagementPeek({
                   <MetadataListItem label="Audit type">
                     {isAuditTypeStated(engagement.assuranceType)
                       ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
-                      : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+                      : access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed"
+                        ? (
+                          <Link href={fullRecordHref} onClick={openFullRecord}>
+                            Set audit type
+                          </Link>
+                        )
+                        : <Text color="secondary">Not set</Text>}
                   </MetadataListItem>
                   {engagement.asOfOn ? (
                     <MetadataListItem label="As of (UTC)">
@@ -228,9 +236,17 @@ export function EngagementPeek({
                   )}
                   {engagement.frameworkPack ? (
                     <MetadataListItem label="Framework">
-                      <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-                        <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
-                      </Mark>
+                      <TightStack>
+                        <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
+                          <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+                        </Mark>
+                        {detail?.frameworkReadiness && (
+                          <Text type="supporting" color="secondary" hasTabularNumbers>
+                            {readinessWords(detail.frameworkReadiness.figure, "short")} · as of{" "}
+                            <DateText value={detail.frameworkReadiness.judgedOn} />
+                          </Text>
+                        )}
+                      </TightStack>
                     </MetadataListItem>
                   ) : engagement.auditorFirm ? (
                     <MetadataListItem label="Auditor firm">

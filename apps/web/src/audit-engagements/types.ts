@@ -51,21 +51,30 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "iso27001Soa" | "riskSnapshots">
+    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "frameworkReadiness">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;
     githubWindowSample?: WindowSample;
     policies?: SelectedPolicy[];
     policyRosters?: SelectedPolicyRosterSummary[];
+    controls?: SelectedControl[];
     iso27001Soa?: Iso27001SoaHeader;
     riskSnapshots?: RiskAssessmentSnapshotHeader[];
+    frameworkReadiness?: EngagementFrameworkReadiness | null;
     reviewSummary?: ReviewSummary;
     risks?: SelectedRisk[];
     internalAudits?: SelectedInternalAudit[];
     managementReviews?: SelectedManagementReview[];
     nonconformities?: SelectedNonconformity[];
   };
+export type AuditEngagementControl =
+  paths["/api/audit-engagements/{id}/controls/{control_id}/revisions/{revision}"]["get"]["responses"][200]["content"]["application/json"];
+export type SelectedControl = components["schemas"]["SelectedControl"];
+export type PinnedControlApplicability = components["schemas"]["PinnedControlApplicability"];
+export type EngagementFrameworkReadiness = components["schemas"]["EngagementFrameworkReadiness"];
+export type ReviewEvidenceKind = components["schemas"]["ReviewEvidenceKind"];
+export type ReviewKindSummary = components["schemas"]["ReviewKindSummary"];
 export type AuditEngagementPolicyResponse =
   paths["/api/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}"]["get"]["responses"][200]["content"]["application/json"];
 export type AuditEngagementPolicyRosterResponse =
@@ -88,6 +97,7 @@ export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelec
 export type PinnedManualEvidenceSelection = components["schemas"]["PinnedManualEvidence"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
 export type DocumentVersionSelection = components["schemas"]["DocumentVersionSelection"];
+export type EvidenceRequestUploadSelection = components["schemas"]["EvidenceRequestUploadSelection"];
 export type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
 /** A document version the engagement already holds; any pin of the same version names it. */
 export type HeldDocumentVersion = { documentId: string; version: number };
@@ -121,6 +131,7 @@ export type DispositionSelection = components["schemas"]["DispositionSelection"]
 export type ManualFeedbackTarget = components["schemas"]["ManualFeedbackTarget"];
 export type PolicyFeedbackTarget = components["schemas"]["PolicyFeedbackTarget"];
 export type Iso27001FeedbackTarget = components["schemas"]["Iso27001FeedbackTarget"];
+export type EvidenceKindFeedbackTarget = components["schemas"]["EvidenceKindFeedbackTarget"];
 export type Iso27001SoaHeader = components["schemas"]["Iso27001SoaHeader"];
 export type Iso27001SoaEntry = components["schemas"]["Iso27001SoaEntry"];
 export type Iso27001SoaDetail = components["schemas"]["Iso27001SoaDetail"];

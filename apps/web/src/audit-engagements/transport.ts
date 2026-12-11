@@ -56,6 +56,7 @@ import {
 import {
   type AuditCheckEvidence,
   type AuditEngagement,
+  type AuditEngagementControl,
   type AuditEngagementDetail,
   type AuditEngagementPage,
   type AuditEngagementPolicyResponse,
@@ -68,10 +69,14 @@ import {
   type CreateAuditEngagement,
   type EngagementActor,
   type EngagementExportRestrictionsResponse,
+  type EngagementFrameworkReadiness,
   type ManualEvidenceSelection,
   type PinnedManualEvidenceSelection,
   type RedactionSummary,
   type RestrictedExportClass,
+  type ReviewEvidenceKind,
+  type ReviewKindSummary,
+  type SelectedControl,
   type SelectedDocumentVersion,
   type ReviewResponse,
   type ReviewSummary,
@@ -80,12 +85,99 @@ import {
   type WriteAuditFeedback,
 } from "./types";
 
+const REVIEW_EVIDENCE_KINDS: ReadonlySet<string> = new Set<ReviewEvidenceKind>([
+  "check",
+  "report",
+  "policy",
+  "policy_roster",
+  "document_version",
+  "evidence_request_upload",
+  "control",
+  "manual_evidence",
+  "prowler_evidence",
+  "applicability_statement",
+  "iso27001_soa",
+  "risk",
+  "risk_snapshot",
+]);
+
+function isReviewKindSummary(value: unknown): value is ReviewKindSummary {
+  return isRecord(value)
+    && typeof value.kind === "string" && REVIEW_EVIDENCE_KINDS.has(value.kind)
+    && isNonNegativeSafeInteger(value.total)
+    && isNonNegativeSafeInteger(value.accepted)
+    && isNonNegativeSafeInteger(value.waitingForReview)
+    && isNonNegativeSafeInteger(value.flagged)
+    && isNonNegativeSafeInteger(value.notProvided);
+}
+
+function decodeReviewSummary(value: unknown): ReviewSummary {
+  if (
+    !isRecord(value)
+    || !isNonNegativeSafeInteger(value.accepted)
+    || !isNonNegativeSafeInteger(value.flagged)
+    || !isNonNegativeSafeInteger(value.waitingForReview)
+  ) {
+    throw new Error("Invalid audit engagement detail");
+  }
+  const notProvided = value.notProvided === undefined ? 0 : value.notProvided;
+  if (!isNonNegativeSafeInteger(notProvided)) {
+    throw new Error("Invalid audit engagement detail");
+  }
+  const byKind = value.byKind === undefined ? [] : value.byKind;
+  if (!Array.isArray(byKind) || !byKind.every(isReviewKindSummary)) {
+    throw new Error("Invalid audit engagement detail");
+  }
+  return {
+    accepted: value.accepted,
+    flagged: value.flagged,
+    waitingForReview: value.waitingForReview,
+    notProvided,
+    byKind,
+  };
+}
+
+function isSelectedControl(value: unknown): value is SelectedControl {
+  return isRecord(value)
+    && isProgramRecordId(value.controlId)
+    && isPositiveSafeInteger(value.revision)
+    && isNonEmptyString(value.title)
+    && typeof value.objective === "string"
+    && typeof value.scope === "string"
+    && isNonEmptyString(value.ownerMemberId)
+    && isPersonOf(value.owner, value.ownerMemberId)
+    && (value.applicability === "applicable" || value.applicability === "excluded")
+    && isNullableString(value.applicabilityRationale)
+    && isValidIsoDate(value.nextReviewOn)
+    && isTimestamp(value.revisedAt)
+    && isTimestamp(value.selectedAt)
+    && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest);
+}
+
+function isEngagementFrameworkReadiness(value: unknown): value is EngagementFrameworkReadiness {
+  if (!isRecord(value) || !isValidIsoDate(value.judgedOn) || !isRecord(value.figure)) return false;
+  const { figure } = value;
+  return isNonNegativeSafeInteger(figure.met)
+    && isNonNegativeSafeInteger(figure.applicable)
+    && isNonNegativeSafeInteger(figure.dueSoon)
+    && isNonNegativeSafeInteger(figure.notMet)
+    && isNonNegativeSafeInteger(figure.notApplicable)
+    && (figure.percent === null || isNonNegativeSafeInteger(figure.percent));
+}
+
 function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVersion {
   const id = /^[1-9][0-9]*$/;
-  return isRecord(value)
+  if (!isRecord(value)) return false;
+  const hasPin = typeof value.pinId === "string" && id.test(value.pinId);
+  const hasUpload = typeof value.evidenceRequestId === "string" && id.test(value.evidenceRequestId)
+    && isPositiveSafeInteger(value.submissionAttempt);
+  const validPin = value.pinId === undefined || value.pinId === null || hasPin;
+  const validUpload = (value.evidenceRequestId === undefined || value.evidenceRequestId === null)
+    ? (value.submissionAttempt === undefined || value.submissionAttempt === null)
+    : hasUpload;
+  return validPin && validUpload && (hasPin !== hasUpload)
     && typeof value.documentId === "string" && id.test(value.documentId)
     && typeof value.controlId === "string" && id.test(value.controlId)
-    && typeof value.pinId === "string" && id.test(value.pinId)
     && isPositiveSafeInteger(value.version)
     && typeof value.documentTitle === "string" && typeof value.fileName === "string"
     && (value.digest === null || (typeof value.digest === "string" && isValidSha256(value.digest)))
@@ -465,17 +557,21 @@ export async function getAuditEngagement(
   const nonconformities = decodeSelectedGovernanceList(payload.nonconformities, decodeSelectedNonconformity);
   const iso27001Soa = payload.iso27001Soa == null ? undefined : decodeSoaHeader(payload.iso27001Soa);
   const riskSnapshots = decodeSelectedGovernanceList(payload.riskSnapshots, decodeRiskSnapshotHeader);
-  const reviewSummary = payload.reviewSummary;
-  if (reviewSummary !== undefined && (!isRecord(reviewSummary)
-    || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
+  const controls = payload.controls;
+  if (controls !== undefined && (!Array.isArray(controls) || !controls.every(isSelectedControl))) {
+    throw new ControlScopeError();
+  }
+  const frameworkReadiness = payload.frameworkReadiness;
+  if (frameworkReadiness !== undefined && frameworkReadiness !== null && !isEngagementFrameworkReadiness(frameworkReadiness)) {
     throw new Error("Invalid audit engagement detail");
   }
+  const reviewSummary = payload.reviewSummary === undefined ? undefined : decodeReviewSummary(payload.reviewSummary);
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
     + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
     + Number(iso27001Soa !== undefined) + riskSnapshots.length
-    + (documentVersions?.length ?? 0) > SELECTION_LIST_MAX) throw new ControlScopeError();
+    + (documentVersions?.length ?? 0) + (controls?.length ?? 0) > SELECTION_LIST_MAX) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
@@ -497,6 +593,7 @@ export async function getAuditEngagement(
     ...(iso27001Soa ? { iso27001Soa } : {}),
     ...(riskSnapshots.length ? { riskSnapshots } : {}),
     ...(documentVersions?.length ? { documentVersions } : {}),
+    ...(controls?.length ? { controls } : {}),
     ...(policies?.length ? { policies } : {}),
     ...(policyRosters?.length ? { policyRosters } : {}),
     ...(vendorIds?.length ? { vendorIds } : {}),
@@ -504,8 +601,31 @@ export async function getAuditEngagement(
     ...(internalAudits.length ? { internalAudits } : {}),
     ...(managementReviews.length ? { managementReviews } : {}),
     ...(nonconformities.length ? { nonconformities } : {}),
-    ...(reviewSummary && { reviewSummary: reviewSummary as ReviewSummary }),
+    ...(frameworkReadiness != null ? { frameworkReadiness } : {}),
+    ...(reviewSummary && { reviewSummary }),
   };
+}
+
+export async function readAuditControlRevision(
+  access: WorkspaceAccess,
+  engagementId: string,
+  controlId: string,
+  revision: number,
+  signal: AbortSignal,
+): Promise<AuditEngagementControl> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/controls/${encodeURIComponent(controlId)}/revisions/${revision}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (
+    !isRecord(payload)
+    || !isMember(payload.access)
+    || !sameMemberScope(payload.access, access)
+    || !isSelectedControl(payload.control)
+    || payload.control.controlId !== controlId
+    || payload.control.revision !== revision
+  ) {
+    throw new ControlScopeError();
+  }
+  return { access: payload.access, control: payload.control };
 }
 
 export async function readAuditStatement(

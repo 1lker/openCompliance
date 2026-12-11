@@ -72,6 +72,24 @@ export type ChosenDocumentVersion = {
   uploadedThrough?: string;
 };
 
+export type ChosenEvidenceRequestUpload = {
+  controlId: string;
+  controlTitle: string;
+  evidenceRequestId: string;
+  attempt: number;
+  documentId: string;
+  version: number;
+  title: string;
+  fileName: string;
+  uploadedThrough?: string;
+};
+
+export type ChosenControl = {
+  id: string;
+  title: string;
+  revision: number;
+};
+
 export type ChosenProwlerEvidence = {
   controlId: string;
   controlTitle: string;
@@ -99,6 +117,8 @@ export type EvidenceSelectionBundle = {
   manualEvidence: ChosenManualEvidence[];
   prowlerEvidence: ChosenProwlerEvidence[];
   documents: ChosenDocumentVersion[];
+  requestUploads: ChosenEvidenceRequestUpload[];
+  controls: ChosenControl[];
   policies: ChosenNamedRecord[];
   risks: ChosenNamedRecord[];
   internalAudits: ChosenNamedRecord[];
@@ -113,6 +133,8 @@ export function emptyEvidenceSelectionBundle(): EvidenceSelectionBundle {
     manualEvidence: [],
     prowlerEvidence: [],
     documents: [],
+    requestUploads: [],
+    controls: [],
     policies: [],
     risks: [],
     internalAudits: [],
@@ -123,6 +145,7 @@ export function emptyEvidenceSelectionBundle(): EvidenceSelectionBundle {
 
 export type HeldEvidence = {
   policyIds?: readonly string[];
+  controlIds?: readonly string[];
   riskIds?: readonly string[];
   documents?: readonly HeldDocumentVersion[];
   internalAuditIds?: readonly string[];
@@ -140,9 +163,12 @@ const CREATE_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label:
   { value: "report", label: "External report" },
   { value: "manual_evidence", label: "Manual evidence" },
   { value: "document_version", label: "Document version" },
+  { value: "evidence_request_upload", label: "Evidence upload" },
+  { value: "control", label: "Control" },
   { value: "prowler", label: "Prowler result" },
   { value: "policy", label: "Policy" },
   { value: "applicability_statement", label: "Applicability statement" },
+  { value: "risk", label: "Risk" },
   { value: "internal_audit", label: "Internal audit" },
   { value: "management_review", label: "Management review" },
   { value: "nonconformity", label: "Corrective action" },
@@ -153,6 +179,8 @@ const ADD_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: st
   { value: "report", label: "External report" },
   { value: "manual_evidence", label: "Manual evidence" },
   { value: "document_version", label: "Document version" },
+  { value: "evidence_request_upload", label: "Evidence upload" },
+  { value: "control", label: "Control" },
   { value: "prowler", label: "Prowler result" },
   { value: "policy", label: "Policy" },
   { value: "applicability_statement", label: "Applicability statement" },
@@ -204,8 +232,16 @@ function candidatePeriodRecord(detail: EvidenceCandidateDetail): PeriodRecord | 
       };
     case "document_version":
       return { kind: "document_version", controlId: detail.controlId, pinId: detail.pinId };
+    case "evidence_request_upload":
+      return {
+        kind: "evidence_request_upload",
+        controlId: detail.controlId,
+        evidenceRequestId: detail.evidenceRequestId,
+        attempt: detail.attempt,
+      };
     case "policy":
       return { kind: "policy", policyId: detail.policyId };
+    case "control":
     case "risk":
     case "internal_audit":
     case "management_review":
@@ -226,7 +262,10 @@ function candidateFallbackDate(detail: EvidenceCandidateDetail): string {
       return detail.assessedOn;
     case "manual_evidence":
     case "document_version":
+    case "evidence_request_upload":
       return detail.evidenceOn;
+    case "control":
+      return detail.revisedAt;
     case "policy":
       return detail.effectiveFrom ?? detail.lastPublishedAt;
     case "risk":
@@ -252,6 +291,10 @@ function candidateKindLabel(detail: EvidenceCandidateDetail): string {
       return "Manual evidence";
     case "document_version":
       return "Document version";
+    case "evidence_request_upload":
+      return "Evidence upload";
+    case "control":
+      return "Control";
     case "prowler_finding":
     case "prowler_evidence":
       return "Prowler result";
@@ -280,6 +323,10 @@ function candidateReference(detail: EvidenceCandidateDetail): string | undefined
       return [detail.controlTitle, detail.documentReference].filter(Boolean).join(" · ");
     case "document_version":
       return `${detail.controlTitle} · Version ${detail.version} · ${detail.fileName}`;
+    case "evidence_request_upload":
+      return `${detail.controlTitle} · Version ${detail.version} · ${detail.fileName}`;
+    case "control":
+      return `Revision ${detail.revision}`;
     case "prowler_finding":
       return [
         detail.prowlerCheckId,
@@ -336,6 +383,25 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
           )}
         </TightStack>
       );
+    case "evidence_request_upload":
+      return (
+        <TightStack>
+          <Text color="secondary">
+            {detail.reviewDecision === "follow_up_requested" ? "Accepted with follow-up" : "Accepted"}
+          </Text>
+          {detail.uploadedThrough && (
+            <Text type="supporting" color="secondary">
+              Uploaded<ThroughApiToken name={detail.uploadedThrough} />
+            </Text>
+          )}
+        </TightStack>
+      );
+    case "control":
+      return (
+        <Text color="secondary">
+          {detail.applicability === "excluded" ? "Excluded" : "Applicable"}
+        </Text>
+      );
     case "policy":
       return <Text color="secondary">{detail.retiredAt ? "Retired" : "Published"}</Text>;
     case "risk": {
@@ -383,6 +449,10 @@ function documentVersionKey(documentId: string, version: number): string {
 
 function documentPinKey(controlId: string, pinId: string): string {
   return `${controlId}:${pinId}`;
+}
+
+function requestUploadKey(controlId: string, evidenceRequestId: string, attempt: number): string {
+  return `${controlId}:${evidenceRequestId}:${attempt}`;
 }
 
 export function manualKey(controlId: string, manualEvidenceId: string): string {
@@ -504,10 +574,19 @@ export function EngagementEvidencePicker({
     () => new Set(bundle.documents.map((doc) => documentPinKey(doc.controlId, doc.pinId))),
     [bundle.documents],
   );
-  const selectedDocumentVersionKeys = useMemo(
-    () => new Set(bundle.documents.map((doc) => documentVersionKey(doc.documentId, doc.version))),
-    [bundle.documents],
+  const selectedRequestUploadKeys = useMemo(
+    () => new Set(bundle.requestUploads.map((upload) =>
+      requestUploadKey(upload.controlId, upload.evidenceRequestId, upload.attempt))),
+    [bundle.requestUploads],
   );
+  const selectedDocumentVersionKeys = useMemo(
+    () => new Set([
+      ...bundle.documents.map((doc) => documentVersionKey(doc.documentId, doc.version)),
+      ...bundle.requestUploads.map((upload) => documentVersionKey(upload.documentId, upload.version)),
+    ]),
+    [bundle.documents, bundle.requestUploads],
+  );
+  const selectedControlIds = useMemo(() => new Set(bundle.controls.map(({ id }) => id)), [bundle.controls]);
   const selectedPolicyIds = useMemo(() => new Set(bundle.policies.map(({ id }) => id)), [bundle.policies]);
   const selectedRiskIds = useMemo(() => new Set(bundle.risks.map(({ id }) => id)), [bundle.risks]);
   const selectedInternalAuditIds = useMemo(() => new Set(bundle.internalAudits.map(({ id }) => id)), [bundle.internalAudits]);
@@ -515,6 +594,7 @@ export function EngagementEvidencePicker({
   const selectedNonconformityIds = useMemo(() => new Set(bundle.nonconformities.map(({ id }) => id)), [bundle.nonconformities]);
 
   const heldPolicySet = useMemo(() => new Set(held?.policyIds ?? []), [held?.policyIds]);
+  const heldControlSet = useMemo(() => new Set(held?.controlIds ?? []), [held?.controlIds]);
   const heldRiskSet = useMemo(() => new Set(held?.riskIds ?? []), [held?.riskIds]);
   const heldDocumentSet = useMemo(
     () => new Set((held?.documents ?? []).map((doc) => documentVersionKey(doc.documentId, doc.version))),
@@ -638,6 +718,14 @@ export function EngagementEvidencePicker({
     for (const doc of bundle.documents) {
       add({ kind: "document_version", controlId: doc.controlId, pinId: doc.pinId });
     }
+    for (const upload of bundle.requestUploads) {
+      add({
+        kind: "evidence_request_upload",
+        controlId: upload.controlId,
+        evidenceRequestId: upload.evidenceRequestId,
+        attempt: upload.attempt,
+      });
+    }
     for (const policy of bundle.policies) {
       add({ kind: "policy", policyId: policy.id });
     }
@@ -647,6 +735,7 @@ export function EngagementEvidencePicker({
     bundle.manualEvidence,
     bundle.policies,
     bundle.prowlerEvidence,
+    bundle.requestUploads,
     candidates.items,
     canonicalSelections,
   ]);
@@ -671,6 +760,12 @@ export function EngagementEvidencePicker({
         return selectedProwlerKeys.has(prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId));
       case "document_version":
         return selectedDocumentPinKeys.has(documentPinKey(detail.controlId, detail.pinId));
+      case "evidence_request_upload":
+        return selectedRequestUploadKeys.has(
+          requestUploadKey(detail.controlId, detail.evidenceRequestId, detail.attempt),
+        );
+      case "control":
+        return selectedControlIds.has(detail.controlId);
       case "policy":
         return selectedPolicyIds.has(detail.policyId);
       case "risk":
@@ -687,6 +782,7 @@ export function EngagementEvidencePicker({
   }, [
     bundle.statement?.id,
     selectedCheckIds,
+    selectedControlIds,
     selectedDocumentPinKeys,
     selectedInternalAuditIds,
     selectedManagementReviewIds,
@@ -695,6 +791,7 @@ export function EngagementEvidencePicker({
     selectedPolicyIds,
     selectedProwlerKeys,
     selectedReportKeys,
+    selectedRequestUploadKeys,
     selectedRiskIds,
   ]);
 
@@ -785,6 +882,19 @@ export function EngagementEvidencePicker({
         }
         break;
       }
+      case "evidence_request_upload": {
+        const verKey = documentVersionKey(detail.documentId, detail.version);
+        conflictGroup = `document_version:${verKey}`;
+        if (heldDocumentSet.has(verKey)) {
+          disabledReason = "Already in this engagement.";
+        } else if (!checked && selectedDocumentVersionKeys.has(verKey)) {
+          disabledReason = "This document version is already selected.";
+        }
+        break;
+      }
+      case "control":
+        if (heldControlSet.has(detail.controlId)) disabledReason = "Already in this engagement.";
+        break;
       case "policy":
         if (heldPolicySet.has(detail.policyId)) disabledReason = "Already in this engagement.";
         break;
@@ -836,6 +946,7 @@ export function EngagementEvidencePicker({
     candidates.items,
     candidates.pendingRowKeys,
     heldCheckIdSet,
+    heldControlSet,
     heldDocumentSet,
     heldInternalAuditSet,
     heldManagementReviewSet,
@@ -904,7 +1015,9 @@ export function EngagementEvidencePicker({
         const plannedManual = new Set(selectedManualKeys);
         const plannedProwler = new Set(selectedProwlerKeys);
         const plannedDocPins = new Set(selectedDocumentPinKeys);
+        const plannedRequestUploads = new Set(selectedRequestUploadKeys);
         const plannedDocVers = new Set(selectedDocumentVersionKeys);
+        const plannedControls = new Set(selectedControlIds);
         const plannedPolicies = new Set(selectedPolicyIds);
         const plannedRisks = new Set(selectedRiskIds);
         const plannedAudits = new Set(selectedInternalAuditIds);
@@ -938,6 +1051,20 @@ export function EngagementEvidencePicker({
               immediateAdded += 1;
               break;
             }
+            case "evidence_request_upload": {
+              const uploadKey = requestUploadKey(detail.controlId, detail.evidenceRequestId, detail.attempt);
+              const verKey = documentVersionKey(detail.documentId, detail.version);
+              if (plannedRequestUploads.has(uploadKey) || plannedDocVers.has(verKey) || heldDocumentSet.has(verKey)) break;
+              plannedRequestUploads.add(uploadKey);
+              plannedDocVers.add(verKey);
+              immediateAdded += 1;
+              break;
+            }
+            case "control":
+              if (plannedControls.has(detail.controlId) || heldControlSet.has(detail.controlId)) break;
+              plannedControls.add(detail.controlId);
+              immediateAdded += 1;
+              break;
             case "policy":
               if (plannedPolicies.has(detail.policyId) || heldPolicySet.has(detail.policyId)) break;
               plannedPolicies.add(detail.policyId);
@@ -977,6 +1104,8 @@ export function EngagementEvidencePicker({
           const manualEvidence = [...prev.manualEvidence];
           const prowlerEvidence = [...prev.prowlerEvidence];
           const documents = [...prev.documents];
+          const requestUploads = [...prev.requestUploads];
+          const controls = [...prev.controls];
           const policies = [...prev.policies];
           const risks = [...prev.risks];
           const internalAudits = [...prev.internalAudits];
@@ -987,7 +1116,13 @@ export function EngagementEvidencePicker({
           const seenManual = new Set(manualEvidence.map((m) => manualKey(m.controlId, m.manualEvidenceId)));
           const seenProwler = new Set(prowlerEvidence.map((p) => prowlerRecordKey(p.controlId, p.prowlerEvidenceId)));
           const seenDocPins = new Set(documents.map((d) => documentPinKey(d.controlId, d.pinId)));
-          const seenDocVers = new Set(documents.map((d) => documentVersionKey(d.documentId, d.version)));
+          const seenRequestUploads = new Set(requestUploads.map((u) =>
+            requestUploadKey(u.controlId, u.evidenceRequestId, u.attempt)));
+          const seenDocVers = new Set([
+            ...documents.map((d) => documentVersionKey(d.documentId, d.version)),
+            ...requestUploads.map((u) => documentVersionKey(u.documentId, u.version)),
+          ]);
+          const seenControls = new Set(controls.map(({ id }) => id));
           const seenPolicies = new Set(policies.map(({ id }) => id));
           const seenRisks = new Set(risks.map(({ id }) => id));
           const seenAudits = new Set(internalAudits.map(({ id }) => id));
@@ -1048,6 +1183,32 @@ export function EngagementEvidencePicker({
                 added += 1;
                 break;
               }
+              case "evidence_request_upload": {
+                const uploadKey = requestUploadKey(detail.controlId, detail.evidenceRequestId, detail.attempt);
+                const verKey = documentVersionKey(detail.documentId, detail.version);
+                if (seenRequestUploads.has(uploadKey) || seenDocVers.has(verKey) || heldDocumentSet.has(verKey)) break;
+                seenRequestUploads.add(uploadKey);
+                seenDocVers.add(verKey);
+                requestUploads.push({
+                  controlId: detail.controlId,
+                  controlTitle: detail.controlTitle,
+                  evidenceRequestId: detail.evidenceRequestId,
+                  attempt: detail.attempt,
+                  documentId: detail.documentId,
+                  version: detail.version,
+                  title: item.title,
+                  fileName: detail.fileName,
+                  ...(detail.uploadedThrough ? { uploadedThrough: detail.uploadedThrough } : {}),
+                });
+                added += 1;
+                break;
+              }
+              case "control":
+                if (seenControls.has(detail.controlId) || heldControlSet.has(detail.controlId)) break;
+                seenControls.add(detail.controlId);
+                controls.push({ id: detail.controlId, title: item.title, revision: detail.revision });
+                added += 1;
+                break;
               case "policy":
                 if (seenPolicies.has(detail.policyId) || heldPolicySet.has(detail.policyId)) break;
                 seenPolicies.add(detail.policyId);
@@ -1094,6 +1255,8 @@ export function EngagementEvidencePicker({
             manualEvidence,
             prowlerEvidence,
             documents,
+            requestUploads,
+            controls,
             policies,
             risks,
             internalAudits,
@@ -1106,6 +1269,8 @@ export function EngagementEvidencePicker({
         const removeManual = new Set<string>();
         const removeProwler = new Set<string>();
         const removeDocs = new Set<string>();
+        const removeRequestUploads = new Set<string>();
+        const removeControls = new Set<string>();
         const removePolicies = new Set<string>();
         const removeRisks = new Set<string>();
         const removeAudits = new Set<string>();
@@ -1124,6 +1289,12 @@ export function EngagementEvidencePicker({
               break;
             case "document_version":
               removeDocs.add(documentPinKey(detail.controlId, detail.pinId));
+              break;
+            case "evidence_request_upload":
+              removeRequestUploads.add(requestUploadKey(detail.controlId, detail.evidenceRequestId, detail.attempt));
+              break;
+            case "control":
+              removeControls.add(detail.controlId);
               break;
             case "policy":
               removePolicies.add(detail.policyId);
@@ -1159,6 +1330,13 @@ export function EngagementEvidencePicker({
           documents: removeDocs.size > 0
             ? prev.documents.filter((d) => !removeDocs.has(documentPinKey(d.controlId, d.pinId)))
             : prev.documents,
+          requestUploads: removeRequestUploads.size > 0
+            ? prev.requestUploads.filter((u) =>
+              !removeRequestUploads.has(requestUploadKey(u.controlId, u.evidenceRequestId, u.attempt)))
+            : prev.requestUploads,
+          controls: removeControls.size > 0
+            ? prev.controls.filter(({ id }) => !removeControls.has(id))
+            : prev.controls,
           policies: removePolicies.size > 0
             ? prev.policies.filter(({ id }) => !removePolicies.has(id))
             : prev.policies,
@@ -1297,6 +1475,37 @@ export function EngagementEvidencePicker({
         })),
       };
     }),
+    ...bundle.requestUploads.map((upload): TrayItem => {
+      const record: PeriodRecord = {
+        kind: "evidence_request_upload",
+        controlId: upload.controlId,
+        evidenceRequestId: upload.evidenceRequestId,
+        attempt: upload.attempt,
+      };
+      const key = requestUploadKey(upload.controlId, upload.evidenceRequestId, upload.attempt);
+      return {
+        key: `upload:${key}`,
+        label: `${upload.title} · v${upload.version}`,
+        detail: <Text type="supporting" color="secondary">{upload.controlTitle} · Evidence upload</Text>,
+        warning: trayPeriodWarning(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onChangeBundle((prev) => ({
+          ...prev,
+          requestUploads: prev.requestUploads.filter(
+            (entry) => requestUploadKey(entry.controlId, entry.evidenceRequestId, entry.attempt) !== key,
+          ),
+        })),
+      };
+    }),
+    ...bundle.controls.map((control): TrayItem => ({
+      key: `control:${control.id}`,
+      label: control.title,
+      detail: <Text type="supporting" color="secondary">Control · Revision {control.revision}</Text>,
+      onRemove: () => onChangeBundle((prev) => ({
+        ...prev,
+        controls: prev.controls.filter(({ id }) => id !== control.id),
+      })),
+    })),
     ...bundle.policies.map((policy): TrayItem => {
       const record: PeriodRecord = { kind: "policy", policyId: policy.id };
       return {

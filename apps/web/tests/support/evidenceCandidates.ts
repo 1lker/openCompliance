@@ -357,6 +357,69 @@ export function nonconformityCandidate(input: {
   };
 }
 
+/** Builds an accepted evidence-request upload `EvidenceCandidate`. */
+export function evidenceRequestUploadCandidate(input: {
+  controlId: string;
+  controlTitle: string;
+  controlRevision?: number;
+  evidenceRequestId: string;
+  attempt?: number;
+  documentId: string;
+  documentTitle: string;
+  version: number;
+  fileName: string;
+  evidenceOn: string;
+  submittedAt?: string;
+  reviewDecision?: string;
+  uploadedThrough?: string;
+}): EvidenceCandidate {
+  const attempt = input.attempt ?? 1;
+  return {
+    key: `${input.controlId}:${input.evidenceRequestId}:${attempt}`,
+    sortAt: input.submittedAt ?? `${input.evidenceOn}T12:00:00Z`,
+    title: input.documentTitle,
+    detail: {
+      kind: "evidence_request_upload",
+      controlId: input.controlId,
+      controlTitle: input.controlTitle,
+      controlRevision: input.controlRevision ?? 1,
+      evidenceRequestId: input.evidenceRequestId,
+      attempt,
+      documentId: input.documentId,
+      version: input.version,
+      fileName: input.fileName,
+      evidenceOn: input.evidenceOn,
+      ...(input.reviewDecision !== undefined ? { reviewDecision: input.reviewDecision } : {}),
+      ...(input.uploadedThrough !== undefined ? { uploadedThrough: input.uploadedThrough } : {}),
+    },
+  };
+}
+
+/** Builds a control register record `EvidenceCandidate`. */
+export function controlCandidate(input: {
+  id: string;
+  title: string;
+  revision?: number;
+  applicability?: "applicable" | "excluded";
+  nextReviewOn?: string;
+  revisedAt?: string;
+}): EvidenceCandidate {
+  const revisedAt = input.revisedAt ?? "2026-11-05T10:00:00Z";
+  return {
+    key: input.id,
+    sortAt: revisedAt,
+    title: input.title,
+    detail: {
+      kind: "control",
+      controlId: input.id,
+      revision: input.revision ?? 1,
+      applicability: input.applicability ?? "applicable",
+      nextReviewOn: input.nextReviewOn ?? "2027-06-01",
+      revisedAt,
+    },
+  };
+}
+
 /** Builds a saved applicability statement `EvidenceCandidate`. */
 export function statementCandidate(input: {
   id: string;
@@ -396,6 +459,12 @@ function candidateSearchText(item: EvidenceCandidate): string[] {
       break;
     case "document_version":
       parts.push(detail.controlTitle, detail.fileName);
+      break;
+    case "evidence_request_upload":
+      parts.push(detail.controlTitle, detail.fileName, detail.evidenceRequestId);
+      break;
+    case "control":
+      parts.push(detail.controlId);
       break;
     case "prowler_finding":
       parts.push(detail.checkId, detail.prowlerCheckId, detail.region, detail.service, detail.resourceId);
