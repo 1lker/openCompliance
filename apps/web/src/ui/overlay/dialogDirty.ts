@@ -15,11 +15,14 @@ type FieldSnapshot = {
 };
 
 const IGNORED_INPUT_TYPES = new Set(["hidden", "submit", "reset", "button", "image", "checkbox", "radio"]);
+const HIDDEN_ANCESTOR_SELECTOR = '[aria-hidden="true"], [hidden], [inert]';
 const HIDDEN_OR_POPUP_ANCESTOR_SELECTOR =
-  '[role="listbox"], [role="menu"], [popover], dialog, [role="dialog"], .astryx-bottom-sheet, [aria-hidden="true"], [hidden], [inert]';
+  `[role="listbox"], [role="menu"], [popover], dialog, [role="dialog"], .astryx-bottom-sheet, ${HIDDEN_ANCESTOR_SELECTOR}`;
 const NON_EDIT_ANCESTOR_SELECTOR = "nav, .astryx-pagination, .astryx-banner, .astryx-banner-frame";
 const ASTRYX_SELECTOR_CONTAINER = ".astryx-multi-selector, .astryx-selector";
+const ASTRYX_TYPEAHEAD_CONTAINER = ".astryx-typeahead";
 const SELECTOR_TRIGGER_QUERY = 'button[role="combobox"], button[aria-haspopup]';
+const TYPEAHEAD_INPUT_QUERY = 'input[role="combobox"]';
 const GENERIC_COMBOBOX_QUERY = '[role="combobox"], button[aria-haspopup="listbox"], button[aria-haspopup="grid"]';
 const INTERACTIVE_TARGET_SELECTOR =
   'input, textarea, select, button, label, [role="combobox"], [role="checkbox"], [role="radio"], [role="switch"], [contenteditable="true"]';
@@ -84,6 +87,7 @@ function readNativeInputValue(input: HTMLInputElement): string {
 }
 
 function readDefaultFieldValue(element: Element, fallback: () => string): string {
+  if (element.closest(ASTRYX_TYPEAHEAD_CONTAINER)) return fallback();
   if (element instanceof HTMLInputElement) {
     if (element.type === "checkbox" || element.type === "radio") {
       return element.defaultChecked ? "1" : "0";
@@ -101,6 +105,44 @@ function readDefaultFieldValue(element: Element, fallback: () => string): string
       .join("\0");
   }
   return fallback();
+}
+
+function findTypeaheadToken(container: Element): Element | null {
+  for (const token of container.querySelectorAll(".astryx-token")) {
+    if (!isIgnoredFieldSubtree(token, container)) return token;
+  }
+  return null;
+}
+
+function hasTypeaheadClearButton(container: Element): boolean {
+  for (const button of container.querySelectorAll(".astryx-input-clear-button")) {
+    if (!isIgnoredFieldSubtree(button, container)) return true;
+  }
+  return false;
+}
+
+/**
+ * Reads the committed selection of an Astryx `Typeahead` (`PersonPicker`, etc.) rather than its
+ * search query `<input>`. Selecting a value resets `input.value` to `""` and renders a sibling
+ * `.astryx-token`; entering edit mode temporarily unmounts the token while keeping
+ * `.astryx-input-clear-button` mounted for the still-committed selection.
+ */
+function readTypeaheadValue(
+  container: Element,
+  committedValues?: WeakMap<Element, string>,
+): string {
+  const token = findTypeaheadToken(container);
+  if (token) {
+    const value = `token:${(token.textContent ?? "").trim()}`;
+    committedValues?.set(container, value);
+    return value;
+  }
+  if (hasTypeaheadClearButton(container)) {
+    const preserved = committedValues?.get(container);
+    if (preserved !== undefined) return preserved;
+  }
+  committedValues?.delete(container);
+  return "";
 }
 
 function readComboboxValue(element: Element): string {
@@ -190,13 +232,15 @@ function readFieldLabel(element: Element): string {
 function fieldSignature(field: DialogField): string {
   const { element } = field;
   const tag = element.tagName.toLowerCase();
-  const subtype = element instanceof HTMLInputElement
-    ? element.type
-    : element.closest(".astryx-multi-selector")
-      ? "multi-selector"
-      : element.closest(".astryx-selector")
-        ? "selector"
-        : element.getAttribute("role") ?? "";
+  const subtype = element.closest(ASTRYX_TYPEAHEAD_CONTAINER)
+    ? "typeahead"
+    : element instanceof HTMLInputElement
+      ? element.type
+      : element.closest(".astryx-multi-selector")
+        ? "multi-selector"
+        : element.closest(".astryx-selector")
+          ? "selector"
+          : element.getAttribute("role") ?? "";
   return `${field.kind}|${field.multiChoice ? "multi" : "single"}|${tag}:${subtype}|${readFieldLabel(element)}`;
 }
 
@@ -251,7 +295,10 @@ function isControlEnabled(control: Element): boolean {
  * Collects the logical form fields inside a `FormDialog` body, classifying text/date/number inputs
  * separately from choice widgets so single-choice dialogs stay exempt from dirty-close prompts.
  */
-export function collectDialogFields(root: Element): DialogField[] {
+export function collectDialogFields(
+  root: Element,
+  committedTypeaheadValues?: WeakMap<Element, string>,
+): DialogField[] {
   const fields: DialogField[] = [];
   const claimed = new Set<Element>();
   const radioGroupsByName = new Map<string, HTMLInputElement[]>();
@@ -286,7 +333,23 @@ export function collectDialogFields(root: Element): DialogField[] {
     });
   }
 
-  // 3. Remaining comboboxes and listbox/grid triggers (`PersonPicker` / `Typeahead`, custom-trigger selectors).
+  // 3. Astryx `Typeahead` controls (`PersonPicker`, `VendorCatalogPicker`), whose `<input role="combobox">`
+  //    holds only the search query while the committed selection lives in `.astryx-token`.
+  for (const container of root.querySelectorAll(ASTRYX_TYPEAHEAD_CONTAINER)) {
+    if (claimed.has(container) || isIgnoredFieldSubtree(container, root)) continue;
+    const input = container.querySelector(TYPEAHEAD_INPUT_QUERY);
+    if (!input || claimed.has(input) || isIgnoredFieldSubtree(input, root)) continue;
+    claimed.add(container);
+    claimed.add(input);
+    fields.push({
+      element: input,
+      kind: "choice",
+      multiChoice: isMultiSelectableTrigger(input),
+      readValue: () => readTypeaheadValue(container, committedTypeaheadValues),
+    });
+  }
+
+  // 4. Remaining comboboxes and listbox/grid triggers (custom-trigger selectors).
   for (const control of root.querySelectorAll(GENERIC_COMBOBOX_QUERY)) {
     if (claimed.has(control) || isIgnoredFieldSubtree(control, root)) continue;
     if (control.getAttribute("role") === "combobox" && control.getAttribute("aria-haspopup") === "dialog") continue;
@@ -299,7 +362,7 @@ export function collectDialogFields(root: Element): DialogField[] {
     });
   }
 
-  // 4. Textareas and text/date/number/file/checkbox/radio inputs (`TextArea`, `TextInput`, `NumberInput`, `DateField`).
+  // 5. Textareas and text/date/number/file/checkbox/radio inputs (`TextArea`, `TextInput`, `NumberInput`, `DateField`).
   for (const node of root.querySelectorAll("textarea, input")) {
     if (claimed.has(node) || isIgnoredFieldSubtree(node, root)) continue;
     if (node instanceof HTMLTextAreaElement) {
@@ -349,7 +412,7 @@ export function collectDialogFields(root: Element): DialogField[] {
     });
   }
 
-  // 5. Native `<select>` elements.
+  // 6. Native `<select>` elements.
   for (const select of root.querySelectorAll("select")) {
     if (claimed.has(select) || isIgnoredFieldSubtree(select, root)) continue;
     claimed.add(select);
@@ -364,7 +427,7 @@ export function collectDialogFields(root: Element): DialogField[] {
     });
   }
 
-  // 6. Custom ARIA checkboxes and switches not backed by an already-collected `<input type="checkbox">`.
+  // 7. Custom ARIA checkboxes and switches not backed by an already-collected `<input type="checkbox">`.
   for (const control of root.querySelectorAll('[role="checkbox"], [role="switch"]')) {
     if (claimed.has(control) || isIgnoredFieldSubtree(control, root)) continue;
     if (control.querySelector('input[type="checkbox"]')) continue;
@@ -418,6 +481,7 @@ export function useDialogDirtyDetection({
   const baselineCapturedRef = useRef(false);
   const initialGuardedRef = useRef(false);
   const interactionArmedRef = useRef(false);
+  const committedTypeaheadValuesRef = useRef(new WeakMap<Element, string>());
   const wasSubmittingRef = useRef(isSubmitting);
 
   const resetTracking = useCallback(() => {
@@ -425,18 +489,19 @@ export function useDialogDirtyDetection({
     baselineCapturedRef.current = false;
     initialGuardedRef.current = false;
     interactionArmedRef.current = false;
+    committedTypeaheadValuesRef.current = new WeakMap<Element, string>();
     setAutoDirty(false);
   }, []);
 
   const refreshBaselines = useCallback((root: Element) => {
-    const fields = collectDialogFields(root);
+    const fields = collectDialogFields(root, committedTypeaheadValuesRef.current);
     baselineSnapshotsRef.current = snapshotFields(fields);
     baselineCapturedRef.current = true;
     initialGuardedRef.current = shouldGuardFields(fields);
   }, []);
 
   const evaluateDirty = useCallback((root: Element): boolean => {
-    const fields = collectDialogFields(root);
+    const fields = collectDialogFields(root, committedTypeaheadValuesRef.current);
     const guarded = shouldGuardFields(fields) || initialGuardedRef.current;
     if (!guarded) return false;
     if (!interactionArmedRef.current || !baselineCapturedRef.current) return false;
@@ -491,9 +556,26 @@ export function useDialogDirtyDetection({
         return;
       }
       if (!(event.target instanceof Element)) return;
+      const option = event.type === "pointerdown" ? event.target.closest('[role="option"]') : null;
+      if (
+        option
+        && bodyEl.contains(option)
+        && !isInsideSubtree(option, bodyEl, HIDDEN_ANCESTOR_SELECTOR)
+        && !isInsideNonEditRegion(option, bodyEl)
+      ) {
+        if (!isControlEnabled(option) || interactionArmedRef.current) return;
+        refreshBaselines(bodyEl);
+        interactionArmedRef.current = true;
+        return;
+      }
       const control = event.target.closest(INTERACTIVE_TARGET_SELECTOR);
       if (!control || !bodyEl.contains(control) || isInsideHiddenOrPopup(control, bodyEl)) return;
       if (!isControlEnabled(control)) return;
+
+      const typeahead = control.closest(ASTRYX_TYPEAHEAD_CONTAINER);
+      if (typeahead && bodyEl.contains(typeahead) && !isIgnoredFieldSubtree(typeahead, bodyEl)) {
+        readTypeaheadValue(typeahead, committedTypeaheadValuesRef.current);
+      }
 
       if (isInsideNonEditRegion(control, bodyEl)) {
         // Navigating pages or retrying a load while clean keeps baselines synced across
@@ -514,7 +596,7 @@ export function useDialogDirtyDetection({
       if (isIgnoredFieldSubtree(event.target, bodyEl)) return;
       if (!interactionArmedRef.current) {
         if (!baselineCapturedRef.current) {
-          const fields = collectDialogFields(bodyEl);
+          const fields = collectDialogFields(bodyEl, committedTypeaheadValuesRef.current);
           baselineSnapshotsRef.current = fields.map((field) => ({
             signature: fieldSignature(field),
             value: readDefaultFieldValue(field.element, field.readValue),

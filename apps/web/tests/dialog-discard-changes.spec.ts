@@ -20,6 +20,7 @@ import {
 } from "./support/auditTeamMocks";
 import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 type Schemas = components["schemas"];
 
@@ -952,5 +953,240 @@ test(
     } finally {
       await context.close();
     }
+  },
+);
+
+test(
+  "FormDialog guards PersonPicker selections and clears in multi-field dialogs, keeps single-choice PersonPicker dialogs exempt, and ignores in-form # links",
+  async ({ page }) => {
+    await setupEdgeCaseRoutes(page);
+    const discard = discardDialog(page);
+    const omar = person("omar-haddad", "Omar Haddad");
+    const assignableOperators: ReadonlyArray<readonly [string, string]> = [
+      [priyaPerson.id, priyaPerson.displayName],
+      [omar.id, omar.displayName],
+    ];
+    await page.route("**/api/workspace/members?*", (route) => {
+      const prefix = new URL(route.request().url()).searchParams.get("prefix")?.trim().toLowerCase() ?? "";
+      const matching = prefix === ""
+        ? assignableOperators
+        : assignableOperators.filter(([id, name]) =>
+          name.toLowerCase().includes(prefix) || id.startsWith(prefix));
+      return route.fulfill({ json: memberPage(fullOperator, matching) });
+    });
+
+    const requestRow: Schemas["RegisterRequest"] = {
+      id: "4",
+      controlId: "41",
+      controlRevision: 1,
+      controlTitle: "Access reviews",
+      prompt: "Provide Q4 access review export",
+      assigneeMemberId: priyaPerson.id,
+      assigneeActive: true,
+      assignee: priyaPerson,
+      dueOn: "2026-12-20",
+      state: "never_provided",
+      awaitingSubmission: true,
+      requirements: [{ packId: "7", framework: "SOC 2", identifier: "CC6.1" }],
+      lastSubmittedAt: null,
+    };
+    await page.route(/\/api\/workspace\/evidence-requests(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          access: fullOperator,
+          asOf: "2026-12-06",
+          counts: { collected: 0, dueSoon: 0, overdue: 0, stale: 0, neverProvided: 1, total: 1 },
+          matching: 1,
+          requests: [requestRow],
+          nextAfter: null,
+          owners: [priyaPerson, omar],
+          controls: [{ id: "41", title: "Access reviews" }],
+          frameworks: [{ id: "7", name: "SOC 2" }],
+        },
+      }));
+
+    // 1. Multi-field FormDialog with empty PersonPicker (Reassign evidence request).
+    await page.goto("/evidence?section=requests");
+    const requestTable = page.getByRole("table", { name: "Evidence requests", exact: true });
+    await expect(requestTable.getByRole("checkbox", { name: requestRow.prompt })).toBeVisible();
+
+    async function openReassignDialog() {
+      await requestTable.getByRole("checkbox", { name: requestRow.prompt }).check();
+      await page.getByRole("toolbar", { name: "Selected requests" }).getByRole("button", { name: "Reassign", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Reassign evidence request" });
+      await expect(dialog).toBeVisible();
+      await waitForFiniteAnimations(page);
+      return dialog;
+    }
+
+    // 1a. Typing a search query without committing a person stays clean.
+    const searchOnlyReassign = await openReassignDialog();
+    const searchOnlyInput = searchOnlyReassign.getByRole("combobox", { name: /^New assignee\b/ });
+    await searchOnlyInput.fill("Omar");
+    await expect(page.getByRole("option", { name: /^Omar Haddad/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(searchOnlyInput).toHaveAttribute("aria-expanded", "false");
+    await searchOnlyReassign.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(searchOnlyReassign).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    // 1b. Picking a person alone (without typing in Reason), then Cancel, asks "Discard changes?".
+    const reassignDialog = await openReassignDialog();
+    await reassignDialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+    await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+    await expect(chosenPerson(reassignDialog, "New assignee")).toHaveText("Omar Haddad");
+
+    await reassignDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await expect(discard).toBeHidden();
+    await expect(reassignDialog).toBeVisible();
+    await expect(chosenPerson(reassignDialog, "New assignee")).toHaveText("Omar Haddad");
+
+    // 1c. In-form # fragment links inside a dirty FormDialog do not trigger "Discard changes?" (482-9),
+    //     while ordinary navigation links still do.
+    await reassignDialog.evaluate((dialogEl) => {
+      const body = dialogEl.querySelector(".astryx-form-layout")?.parentElement;
+      if (!body) throw new Error("Expected FormDialog body container");
+      const anchorTarget = document.createElement("span");
+      anchorTarget.id = "dialog-fragment-target";
+      anchorTarget.tabIndex = -1;
+      const fragmentLink = document.createElement("a");
+      fragmentLink.href = "#dialog-fragment-target";
+      fragmentLink.textContent = "Jump to field";
+      const navLink = document.createElement("a");
+      navLink.href = "/controls";
+      navLink.textContent = "Leave dialog";
+      body.append(anchorTarget, fragmentLink, navLink);
+    });
+    await reassignDialog.getByRole("link", { name: "Jump to field", exact: true }).click();
+    await expect(discard).toHaveCount(0);
+    await expect(reassignDialog).toBeVisible();
+
+    await reassignDialog.getByRole("link", { name: "Leave dialog", exact: true }).click();
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await expect(discard).toBeHidden();
+    await expect(reassignDialog).toBeVisible();
+
+    // 1d. Entering edit mode on the picked person and leaving without changing stays dirty;
+    //     clearing back to the initial empty state makes the dialog clean again.
+    await chosenPerson(reassignDialog, "New assignee").click();
+    const editReassignInput = reassignDialog.getByRole("combobox", { name: /^New assignee\b/ });
+    await editReassignInput.fill("Priya");
+    await expect(page.getByRole("option", { name: /^Priya Shah/ })).toBeVisible();
+    await page.keyboard.press("Escape"); // closes listbox
+    await page.keyboard.press("Escape"); // exits edit mode and restores Omar Haddad token
+    await expect(chosenPerson(reassignDialog, "New assignee")).toHaveText("Omar Haddad");
+
+    await reassignDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await expect(discard).toBeHidden();
+
+    await reassignDialog.getByRole("button", { name: "Clear selection", exact: true }).click();
+    await expect(chosenPerson(reassignDialog, "New assignee")).toHaveCount(0);
+    await reassignDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(reassignDialog).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    // 1e. Opening the PersonPicker listbox via keyboard focus alone (hasEntriesOnFocus) and picking
+    //     an option still prompts "Discard changes?" on Cancel.
+    const focusPickDialog = await openReassignDialog();
+    await focusPickDialog.getByRole("combobox", { name: /^New assignee\b/ }).focus();
+    await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+    await expect(chosenPerson(focusPickDialog, "New assignee")).toHaveText("Omar Haddad");
+    await focusPickDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(focusPickDialog).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    // 2. Pre-filled PersonPicker (Change owner on /incidents/201).
+    await page.goto("/incidents/201?tab=details");
+
+    async function openChangeOwnerDialog() {
+      await page.getByRole("button", { name: "More actions for Compromised build token" }).click();
+      await page.getByRole("menuitem", { name: "Change owner", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Change owner", exact: true });
+      await expect(dialog).toBeVisible();
+      await expect(chosenPerson(dialog, "Owner")).toHaveText("Priya Shah");
+      await waitForFiniteAnimations(page);
+      return dialog;
+    }
+
+    async function addSiblingFieldBeforeInteraction(dialog: ReturnType<Page["getByRole"]>) {
+      await dialog.evaluate((dialogEl) => {
+        const body = dialogEl.querySelector(".astryx-form-layout")?.parentElement;
+        if (!body) throw new Error("Expected FormDialog body container");
+        const note = document.createElement("textarea");
+        note.setAttribute("aria-label", "Handover note");
+        body.appendChild(note);
+      });
+    }
+
+    // 2a. Single-choice PersonPicker dialog stays exempt when cleared or changed.
+    const singleChoiceCleared = await openChangeOwnerDialog();
+    await singleChoiceCleared.getByRole("button", { name: "Clear selection", exact: true }).click();
+    await expect(chosenPerson(singleChoiceCleared, "Owner")).toHaveCount(0);
+    await singleChoiceCleared.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(singleChoiceCleared).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    const singleChoiceChanged = await openChangeOwnerDialog();
+    await chosenPerson(singleChoiceChanged, "Owner").click();
+    await singleChoiceChanged.getByRole("combobox", { name: /^Owner\b/ }).fill("Omar");
+    await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+    await expect(chosenPerson(singleChoiceChanged, "Owner")).toHaveText("Omar Haddad");
+    await page.keyboard.press("Escape");
+    await expect(singleChoiceChanged).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    // 2b. Multi-field FormDialog with pre-filled PersonPicker: leaving edit mode without a change stays clean.
+    const prefilledEditRestored = await openChangeOwnerDialog();
+    await addSiblingFieldBeforeInteraction(prefilledEditRestored);
+    await chosenPerson(prefilledEditRestored, "Owner").click();
+    const editOwnerInput = prefilledEditRestored.getByRole("combobox", { name: /^Owner\b/ });
+    await editOwnerInput.fill("Omar");
+    await expect(page.getByRole("option", { name: /^Omar Haddad/ })).toBeVisible();
+    await page.keyboard.press("Escape"); // closes listbox
+    await page.keyboard.press("Escape"); // exits edit mode and restores Priya Shah token
+    await expect(chosenPerson(prefilledEditRestored, "Owner")).toHaveText("Priya Shah");
+    await prefilledEditRestored.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(prefilledEditRestored).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    // 2c. Clearing a pre-filled person alone asks "Discard changes?", and picking the initial person back is clean again.
+    const prefilledCleared = await openChangeOwnerDialog();
+    await addSiblingFieldBeforeInteraction(prefilledCleared);
+    await prefilledCleared.getByRole("button", { name: "Clear selection", exact: true }).click();
+    await expect(chosenPerson(prefilledCleared, "Owner")).toHaveCount(0);
+
+    await prefilledCleared.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await expect(discard).toBeHidden();
+    await expect(prefilledCleared).toBeVisible();
+
+    await prefilledCleared.getByRole("combobox", { name: /^Owner\b/ }).click();
+    await page.getByRole("option", { name: /^Priya Shah/ }).click();
+    await expect(chosenPerson(prefilledCleared, "Owner")).toHaveText("Priya Shah");
+    await prefilledCleared.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(prefilledCleared).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    // 2d. Changing a pre-filled person to someone else asks "Discard changes?", and Discard closes cleanly.
+    const prefilledSwapped = await openChangeOwnerDialog();
+    await addSiblingFieldBeforeInteraction(prefilledSwapped);
+    await chosenPerson(prefilledSwapped, "Owner").click();
+    await prefilledSwapped.getByRole("combobox", { name: /^Owner\b/ }).fill("Omar");
+    await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+    await expect(chosenPerson(prefilledSwapped, "Owner")).toHaveText("Omar Haddad");
+
+    await prefilledSwapped.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(prefilledSwapped).toBeHidden();
+    await expect(discard).toHaveCount(0);
   },
 );

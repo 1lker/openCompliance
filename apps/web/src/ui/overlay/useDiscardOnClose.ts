@@ -65,7 +65,8 @@ export function useDiscardOnClose({
       return;
     }
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+    const href = link?.getAttribute("href");
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self") || href?.startsWith("#")) return;
     if (!checkDirty()) return;
     event.preventDefault();
     event.stopPropagation();
