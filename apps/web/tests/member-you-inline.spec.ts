@@ -14,6 +14,7 @@ import {
   reviewerRecord,
 } from "./support/auditTeamMocks";
 import { person } from "./support/people";
+import { chooseSectionPicker } from "./support/sectionPicker";
 import { selectElementText } from "./support/selection";
 
 const operator: WorkspaceAccess = {
@@ -948,8 +949,21 @@ test(
       route.fulfill({ json: { access: auditOperator, entries: [feedbackEntry], nextBefore: null } }),
     );
 
-    await page.goto("/?view=engagements&engagement=eng-1");
+    const openEngagementSection = async (sectionLabel: string) => {
+      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+        await page
+          .getByRole("navigation", { name: "Audit engagement sections", exact: true })
+          .getByRole("link", { name: sectionLabel, exact: true })
+          .click();
+        return;
+      }
+      await chooseSectionPicker(page, "Audit engagement sections", sectionLabel);
+    };
 
+    await page.goto("/?view=engagements&engagement=eng-1");
+    await expect(page.getByRole("region", { name: "Overview", exact: true })).toBeVisible();
+
+    await openEngagementSection("Audit team");
     const teamRegion = page.getByRole("region", { name: "Audit team" });
     await expect(teamRegion).toBeVisible();
     const invitedTeamRow = teamRegion.getByRole("listitem").filter({ hasText: "Priya Shah" });
@@ -966,7 +980,9 @@ test(
       "Mina Kaya",
       ["Removed on", "20 Oct 2026", "by Alexandra Konstantinopoulou"],
     );
+    await expectNoHorizontalOverflow();
 
+    await openEngagementSection("Reviewer feedback");
     const feedbackRegion = page.getByRole("region", { name: "Feedback ledger" });
     await expect(feedbackRegion).toBeVisible();
     const feedbackRow = feedbackRegion.getByRole("listitem").first();
