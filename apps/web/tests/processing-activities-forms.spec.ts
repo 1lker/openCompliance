@@ -503,6 +503,7 @@ test("DPIA screening refuses No DPIA needed on a special-category large-scale ac
       reason: (body.reason ?? null) as string | null,
       approverMemberId: (body.approverMemberId ?? null) as string | null,
       approver: body.approverMemberId === "daniel" ? daniel : priya,
+      singleOperator: Boolean(body.singleOperator),
       screenedByMemberId: "priya",
       screenedBy: priya,
       screenedAt: "2026-12-06T12:00:00Z",
@@ -581,6 +582,7 @@ test("recording a full DPIA record links a risk, captures DPO advice, decision, 
     reason: "Large-scale biometric telemetry",
     approverMemberId: null,
     approver: null,
+    singleOperator: false,
     screenedByMemberId: "priya",
     screenedBy: priya,
     screenedAt: "2026-12-05T10:00:00Z",
@@ -624,6 +626,7 @@ test("recording a full DPIA record links a risk, captures DPO advice, decision, 
       decision: body.decision as DpiaRecord["decision"],
       approverMemberId: String(body.approverMemberId),
       approver: daniel,
+      singleOperator: Boolean(body.singleOperator),
       decidedAt: "2026-12-06T12:30:00Z",
       recordedByMemberId: "priya",
       recordedBy: priya,
@@ -790,16 +793,16 @@ test("single-fact dialogs from MoreMenu mark an overdue activity reviewed, chang
   expect(intervalBodies[0]).toMatchObject({ expectedRevision: 3, reviewIntervalDays: 90 });
 });
 
-test("DPIA drawers refuse self-approval and block approval in a single-operator workspace", async ({ page }) => {
+test("DPIA drawers refuse self-approval with two operators and allow explicit solo-operator approval with one", async ({ page }) => {
   await routeCommon(page);
-  const activity = makeActivity({
+  let activity = makeActivity({
     id: "81",
     name: "Biometric access control",
     specialCategories: true,
     largeScale: true,
     dpiaStatus: "required",
   });
-  const screening: DpiaScreening = {
+  let screening: DpiaScreening = {
     id: "scr-81",
     activityId: "81",
     activityRevision: 1,
@@ -808,22 +811,66 @@ test("DPIA drawers refuse self-approval and block approval in a single-operator 
     reason: "Large-scale biometric screening.",
     approverMemberId: null,
     approver: null,
+    singleOperator: false,
     screenedByMemberId: "priya",
     screenedBy: priya,
     screenedAt: "2026-12-06T10:00:00Z",
   };
+  let latestDpia: DpiaRecord | null = null;
+  const screeningBodies: Array<Record<string, unknown>> = [];
+  const dpiaBodies: Array<Record<string, unknown>> = [];
 
   await page.route("**/api/processing-activities/81", (route) =>
     route.fulfill({
-      json: { access: operator, activity, latestScreening: screening, latestDpia: null },
+      json: { access: operator, activity, latestScreening: screening, latestDpia },
     }),
   );
-  await page.route("**/api/processing-activities/81/dpia/screenings*", (route) =>
-    route.fulfill({ json: { access: operator, screenings: [screening], nextBefore: null } }),
-  );
-  await page.route("**/api/processing-activities/81/dpia/records*", (route) =>
-    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
-  );
+  await page.route("**/api/processing-activities/81/dpia/screenings*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      screeningBodies.push(body);
+      screening = {
+        ...screening,
+        id: "scr-81-solo",
+        outcome: body.outcome as DpiaScreening["outcome"],
+        reason: (body.reason ?? null) as string | null,
+        approverMemberId: (body.approverMemberId ?? null) as string | null,
+        approver: body.approverMemberId ? priya : null,
+        singleOperator: Boolean(body.singleOperator),
+      };
+      activity = { ...activity, dpiaStatus: screening.outcome === "required" ? "required" : "not_required" };
+      return route.fulfill({ status: 201, json: { access: operator, activity, screening } });
+    }
+    return route.fulfill({ json: { access: operator, screenings: [screening], nextBefore: null } });
+  });
+  await page.route("**/api/processing-activities/81/dpia/records*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      dpiaBodies.push(body);
+      latestDpia = {
+        id: "dpia-81-solo",
+        activityId: "81",
+        version: 1,
+        screeningId: screening.id,
+        description: String(body.description),
+        necessityAndProportionality: String(body.necessityAndProportionality),
+        risks: [],
+        measures: String(body.measures),
+        dpoAdvice: (body.dpoAdvice ?? null) as string | null,
+        decision: body.decision as DpiaRecord["decision"],
+        approverMemberId: String(body.approverMemberId),
+        approver: priya,
+        singleOperator: Boolean(body.singleOperator),
+        decidedAt: "2026-12-06T12:30:00Z",
+        recordedByMemberId: "priya",
+        recordedBy: priya,
+        recordedAt: "2026-12-06T12:30:00Z",
+      };
+      activity = { ...activity, dpiaStatus: "completed" };
+      return route.fulfill({ status: 201, json: { access: operator, activity, record: latestDpia } });
+    }
+    return route.fulfill({ json: { access: operator, records: latestDpia ? [latestDpia] : [], nextBefore: null } });
+  });
 
   // Two-operator workspace: signed-in operator is disabled in Approver picker; second operator is selectable.
   await page.goto("/processing-activities/81?tab=dpia");
@@ -843,25 +890,36 @@ test("DPIA drawers refuse self-approval and block approval in a single-operator 
   await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(screenDrawer).toBeHidden();
 
-  // Single-operator workspace: override approval and DPIA record approval are disabled until another active operator exists.
+  // Single-operator workspace: solo operator can complete DPIA record and screening override with explicit singleOperator confirmation.
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [["priya", "Priya Shah"]]) }),
   );
   await page.goto("/processing-activities/81?tab=dpia");
-  await page.getByRole("button", { name: "Update screening", exact: true }).click();
-  await expect(screenDrawer).toBeVisible();
-  await waitForFiniteAnimations(page);
-  await screenDrawer.getByRole("radio", { name: /No DPIA needed/ }).check();
-  await expect(screenDrawer.getByRole("button", { name: "Save DPIA screening", exact: true })).toBeDisabled();
-  await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes", exact: true }).click();
-  await expect(screenDrawer).toBeHidden();
-
   await page.getByRole("button", { name: "Record DPIA", exact: true }).click();
   const dpiaDrawer = page.getByRole("dialog", { name: "Record DPIA" });
   await expect(dpiaDrawer).toBeVisible();
   await waitForFiniteAnimations(page);
-  await expect(dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true })).toBeDisabled();
+  await expect(dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true })).toBeEnabled();
+  await dpiaDrawer.getByRole("textbox", { name: /^Description of processing/ }).fill("Facility entry template checks.");
+  await dpiaDrawer.getByRole("textbox", { name: /^Necessity and proportionality/ }).fill("Limited to restricted rooms.");
+  await dpiaDrawer.getByRole("textbox", { name: /^Measures to address risks/ }).fill("Encrypted templates with 90-day expiry.");
+  await dpiaDrawer.getByRole("radio", { name: /^Approved\b/ }).first().check();
+  await dpiaDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(dpiaDrawer).toBeHidden();
+  expect(dpiaBodies).toHaveLength(1);
+  expect(dpiaBodies[0]).toMatchObject({ approverMemberId: "priya", singleOperator: true });
+
+  await page.getByRole("button", { name: "Update screening", exact: true }).click();
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await screenDrawer.getByRole("radio", { name: /No DPIA needed/ }).check();
+  await expect(screenDrawer.getByRole("button", { name: "Save DPIA screening", exact: true })).toBeEnabled();
+  await screenDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await screenDrawer.getByRole("button", { name: "Save DPIA screening", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+  expect(screeningBodies).toHaveLength(1);
+  expect(screeningBodies[0]).toMatchObject({ outcome: "not_required", approverMemberId: "priya", singleOperator: true });
 });
 
 test("processing activity form accepts review interval above 3650 up to 65535 and rejects 65536", async ({ page }) => {
@@ -1063,6 +1121,7 @@ test("Update DPIA and Screen for DPIA from the register row menu and peek menu p
     reason: "Large-scale health records across EU offices.",
     approverMemberId: "daniel",
     approver: daniel,
+    singleOperator: false,
     screenedByMemberId: "priya",
     screenedBy: priya,
     screenedAt: "2026-12-05T10:00:00Z",
@@ -1080,6 +1139,7 @@ test("Update DPIA and Screen for DPIA from the register row menu and peek menu p
     decision: "approved_with_measures",
     approverMemberId: "daniel",
     approver: daniel,
+    singleOperator: false,
     decidedAt: "2026-12-05T12:00:00Z",
     recordedByMemberId: "priya",
     recordedBy: priya,

@@ -14861,6 +14861,8 @@ export interface components {
             recordedByMemberId: string;
             risks: components["schemas"]["LinkedRiskRef"][];
             screeningId: string;
+            /** @description Approved without an independent approver in a workspace with one active operator. */
+            singleOperator: boolean;
             /** Format: int32 */
             version: number;
         };
@@ -14889,6 +14891,8 @@ export interface components {
             screenedAt: string;
             screenedBy: components["schemas"]["PersonRef"];
             screenedByMemberId: string;
+            /** @description Approved without an independent approver in a workspace with one active operator. */
+            singleOperator: boolean;
         };
         /** @description WP29 (WP 248 rev.01 / GDPR Art. 35(3)) screening criteria answers. */
         DpiaScreeningAnswers: {
@@ -25377,6 +25381,12 @@ export interface components {
             necessityAndProportionality: string;
             requestId: string;
             riskIds?: string[];
+            /**
+             * @description Approve a DPIA record without an independent approver when the caller is the sole
+             *     active operator in the workspace. Refused when another active operator exists or when
+             *     `approverMemberId` names someone else.
+             */
+            singleOperator?: boolean;
             workspaceId: string;
         };
         RecordDpiaScreening: {
@@ -25386,6 +25396,12 @@ export interface components {
             outcome: components["schemas"]["DpiaScreeningOutcome"];
             reason?: string | null;
             requestId: string;
+            /**
+             * @description Approve a DPIA screening without an independent approver when the caller is the sole
+             *     active operator in the workspace. Refused when another active operator exists or when
+             *     `approverMemberId` is absent or names someone else.
+             */
+            singleOperator?: boolean;
             workspaceId: string;
         };
         RecordDsrResponse: {
@@ -64024,7 +64040,7 @@ export interface operations {
                     "application/json": components["schemas"]["DpiaRecordResponse"];
                 };
             };
-            /** @description Invalid DPIA fields or IDs */
+            /** @description Invalid DPIA fields, IDs, or singleOperator flag */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -64042,7 +64058,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused (when another active operator exists or singleOperator is not confirmed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -64185,7 +64201,7 @@ export interface operations {
                     "application/json": components["schemas"]["DpiaScreeningResponse"];
                 };
             };
-            /** @description Invalid screening fields */
+            /** @description Invalid screening fields or singleOperator flag */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -64203,7 +64219,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused (when another active operator exists or singleOperator is not confirmed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
