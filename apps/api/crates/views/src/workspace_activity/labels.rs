@@ -419,6 +419,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Google Cloud schedule updated",
     ),
     ("email_domain_added", "Email domain added"),
+    ("email_domain_updated", "Email domain updated"),
     ("email_domain_removed", "Email domain removed"),
     (
         "email_domain_schedule_changed",
@@ -756,7 +757,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0199_risk_acceptance_withdrawal.sql");
+        let migration = include_str!("../../../../migrations/0200_email_domain_updated.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
