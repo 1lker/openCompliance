@@ -54460,7 +54460,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused with different inputs, or this document version is already published",
+            "description": "Non-public disclosure confirmation required, request ID reused with different inputs, or this document version is already published",
             "content": {
               "application/json": {
                 "schema": {
@@ -59964,6 +59964,23 @@
           }
         }
       },
+      "ActivityDisclosureAcknowledgement": {
+        "type": "object",
+        "required": [
+          "confirmedBy",
+          "classification"
+        ],
+        "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/Classification",
+            "description": "The evidence document's classification at the time it was published."
+          },
+          "confirmedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The operator who explicitly confirmed publishing the non-public document."
+          }
+        }
+      },
       "ActivityEvent": {
         "type": "object",
         "required": [
@@ -60101,6 +60118,17 @@
               "null"
             ],
             "description": "Title of the custom rule the event is about."
+          },
+          "disclosureAcknowledgement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivityDisclosureAcknowledgement",
+                "description": "Explicit operator disclosure acknowledgement recorded on `trust_center_document_published`\nwhen publishing a non-public evidence document."
+              }
+            ]
           },
           "documentId": {
             "type": [
@@ -84093,6 +84121,7 @@
           "digitalocean_token_refused",
           "digitalocean_token_unreadable",
           "digitalocean_unavailable",
+          "disclosure_confirmation_required",
           "disposition_not_exception_noted",
           "document_access_denied",
           "document_already_published",
@@ -119161,6 +119190,10 @@
           "documentId"
         ],
         "properties": {
+          "confirmNonPublicDisclosure": {
+            "type": "boolean",
+            "description": "Explicit operator acknowledgement required before publishing an `internal`, `confidential`,\nor `restricted` evidence document publicly on the Trust Center."
+          },
           "documentId": {
             "type": "string"
           },
