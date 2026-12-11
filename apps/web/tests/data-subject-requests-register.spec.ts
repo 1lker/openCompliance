@@ -624,11 +624,11 @@ test("enforces role boundaries: non-privacy admin redaction, reviewer pseudonymi
   expect(apiCalls).toBe(0);
 });
 
-test.describe("with scrollbars that take up width", () => {
-  // Headless Chromium hides scrollbars by default; a desktop browser with classic scrollbars does not.
-  test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
-
-  test("the register settles on one layout at 1024 px whether or not its height brings up the page's scrollbar", async ({ page }) => {
+test("at 1024 px with scrollbars that take up width, the register settles on one layout whether or not its height brings up the page's scrollbar", async ({ browserType, baseURL }) => {
+  // Headless Chromium hides scrollbars unless told not to; a desktop browser with classic scrollbars shows them.
+  const browser = await browserType.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1024, height: 768 } });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
@@ -638,7 +638,6 @@ test.describe("with scrollbars that take up width", () => {
     await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
       route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, closedLateRow], { total: 3 }) }));
 
-    await page.setViewportSize({ width: 1024, height: 768 });
     await page.goto("/data-subject-requests");
     const table = page.getByRole("table", { name: "Data subject requests" });
     await expect(table).toContainText("DSR-2026-003");
@@ -668,5 +667,7 @@ test.describe("with scrollbars that take up width", () => {
     await expect(table).toContainText("DSR-2026-003");
     await expect.poll(columns).toBe(1);
     expect(errors).toEqual([]);
-  });
+  } finally {
+    await browser.close();
+  }
 });
