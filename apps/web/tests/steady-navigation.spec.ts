@@ -1061,11 +1061,11 @@ test(
       return route.fulfill({ status: 201, json: { access: operator, updated: body.items, skipped: [] } });
     });
 
-    // 1. Load /controls with "No evidence" cached, then record manual evidence on /controls/12 (486-11).
+    // 1. Load /controls with "Never provided" cached, then record manual evidence on /controls/12 (486-11).
     await page.goto("/controls");
     const registerTable = page.getByRole("table", { name: "Control definitions" });
     await expect(registerTable.getByRole("link", { name: currentControl.title })).toBeVisible();
-    await expect(registerTable.getByText("No evidence")).toBeVisible();
+    await expect(registerTable.getByText("Never provided")).toBeVisible();
 
     await registerTable.getByRole("link", { name: currentControl.title }).click();
     await page.getByRole("dialog", { name: currentControl.title }).getByRole("link", { name: "Open full record" }).click();
@@ -1081,22 +1081,24 @@ test(
     await manualDrawer.getByRole("button", { name: "Save manual evidence", exact: true }).click();
     await expect(manualDrawer).toHaveCount(0);
 
-    // Hold GET /api/controls across return: stale "No evidence" row must not render from cache.
+    // Hold GET /api/controls across return: stale "Never provided" row must not render from cache.
     const evidenceReturnGate = { requested: deferred(), release: deferred() };
     controlsGate = evidenceReturnGate;
     await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
     await expect(page).toHaveURL("/controls");
     await evidenceReturnGate.requested.promise;
-    await expect(page.getByText("No evidence")).toHaveCount(0);
+    await expect(page.getByText("Never provided")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: currentControl.title, exact: true })).toHaveCount(0);
     controlsGate = null;
     evidenceReturnGate.release.resolve();
     await expect(registerTable.locator('time[datetime="2026-12-11"]')).toBeVisible();
-    await expect(registerTable.getByText("No evidence")).toHaveCount(0);
+    await expect(registerTable.getByText("Never provided")).toHaveCount(0);
 
     // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
     await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
     await expect(page).toHaveURL(/\/my-work(?:\?|$)/);
     await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+    await expect(page).toHaveURL(/scope=everyone/);
     const dueSoon = page.getByRole("region", { name: "Due soon" });
     await dueSoon.getByRole("checkbox", { name: currentControl.title }).check();
     const bulkToolbar = page.getByRole("toolbar", { name: "Selected work items" });
@@ -1131,8 +1133,14 @@ test(
     await expect(registerTable.locator('time[datetime="2027-06-01"]')).toBeVisible();
 
     // 3. Under a server-evaluated filter (?q=backup), creating a non-matching control clears activePageKey (486-13).
+    const filterLoaded = page.waitForResponse((response) =>
+      response.request().method() === "GET"
+      && response.url().includes("/api/controls")
+      && new URL(response.url()).searchParams.get("q") === "backup",
+    );
     await page.getByRole("searchbox", { name: "Search controls" }).fill("backup");
     await expect(page).toHaveURL(/\/controls\?q=backup/);
+    await filterLoaded;
     await expect(registerTable.getByRole("link", { name: "Backup recovery verification" })).toBeVisible();
 
     const relistGate = { requested: deferred(), release: deferred() };
