@@ -845,7 +845,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
 
   const refresh = await listRefreshResponse;
   expect(refresh.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Permitted engagement", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Permitted engagement", exact: true })).toBeVisible();
   await expect(page.getByText("Revoked engagement", { exact: true })).toHaveCount(0);
 });
 
