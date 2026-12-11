@@ -101,10 +101,22 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(broken, "fix_failed_probes") }));
   await page.goto("/?view=setup-check");
 
-  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Workspace";
-  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
   await expect(identity.locator("dl").first().locator("dt")).toHaveText(["Name", "Sign-in method"]);
+  const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
+  const facts = setupCheck.locator("dl").first();
+  await expect(facts.locator("dt")).toHaveText(["Tested live", "Result", "Storage", "Connectors"]);
+  await expect(facts.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:30:00Z");
+  await expect(facts).toContainText("9 items tested, 2 need attention.");
+  await expect(facts).toContainText("47.1 GB free");
+  await expect(facts).toContainText("1 needs attention");
+  const attentionList = page.getByRole("list", { name: "Items needing attention" });
+  await expect(attentionList.getByRole("listitem")).toHaveCount(2);
+  await expect(attentionList).toContainText(scopeHint);
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Full check (9 items)", exact: true }).click();
   const signIn = page.getByRole("list", { name: "Sign-in items" });
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -121,23 +133,15 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(certificate).toContainText("Needs attention");
   await expect(certificate).toContainText("20 Dec 2026");
   await expect(certificate.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
-  await expect(endpoint.getByRole("listitem").filter({ hasText: "Evidence storage" })).toContainText("48,213 MiB free");
+  await expect(endpoint.getByRole("listitem").filter({ hasText: "Evidence storage" })).toContainText("47.1 GB free");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Database clock" })).toContainText("3 s behind the application server");
-  const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
-  const facts = setupCheck.locator("dl").first();
-  await expect(facts.locator("dt")).toHaveText(["Tested live", "Result"]);
-  await expect(facts.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:30:00Z");
-  await expect(facts).toContainText("9 items tested, 2 need attention.");
   const nextStep = page.getByRole("region", { name: "Next step" });
   await expect(nextStep).toBeVisible();
   await expect(nextStep.getByRole("link")).toHaveCount(0);
   await expect(nextStep.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
-  // A setting name is one code element, so it never breaks across lines inside the sentence.
+  // Healthy probes omit internal OPEN_COMPLIANCE_PREFLIGHT_* tuning variable names.
   for (const setting of [minimumFreeSetting, clockSkewSetting]) {
-    const name = page.locator("code", { hasText: setting });
-    await expect(name).toHaveCount(1);
-    await expect(name).toHaveText(setting);
-    expect(await name.evaluate((element) => element.getClientRects().length)).toBe(1);
+    await expect(page.getByText(setting)).toHaveCount(0);
   }
   await expect(page.getByText(/%/)).toHaveCount(0);
   await expectAccessible(page);
@@ -168,8 +172,7 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   });
   const signing = page.getByRole("heading", { name: "Audit handoff signing", level: 2 });
   await page.goto("/setup-check");
-  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Workspace";
-  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   // Run again shows once the session is verified; the screen has drawn once its code has loaded and two frames passed.
   await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource")
@@ -178,7 +181,7 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   const layoutShift = await observeLayoutShift(page);
   await expect(signing).toHaveCount(0);
   release();
-  await expect(page.getByRole("list", { name: "Connectors items" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Full check/ })).toBeVisible();
   await expect(signing).toBeVisible();
   expect(await layoutShift()).toBe(0);
 });
@@ -187,8 +190,7 @@ test("lists Settings last in the operator navigation", { tag: "@narrow" }, async
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_github_connection") }));
   await page.goto("/?view=setup-check");
-  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Workspace";
-  await expect(page.getByRole("heading", { name: expectedHeading, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
 
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.getByRole("button", { name: "Open navigation" }).press("Enter");
@@ -216,7 +218,7 @@ test("runs again on request, keeps the last result when the refresh fails and le
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   const banner = page.getByRole("status").filter({ hasText: "The setup check could not be refreshed" });
   await expect(banner).toBeVisible();
-  await expect(page.getByRole("list", { name: "Connectors items" })).toContainText(scopeHint);
+  await expect(page.getByRole("list", { name: "Items needing attention" })).toContainText(scopeHint);
 
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(banner).toHaveCount(0);
@@ -245,9 +247,9 @@ test("shows a retry banner when the first run cannot be completed", async ({ pag
   await page.goto("/?view=setup-check");
   const alert = page.getByRole("alert").filter({ hasText: "Could not run the setup check" });
   await expect(alert).toBeVisible();
-  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Full check/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Sign-in items" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Full check/ })).toBeVisible();
 });
 
 test("never requests the setup check for a reviewer", async ({ page }) => {
@@ -312,6 +314,7 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   await runAgain.click();
   await expect.poll(() => runs).toBe(2);
 
+  await page.getByRole("button", { name: /^Full check/ }).click();
   const connectorsSection = page.getByRole("region", { name: "Connectors" });
   await expect(connectorsSection.getByRole("link", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await expect(page.getByRole("button", { name: "Manage connectors" })).toHaveCount(0);
@@ -356,7 +359,7 @@ test("keeps the older signing keys readable and a failed load retryable while si
   await expect(signing.getByRole("button", { name: "Show older keys" })).toHaveCount(0);
 
   await pager.getByRole("button", { name: "Go to next page" }).click();
-  const statusBanner = signing.getByRole("status").filter({ has: page.getByRole("heading", { level: 3 }) });
+  const statusBanner = page.getByRole("main").getByRole("status").filter({ hasText: "Signing keys could not be loaded" });
   await expect(statusBanner).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
@@ -369,7 +372,7 @@ test("keeps the older signing keys readable and a failed load retryable while si
       && url.pathname === "/api/handoff-signing-keys"
       && url.searchParams.get("after") === "2";
   });
-  await signing.getByRole("button", { name: "Retry", exact: true }).click();
+  await statusBanner.getByRole("button", { name: "Retry", exact: true }).click();
   const retryResponse = await retryRead;
   expect(retryResponse.ok()).toBe(true);
   expect(await retryResponse.finished()).toBeNull();
@@ -411,6 +414,7 @@ test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their m
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(identityProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
+  await page.getByRole("button", { name: /^Full check/ }).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const entra = connectors.getByRole("listitem").filter({ hasText: "Microsoft Entra ID connection" });
@@ -420,7 +424,9 @@ test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their m
   const okta = connectors.getByRole("listitem").filter({ hasText: "Okta connection" });
   await expect(okta.locator('[data-status-form="failure"]')).toBeVisible();
   await expect(okta.locator("[data-mark]")).toHaveCount(1);
-  await expect(okta.locator("code", { hasText: "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE" })).toHaveCount(1);
+  const oktaSetting = okta.locator("code", { hasText: "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE" });
+  await expect(oktaSetting).toHaveCount(1);
+  expect(await oktaSetting.evaluate((element) => element.getClientRects().length)).toBe(1);
 
   const rippling = connectors.getByRole("listitem").filter({ hasText: "Rippling connection" });
   await expect(rippling.locator('[data-status-form="plain"]')).toBeVisible();
@@ -467,6 +473,7 @@ test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, co
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
+  await page.getByRole("button", { name: /^Full check/ }).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const supabase = connectors.getByRole("listitem").filter({ hasText: "Supabase connection" });
@@ -520,6 +527,7 @@ test("lists Heroku, Render, DigitalOcean and MongoDB Atlas probes with their mar
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(platformProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
+  await page.getByRole("button", { name: /^Full check/ }).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const heroku = connectors.getByRole("listitem").filter({ hasText: "Heroku connection" });
@@ -568,6 +576,7 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(deviceProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
+  await page.getByRole("button", { name: /^Full check/ }).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const intune = connectors.getByRole("listitem").filter({ hasText: "Microsoft Intune connection" });
@@ -615,6 +624,7 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(codeHostProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
+  await page.getByRole("button", { name: /^Full check/ }).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const ado = connectors.getByRole("listitem").filter({ hasText: "Azure DevOps connection" });
@@ -709,6 +719,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
+  await page.getByRole("button", { name: /^Full check/ }).click();
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const falcon = connectors.getByRole("listitem").filter({ hasText: "CrowdStrike Falcon connection" });

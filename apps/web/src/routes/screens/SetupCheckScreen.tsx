@@ -1,5 +1,7 @@
 import { SigningKeySection } from "../../handoff-package/SigningKeySection";
 import { RestoreDrillsSection } from "../../recovery/RestoreDrillsSection";
+import { WorkspaceReads } from "../../settings/workspaceReads";
+import WorkspaceSettingsSection from "../../settings/WorkspaceSettingsSection";
 import SetupCheck from "../../setup-check/SetupCheck";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
@@ -14,22 +16,25 @@ export default function SetupCheckScreen() {
   return verifyingNavigation ? (
     <WorkspacePending view="setup-check" />
   ) : (
-    <SetupCheck
-      state={setupCheck.state}
-      onRerun={setupCheck.rerun}
-    >
-      {!firstCheck && (
-        <>
-          <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />
-          <RestoreDrillsSection
-            key={`drills:${sessionKey}`}
-            access={access}
-            search={search}
-            onNavigateSearch={onNavigateSearch}
-            onAccessChange={onAccessChange}
-          />
-        </>
-      )}
-    </SetupCheck>
+    <WorkspaceReads>
+      <SetupCheck
+        state={setupCheck.state}
+        onRerun={setupCheck.rerun}
+        leading={<WorkspaceSettingsSection access={access} />}
+      >
+        {!firstCheck && (
+          <>
+            <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />
+            <RestoreDrillsSection
+              key={`drills:${sessionKey}`}
+              access={access}
+              search={search}
+              onNavigateSearch={onNavigateSearch}
+              onAccessChange={onAccessChange}
+            />
+          </>
+        )}
+      </SetupCheck>
+    </WorkspaceReads>
   );
 }

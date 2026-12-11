@@ -61,7 +61,7 @@ test("/settings redirects to the first allowed section by capability for operato
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/settings\/workspace$/);
   await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
-  await expect(page.getByText("OpenID Connect (OIDC)", { exact: true })).toBeVisible();
+  await expect(page.getByText("Single sign-on (OpenID Connect)", { exact: true })).toBeVisible();
   await expect(page.getByText("Tested live", { exact: true })).toBeVisible();
 
   // Compliance manager lacks workspace_administration, so cold-loading /settings lands on /settings/program-scope.
@@ -137,15 +137,20 @@ test(
 
     await mockSettingsWorkspace(page, operator, false);
     await page.goto("/settings/workspace");
-    await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+    const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
+    await expect(breadcrumb).toBeVisible();
+    await expect(breadcrumb).toContainText("Settings");
+    await expect(breadcrumb).toContainText("Workspace");
 
     const innerSidebar = page.getByRole("navigation", { name: "Settings sections", exact: true });
     await expect(innerSidebar).toHaveCount(0);
     await chooseSectionPicker(page, "Settings sections", "Members");
 
     await expect(page).toHaveURL(/\/settings\/members$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+    await expect(breadcrumb).toContainText("Settings");
+    await expect(breadcrumb).toContainText("Members");
     await expect(page.getByRole("button", { name: "Add member", exact: true })).toBeVisible();
 
     const overflow = await page.evaluate(() => ({
@@ -185,13 +190,13 @@ test("Workspace identity shows a single-line skeleton while authentication loads
 
   phase = "fail";
   releasePending();
-  const errorAlert = identity.getByRole("alert").filter({ hasText: "Could not load sign-in method" });
+  const errorAlert = page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load sign-in method" });
   await expect(errorAlert).toBeVisible();
   await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
 
   phase = "ok";
-  await identity.getByRole("button", { name: "Retry", exact: true }).click();
+  await errorAlert.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(errorAlert).toHaveCount(0);
-  await expect(identity.getByText("OpenID Connect (OIDC)", { exact: true })).toBeVisible();
+  await expect(identity.getByText("Single sign-on (OpenID Connect)", { exact: true })).toBeVisible();
   expect(retryReads).toBeGreaterThanOrEqual(1);
 });

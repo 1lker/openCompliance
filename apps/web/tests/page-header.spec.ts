@@ -438,7 +438,7 @@ test("each navigation label is the title of the page it opens", async ({ page })
     await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(desktopContainerLandingTitles[link.href] ?? link.label);
   }
 
-  // Below 1024 px, navigation moves into a dialog with the same links and Settings/Audits land on their area titles.
+  // Below 1024 px, navigation moves into a dialog with the same links; Settings keeps its active section title and Audits lands on its area title.
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(viewPaths.overview);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -446,7 +446,7 @@ test("each navigation label is the title of the page it opens", async ({ page })
     .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
   expect(narrowLinks).toEqual(links);
   for (const [href, expectedTitle] of [
-    [viewPaths.settings, "Settings"],
+    [viewPaths.settings, "Workspace"],
     [viewPaths.audits, "Audits"],
   ] as const) {
     await page.goto(href);

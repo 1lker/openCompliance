@@ -14,6 +14,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { useWorkspaceRead } from "../settings/workspaceReads";
 import type { SigningKey } from "./transport";
 import { useSigningKeys } from "./useSigningKeys";
 
@@ -62,6 +63,13 @@ export function SigningKeySection({ access, onAccessChange }: {
     focusHeadingAfterClose.current = false;
     document.getElementById(HEADING_ID)?.focus();
   }, [confirming]);
+  const coordinated = useWorkspaceRead("signingKeys", {
+    failed: Boolean(failure) && !unavailable,
+    hasResult: Boolean(keys),
+    loadedAt: loadedAt || undefined,
+    isRetrying: isFetching,
+    retry,
+  });
   if (unavailable) return null;
   const hasKey = Boolean(keys?.keys.length) || page > 1;
   const notSetUp = keys !== undefined && !keys.configured;
@@ -85,15 +93,19 @@ export function SigningKeySection({ access, onAccessChange }: {
         <RegionSkeleton label="Loading signing keys" rows={2} />
       )}
       {failure && !keys && (
-        <PageFailure
-          kind="load"
-          headingLevel={3}
-          title="Signing keys could not be loaded"
-          isRetrying={isFetching}
-          onRetry={retry}
-        />
+        coordinated ? (
+          <Text color="secondary">Not available</Text>
+        ) : (
+          <PageFailure
+            kind="load"
+            headingLevel={3}
+            title="Signing keys could not be loaded"
+            isRetrying={isFetching}
+            onRetry={retry}
+          />
+        )
       )}
-      {failure && keys && (
+      {failure && keys && !coordinated && (
         <PageFailure
           kind="refresh"
           headingLevel={3}
@@ -165,7 +177,7 @@ export function SigningKeySection({ access, onAccessChange }: {
           access={access}
           headingLevel={2}
           inSetupCheck={false}
-          onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
+          onSetupCheckAdvice="Ask your server administrator to provide a readable encryption secret file and restart the server."
         />
         {body}
       </ContentStack>
