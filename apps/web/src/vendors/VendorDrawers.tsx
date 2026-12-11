@@ -330,7 +330,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   const write = useWrite(onAccessChange);
   const packs = useQuery({
     ...packsQuery(access),
-    enabled: access.workspaceId !== "demo" && reachesSection(access, "frameworks"),
+    enabled: access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts"),
   });
   const activePacks = useMemo(
     () => (packs.data ?? []).filter((pack) => pack.active),
