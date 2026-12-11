@@ -386,6 +386,11 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(drawer401).toBeHidden();
   await expect(page.getByLabel("Access code")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Production egress update" })).toBeVisible();
+  const createdPeek = page.getByRole("dialog", { name: "Production egress update" });
+  if (await createdPeek.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(createdPeek).toBeHidden();
+  }
 
   // 3. Dismissing a drawer after a 401 save error proceeds to sign-in.
   const drawerDismiss401 = await openAndFillChange("Staging DNS adjustment", "Point staging webhook to new collector.");
