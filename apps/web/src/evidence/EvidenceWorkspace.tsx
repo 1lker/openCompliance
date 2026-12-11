@@ -107,6 +107,19 @@ export default function EvidenceWorkspace({
   }, [detailId, detailReady]);
 
   useEffect(() => {
+    if (!detailFailed || !focusDetailRef.current) return;
+    focusDetailRef.current = false;
+    if (!window.matchMedia(COMPACT_MEDIA_QUERY).matches) return;
+    const section = document.querySelector<HTMLElement>('section[aria-label="Could not load check"]');
+    section?.scrollIntoView({ block: "nearest" });
+    const heading = section?.querySelector<HTMLElement>("h2");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }, [detailFailed, failedCheckId]);
+
+  useEffect(() => {
     if (!detailReady) return;
     if (restoreSelectionFocus) {
       if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) {
