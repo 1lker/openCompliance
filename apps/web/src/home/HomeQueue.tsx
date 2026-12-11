@@ -19,6 +19,8 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-queue-heading";
+/** Rows reserved while loading until this device has seen the member's queue once. */
+const DEFAULT_QUEUE_ROWS = 3;
 const MAX_SKELETON_ROWS_WIDE = 35;
 const MAX_SKELETON_ROWS_NARROW = 16;
 
@@ -48,7 +50,7 @@ function rememberQueueRows(access: WorkspaceAccess, count: number) {
 
 /** Maps a queue row count to `RegionSkeleton` bars (48 px stride) matching the rendered `WorkTable` height. */
 function queueSkeletonRows(rowCount: number | undefined, narrow: boolean): number {
-  const count = rowCount ?? HOME_PREVIEW_LIMIT;
+  const count = rowCount ?? DEFAULT_QUEUE_ROWS;
   if (count === 0) return 3;
   const estimatedHeight = narrow ? 36 + 136 * count : 41 + 65 * count;
   const bars = Math.round((estimatedHeight + 8) / 48);
