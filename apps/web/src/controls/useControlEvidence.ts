@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
@@ -6,6 +7,7 @@ import { useActionToast } from "../ui/feedback";
 import { attachEvidence, listEvidence, listEvidenceChoices, previewEvidence } from "./evidenceTransport";
 import type { CheckCursor, CheckSummary, EvidenceLink, EvidencePreview } from "./evidenceTransport";
 import type { Control } from "./transport";
+import { invalidateControlData } from "./useControlRegister";
 
 type Links = { links: EvidenceLink[]; nextBefore: string | null };
 type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
@@ -28,6 +30,7 @@ export function useControlEvidence(
   const [preview, setPreview] = useState<EvidencePreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const queryClient = useQueryClient();
   const toast = useActionToast();
   const listing = useRef<AbortController | null>(null);
   const interaction = useRef<AbortController | null>(null);
@@ -128,6 +131,7 @@ export function useControlEvidence(
     return act(async (signal) => {
       await attachEvidence(access, id, revision, preview, withRequestTimeout(signal));
       if (signal.aborted) return;
+      invalidateControlData(queryClient, access);
       toast.done("Evidence linked.");
       setStage("closed");
       void loadLinks();

@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { viewForPath } from "../routes/paths";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
@@ -81,16 +82,26 @@ export default function PolicyLibrary({
   }, []);
 
   useEffect(() => {
-    if (returnFocusId) clearOpenedPolicy(sessionKey, returnFocusId);
+    if (!returnFocusId) return;
+    if (records.status === "error" || records.status === "unavailable") {
+      clearOpenedPolicy(sessionKey, returnFocusId);
+    }
+  }, [records.status, returnFocusId, sessionKey]);
+
+  useEffect(() => () => {
+    if (returnFocusId && viewForPath(window.location.pathname) !== "policies") {
+      clearOpenedPolicy(sessionKey, returnFocusId);
+    }
   }, [returnFocusId, sessionKey]);
 
   useLayoutEffect(() => {
     if (!returnFocusId || focusedReturn.current || vm.creating) return;
     if (!records.page || (canManagePolicies && requiredState.status === "loading")) return;
     focusedReturn.current = true;
+    clearOpenedPolicy(sessionKey, returnFocusId);
     const row = rows.current.get(returnFocusId);
     (row ?? newButton.current)?.focus();
-  }, [canManagePolicies, records.page, requiredState.status, returnFocusId, vm.creating]);
+  }, [canManagePolicies, records.page, requiredState.status, returnFocusId, sessionKey, vm.creating]);
 
   useLayoutEffect(() => {
     if (!vm.creating && wasCreating.current) {

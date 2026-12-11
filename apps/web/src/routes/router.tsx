@@ -4,11 +4,12 @@ import {
   createRouter,
   lazyRouteComponent,
   redirect,
+  useMatch,
   useRouter,
   type ParsedLocation,
   type RouteComponent,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
@@ -55,6 +56,13 @@ function guardView(view: WorkspaceView) {
   };
 }
 
+const loadedScreenRouteIds = new Set<string>();
+
+/** True once a route's lazy screen module has resolved in this browser session. */
+export function isScreenRouteLoaded(routeId: string): boolean {
+  return loadedScreenRouteIds.has(routeId);
+}
+
 /**
  * Loads a screen's code. A failed load becomes the route's error state (the shared failure
  * banner with Retry) instead of `lazyRouteComponent`'s reload of the page on a module-load
@@ -67,11 +75,22 @@ function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteC
   });
 }
 
+function LazyRoutePending({ children }: { children: ReactNode }) {
+  const routeId = useMatch({ strict: false, shouldThrow: false, select: (match) => match.routeId });
+  return routeId !== undefined && loadedScreenRouteIds.has(routeId) ? null : children;
+}
+
 function screenOptions(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return {
     beforeLoad: guardView(view),
     component: lazyRouteComponent(screenModule(view, load)),
-    pendingComponent: () => <WorkspacePending view={view} />,
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <WorkspacePending view={view} />
+      </LazyRoutePending>
+    ),
     errorComponent: WorkspaceRouteError,
   };
 }
@@ -736,7 +755,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     component: lazyRouteComponent(() => import("./screens/PublicTrustCenterScreen").catch((cause: unknown) => {
       throw new Error("The public Trust Center could not be loaded", { cause });
     })),
-    pendingComponent: PublicTrustCenterPending,
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <PublicTrustCenterPending />
+      </LazyRoutePending>
+    ),
     errorComponent: PublicTrustCenterRouteError,
   });
   const unknownPathRoute = createRoute({
@@ -857,9 +882,21 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     context: { session: {} },
     parseSearch: parseUrlSearch,
     stringifySearch: stringifyUrlSearch,
-    // The companion skeleton replaces the screen for exactly as long as its code loads.
-    defaultPendingMs: 0,
-    defaultPendingMinMs: 0,
+  });
+  const markRouteLoaded = (routeId: string) => {
+    loadedScreenRouteIds.add(routeId);
+    const route = router.routesById[routeId as keyof typeof router.routesById];
+    if (route && route.options.pendingMs === 0) {
+      route.options.pendingMs = undefined;
+      route.options.pendingMinMs = undefined;
+    }
+  };
+  for (const routeId of loadedScreenRouteIds) markRouteLoaded(routeId);
+  router.subscribe("onResolved", () => {
+    const lastMatch = router.state.matches[router.state.matches.length - 1];
+    if (lastMatch && lastMatch.status === "success") {
+      markRouteLoaded(lastMatch.routeId);
+    }
   });
   installWorkspaceScrollRestoration(router);
   return router;
