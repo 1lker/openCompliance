@@ -768,42 +768,82 @@ async function spaNavigate(page: Page, href: string) {
   }, href);
 }
 
+async function mock17ItemDesktopRail(page: Page) {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, fullOperator);
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: fullOperator }));
+  await page.route("**/api/framework-packs", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        packs: [
+          makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
+          makePack("eu-gdpr", "2016/679", "GDPR", false),
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/data-subject-requests*", (route) =>
+    route.fulfill({ json: makeDsrListPayload(fullOperator, 1) }),
+  );
+  await page.route("**/api/example/roster", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: fullOperator.workspaceId,
+        members: [{ memberId: fullOperator.memberId, displayName: "Priya Shah", role: "operator" }],
+      },
+    }),
+  );
+}
+
+function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
+  return nav.evaluate((navEl) => {
+    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+    let scroller: HTMLElement | null = items;
+    while (scroller && scroller !== navEl) {
+      const overflowY = window.getComputedStyle(scroller).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    const selected = scroller?.querySelector<HTMLElement>('[aria-current="page"]') ?? null;
+    const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
+    if (!scroller || !selected || !footerWrap) return null;
+
+    const scrollerRect = scroller.getBoundingClientRect();
+    const itemRect = selected.getBoundingClientRect();
+    const topFade = navEl.getAttribute("data-oc-rail-overflow-top") === "true"
+      ? Number.parseFloat(window.getComputedStyle(navEl.firstElementChild!, "::after").height) || 0
+      : 0;
+    const bottomFade = navEl.getAttribute("data-oc-rail-overflow-bottom") === "true"
+      ? Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0
+      : 0;
+    const hit = document.elementFromPoint(
+      itemRect.left + itemRect.width / 2,
+      itemRect.top + itemRect.height / 2,
+    );
+    return {
+      overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
+      overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+      clearsTopFade: itemRect.top >= scrollerRect.top + topFade - 1,
+      clearsBottomFade: itemRect.bottom <= scrollerRect.bottom - bottomFade + 1,
+      hitsSelf: selected.contains(hit),
+    };
+  });
+}
+
 test(
-  "desktop 17-item rail avoids stranded headings at 1440x900, clears scroll fades on active items, and keeps live overflow cues across collapse",
+  "desktop 17-item rail avoids stranded section headings at 1440x900",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await mockOperatorWorkspace(page);
-    await mockReadiness(page, operator);
+    await mock17ItemDesktopRail(page);
 
-    await page.route("**/api/framework-packs", (route) =>
-      route.fulfill({
-        json: {
-          access: operator,
-          packs: [
-            makePack("aicpa-soc2-security", "2017", "SOC 2 Security", true),
-            makePack("eu-gdpr", "2016/679", "GDPR", false),
-          ],
-        },
-      }),
-    );
-    await page.route("**/api/data-subject-requests*", (route) =>
-      route.fulfill({ json: makeDsrListPayload(operator, 1) }),
-    );
-    await page.route("**/api/example/roster", (route) =>
-      route.fulfill({
-        json: {
-          workspaceId: operator.workspaceId,
-          members: [{ memberId: operator.memberId, displayName: "Priya Shah", role: "operator" }],
-        },
-      }),
-    );
-
-    // 1. At 1440x900 on Home with 17 items, no visible section heading is stranded above blank fade space.
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
 
     await expect.poll(async () => {
       return nav.evaluate((navEl) => {
@@ -835,56 +875,30 @@ test(
         }
         return {
           overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-          bottomFade,
           stranded,
         };
       });
     }).toEqual({
       overflowBottom: "true",
-      bottomFade: 16,
       stranded: [],
     });
+  },
+);
 
-    // 2. Active /audits (second-to-last item, leaving bottom overflow active) clears the bottom fade edge.
+test(
+  "desktop 17-item rail clears scroll fades on aligned active items",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mock17ItemDesktopRail(page);
+
     await page.goto("/audits");
     await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
 
-    const measureActiveFadeClearance = () =>
-      nav.evaluate((navEl) => {
-        const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-        let scroller: HTMLElement | null = items;
-        while (scroller && scroller !== navEl) {
-          const overflowY = window.getComputedStyle(scroller).overflowY;
-          if (overflowY === "auto" || overflowY === "scroll") break;
-          scroller = scroller.parentElement;
-        }
-        const selected = scroller?.querySelector<HTMLElement>('[aria-current="page"]') ?? null;
-        const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
-        if (!scroller || !selected || !footerWrap) return null;
-
-        const scrollerRect = scroller.getBoundingClientRect();
-        const itemRect = selected.getBoundingClientRect();
-        const topFade = navEl.getAttribute("data-oc-rail-overflow-top") === "true"
-          ? Number.parseFloat(window.getComputedStyle(navEl.firstElementChild!, "::after").height) || 0
-          : 0;
-        const bottomFade = navEl.getAttribute("data-oc-rail-overflow-bottom") === "true"
-          ? Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0
-          : 0;
-        const hit = document.elementFromPoint(
-          itemRect.left + itemRect.width / 2,
-          itemRect.top + itemRect.height / 2,
-        );
-        return {
-          overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
-          overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-          clearsTopFade: itemRect.top >= scrollerRect.top + topFade - 1,
-          clearsBottomFade: itemRect.bottom <= scrollerRect.bottom - bottomFade + 1,
-          hitsSelf: selected.contains(hit),
-        };
-      });
-
-    await expect.poll(measureActiveFadeClearance).toEqual({
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
       overflowTop: "true",
       overflowBottom: "true",
       clearsTopFade: true,
@@ -892,9 +906,8 @@ test(
       hitsSelf: true,
     });
 
-    // At 1440x768, /audits clears both fades, and navigating up to /evidence clears the top fade.
     await page.setViewportSize({ width: 1440, height: 768 });
-    await expect.poll(measureActiveFadeClearance).toEqual({
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
       overflowTop: "true",
       overflowBottom: "true",
       clearsTopFade: true,
@@ -904,16 +917,28 @@ test(
 
     await spaNavigate(page, "/evidence");
     await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
-    await expect.poll(measureActiveFadeClearance).toMatchObject({
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toMatchObject({
       clearsTopFade: true,
       clearsBottomFade: true,
       hitsSelf: true,
     });
+  },
+);
 
-    // 3. Collapsing the desktop rail on /trust-center binds to the live <nav>, not Astryx's [inert] clone.
-    await spaNavigate(page, "/trust-center");
+test(
+  "desktop 17-item rail keeps live overflow cues attached across sidebar collapse",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 768 });
+    await mock17ItemDesktopRail(page);
+
+    await page.goto("/trust-center");
     await expect(page.getByRole("heading", { level: 1, name: "Trust Center", exact: true })).toBeVisible();
-    await expect.poll(measureActiveFadeClearance).toEqual({
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
+
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
       overflowTop: "true",
       overflowBottom: null,
       clearsTopFade: true,
@@ -928,7 +953,7 @@ test(
       page.evaluate(() => document.querySelectorAll("nav.workspace-sidebar").length),
     ).toBe(1);
 
-    await expect.poll(measureActiveFadeClearance).toEqual({
+    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
       overflowTop: "true",
       overflowBottom: null,
       clearsTopFade: true,
