@@ -1241,7 +1241,7 @@ test("High-tier review requires a report or certificate, supports inline file up
   await expect(uploadDrawer.getByRole("group", { name: "Document storage" })).toBeVisible();
   await expect(uploadDrawer.locator('input[type="file"]')).toHaveCount(0);
   await expect(uploadDrawer.getByRole("button", { name: "Upload and use", exact: true })).toHaveCount(0);
-  await uploadDrawer.getByRole("button", { name: "Close", exact: true }).click();
+  await uploadDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(reviewDrawer).toBeVisible();
 });
 

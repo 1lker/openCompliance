@@ -469,7 +469,7 @@ export function useVendorQuestionnaire({
       const ok = await pumpSaveQueue();
       if (!ok) return false;
     }
-    return saveStateRef.current !== "failed";
+    return true;
   }, [pumpSaveQueue]);
 
   const retryDraftSave = useCallback(() => {

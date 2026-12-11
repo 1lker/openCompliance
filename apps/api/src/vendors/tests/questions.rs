@@ -1205,7 +1205,10 @@ async fn review_questionnaire_draft_isolates_members_in_same_workspace_and_survi
         json!("Priya security contact")
     );
     assert_eq!(priya_read["draft"]["answers"]["VRQ-GOV-05"], json!("no"));
-    assert_eq!(priya_read["draft"]["excludedRuleIds"], json!(["VRQ-GOV-05"]));
+    assert_eq!(
+        priya_read["draft"]["excludedRuleIds"],
+        json!(["VRQ-GOV-05"])
+    );
     assert_eq!(
         priya_read["draft"]["questionnaire"]["documentId"],
         priya_doc["documentId"]
