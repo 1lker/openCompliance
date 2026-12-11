@@ -2669,15 +2669,19 @@ fn rust_tests_do_not_run_ddl_on_shared_database() {
 async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
     let url = std::env::var(MAIN_DATABASE).unwrap();
     ScratchDatabase::run_with_options(&url, "oc_iso_self", 10, |pool, options| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
+        sqlx::query("CREATE TABLE public.access_events (id integer)")
+            .execute(&pool)
             .await
             .unwrap();
         let token = crate::access::random_token().unwrap();
         let bad_app_name = format!("oc_iso_self_{}", &token[..16]);
         let bad_pool = PgPoolOptions::new()
             .max_connections(2)
-            .connect_with(options.application_name(&bad_app_name))
+            .connect_with(
+                options
+                    .options([("lock_timeout", "5000ms")])
+                    .application_name(&bad_app_name),
+            )
             .await
             .unwrap();
         let bad_pool_for_task = bad_pool.clone();
@@ -2701,6 +2705,16 @@ async fn isolation_harness_catches_unisolated_ddl_while_test_runs() {
             err.contains("concurrent shared reader"),
             "expected concurrent reader block failure, got: {err}"
         );
+        let _ = sqlx::query(
+            "SELECT pg_cancel_backend(pid)
+             FROM pg_stat_activity
+             WHERE datname = current_database()
+               AND application_name = $1
+               AND pid <> pg_backend_pid()",
+        )
+        .bind(&bad_app_name)
+        .execute(&pool)
+        .await;
         bad_pool.close().await;
         let deadline = tokio::time::Instant::now() + default_lock_timeout();
         loop {
