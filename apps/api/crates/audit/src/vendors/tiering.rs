@@ -15,7 +15,7 @@ const SHIPPED: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../vendor-tiering/tiering.json"
 ));
-const FORMAT_VERSION: u32 = 1;
+const FORMAT_VERSION: u32 = 2;
 
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -30,6 +30,10 @@ pub(crate) struct TierOption {
 pub(crate) struct TierQuestion {
     id: String,
     text: String,
+    /// Plain-language help explaining what a Yes answer means for this vendor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    help: Option<String>,
     /// Framework references the question rests on.
     source: String,
     options: Vec<TierOption>,
@@ -154,6 +158,14 @@ fn parse(source: &str) -> Result<Tiering, String> {
     {
         return Err("every question needs an option".to_owned());
     }
+    if tiering.questions.iter().any(|question| {
+        question
+            .help
+            .as_deref()
+            .is_none_or(|help| help.trim().is_empty())
+    }) {
+        return Err("every question needs plain help text".to_owned());
+    }
     Ok(tiering)
 }
 
@@ -207,6 +219,7 @@ mod tests {
                 {
                     "id": "system_access",
                     "text": "System access question",
+                    "help": "Answer Yes when the vendor connects to internal systems.",
                     "source": "Fixture source",
                     "options": [
                         { "id": "no", "label": "No", "tier": "low" },
@@ -217,6 +230,7 @@ mod tests {
                 {
                     "id": "service_dependency",
                     "text": "Service dependency question",
+                    "help": "Answer Yes when an outage interrupts a service in scope.",
                     "source": "Fixture source",
                     "options": [
                         { "id": "no", "label": "No", "tier": "low" },
@@ -254,6 +268,16 @@ mod tests {
             panic!("shipped tiering rule must load");
         };
         assert_eq!(loaded.format_version(), FORMAT_VERSION);
+        assert!(
+            loaded.questions.iter().all(|question| {
+                question
+                    .help
+                    .as_deref()
+                    .is_some_and(|help| !help.trim().is_empty())
+                    && !question.source.trim().is_empty()
+            }),
+            "every shipped tier question must carry non-empty plain help and source references"
+        );
         let baseline = answers(&[("system_access", "no"), ("service_dependency", "no")]);
         assert_eq!(
             loaded.tier(DataShared::SpecialCategory, &baseline),
@@ -329,6 +353,20 @@ mod tests {
                 "question {index} with empty options must be rejected"
             );
         }
+    }
+
+    #[test]
+    fn question_without_help_is_rejected() {
+        let mut missing = fixture_json();
+        missing["questions"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("help");
+        assert!(parse(&missing.to_string()).is_err());
+
+        let mut blank = fixture_json();
+        blank["questions"][1]["help"] = json!("   ");
+        assert!(parse(&blank.to_string()).is_err());
     }
 
     #[test]

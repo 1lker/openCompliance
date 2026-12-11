@@ -382,7 +382,6 @@ export function ChangeImplementationDrawer({
       <FormRow>
         <DateField
           label="Actual date (UTC)"
-          description="Day the change was executed."
           value={toDateFieldValue(actualDate)}
           isDisabled={busy}
           onChange={(next) => {
@@ -407,7 +406,6 @@ export function ChangeImplementationDrawer({
         />
         <TextInput
           label="Actual time (UTC)"
-          description="24-hour HH:MM (e.g. 14:30)."
           placeholder="14:30"
           value={actualTime}
           isDisabled={busy}
@@ -464,7 +462,7 @@ export function ChangeImplementationDrawer({
       <ContentStack>
         <TextInput
           label="Search evidence documents"
-          description="Optional. Link existing Evidence documents such as before/after screenshots, audit logs, or config exports."
+          description="Link before/after screenshots, audit logs or config exports."
           type="search"
           startIcon="search"
           hasClear

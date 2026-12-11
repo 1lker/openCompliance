@@ -5,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
-import { Actions, ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -78,6 +78,9 @@ export default function ControlPeek({
           href={controlRecordHref(control.id, { from, revision })}
         />
       </OriginScope>
+      {canRequest && onRequestEvidence && (
+        <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
+      )}
       {canEdit && onEdit && (
         <Button label="Edit control" variant="primary" onClick={() => onEdit(control)} />
       )}
@@ -123,11 +126,6 @@ export default function ControlPeek({
                 isRetrying={peek.refreshFailure.isRetrying}
                 onRetry={peek.refreshFailure.onRetry}
               />
-            )}
-            {canRequest && onRequestEvidence && (
-              <Actions>
-                <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
-              </Actions>
             )}
 
             <Facts placement="peek">

@@ -275,7 +275,9 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await expect(rows.nth(1)).toContainText("Evidence on earlier revision only");
   await expect(rows.nth(1)).toContainText("Unknown member");
   await expect(rows.nth(1)).not.toContainText(controlEarlierOnly.ownerMemberId);
-  await expect(rows.nth(1)).toContainText("Owner · Revision 3 · No longer an operator");
+  await expect(rows.nth(1)).toContainText("Owner");
+  await expect(rows.nth(1)).toContainText("Revision 3");
+  await expect(rows.nth(1)).toContainText("No longer an operator");
   await expect(rows.nth(1)).not.toContainText("Left the workspace");
   await expect(rows.nth(2)).toContainText("No recorded evidence");
   await expect(rows.nth(2)).toContainText("Revision 1");

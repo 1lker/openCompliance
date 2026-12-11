@@ -2970,3 +2970,85 @@ async fn activity_reports_check_exception_reason_code_and_rationale() {
         "missing approval reason in CSV: {csv}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn access_events_kind_check_never_drops_earlier_kinds_across_migrations() {
+    use std::borrow::Cow;
+    use std::collections::BTreeSet;
+
+    use open_compliance_core::scratch_database::ScratchDatabase;
+
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_access_events_kinds", |pool| async move {
+        let all = &open_compliance_migrations::MIGRATOR.migrations;
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut last_defining: Option<String> = None;
+        let mut applied_through = 0usize;
+
+        for (idx, migration) in all.iter().enumerate() {
+            let touches_table = migration.sql.to_ascii_lowercase().contains("access_events");
+            let is_last = idx + 1 == all.len();
+            if !touches_table && !is_last {
+                continue;
+            }
+            let mut slice = sqlx::migrate::Migrator::DEFAULT;
+            slice.migrations = Cow::Owned(all[..=idx].to_vec());
+            slice.run(&pool).await.unwrap_or_else(|err| {
+                panic!(
+                    "migration {:04}_{} failed: {err}",
+                    migration.version, migration.description
+                )
+            });
+            applied_through = idx + 1;
+
+            let constraint: Option<String> = sqlx::query_scalar(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                 WHERE conname = 'access_events_kind_check'",
+            )
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+
+            match constraint {
+                Some(def) => {
+                    let current: BTreeSet<String> = def
+                        .split('\'')
+                        .skip(1)
+                        .step_by(2)
+                        .map(str::to_owned)
+                        .collect();
+                    let dropped: Vec<String> = seen.difference(&current).cloned().collect();
+                    assert!(
+                        dropped.is_empty(),
+                        "migration {:04}_{} dropped access_events_kind_check kinds previously present in {}: {dropped:?}",
+                        migration.version,
+                        migration.description,
+                        last_defining.as_deref().unwrap_or("an earlier migration"),
+                    );
+                    if current != seen {
+                        last_defining =
+                            Some(format!("{:04}_{}", migration.version, migration.description));
+                        seen = current;
+                    }
+                }
+                None => {
+                    assert!(
+                        last_defining.is_none(),
+                        "migration {:04}_{} dropped access_events_kind_check completely (previously defined in {})",
+                        migration.version,
+                        migration.description,
+                        last_defining.as_deref().unwrap_or("an earlier migration"),
+                    );
+                }
+            }
+        }
+
+        assert_eq!(applied_through, all.len(), "every migration must be applied");
+        assert!(
+            !seen.is_empty(),
+            "expected access_events_kind_check to exist after migrations"
+        );
+    })
+    .await;
+}

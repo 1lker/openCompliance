@@ -23,9 +23,9 @@ use super::{
         ChangeRecordDetailResponse, ChangeRecordPage, ChangeRecordResponse, ChangeSettingsResponse,
         ChangeState, ChangeSystemChoice, ChangeSystemsPage, ChangeType, CloseChangeRequest,
         CreateChangeRecord, DetailQuery, ImplementChangeRequest, ListChangesQuery,
-        RejectChangeRequest, SubmitChangeRequest, SystemsQuery, UpdateChangeRecord,
-        UpdateChangeSettings, ValidChangeFields, emergency_due_at, optional_bounded_text,
-        sha256_digest, valid_day, valid_timestamp, validate_change_fields,
+        RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest, SystemsQuery,
+        UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields, emergency_due_at,
+        optional_bounded_text, sha256_digest, valid_day, valid_timestamp, validate_change_fields,
         validate_evidence_document_ids, validate_request_id,
     },
     store::{
@@ -758,6 +758,89 @@ pub async fn submit(
             &member.workspace_id,
             &member.member_id,
             "change_record_submitted",
+        )
+        .await?;
+    }
+
+    let change = fetch_change_for_member(&mut tx, &member, locked.id).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(ChangeRecordResponse {
+        access: member,
+        change,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/changes/{id}/return-to-draft", operation_id = "returnChangeToDraft",
+    params(("id" = String, Path, description = "Change record ID")),
+    request_body = ReturnChangeToDraftRequest,
+    responses(
+        (status = 200, description = "Change returned to draft while keeping the submission in history", body = ChangeRecordResponse),
+        (status = 400, description = "Invalid requestId or note", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Change record unavailable in this scope", body = ApiError),
+        (status = 409, description = "invalid_state_transition or request_id_reused", body = ApiError),
+        (status = 500, description = "Change record could not be returned to draft", body = ApiError)
+    )
+)]
+pub async fn return_to_draft(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ReturnChangeToDraftRequest>, JsonRejection>,
+) -> Result<Json<ChangeRecordResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let change_id = parse_path_change_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let request_id = validate_request_id(&input.request_id)?;
+    let note = optional_bounded_text(input.note.as_deref(), TEXT_MAX)?;
+    let digest = sha256_digest("return_to_draft", &(change_id, &note))?;
+
+    let locked = lock_change_for_member(&mut tx, &member, change_id).await?;
+    if !check_transition_replay(
+        &mut tx,
+        &member.workspace_id,
+        locked.id,
+        &member.member_id,
+        &request_id,
+        &digest,
+    )
+    .await?
+    {
+        if locked.state != ChangeState::AwaitingApproval {
+            return Err(conflict(ErrorCode::InvalidStateTransition));
+        }
+        sqlx::query(
+            "UPDATE change_records
+             SET state = 'draft',
+                 submitted_at = NULL,
+                 submitted_by_member_id = NULL,
+                 updated_at = statement_timestamp()
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(locked.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_input)?;
+        append_history(
+            &mut tx,
+            &member.workspace_id,
+            locked.id,
+            ChangeHistoryAction::ReturnedToDraft,
+            &member.member_id,
+            Some(locked.state),
+            ChangeState::Draft,
+            note.as_deref(),
+            Some(&request_id),
+            Some(&digest),
+        )
+        .await?;
+        record_activity(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "change_record_returned_to_draft",
         )
         .await?;
     }

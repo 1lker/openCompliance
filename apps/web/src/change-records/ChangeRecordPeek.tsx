@@ -16,12 +16,14 @@ import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   canApproveChangeIndependently,
+  canApproveChanges,
   canCloseChange,
   canEditChange,
   canImplementChange,
   canRejectChange,
+  canReturnToDraft,
   canSubmitChange,
-  isBlockedSelfApproval,
+  isAwaitingOtherApprover,
   resolveChangePrimaryAction,
   type ChangeActionKind,
 } from "./changeActions";
@@ -32,6 +34,7 @@ import {
   CHANGE_OUTCOME_LABELS,
   CHANGE_SOURCE_LABELS,
   CHANGE_TYPE_LABELS,
+  effectiveChecklist,
 } from "./constants";
 import { useChangeRecordQuery } from "./queries";
 import { changeRecordHref, type ChangeRegisterRoute } from "./route";
@@ -80,6 +83,9 @@ export function ChangeRecordPeek({
     if (canSubmitChange(access, record) && primary?.kind !== "submit") {
       menuItems.push({ label: "Submit for approval", onClick: () => onAction("submit", record) });
     }
+    if (canReturnToDraft(access, record)) {
+      menuItems.push({ label: "Return to draft", onClick: () => onAction("return_to_draft", record) });
+    }
     if (canApproveChangeIndependently(access, record) && primary?.kind !== "approve") {
       menuItems.push({
         label: record.changeType === "emergency" && record.state === "implemented"
@@ -117,14 +123,15 @@ export function ChangeRecordPeek({
     ? `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]}`
     : "Change record";
 
-  const checklistDone = record ? record.checklist.filter(Boolean).length : 0;
+  const checklistDone = record ? effectiveChecklist(record).filter(Boolean).length : 0;
   const evidenceCount = detail?.evidenceDocuments.length ?? record?.evidenceDocumentCount ?? 0;
   const historyCount = detail?.history.length ?? null;
   const historyHasMore = Boolean(detail?.nextHistoryBefore);
   const historySummary = historyCount !== null
     ? ` · ${historyHasMore ? `${historyCount}+` : historyCount} ${historyCount === 1 && !historyHasMore ? "event" : "events"}`
     : "";
-  const blockedSelfApproval = record ? isBlockedSelfApproval(access, record) : false;
+  const awaitingOtherApprover = record ? isAwaitingOtherApprover(access, record) : false;
+  const canApprove = canApproveChanges(access);
 
   return (
     <PeekPanel
@@ -177,9 +184,9 @@ export function ChangeRecordPeek({
               />
             )}
 
-            {blockedSelfApproval && (
+            {awaitingOtherApprover && (
               <Text color="secondary">
-                You requested this change. Another approver must approve it.
+                {canApprove ? "Waiting for another operator to approve." : "Waiting for an operator to approve."}
               </Text>
             )}
 

@@ -37,6 +37,7 @@ export type ChangeHistoryAction =
   | "created"
   | "edited"
   | "submitted"
+  | "returned_to_draft"
   | "approved"
   | "rejected"
   | "implemented"

@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { parseStarterStep, starterSearch, type StarterStep } from "./starterRoute";
+import { parseStarterStep, STARTER_STEPS, starterSearch, type StarterOpenTarget, type StarterStep } from "./starterRoute";
 
 const FIRST_STEP: StarterStep = "frameworks";
 
+function resolveOpenTarget(target: StarterOpenTarget | undefined): StarterOpenTarget {
+  if (target === "import") return "import";
+  if (target && STARTER_STEPS.includes(target)) return target;
+  return FIRST_STEP;
+}
+
 /**
- * Whether the starter controls flow is open, and the step it opened on. The flow is local state, so opening and
- * closing it change no address and never rebuild the screen behind it. A `starter` parameter in the address is
- * only an arrival link: it opens the flow once the session is verified and is then removed.
+ * Whether the starter controls flow is open, and the step or mode it opened on. The flow is local state,
+ * so opening and closing it change no address and never rebuild the screen behind it. A `starter` parameter
+ * in the address is only an arrival link: it opens the flow once the session is verified and is then removed.
  */
 export function useStarterFlow({
   isEnabled,
@@ -27,7 +33,7 @@ export function useStarterFlow({
   onRequestHandled?: () => void;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
 }) {
-  const [openOn, setOpenOn] = useState<StarterStep>();
+  const [openOn, setOpenOn] = useState<StarterOpenTarget>();
   const arrival = parseStarterStep(search);
 
   useEffect(() => {
@@ -42,7 +48,7 @@ export function useStarterFlow({
     if (isEnabled) setOpenOn(FIRST_STEP);
   }, [isEnabled, isVerifying, requested, onRequestHandled]);
 
-  const open = useCallback(() => setOpenOn(FIRST_STEP), []);
+  const open = useCallback((target?: StarterOpenTarget) => setOpenOn(resolveOpenTarget(target)), []);
   const close = useCallback(() => setOpenOn(undefined), []);
 
   return {
