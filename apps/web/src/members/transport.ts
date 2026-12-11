@@ -83,8 +83,18 @@ function decodeChange(payload: Record<string, unknown>, memberId?: string | null
   return { member, accessCode: { code: accessCode.code, expiresAt: accessCode.expiresAt } };
 }
 
-export async function listMembers(access: WorkspaceAccess, after: string | null, signal: AbortSignal): Promise<MemberDirectory> {
-  const path = after ? `${membersPath}?${new URLSearchParams({ after })}` : membersPath;
+export async function listMembers(
+  access: WorkspaceAccess,
+  after: string | null,
+  signal: AbortSignal,
+  search?: string,
+): Promise<MemberDirectory> {
+  const params = new URLSearchParams();
+  if (after) params.set("after", after);
+  const trimmed = search?.trim();
+  if (trimmed) params.set("search", trimmed);
+  const query = params.toString();
+  const path = query ? `${membersPath}?${query}` : membersPath;
   const payload = await requestControlPayload(path, access, { signal });
   const { signInMethod, members, nextAfter } = payload;
   if ((signInMethod !== "accessCode" && signInMethod !== "oidc") || !Array.isArray(members) || !members.every(isMemberRow)

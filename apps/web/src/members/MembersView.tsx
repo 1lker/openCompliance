@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
@@ -14,13 +14,15 @@ import AddMemberDialog from "./AddMemberDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import { memberInSentence, memberLabel } from "../people/personRecord";
-import MemberTable, { sharedMemberNames, type MemberAction } from "./MemberTable";
+import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { memberRoles, presetLabels, type MemberPreset, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
-import { isFailure, MEMBER_CHANGED, useMembers, type MutationFailure } from "./useMembers";
+import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type MutationFailure } from "./useMembers";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
+/** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
+const SEARCH_DEBOUNCE_MS = 150;
 
 type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole } }
@@ -50,20 +52,6 @@ function nextMenuTarget(members: readonly MemberRow[], memberId: string): FocusT
   return next ? { kind: "menu", memberId: next.memberId } : { kind: "heading" };
 }
 
-function matchesMemberSearch(member: MemberRow, needle: string): boolean {
-  if (!needle) return true;
-  const parts = [
-    member.displayName,
-    memberLabel(member),
-    member.contactEmail,
-    member.memberId,
-    member.role ? memberRoles[member.role] : "None",
-    member.role ? "active" : "ended",
-    member.role === "operator" ? presetLabels(member.presets) : "",
-  ];
-  return parts.filter(Boolean).join(" ").toLowerCase().includes(needle);
-}
-
 export default function MembersView({ access, addRequest, onAccessChange }: {
   access: WorkspaceAccess;
   addRequest: number;
@@ -76,16 +64,41 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   const [task, setTask] = useState<Task>();
   const [roleError, setRoleError] = useState("");
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
-  const [search, setSearch] = useState("");
+  const [searchDraft, setSearchDraft] = useState("");
   const seenRequest = useRef(addRequest);
   const closeFocusCleanupRef = useRef<(() => void) | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
   const members = vm.directory?.members;
-  const needle = search.trim().toLowerCase();
-  const visibleMembers = useMemo(
-    () => (members ? members.filter((member) => matchesMemberSearch(member, needle)) : []),
-    [members, needle],
-  );
-  const sharedNames = useMemo(() => sharedMemberNames(members ?? []), [members]);
+
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    cancelPendingSearch();
+  }, [cancelPendingSearch]);
+
+  function handleSearchChange(value: string) {
+    setSearchDraft(value);
+    cancelPendingSearch();
+    if (value.trim() === "") {
+      vm.setSearch("");
+      return;
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      vm.setSearch(value);
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  function clearSearch() {
+    cancelPendingSearch();
+    setSearchDraft("");
+    vm.setSearch("");
+  }
 
   useEffect(() => {
     if (addRequest === seenRequest.current) return;
@@ -188,7 +201,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       return;
     }
     toast.done(`${memberInSentence(member)} was deactivated.`);
-    closeTask(nextMenuTarget(visibleMembers, member.memberId));
+    closeTask(nextMenuTarget(members ?? [], member.memberId));
   }
 
   async function add(input: Parameters<typeof vm.add>[0]) {
@@ -198,7 +211,9 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       return;
     }
     setAdding(false);
-    if (needle && !matchesMemberSearch(result.member, needle)) setSearch("");
+    if ((vm.search || searchDraft.trim()) && !memberMatchesSearch(result.member, vm.search || searchDraft)) {
+      clearSearch();
+    }
     toast.done(`${memberInSentence(result.member)} was added.`);
     if (result.accessCode) {
       setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "add" } });
@@ -237,21 +252,23 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   const { directory } = vm;
   const count = directory.members.length;
   const hasExampleRoster = directory.members.some((member) => member.exampleRoster);
-  const hasMixedRoster = hasExampleRoster && directory.members.some((member) => !member.exampleRoster);
   const isPaged = vm.page > 1 || vm.hasMore;
-  const countText = needle
+  const hasSearch = vm.shownSearch.length > 0;
+  const noun = count === 1 ? "member" : "members";
+  const countText = hasSearch
     ? isPaged
-      ? `${visibleMembers.length} of ${count} on this page`
-      : `${visibleMembers.length} of ${count} ${count === 1 ? "member" : "members"}`
+      ? `Showing ${count} matching ${noun}`
+      : `${count} matching ${noun}`
     : isPaged
-      ? `Showing ${count} ${count === 1 ? "member" : "members"}`
-      : `${count} ${count === 1 ? "member" : "members"}`;
+      ? `Showing ${count} ${noun}`
+      : `${count} ${noun}`;
+  const isEmptyWorkspace = Boolean(vm.current) && count === 0 && vm.page === 1 && !hasSearch && vm.search.length === 0;
   const notice = vm.status === "error" ? (
     <PageFailure
       kind="refresh"
       headingLevel={2}
       announcement="alert"
-      title={vm.current ? "Could not refresh members" : "Could not load that page of members"}
+      title={vm.current ? "Could not refresh members" : vm.page > 1 ? "Could not load that page of members" : "Could not load matching members"}
       description={vm.loadedAt ? undefined : "Showing the last loaded list."}
       loadedAt={vm.loadedAt || undefined}
       isRetrying={vm.isFetching}
@@ -332,7 +349,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   return (
     <Page type="register" notice={notice} overlays={overlays}>
-      {count === 0 && vm.page === 1 ? (
+      {isEmptyWorkspace ? (
         <EmptyState
           title="No members yet"
           headingLevel={2}
@@ -340,48 +357,39 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
         />
       ) : (
         <ContentStack as="section" aria-label="Workspace members">
+          <FilterBar label="Filter members" count={countText}>
+            <TextInput
+              label="Search members"
+              isLabelHidden
+              placeholder="Search members"
+              type="search"
+              enterKeyHint="search"
+              startIcon="search"
+              hasClear
+              value={searchDraft}
+              onChange={handleSearchChange}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  cancelPendingSearch();
+                  vm.setSearch(searchDraft);
+                }
+              }}
+            />
+          </FilterBar>
+          {hasExampleRoster && (
+            <Text color="secondary">Example roster members can't be changed.</Text>
+          )}
           {count > 0 ? (
-            <>
-              <FilterBar label="Filter members" count={countText}>
-                <TextInput
-                  label="Search members"
-                  isLabelHidden
-                  placeholder="Search members"
-                  type="search"
-                  startIcon="search"
-                  hasClear
-                  value={search}
-                  onChange={setSearch}
-                />
-              </FilterBar>
-              {hasExampleRoster && (
-                <Text color="secondary">Example roster members can't be changed.</Text>
-              )}
-              {visibleMembers.length > 0 ? (
-                <MemberTable
-                  members={visibleMembers}
-                  sharedNames={sharedNames}
-                  showExampleTag={hasMixedRoster}
-                  method={directory.signInMethod}
-                  selfId={access.memberId}
-                  isFetching={vm.isFetching}
-                  pagination={pagination}
-                  onAction={act}
-                />
-              ) : (
-                <>
-                  <EmptyState
-                    isCompact
-                    title="No members match"
-                    headingLevel={2}
-                    description="Change or clear the search to see more members."
-                    actions={<Button label="Clear search" variant="secondary" onClick={() => setSearch("")} />}
-                  />
-                  {pagination}
-                </>
-              )}
-            </>
-          ) : (
+            <MemberTable
+              members={directory.members}
+              method={directory.signInMethod}
+              selfId={access.memberId}
+              isFetching={vm.isFetching}
+              pagination={pagination}
+              onAction={act}
+            />
+          ) : vm.page > 1 ? (
             <>
               <EmptyState
                 isCompact
@@ -391,6 +399,14 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
               />
               {pagination}
             </>
+          ) : (
+            <EmptyState
+              isCompact
+              title="No members match"
+              headingLevel={2}
+              description="Change or clear the search to see more members."
+              actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
+            />
           )}
         </ContentStack>
       )}

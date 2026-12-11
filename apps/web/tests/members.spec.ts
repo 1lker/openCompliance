@@ -484,11 +484,26 @@ for (const presets of [["auditor_admin"], "administrator"]) {
 test("members page forward and back with Pagination instead of Load more", async ({ page }) => {
   await mockSession(page);
   const reads: string[] = [];
+  const allMembers = [omar, owner, tester];
   await page.route(membersPath, (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const url = new URL(route.request().url());
     reads.push(url.search);
     const after = url.searchParams.get("after");
+    const search = url.searchParams.get("search")?.trim().toLowerCase() ?? "";
+    if (search) {
+      const matched = allMembers
+        .filter((row) =>
+          (row.displayName?.toLowerCase().includes(search) ?? false)
+          || (row.contactEmail?.toLowerCase().includes(search) ?? false))
+        .filter((row) => !after || row.memberId > after);
+      return route.fulfill({ json: {
+        access: operator,
+        signInMethod: "accessCode",
+        members: matched,
+        nextAfter: null,
+      } });
+    }
     return route.fulfill({ json: {
       access: operator,
       signInMethod: "accessCode",
@@ -518,6 +533,28 @@ test("members page forward and back with Pagination instead of Load more", async
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
   await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+
+  // Searching from page 1 queries the server and finds a member beyond page 1.
+  const search = page.getByRole("searchbox", { name: "Search members" });
+  await search.fill("Tess");
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  expect(reads.at(-1)).toBe("?search=Tess");
+
+  // Starting a search from page 2 resets to page 1 (no stale `after` cursor) and zero matches can be cleared.
+  await search.fill("");
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await search.fill("Omar");
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  expect(reads.at(-1)).toBe("?search=Omar");
+
+  await search.fill("nobody");
+  await expect(table).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
 });
 
 test("a failed members page keeps the rows already shown, offers Retry, and recovers on Retry", async ({ page }) => {

@@ -20,7 +20,7 @@ export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<s
 }
 
 /** The names that need the member ID beside them: those two members share, and "Name not set". */
-export function sharedMemberNames(members: readonly MemberRow[]) {
+function sharedMemberNames(members: readonly MemberRow[]) {
   const seen = new Set<string>();
   const shared = new Set<string>();
   for (const member of members) {
@@ -194,8 +194,6 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
 
 export default function MemberTable({
   members,
-  sharedNames: providedSharedNames,
-  showExampleTag: providedShowExampleTag,
   method,
   selfId,
   isFetching = false,
@@ -203,8 +201,6 @@ export default function MemberTable({
   onAction,
 }: {
   members: MemberRow[];
-  sharedNames?: ReadonlySet<string>;
-  showExampleTag?: boolean;
   method: SignInMethod;
   selfId: string;
   isFetching?: boolean;
@@ -212,10 +208,10 @@ export default function MemberTable({
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
   const isCompact = useIsCompact();
-  const sharedNames = providedSharedNames ?? sharedMemberNames(members);
+  const sharedNames = sharedMemberNames(members);
   const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
-  const hasMixedRoster = providedShowExampleTag
-    ?? (members.some((member) => member.exampleRoster) && members.some((member) => !member.exampleRoster));
+  const hasMixedRoster = members.some((member) => member.exampleRoster)
+    && members.some((member) => !member.exampleRoster);
   const actions: TableColumn<MemberRow> = {
     key: "actions",
     header: "Actions",

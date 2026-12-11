@@ -29,6 +29,7 @@ use crate::{
 #[serde(deny_unknown_fields)]
 pub struct DirectoryQuery {
     after: Option<String>,
+    search: Option<String>,
 }
 
 fn body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, AppError> {
@@ -93,7 +94,10 @@ async fn finish(
 
 #[utoipa::path(
     get, path = "/api/members", operation_id = "listWorkspaceMembers",
-    params(("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page")),
+    params(
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page"),
+        ("search" = Option<String>, Query, description = "Text the display name or contact email contains, ignoring case")
+    ),
     responses(
         (status = 200, description = "Up to 30 active and deactivated members of the operator workspace in member ID order", body = MemberDirectory),
         (status = 400, description = "Invalid page cursor", body = ApiError),
@@ -113,12 +117,18 @@ pub async fn list(
     if query.after.as_deref().is_some_and(|id| !valid_id(id)) {
         return Err(errors::invalid());
     }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
     let page_size = assignment_members::PAGE_SIZE;
     let mut members = store::page(
         &mut tx,
         &actor.workspace_id,
         query.after.as_deref(),
         None,
+        search,
         (page_size + 1) as i64,
     )
     .await

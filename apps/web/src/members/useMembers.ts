@@ -38,14 +38,23 @@ function belongsOnPage1(existing: MemberDirectory, memberId: string) {
   return existing.nextAfter === null || memberId <= existing.nextAfter;
 }
 
+/** Matches the server's case-insensitive substring check on display name or contact email. */
+export function memberMatchesSearch(member: MemberRow, search: string): boolean {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return true;
+  return (member.displayName?.toLowerCase().includes(needle) ?? false)
+    || (member.contactEmail?.toLowerCase().includes(needle) ?? false);
+}
+
 /**
  * The workspace's member directory, one server page at a time. Page n reads after the cursor that ended page n - 1;
- * while another page loads, and after it fails, the page read last stays shown under the error banner so Pagination
- * and Retry stay in reach. A scope failure withdraws every page at once.
+ * while another page or search loads, and after it fails, the page read last stays shown under the error banner so
+ * Pagination and Retry stay in reach. A scope failure withdraws every page at once.
  */
 export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [search, setSearchState] = useState("");
   const lifetime = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -53,16 +62,24 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
   const family = memberKeys.all(access);
   const familyRef = useRef(family);
   familyRef.current = family;
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const shownSearchRef = useRef(search);
   const abortLifetime = useCallback(() => { lifetime.current?.abort(); }, []);
 
   const paged = useCursorPagedQuery<MemberDirectory>({
     family,
-    pageKey: (after) => memberKeys.page(access, after),
-    read: (after, signal) => listMembers(access, after, signal),
+    pageKey: (after) => memberKeys.page(access, search, after),
+    read: (after, signal) => listMembers(access, after, signal, search),
     getNextCursor: (page) => page.nextAfter,
     onWithdraw: abortLifetime,
   });
   const { withdraw, updateKept, resetToFirstPage, refetch } = paged;
+
+  if (paged.current !== undefined || !paged.data) {
+    shownSearchRef.current = search;
+  }
+  const shownSearch = shownSearchRef.current;
 
   const afterRef = useRef(paged.cursor);
   afterRef.current = paged.cursor;
@@ -70,6 +87,14 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
   shownAfterRef.current = paged.shownCursor;
   const currentRef = useRef(paged.current);
   currentRef.current = paged.current;
+
+  const setSearch = useCallback((next: string) => {
+    const trimmed = next.trim();
+    if (trimmed === searchRef.current) return;
+    searchRef.current = trimmed;
+    setSearchState(trimmed);
+    resetToFirstPage();
+  }, [resetToFirstPage]);
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -85,44 +110,56 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
   }, [onAccessChange, withdraw]);
 
   const applyMutation = useCallback((member: MemberRow, kind: "add" | "update") => {
+    const currentSearch = searchRef.current;
     if (kind === "add") {
       const openAfter = afterRef.current;
       const openData = currentRef.current;
+      if (!memberMatchesSearch(member, currentSearch)) {
+        queryClient.removeQueries({
+          queryKey: familyRef.current,
+          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== openAfter,
+        });
+        return;
+      }
       if (openAfter === null) {
-        const page1Key = memberKeys.page(access, null);
+        const page1Key = memberKeys.page(access, currentSearch, null);
         queryClient.setQueryData<MemberDirectory>(page1Key, (existing) =>
           existing && belongsOnPage1(existing, member.memberId)
             ? { ...existing, members: merge(existing.members, [member]) }
             : existing);
         queryClient.removeQueries({
           queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-1) !== null,
+          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== null,
         });
         updateKept(null, (existing) =>
           belongsOnPage1(existing, member.memberId)
             ? { ...existing, members: merge(existing.members, [member]) }
             : existing);
       } else if (openData && member.memberId > openAfter && (!openData.nextAfter || member.memberId <= openData.nextAfter)) {
-        const openKey = memberKeys.page(access, openAfter);
+        const openKey = memberKeys.page(access, currentSearch, openAfter);
         queryClient.setQueryData<MemberDirectory>(openKey, (existing) =>
           existing && { ...existing, members: merge(existing.members, [member]) });
         queryClient.removeQueries({
           queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-1) !== openAfter,
+          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== openAfter,
         });
         updateKept(openAfter, (existing) => ({ ...existing, members: merge(existing.members, [member]) }));
       } else {
         queryClient.removeQueries({
           queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-1) !== null,
+          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== null,
         });
-        void queryClient.invalidateQueries({ queryKey: memberKeys.page(access, null), exact: true });
+        void queryClient.invalidateQueries({ queryKey: memberKeys.page(access, currentSearch, null), exact: true });
         resetToFirstPage();
       }
       return;
     }
     const targetAfter = shownAfterRef.current;
-    const targetKey = memberKeys.page(access, targetAfter);
+    const targetKey = memberKeys.page(access, shownSearchRef.current, targetAfter);
+    queryClient.setQueriesData<MemberDirectory>({ queryKey: familyRef.current }, (existing) =>
+      existing && existing.members.some((row) => row.memberId === member.memberId)
+        ? { ...existing, members: merge(existing.members, [member]) }
+        : existing);
     queryClient.setQueryData<MemberDirectory>(targetKey, (existing) =>
       existing && { ...existing, members: merge(existing.members, [member]) });
     updateKept(targetAfter, (existing) => ({ ...existing, members: merge(existing.members, [member]) }));
@@ -153,7 +190,7 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
       if (error instanceof ApiError && error.status === 404) {
         queryClient.removeQueries({
           queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-1) !== afterRef.current,
+          predicate: (entry) => entry.queryKey.at(-2) !== searchRef.current || entry.queryKey.at(-1) !== afterRef.current,
         });
         refetch();
         return { code: MEMBER_CHANGED, message: MEMBER_CHANGED_MESSAGE };
@@ -179,6 +216,9 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
     page: paged.page,
     hasMore: paged.hasMore,
     settled: paged.settled,
+    search,
+    shownSearch,
+    setSearch,
     retry: paged.retry,
     goTo: paged.goTo,
     add: (input: NewMember) => mutate("add", JSON.stringify(["add", input]),
