@@ -61033,6 +61033,8 @@ export interface operations {
             query?: {
                 /** @description Copy nextAfter from the preceding page */
                 after?: string;
+                /** @description Text the display name or contact email contains, ignoring case; at most 254 characters */
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -61049,7 +61051,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberDirectory"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or search */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -36868,6 +36868,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -36882,7 +36891,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search",
             "content": {
               "application/json": {
                 "schema": {

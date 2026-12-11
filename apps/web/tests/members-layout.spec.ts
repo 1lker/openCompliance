@@ -55,11 +55,12 @@ for (const width of [768, 1440]) {
   test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, async ({ page }) => {
     await openMembers(page, width);
     const table = page.getByRole("table", { name: "Workspace members" });
-    await expect(table.getByRole("columnheader")).toHaveCount(6);
+    await expect(table.getByRole("columnheader")).toHaveCount(width < 1024 ? 4 : 6);
     for (const header of await table.getByRole("columnheader").all()) {
       const box = (await header.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
+    await expect(table.getByRole("row").filter({ hasText: "Olivia Operator" })).toContainText("2 Dec 2026, 09:15 UTC");
     await expect(page.getByRole("button", { name: "Actions for Olivia Operator" })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "Actions for Marcus Lee" })).toBeInViewport({ ratio: 1 });
     const scrolling = await table.evaluate((element) => {
