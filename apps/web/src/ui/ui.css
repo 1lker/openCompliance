@@ -190,12 +190,12 @@ html, body {
  * without overflowing horizontally or leaving a vertically centred floating "/" separator.
  * Links keep at least a 24 px target (--spacing-6) at every width (WCAG 2.5.8).
  */
-.astryx-breadcrumbs {
+nav:has(> ol) {
   min-inline-size: 0;
   max-inline-size: 100%;
 }
 
-.astryx-breadcrumbs > ol {
+nav > ol {
   display: block;
   font-size: var(--text-body-size);
   line-height: var(--text-body-leading);
@@ -205,22 +205,22 @@ html, body {
   overflow-wrap: anywhere;
 }
 
-.astryx-breadcrumbs[data-variant="supporting"] > ol {
+nav[data-variant="supporting"] > ol {
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
 }
 
-.astryx-breadcrumbs > ol > li {
+nav > ol > li {
   display: inline;
 }
 
-.astryx-breadcrumbs > ol > li:not(:first-child) > [aria-hidden="true"] {
+nav > ol > li:not(:first-child) > [aria-hidden="true"] {
   display: inline-block;
   padding-block: 0;
   margin-inline: var(--spacing-1);
 }
 
-.astryx-breadcrumbs > ol > li > :is(a[href], button) {
+nav > ol > li > :is(a[href], button) {
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
@@ -230,7 +230,7 @@ html, body {
   overflow-wrap: anywhere;
 }
 
-.astryx-breadcrumbs > ol > li > span:not([aria-hidden="true"]) {
+nav > ol > li > span:not([aria-hidden="true"]) {
   display: inline;
   overflow-wrap: anywhere;
 }
@@ -977,9 +977,9 @@ a:has(.oc-break-at-separators) {
    * already above the breadcrumb without covering headings below, and unclipping embedded SplitView
    * panes keeps that overhang reachable.
    */
-  .astryx-breadcrumbs > ol,
   nav > ol {
     isolation: isolate;
+    pointer-events: none;
     padding-block: var(--spacing-0-5);
   }
 
@@ -988,12 +988,10 @@ a:has(.oc-break-at-separators) {
     overflow: visible !important;
   }
 
-  .astryx-breadcrumbs > ol > li,
   nav > ol > li {
     pointer-events: none;
   }
 
-  .astryx-breadcrumbs > ol > li > :is(a[href], button),
   nav > ol > li > :is(a[href], button) {
     pointer-events: auto;
     position: relative;
@@ -1002,7 +1000,6 @@ a:has(.oc-break-at-separators) {
     padding-block: var(--spacing-0-5);
   }
 
-  .astryx-breadcrumbs > ol > li > :is(a[href], button)::after,
   nav > ol > li > :is(a[href], button)::after {
     content: "";
     position: absolute;
