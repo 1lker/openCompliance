@@ -772,21 +772,62 @@ test("settles operator Browser Back from a finding peek and restores tester focu
 
   // When the opening finding remains assigned after post-close refresh, focus returns to it.
   await testerFirstLink.click();
-  await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
+  const finding1Peek = page.getByRole("dialog", { name: sampleFinding1.title });
+  const finding3Peek = page.getByRole("dialog", { name: sampleFinding3.title });
+  await expect(finding1Peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(testerFirstLink).toBeVisible();
   await expect(testerFirstLink).toBeFocused();
 
+  // Stepping via J (and Previous/Next) updates the last-shown finding so post-close verification
+  // returns focus to the last-shown row rather than snapping back to row 1.
+  await testerFirstLink.click();
+  await expect(finding1Peek).toBeVisible();
+  await expect(finding1Peek.getByRole("heading", { level: 2, name: sampleFinding1.title })).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(finding3Peek).toBeVisible();
+  await expect(finding3Peek.getByRole("heading", { level: 2, name: sampleFinding3.title })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(testerSecondLink).toBeVisible();
+  await expect(testerSecondLink).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(finding3Peek).toBeVisible();
+  await expect(finding3Peek.getByRole("heading", { level: 2, name: sampleFinding3.title })).toBeFocused();
+  await finding3Peek.getByRole("button", { name: "Previous", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await expect(finding1Peek).toBeVisible();
+  await expect(finding1Peek.getByRole("heading", { level: 2, name: sampleFinding1.title })).toBeFocused();
+  await finding1Peek.getByRole("button", { name: "Next", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await expect(finding3Peek).toBeVisible();
+  await expect(finding3Peek.getByRole("heading", { level: 2, name: sampleFinding3.title })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(testerSecondLink).toBeVisible();
+  await expect(testerSecondLink).toBeFocused();
+
   // When the opening finding was revoked before close, post-close refresh drops it and focuses the first remaining row.
   await testerFirstLink.click();
-  await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
+  await expect(finding1Peek).toBeVisible();
   testerFindings = [sampleFinding3];
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(testerFirstLink).toHaveCount(0);
   await expect(testerSecondLink).toBeVisible();
   await expect(testerSecondLink).toBeFocused();
+
+  // When all remaining assignments are revoked before close, post-close refresh renders the empty
+  // state and moves focus to the page heading instead of leaving it on `document.body`.
+  await testerSecondLink.click();
+  await expect(finding3Peek).toBeVisible();
+  testerFindings = [];
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "No assigned findings" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
 test("supports narrow-viewport focus flow, dark/accent accessibility, and 320px 200% text scaling reflow", { tag: "@matrix" }, async ({ page }) => {
