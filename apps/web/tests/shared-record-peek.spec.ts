@@ -112,7 +112,7 @@ const control3: Control = {
   owner: priya,
   nextReviewOn: "2026-12-20",
   reviewDueOn: "2026-12-20",
-  reviewState: "current",
+  reviewState: "upcoming",
   freshness: { state: "current", date: "2026-12-01" },
   evidenceCadence: "periodic_manual",
 };
