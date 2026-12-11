@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { PageFailure } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { meets, READ_VENDOR_CATALOG_REQUIRES } from "../workspace-session/capabilities";
-import { categoryLabels, searchCatalog } from "./catalog";
+import { catalogMark, categoryLabels, searchCatalog } from "./catalog";
 import { catalogQuery } from "./queries";
 import type { CatalogPick } from "./useCatalogPick";
 import type { CatalogVendor } from "./transport";
@@ -79,7 +80,9 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
       status={pick.failed ? { type: "error", message: `The register could not be checked for ${pick.failed.name}. Pick it again.` } : undefined}
       renderItem={(item) => {
         const vendor = byId.get(item.id);
-        return <TypeaheadItem item={item} description={vendor ? categoryLabels[vendor.category] : undefined} />;
+        const mark = vendor ? catalogMark(vendor) : null;
+        const option = <TypeaheadItem item={item} description={vendor ? categoryLabels[vendor.category] : undefined} />;
+        return mark ? <Mark kind={mark.kind} id={mark.id}>{option}</Mark> : option;
       }}
     />
   );
