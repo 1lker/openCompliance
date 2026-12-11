@@ -1322,9 +1322,11 @@ fn retry_after_reads_delay_seconds_and_every_http_date_form() {
 async fn a_rate_limit_waits_until_its_http_date_and_a_wait_past_the_deadline_stops_at_once() {
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
-    let at = (Utc::now() + Duration::seconds(1))
-        .format("%a, %d %b %Y %H:%M:%S GMT")
-        .to_string();
+    let target = Utc
+        .timestamp_opt(Utc::now().timestamp() + 2, 0)
+        .single()
+        .unwrap();
+    let at = target.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
     fake.set(
         DEVICES_PATH,
         vec![
@@ -1338,6 +1340,26 @@ async fn a_rate_limit_waits_until_its_http_date_and_a_wait_past_the_deadline_sto
     let receipt = collect(&fake, parameters()).await.receipt;
     assert_eq!(receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(fake.hits(DEVICES_PATH), 2);
+    let times = fake.hit_times(DEVICES_PATH);
+    assert_eq!(times.len(), 2);
+    let (first_wall, first_mono) = times[0];
+    let (retry_wall, retry_mono) = times[1];
+    let remaining = (target - first_wall)
+        .to_std()
+        .unwrap_or(std::time::Duration::ZERO);
+    assert!(
+        remaining >= std::time::Duration::from_millis(100),
+        "429 arrived too close to or past Retry-After target {at}: remaining {remaining:?}"
+    );
+    let waited = retry_mono.saturating_duration_since(first_mono);
+    assert!(
+        waited >= remaining.saturating_sub(std::time::Duration::from_millis(50)),
+        "expected retry to wait until {at} (~{remaining:?} after 429), waited {waited:?}"
+    );
+    assert!(
+        retry_wall >= target - Duration::milliseconds(50),
+        "expected retry at or after {at}, arrived at {retry_wall}"
+    );
 
     for wait in ["86400", "18446744073709551615"] {
         let fake = FakeRippling::start().await;
