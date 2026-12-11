@@ -3,7 +3,7 @@ import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, readApiError } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isNullableTimestamp, isOptionalString, isRecord, isTimestamp } from "../shared/decoders";
 
 export type InstallationMode = components["schemas"]["InstallationMode"];
 export type ConfirmableInstallationMode = components["schemas"]["ConfirmableInstallationMode"];
@@ -71,12 +71,8 @@ async function requestRecoveryPayload(
   return requireScope(payload, access);
 }
 
-function isOptionalTimestamp(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || isTimestamp(value);
-}
-
-function isOptionalString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === "string";
+function hasOptionalTimestamp(value: unknown): value is string | null | undefined {
+  return value === undefined || isNullableTimestamp(value);
 }
 
 function decodeInstallationIdentity(value: unknown): InstallationIdentity {
@@ -85,10 +81,10 @@ function decodeInstallationIdentity(value: unknown): InstallationIdentity {
     || typeof value.mode !== "string"
     || !INSTALLATION_MODES.has(value.mode)
     || typeof value.collectionPaused !== "boolean"
-    || !isOptionalTimestamp(value.restoredFromBackupAt)
+    || !hasOptionalTimestamp(value.restoredFromBackupAt)
     || !isOptionalString(value.sourceBackupDigest)
-    || !isOptionalTimestamp(value.restoredAt)
-    || !isOptionalTimestamp(value.confirmedAt)
+    || !hasOptionalTimestamp(value.restoredAt)
+    || !hasOptionalTimestamp(value.confirmedAt)
     || !isOptionalString(value.confirmedBy)
   ) {
     throw new Error("Invalid installation identity payload");
