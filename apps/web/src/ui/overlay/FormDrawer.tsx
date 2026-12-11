@@ -166,9 +166,11 @@ export function FormDrawer({
 
     // A form whose submit handler flips validation state asynchronously gets one frame to render its errors.
     awaitingErrorsRef.current = submitTick;
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
       if (awaitingErrorsRef.current !== submitTick) return;
-      const next = harvestFormErrors(form, summaryRef.current);
+      const summaryNode = summaryRef.current;
+      if (summaryNode && records.every((record) => summaryNode.contains(record.target))) return;
+      const next = harvestFormErrors(form, summaryNode);
       if (next.length > 0) {
         observer.disconnect();
         applySubmitHarvest(next);
@@ -177,6 +179,7 @@ export function FormDrawer({
     observer.observe(form, {
       subtree: true,
       childList: true,
+      characterData: true,
       attributes: true,
       attributeFilter: ["aria-invalid", "data-type", "aria-describedby"],
     });
@@ -192,10 +195,14 @@ export function FormDrawer({
 
   useEffect(() => {
     if (focusSummaryTick === 0 || !effectiveOpen) return;
-    const node = summaryRef.current;
-    if (!node) return;
-    node.scrollIntoView({ block: "nearest" });
-    node.focus();
+    // Schedule after callers' own requestAnimationFrame invalid-field focusers so the error summary keeps focus.
+    const frame = window.requestAnimationFrame(() => {
+      const node = summaryRef.current;
+      if (!node || !node.isConnected) return;
+      node.scrollIntoView({ block: "nearest" });
+      node.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [focusSummaryTick, effectiveOpen]);
 
   // Keep an open error summary aligned as the member fixes fields, without stealing focus.
@@ -220,6 +227,7 @@ export function FormDrawer({
     observer.observe(form, {
       subtree: true,
       childList: true,
+      characterData: true,
       attributes: true,
       attributeFilter: ["aria-invalid", "data-type", "aria-describedby"],
     });

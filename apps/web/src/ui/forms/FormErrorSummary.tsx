@@ -195,7 +195,8 @@ export function sameErrorSummary(
 
 /**
  * Shared validation error summary shown at the top of a form when a submit fails with multiple invalid fields.
- * Built on Astryx's non-collapsible error `Banner` with links that move focus straight to each invalid field.
+ * Built on Astryx's non-collapsible, non-live error `Banner` inside a programmatically focused region so screen
+ * readers announce it once when focus moves to it and stay silent while the list shrinks during field edits.
  */
 export function FormErrorSummary({
   items,
@@ -214,7 +215,6 @@ export function FormErrorSummary({
     <div ref={summaryRef} tabIndex={-1} role="region" aria-labelledby={titleId}>
       <Banner
         status="error"
-        role="alert"
         collapsible={false}
         title={<span id={titleId}>{heading}</span>}
       >

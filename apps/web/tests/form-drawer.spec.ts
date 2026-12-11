@@ -137,6 +137,7 @@ test("submitting an empty New control drawer flags every missing required field,
   const summary = drawer.locator('form [role="region"][tabindex="-1"]');
   await expect(summary).toBeVisible();
   await expect(summary).toBeFocused();
+  await expect(summary.locator('[role="alert"], [role="status"], [aria-live]')).toHaveCount(0);
   const links = summary.getByRole("link");
   await expect(links).toHaveCount(4);
 
@@ -152,4 +153,75 @@ test("submitting an empty New control drawer flags every missing required field,
   await scope.fill("Production systems");
   await reviewDate.fill("2027-04-01");
   await expect(summary).toHaveCount(0);
+
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawer).toBeHidden();
+
+  // Drawers that schedule requestAnimationFrame field focus keep focus on the error summary across frames,
+  // and in-place inline error message changes update the summary live.
+  let holdCreates = 0;
+  await page.route(/\/api\/retention\/overview(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        canConfigureRetention: true,
+        canManageLegalHolds: true,
+        rules: [],
+        activeHoldCount: 0,
+        tombstoneCount: 0,
+        lastRun: null,
+      },
+    }));
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      holdCreates += 1;
+      return route.fulfill({ status: 500, json: { error: "unexpected" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        canManageLegalHolds: true,
+        holds: [],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/settings/evidence-retention?tab=holds");
+  await page.getByRole("button", { name: "Place legal hold", exact: true }).first().click();
+  const holdDrawer = page.getByRole("dialog", { name: "Place legal hold", exact: true });
+  await expect(holdDrawer).toBeVisible();
+
+  await holdDrawer.getByRole("button", { name: "Place legal hold", exact: true }).click();
+  expect(holdCreates).toBe(0);
+
+  const holdTitle = holdDrawer.getByLabel("Title");
+  const holdReason = holdDrawer.getByLabel("Reason");
+  await expect(holdTitle).toHaveAttribute("aria-invalid", "true");
+  await expect(holdReason).toHaveAttribute("aria-invalid", "true");
+
+  const holdSummary = holdDrawer.locator('form [role="region"][tabindex="-1"]');
+  await expect(holdSummary).toBeVisible();
+  await expect(holdSummary.locator('[role="alert"], [role="status"], [aria-live]')).toHaveCount(0);
+  await expect(holdSummary).toBeFocused();
+  await page.evaluate(() => new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  ));
+  await expect(holdSummary).toBeFocused();
+
+  const holdLinks = holdSummary.getByRole("link");
+  await expect(holdLinks).toHaveCount(2);
+
+  const titleErrorStatus = holdDrawer.locator("[data-type='error']").first();
+  const initialTitleError = (await titleErrorStatus.textContent())?.trim() ?? "";
+  expect(initialTitleError.length).toBeGreaterThan(0);
+  await expect(holdLinks.first()).toContainText(initialTitleError);
+
+  await holdTitle.fill("A".repeat(161));
+  await expect(titleErrorStatus).not.toHaveText(initialTitleError);
+  const updatedTitleError = (await titleErrorStatus.textContent())?.trim() ?? "";
+  expect(updatedTitleError.length).toBeGreaterThan(0);
+  await expect(holdLinks.first()).toContainText(updatedTitleError);
+  await expect(holdTitle).toBeFocused();
 });
