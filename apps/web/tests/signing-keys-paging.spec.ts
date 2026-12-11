@@ -196,7 +196,7 @@ test("retries an initial signing keys load failure from a titled error banner", 
   await expect(alertBanner).toBeVisible();
   await expect(signing.getByRole("list", { name: "Signing keys" })).toHaveCount(0);
 
-  await alertBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(alertBanner).toHaveCount(0);
   await expect(signing.getByRole("list", { name: "Signing keys" }).getByText(keyNewest.fingerprint, { exact: true })).toBeVisible();
   await expect(signing.getByRole("navigation", { name: "Signing key pages" })).toHaveCount(0);

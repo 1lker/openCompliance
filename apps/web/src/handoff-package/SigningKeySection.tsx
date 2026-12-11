@@ -44,9 +44,10 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
  * Where operators see the keys that sign audit handoff packages and rotate the active one. Old
  * keys stay listed one page at a time so packages they signed still verify (DESIGN.md 4.1, 4.3, 4.5).
  */
-export function SigningKeySection({ access, onAccessChange }: {
+export function SigningKeySection({ access, onAccessChange, onSettled }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  onSettled?: () => void;
 }) {
   const {
     keys, loadedAt, loading, failure, unavailable, isFetching, page, hasMore, settled, busy,
@@ -70,6 +71,9 @@ export function SigningKeySection({ access, onAccessChange }: {
     isRetrying: isFetching,
     retry,
   });
+  useEffect(() => {
+    if (!loading) onSettled?.();
+  }, [loading, onSettled]);
   if (unavailable) return null;
   const hasKey = Boolean(keys?.keys.length) || page > 1;
   const notSetUp = keys !== undefined && !keys.configured;
@@ -189,7 +193,7 @@ export function SigningKeySection({ access, onAccessChange }: {
       title={CAPABILITY}
       headingId={HEADING_ID}
       isFocusTarget
-      description="Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel other than the package, so they can check where it came from."
+      description="Signs every audit handoff package. Share the fingerprint with the auditor separately."
       actions={keys?.configured ? (
         <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
       ) : undefined}

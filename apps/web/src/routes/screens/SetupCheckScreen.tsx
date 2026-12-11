@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { SigningKeySection } from "../../handoff-package/SigningKeySection";
 import { RestoreDrillsSection } from "../../recovery/RestoreDrillsSection";
 import { WorkspaceReads } from "../../settings/workspaceReads";
@@ -10,8 +11,12 @@ import OverviewFallback from "./OverviewFallback";
 export default function SetupCheckScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { setupCheck } = useShellActions();
+  const [settledSigningSession, setSettledSigningSession] = useState<string | null>(null);
+  const handleSigningSettled = useCallback(() => {
+    setSettledSigningSession(sessionKey);
+  }, [sessionKey]);
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
-  // Lower regions wait below the first check's skeleton, so the probes arriving never push them down the page.
+  // Lower regions wait below the first check's skeleton, so arriving probes and signing keys never push them down the page.
   const firstCheck = setupCheck.state.kind === "loading" && !setupCheck.state.last;
   return verifyingNavigation ? (
     <WorkspacePending view="setup-check" />
@@ -24,14 +29,21 @@ export default function SetupCheckScreen() {
       >
         {!firstCheck && (
           <>
-            <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />
-            <RestoreDrillsSection
-              key={`drills:${sessionKey}`}
+            <SigningKeySection
+              key={sessionKey}
               access={access}
-              search={search}
-              onNavigateSearch={onNavigateSearch}
               onAccessChange={onAccessChange}
+              onSettled={handleSigningSettled}
             />
+            {settledSigningSession === sessionKey && (
+              <RestoreDrillsSection
+                key={`drills:${sessionKey}`}
+                access={access}
+                search={search}
+                onNavigateSearch={onNavigateSearch}
+                onAccessChange={onAccessChange}
+              />
+            )}
           </>
         )}
       </SetupCheck>

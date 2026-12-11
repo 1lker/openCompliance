@@ -40,7 +40,7 @@ const singleRefreshTitle: Record<WorkspacePart, string> = {
 type PartRead = {
   failed: boolean;
   hasResult: boolean;
-  loadedAt?: string;
+  loadedAt?: string | number | Date;
   isRetrying?: boolean;
   retry: () => void;
 };
