@@ -165,7 +165,7 @@ function CompleteFollowUpDialog({
     >
       <TextArea
         label="Completion note"
-        description="Summarise what was done to close this action."
+        description="Summarize what was done to close this action."
         value={note}
         onChange={(value) => { setNote(value); setProblem(null); write.clearError(); }}
         onBlur={() => { if (note.trim()) setProblem(validateNote()); }}
@@ -307,7 +307,7 @@ function BreachAssessmentTab({
           isCompact
           headingLevel={3}
           title="No breach assessment recorded yet"
-          description="Record awareness time, affected data categories, and notification decisions for GDPR Articles 33 and 34."
+          description="Record awareness time, affected data, and notification decisions (GDPR Art. 33–34)."
           actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
         />
       </Region>
@@ -324,14 +324,14 @@ function BreachAssessmentTab({
     : [
       assessment.dataSubjectCategories.join(", "),
       assessment.approximateDataSubjects !== null ? `approx. ${assessment.approximateDataSubjects.toLocaleString("en-US")}` : null,
-    ].filter(Boolean).join(" · ") || "Not recorded";
+    ].filter(Boolean).join(" · ") || null;
 
   const recordsSummary = redacted
     ? "Redacted for audit review."
     : [
       assessment.personalDataCategories.join(", "),
       assessment.approximateRecords !== null ? `approx. ${assessment.approximateRecords.toLocaleString("en-US")}` : null,
-    ].filter(Boolean).join(" · ") || "Not recorded";
+    ].filter(Boolean).join(" · ") || null;
 
   return (
     <>
@@ -346,35 +346,35 @@ function BreachAssessmentTab({
               label: "Awareness time",
               value: assessment.awareAt
                 ? <DateText value={assessment.awareAt} withTime />
-                : <Text color="secondary">Not recorded</Text>,
+                : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Processing role",
               value: <Text>{PROCESSING_ROLE_LABELS[assessment.processingRole]}</Text>,
             },
             {
-              label: "Breach type",
+              label: "Affected security area",
               value: assessment.breachTypes.length > 0
                 ? <Text>{assessment.breachTypes.map((item) => BREACH_CIA_LABELS[item]).join(", ")}</Text>
-                : <Text color="secondary">Not specified</Text>,
+                : <Text color="secondary">Not set</Text>,
             },
             {
-              label: "Risk to individuals",
+              label: "Risk to people",
               value: assessment.riskToIndividuals
                 ? <Text>{BREACH_RISK_LABELS[assessment.riskToIndividuals]}</Text>
-                : <Text color="secondary">Not assessed</Text>,
+                : <Text color="secondary">Not set</Text>,
             },
             ...(showProcessorField ? [{
               label: "Controller informed",
               value: assessment.processorControllerInformedAt
                 ? <DateText value={assessment.processorControllerInformedAt} withTime />
-                : <Text color="secondary">Not recorded</Text>,
+                : <Text color="secondary">Not set</Text>,
             }] : []),
           ]}
         />
       </Region>
 
-      <Region title="Supervisory authority notification" description="GDPR Article 33(1) and Article 33(5) decision record.">
+      <Region title="Supervisory authority notification" description="GDPR Art. 33(1) and 33(5)">
         <Facts
           placement="stack"
           items={[
@@ -403,13 +403,13 @@ function BreachAssessmentTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.authorityDecisionReasoning
                   ? <WrittenText>{assessment.authorityDecisionReasoning}</WrittenText>
-                  : <Text color="secondary">Not recorded</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Notified at",
               value: assessment.authorityNotifiedAt
                 ? <DateText value={assessment.authorityNotifiedAt} withTime />
-                : <Text color="secondary">Not notified</Text>,
+                : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Notification reference",
@@ -417,7 +417,7 @@ function BreachAssessmentTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.authorityNotificationRef
                   ? <MachineText>{assessment.authorityNotificationRef}</MachineText>
-                  : <Text color="secondary">None recorded</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Phased update references",
@@ -425,7 +425,7 @@ function BreachAssessmentTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.phasedUpdateRefs.length > 0
                   ? <MachineText>{assessment.phasedUpdateRefs.join(", ")}</MachineText>
-                  : <Text color="secondary">None recorded</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             ...((assessment.clockState === "notified_late" || assessment.delayReason) ? [{
               label: "Reason for delay",
@@ -439,7 +439,7 @@ function BreachAssessmentTab({
         />
       </Region>
 
-      <Region title="Data subject communication" description="GDPR Article 34 decision record.">
+      <Region title="Data subject notification" description="GDPR Art. 34">
         <Facts
           placement="stack"
           items={[
@@ -468,33 +468,37 @@ function BreachAssessmentTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.dataSubjectsDecisionReasoning
                   ? <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText>
-                  : <Text color="secondary">Not recorded</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Notified at",
               value: assessment.dataSubjectsNotifiedAt
                 ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
-                : <Text color="secondary">Not notified</Text>,
+                : <Text color="secondary">Not set</Text>,
             },
             ...(assessment.dataSubjectsExemptionBasis ? [{
-              label: "Art. 34(3) exemption",
+              label: "Notification exemption",
               value: <Text>{ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</Text>,
             }] : []),
           ]}
         />
       </Region>
 
-      <Region title="Affected people, data and impact">
+      <Region title="Affected people, data, and impact">
         <Facts
           placement="stack"
           items={[
             {
               label: "Data subjects",
-              value: <Text color={redacted ? "secondary" : "primary"}>{subjectsSummary}</Text>,
+              value: subjectsSummary
+                ? <Text color={redacted ? "secondary" : "primary"}>{subjectsSummary}</Text>
+                : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Personal data records",
-              value: <Text color={redacted ? "secondary" : "primary"}>{recordsSummary}</Text>,
+              value: recordsSummary
+                ? <Text color={redacted ? "secondary" : "primary"}>{recordsSummary}</Text>
+                : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Likely consequences",
@@ -502,7 +506,7 @@ function BreachAssessmentTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.likelyConsequences
                   ? <WrittenText>{assessment.likelyConsequences}</WrittenText>
-                  : <Text color="secondary">Not recorded</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Measures taken",
@@ -510,7 +514,7 @@ function BreachAssessmentTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.measuresTaken
                   ? <WrittenText>{assessment.measuresTaken}</WrittenText>
-                  : <Text color="secondary">Not recorded</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             {
               label: "DPO or contact point",
@@ -518,13 +522,13 @@ function BreachAssessmentTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : assessment.dpoContact
                   ? <Text>{assessment.dpoContact}</Text>
-                  : <Text color="secondary">Not recorded</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
           ]}
         />
       </Region>
 
-      <Region title="GDPR Article 33 checklist" meta={`${art33Checked.size} of ${art33Items.length} complete`}>
+      <Region title="Authority notification checklist" description="GDPR Art. 33" meta={`${art33Checked.size} of ${art33Items.length} complete`}>
         <Rows aria-label="GDPR Article 33 checklist">
           {art33Items.map((item) => (
             <ListItem
@@ -541,7 +545,7 @@ function BreachAssessmentTab({
         </Rows>
       </Region>
 
-      <Region title="GDPR Article 34 checklist" meta={`${art34Checked.size} of ${art34Items.length} complete`}>
+      <Region title="Data subject notice checklist" description="GDPR Art. 34" meta={`${art34Checked.size} of ${art34Items.length} complete`}>
         <Rows aria-label="GDPR Article 34 checklist">
           {art34Items.map((item) => (
             <ListItem
@@ -585,7 +589,7 @@ function DetailsTab({
             {
               label: "Affected systems",
               value: incident.affectedSystems.length === 0 ? (
-                <Text color="secondary">None recorded</Text>
+                <Text color="secondary">Not set</Text>
               ) : (
                 <ItemLines>
                   {incident.affectedSystems.map((system) => (
@@ -606,7 +610,7 @@ function DetailsTab({
             {
               label: "Linked controls",
               value: incident.linkedControls.length === 0 ? (
-                <Text color="secondary">None linked</Text>
+                <Text color="secondary">Not set</Text>
               ) : (
                 <ItemLines>
                   {incident.linkedControls.map((control) => (
@@ -624,7 +628,7 @@ function DetailsTab({
             {
               label: "Linked risks",
               value: incident.linkedRisks.length === 0 ? (
-                <Text color="secondary">None linked</Text>
+                <Text color="secondary">Not set</Text>
               ) : (
                 <ItemLines>
                   {incident.linkedRisks.map((risk) => (
@@ -642,7 +646,7 @@ function DetailsTab({
             {
               label: "Linked evidence",
               value: incident.linkedDocuments.length === 0 ? (
-                <Text color="secondary">None linked</Text>
+                <Text color="secondary">Not set</Text>
               ) : (
                 <ItemLines>
                   {incident.linkedDocuments.map((doc) => (
@@ -660,7 +664,7 @@ function DetailsTab({
             {
               label: "Audit engagements",
               value: incident.engagements.length === 0 ? (
-                <Text color="secondary">Not pinned to an engagement</Text>
+                <Text color="secondary">Not set</Text>
               ) : (
                 <TightStack>
                   {incident.engagements.map((pin) => (
@@ -707,13 +711,13 @@ function DetailsTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : incident.rootCause
                   ? <WrittenText>{incident.rootCause}</WrittenText>
-                  : <Text color="secondary">Not recorded yet</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Corrective actions",
               value: incident.correctiveActions
                 ? <WrittenText>{incident.correctiveActions}</WrittenText>
-                : <Text color="secondary">Not recorded yet</Text>,
+                : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Lessons learned",
@@ -721,11 +725,11 @@ function DetailsTab({
                 ? <Text color="secondary">Redacted for audit review.</Text>
                 : incident.lessonsLearned
                   ? <WrittenText>{incident.lessonsLearned}</WrittenText>
-                  : <Text color="secondary">Not recorded yet</Text>,
+                  : <Text color="secondary">Not set</Text>,
             },
             {
               label: "Reporter",
-              value: <Person person={incident.reporter} emptyLabel="No reporter recorded" />,
+              value: <Person person={incident.reporter} emptyLabel="Not set" />,
             },
             {
               label: "Reported",
@@ -1076,35 +1080,38 @@ export default function IncidentDetailPage({
     ? [
       ...(incident.state !== "closed"
         ? [
-          ...(incident.state === "resolved"
-            ? [{ id: "timeline", label: "Add timeline entry", onClick: () => setDrawer("timeline") }]
-            : []),
           { id: "edit", label: "Edit incident", onClick: () => setDrawer("edit") },
           { id: "owner", label: "Change owner", onClick: () => setSingleFact("owner") },
           { id: "severity", label: "Change severity", onClick: () => setSingleFact("severity") },
+          {
+            id: "breach",
+            label: hasBreach ? "Update breach assessment" : "Flag as personal data breach",
+            onClick: () => setDrawer("breach"),
+          },
         ]
-        : []),
-      {
-        id: "state",
-        label: incident.state === "closed" ? "Reopen incident" : "Change status",
-        onClick: () => setSingleFact("state"),
-      },
-      ...(incident.state !== "closed"
-        ? [{
-          id: "breach",
-          label: hasBreach ? "Update breach assessment" : "Flag as personal data breach",
-          onClick: () => setDrawer("breach"),
-        }]
         : []),
       { id: "engagement", label: "Pin to engagement", onClick: () => setSingleFact("engagement") },
-      ...(incident.state !== "closed"
-        ? [
-          { type: "divider" as const },
-          { id: "close", label: "Close incident", onClick: () => setDrawer("close") },
-        ]
-        : []),
     ]
     : [];
+
+  const secondaryActions = canManage ? (
+    <>
+      {incident.state === "resolved" && (
+        <Button label="Add timeline entry" variant="secondary" onClick={() => setDrawer("timeline")} />
+      )}
+      <Button
+        label={incident.state === "closed" ? "Reopen incident" : "Change status"}
+        variant="secondary"
+        onClick={() => setSingleFact("state")}
+      />
+      {incident.state !== "closed" && incident.state !== "resolved" && (
+        <Button label="Close incident" variant="secondary" onClick={() => setDrawer("close")} />
+      )}
+      {menuItems.length > 0 && (
+        <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
+      )}
+    </>
+  ) : undefined;
 
   const summaryLine = incident.description
     || [incident.reference, INCIDENT_KIND_LABELS[incident.kind], incident.isExercise ? "Exercise" : null]
@@ -1174,7 +1181,7 @@ export default function IncidentDetailPage({
           : {
             label: "Affected systems",
             value: incident.affectedSystems.length === 0
-              ? <Text color="secondary">None recorded</Text>
+              ? <Text color="secondary">Not set</Text>
               : <Text>{incident.affectedSystems.length === 1 ? "1 system" : `${incident.affectedSystems.length} systems`}</Text>,
           },
       ]}
@@ -1272,9 +1279,7 @@ export default function IncidentDetailPage({
       description={summaryLine}
       headingRef={headingRef}
       primaryAction={primaryAction}
-      secondaryActions={menuItems.length > 0
-        ? <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
-        : undefined}
+      secondaryActions={secondaryActions}
       notice={notice}
       tabs={tabs}
       facts={facts}

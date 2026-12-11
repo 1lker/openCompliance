@@ -28,8 +28,8 @@ const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
 
 const VERIFICATION_MARKS: Record<DsrVerificationStatus, MarkEntry> = {
   not_needed: { form: "plain", label: "Not needed" },
-  pending: { form: "progress", label: "Pending" },
-  requested: { form: "progress", label: "Requested" },
+  pending: { form: "plain", icon: "clock", label: "Pending" },
+  requested: { form: "plain", icon: "clock", label: "Requested" },
   verified: { form: "done", label: "Verified" },
   unable_to_verify: { form: "attention", label: "Unable to verify" },
 };

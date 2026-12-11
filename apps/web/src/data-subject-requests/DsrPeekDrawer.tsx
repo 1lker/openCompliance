@@ -22,7 +22,7 @@ import {
 } from "./DsrStatus";
 import {
   deadlineModifierNote,
-  dsrDisplayTitle,
+  dsrFullTitle,
   formatRightTypes,
   intakeChannelLabel,
   isDsrClosed,
@@ -73,7 +73,7 @@ export function DsrPeekDrawer({
   const detail = detailQuery.data?.request ?? null;
   const record = detail ?? summary;
   const notFound = failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
-  const title = record ? dsrDisplayTitle(record) : "Data subject request";
+  const title = record ? dsrFullTitle(record) : "Data subject request";
   const subtitle = record ? `${record.requesterRef} · Data subject request` : "Data subject request";
 
   const footer = !notFound ? (
@@ -171,7 +171,7 @@ export function DsrPeekDrawer({
               </Text>
               <Text color="secondary">
                 {detail.anonymisedAt
-                  ? "Identifying requester details have been anonymised; the deadline audit trail is retained."
+                  ? "Identifying requester details have been anonymized; the deadline audit trail is retained."
                   : detailQuery.data?.canReadRequesterDetails
                     ? "Open the full record to inspect restricted requester details, manage the clock, and record actions."
                     : "Identifying requester details are restricted to members with privacy access."}
