@@ -637,10 +637,11 @@ pub async fn record(
             }
             sqlx::query(
                 "DELETE FROM vendor_review_questionnaire_drafts
-                 WHERE (workspace_id, vendor_id) = ($1, $2)",
+                 WHERE (workspace_id, vendor_id, member_id) = ($1, $2, $3)",
             )
             .bind(&member.workspace_id)
             .bind(id)
+            .bind(&member.member_id)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;

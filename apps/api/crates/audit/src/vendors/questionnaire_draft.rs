@@ -1,6 +1,7 @@
-//! Server-persisted draft answers for a vendor's review questionnaire, scoped to one workspace
-//! and vendor so in-progress answers survive leaving the page, opening Record review, pressing
-//! Back, and reloading. Recording a review clears the draft atomically.
+//! Server-persisted draft answers for a vendor's review questionnaire, scoped to one workspace,
+//! vendor, and member so in-progress answers survive leaving the page, opening Record review,
+//! pressing Back, reloading, and signing out and back in without sharing across members. Recording
+//! a review clears the submitting member's own draft atomically.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -207,6 +208,7 @@ async fn load_draft(
     connection: &mut PgConnection,
     workspace_id: &str,
     vendor_id: i64,
+    member_id: &str,
 ) -> Result<Option<VendorQuestionnaireDraft>, AppError> {
     let sql = format!(
         "SELECT draft.answers, draft.excluded_rule_ids,
@@ -225,12 +227,13 @@ async fn load_draft(
                 draft.updated_at,
                 {updated_by} AS updated_by
          FROM vendor_review_questionnaire_drafts draft
-         WHERE (draft.workspace_id, draft.vendor_id) = ($1, $2)",
-        updated_by = person_json("draft.workspace_id", "draft.updated_by_member_id"),
+         WHERE (draft.workspace_id, draft.vendor_id, draft.member_id) = ($1, $2, $3)",
+        updated_by = person_json("draft.workspace_id", "draft.member_id"),
     );
     sqlx::query_as::<_, VendorQuestionnaireDraft>(&sql)
         .bind(workspace_id)
         .bind(vendor_id)
+        .bind(member_id)
         .fetch_optional(connection)
         .await
         .map_err(errors::database_unavailable)
@@ -268,7 +271,7 @@ pub async fn read(
     if exists.is_none() {
         return Err(not_found());
     }
-    let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id).await?;
+    let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id, &member.member_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let Some(saved) = draft.as_mut() {
         people::as_seen_by(member.role, [saved]);
@@ -348,42 +351,41 @@ pub async fn save(
     if answers.is_empty() && excluded_rule_ids.is_empty() && doc_id.is_none() {
         sqlx::query(
             "DELETE FROM vendor_review_questionnaire_drafts
-             WHERE (workspace_id, vendor_id) = ($1, $2)",
+             WHERE (workspace_id, vendor_id, member_id) = ($1, $2, $3)",
         )
         .bind(&member.workspace_id)
         .bind(vendor_id)
+        .bind(&member.member_id)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
     } else {
         sqlx::query(
             "INSERT INTO vendor_review_questionnaire_drafts (
-                 workspace_id, vendor_id, answers, excluded_rule_ids,
-                 questionnaire_document_id, questionnaire_version,
-                 updated_by_member_id, updated_at
+                 workspace_id, vendor_id, member_id, answers, excluded_rule_ids,
+                 questionnaire_document_id, questionnaire_version, updated_at
              )
              VALUES ($1, $2, $3, $4, $5, $6, $7, statement_timestamp())
-             ON CONFLICT (workspace_id, vendor_id) DO UPDATE SET
+             ON CONFLICT (workspace_id, vendor_id, member_id) DO UPDATE SET
                  answers = EXCLUDED.answers,
                  excluded_rule_ids = EXCLUDED.excluded_rule_ids,
                  questionnaire_document_id = EXCLUDED.questionnaire_document_id,
                  questionnaire_version = EXCLUDED.questionnaire_version,
-                 updated_by_member_id = EXCLUDED.updated_by_member_id,
                  updated_at = statement_timestamp()",
         )
         .bind(&member.workspace_id)
         .bind(vendor_id)
+        .bind(&member.member_id)
         .bind(sqlx::types::Json(&answers))
         .bind(sqlx::types::Json(&excluded_rule_ids))
         .bind(doc_id)
         .bind(doc_version)
-        .bind(&member.member_id)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
     }
 
-    let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id).await?;
+    let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id, &member.member_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let Some(saved) = draft.as_mut() {
         people::as_seen_by(member.role, [saved]);
@@ -441,10 +443,11 @@ pub async fn clear(
     }
     sqlx::query(
         "DELETE FROM vendor_review_questionnaire_drafts
-         WHERE (workspace_id, vendor_id) = ($1, $2)",
+         WHERE (workspace_id, vendor_id, member_id) = ($1, $2, $3)",
     )
     .bind(&member.workspace_id)
     .bind(vendor_id)
+    .bind(&member.member_id)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
