@@ -513,7 +513,7 @@ const reviewsOpen = checklist({
 const destinations: Array<[answer: Checklist, stage: string, action: string, url: RegExp, title: string | null]> = [
   [fresh, "Frameworks and scope", "Activate a framework", /\/frameworks$/, "Frameworks"],
   [adopted, "Frameworks and scope", "Record program scope", /\/settings\/program-scope$/, "Program scope"],
-  [underWay, "Frameworks and scope", "Record applicability", /\/frameworks$/, "Frameworks"],
+  [underWay, "Frameworks and scope", "Record applicability", /\/frameworks\?tab=applicability$/, "Frameworks"],
   [activatedOnly, "Controls and owners", "Add starter controls", /\/controls\b/, "Controls"],
   [twoFrameworks, "Controls and owners", "Map controls", /\/frameworks\?pack=shipped%2Fiso-iec-27001%2F2022/, null],
   [underWay, "Controls and owners", "Assign owners", /\/controls$/, "Controls"],

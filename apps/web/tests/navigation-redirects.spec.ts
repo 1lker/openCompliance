@@ -151,11 +151,11 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
   await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
 
-  // Signed-in /applicability-statements redirects with replace: true to the active non-ISO framework's Applicability tab and preserves #hash.
+  // Signed-in /applicability-statements redirects with replace: true to Frameworks' top-level Applicability statements tab and preserves #hash.
   await page.goto("/applicability-statements#statement-7");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
   const landed = new URL(page.url());
-  expect(landed.searchParams.get("pack")).toBe("shipped/aicpa-soc2-security/2017");
+  expect(landed.searchParams.get("pack")).toBeNull();
   expect(landed.searchParams.get("tab")).toBe("applicability");
   expect(landed.hash).toBe("#statement-7");
 

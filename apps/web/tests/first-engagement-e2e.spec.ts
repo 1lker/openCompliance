@@ -395,7 +395,7 @@ test(
         page,
         "Frameworks and scope",
         /\/applicability-statements$/,
-        /\/frameworks\?pack=custom%2Finternal-ops%2F2026&tab=applicability$/,
+        /\/frameworks\?tab=applicability$/,
       );
       await page.getByRole("button", { name: "New statement", exact: true }).click();
       const soaDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
