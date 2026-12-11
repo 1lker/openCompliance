@@ -3119,10 +3119,7 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
     .await;
     assert_eq!(status, StatusCode::OK, "{searched}");
     assert_eq!(searched["events"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        searched["events"][0]["kind"],
-        "risk_acceptance_withdrawn"
-    );
+    assert_eq!(searched["events"][0]["kind"], "risk_acceptance_withdrawn");
 
     let (export_status, export_bytes) = raw_get(
         &app,
@@ -3438,10 +3435,12 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
     assert_eq!(s_b, StatusCode::CREATED, "{prop_b}");
     let acc_a = prop_a["risk"]["acceptance"]["id"].as_str().unwrap();
     let acc_b = prop_b["risk"]["acceptance"]["id"].as_str().unwrap();
+    let withdraw_a = format!("{RISKS}/{race_a_id}/acceptances/{acc_a}/withdraw");
+    let withdraw_b = format!("{RISKS}/{race_b_id}/acceptances/{acc_b}/withdraw");
     let (res_a, res_b) = tokio::join!(
         call(
             &app,
-            &format!("{RISKS}/{race_a_id}/acceptances/{acc_a}/withdraw"),
+            &withdraw_a,
             Some(&proposer),
             Some(json!({
                 "workspaceId": workspace, "memberId": "proposer", "requestId": "w-race-shared"
@@ -3449,7 +3448,7 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
         ),
         call(
             &app,
-            &format!("{RISKS}/{race_b_id}/acceptances/{acc_b}/withdraw"),
+            &withdraw_b,
             Some(&proposer),
             Some(json!({
                 "workspaceId": workspace, "memberId": "proposer", "requestId": "w-race-shared"
@@ -3566,13 +3565,7 @@ async fn combined_owner_sign_off_and_proposal_is_atomic_and_replays_idempotently
     assert_eq!(proposal_count(risk_id_num).await, 0);
 
     // 3. When the proposal step fails with 409 revision_changed, NO owner sign-off is left behind.
-    let mut stale_rev = proposal(
-        &workspace,
-        "owner",
-        "comb-stale-rev",
-        &json!(99),
-        &review_on,
-    );
+    let mut stale_rev = proposal(&workspace, "owner", "comb-stale-rev", &json!(99), &review_on);
     stale_rev["includeOwnerSignOff"] = json!(true);
     assert_eq!(
         call(&app, &propose_path, Some(&owner), Some(stale_rev)).await,
@@ -3627,13 +3620,7 @@ async fn combined_owner_sign_off_and_proposal_is_atomic_and_replays_idempotently
 
     // 5. Happy path: combined request commits both separate audit rows in one transaction and
     //    returns both ownerAcceptance and acceptance.
-    let mut combined = proposal(
-        &workspace,
-        "owner",
-        "comb-ok",
-        &risk["revision"],
-        &review_on,
-    );
+    let mut combined = proposal(&workspace, "owner", "comb-ok", &risk["revision"], &review_on);
     combined["includeOwnerSignOff"] = json!(true);
     let (status, created) = call(&app, &propose_path, Some(&owner), Some(combined.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
@@ -3643,10 +3630,7 @@ async fn combined_owner_sign_off_and_proposal_is_atomic_and_replays_idempotently
         "owner"
     );
     assert_eq!(created["risk"]["acceptance"]["state"], "pending");
-    assert_eq!(
-        created["risk"]["acceptance"]["proposedByMemberId"],
-        "owner"
-    );
+    assert_eq!(created["risk"]["acceptance"]["proposedByMemberId"], "owner");
     let accepted_at = created["risk"]["ownerAcceptance"]["acceptedAt"]
         .as_str()
         .unwrap()
@@ -3661,10 +3645,7 @@ async fn combined_owner_sign_off_and_proposal_is_atomic_and_replays_idempotently
     // 6. Exact replay with includeOwnerSignOff=true returns 200 OK with unchanged timestamps.
     let (status, replayed) = call(&app, &propose_path, Some(&owner), Some(combined)).await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
-    assert_eq!(
-        replayed["risk"]["ownerAcceptance"]["acceptedAt"],
-        accepted_at
-    );
+    assert_eq!(replayed["risk"]["ownerAcceptance"]["acceptedAt"], accepted_at);
     assert_eq!(replayed["risk"]["acceptance"]["proposedAt"], proposed_at);
     assert_eq!(owner_sign_off_count(risk_id_num).await, 1);
     assert_eq!(proposal_count(risk_id_num).await, 1);
