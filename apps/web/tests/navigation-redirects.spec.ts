@@ -7,6 +7,7 @@ import { mockReadiness } from "./support/readiness";
 
 type PackSummary = components["schemas"]["PackSummary"];
 type StatementHeader = components["schemas"]["StatementHeader"];
+type StatementEntry = components["schemas"]["StatementEntry"];
 
 const reviewer: WorkspaceAccess = {
   workspaceId: operator.workspaceId,
@@ -51,10 +52,21 @@ const isoInactive: PackSummary = {
 const statement: StatementHeader = {
   id: "48",
   title: "FY2026 applicability statement",
-  entryCount: 0,
+  entryCount: 1,
   createdAt: "2026-12-02T10:00:00Z",
   createdByMemberId: operator.memberId,
   createdBy: person(operator.memberId, "Priya Shah"),
+};
+
+const statementEntry: StatementEntry = {
+  controlId: "93",
+  controlRevision: 1,
+  controlTitle: "Production change review",
+  controlScope: "Production services",
+  applicability: "applicable",
+  controlApplicabilityRationale: null,
+  rationale: null,
+  implementationStatus: null,
 };
 
 const LEGACY_REDIRECT_CASES: readonly { from: string; toPath: string; expectedParams?: Record<string, string> }[] = [
@@ -141,7 +153,7 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
     route.fulfill({ json: { access: operator, statements: [statement], nextBefore: null } }),
   );
   await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, statement, entries: [], nextBefore: null } }),
+    route.fulfill({ json: { access: operator, statement, entries: [statementEntry], nextBefore: null } }),
   );
   await page.route("**/api/retention/overview", (route) =>
     route.fulfill({
