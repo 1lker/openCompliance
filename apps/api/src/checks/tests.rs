@@ -1548,7 +1548,10 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{by_repo}");
-    assert_eq!(summary_ids(&by_repo), ["chk-gh-payments", "chk-no-provider"]);
+    assert_eq!(
+        summary_ids(&by_repo),
+        ["chk-gh-payments", "chk-no-provider"]
+    );
 
     let (status, repo_and_provider) = get(
         &app,
@@ -1570,7 +1573,12 @@ async fn check_summaries_filter_by_search_provider_and_repository_within_workspa
         usize::from(super::DEFAULT_PAGE_SIZE)
     );
     assert_eq!(
-        get(&app, "/api/check-summaries?repository=bad%00repo", Some(&operator)).await,
+        get(
+            &app,
+            "/api/check-summaries?repository=bad%00repo",
+            Some(&operator)
+        )
+        .await,
         (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
     );
 
