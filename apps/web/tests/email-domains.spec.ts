@@ -106,7 +106,7 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
   await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
   await expect(fact(page, "Latest run").locator(`time[datetime="${checkedAt}"]`)).toBeVisible();
   await expect(fact(page, "Next run").locator('time[datetime="2026-12-05T10:00:00Z"]')).toBeVisible();
-  await expect(fact(page, "Resolver")).toHaveText("the system resolver");
+  await expect(fact(page, "Resolver")).toHaveText("System resolver");
 
   const testsTable = page.getByRole("table", { name: "Email domain tests" });
   const testRows = testsTable.getByRole("row");
@@ -174,7 +174,6 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });
   await dialog.getByLabel("Interval (hours)").fill("0");

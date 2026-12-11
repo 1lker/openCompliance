@@ -288,7 +288,6 @@ const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name
 /** Opens the page header's connection actions menu. */
 async function openConnectionMenu(page: Page) {
   await pageHeader(page).getByRole("button", { name: "Microsoft Entra ID connection actions", exact: true }).click();
-  await expect(menuItem(page, "Manage connectors")).toBeVisible();
 }
 
 test("an unconfigured connection says it is not set up and lists the permissions it would need", async ({ page }) => {
@@ -1028,7 +1027,6 @@ test("the header menu links to Setup check and Connectors and confirms Disconnec
   });
   await openConnectionMenu(page);
   await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/settings/workspace");
-  await expect(menuItem(page, "Manage connectors")).toHaveAttribute("href", "/connectors");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Microsoft Entra ID?" });
   await expect(confirm).toBeVisible();

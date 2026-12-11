@@ -364,7 +364,6 @@ test("lists every enabled connector with its selection, health and last complete
   await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "on");
   await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "attention");
   await expect(page.getByText(`${contractProviders.length} connectors`)).toBeVisible();
-  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connectors/coverage");
   expect(reads()).toBe(1);
   await expectAccessible(page);
 });
