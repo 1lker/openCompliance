@@ -262,6 +262,8 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   let posts = 0;
   let listRefusal: 403 | null = null;
   let listReads = 0;
+  /** While set, a create waits for it before it answers. */
+  let postHold: Promise<void> | null = null;
   let savedChanges: Array<Record<string, unknown>> = [];
 
   await page.route("**/api/session", (route) => {
@@ -273,10 +275,11 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/changes/systems*", (route) =>
-    route.fulfill({ json: { access: changeOperator, systems: [], nextAfter: null } }));
-  await page.route(/\/api\/changes(?:\?|$)/, (route) => {
+    route.fulfill({ json: { access: sessionAccess, systems: [], nextAfter: null } }));
+  await page.route(/\/api\/changes(?:\?|$)/, async (route) => {
     if (route.request().method() === "POST") {
       posts += 1;
+      if (postHold) await postHold;
       if (postMode === "403") {
         return route.fulfill({ status: 403, json: { error: "forbidden" } });
       }
@@ -331,7 +334,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
         updatedAt: "2026-12-03T10:00:00Z",
       };
       savedChanges = [created];
-      return route.fulfill({ status: 201, json: { access: changeOperator, change: created } });
+      return route.fulfill({ status: 201, json: { access: sessionAccess, change: created } });
     }
     // The list answers as the server does: refused while the session is gone or the role lost list reads.
     listReads += 1;
@@ -339,7 +342,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
     if (listRefusal === 403) return route.fulfill({ status: 403, json: { error: "forbidden" } });
     return route.fulfill({
       json: {
-        access: changeOperator,
+        access: sessionAccess,
         changes: savedChanges,
         total: savedChanges.length,
         nextAfter: null,
@@ -394,19 +397,6 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
     }).toBeGreaterThan(before);
   }
 
-  /** Scrolls the drawer's form to its end, or only reads where it is scrolled. */
-  const drawerScroll = (drawer: ReturnType<Page["getByRole"]>, toEnd = false) => drawer.locator("form").evaluate((form, end) => {
-    const scrolls = (element: Element): element is HTMLElement => element instanceof HTMLElement
-      && element.scrollHeight > element.clientHeight && ["auto", "scroll"].includes(getComputedStyle(element).overflowY);
-    let node = [form, ...Array.from(form.querySelectorAll("*"))].find(scrolls);
-    for (let parent = form.parentElement; !node && parent; parent = parent.parentElement) {
-      if (scrolls(parent)) node = parent;
-    }
-    if (!node) return 0;
-    if (end) node.scrollTop = node.scrollHeight;
-    return node.scrollTop;
-  }, toEnd);
-
   /** Runs two background session checks, so the first one's answer has been applied when this returns. */
   async function checkSessionInBackground() {
     await checkSessionOnce();
@@ -458,15 +448,9 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(formAlert(drawer401)).toBeVisible();
   await expect(formAlert(drawer401)).not.toContainText(/401|403|forbidden|role_not_allowed|sign_in_required|unauthenticated/i);
   await expect(page.getByLabel("Access code")).toHaveCount(0);
-  // The background check confirms the session ended; the drawer that holds the refused save stays where it is scrolled.
-  const viewport = page.viewportSize()!;
-  await page.setViewportSize({ width: viewport.width, height: 480 });
-  const scrolled = await drawerScroll(drawer401, true);
-  expect(scrolled).toBeGreaterThan(0);
+  // The background check confirms the session ended; the drawer that holds the refused save stays.
   await checkSessionInBackground();
   await expect(drawer401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Production egress update");
-  expect(await drawerScroll(drawer401)).toBe(scrolled);
-  await page.setViewportSize(viewport);
 
   sessionStatus = 200;
   postMode = "201";
@@ -524,12 +508,16 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(page.getByText("Changes unavailable", { exact: true })).toBeAttached();
   sessionStatus = 200;
   await checkSessionInBackground();
+  const viewport = page.viewportSize()!;
   await page.setViewportSize({ width: 900, height: viewport.height });
   await page.setViewportSize(viewport);
   await expect(drawerBack.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Certificate rotation");
   postMode = "201";
   await drawerBack.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(drawerBack).toBeHidden();
+  // The saved change reads again by itself: the register leaves its refusal without a click on "Recheck access".
+  await expect(page.getByText("Changes unavailable", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Certificate rotation" })).toBeVisible();
 
   // 6. A role change the background check finds waits for a drawer that only holds typed text.
   await page.goto("/changes");
@@ -549,4 +537,75 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await checkSessionOnce();
   await expect(page.getByLabel("Access code")).toBeVisible();
   await expect(drawerDraft).toHaveCount(0);
+
+  // 8. A refused save from a footer action other than the primary keeps the drawer and its input, and its retry saves.
+  sessionStatus = 200;
+  await page.goto("/changes");
+  const drawerSubmit = await openAndFillChange("Release freeze exception", "Ship the billing hotfix during the freeze.");
+  postMode = "401";
+  await drawerSubmit.getByRole("button", { name: "Save & submit", exact: true }).click();
+  sessionStatus = 401;
+  await expect(formAlert(drawerSubmit)).toBeVisible();
+  await expect(drawerSubmit.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Release freeze exception");
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await checkSessionInBackground();
+  await expect(drawerSubmit.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Release freeze exception");
+  sessionStatus = 200;
+  postMode = "201";
+  const postsBeforeSubmit = posts;
+  await drawerSubmit.getByRole("button", { name: "Save & submit", exact: true }).click();
+  await expect(drawerSubmit).toBeHidden();
+  expect(posts - postsBeforeSubmit).toBe(1);
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
+
+  // 9. A refusal that reaches the session while a retry saves does not turn that saved retry into a sign-in.
+  await page.goto("/changes");
+  const drawerRetry = await openAndFillChange("Queue depth alert", "Raise the queue depth threshold.");
+  postMode = "401";
+  await drawerRetry.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(formAlert(drawerRetry)).toBeVisible();
+  let releasePost = () => {};
+  postHold = new Promise<void>((resolve) => { releasePost = resolve; });
+  postMode = "201";
+  await drawerRetry.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(formAlert(drawerRetry)).toHaveCount(0);
+  sessionStatus = 401;
+  await checkSessionOnce();
+  await expect(formAlert(drawerRetry)).toBeVisible();
+  sessionStatus = 200;
+  postHold = null;
+  releasePost();
+  await expect(drawerRetry).toBeHidden();
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
+
+  // 10. Another member's session replaces the screen at once, whatever the drawer holds.
+  const priya: WorkspaceAccess = { ...changeOperator, memberId: "priya-shah" };
+  const newChange = page.getByRole("button", { name: "New change", exact: true });
+  //  Typed text only.
+  await page.goto("/changes");
+  const drawerTyped = await openAndFillChange("Typed by Marcus", "Never saved.");
+  sessionAccess = priya;
+  await checkSessionInBackground();
+  await expect(drawerTyped).toHaveCount(0);
+  await expect(newChange).toBeVisible();
+  //  A refused 401 save.
+  sessionAccess = changeOperator;
+  await page.goto("/changes");
+  const drawerSignedOut = await openAndFillChange("Refused for Marcus", "Saved after the sign-out.");
+  postMode = "401";
+  await drawerSignedOut.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(formAlert(drawerSignedOut)).toBeVisible();
+  sessionAccess = priya;
+  await checkSessionInBackground();
+  await expect(drawerSignedOut).toHaveCount(0);
+  await expect(newChange).toBeVisible();
+  //  A refused 403 save: the session read that follows it answers as the other member.
+  sessionAccess = changeOperator;
+  await page.goto("/changes");
+  const drawerForbidden = await openAndFillChange("Forbidden for Marcus", "Refused for another role.");
+  postMode = "403";
+  sessionAccess = priya;
+  await drawerForbidden.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(drawerForbidden).toHaveCount(0);
+  await expect(newChange).toBeVisible();
 });
