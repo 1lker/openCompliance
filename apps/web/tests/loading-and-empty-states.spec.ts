@@ -486,7 +486,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/processing-activities/DpiaScreeningDrawer.tsx": { count: 1, reason: "Independent DPIA screening approver warning." },
   "src/processing-activities/ProcessingActivityRecordPage.tsx": { count: 1, reason: "DPIA screening re-evaluation needed warning." },
   "src/program-scope/ControlScopeAssignments.tsx": { count: 1, reason: "Control revision conflict warning." },
-  "src/program-scope/ScopeAssignmentForm.tsx": { count: 1, reason: "Scope assignment mutation action error." },
   "src/prowler-scans/ProwlerImportDrawer.tsx": { count: 1, reason: "Expected AWS account setting prerequisite warning." },
   "src/prowler-scans/ProwlerSourceRegion.tsx": { count: 1, reason: "Original report download action failure with download retry." },
   "src/recovery/InstallationIdentityNotice.tsx": {

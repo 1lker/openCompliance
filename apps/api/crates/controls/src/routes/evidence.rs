@@ -275,6 +275,10 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/framework-packs/{origin}/{framework}/{edition}/mappings/{requirement_identifier}/{control_id}",
+            route_guard::delete(Members(MANAGE_PROGRAM), framework_packs::gaps::unmap),
+        )
+        .route(
             "/framework-packs/controls/{id}/requirements",
             route_guard::get(Members(OWN_CONTROLS), framework_packs::gaps::for_control),
         )

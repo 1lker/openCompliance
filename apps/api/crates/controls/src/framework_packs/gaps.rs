@@ -12,7 +12,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, types::Json as JsonColumn};
+use sqlx::{FromRow, PgConnection, types::Json as JsonColumn};
 use utoipa::ToSchema;
 
 use super::{
@@ -205,7 +205,7 @@ pub async fn requirements(
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
          {CONTROL_SNAPSHOT}
-         WHERE m.workspace_id = $1 AND r.pack_id = $2
+         WHERE m.workspace_id = $1 AND r.pack_id = $2 AND m.unmapped_at IS NULL
          ORDER BY m.id"
     ))
     .bind(&member.workspace_id)
@@ -229,6 +229,7 @@ pub async fn requirements(
                AND NOT EXISTS (
                    SELECT 1 FROM framework_requirement_mappings m
                    WHERE (m.workspace_id, m.requirement_id, m.control_id) = (r.workspace_id, r.id, c.id)
+                     AND m.unmapped_at IS NULL
                )
              ORDER BY f.reference_code, control_id"
         ))
@@ -407,8 +408,6 @@ pub struct MapControl {
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Mapping {
-    #[serde(skip)]
-    pack_id: i64,
     id: String,
     requirement_identifier: String,
     control_id: String,
@@ -423,8 +422,56 @@ pub struct MappingResponse {
     mapping: Mapping,
 }
 
-const MAPPING_FIELDS: &str = "r.pack_id, m.id::text AS id, r.identifier AS requirement_identifier,
+const MAPPING_FIELDS: &str = "m.id::text AS id, r.identifier AS requirement_identifier,
     m.control_id::text AS control_id, m.control_revision, m.mapped_by_member_id, m.mapped_at";
+
+#[derive(FromRow)]
+struct ReplayMapping {
+    pack_id: i64,
+    id: String,
+    requirement_identifier: String,
+    control_id: String,
+    control_revision: i32,
+    mapped_by_member_id: String,
+    mapped_at: DateTime<Utc>,
+    ended: bool,
+}
+
+impl From<ReplayMapping> for Mapping {
+    fn from(row: ReplayMapping) -> Self {
+        Self {
+            id: row.id,
+            requirement_identifier: row.requirement_identifier,
+            control_id: row.control_id,
+            control_revision: row.control_revision,
+            mapped_by_member_id: row.mapped_by_member_id,
+            mapped_at: row.mapped_at,
+        }
+    }
+}
+
+async fn record_mapping_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    control: i64,
+    control_revision: i32,
+    kind: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, kind, control_id, control_revision)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(control)
+    .bind(control_revision)
+    .execute(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(())
+}
 
 #[utoipa::path(
     post, path = "/api/framework-packs/{origin}/{framework}/{edition}/mappings",
@@ -459,8 +506,9 @@ pub async fn map(
     let control_id = positive_id(&input.control_id)?;
     let pack = active_pack(&mut tx, &member, &path, true).await?;
 
-    let replay = sqlx::query_as::<_, Mapping>(&format!(
-        "SELECT {MAPPING_FIELDS} FROM framework_requirement_mappings m
+    let replay = sqlx::query_as::<_, ReplayMapping>(&format!(
+        "SELECT r.pack_id, {MAPPING_FIELDS}, m.unmapped_at IS NOT NULL AS ended
+         FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          WHERE m.workspace_id = $1 AND m.mapped_by_member_id = $2 AND m.request_id = $3"
     ))
@@ -470,10 +518,11 @@ pub async fn map(
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    if let Some(mapping) = replay {
-        if mapping.pack_id != pack.id
-            || mapping.requirement_identifier != input.requirement_identifier
-            || mapping.control_id != input.control_id
+    if let Some(replay) = replay {
+        if replay.ended
+            || replay.pack_id != pack.id
+            || replay.requirement_identifier != input.requirement_identifier
+            || replay.control_id != input.control_id
         {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
@@ -482,7 +531,7 @@ pub async fn map(
             StatusCode::OK,
             Json(MappingResponse {
                 access: member,
-                mapping,
+                mapping: replay.into(),
             }),
         ));
     }
@@ -505,11 +554,16 @@ pub async fn map(
     }
     require_control(&mut tx, &member, control_id, true).await?;
     let revision = current_revision(&mut tx, &member, control_id).await?;
+    // Insert a new mapping or re-open an ended row in place, keeping its original mapped_at,
+    // control_revision and mapped_by_member_id so undo and remapping never duplicate rows.
     let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO framework_requirement_mappings
             (workspace_id, requirement_id, control_id, control_revision, mapped_by_member_id, request_id)
          VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (workspace_id, requirement_id, control_id) DO NOTHING RETURNING id",
+         ON CONFLICT (workspace_id, requirement_id, control_id)
+         DO UPDATE SET unmapped_at = NULL, unmapped_by_member_id = NULL
+         WHERE framework_requirement_mappings.unmapped_at IS NOT NULL
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(requirement_id)
@@ -520,10 +574,21 @@ pub async fn map(
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_input)?;
+    if created.is_some() {
+        record_mapping_event(
+            &mut tx,
+            &member,
+            control_id,
+            revision,
+            "framework_requirement_mapped",
+        )
+        .await?;
+    }
     let mapping = sqlx::query_as::<_, Mapping>(&format!(
         "SELECT {MAPPING_FIELDS} FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         WHERE m.workspace_id = $1 AND m.requirement_id = $2 AND m.control_id = $3"
+         WHERE m.workspace_id = $1 AND m.requirement_id = $2 AND m.control_id = $3
+           AND m.unmapped_at IS NULL"
     ))
     .bind(&member.workspace_id)
     .bind(requirement_id)
@@ -544,6 +609,100 @@ pub async fn map(
             mapping,
         }),
     ))
+}
+
+/// Identifies one control-to-requirement mapping of one pack version from the route.
+#[derive(Deserialize)]
+pub struct MappingPath {
+    origin: Origin,
+    framework: String,
+    edition: String,
+    requirement_identifier: String,
+    control_id: String,
+}
+
+#[utoipa::path(
+    delete, path = "/api/framework-packs/{origin}/{framework}/{edition}/mappings/{requirement_identifier}/{control_id}",
+    operation_id = "unmapControlFromFrameworkRequirement",
+    params(
+        ("origin" = Origin, Path, description = "shipped or custom"),
+        ("framework" = String, Path, description = "Pack framework identifier"),
+        ("edition" = String, Path, description = "Pack edition"),
+        ("requirement_identifier" = String, Path, description = "Requirement identifier"),
+        ("control_id" = String, Path, description = "Control ID")
+    ),
+    responses(
+        (status = 200, description = "Mapping removed from this active framework pack", body = MappingResponse),
+        (status = 400, description = "Invalid control ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Pack, requirement, control or mapping unavailable in this scope", body = ApiError),
+        (status = 409, description = "Pack inactive or requirement is a section", body = ApiError),
+        (status = 500, description = "The mapping could not be removed", body = ApiError)
+    )
+)]
+pub async fn unmap(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    path: Result<Path<MappingPath>, PathRejection>,
+) -> Result<Json<MappingResponse>, AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let Path(path) = path.map_err(|_| not_found())?;
+    let control_id = positive_id(&path.control_id)?;
+    let pack_path = PackPath {
+        origin: path.origin,
+        framework: path.framework,
+        edition: path.edition,
+    };
+    let pack = active_pack(&mut tx, &member, &pack_path, true).await?;
+    let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
+        "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
+         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(pack.id)
+    .bind(&path.requirement_identifier)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let Some((requirement_id, is_section)) = requirement else {
+        return Err(not_found());
+    };
+    if is_section {
+        return Err(conflict(ErrorCode::RequirementIsSection));
+    }
+    require_control(&mut tx, &member, control_id, true).await?;
+    let mapping = sqlx::query_as::<_, Mapping>(&format!(
+        "UPDATE framework_requirement_mappings m
+         SET unmapped_at = statement_timestamp(), unmapped_by_member_id = $4
+         FROM framework_pack_requirements r
+         WHERE m.workspace_id = $1 AND m.requirement_id = $2 AND m.control_id = $3
+           AND m.unmapped_at IS NULL
+           AND (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         RETURNING {MAPPING_FIELDS}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(requirement_id)
+    .bind(control_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
+    let revision = current_revision(&mut tx, &member, control_id).await?;
+    record_mapping_event(
+        &mut tx,
+        &member,
+        control_id,
+        revision,
+        "framework_requirement_unmapped",
+    )
+    .await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(MappingResponse {
+        access: member,
+        mapping,
+    }))
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -612,7 +771,8 @@ pub async fn for_control(
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
-         WHERE m.workspace_id = $1 AND m.control_id = $2 AND ($3::bigint IS NULL OR m.id < $3)
+         WHERE m.workspace_id = $1 AND m.control_id = $2 AND m.unmapped_at IS NULL
+           AND ($3::bigint IS NULL OR m.id < $3)
          ORDER BY m.id DESC LIMIT $4",
     )
     .bind(&member.workspace_id)

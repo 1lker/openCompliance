@@ -199,6 +199,18 @@ export async function mapControl(
   return status;
 }
 
+export async function unmapControl(
+  access: WorkspaceAccess, pack: PackKey, requirementIdentifier: string, controlId: string, signal: AbortSignal,
+) {
+  const path = packPath(pack, `mappings/${encodeURIComponent(requirementIdentifier)}/${encodeURIComponent(controlId)}`);
+  const { payload, status } = await requestControlResponse(path, access, {
+    method: "DELETE", signal,
+  });
+  if (status !== 200 || !isRecord(payload.mapping) || payload.mapping.controlId !== controlId
+    || payload.mapping.requirementIdentifier !== requirementIdentifier) throw new ControlScopeError();
+  return payload.mapping;
+}
+
 function importBody(access: WorkspaceAccess, source: ImportSource, requestId: string) {
   return JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...source });
 }
