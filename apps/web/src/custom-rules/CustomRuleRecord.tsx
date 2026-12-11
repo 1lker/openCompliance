@@ -29,6 +29,8 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -72,6 +74,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   useOwnPageHeader(true);
+  const host = usePageHostContext();
   const detail = useCustomRule(access, ruleId);
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = detail.data;
@@ -121,7 +124,10 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          {crumbs("Custom rule")}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs("Custom rule")}
+          />
           <PageSkeleton kind="record" label="Loading custom rule" />
         </ContentStack>
       </Page>
