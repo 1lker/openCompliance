@@ -48,7 +48,7 @@ use super::{
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CheckResult, CoverageReason, Outcome, Provider,
+        CheckResult, CoverageReason, Observation, Outcome, Provider,
         health::{HealthChange, HealthState},
         portable,
     },
@@ -1619,11 +1619,25 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         prs.push(pr);
     }
 
-    // 220 workspace members, 220 unapproved owners, 220 repository permissions, 180 undecided repos.
-    let mut members = Vec::with_capacity(220);
-    let mut ws_perms = Vec::with_capacity(220);
-    let mut repo_perms = Vec::with_capacity(220);
-    for idx in 0..220u32 {
+    // Size the workspace member population from `portable::MAX_BYTES` so even the 50% 2SV-disabled
+    // subset in `bitbucket-members-2fa` starts above `portable::MAX_BYTES` before trimming.
+    let sample_disabled_obs = Observation {
+        key: "member-2fa-off-00000000-0000-0000-0000-000000000001".to_owned(),
+        label: format!("2SV disabled: Member Number 1 {}", "x".repeat(80)),
+        detail: format!(
+            "Workspace member Member Number 1 {} ({{00000000-0000-0000-0000-000000000001}}) has has_2fa_enabled = false.",
+            "x".repeat(80)
+        ),
+        source: "Bitbucket repository permissions".to_owned(),
+        observed_at: now,
+    };
+    let disabled_obs_bytes = serde_json::to_vec(&sample_disabled_obs).unwrap().len() + 1;
+    let member_count = ((portable::MAX_BYTES / disabled_obs_bytes + 8) * 2) as u32;
+
+    let mut members = Vec::with_capacity(member_count as usize);
+    let mut ws_perms = Vec::with_capacity(member_count as usize);
+    let mut repo_perms = Vec::with_capacity(member_count as usize);
+    for idx in 0..member_count {
         let uuid = format!("{{00000000-0000-0000-0000-{idx:012}}}");
         members.push(WorkspaceMember {
             uuid: uuid.clone(),
@@ -1696,6 +1710,24 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
     let evaluated = rules::evaluate_run(TEST_WORKSPACE_ID, inputs, &northwind_settings(), now, now);
     assert_eq!(evaluated.results.len(), 9);
     assert_portable_replays(&evaluated.results);
+    for rule in [
+        MERGED_PR_APPROVED,
+        MEMBERS_2FA,
+        WORKSPACE_ADMINS_APPROVED,
+        ACCOUNTS_LINKED_TO_PEOPLE,
+        IN_SCOPE_REPOSITORIES_COVERED,
+    ] {
+        let check = find_checks(&evaluated.results, rule.id)[0];
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|obs| obs.key == "items-truncated"),
+            "expected trimming (`items-truncated`) for {} above portable::MAX_BYTES ({} B)",
+            rule.id,
+            portable::MAX_BYTES
+        );
+    }
     evaluated.receipt.replay().unwrap();
 
     // Legacy RunInputs JSON without `hrRosterConflicts` still deserializes and replays cleanly.

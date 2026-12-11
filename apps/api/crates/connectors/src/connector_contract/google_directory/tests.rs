@@ -1761,6 +1761,7 @@ fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
     let omitted = enrollment_doc["judged"]["notEnrolledOmitted"]
         .as_u64()
         .unwrap() as usize;
+    assert!(omitted > 0, "expected enrollment trimming");
     assert!(not_enrolled.contains(&excluded_in_list));
     assert_eq!(not_enrolled.len(), listed_users + 1);
     assert_eq!(listed_users + omitted, UNENROLLED);
@@ -1786,6 +1787,7 @@ fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
     let omitted = enforcement_doc["judged"]["accounts"]["notEnforcedOmitted"]
         .as_u64()
         .unwrap() as usize;
+    assert!(omitted > 0, "expected enforcement trimming");
     assert!(not_enforced.contains(&excluded_in_list));
     assert_eq!((not_enforced.len() - 1) + omitted, UNENROLLED);
     let note = enforcement

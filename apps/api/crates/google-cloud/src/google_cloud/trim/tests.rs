@@ -1956,6 +1956,13 @@ fn export_too_large_fallback_on_oversized_settings_and_unread_check_replays_clea
         .find(|r| r.collection().rule.id == rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id)
         .expect("unread_with_settings must produce STORAGE_BUCKET_LOCK_IMMUTABILITY result");
     assert_fits_and_replays(unread_bucket, Outcome::InsufficientEvidence);
+    assert_eq!(
+        unread_bucket.settings(),
+        EssentialEightSettings::defaults()
+            .storage_bucket_lock
+            .all(),
+        "oversized settings on unread_with_settings must fall back to defaults"
+    );
 
     // 4. Synthetic `export_too_large` fallback for a judged rule with SettingNotSet +
     //    invalid blocking_settings key filters out unknown keys so replay still succeeds.
@@ -1977,6 +1984,13 @@ fn export_too_large_fallback_on_oversized_settings_and_unread_check_replays_clea
         now,
     );
     assert_fits_and_replays(&synthetic, Outcome::InsufficientEvidence);
+    assert!(
+        synthetic
+            .observations()
+            .iter()
+            .any(|o| o.key == "evidence-gap-export-size" && o.label == "Evidence gap"),
+        "expected evidence-gap-export-size observation on synthetic export_too_large fallback"
+    );
     assert_eq!(
         synthetic.blocking_settings(),
         &["min_backup_retention_days".to_owned()]
@@ -2167,6 +2181,7 @@ fn backupdr_vault_iam_trimmed_export_retains_unapproved_principal_for_v2_replay_
         );
         assert!(has_label(&res, "Not read"));
         assert!(count_label(&res, "Unapproved backup principal") > 0);
+        assert_eq!(count_omitted_rows(&res), 1);
 
         let mut stripped = bundle;
         let removed = stripped.record["judged"]["data"]
@@ -2472,7 +2487,12 @@ fn boundary_cases_approved_principals_single_giant_observation_and_multibyte_utf
             &e8,
         );
         assert_fits_and_replays(&res, Outcome::InsufficientEvidence);
-        assert!(has_label(&res, "Evidence gap"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.key == "evidence-gap-export-size" && o.label == "Evidence gap"),
+            "expected evidence-gap-export-size observation when approved principals exceed portable::MAX_BYTES"
+        );
     }
 
     // 2. Single oversized observation (len == 1, > 64 KiB) trims to keeping(0) with singular
