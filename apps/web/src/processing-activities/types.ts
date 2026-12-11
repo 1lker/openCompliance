@@ -225,23 +225,27 @@ export const processingRoleLabels: Record<ProcessingRole, string> = {
   processor: "Processor",
 };
 
-export const processingRoleArticleLabels: Record<ProcessingRole, string> = {
-  controller: "Controller (Art. 30(1))",
-  processor: "Processor (Art. 30(2))",
-};
-
 export const processingActivityStatusLabels: Record<ProcessingActivityStatus, string> = {
   active: "Active",
   retired: "Retired",
 };
 
 export const legalBasisLabels: Record<LegalBasis, string> = {
-  consent: "Consent (Art. 6(1)(a))",
-  contract: "Contract (Art. 6(1)(b))",
-  legal_obligation: "Legal obligation (Art. 6(1)(c))",
-  vital_interests: "Vital interests (Art. 6(1)(d))",
-  public_task: "Public task (Art. 6(1)(e))",
-  legitimate_interests: "Legitimate interests (Art. 6(1)(f))",
+  consent: "Consent",
+  contract: "Contract",
+  legal_obligation: "Legal obligation",
+  vital_interests: "Vital interests",
+  public_task: "Public task",
+  legitimate_interests: "Legitimate interests",
+};
+
+export const legalBasisArticles: Record<LegalBasis, string> = {
+  consent: "GDPR Art. 6(1)(a)",
+  contract: "GDPR Art. 6(1)(b)",
+  legal_obligation: "GDPR Art. 6(1)(c)",
+  vital_interests: "GDPR Art. 6(1)(d)",
+  public_task: "GDPR Art. 6(1)(e)",
+  legitimate_interests: "GDPR Art. 6(1)(f)",
 };
 
 export const reviewStateLabels: Record<ReviewState, string> = {
@@ -279,12 +283,12 @@ export const dpiaScreeningQuestionLabels: Record<keyof DpiaScreeningAnswers, str
   systematicEvaluationOrProfiling: "Evaluation, scoring or profiling",
   automatedDecisionMaking: "Automated decision-making with legal or similar effect",
   systematicMonitoring: "Systematic monitoring of a publicly accessible area or individuals",
-  sensitiveOrSpecialCategoryData: "Special categories or highly personal data",
+  sensitiveOrSpecialCategoryData: "Sensitive or highly personal data",
   largeScaleProcessing: "Data processed on a large scale",
   matchingOrCombiningDatasets: "Matching or combining datasets",
-  vulnerableDataSubjects: "Data concerning vulnerable data subjects",
-  innovativeTechnology: "Innovative use or new technological or organisational solutions",
-  preventsExercisingRightOrService: "Prevents data subjects from exercising a right or using a service",
+  vulnerableDataSubjects: "Data about vulnerable people",
+  innovativeTechnology: "Innovative use or new technological or organizational solutions",
+  preventsExercisingRightOrService: "Prevents people from exercising a right or using a service",
 };
 
 const changeLabelsMap: Record<ProcessingActivityChange, string> = {
@@ -305,13 +309,13 @@ export function processingActivityChangeLabel(change: ProcessingActivityChange |
 
 export const processingActivityErrorMessages: Record<string, string> = {
   invalid_request: "Check the entered values and try again.",
-  transfer_safeguard_requires_transfers: "Record third-country transfers before adding a transfer safeguard.",
+  transfer_safeguard_requires_transfers: "Record transfers outside the EU/EEA before adding a transfer safeguard.",
   reviewed_on_in_future: "The review date cannot be after today (UTC).",
   revision_changed: "The record changed since you opened it. Reload it and try again.",
   request_id_reused: "This request was already submitted with different values. Try again.",
   dpia_not_required: "Complete DPIA screening with an outcome of DPIA required before recording a DPIA.",
   dpia_override_requires_reason_and_approver:
-    "Activities flagged as special category and large scale require both a recorded reason and an approver to mark no DPIA needed.",
+    "Activities flagged as sensitive and large-scale require both a recorded reason and an approver to mark no DPIA needed.",
   independent_approver_required: "Choose another active operator; you cannot approve your own submission.",
   engagement_closed: "This audit engagement is closed and can no longer be changed.",
   role_not_allowed: "Your role does not permit this action.",

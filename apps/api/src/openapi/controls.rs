@@ -179,6 +179,7 @@ define_openapi! {
         change_records::routes::detail,
         change_records::routes::update,
         change_records::routes::submit,
+        change_records::routes::return_to_draft,
         change_records::routes::approve,
         change_records::routes::reject,
         change_records::routes::implement,
