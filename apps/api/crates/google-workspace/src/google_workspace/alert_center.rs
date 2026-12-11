@@ -88,7 +88,8 @@ struct WipedBytes(Vec<u8>);
 
 impl Drop for WipedBytes {
     fn drop(&mut self) {
-        self.0.zeroize();
+        wipe_bytes(&mut self.0);
+        self.0.clear();
     }
 }
 
