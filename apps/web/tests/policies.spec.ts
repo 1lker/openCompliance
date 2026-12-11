@@ -246,6 +246,7 @@ test("changing a policy's owner sends back its review interval, shows the owner 
   await owner.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("Omar");
+  await expect(page.getByRole("option", { name: /Omar Haddad/ })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
 
