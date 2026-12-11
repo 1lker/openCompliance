@@ -3131,7 +3131,13 @@ async fn proposer_can_withdraw_pending_acceptance_and_nobody_else_can() {
                 &app,
                 &decide_path,
                 Some(cookie),
-                Some(decision(&workspace, member_id, req_id, kind, single_operator)),
+                Some(decision(
+                    &workspace,
+                    member_id,
+                    req_id,
+                    kind,
+                    single_operator,
+                )),
             )
             .await,
             (
