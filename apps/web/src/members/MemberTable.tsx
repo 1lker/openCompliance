@@ -176,7 +176,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
         alignment="end"
         items={[
           { label: "Change role", onClick: () => onAction(member, "role") },
-          ...(member.role === "operator" ? [{ label: "Change presets", onClick: () => onAction(member, "presets") }] : []),
+          ...(member.role === "operator" ? [{ label: "Change permissions", onClick: () => onAction(member, "presets") }] : []),
           ...(method === "accessCode"
             ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code") }]
             : []),

@@ -18,7 +18,7 @@ import {
   formatReviewInterval,
   legalBasisLabels,
   processingActivityChangeLabel,
-  processingRoleArticleLabels,
+  processingRoleLabels,
   type ProcessingActivity,
 } from "./types";
 
@@ -72,7 +72,7 @@ const REVISION_FIELD_ROWS: readonly FieldRow[] = [
     key: "role",
     label: "Role",
     read: (activity) => activity.role,
-    show: (activity) => <Text>{processingRoleArticleLabels[activity.role]}</Text>,
+    show: (activity) => <Text>{processingRoleLabels[activity.role]}</Text>,
   },
   {
     key: "status",
@@ -96,11 +96,11 @@ const REVISION_FIELD_ROWS: readonly FieldRow[] = [
   textRow("Controller details", (activity) => activity.controllerDetails),
   listRow("Categories of data subjects", (activity) => activity.categoriesOfDataSubjects),
   listRow("Categories of personal data", (activity) => activity.categoriesOfPersonalData),
-  boolRow("Special categories of personal data", (activity) => activity.specialCategories),
+  boolRow("Sensitive personal data", (activity) => activity.specialCategories),
   boolRow("Large-scale processing", (activity) => activity.largeScale),
   listRow("Recipients", (activity) => activity.recipients),
   listRow("Processors", (activity) => activity.processors.map((vendor) => vendor.name)),
-  textRow("Third-country transfers", (activity) => activity.thirdCountryTransfers),
+  textRow("Transfers outside the EU/EEA", (activity) => activity.thirdCountryTransfers),
   textRow("Transfer safeguard", (activity) => activity.transferSafeguard),
   textRow("Retention period", (activity) => activity.retentionPeriod),
   listRow("Security measures", (activity) => activity.securityMeasures.map((control) => control.title)),
@@ -121,7 +121,7 @@ const REVISION_FIELD_ROWS: readonly FieldRow[] = [
 ];
 
 function Absent() {
-  return <Text color="secondary">None</Text>;
+  return <Text color="secondary">Not set</Text>;
 }
 
 function RevisionEntry({
@@ -147,13 +147,11 @@ function RevisionEntry({
       )}
       description={(
         <TightStack>
-          <InlineRow>
-            <Person person={revision.revisedBy} inline />
-            <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-            <Text type="supporting" color="secondary">
-              <DateText value={revision.revisedAt} withTime />
-            </Text>
-          </InlineRow>
+          <Person
+            person={revision.revisedBy}
+            inline
+            secondary={<DateText value={revision.revisedAt} withTime />}
+          />
 
           {previous && changed.length > 0 && (
             <Facts placement="stack">
