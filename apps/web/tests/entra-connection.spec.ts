@@ -1026,7 +1026,7 @@ test("the header menu links to Setup check and confirms Disconnect", async ({ pa
     });
   });
   await openConnectionMenu(page);
-  await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/settings/workspace");
+  await expect(menuItem(page, "Open Workspace settings")).toHaveAttribute("href", "/settings/workspace");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Microsoft Entra ID?" });
   await expect(confirm).toBeVisible();

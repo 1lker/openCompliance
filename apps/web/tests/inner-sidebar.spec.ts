@@ -121,17 +121,15 @@ test(
     await page.goto("/connectors");
     await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
 
-    const main = page.getByRole("main");
-    await expect(main.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(main.getByRole("link", { name: "Connector coverage", exact: true })).toBeVisible();
-    await expect(main.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
-
     const width = page.viewportSize()?.width ?? 1440;
     const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
+    await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true })).toHaveCount(0);
 
     if (width >= 1024) {
       await expect(innerNav).toBeVisible();
       await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(innerNav.getByRole("link", { name: "Connector coverage", exact: true })).toBeVisible();
+      await expect(innerNav.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
       await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
       await expect(innerNav.getByText("People joins")).toHaveCount(0);
       await innerNav.getByRole("link", { name: "GitHub", exact: true }).click();
@@ -144,17 +142,14 @@ test(
     if (width >= 1024) {
       await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("aria-current", "page");
     }
-
-    // Connectors area tabs are omitted on individual connector detail screens.
-    await expect(main.getByRole("link", { name: "Connector coverage", exact: true })).toHaveCount(0);
-    await expect(main.getByRole("link", { name: "Prowler scans", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true })).toHaveCount(0);
 
     const breadcrumb = page.getByRole("navigation", { name: "Connector navigation", exact: true });
     await expect(breadcrumb).toContainText("Evidence");
     await expect(breadcrumb).toContainText("Connectors");
     await expect(breadcrumb).toContainText("GitHub connection");
 
-    // Return to All connectors via inner sidebar or section picker, then verify area tabs switch cleanly.
+    // Return to All connectors, then switch to Connector coverage via inner sidebar or section picker.
     if (width >= 1024) {
       await innerNav.getByRole("link", { name: "All connectors", exact: true }).click();
     } else {
@@ -162,9 +157,17 @@ test(
     }
     await expect(page).toHaveURL(/\/connectors$/);
 
-    await main.getByRole("link", { name: "Connector coverage", exact: true }).click();
+    if (width >= 1024) {
+      await innerNav.getByRole("link", { name: "Connector coverage", exact: true }).click();
+    } else {
+      await chooseSectionPicker(page, "Connectors navigation", "Connector coverage");
+    }
     await expect(page).toHaveURL(/\/connectors\/coverage$/);
     await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
+    if (width >= 1024) {
+      await expect(innerNav.getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).not.toHaveAttribute("aria-current", "page");
+    }
 
     await expectNoHorizontalOverflow(page);
   },
@@ -247,7 +250,7 @@ test("ConnectorsTabs are omitted on a Prowler scan record, and single-tab role c
   await expect(main.getByRole("link", { name: "Processing activities", exact: true })).toHaveCount(0);
 });
 
-test("compliance manager on /connectors/coverage skips Connectors inner sidebar with zero inventory 403s", async ({ page }) => {
+test("compliance manager on /connectors/coverage sees only allowed overview links with zero inventory 403s", async ({ page }) => {
   await mockOperatorWorkspace(page);
   let inventoryRequests = 0;
 
@@ -269,7 +272,11 @@ test("compliance manager on /connectors/coverage skips Connectors inner sidebar 
 
   await page.goto("/connectors/coverage");
   await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
+  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
+  await expect(innerNav).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(innerNav.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
+  await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Connectors", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -303,15 +310,34 @@ test("cold-loading an unconfigured GitHub connector still lists other connected 
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("Connectors omits desktop sidebar and compact picker when zero standalone-screen connectors are connected (itemCount <= 1)", async ({ page }) => {
+test("Connectors omits desktop sidebar and compact picker when only one Connectors view is allowed (itemCount <= 1)", async ({ page }) => {
   await mockOperatorWorkspace(page);
-  await routeInventory(page, operator, () => []);
-  await page.route("**/api/people-joins", (route) => route.fulfill({ json: peopleJoinsVerified }));
+  const controlOwner: WorkspaceAccess = {
+    workspaceId: operator.workspaceId,
+    memberId: "devon-owner",
+    role: "operator",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  await page.route("**/api/session", (route) => route.fulfill({ json: controlOwner }));
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: controlOwner, imports: [], nextAfter: null } }),
+  );
+  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: controlOwner,
+        expectedAccountId: null,
+        expectedRegions: [],
+        expectedServices: [],
+        expectedChecks: [],
+      },
+    }),
+  );
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/connectors");
-  await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Connectors" }).getByText("People joins", { exact: true })).toBeVisible();
+  await page.goto("/connectors/prowler-scans");
+  await expect(page.getByRole("heading", { level: 1, name: "Prowler scans", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
 
   await page.setViewportSize({ width: 768, height: 1024 });

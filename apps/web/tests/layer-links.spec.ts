@@ -650,8 +650,8 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
   await setWindowMarker(page, "menu-link");
   await actionsButton.click();
   const setupCheckItem = page
-    .getByRole("menuitem", { name: "Open Setup check", exact: true })
-    .or(page.getByRole("link", { name: "Open Setup check", exact: true }));
+    .getByRole("menuitem", { name: "Open Workspace settings", exact: true })
+    .or(page.getByRole("link", { name: "Open Workspace settings", exact: true }));
   await expect(setupCheckItem).toBeVisible();
   await setupCheckItem.click();
 

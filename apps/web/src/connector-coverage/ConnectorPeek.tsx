@@ -151,7 +151,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
           <InlineRow>
             <Link href={setupGuideHref(connector.provider)} isExternalLink hasUnderline>Setup guide</Link>
             {!lacksViewCapability(access, "setup-check") && (
-              <Link href={workspaceHref("setup-check")} hasUnderline>Open Workspace settings</Link>
+              <Link href={workspaceHref("setup-check")} hasUnderline>Open Setup check</Link>
             )}
           </InlineRow>
         </MetadataListItem>

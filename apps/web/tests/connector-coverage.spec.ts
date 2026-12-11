@@ -96,7 +96,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
     .toHaveAttribute("href", "/controls?control=15");
   const manual = panel.getByRole("region", { name: "Stays manual without this connector" });
   await expect(manual.getByText("CC5.2", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
   await expect(panel.getByRole("link", { name: "Setup guide" }))
     .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#github-app-setup");
   await expect(panel.getByRole("link", { name: "Open connection" })).toHaveAttribute("href", "/github");
@@ -233,7 +233,7 @@ test("a compliance manager reads each connector's tests and is offered no connec
   const panel = page.getByRole("dialog", { name: "GitHub" });
   await expect(panel.getByRole("link", { name: "Change approval" })).toHaveAttribute("href", "/tests?rule=github.change-approval");
   await expect(panel.getByRole("link", { name: "Setup guide" })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Open Workspace settings" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "Open connection" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(heading(page)).toBeVisible();
