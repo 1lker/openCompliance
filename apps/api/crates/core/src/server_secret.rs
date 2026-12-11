@@ -1,6 +1,7 @@
 //! The server encryption secret: one file the operator provides, from which each use derives its
-//! own AES-256-GCM key with HKDF-SHA256 and an info string of its own. A key derived for one use
-//! never opens what another use sealed. A new use adds a [`Purpose`] and its info string.
+//! own AES-256-GCM or HMAC-SHA256 key with HKDF-SHA256 and an info string of its own. A key
+//! derived for one use never opens or verifies another use's output. A new use adds a [`Purpose`]
+//! and its info string.
 
 use std::io;
 
@@ -9,6 +10,7 @@ use ring::{
     digest::SHA256_OUTPUT_LEN,
     error::Unspecified,
     hkdf::{HKDF_SHA256, Prk, Salt},
+    hmac,
     rand::{SecureRandom, SystemRandom},
     signature::{Ed25519KeyPair, KeyPair},
 };
@@ -19,7 +21,7 @@ use crate::config::{Lookup, invalid_setting, secret_file, setting};
 pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
 
 /// What a derived key protects.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
     /// The workspaces' private handoff signing keys.
     HandoffSigningKey,
@@ -43,6 +45,14 @@ pub enum Purpose {
     BitbucketToken,
     /// The GitLab read-only access tokens that scheduled GitLab tests use.
     GitlabToken,
+    /// The workspace SMTP passwords used to send notification emails.
+    NotificationSmtpPassword,
+    /// The workspace notification destination URLs (Slack, Teams, custom webhooks).
+    NotificationDestinationUrl,
+    /// The workspace custom webhook signing secrets.
+    NotificationWebhookSecret,
+    /// The stateless HMAC key that signs and verifies email unsubscribe tokens.
+    NotificationUnsubscribeKey,
 }
 
 impl Purpose {
@@ -60,6 +70,10 @@ impl Purpose {
             Self::AzureDevopsCredential => b"open-compliance/azure-devops-credential/v1",
             Self::BitbucketToken => b"open-compliance/bitbucket-token/v1",
             Self::GitlabToken => b"open-compliance/gitlab-token/v1",
+            Self::NotificationSmtpPassword => b"open-compliance/notification-smtp-password/v1",
+            Self::NotificationDestinationUrl => b"open-compliance/notification-destination-url/v1",
+            Self::NotificationWebhookSecret => b"open-compliance/notification-webhook-secret/v1",
+            Self::NotificationUnsubscribeKey => b"open-compliance/notification-unsubscribe-key/v1",
         }
     }
 }
@@ -88,6 +102,14 @@ impl EncryptionSecret {
         LessSafeKey::new(key)
     }
 
+    /// The HMAC-SHA256 key for `purpose`.
+    pub fn hmac_key(&self, purpose: Purpose) -> hmac::Key {
+        self.0
+            .expand(&[purpose.info()], hmac::HMAC_SHA256)
+            .map(hmac::Key::from)
+            .expect("an HMAC-SHA256 key length is a valid HKDF-SHA256 output length")
+    }
+
     /// Returns true when `sealed` opens under this secret's derived key for `purpose` and `aad`,
     /// wiping the plaintext buffer immediately without exposing any secret bytes.
     pub fn can_open(&self, purpose: Purpose, aad: &[u8], sealed: &[u8]) -> bool {
@@ -108,7 +130,12 @@ impl EncryptionSecret {
             | Purpose::MongodbAtlasSecret
             | Purpose::AzureDevopsCredential
             | Purpose::BitbucketToken
-            | Purpose::GitlabToken => (!plain.is_empty()).then_some(()),
+            | Purpose::GitlabToken
+            | Purpose::NotificationSmtpPassword
+            | Purpose::NotificationDestinationUrl
+            | Purpose::NotificationWebhookSecret => (!plain.is_empty()).then_some(()),
+            // Stateless HMAC key for email unsubscribe tokens; never sealed at rest.
+            Purpose::NotificationUnsubscribeKey => None,
         })
         .is_some()
     }
@@ -250,5 +277,100 @@ mod tests {
         )
         .unwrap();
         assert!(!secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_bad_pkcs8));
+    }
+
+    #[test]
+    fn notification_purposes_roundtrip_and_isolate_purpose_and_aad() {
+        let secret = EncryptionSecret::from_bytes(&[11; SHA256_OUTPUT_LEN]);
+        let wrong_secret = EncryptionSecret::from_bytes(&[12; SHA256_OUTPUT_LEN]);
+
+        let cases = [
+            (
+                Purpose::NotificationSmtpPassword,
+                b"ws-1\0smtp".as_slice(),
+                b"ws-2\0smtp".as_slice(),
+                b"smtp-secret-value".as_slice(),
+                Purpose::NotificationDestinationUrl,
+            ),
+            (
+                Purpose::NotificationDestinationUrl,
+                b"ws-1\0dest\042".as_slice(),
+                b"ws-1\0dest\043".as_slice(),
+                b"https://hooks.slack.com/services/T000/B000/XXX".as_slice(),
+                Purpose::NotificationWebhookSecret,
+            ),
+            (
+                Purpose::NotificationWebhookSecret,
+                b"ws-1\0whsec\042".as_slice(),
+                b"ws-1\0dest\042".as_slice(),
+                b"whsec-signing-secret-value".as_slice(),
+                Purpose::NotificationSmtpPassword,
+            ),
+        ];
+
+        for (purpose, aad, wrong_aad, plain, other_purpose) in cases {
+            let key = secret.key(purpose);
+            let wrong_key = wrong_secret.key(purpose);
+            let other_key = secret.key(other_purpose);
+            let unsub_key = secret.key(Purpose::NotificationUnsubscribeKey);
+            let slack_key = secret.key(Purpose::SlackUserToken);
+
+            let sealed = seal(&key, aad, plain).unwrap();
+            let opened = open(&key, aad, &sealed, |bytes| Some(bytes.to_vec())).unwrap();
+            assert_eq!(opened, plain);
+            assert!(secret.can_open(purpose, aad, &sealed));
+
+            // Wrong encryption secret fails.
+            assert!(open(&wrong_key, aad, &sealed, |_| Some(())).is_none());
+            assert!(!wrong_secret.can_open(purpose, aad, &sealed));
+
+            // Wrong AAD fails.
+            assert!(open(&key, wrong_aad, &sealed, |_| Some(())).is_none());
+            assert!(!secret.can_open(purpose, wrong_aad, &sealed));
+
+            // Cross-purpose keys fail.
+            assert!(open(&other_key, aad, &sealed, |_| Some(())).is_none());
+            assert!(!secret.can_open(other_purpose, aad, &sealed));
+            assert!(open(&unsub_key, aad, &sealed, |_| Some(())).is_none());
+            assert!(open(&slack_key, aad, &sealed, |_| Some(())).is_none());
+
+            // Tampered ciphertext fails.
+            let mut tampered = sealed.clone();
+            let last = tampered.last_mut().unwrap();
+            *last ^= 0x01;
+            assert!(open(&key, aad, &tampered, |_| Some(())).is_none());
+            assert!(!secret.can_open(purpose, aad, &tampered));
+
+            // Empty plaintext is rejected by can_open.
+            let empty = seal(&key, aad, b"").unwrap();
+            assert!(!secret.can_open(purpose, aad, &empty));
+        }
+    }
+
+    #[test]
+    fn unsubscribe_hmac_key_verifies_and_isolates_purpose_and_secret() {
+        let secret = EncryptionSecret::from_bytes(&[13; SHA256_OUTPUT_LEN]);
+        let wrong_secret = EncryptionSecret::from_bytes(&[14; SHA256_OUTPUT_LEN]);
+        let payload = b"ws-1\0member-1\0work_digest\01\01700000000";
+        let wrong_payload = b"ws-2\0member-1\0work_digest\01\01700000000";
+
+        let key = secret.hmac_key(Purpose::NotificationUnsubscribeKey);
+        let wrong_key = wrong_secret.hmac_key(Purpose::NotificationUnsubscribeKey);
+        let other_key = secret.hmac_key(Purpose::NotificationWebhookSecret);
+        let tag = hmac::sign(&key, payload);
+        assert!(hmac::verify(&key, payload, tag.as_ref()).is_ok());
+        assert!(hmac::verify(&key, wrong_payload, tag.as_ref()).is_err());
+        assert!(hmac::verify(&wrong_key, payload, tag.as_ref()).is_err());
+        assert!(hmac::verify(&other_key, payload, tag.as_ref()).is_err());
+
+        // NotificationUnsubscribeKey is an HMAC purpose, never a sealed-at-rest DB column.
+        let unsub_aad = b"ws-1\0unsub";
+        let sealed = seal(
+            &secret.key(Purpose::NotificationUnsubscribeKey),
+            unsub_aad,
+            b"synthetic",
+        )
+        .unwrap();
+        assert!(!secret.can_open(Purpose::NotificationUnsubscribeKey, unsub_aad, &sealed));
     }
 }

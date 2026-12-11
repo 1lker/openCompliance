@@ -729,3 +729,328 @@ async fn verify_recovery_warns_when_encryption_secret_is_missing_invalid_or_wron
     )
     .await;
 }
+
+/// Verifies `verify-recovery` checks all three notification sealed columns
+/// (`workspace_smtp_config.sealed_password`, `notification_destinations.sealed_url`, and
+/// `notification_destinations.sealed_signing_secret`), passes on valid rows, detects tampering,
+/// wrong AAD, or wrong purpose on each column individually, and never leaks secrets (IAN-777).
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn verify_recovery_verifies_notification_sealed_secrets_and_detects_tampering() {
+    let base_url = std::env::var(TEST_DATABASE).unwrap();
+    let base_parsed = Url::parse(&base_url).unwrap();
+    let mut admin = base_parsed.clone();
+    admin.set_path("/postgres");
+    ScratchDatabase::run_with_options(
+        admin.as_str(),
+        "ian777_verify",
+        5,
+        |pool, options| async move {
+            let mut db_parsed = base_parsed;
+            db_parsed.set_path(&format!("/{}", options.get_database().unwrap()));
+            let db_url = db_parsed.to_string();
+            open_compliance_migrations::MIGRATOR
+                .run(&pool)
+                .await
+                .unwrap();
+
+            let temp = tempfile::tempdir().unwrap();
+            let good_secret_text = "ian777-good-encryption-secret-sentinel-0123456789abcdef";
+            let wrong_secret_text = "ian777-wrong-encryption-secret-sentinel-fedcba9876543210";
+            let short_secret_text = "too-short-secret-sentinel";
+            let smtp_password_text = "smtp-ian777-password-sentinel-must-not-leak";
+            let slack_url_text = "https://hooks.slack.com/services/T000/B000/ian777-sentinel";
+            let webhook_url_text = "https://hooks.example.com/compliance/ian777-sentinel";
+            let webhook_secret_text = "whsec-ian777-signing-secret-sentinel-must-not-leak";
+
+            let good_secret_file = temp.path().join("good-secret");
+            let wrong_secret_file = temp.path().join("wrong-secret");
+            let short_secret_file = temp.path().join("short-secret");
+            write_private_file(&good_secret_file, &format!("{good_secret_text}\n"));
+            write_private_file(&wrong_secret_file, &format!("{wrong_secret_text}\n"));
+            write_private_file(&short_secret_file, &format!("{short_secret_text}\n"));
+
+            let sentinels = [
+                good_secret_text,
+                wrong_secret_text,
+                short_secret_text,
+                smtp_password_text,
+                slack_url_text,
+                webhook_url_text,
+                webhook_secret_text,
+            ];
+            let check_verify = |secret_file: Option<&std::path::Path>,
+                                expected_status: &str,
+                                expect_warning: bool| {
+                let mut env_vars = Vec::new();
+                if let Some(path) = secret_file {
+                    env_vars.push((
+                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                        path.to_str().unwrap(),
+                    ));
+                }
+                let (code, stdout, stderr) = run_api_cli(&db_url, &["verify-recovery"], &env_vars);
+                assert_eq!(
+                    code, 0,
+                    "verify-recovery ({expected_status}) failed: {stdout} / {stderr}"
+                );
+                if expect_warning {
+                    assert!(
+                        stderr.contains("WARNING:")
+                            && stderr.contains("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE"),
+                        "expected warning on stderr for {expected_status}, got: {stderr}"
+                    );
+                } else {
+                    assert!(
+                        stderr.is_empty(),
+                        "expected no warning on stderr for {expected_status}, got: {stderr}"
+                    );
+                }
+                let report: Value = serde_json::from_str(&stdout).unwrap();
+                assert_eq!(report["database"], "current");
+                assert_eq!(report["transientSignIn"], "absent");
+                assert_eq!(report["encryptionSecret"], expected_status);
+                for sentinel in sentinels {
+                    assert!(
+                        !stdout.contains(sentinel) && !stderr.contains(sentinel),
+                        "verify-recovery leaked secret material"
+                    );
+                }
+            };
+            let tamper_byte = |bytes: &[u8]| {
+                let mut out = bytes.to_vec();
+                let last = out.last_mut().unwrap();
+                *last ^= 0x01;
+                out
+            };
+
+            let workspace = "ws-ian777";
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+
+            // 1. SMTP config with sealed_password = NULL does not require the encryption secret.
+            sqlx::query(
+                "INSERT INTO workspace_smtp_config
+                 (workspace_id, host, port, security, from_address, username, sealed_password,
+                  updated_by_member_id)
+                 VALUES ($1, 'smtp.example.com', 587, 'starttls', 'alerts@example.com', 'mailer',
+                         NULL, 'admin')",
+            )
+            .bind(workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(None, "not_referenced", false);
+
+            // 2. Populate valid sealed values across all three columns:
+            //    - workspace_smtp_config.sealed_password
+            //    - notification_destinations (slack: sealed_url only)
+            //    - notification_destinations (webhook: sealed_url + sealed_signing_secret)
+            let good_secret = EncryptionSecret::from_bytes(good_secret_text.as_bytes());
+            let sealed_smtp_password = server_secret::seal(
+                &good_secret.key(Purpose::NotificationSmtpPassword),
+                format!("{workspace}\0smtp").as_bytes(),
+                smtp_password_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "UPDATE workspace_smtp_config SET sealed_password = $2 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .bind(&sealed_smtp_password)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let slack_id: i64 = 10;
+            let sealed_slack_url = server_secret::seal(
+                &good_secret.key(Purpose::NotificationDestinationUrl),
+                format!("{workspace}\0dest\0{slack_id}").as_bytes(),
+                slack_url_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO notification_destinations
+                 (workspace_id, id, name, kind, target_hint, sealed_url, sealed_signing_secret,
+                  events, created_by_member_id, updated_by_member_id)
+                 VALUES ($1, $2, 'Security alerts', 'slack', 'hooks.slack.com/services/.../XXX',
+                         $3, NULL, ARRAY['check_failed'], 'admin', 'admin')",
+            )
+            .bind(workspace)
+            .bind(slack_id)
+            .bind(&sealed_slack_url)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let webhook_id: i64 = 20;
+            let sealed_webhook_url = server_secret::seal(
+                &good_secret.key(Purpose::NotificationDestinationUrl),
+                format!("{workspace}\0dest\0{webhook_id}").as_bytes(),
+                webhook_url_text.as_bytes(),
+            )
+            .unwrap();
+            let sealed_webhook_secret = server_secret::seal(
+                &good_secret.key(Purpose::NotificationWebhookSecret),
+                format!("{workspace}\0whsec\0{webhook_id}").as_bytes(),
+                webhook_secret_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO notification_destinations
+                 (workspace_id, id, name, kind, target_hint, sealed_url, sealed_signing_secret,
+                  events, created_by_member_id, updated_by_member_id)
+                 VALUES ($1, $2, 'Pager bridge', 'webhook', 'hooks.example.com/compliance',
+                         $3, $4, ARRAY['check_failed', 'connector_attention'], 'admin', 'admin')",
+            )
+            .bind(workspace)
+            .bind(webhook_id)
+            .bind(&sealed_webhook_url)
+            .bind(&sealed_webhook_secret)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            check_verify(None, "secret_required", true);
+            check_verify(Some(&short_secret_file), "invalid_secret", true);
+            check_verify(Some(&wrong_secret_file), "unverified", true);
+            check_verify(Some(&good_secret_file), "verified", false);
+
+            // 3. Tamper workspace_smtp_config.sealed_password (ciphertext flip + wrong AAD).
+            let tampered_smtp = tamper_byte(&sealed_smtp_password);
+            sqlx::query(
+                "UPDATE workspace_smtp_config SET sealed_password = $2 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .bind(&tampered_smtp)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "unverified", true);
+
+            let wrong_aad_smtp = server_secret::seal(
+                &good_secret.key(Purpose::NotificationSmtpPassword),
+                format!("{workspace}\0wrong").as_bytes(),
+                smtp_password_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "UPDATE workspace_smtp_config SET sealed_password = $2 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .bind(&wrong_aad_smtp)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "unverified", true);
+
+            sqlx::query(
+                "UPDATE workspace_smtp_config SET sealed_password = $2 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .bind(&sealed_smtp_password)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "verified", false);
+
+            // 4. Tamper notification_destinations.sealed_url (ciphertext flip + wrong ID in AAD).
+            let tampered_url = tamper_byte(&sealed_slack_url);
+            sqlx::query(
+                "UPDATE notification_destinations
+                 SET sealed_url = $3
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(slack_id)
+            .bind(&tampered_url)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "unverified", true);
+
+            let wrong_aad_url = server_secret::seal(
+                &good_secret.key(Purpose::NotificationDestinationUrl),
+                format!("{workspace}\0dest\0999").as_bytes(),
+                slack_url_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "UPDATE notification_destinations
+                 SET sealed_url = $3
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(slack_id)
+            .bind(&wrong_aad_url)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "unverified", true);
+
+            sqlx::query(
+                "UPDATE notification_destinations
+                 SET sealed_url = $3
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(slack_id)
+            .bind(&sealed_slack_url)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "verified", false);
+
+            // 5. Tamper notification_destinations.sealed_signing_secret (flip + wrong purpose).
+            let tampered_whsec = tamper_byte(&sealed_webhook_secret);
+            sqlx::query(
+                "UPDATE notification_destinations
+                 SET sealed_signing_secret = $3
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(webhook_id)
+            .bind(&tampered_whsec)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "unverified", true);
+
+            let wrong_purpose_whsec = server_secret::seal(
+                &good_secret.key(Purpose::NotificationDestinationUrl),
+                format!("{workspace}\0whsec\0{webhook_id}").as_bytes(),
+                webhook_secret_text.as_bytes(),
+            )
+            .unwrap();
+            sqlx::query(
+                "UPDATE notification_destinations
+                 SET sealed_signing_secret = $3
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(webhook_id)
+            .bind(&wrong_purpose_whsec)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "unverified", true);
+
+            sqlx::query(
+                "UPDATE notification_destinations
+                 SET sealed_signing_secret = $3
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace)
+            .bind(webhook_id)
+            .bind(&sealed_webhook_secret)
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "verified", false);
+        },
+    )
+    .await;
+}
