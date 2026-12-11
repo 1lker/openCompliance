@@ -125,11 +125,11 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const github = connectors.getByRole("listitem").filter({ hasText: "GitHub App" }).first();
-  // A connector probe that failed is a failing connection: the attention form in the error tone.
-  await expect(github.locator('[data-status-form="failure"]')).toBeVisible();
+  // A connector probe that failed is a failing connection: a badge in the error tone.
+  await expect(github.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(github).not.toContainText("Failed");
   await expect(github).toContainText(scopeHint);
-  // Each connector state takes its own form: on when connected, attention when broken, a plain word when not set up.
+  // Each connector state takes its own form: on when connected, a badge when broken, a plain word when not set up.
   await expect(connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).locator('[data-status-form="plain"]')).toBeVisible();
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).locator('[data-status-form="on"]')).toBeVisible();
   const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
@@ -426,7 +426,7 @@ test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their m
   await expect(entra.locator("[data-mark]")).toHaveCount(1);
 
   const okta = connectors.getByRole("listitem").filter({ hasText: "Okta connection" });
-  await expect(okta.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(okta.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(okta.locator("[data-mark]")).toHaveCount(1);
   const oktaSetting = okta.locator("code", { hasText: "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE" });
   await expect(oktaSetting).toHaveCount(1);
@@ -437,7 +437,7 @@ test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their m
   await expect(rippling.locator("[data-mark]")).toHaveCount(1);
 
   const jumpcloud = connectors.getByRole("listitem").filter({ hasText: "JumpCloud connection" });
-  await expect(jumpcloud.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jumpcloud.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(jumpcloud.locator("[data-mark]")).toHaveCount(1);
   await expect(jumpcloud.locator("code", { hasText: "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE" })).toHaveCount(1);
 
@@ -486,7 +486,7 @@ test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, co
   await expect(supabase.locator("code", { hasText: "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE" })).toHaveCount(1);
 
   const vercel = connectors.getByRole("listitem").filter({ hasText: "Vercel connection" });
-  await expect(vercel.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(vercel.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(vercel.locator("[data-mark]")).toHaveCount(1);
   await expect(vercel.locator("code", { hasText: "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE" })).toHaveCount(1);
 
@@ -495,7 +495,7 @@ test("lists Supabase, Vercel, Cloudflare and Netlify probes with their marks, co
   await expect(cloudflare.locator("[data-mark]")).toHaveCount(1);
 
   const netlify = connectors.getByRole("listitem").filter({ hasText: "Netlify connection" });
-  await expect(netlify.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(netlify.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(netlify.locator("[data-mark]")).toHaveCount(1);
   await expect(netlify.locator("code", { hasText: "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE" })).toHaveCount(1);
 
@@ -539,12 +539,12 @@ test("lists Heroku, Render, DigitalOcean and MongoDB Atlas probes with their mar
   await expect(heroku.locator("[data-mark]")).toHaveCount(1);
 
   const render = connectors.getByRole("listitem").filter({ hasText: "Render connection" });
-  await expect(render.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(render.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(render.locator("[data-mark]")).toHaveCount(1);
   await expect(render.locator("code", { hasText: "OPEN_COMPLIANCE_RENDER_TOKEN_FILE" })).toHaveCount(1);
 
   const digitalocean = connectors.getByRole("listitem").filter({ hasText: "DigitalOcean connection" });
-  await expect(digitalocean.locator('[data-status-form="attention"]')).toBeVisible();
+  await expect(digitalocean.locator('[data-status-tone="warning"]')).toBeVisible();
   await expect(digitalocean.locator("[data-mark]")).toHaveCount(1);
 
   const atlas = connectors.getByRole("listitem").filter({ hasText: "MongoDB Atlas connection" });
@@ -588,7 +588,7 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
   await expect(intune.locator("[data-mark]")).toHaveCount(1);
 
   const jamfPro = connectors.getByRole("listitem").filter({ hasText: "Jamf Pro connection" });
-  await expect(jamfPro.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jamfPro.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(jamfPro.locator("[data-mark]")).toHaveCount(1);
   await expect(jamfPro.locator("code", { hasText: "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE" })).toHaveCount(1);
 
@@ -601,7 +601,7 @@ test("lists Microsoft Intune and Jamf Pro probes with their marks, connection st
   await expect(jamfWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const kandji = connectors.getByRole("listitem").filter({ hasText: "Kandji (Iru) connection" });
-  await expect(kandji.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(kandji.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(kandji.locator("[data-mark]")).toHaveCount(1);
   await expect(kandji.locator("code", { hasText: "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE" })).toHaveCount(1);
 
@@ -636,7 +636,7 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(ado.locator("[data-mark]")).toHaveCount(1);
 
   const bitbucket = connectors.getByRole("listitem").filter({ hasText: "Bitbucket Cloud connection" });
-  await expect(bitbucket.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(bitbucket.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(bitbucket.locator("[data-mark]")).toHaveCount(1);
   await expect(bitbucket.locator("code", { hasText: "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE" })).toHaveCount(1);
 
@@ -735,7 +735,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(falconWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const defender = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connection" });
-  await expect(defender.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(defender.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(defender.locator("[data-mark]")).toHaveCount(1);
   await expect(defender.locator("code", { hasText: "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE" })).toHaveCount(1);
 
@@ -744,7 +744,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const datadog = connectors.getByRole("listitem").filter({ hasText: "Datadog connection" });
-  await expect(datadog.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(datadog.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(datadog.locator("[data-mark]")).toHaveCount(1);
   await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE" })).toHaveCount(1);
   await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE" })).toHaveCount(1);
@@ -754,7 +754,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(datadogWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const knowbe4 = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connection" });
-  await expect(knowbe4.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(knowbe4.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(knowbe4.locator("[data-mark]")).toHaveCount(1);
   await expect(knowbe4.locator("code", { hasText: "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE" })).toHaveCount(1);
 
@@ -763,7 +763,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(knowbe4Workspace.locator("[data-mark]")).toHaveCount(1);
 
   const onePassword = connectors.getByRole("listitem").filter({ hasText: "1Password connection" });
-  await expect(onePassword.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(onePassword.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(onePassword.locator("[data-mark]")).toHaveCount(1);
   await expect(onePassword.locator("code", { hasText: "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE" })).toHaveCount(1);
 
@@ -772,7 +772,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(onePasswordWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const pagerduty = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connection" });
-  await expect(pagerduty.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(pagerduty.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(pagerduty.locator("[data-mark]")).toHaveCount(1);
   await expect(pagerduty.locator("code", { hasText: "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE" })).toHaveCount(1);
 
@@ -789,7 +789,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(bamboohrWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const deel = connectors.getByRole("listitem").filter({ hasText: "Deel connection" });
-  await expect(deel.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(deel.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(deel.locator("[data-mark]")).toHaveCount(1);
   await expect(deel.locator("code", { hasText: "OPEN_COMPLIANCE_DEEL_TOKEN_FILE" })).toHaveCount(1);
 
@@ -798,7 +798,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(deelWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const jira = connectors.getByRole("listitem").filter({ hasText: "Jira Cloud connection" });
-  await expect(jira.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(jira.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(jira.locator("[data-mark]")).toHaveCount(1);
   await expect(jira.locator("code", { hasText: "OPEN_COMPLIANCE_JIRA_TOKEN_FILE" })).toHaveCount(1);
 
@@ -807,7 +807,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(jiraWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const linear = connectors.getByRole("listitem").filter({ hasText: "Linear connection" });
-  await expect(linear.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(linear.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(linear.locator("[data-mark]")).toHaveCount(1);
   await expect(linear.locator("code", { hasText: "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE" })).toHaveCount(1);
 
@@ -816,7 +816,7 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   await expect(linearWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const snyk = connectors.getByRole("listitem").filter({ hasText: "Snyk connection" });
-  await expect(snyk.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(snyk.locator('[data-status-tone="error"]')).toBeVisible();
   await expect(snyk.locator("[data-mark]")).toHaveCount(1);
   await expect(snyk.locator("code", { hasText: "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE" })).toHaveCount(1);
 

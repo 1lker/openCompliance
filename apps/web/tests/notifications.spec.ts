@@ -79,7 +79,7 @@ test("shows an operator the channels, reminder settings and every delivery by pe
 
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
   const channelList = page.getByRole("list", { name: "Notification channels" });
-  await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="attention"]')).toBeVisible();
+  await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-tone="warning"]')).toBeVisible();
   await expect(channelList.getByRole("listitem").filter({ hasText: "Webhook" }).locator('[data-status-form="on"]')).toBeVisible();
   await expect(page.getByText("Within 3 days")).toBeVisible();
   await expect(page.getByText(/first retry after 5 minutes/)).toBeVisible();

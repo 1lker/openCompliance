@@ -12,33 +12,33 @@ const statusPath = "**/api/connectors/google-workspace/status";
 
 type Facts = Pick<Connector, "health" | "healthReason" | "lastCompleteRunAt" | "lastRunCoverage">;
 
-/** Every connection state the inventory can report for an enabled connector, with the form its mark takes. */
-const states: { name: string; facts: Facts; form: string }[] = [
+/** Every connection state the inventory can report for an enabled connector, with the mark it takes. */
+const states: { name: string; facts: Facts; mark: string }[] = [
   {
     name: "configured and never checked",
     facts: { health: "unchecked", healthReason: null, lastCompleteRunAt: null, lastRunCoverage: null },
-    form: "on",
+    mark: '[data-status-form="on"]',
   },
-  { name: "verified", facts: { health: "healthy", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "complete" }, form: "on" },
+  { name: "verified", facts: { health: "healthy", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "complete" }, mark: '[data-status-form="on"]' },
   {
     name: "refused, as after the installation or the grant was removed",
     facts: { health: "failing", healthReason: "missing_permission", lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "failure",
+    mark: '[data-status-tone="error"]',
   },
   {
     name: "unreachable",
     facts: { health: "failing", healthReason: "source_unavailable", lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "failure",
+    mark: '[data-status-tone="error"]',
   },
   {
     name: "refused credentials",
     facts: { health: "failing", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "failure",
+    mark: '[data-status-tone="error"]',
   },
   {
     name: "rate limited",
     facts: { health: "degraded", healthReason: "rate_limit", lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "attention",
+    mark: '[data-status-tone="warning"]',
   },
 ];
 
@@ -157,11 +157,11 @@ test("GitHub shows each connection state distinctly, with its mark and the reaso
   let item = connector("github", states[0]!.facts);
   await openGitHub(page, () => item);
   const shown = new Set<string>();
-  for (const { facts, form } of states) {
+  for (const { facts, mark } of states) {
     item = connector("github", facts);
     await page.reload();
     const connection = fact(page, "Connection");
-    await expect(connection.locator(`[data-status-form="${form}"]`)).toHaveCount(1);
+    await expect(connection.locator(mark)).toHaveCount(1);
     shown.add(await words(page, "Connection"));
     // A complete run is the time the connection was last verified; one that never ran says so.
     await expect(fact(page, "Last complete run").locator("time")).toHaveCount(facts.lastCompleteRunAt ? 1 : 0);
