@@ -4,7 +4,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -66,6 +65,7 @@ import {
 } from "./route";
 import {
   DPIA_STATUSES,
+  PROCESSING_ROLES,
   REVIEW_STATES,
   dpiaStatusLabels,
   legalBasisLabels,
@@ -319,12 +319,19 @@ export default function ProcessingActivitiesPage({
       width: proportional(1, { minWidth: 0 }),
       renderCell: (activity) => (
         <ItemLines>
-          <Link
-            href={buildRecordHref(activity.id, { from: returnQuery || undefined })}
-            aria-current={route.peekId === activity.id ? "true" : undefined}
-          >
-            {activity.name}
-          </Link>
+          <InlineRow justify="between" vAlign="start">
+            <Link
+              href={buildRecordHref(activity.id, { from: returnQuery || undefined })}
+              aria-current={route.peekId === activity.id ? "true" : undefined}
+            >
+              {activity.name}
+            </Link>
+            <MoreMenu
+              label={`More actions for ${activity.name}`}
+              alignment="end"
+              items={rowMenuItems(activity)}
+            />
+          </InlineRow>
           <InlineFacts
             items={[
               processingRoleLabels[activity.role],
@@ -492,19 +499,18 @@ export default function ProcessingActivitiesPage({
         onKeyDown={searchBox.onKeyDown}
       />
 
-      <SegmentedControl
+      <Selector
         label="Role"
-        value={route.role ?? "all"}
-        onChange={(value) => {
-          const nextRole: ProcessingRole | undefined =
-            value === "controller" || value === "processor" ? value : undefined;
-          updateFilters({ role: nextRole });
-        }}
-      >
-        <SegmentedControlItem value="all" label="All" />
-        <SegmentedControlItem value="controller" label="Controller" />
-        <SegmentedControlItem value="processor" label="Processor" />
-      </SegmentedControl>
+        isLabelHidden
+        placeholder="Role"
+        hasClear
+        value={route.role ?? null}
+        options={PROCESSING_ROLES.map((role) => ({ value: role, label: processingRoleLabels[role] }))}
+        onChange={(value) =>
+          updateFilters({
+            role: value === "controller" || value === "processor" ? (value as ProcessingRole) : undefined,
+          })}
+      />
 
       <Selector
         label="Review status"
@@ -826,13 +832,6 @@ export default function ProcessingActivitiesPage({
           headingLevel={2}
           title="No processing activities yet"
           description="Add your first processing activity to start the GDPR Article 30 register."
-          actions={(
-            <Button
-              label="New processing activity"
-              variant="secondary"
-              onClick={() => setOverlay({ kind: "create" })}
-            />
-          )}
         />
       ) : hasLoaded ? (
         <EmptyState

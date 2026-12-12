@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
@@ -21,7 +20,6 @@ import {
 import { useProcessingActivityDetailQuery } from "./queries";
 import { buildRecordHref } from "./route";
 import {
-  dpiaStatusLabels,
   effectiveDpiaStatus,
   formatReviewInterval,
   legalBasisLabels,
@@ -43,7 +41,7 @@ export type PeekAction =
 
 /**
  * Heavy-record peek for a processing activity (DESIGN.md 1.2 & 1.3), composed from `PeekPanel`.
- * Shows lifecycle/review status, at most 6 summary facts, purpose, tab links, Prev/Next (J/K),
+ * Shows lifecycle/review status, summary facts, purpose, Prev/Next (J/K),
  * MoreMenu single-fact actions, and footer `Open full record` + primary action.
  */
 export default function ProcessingActivityPeek({
@@ -75,9 +73,6 @@ export default function ProcessingActivityPeek({
   const ownerSave = useActivityOwnerSave(access);
 
   const fullRecordHref = buildRecordHref(activityId, { from: returnQuery || undefined });
-  const dpiaTabHref = buildRecordHref(activityId, { tab: "dpia", from: returnQuery || undefined });
-  const revisionsTabHref = buildRecordHref(activityId, { tab: "revisions", from: returnQuery || undefined });
-  const activityTabHref = buildRecordHref(activityId, { tab: "activity", from: returnQuery || undefined });
 
   const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
   const displayDpiaStatus = activity ? effectiveDpiaStatus(activity.dpiaStatus, currentDpia) : "unscreened";
@@ -100,6 +95,14 @@ export default function ProcessingActivityPeek({
             ]
           : [{ label: "Reactivate activity", onClick: () => onAction("reactivate", activity) }]),
       ]
+    : [];
+
+  const linkedRecords = activity
+    ? [
+      activity.processors.length > 0 && `${activity.processors.length} ${activity.processors.length === 1 ? "processor" : "processors"}`,
+      activity.securityMeasures.length > 0 && `${activity.securityMeasures.length} ${activity.securityMeasures.length === 1 ? "security measure" : "security measures"}`,
+      activity.systems.length > 0 && `${activity.systems.length} ${activity.systems.length === 1 ? "system" : "systems"}`,
+    ].filter((part): part is string => typeof part === "string")
     : [];
 
   const title = activity?.name ?? (notFound ? "Processing activity not found" : "Processing activity");
@@ -194,50 +197,16 @@ export default function ProcessingActivityPeek({
                   <Text>{activity.retentionPeriod}</Text>
                 </MetadataListItem>
               )}
+              {linkedRecords.length > 0 && (
+                <MetadataListItem label="Linked records">
+                  <Text>{linkedRecords.join(" · ")}</Text>
+                </MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
 
           <PeekBlock title="Purpose">
             <WrittenText>{activity.purpose}</WrittenText>
-          </PeekBlock>
-
-          <PeekBlock title="Record sections">
-            <Rows aria-label="Record sections">
-              <ListItem
-                href={fullRecordHref}
-                label="Details"
-                endContent={(
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {activity.processors.length + activity.securityMeasures.length + activity.systems.length} linked
-                  </Text>
-                )}
-              />
-              <ListItem
-                href={dpiaTabHref}
-                label="DPIA"
-                endContent={(
-                  <Text type="supporting" color="secondary">
-                    {currentDpia
-                      ? `Version ${currentDpia.version}`
-                      : dpiaStatusLabels[displayDpiaStatus]}
-                  </Text>
-                )}
-              />
-              <ListItem
-                href={revisionsTabHref}
-                label="Revisions"
-                endContent={(
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {activity.revision}
-                  </Text>
-                )}
-              />
-              <ListItem
-                href={activityTabHref}
-                label="Activity"
-                endContent={<Text type="supporting" color="secondary">History</Text>}
-              />
-            </Rows>
           </PeekBlock>
         </>
       ) : null}

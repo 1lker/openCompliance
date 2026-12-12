@@ -27,7 +27,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineRow,
+  InlineFacts,
   ItemLines,
   Page,
   PageFailure,
@@ -158,26 +158,23 @@ function DetailsTab({
               </MetadataListItem>
             )}
             <MetadataListItem label="Review cadence">
-              <ItemLines>
-                <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
-                {activity.lastReviewedOn && (
-                  <Text type="supporting" color="secondary">
-                    Last reviewed <DateText value={activity.lastReviewedOn} />
-                  </Text>
-                )}
-              </ItemLines>
+              <InlineFacts
+                tone="body"
+                items={[
+                  formatReviewInterval(activity.reviewIntervalDays),
+                  activity.lastReviewedOn ? <>Last reviewed <DateText value={activity.lastReviewedOn} /></> : null,
+                ]}
+              />
             </MetadataListItem>
             <MetadataListItem label="Current revision">
-              <ItemLines>
-                <InlineRow>
-                  <Text>Revision {activity.revision}</Text>
-                  <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-                  <Person person={activity.revisedBy} inline />
-                </InlineRow>
-                <Text type="supporting" color="secondary">
-                  <DateText value={activity.revisedAt} withTime />
-                </Text>
-              </ItemLines>
+              <InlineFacts
+                tone="body"
+                items={[
+                  `Revision ${activity.revision}`,
+                  <Person key="by" person={activity.revisedBy} inline />,
+                  <DateText key="at" value={activity.revisedAt} withTime />,
+                ]}
+              />
             </MetadataListItem>
           </Facts>
 
@@ -232,47 +229,42 @@ function DetailsTab({
         <Region title="Linked records">
           <Facts placement="pane">
             {activity.processors.length > 0 && (
-              <MetadataListItem label="Processors (vendors)">
+              <MetadataListItem label="Processors">
                 <TightStack>
                   {activity.processors.map((vendor) => (
-                    <InlineRow key={vendor.id}>
-                      <OriginScope origin={activity.name}>
-                        <Link
-                          href={vendorHref(vendor.id)}
-                          hasUnderline
-                          aria-current={
-                            useHeavyPeek && activeLinkedPeek?.kind === "vendor" && activeLinkedPeek.id === vendor.id
-                              ? "true"
-                              : undefined
-                          }
-                          onClick={useHeavyPeek
-                            ? (event) => onOpenLinked(event, { kind: "vendor", id: vendor.id, title: vendor.name })
-                            : undefined}
-                        >
-                          {vendor.name}
-                        </Link>
-                      </OriginScope>
-                      {vendor.country && (
-                        <>
-                          <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                          <Text as="span" type="supporting" color="secondary">
-                            {vendor.country}
-                          </Text>
-                        </>
-                      )}
-                    </InlineRow>
+                    <InlineFacts
+                      key={vendor.id}
+                      tone="body"
+                      items={[
+                        <OriginScope key="name" origin={activity.name}>
+                          <Link
+                            href={vendorHref(vendor.id)}
+                            aria-current={
+                              useHeavyPeek && activeLinkedPeek?.kind === "vendor" && activeLinkedPeek.id === vendor.id
+                                ? "true"
+                                : undefined
+                            }
+                            onClick={useHeavyPeek
+                              ? (event) => onOpenLinked(event, { kind: "vendor", id: vendor.id, title: vendor.name })
+                              : undefined}
+                          >
+                            {vendor.name}
+                          </Link>
+                        </OriginScope>,
+                        vendor.country,
+                      ]}
+                    />
                   ))}
                 </TightStack>
               </MetadataListItem>
             )}
             {activity.securityMeasures.length > 0 && (
-              <MetadataListItem label="Security measures (controls)">
+              <MetadataListItem label="Security measures">
                 <TightStack>
                   {activity.securityMeasures.map((control) => (
                     <OriginScope key={control.id} origin={activity.name}>
                       <Link
                         href={controlRecordHref(control.id)}
-                        hasUnderline
                         aria-current={
                           useHeavyPeek && activeLinkedPeek?.kind === "control" && activeLinkedPeek.id === control.id
                             ? "true"
@@ -290,37 +282,33 @@ function DetailsTab({
               </MetadataListItem>
             )}
             {activity.systems.length > 0 && (
-              <MetadataListItem label="Systems (program scope)">
+              <MetadataListItem label="Systems">
                 <TightStack>
                   {activity.systems.map((system) => {
                     const kindLabel = Object.hasOwn(scopeKinds, system.kind)
                       ? scopeKinds[system.kind as keyof typeof scopeKinds]
                       : system.kind;
                     return (
-                      <InlineRow key={system.id}>
-                        <OriginScope origin={activity.name}>
-                          <Link
-                            href={scopeHref({ filter: "active", entryId: system.id })}
-                            hasUnderline
-                            aria-current={
-                              activeLinkedPeek?.kind === "scope" && activeLinkedPeek.id === system.id
-                                ? "true"
-                                : undefined
-                            }
-                            onClick={(event) => onOpenLinked(event, { kind: "scope", id: system.id, title: system.name })}
-                          >
-                            {system.name}
-                          </Link>
-                        </OriginScope>
-                        {kindLabel && (
-                          <>
-                            <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                            <Text as="span" type="supporting" color="secondary">
-                              {kindLabel}
-                            </Text>
-                          </>
-                        )}
-                      </InlineRow>
+                      <InlineFacts
+                        key={system.id}
+                        tone="body"
+                        items={[
+                          <OriginScope key="name" origin={activity.name}>
+                            <Link
+                              href={scopeHref({ filter: "active", entryId: system.id })}
+                              aria-current={
+                                activeLinkedPeek?.kind === "scope" && activeLinkedPeek.id === system.id
+                                  ? "true"
+                                  : undefined
+                              }
+                              onClick={(event) => onOpenLinked(event, { kind: "scope", id: system.id, title: system.name })}
+                            >
+                              {system.name}
+                            </Link>
+                          </OriginScope>,
+                          kindLabel,
+                        ]}
+                      />
                     );
                   })}
                 </TightStack>
@@ -384,7 +372,6 @@ function DpiaRecordMetadata({
                 <OriginScope key={risk.id} origin={originLabel}>
                   <Link
                     href={riskRecordHref(risk.id)}
-                    hasUnderline
                     aria-current={
                       useHeavyPeek && activeLinkedPeek?.kind === "risk" && activeLinkedPeek.id === risk.id
                         ? "true"
@@ -553,12 +540,7 @@ function DpiaTab({
               </Collapsible>
             </>
           ) : (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="Not screened yet"
-              description="Check whether this activity needs a DPIA (GDPR Art. 35)."
-            />
+            <Text color="secondary">Not screened yet</Text>
           )}
         </ContentStack>
       </Region>
@@ -984,10 +966,10 @@ export default function ProcessingActivityRecordPage({
     }
   }
 
-  const breadcrumbs = (current: string) => (
+  const breadcrumbs = (current?: string) => (
     <Breadcrumbs label="Processing activities navigation">
       <BreadcrumbItem href={backHref}>Processing activities</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
+      {current && <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>}
     </Breadcrumbs>
   );
 
@@ -998,7 +980,7 @@ export default function ProcessingActivityRecordPage({
           headingLevel={2}
           title="Processing activity not found"
           description="It may not exist in this workspace, or you may not have access to it."
-          actions={<Link href={backHref} hasUnderline>Back to processing activities</Link>}
+          actions={<Link href={backHref}>Back to processing activities</Link>}
         />
       </Page>
     );
@@ -1167,7 +1149,7 @@ export default function ProcessingActivityRecordPage({
   return (
     <Page
       type="record"
-      breadcrumbs={breadcrumbs(activity.name)}
+      breadcrumbs={breadcrumbs()}
       title={activity.name}
       status={<ActivityLifecycleText status={activity.status} />}
       description={activity.purpose}
