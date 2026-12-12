@@ -1,10 +1,15 @@
 //! Connection health: an append-only record that never touches stored outcomes.
 
+use open_compliance_core::notification_events::{
+    NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope, emit,
+};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
+use serde_json::{Map, Value};
+use sqlx::{Connection, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{CoverageReason, Provider};
+use crate::access::DEMO_WORKSPACE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -46,22 +51,189 @@ pub struct HealthChange {
     pub reason: Option<CoverageReason>,
 }
 
+/// The human-readable name each connector's screen carries.
+pub(crate) fn provider_display_name(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Github => "GitHub",
+        Provider::GoogleWorkspace => "Google Workspace",
+        Provider::GoogleCloud => "Google Cloud",
+        Provider::Slack => "Slack",
+        Provider::EmailDomain => "Email domains",
+        Provider::Azure => "Azure",
+        Provider::Aws => "AWS",
+        Provider::Entra => "Microsoft Entra ID",
+        Provider::Okta => "Okta",
+        Provider::Rippling => "Rippling",
+        Provider::Jumpcloud => "JumpCloud",
+        Provider::Supabase => "Supabase",
+        Provider::Vercel => "Vercel",
+        Provider::Cloudflare => "Cloudflare",
+        Provider::Netlify => "Netlify",
+        Provider::Heroku => "Heroku",
+        Provider::Render => "Render",
+        Provider::Digitalocean => "DigitalOcean",
+        Provider::MongodbAtlas => "MongoDB Atlas",
+        Provider::Intune => "Microsoft Intune",
+        Provider::JamfPro => "Jamf Pro",
+        Provider::Kandji => "Kandji (Iru)",
+        Provider::AzureDevops => "Azure DevOps",
+        Provider::Bitbucket => "Bitbucket Cloud",
+        Provider::Gitlab => "GitLab",
+        Provider::CrowdstrikeFalcon => "CrowdStrike Falcon",
+        Provider::MicrosoftDefenderEndpoint => "Microsoft Defender for Endpoint",
+        Provider::Datadog => "Datadog",
+        Provider::Knowbe4 => "KnowBe4",
+        Provider::Onepassword => "1Password",
+        Provider::Pagerduty => "PagerDuty",
+        Provider::Bamboohr => "BambooHR",
+        Provider::Deel => "Deel",
+        Provider::Jira => "Jira Cloud",
+        Provider::Linear => "Linear",
+        Provider::Snyk => "Snyk",
+        Provider::PeopleJoins => "People joins",
+    }
+}
+
+/// The canonical web path for each connector's screen.
+pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Github => "/github",
+        Provider::GoogleWorkspace => "/google-workspace",
+        Provider::GoogleCloud => "/google-cloud",
+        Provider::Slack => "/slack",
+        Provider::EmailDomain => "/email-domains",
+        Provider::Azure => "/azure",
+        Provider::Aws => "/aws",
+        Provider::Entra => "/entra",
+        Provider::Okta => "/okta",
+        Provider::Rippling => "/rippling",
+        Provider::Jumpcloud => "/jumpcloud",
+        Provider::Supabase => "/supabase",
+        Provider::Vercel => "/vercel",
+        Provider::Cloudflare => "/cloudflare",
+        Provider::Netlify => "/netlify",
+        Provider::Heroku => "/heroku",
+        Provider::Render => "/render",
+        Provider::Digitalocean => "/digitalocean",
+        Provider::MongodbAtlas => "/mongodb-atlas",
+        Provider::Intune => "/intune",
+        Provider::JamfPro => "/jamf-pro",
+        Provider::Kandji => "/kandji",
+        Provider::AzureDevops => "/azure-devops",
+        Provider::Bitbucket => "/bitbucket",
+        Provider::Gitlab => "/gitlab",
+        Provider::CrowdstrikeFalcon => "/crowdstrike-falcon",
+        Provider::MicrosoftDefenderEndpoint => "/microsoft-defender-endpoint",
+        Provider::Datadog => "/datadog",
+        Provider::Knowbe4 => "/knowbe4",
+        Provider::Onepassword => "/onepassword",
+        Provider::Pagerduty => "/pagerduty",
+        Provider::Bamboohr => "/bamboohr",
+        Provider::Deel => "/deel",
+        Provider::Jira => "/jira",
+        Provider::Linear => "/linear",
+        Provider::Snyk => "/snyk",
+        Provider::PeopleJoins => "/connectors",
+    }
+}
+
+async fn emit_attention_if_transitioned(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    provider: Provider,
+    change: HealthChange,
+    health_event_id: i64,
+    previous_state: Option<HealthState>,
+) -> Result<(), sqlx::Error> {
+    if workspace == DEMO_WORKSPACE
+        || !matches!(change.state, HealthState::Degraded | HealthState::Revoked)
+        || previous_state == Some(change.state)
+    {
+        return Ok(());
+    }
+    let provider_name = provider_display_name(provider);
+    let mut payload = Map::new();
+    payload.insert(
+        "provider".to_owned(),
+        Value::String(provider.as_str().to_owned()),
+    );
+    payload.insert(
+        "providerName".to_owned(),
+        Value::String(provider_name.to_owned()),
+    );
+    payload.insert(
+        "state".to_owned(),
+        Value::String(change.state.as_str().to_owned()),
+    );
+    if let Some(previous) = previous_state {
+        payload.insert(
+            "previousState".to_owned(),
+            Value::String(previous.as_str().to_owned()),
+        );
+    }
+    if let Some(reason) = change.reason {
+        payload.insert(
+            "reason".to_owned(),
+            Value::String(reason.as_str().to_owned()),
+        );
+    }
+    let event = NewNotificationEvent::new(
+        workspace,
+        NotificationEventKind::ConnectorAttention,
+        format!("connector_attention:{}:{health_event_id}", provider.as_str()),
+        NotificationTarget::new(
+            "connector",
+            provider.as_str(),
+            provider_name,
+            provider_connection_path(provider),
+        ),
+        RecipientScope::Workspace,
+    )
+    .with_payload(payload);
+    emit(tx, event).await?;
+    Ok(())
+}
+
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
     change: HealthChange,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO connector_health_events (workspace_id, provider, state, reason)
-         VALUES ($1, $2, $3, $4)",
+    let mut write = connection.begin().await?;
+    let (event_id, previous): (i64, Option<String>) = sqlx::query_as(
+        "WITH previous AS (
+             SELECT state
+             FROM connector_health_events
+             WHERE workspace_id = $1 AND provider = $2
+             ORDER BY id DESC
+             LIMIT 1
+         ),
+         inserted AS (
+             INSERT INTO connector_health_events (workspace_id, provider, state, reason)
+             VALUES ($1, $2, $3, $4)
+             RETURNING id
+         )
+         SELECT inserted.id, previous.state
+         FROM inserted
+         LEFT JOIN previous ON true",
     )
     .bind(workspace)
     .bind(provider.as_str())
     .bind(change.state.as_str())
     .bind(change.reason.map(CoverageReason::as_str))
-    .execute(connection)
+    .fetch_one(&mut *write)
     .await?;
+    emit_attention_if_transitioned(
+        &mut write,
+        workspace,
+        provider,
+        change,
+        event_id,
+        previous.as_deref().and_then(HealthState::parse),
+    )
+    .await?;
+    write.commit().await?;
     Ok(())
 }
 
@@ -72,20 +244,43 @@ pub async fn record_change(
     provider: Provider,
     change: HealthChange,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO connector_health_events (workspace_id, provider, state, reason)
-         SELECT $1, $2, $3, $4
-         WHERE (SELECT (state, reason) IS NOT DISTINCT FROM ($3, $4)
-                FROM connector_health_events
-                WHERE workspace_id = $1 AND provider = $2
-                ORDER BY id DESC LIMIT 1) IS NOT TRUE",
+    let mut write = connection.begin().await?;
+    let inserted: Option<(i64, Option<String>)> = sqlx::query_as(
+        "WITH previous AS (
+             SELECT state, reason
+             FROM connector_health_events
+             WHERE workspace_id = $1 AND provider = $2
+             ORDER BY id DESC
+             LIMIT 1
+         ),
+         inserted AS (
+             INSERT INTO connector_health_events (workspace_id, provider, state, reason)
+             SELECT $1, $2, $3, $4
+             WHERE (SELECT (state, reason) IS NOT DISTINCT FROM ($3, $4) FROM previous) IS NOT TRUE
+             RETURNING id
+         )
+         SELECT inserted.id, previous.state
+         FROM inserted
+         LEFT JOIN previous ON true",
     )
     .bind(workspace)
     .bind(provider.as_str())
     .bind(change.state.as_str())
     .bind(change.reason.map(CoverageReason::as_str))
-    .execute(connection)
+    .fetch_optional(&mut *write)
     .await?;
+    if let Some((event_id, previous)) = inserted {
+        emit_attention_if_transitioned(
+            &mut write,
+            workspace,
+            provider,
+            change,
+            event_id,
+            previous.as_deref().and_then(HealthState::parse),
+        )
+        .await?;
+    }
+    write.commit().await?;
     Ok(())
 }
 

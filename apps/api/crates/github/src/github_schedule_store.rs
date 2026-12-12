@@ -9,7 +9,11 @@ use crate::{
     access::DEMO_WORKSPACE,
     checks::CheckSummary,
     collection_catch_up::{CoverageLag, Resume, coverage_state},
-    connector_contract::schedule::{INTERVAL_HOURS, LEASE_SECONDS},
+    connector_contract::{
+        Outcome as ContractOutcome, Provider,
+        schedule::{INTERVAL_HOURS, LEASE_SECONDS},
+        store::{CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible},
+    },
     github_approval::{Outcome, RULE_VERSION},
 };
 
@@ -283,6 +287,10 @@ pub(crate) async fn record_run(
     .execute(&mut **transaction)
     .await?;
 
+    if !completion.check_ids.is_empty() && job.workspace != DEMO_WORKSPACE {
+        emit_scheduled_run_check_alerts(transaction, job, &completion.check_ids).await?;
+    }
+
     if !completion.complete {
         sqlx::query(
             "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
@@ -303,6 +311,114 @@ pub(crate) async fn record_run(
         .await?;
     }
     Ok(run_id)
+}
+
+#[derive(FromRow)]
+struct ScheduledRunCheckRow {
+    id: String,
+    title: String,
+    repository: String,
+    status: String,
+    provider: Option<String>,
+    rule_id: Option<String>,
+    target_id: Option<String>,
+    target_name: Option<String>,
+    pull_request: Option<String>,
+}
+
+/// Unifies unprocessed `check_failed` outbox events already emitted during this scheduled run's
+/// window captures onto one per-run `batch_key`, and emits any eligible newly failed or
+/// insufficient-evidence checks linked to the run that were not yet emitted.
+async fn emit_scheduled_run_check_alerts(
+    transaction: &mut Transaction<'_, Postgres>,
+    job: &Job,
+    check_ids: &[String],
+) -> Result<(), sqlx::Error> {
+    let batch_key = format!(
+        "check_failed:github:schedule:{}:{}",
+        job.installation_id,
+        job.due_at.timestamp_micros()
+    );
+    let dedupe_keys: Vec<String> = check_ids
+        .iter()
+        .map(|check_id| check_failed_dedupe_key(check_id))
+        .collect();
+    sqlx::query(
+        "UPDATE notification_events
+         SET batch_key = $2
+         WHERE workspace_id = $1
+           AND event_kind = 'check_failed'
+           AND dedupe_key = ANY($3)
+           AND processed_at IS NULL
+           AND failed_at IS NULL",
+    )
+    .bind(&job.workspace)
+    .bind(&batch_key)
+    .bind(&dedupe_keys)
+    .execute(&mut **transaction)
+    .await?;
+
+    let rows: Vec<ScheduledRunCheckRow> = sqlx::query_as(
+        "SELECT c.id, c.title, c.repository, c.status::text AS status,
+                rec.provider, rec.rule_id, rec.target_id, rec.target_name,
+                CASE WHEN rec.provider = 'github' AND rec.rule_id = 'github.change-approval'
+                      AND jsonb_typeof(rec.record->'run'->'requestedScope') = 'array'
+                      AND jsonb_array_length(rec.record->'run'->'requestedScope') = 1
+                      AND jsonb_typeof(rec.record->'run'->'requestedScope'->0) = 'string'
+                     THEN substring(rec.record->'run'->'requestedScope'->>0 FROM '#([1-9][0-9]*)$')
+                END AS pull_request
+         FROM checks c
+         LEFT JOIN connector_check_records rec
+           ON (rec.workspace_id, rec.check_id) = (c.workspace_id, c.id)
+         WHERE c.workspace_id = $1
+           AND c.id = ANY($2)
+           AND c.tombstoned_at IS NULL
+           AND c.status IN ('failed', 'insufficient_evidence')
+         ORDER BY c.checked_at, c.id",
+    )
+    .bind(&job.workspace)
+    .bind(check_ids)
+    .fetch_all(&mut **transaction)
+    .await?;
+
+    for row in rows {
+        let outcome = match row.status.as_str() {
+            "failed" => ContractOutcome::Failed,
+            "insufficient_evidence" => ContractOutcome::InsufficientEvidence,
+            _ => continue,
+        };
+        let subject = match (
+            row.provider.as_deref().and_then(Provider::parse),
+            row.rule_id.as_deref(),
+            row.target_id.as_deref(),
+            row.target_name.as_deref(),
+        ) {
+            (Some(provider), Some(rule_id), Some(target_id), Some(target_name)) => {
+                CheckAlertSubject::Connector {
+                    provider,
+                    rule_id,
+                    target_id,
+                    target_name,
+                    pull_request: row.pull_request.as_deref().and_then(|n| n.parse().ok()),
+                }
+            }
+            _ => CheckAlertSubject::Standalone {
+                provider: Some(Provider::Github),
+                target_name: &row.repository,
+            },
+        };
+        emit_check_failed_if_eligible(
+            transaction,
+            &job.workspace,
+            &row.id,
+            &row.title,
+            outcome,
+            &batch_key,
+            subject,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Ends a claimed job: the next due time is one interval later, or once the wait a
