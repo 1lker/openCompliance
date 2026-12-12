@@ -2102,3 +2102,78 @@ async fn people_joins_import_pruning_respects_legal_holds_and_latest_id_order() 
         "latest training import must follow ORDER BY id DESC LIMIT 1: {status}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_detail_carries_retention_holders_only_for_members_who_read_retention() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+
+    let admin = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "admin-only",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let contributor = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "contrib-only",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-held",
+        "2026-01-10T00:00:00Z",
+        "alice opened the pull request",
+    )
+    .await;
+
+    let (status, detail) =
+        send_json(&app, Method::GET, "/api/checks/chk-held", &admin, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["blockers"], json!([]), "{detail}");
+
+    let (status, placed) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &admin,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "admin-only",
+            "requestId": "hold-check-detail",
+            "evidenceClass": "connector_receipts",
+            "recordId": "chk-held",
+            "title": "Regulatory inquiry",
+            "reason": "Preserve evidence for the regulator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+
+    let (status, detail) =
+        send_json(&app, Method::GET, "/api/checks/chk-held", &admin, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let blockers = detail["blockers"].as_array().expect("blockers for an administrator");
+    assert_eq!(blockers.len(), 1, "{detail}");
+    assert_eq!(blockers[0]["kind"], "legal_hold", "{detail}");
+    assert_eq!(blockers[0]["label"], "Regulatory inquiry", "{detail}");
+
+    let (status, detail) =
+        send_json(&app, Method::GET, "/api/checks/chk-held", &contributor, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert!(
+        detail.get("blockers").is_none(),
+        "a contributor cannot read record retention status, so the field is absent: {detail}"
+    );
+}

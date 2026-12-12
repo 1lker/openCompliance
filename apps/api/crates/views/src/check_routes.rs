@@ -10,22 +10,26 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
+use open_compliance_audit::evidence_retention::{
+    EvidenceRetentionClass, RetentionBlocker, evaluate_blockers,
+};
+use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
+use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, DEMO_WORKSPACE, Role},
     audit_engagement,
     checks::{
-        self, Check, CheckCursor, CheckDetail, CheckSummaries, CheckSummaryFilters,
+        self, Check, CheckCursor, CheckSummaries, CheckSummaryFilters,
         CollectionPauseNotice, Overview,
         export::{ExportRequest, finish_export, scoped_export},
     },
     connector_contract::Provider,
     errors, github_store, limits, portable_bundle,
     route_guard::{
-        self, ApiRoutes, OWN_CONTROLS, READ_CHECKS_OR_APPROVE,
+        self, ApiRoutes, OWN_CONTROLS, READ_CHECKS_OR_APPROVE, READ_RETENTION,
         Requirement::{Members, MembersOrPublicDemo},
     },
 };
@@ -260,12 +264,41 @@ pub async fn check_detail(
     let retention_due_at = checks::read_retention_due_at(&mut tx, member.as_ref(), &id)
         .await
         .map_err(errors::database_unavailable)?;
+    let blockers = match member.as_ref() {
+        Some(member) if READ_RETENTION.admits(member) => Some(
+            evaluate_blockers(
+                &mut tx,
+                &member.workspace_id,
+                EvidenceRetentionClass::ConnectorReceipts,
+                &id,
+            )
+            .await
+            .map_err(errors::database_unavailable)?,
+        ),
+        _ => None,
+    };
     finish_checks_read(tx, member.as_ref(), Some(&id)).await?;
     Ok(Json(CheckDetail {
         check,
         access: member,
         retention_due_at,
+        blockers,
     }))
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckDetail {
+    pub check: Check,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<access::Member>,
+    /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retention_due_at: Option<DateTime<Utc>>,
+    /// Active holders blocking deletion of this check's receipts; present only for members who
+    /// may read record retention status.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blockers: Option<Vec<RetentionBlocker>>,
 }
 
 async fn begin_checks_read(
