@@ -234,6 +234,9 @@ export function StatusMark(props: StatusMarkProps) {
       );
     }
     // Detail facts sit beside the badge: where one wraps below the badge, `.oc-facts-line` clips its leading "·".
+    // `form="badge"` keeps its separator purely decorative via CSS (`ui.css`) so wrapped detail text never carries
+    // a leading `·` in `textContent`; the other forms keep `.oc-fact-mark` so existing text assertions stay stable.
+    const includeDotText = props.form !== "badge";
     return (
       <HStack
         as="span"
@@ -247,7 +250,7 @@ export function StatusMark(props: StatusMarkProps) {
         <span className="oc-fact">{badge}</span>
         {detailItems.map((item, index) => (
           <Text key={index} type={size} color="secondary" className="oc-fact">
-            <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>
+            {includeDotText && <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>}
             {inWideRegister ? keepWholeUnitsInNode(item) : item}
           </Text>
         ))}
