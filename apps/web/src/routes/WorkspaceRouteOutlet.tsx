@@ -7,9 +7,11 @@ import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBann
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import ConnectorsShell, { isConnectorAreaView } from "../connectors/ConnectorsShell";
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
-import { isSettingsView } from "../settings/sections";
+import { isSettingsView, visibleSettingsSections } from "../settings/sections";
 import SettingsShell from "../settings/SettingsShell";
+import { useIsCompact } from "../ui/breakpoints";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
+import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
@@ -83,9 +85,19 @@ export function WorkspaceRouteError({ error }: ErrorComponentProps) {
 }
 
 export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {
+  const { access } = useWorkspaceRoute();
+  const isCompact = useIsCompact();
   const matchedView = useRouterState({
     select: (state) => viewForPath(state.matches[state.matches.length - 1]?.routeId ?? ""),
   });
+  // Hold the inner-sidebar reservation across `/settings` cold-load redirects and lazy Settings
+  // route resolution so the outer rail starts collapsed on frame 1 instead of animating closed
+  // over the newly mounted Settings section.
+  useReportInnerSidebar(
+    !isCompact
+    && Boolean(access && visibleSettingsSections(access).length > 1)
+    && (view === "settings" || (matchedView !== view && isSettingsView(view))),
+  );
   if (matchedView !== view) return <WorkspacePending view={view} />;
   const outlet = <Outlet />;
   if (isSettingsView(view)) {
