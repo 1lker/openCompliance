@@ -762,11 +762,16 @@ async fn assign_risk_owner(
     owner_member_id: &str,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_rev, current_owner) = sqlx::query_as::<_, (i32, String)>(
-        "SELECT revision, owner_member_id
-         FROM program_risk_snapshots
-         WHERE workspace_id = $1 AND risk_id = $2
-         ORDER BY revision DESC LIMIT 1",
+    let (current_rev, current_owner, closed) = sqlx::query_as::<_, (i32, String, bool)>(
+        "SELECT snapshot.revision, snapshot.owner_member_id, (risk.closed_at IS NOT NULL)
+         FROM program_risks risk
+         JOIN LATERAL (
+             SELECT revision, owner_member_id
+             FROM program_risk_snapshots
+             WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
+             ORDER BY revision DESC LIMIT 1
+         ) snapshot ON TRUE
+         WHERE risk.workspace_id = $1 AND risk.id = $2",
     )
     .bind(&member.workspace_id)
     .bind(risk_id)
@@ -774,6 +779,9 @@ async fn assign_risk_owner(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if closed {
+        return Ok(Some(BulkSkipReason::NotOpen));
+    }
     if current_owner == owner_member_id {
         return Ok(Some(BulkSkipReason::Unchanged));
     }

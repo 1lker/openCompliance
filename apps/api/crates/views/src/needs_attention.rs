@@ -442,7 +442,7 @@ pub async fn list(
                       WHERE (revision.workspace_id,revision.risk_id)=(risk.workspace_id,risk.id)
                       ORDER BY revision DESC LIMIT 1
                   ) latest ON TRUE
-                  WHERE risk.workspace_id=$1
+                  WHERE risk.workspace_id=$1 AND risk.closed_at IS NULL
               ) risks WHERE NOT {OPERATOR_MEMBER}
               UNION ALL
               SELECT {}, 2, id FROM ({open_remediations}) remediations
