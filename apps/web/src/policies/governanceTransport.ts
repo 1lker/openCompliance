@@ -1,6 +1,10 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { decodePolicySummary, type Policy } from "./transport";
+
+type UpdatePolicyGovernance = components["schemas"]["UpdatePolicyGovernance"];
+type RecordPolicyReview = components["schemas"]["RecordPolicyReview"];
 
 const policiesPath = "/api/program/policies";
 
@@ -17,17 +21,18 @@ export async function updatePolicyReviewInterval(
   reviewIntervalMonths: number | null,
   signal: AbortSignal,
 ): Promise<Policy> {
+  const body: UpdatePolicyGovernance = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    reviewIntervalMonths,
+  };
   const { payload, status } = await requestControlResponse(
     `${policiesPath}/${encodeURIComponent(policyId)}/governance`,
     access,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        workspaceId: access.workspaceId,
-        memberId: access.memberId,
-        reviewIntervalMonths,
-      }),
+      body: JSON.stringify(body),
       signal,
     },
   );
@@ -53,7 +58,7 @@ export async function recordPolicyPeriodicReview(
   requestId: string,
   signal: AbortSignal,
 ): Promise<Policy> {
-  const body = {
+  const body: RecordPolicyReview = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
     requestId,

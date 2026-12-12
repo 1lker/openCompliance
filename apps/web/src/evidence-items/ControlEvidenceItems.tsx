@@ -182,7 +182,7 @@ function ItemRow({ item, busy, canChange, linkedPolicies, canOpenPolicies, onTas
                       revision={link.policy.inForceRevision ?? undefined}
                       size="supporting"
                     />
-                    <Text type="supporting" color="secondary">Linked policy</Text>
+                    <Text type="supporting" color="secondary">· Linked policy</Text>
                   </InlineRow>
                 </IndentedRow>
               ))}
@@ -271,11 +271,13 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
     [policyLinks.data],
   );
   const canOpenPolicies = !lacksViewCapability(access, "policies");
-  const policyItemIds = useMemo(() => {
-    const named = items.filter(isNamedPolicyDocumentItem).map((item) => item.id);
-    if (named.length > 0) return new Set(named);
-    const firstDocument = items.find((item) => item.status === "active" && item.type === "document");
-    return firstDocument ? new Set([firstDocument.id]) : new Set<string>();
+  const primaryPolicyItemId = useMemo(() => {
+    const named = items.filter(isNamedPolicyDocumentItem);
+    const chosen = named.find((item) => item.need === "required")
+      ?? named[0]
+      ?? items.find((item) => item.status === "active" && item.type === "document" && item.need === "required")
+      ?? items.find((item) => item.status === "active" && item.type === "document");
+    return chosen?.id ?? null;
   }, [items]);
   const offerFailure = offered.error;
   const { rejectScope } = list;
@@ -404,7 +406,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
               item={item}
               busy={busy}
               canChange={canChange}
-              linkedPolicies={policyItemIds.has(item.id) ? inForcePolicies : []}
+              linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
               canOpenPolicies={canOpenPolicies}
               onTask={open}
             />

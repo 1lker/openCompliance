@@ -1,0 +1,486 @@
+import { createHash } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import type { MyWork, WorkGroup } from "../src/my-work/transport";
+import type {
+  PolicyDistributionOverview,
+  PolicyDistributionRoundDetail,
+} from "../src/policy-acknowledgements/transport";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
+import { notifications } from "./support/toast";
+
+type Schemas = components["schemas"];
+type Policy = Schemas["PolicySummary"];
+type Revision = Schemas["PolicyRevision"];
+type Assignment = Schemas["PolicyAcknowledgementAssignment"];
+
+const WORKSPACE_ID = "northwind";
+const admin: WorkspaceAccess = { workspaceId: WORKSPACE_ID, memberId: "marcus-lee", role: "operator" };
+const assignee: WorkspaceAccess = { workspaceId: WORKSPACE_ID, memberId: "priya-shah", role: "operator" };
+
+const POLICY_ID = "49";
+const POLICY_TITLE = "Deployment access policy";
+const POLICY_CONTENT = "Production changes require independent approval and annual policy review.";
+const REVISION_DIGEST = `sha256:${createHash("sha256")
+  .update("oc-policy-acknowledgement-v1\0")
+  .update(`[${JSON.stringify(WORKSPACE_ID)},${POLICY_ID},1,${JSON.stringify(POLICY_TITLE)},${JSON.stringify(POLICY_CONTENT)}]`)
+  .digest("hex")}`;
+
+const emptyWorkGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+
+function baseRevision(): Revision {
+  return {
+    policyId: POLICY_ID,
+    revision: 1,
+    title: POLICY_TITLE,
+    state: "in_force",
+    change: null,
+    content: POLICY_CONTENT,
+    createdAt: "2026-01-10T08:00:00Z",
+    createdByMemberId: "dana-okafor",
+    createdBy: person("dana-okafor", "Dana Okafor"),
+    submission: {
+      submittedAt: "2026-01-10T08:15:00Z",
+      submittedByMemberId: "dana-okafor",
+      submittedBy: person("dana-okafor", "Dana Okafor"),
+    },
+    review: {
+      decision: "approved",
+      reason: "Approved for production operations.",
+      reviewedAt: "2026-01-10T09:00:00Z",
+      reviewedByMemberId: admin.memberId,
+      reviewedBy: person(admin.memberId, "Marcus Lee"),
+      singleOperator: false,
+    },
+    publication: {
+      publishedAt: "2026-01-10T09:00:00Z",
+      publishedByMemberId: admin.memberId,
+      publishedBy: person(admin.memberId, "Marcus Lee"),
+      effectiveFrom: "2026-01-10",
+      nextReviewOn: null,
+      supersedesRevision: null,
+      approvalRecorded: true,
+    },
+  };
+}
+
+function basePolicy(): Policy {
+  return {
+    id: POLICY_ID,
+    title: POLICY_TITLE,
+    currentRevision: 1,
+    currentState: "in_force",
+    latestPublishedRevision: 1,
+    lastPublishedAt: "2026-01-10T09:00:00Z",
+    createdAt: "2026-01-10T08:00:00Z",
+    createdByMemberId: "dana-okafor",
+    createdBy: person("dana-okafor", "Dana Okafor"),
+    ownerMemberId: "dana-okafor",
+    owner: person("dana-okafor", "Dana Okafor"),
+    reviewIntervalMonths: null,
+    inForceRevision: 1,
+    effectiveFrom: "2026-01-10",
+    nextReviewOn: null,
+    reviewDue: false,
+    retiredAt: null,
+  };
+}
+
+test("changing review interval and marking an in-force policy reviewed persist across reload without clobbering owner", async ({ page }) => {
+  let policy = basePolicy();
+  const revision = baseRevision();
+  const governanceBodies: Array<Record<string, unknown>> = [];
+  const reviewBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: admin }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({
+      json: memberPage(admin, [
+        ["marcus-lee", "Marcus Lee"],
+        ["dana-okafor", "Dana Okafor"],
+        ["priya-shah", "Priya Shah"],
+      ]),
+    }),
+  );
+  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
+    route.fulfill({
+      json: {
+        access: admin,
+        policy,
+        currentRevision: revision,
+        lastPublishedRevision: revision,
+        inForceRevision: revision,
+      },
+    }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/controls(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: admin, links: [], nextBefore: null } }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/revisions/\\d+/acknowledgements`), (route) =>
+    route.fulfill({ json: { access: admin, assignments: [], nextBefore: null } }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution(?:\\?|$)`), (route) =>
+    route.fulfill({
+      json: {
+        access: admin,
+        policyId: POLICY_ID,
+        inForceRevision: 1,
+        settings: { dueDays: 14, renewalIntervalMonths: null, updatedAt: null, updatedByMemberId: null, updatedBy: null },
+        audienceRules: { groups: [], people: [] },
+        rounds: [],
+        nextBefore: null,
+        latestOpenRoundId: null,
+        latestOpenCounts: null,
+        renewalDueOn: null,
+        legacyAssignmentsCount: 0,
+        legacyAcknowledgedCount: 0,
+      } satisfies PolicyDistributionOverview,
+    }),
+  );
+  await page.route(`**/api/program/policies/${POLICY_ID}/governance`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    governanceBodies.push(body);
+    const months = (body.reviewIntervalMonths ?? null) as number | null;
+    policy = {
+      ...policy,
+      reviewIntervalMonths: months,
+      nextReviewOn: months === 6 ? "2026-07-10" : null,
+      reviewDue: false,
+    };
+    return route.fulfill({ status: 200, json: { access: admin, policy } });
+  });
+  await page.route(`**/api/program/policies/${POLICY_ID}/periodic-reviews`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    reviewBodies.push(body);
+    policy = {
+      ...policy,
+      nextReviewOn: "2027-06-12",
+      reviewDue: false,
+    };
+    return route.fulfill({ status: 201, json: { access: admin, policy } });
+  });
+
+  await page.goto(`/policies/${POLICY_ID}`);
+  await expect(page.getByRole("heading", { name: POLICY_TITLE, level: 1 })).toBeVisible();
+  const facts = page.getByRole("region", { name: "Policy facts" });
+  await expect(facts).toContainText("Dana Okafor");
+  await expect(facts).toContainText("No review date");
+
+  // Open the header MoreMenu and assert both governance actions are offered (fails cleanly on main without waiting for a timeout).
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  const menuLabels = await menu.getByRole("menuitem").allTextContents();
+  expect(menuLabels).toContain("Change review interval");
+  expect(menuLabels).toContain("Mark reviewed");
+
+  // 1. Change review interval to 6 months via the single-field dialog.
+  await menu.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
+  const intervalDialog = page.getByRole("dialog", { name: "Change review interval" });
+  await expect(intervalDialog).toBeVisible();
+  await intervalDialog.getByRole("spinbutton", { name: /^Review interval/ }).fill("6");
+  await intervalDialog.getByRole("button", { name: "Save interval", exact: true }).click();
+  await expect(intervalDialog).toBeHidden();
+
+  expect(governanceBodies).toHaveLength(1);
+  expect(governanceBodies[0]).toMatchObject({ reviewIntervalMonths: 6 });
+  expect(governanceBodies[0]).not.toHaveProperty("ownerMemberId");
+  await expect(facts).toContainText("10 Jul 2026");
+  await expect(facts).toContainText("every 6 months");
+  await expect(facts).toContainText("Dana Okafor");
+
+  // 2. Record a periodic review; the server computes the next review date from the interval.
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark reviewed", exact: true }).click();
+  const reviewDialog = page.getByRole("dialog", { name: "Mark policy reviewed" });
+  await expect(reviewDialog).toBeVisible();
+  await reviewDialog.getByRole("textbox", { name: /^Review note/ }).fill("Confirmed deployment approval rules remain current.");
+  await reviewDialog.getByRole("button", { name: "Mark reviewed", exact: true }).click();
+  await expect(reviewDialog).toBeHidden();
+
+  expect(reviewBodies).toHaveLength(1);
+  expect(reviewBodies[0]).toMatchObject({
+    expectedRevision: 1,
+    note: "Confirmed deployment approval rules remain current.",
+  });
+  expect(reviewBodies[0]).not.toHaveProperty("nextReviewOn");
+  await expect(facts).toContainText("12 Jun 2027");
+  await expect(facts).toContainText("every 6 months");
+
+  // 3. Reload the page and verify both the review interval and computed Next review date persist.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: POLICY_TITLE, level: 1 })).toBeVisible();
+  await expect(facts).toContainText("12 Jun 2027");
+  await expect(facts).toContainText("every 6 months");
+  await expect(facts).toContainText("Dana Okafor");
+});
+
+test("assigning an operator to an in-force policy lets the operator acknowledge from My work via /assigned-policies and updates the admin round", async ({ page }) => {
+  let activeActor: WorkspaceAccess = admin;
+  const policy = basePolicy();
+  const revision = baseRevision();
+  const assignmentId = "77";
+  const roundId = "801";
+  let issued = false;
+  let acknowledgedAt: string | null = null;
+  const issuedPayloads: Array<Record<string, unknown>> = [];
+  const ackPayloads: Array<Record<string, unknown>> = [];
+
+  const priyaDirectory = {
+    id: "501",
+    memberId: assignee.memberId,
+    memberRole: "operator" as const,
+    externalRef: null,
+    displayName: "Priya Shah",
+    email: "priya@northwind.example",
+    department: "Security",
+    active: true,
+    joinedOn: "2025-01-10",
+    leftOn: null,
+    leftAt: null,
+    groups: [],
+    activeWorkspaceExclusion: null,
+  };
+
+  function currentAssignment(): Assignment {
+    return {
+      id: assignmentId,
+      policyId: POLICY_ID,
+      revision: 1,
+      title: POLICY_TITLE,
+      publishedAt: revision.publication!.publishedAt,
+      recipientMemberId: assignee.memberId,
+      recipient: person(assignee.memberId, "Priya Shah"),
+      assignedAt: "2026-12-12T08:00:00Z",
+      active: true,
+      acknowledgedAt,
+      dueOn: "2026-12-26",
+      revisionDigest: REVISION_DIGEST,
+      roundNumber: 1,
+      state: acknowledgedAt ? "acknowledged" : "pending",
+    };
+  }
+
+  function currentRoundDetail(): PolicyDistributionRoundDetail {
+    const counts = acknowledgedAt
+      ? { total: 1, requiredTotal: 1, acknowledged: 1, pending: 0, overdue: 0, excluded: 0, notRequired: 0 }
+      : { total: 1, requiredTotal: 1, acknowledged: 0, pending: 1, overdue: 0, excluded: 0, notRequired: 0 };
+    return {
+      access: admin,
+      policyId: POLICY_ID,
+      policyTitle: POLICY_TITLE,
+      round: {
+        id: roundId,
+        policyId: POLICY_ID,
+        revision: 1,
+        roundNumber: 1,
+        trigger: "initial",
+        revisionDigest: REVISION_DIGEST,
+        dueDays: 14,
+        dueOn: "2026-12-26",
+        nextRenewalOn: null,
+        issuedAt: "2026-12-12T08:00:00Z",
+        issuedByMemberId: admin.memberId,
+        issuedBy: person(admin.memberId, "Marcus Lee"),
+        closedAt: null,
+        renewalDue: false,
+        counts,
+      },
+      counts,
+      recipients: [
+        {
+          id: "901",
+          personId: priyaDirectory.id,
+          memberId: assignee.memberId,
+          displayName: priyaDirectory.displayName,
+          email: priyaDirectory.email,
+          sourceKind: "direct",
+          sourceGroupId: null,
+          sourceGroupName: null,
+          addedAt: "2026-12-12T08:00:00Z",
+          addedReason: "initial_snapshot",
+          dueOn: "2026-12-26",
+          assignmentId,
+          state: acknowledgedAt ? "acknowledged" : "pending",
+          acknowledgedAt,
+          acknowledgedRevisionDigest: acknowledgedAt ? REVISION_DIGEST : null,
+          closedReason: null,
+          closedAt: null,
+          lastRemindedAt: null,
+          reminderCount: 0,
+        },
+      ],
+      nextBefore: null,
+      snapshotHistory: [],
+      nextHistoryBefore: null,
+      snapshotHistoryTotal: 0,
+    };
+  }
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: activeActor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
+    route.fulfill({
+      json: {
+        access: activeActor,
+        policy,
+        currentRevision: revision,
+        lastPublishedRevision: revision,
+        inForceRevision: revision,
+      },
+    }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/controls(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: activeActor, links: [], nextBefore: null } }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/revisions/\\d+/acknowledgements`), (route) =>
+    route.fulfill({ json: { access: activeActor, assignments: issued ? [currentAssignment()] : [], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/policy-audience\/groups(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: activeActor, groups: [], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/policy-audience\/people(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: activeActor, people: [priyaDirectory], nextBefore: null } }),
+  );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution(?:\\?|$)`), (route) => {
+    const detail = issued ? currentRoundDetail() : null;
+    return route.fulfill({
+      json: {
+        access: activeActor,
+        policyId: POLICY_ID,
+        inForceRevision: 1,
+        settings: { dueDays: 14, renewalIntervalMonths: null, updatedAt: null, updatedByMemberId: null, updatedBy: null },
+        audienceRules: { groups: [], people: [] },
+        rounds: detail ? [detail.round] : [],
+        nextBefore: null,
+        latestOpenRoundId: detail ? detail.round.id : null,
+        latestOpenCounts: detail ? detail.counts : null,
+        renewalDueOn: null,
+        legacyAssignmentsCount: 0,
+        legacyAcknowledgedCount: 0,
+      } satisfies PolicyDistributionOverview,
+    });
+  });
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/${roundId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: currentRoundDetail() }),
+  );
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution/rounds`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    issuedPayloads.push(body);
+    issued = true;
+    return route.fulfill({ status: 201, json: currentRoundDetail() });
+  });
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const items = activeActor.memberId === assignee.memberId && issued && !acknowledgedAt
+      ? [{
+        kind: "policy_acknowledgement" as const,
+        id: assignmentId,
+        parentId: POLICY_ID,
+        revision: 1,
+        title: POLICY_TITLE,
+        dueOn: "2026-12-26",
+        waitingSince: null,
+        primaryAction: "acknowledge_policy" as const,
+        detail: "Revision 1",
+        count: 1,
+        checkId: null,
+        evidenceRevisionDigest: null,
+      }]
+      : [];
+    const payload: MyWork = {
+      access: activeActor,
+      asOf: "2026-12-12T09:00:00Z",
+      dueSoonDays: 14,
+      scope: "mine",
+      asked: ["policy_acknowledgement"],
+      groups: {
+        overdue: emptyWorkGroup,
+        dueSoon: { total: items.length, items, nextCursor: null },
+        upcoming: emptyWorkGroup,
+        waiting: emptyWorkGroup,
+        noDate: emptyWorkGroup,
+      },
+    };
+    return route.fulfill({ json: payload });
+  });
+  await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: activeActor,
+        assignments: activeActor.memberId === assignee.memberId && issued ? [currentAssignment()] : [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route(`**/api/policy-acknowledgements/${assignmentId}`, (route) =>
+    route.fulfill({
+      json: {
+        access: activeActor,
+        assignment: currentAssignment(),
+        policy: {
+          policyId: POLICY_ID,
+          revision: 1,
+          title: POLICY_TITLE,
+          content: POLICY_CONTENT,
+          publishedAt: revision.publication!.publishedAt,
+          revisionDigest: REVISION_DIGEST,
+          effectiveFrom: "2026-01-10",
+          dueOn: "2026-12-26",
+          agreementStatement: "I have read and understood this policy.",
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/policy-acknowledgements/${assignmentId}/acknowledge`, (route) => {
+    ackPayloads.push(route.request().postDataJSON() as Record<string, unknown>);
+    acknowledgedAt = "2026-12-12T09:15:00Z";
+    return route.fulfill({
+      status: 201,
+      json: { access: activeActor, assignment: currentAssignment() },
+    });
+  });
+
+  // 1. Admin assigns the operator (Priya Shah) to the in-force policy.
+  await page.goto(`/policies/${POLICY_ID}?tab=acknowledgements`);
+  await expect(page.getByRole("heading", { name: POLICY_TITLE, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
+  await expect(assignDrawer).toBeVisible();
+  await assignDrawer.getByRole("button", { name: /^People/ }).click();
+  await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await page.keyboard.press("Escape");
+  await assignDrawer.getByRole("button", { name: "Assign policy", exact: true }).click();
+  await expect(assignDrawer).toBeHidden();
+  expect(issuedPayloads).toHaveLength(1);
+  expect(issuedPayloads[0]).toMatchObject({ personIds: [priyaDirectory.id] });
+
+  // 2. Switch to the assigned operator: My work routes directly to /assigned-policies?assignment=77.
+  activeActor = assignee;
+  await page.goto("/my-work");
+  const ackRow = page.getByRole("row").filter({ hasText: POLICY_TITLE });
+  await expect(ackRow).toBeVisible();
+  const ackLink = ackRow.getByRole("link").first();
+  await expect(ackLink).toHaveAttribute("href", `/assigned-policies?assignment=${assignmentId}`);
+  await ackLink.click();
+
+  // 3. Operator opens /assigned-policies (never "View unavailable") and acknowledges the revision.
+  await expect(page).toHaveURL(new RegExp(`/assigned-policies\\?assignment=${assignmentId}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Assigned policies");
+  const detail = page.getByRole("region", { name: "Assigned policy revision", exact: true });
+  await expect(detail).toContainText(POLICY_CONTENT);
+  await detail.getByRole("button", { name: "Acknowledge revision", exact: true }).click();
+  await expect(notifications(page).getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
+  expect(ackPayloads).toHaveLength(1);
+  expect(ackPayloads[0]).toMatchObject({ memberId: assignee.memberId, revisionDigest: REVISION_DIGEST });
+
+  // 4. Admin returns to the policy's Acknowledgements tab and sees Priya Shah as Acknowledged.
+  activeActor = admin;
+  await page.goto(`/policies/${POLICY_ID}?tab=acknowledgements`);
+  const recipientsTable = page.getByRole("table", { name: "Policy acknowledgement recipients" });
+  await expect(recipientsTable.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Acknowledged");
+});

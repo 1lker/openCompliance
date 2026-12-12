@@ -292,9 +292,9 @@ export default function PolicyHistory({
               value={mode}
               onChange={(value) => setMode(value as LookupMode)}
             >
-              <SegmentedControlItem value="all" label="All revisions" />
-              <SegmentedControlItem value="as_of" label="In force on date" />
-              <SegmentedControlItem value="period" label="In force in period" />
+              <SegmentedControlItem value="all" label="All" />
+              <SegmentedControlItem value="as_of" label="On date" />
+              <SegmentedControlItem value="period" label="In period" />
             </SegmentedControl>
             {mode === "as_of" && (
               <DateField

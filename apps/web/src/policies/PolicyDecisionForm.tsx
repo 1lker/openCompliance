@@ -130,7 +130,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}
               status={errors.effectiveFrom ? { type: "error", message: errors.effectiveFrom } : undefined} />
-            <DateInput label="Next review" isOptional description="UTC. Leave empty to use the policy review interval, if one is set."
+            <DateInput label="Next review" isOptional description="Leave empty to use the policy review interval, if one is set."
               presentation="popover" format={dateInputFormat} value={nextReviewOn} onChange={setNextReviewOn}
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy} />
           </>
