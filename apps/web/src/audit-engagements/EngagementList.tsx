@@ -1,25 +1,25 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { MouseEvent } from "react";
+import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
-import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, InlineRow, ItemLines, RegisterTable, TightStack } from "../ui/layout";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
-/** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
-export function teamSummary({ activeReviewers, removedReviewers }: AuditEngagement): string {
+/** The audit team as people counts, with removals kept visible: `2 reviewers`, then `1 removed`. */
+export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement): string[] {
   const current = activeReviewers === 0
     ? "No reviewers"
     : `${activeReviewers} ${activeReviewers === 1 ? "reviewer" : "reviewers"}`;
-  return removedReviewers > 0 ? `${current} · ${removedReviewers} removed` : current;
+  return removedReviewers > 0 ? [current, `${removedReviewers} removed`] : [current];
 }
 
 /** When the audit team's access ends, that it is closed, or that the engagement has no access window. */
@@ -60,37 +60,45 @@ function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
     : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>;
 }
 
-function reviewProgressPrimary(engagement: AuditEngagement): string {
-  if (engagement.reviewItems === 0) return "No items";
+/** How far the review has come: `3 of 3 reviewed`, then `2 flagged` when any are. */
+export function reviewProgressFacts(engagement: AuditEngagement): string[] {
+  if (engagement.reviewItems === 0) return ["No items"];
   const reviewed = engagement.reviewedItems ?? Math.max(0, engagement.reviewItems - engagement.itemsToReview);
   const total = engagement.reviewedItems !== undefined
     ? reviewed + engagement.itemsToReview
     : engagement.reviewItems;
   const flagged = engagement.flaggedItems ?? 0;
-  const base = `${reviewed} of ${total} reviewed`;
-  return flagged > 0 ? `${base} · ${flagged} flagged` : base;
+  return flagged > 0 ? [`${reviewed} of ${total} reviewed`, `${flagged} flagged`] : [`${reviewed} of ${total} reviewed`];
 }
 
-function reviewProgressFollowUps(engagement: AuditEngagement): string | null {
+/** Follow-ups still open, split by whose turn it is. */
+export function followUpFacts(engagement: AuditEngagement): string[] {
   const open = engagement.openFollowUps ?? 0;
-  if (open <= 0) return null;
+  if (open <= 0) return [];
   const answered = Math.min(open, engagement.answeredFollowUps ?? 0);
   const unanswered = Math.max(0, open - answered);
-  const parts: string[] = [];
+  const facts: string[] = [];
   if (unanswered > 0) {
-    parts.push(`${unanswered} ${unanswered === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
+    facts.push(`${unanswered} ${unanswered === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
   }
   if (answered > 0) {
-    parts.push(`${answered} answered · awaiting reviewer`);
+    facts.push(`${answered} answered`, "awaiting reviewer");
   }
-  return parts.join(" · ");
+  return facts;
 }
 
-function isPlainClick(event: MouseEvent) {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+/** Everything a register row says about an engagement besides its title, as facts for one meta line. */
+function engagementFacts(engagement: AuditEngagement, operator: boolean): ReactNode[] {
+  return [
+    isAuditTypeStated(engagement.assuranceType) && assuranceLabel(engagement.assuranceType),
+    <EngagementPeriodText engagement={engagement} />,
+    ...(operator ? teamFacts(engagement) : []),
+    ...reviewProgressFacts(engagement),
+    ...followUpFacts(engagement),
+  ];
 }
 
-/** Full-width audit engagements register: a title link opens a peek on wide screens and the record page below 640 px. */
+/** The audit engagements register: a title link opens a peek on wide screens and the record page below 640 px. */
 export function EngagementList({
   access,
   engagements,
@@ -126,15 +134,7 @@ export function EngagementList({
             <Link href={engagementHref({ engagementId: engagement.id })} aria-current={selected ? "true" : undefined}>
               {engagement.title}
             </Link>
-            <InlineFacts
-              items={[
-                isAuditTypeStated(engagement.assuranceType) && assuranceLabel(engagement.assuranceType),
-                <EngagementPeriodText engagement={engagement} />,
-                operator && teamSummary(engagement),
-                reviewProgressPrimary(engagement),
-                reviewProgressFollowUps(engagement),
-              ]}
-            />
+            <InlineFacts items={engagementFacts(engagement, operator)} />
             <InlineRow>
               <EngagementLifecycleState engagement={engagement} />
               <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
@@ -149,70 +149,38 @@ export function EngagementList({
     {
       key: "engagement",
       header: "Engagement",
-      width: proportional(2),
-      renderCell: (engagement) => {
-        const selected = engagement.id === activePeekId;
-        return (
-          <TightStack>
+      width: proportional(4),
+      renderCell: (engagement) => (
+        <ItemLines
+          lead={(
             <Link
               href={engagementHref({ after, peekId: engagement.id })}
-              aria-current={selected ? "true" : undefined}
+              aria-current={engagement.id === activePeekId ? "true" : undefined}
               onClick={(event) => {
-                if (!isPlainClick(event)) return;
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 onPeekEngagement(engagement);
               }}
             >
               {engagement.title}
             </Link>
-            {isAuditTypeStated(engagement.assuranceType) && (
-              <Text type="supporting" color="secondary">{assuranceLabel(engagement.assuranceType)}</Text>
-            )}
-          </TightStack>
-        );
-      },
-    },
-    {
-      key: "period",
-      header: "Period",
-      width: proportional(1.3),
-      renderCell: (engagement) => (
-        <Text hasTabularNumbers><EngagementPeriodText engagement={engagement} /></Text>
+          )}
+          supporting={<InlineFacts items={engagementFacts(engagement, operator)} />}
+        />
       ),
-    },
-    ...(operator ? [{
-      key: "team",
-      header: "Audit team",
-      width: proportional(1),
-      renderCell: (engagement: AuditEngagement) => (
-        <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
-      ),
-    }] : []),
-    {
-      key: "progress",
-      header: "Review progress",
-      width: proportional(1.4),
-      renderCell: (engagement: AuditEngagement) => {
-        const followUpsLine = reviewProgressFollowUps(engagement);
-        return (
-          <TightStack>
-            <Text hasTabularNumbers>{reviewProgressPrimary(engagement)}</Text>
-            {followUpsLine && (
-              <Text type="supporting" color="secondary" hasTabularNumbers>{followUpsLine}</Text>
-            )}
-          </TightStack>
-        );
-      },
     },
     {
       key: "status",
       header: "Status",
-      width: proportional(1.3),
+      width: proportional(2.25),
+      renderCell: (engagement) => <EngagementLifecycleState engagement={engagement} />,
+    },
+    {
+      key: "access",
+      header: "Access",
+      width: proportional(2),
       renderCell: (engagement) => (
-        <TightStack>
-          <EngagementLifecycleState engagement={engagement} />
-          <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
-        </TightStack>
+        <Text color="secondary"><AccessEndText engagement={engagement} /></Text>
       ),
     },
   ];
@@ -231,12 +199,7 @@ export function EngagementList({
   if (engagements.length === 0) {
     return (
       <ContentStack>
-        <EmptyState
-          isCompact
-          headingLevel={2}
-          title="No engagements on this page"
-          description="The engagements changed since this page was read. Go back to the previous page."
-        />
+        <EmptyState variant="no-results">No engagements on this page.</EmptyState>
         {pagination}
       </ContentStack>
     );

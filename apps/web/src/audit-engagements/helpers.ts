@@ -728,6 +728,11 @@ export function countSelectedEvidence(
     + (canReadPinned ? (detail.controls?.length ?? 0) : 0);
 }
 
+/** `1 check`, `2 checks`; pass the plural when it is not the singular plus an s. */
+export function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 export function buildEngagementsSearch({
   engagementId,
   section,

@@ -1,16 +1,12 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Text } from "@astryxdesign/core/Text";
 import { CalendarDate } from "../WorkspaceOverview";
-import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, InlineFacts, Rows, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, ListRow, Rows } from "../ui/layout";
 import { AccessEndText } from "./EngagementList";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
-export function itemsToReviewText(engagement: AuditEngagement): string {
+/** What still needs the reviewer, or what the closed audit ended with, as facts for the row's meta line. */
+export function itemsToReviewFacts(engagement: AuditEngagement): string[] {
   const { itemsToReview, reviewItems, openFollowUps, answeredFollowUps } = engagement;
   const closed = Boolean(
     engagement.revokedAt
@@ -19,11 +15,11 @@ export function itemsToReviewText(engagement: AuditEngagement): string {
     || engagement.state === "access_ended",
   );
   if (closed) {
-    if (reviewItems === 0) return "No review items";
+    if (reviewItems === 0) return ["No review items"];
     if (itemsToReview === 0) {
-      return reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`;
+      return [reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`];
     }
-    return `${Math.max(0, reviewItems - itemsToReview)} of ${reviewItems} dispositioned`;
+    return [`${Math.max(0, reviewItems - itemsToReview)} of ${reviewItems} dispositioned`];
   }
   const openCount = openFollowUps ?? 0;
   const answeredCount = Math.min(openCount, answeredFollowUps ?? 0);
@@ -38,9 +34,9 @@ export function itemsToReviewText(engagement: AuditEngagement): string {
   if (awaitingOperatorCount > 0) {
     remaining.push(`${awaitingOperatorCount} open ${awaitingOperatorCount === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
   }
-  if (remaining.length > 0) return remaining.join(" · ");
-  if (reviewItems === 0) return "Nothing to review yet";
-  return reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`;
+  if (remaining.length > 0) return remaining;
+  if (reviewItems === 0) return ["Nothing to review yet"];
+  return [reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`];
 }
 
 /** A reviewer's start list under Audits: real links showing period and what needs them. */
@@ -57,52 +53,31 @@ export function ReviewerStartList({
   loadingPage: boolean;
   onPageChange: (target: number) => void;
 }) {
-  const narrow = useIsNarrow();
-
   return (
     <ContentStack as="section" aria-label="Your engagements">
       {engagements.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={2}
-          title="No engagements on this page"
-          description="The engagements changed since this page was read. Go back to the previous page."
-        />
+        <EmptyState variant="no-results">No engagements on this page.</EmptyState>
       ) : (
         <Rows aria-label="Your engagements">
-          {engagements.map((engagement) => {
-            const summaryLine = (
-              <InlineFacts
-                items={[
-                  engagement.asOfOn
-                    ? <>As of <CalendarDate value={engagement.asOfOn} /></>
-                    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>,
-                  <AccessEndText engagement={engagement} />,
-                  engagement.invitedByDisplayName && `Invited by ${engagement.invitedByDisplayName}`,
-                ]}
-              />
-            );
-            return (
-              <ListItem
-                key={engagement.id}
-                align="first-line"
-                label={(
-                  <Link href={engagementHref({ engagementId: engagement.id })}>
-                    {engagement.title}
-                  </Link>
-                )}
-                description={narrow ? (
-                  <TightStack as="span">
-                    {summaryLine}
-                    <Text hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
-                  </TightStack>
-                ) : summaryLine}
-                endContent={narrow ? undefined : (
-                  <Text hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
-                )}
-              />
-            );
-          })}
+          {engagements.map((engagement) => (
+            <ListRow
+              key={engagement.id}
+              title={engagement.title}
+              href={engagementHref({ engagementId: engagement.id })}
+              meta={(
+                <InlineFacts
+                  items={[
+                    ...itemsToReviewFacts(engagement),
+                    engagement.asOfOn
+                      ? <>As of <CalendarDate value={engagement.asOfOn} /></>
+                      : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>,
+                    <AccessEndText engagement={engagement} />,
+                    engagement.invitedByDisplayName && `Invited by ${engagement.invitedByDisplayName}`,
+                  ]}
+                />
+              )}
+            />
+          ))}
         </Rows>
       )}
       {(page > 1 || hasMore) && (

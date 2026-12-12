@@ -91,6 +91,7 @@ import {
   latestDispositionsByTarget,
   parseEngagementSection,
   pinnedSelectionLabel,
+  pluralCount,
   policyRosterTargetKey,
   policyVersionSelectionKey,
   restrictedExportClassLabel,
@@ -166,10 +167,6 @@ function hasAnyOpenDialog(): boolean {
   return Array.from(document.querySelectorAll<HTMLDialogElement>("dialog")).some((dialog) =>
     isDialogElementOpen(dialog),
   );
-}
-
-function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 type ScopeStretches = NonNullable<EngagementScopeEntry["inScope"]>;

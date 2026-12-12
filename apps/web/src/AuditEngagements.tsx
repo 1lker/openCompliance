@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { SEARCH_DEBOUNCE_MS } from "./shared/limits";
 import { useActionToast } from "./ui/feedback";
-import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
+import { ContentStack, EmptyState, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
@@ -275,16 +274,12 @@ export default function AuditEngagements({
     );
   }
 
-  const emptyState = (
-    <EmptyState
-      title={access.role === "operator" ? "No audit engagements yet" : "No audits yet"}
-      description={
-        access.role === "operator"
-          ? "Create an engagement with the records the audit team reviews, then invite the team and release it."
-          : "An operator of this workspace invites you to an audit here. It appears with its audit period, your access dates and what needs your review."
-      }
-      headingLevel={2}
-    />
+  const emptyState = access.role === "operator" ? (
+    <EmptyState variant="first-use">No audit engagements yet.</EmptyState>
+  ) : (
+    <EmptyState variant="first-use" hint="An operator of this workspace invites you to an audit here.">
+      No audits yet.
+    </EmptyState>
   );
 
   const createDrawer = access.role === "operator" && (
@@ -385,7 +380,7 @@ export default function AuditEngagements({
           onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
           onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
           hasNavigation={peekIndex >= 0 && engagements.length > 1}
-          onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId, section }))}
+          onOpenFullRecord={() => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId }))}
           onMissing={removeStaleEngagement}
           onAuthFailure={handleAuthFailure}
         />
@@ -437,15 +432,7 @@ export default function AuditEngagements({
     </FilterBar>
   ) : undefined;
 
-  const filteredEmptyState = (
-    <EmptyState
-      isCompact
-      headingLevel={2}
-      title="No matching engagements"
-      description="No audit engagements match your current search or status filter."
-      actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-    />
-  );
+  const filteredEmptyState = <EmptyState variant="no-results">No engagements match.</EmptyState>;
 
   return (
     <Page

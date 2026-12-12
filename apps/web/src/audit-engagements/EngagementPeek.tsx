@@ -1,7 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
@@ -15,21 +13,21 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
-import { Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
-import { AccessWindowText, teamSummary } from "./EngagementList";
+import { AccessWindowText, teamFacts } from "./EngagementList";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
 import {
   buildHandoffRecordTitles,
   countSelectedEvidence,
   engagementHref,
   dayBefore,
-  type EngagementSectionId,
+  pluralCount,
 } from "./helpers";
 import { getAuditEngagement } from "./transport";
 import type { AuditEngagement, AuditEngagementDetail } from "./types";
@@ -41,8 +39,8 @@ type PeekLoad =
   | { peekId: string; status: "error"; message: string };
 
 /**
- * Heavy-record side peek over the audit engagements register (DESIGN.md 1.2 & 1.3): status, at most five facts,
- * included section counts linking to the record page, `Open full record`, and `Export handoff`.
+ * Heavy-record side peek over the audit engagements register (DESIGN.md 1.2 & 1.3): status, the facts of the
+ * engagement with what it includes and how the review stands, `Open full record`, and `Export handoff`.
  */
 export function EngagementPeek({
   access,
@@ -63,7 +61,7 @@ export function EngagementPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
-  onOpenFullRecord: (section?: EngagementSectionId) => void;
+  onOpenFullRecord: () => void;
   onMissing: (id: string) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -162,18 +160,13 @@ export function EngagementPeek({
   }, [access.memberId, access.role, access.workspaceId, detailLoaded, draft, onAuthFailure, peekId]);
 
   const fullRecordHref = engagementHref({ engagementId: peekId });
-  function openSection(section?: EngagementSectionId) {
-    return (event: MouseEvent) => {
-      if (!isPlainLinkClick(event)) return;
-      event.preventDefault();
-      onOpenFullRecord(section);
-    };
-  }
-  const openFullRecord = openSection();
+  const openFullRecord = (event: MouseEvent) => {
+    if (!isPlainLinkClick(event)) return;
+    event.preventDefault();
+    onOpenFullRecord();
+  };
   const title = engagement?.title ?? "Audit engagement";
-  const subtitle = engagement && isAuditTypeStated(engagement.assuranceType)
-    ? `${assuranceLabel(engagement.assuranceType)} · Audit engagement`
-    : "Audit engagement";
+  const subtitle = "Audit engagement";
 
   const canReadPinned = detail
     ? access.role === "operator" || (access.role === "reviewer" && !detail.engagement.revokedAt)
@@ -195,32 +188,22 @@ export function EngagementPeek({
     ? (!hasGovernancePinned || (evidenceCount ?? 0) > 0 || (access.role === "operator" && !locked))
     : false;
 
-  const sections: readonly { label: string; count: string; section: EngagementSectionId }[] = detail ? [
-    ...(hasEvidenceSection ? [{ label: "Selected evidence", count: `${evidenceCount}`, section: "evidence" as const }] : []),
-    { label: "Audit team", count: teamSummary(detail.engagement), section: "team" as const },
-    ...(detail.policies?.length ? [{ label: "Policies", count: `${detail.policies.length}`, section: "governance" as const }] : []),
-    ...(detail.policyRosters?.length
-      ? [{ label: "Policy rosters", count: `${detail.policyRosters.length}`, section: "governance" as const }]
-      : []),
-    ...(detail.risks?.length ? [{ label: "Risks", count: `${detail.risks.length}`, section: "governance" as const }] : []),
-    ...(detail.iso27001Soa ? [{ label: "ISO 27001 SoA", count: "1", section: "governance" as const }] : []),
-    ...(detail.riskSnapshots?.length
-      ? [{ label: "Risk snapshots", count: `${detail.riskSnapshots.length}`, section: "governance" as const }]
-      : []),
-    ...(detail.internalAudits?.length
-      ? [{ label: "Internal audits", count: `${detail.internalAudits.length}`, section: "records" as const }]
-      : []),
-    ...(detail.managementReviews?.length
-      ? [{ label: "Management reviews", count: `${detail.managementReviews.length}`, section: "records" as const }]
-      : []),
-    ...(detail.nonconformities?.length
-      ? [{ label: "Corrective actions", count: `${detail.nonconformities.length}`, section: "records" as const }]
-      : []),
+  /** What the engagement includes, counted by kind, for the "Included" fact. */
+  const includedFacts: string[] = detail ? [
+    ...(hasEvidenceSection ? [pluralCount(evidenceCount ?? 0, "evidence item")] : []),
+    ...(detail.policies?.length ? [pluralCount(detail.policies.length, "policy", "policies")] : []),
+    ...(detail.policyRosters?.length ? [pluralCount(detail.policyRosters.length, "policy roster")] : []),
+    ...(detail.risks?.length ? [pluralCount(detail.risks.length, "risk")] : []),
+    ...(detail.iso27001Soa ? ["ISO 27001 SoA"] : []),
+    ...(detail.riskSnapshots?.length ? [pluralCount(detail.riskSnapshots.length, "risk snapshot")] : []),
+    ...(detail.internalAudits?.length ? [pluralCount(detail.internalAudits.length, "internal audit")] : []),
+    ...(detail.managementReviews?.length ? [pluralCount(detail.managementReviews.length, "management review")] : []),
+    ...(detail.nonconformities?.length ? [pluralCount(detail.nonconformities.length, "corrective action")] : []),
     ...(detail.engagement.scopeEntries?.length
-      ? [{ label: "Program scope", count: `${detail.engagement.scopeEntries.length}`, section: "governance" as const }]
+      ? [pluralCount(detail.engagement.scopeEntries.length, "scope entry", "scope entries")]
       : []),
-    ...(detail.applicabilityStatement ? [{ label: "Applicability statement", count: "1", section: "governance" as const }] : []),
-    ...(detail.githubWindowSample ? [{ label: "GitHub collection window", count: "1", section: "governance" as const }] : []),
+    ...(detail.applicabilityStatement ? ["Applicability statement"] : []),
+    ...(detail.githubWindowSample ? ["GitHub collection window"] : []),
   ] : [];
   const reviewSummaryTotal = detail?.reviewSummary
     ? detail.reviewSummary.accepted
@@ -277,17 +260,11 @@ export function EngagementPeek({
                 </InlineRow>
 
                 <Facts placement="peek">
-                  <MetadataListItem label="Audit type">
-                    {isAuditTypeStated(engagement.assuranceType)
-                      ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
-                      : access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed"
-                        ? (
-                          <Link href={fullRecordHref} onClick={openFullRecord}>
-                            Set audit type
-                          </Link>
-                        )
-                        : <Text color="secondary">Not set</Text>}
-                  </MetadataListItem>
+                  {isAuditTypeStated(engagement.assuranceType) && (
+                    <MetadataListItem label="Audit type">
+                      <Text>{assuranceLabel(engagement.assuranceType)}</Text>
+                    </MetadataListItem>
+                  )}
                   {engagement.asOfOn ? (
                     <MetadataListItem label="As of (UTC)">
                       <DateText value={engagement.asOfOn} />
@@ -304,7 +281,7 @@ export function EngagementPeek({
                   </MetadataListItem>
                   {access.role === "operator" && (
                     <MetadataListItem label="Audit team">
-                      <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
+                      <InlineFacts tone="body" items={teamFacts(engagement)} />
                     </MetadataListItem>
                   )}
                   {engagement.frameworkPack ? (
@@ -326,48 +303,42 @@ export function EngagementPeek({
                       <Text>{engagement.auditorFirm}</Text>
                     </MetadataListItem>
                   ) : null}
+                  {includedFacts.length > 0 && (
+                    <MetadataListItem label="Included">
+                      <InlineFacts tone="body" items={includedFacts} />
+                    </MetadataListItem>
+                  )}
+                  {reviewSummaryTotal > 0 && detail?.reviewSummary && (
+                    <MetadataListItem label="Review">
+                      <InlineFacts
+                        tone="body"
+                        items={[
+                          `Accepted ${detail.reviewSummary.accepted}`,
+                          `Waiting for review ${detail.reviewSummary.waitingForReview}`,
+                          `Flagged ${detail.reviewSummary.flagged}`,
+                          detail.reviewSummary.notProvided > 0 && `Not provided ${detail.reviewSummary.notProvided}`,
+                        ]}
+                      />
+                    </MetadataListItem>
+                  )}
                 </Facts>
               </PeekBlock>
             )}
 
-            <PeekBlock title="Included in this engagement">
-              {activeLoad.status === "loading" && (
+            {activeLoad.status === "loading" && (
+              <PeekBlock>
                 <RegionSkeleton label="Loading engagement summary" rows={3} />
-              )}
-              {activeLoad.status === "error" && (
+              </PeekBlock>
+            )}
+            {activeLoad.status === "error" && (
+              <PeekBlock>
                 <PageFailure
                   kind="load"
                   title={activeLoad.message}
                   onRetry={() => setAttempt((value) => value + 1)}
                 />
-              )}
-              {detail && (
-                <>
-                  {reviewSummaryTotal > 0 && detail.reviewSummary && (
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      Accepted {detail.reviewSummary.accepted} · Waiting for review {detail.reviewSummary.waitingForReview} · Flagged {detail.reviewSummary.flagged}
-                      {detail.reviewSummary.notProvided > 0 ? ` · Not provided ${detail.reviewSummary.notProvided}` : ""}
-                    </Text>
-                  )}
-                  <Rows aria-label="Engagement sections">
-                    {sections.map((section) => (
-                      <ListItem
-                        key={section.label}
-                        label={(
-                          <Link
-                            href={engagementHref({ engagementId: peekId, section: section.section })}
-                            onClick={openSection(section.section)}
-                          >
-                            {section.label}
-                          </Link>
-                        )}
-                        endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>}
-                      />
-                    ))}
-                  </Rows>
-                </>
-              )}
-            </PeekBlock>
+              </PeekBlock>
+            )}
           </>
         )}
       </PeekPanel>
