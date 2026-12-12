@@ -681,7 +681,7 @@ test("offers write actions only to roles the API admits and restricts external o
     return route.fulfill({ json: { access: activeAccess, imports: [], nextAfter: null } });
   });
   await page.goto("/prowler-scans");
-  await expect(page.getByRole("region", { name: "Imported scans" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Imported scans" }).getByRole("heading", { level: 3 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Set up Prowler imports" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "How to export a report from Prowler" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Set AWS account" })).toHaveCount(0);

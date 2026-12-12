@@ -2021,7 +2021,7 @@ test("invalidates connector coverage after connector actions and framework chang
     failBoth ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.fulfill({ json: initialCoverage }),
   );
   await page.goto("/connectors");
-  await expect(page.getByText("Connectors could not be loaded.")).toBeVisible();
+  await expect(page.getByText("Connectors could not be loaded")).toBeVisible();
   failBoth = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub").getByRole("link", { name: /^View tests for GitHub/ })).toBeVisible();
