@@ -8,6 +8,7 @@ import {
   parseExternalPeopleRecord,
 } from "../src/evidence-retention/peopleRecordSources";
 import type { components } from "../src/generated/schema";
+import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
@@ -16,7 +17,6 @@ type LegalHold = components["schemas"]["LegalHold"];
 type LegalHoldPage = components["schemas"]["LegalHoldPage"];
 type LegalHoldResponse = components["schemas"]["LegalHoldResponse"];
 type RestoreDrill = components["schemas"]["RestoreDrill"];
-type ScopeRegisterEntry = components["schemas"]["ProgramScopeEntry"];
 
 const WORKSPACE_ID = "northwind";
 const priya = person("priya-shah", "Priya Shah");
@@ -172,7 +172,7 @@ test("operator places a record-level legal hold via the searchable picker and se
     route.fulfill({
       json: {
         access: fullOperator,
-        method: "accessCode",
+        signInMethod: "accessCode",
         members: [
           {
             memberId: priya.id,
@@ -709,7 +709,7 @@ test("creating a scope entry from page 2 resets to page 1 instead of merging int
     }),
   );
 
-  await page.goto("/settings/scope");
+  await page.goto("/settings/program-scope");
   const table = page.getByRole("table", { name: "Scope entries", exact: true });
   await expect(table.getByRole("row").filter({ hasText: page1Entry.name })).toBeVisible();
 
