@@ -4,11 +4,21 @@ import { useEffect, useSyncExternalStore } from "react";
 export const PRODUCT_NAME = "Open Compliance";
 
 let openRecord: string | undefined;
+let openScreen: string | undefined;
 const listeners = new Set<() => void>();
 
-function publish(record: string | undefined) {
-  openRecord = record;
+function notify() {
   listeners.forEach((listener) => listener());
+}
+
+function publishRecord(record: string | undefined) {
+  openRecord = record;
+  notify();
+}
+
+function publishScreen(screen: string | undefined) {
+  openScreen = screen;
+  notify();
 }
 
 function subscribe(listener: () => void) {
@@ -22,11 +32,25 @@ function subscribe(listener: () => void) {
 export function useRecordTitle(record: string | undefined) {
   useEffect(() => {
     if (!record) return;
-    publish(record);
+    publishRecord(record);
     return () => {
-      if (openRecord === record) publish(undefined);
+      if (openRecord === record) publishRecord(undefined);
     };
   }, [record]);
+}
+
+/**
+ * Refines the active screen title in the browser tab when one workspace route hosts multiple named sections
+ * (for example Management reviews or Corrective actions under Audits).
+ */
+export function useScreenTitle(screen: string | undefined) {
+  useEffect(() => {
+    if (!screen) return;
+    publishScreen(screen);
+    return () => {
+      if (openScreen === screen) publishScreen(undefined);
+    };
+  }, [screen]);
 }
 
 /**
@@ -35,7 +59,9 @@ export function useRecordTitle(record: string | undefined) {
  */
 export function useDocumentTitle(screen: string) {
   const record = useSyncExternalStore(subscribe, () => openRecord);
+  const screenOverride = useSyncExternalStore(subscribe, () => openScreen);
+  const effectiveScreen = screenOverride ?? screen;
   useEffect(() => {
-    document.title = [record, screen, PRODUCT_NAME].filter(Boolean).join(" · ");
-  }, [record, screen]);
+    document.title = [record, effectiveScreen, PRODUCT_NAME].filter(Boolean).join(" · ");
+  }, [record, effectiveScreen]);
 }

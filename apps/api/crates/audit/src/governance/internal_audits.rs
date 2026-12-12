@@ -198,6 +198,10 @@ pub struct InternalAuditSummary {
     pub created_by_member_id: String,
     pub created_at: DateTime<Utc>,
     pub findings_count: i64,
+    #[sqlx(json)]
+    pub audited_control_ids: Vec<String>,
+    #[sqlx(json)]
+    pub scope_entry_ids: Vec<String>,
 }
 
 impl NamesPeople for InternalAuditSummary {
@@ -701,7 +705,19 @@ fn summary_select(findings_filter: &str) -> String {
          a.created_at,
          (SELECT count(*) FROM internal_audit_findings f
           WHERE (f.workspace_id, f.audit_id) = (r.workspace_id, r.audit_id)
-            {findings_filter}) AS findings_count",
+            {findings_filter}) AS findings_count,
+         COALESCE((
+             SELECT jsonb_agg(link.control_id::text ORDER BY link.control_id)
+             FROM internal_audit_revision_controls link
+             WHERE (link.workspace_id, link.audit_id, link.revision)
+                 = (r.workspace_id, r.audit_id, r.revision)
+         ), '[]'::jsonb) AS audited_control_ids,
+         COALESCE((
+             SELECT jsonb_agg(link.scope_entry_id::text ORDER BY link.scope_entry_id)
+             FROM internal_audit_revision_scope_entries link
+             WHERE (link.workspace_id, link.audit_id, link.revision)
+                 = (r.workspace_id, r.audit_id, r.revision)
+         ), '[]'::jsonb) AS scope_entry_ids",
         overdue = date_overdue("r.planned_date"),
         auditor = person_json("r.workspace_id", "r.auditor_member_id"),
         acknowledged_by = person_json("r.workspace_id", "r.independence_acknowledged_by_member_id"),

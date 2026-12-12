@@ -8,12 +8,14 @@ import type { RepositoryScope } from "./repositories";
 export const SETTINGS_TESTS_PATH = "/api/connectors/github/tests";
 
 export type TestOutcome = Exclude<CheckResult, "not_run">;
+export type TestCoverage = components["schemas"]["ConnectorCoverage"];
 export type CoverageReason = components["schemas"]["ConnectorCoverageReason"];
 
 export type SettingsTest = {
   ruleId: string;
   title: string;
   outcome: TestOutcome;
+  coverage: TestCoverage;
   coverageReasons: CoverageReason[];
   /** GitHub App permission keys the installation has not accepted, such as `administration`. */
   missingPermissions: string[];
@@ -50,6 +52,7 @@ export function permissionName(permission: string): string {
 }
 
 const outcomes: readonly string[] = ["passed", "failed", "insufficient_evidence", "not_applicable"] satisfies TestOutcome[];
+const coverages: readonly string[] = ["complete", "partial", "unknown"] satisfies TestCoverage[];
 
 function isTextList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isNonEmptyString);
@@ -58,6 +61,7 @@ function isTextList(value: unknown): value is string[] {
 function decodeTest(value: unknown): SettingsTest {
   if (!isRecord(value) || !isNonEmptyString(value.ruleId) || !isNonEmptyString(value.title)
     || typeof value.outcome !== "string" || !outcomes.includes(value.outcome)
+    || typeof value.coverage !== "string" || !coverages.includes(value.coverage)
     || !isCoverageReasons(value.coverageReasons)
     || !isTextList(value.missingPermissions) || !isNonEmptyString(value.checkId) || !isIsoTimestamp(value.checkedAt)) {
     throw new Error("Invalid GitHub settings test");
@@ -66,6 +70,7 @@ function decodeTest(value: unknown): SettingsTest {
     ruleId: value.ruleId,
     title: value.title,
     outcome: value.outcome as TestOutcome,
+    coverage: value.coverage as TestCoverage,
     coverageReasons: value.coverageReasons,
     missingPermissions: value.missingPermissions,
     checkId: value.checkId,

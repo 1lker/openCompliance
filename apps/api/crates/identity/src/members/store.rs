@@ -11,6 +11,7 @@ use crate::{
     access::{self, Role},
     capabilities::Preset,
     oidc_store,
+    people::profile_display_name_sql,
 };
 
 pub use crate::access::lock_workspace;
@@ -534,13 +535,15 @@ pub(crate) async fn page(
     search: Option<&str>,
     limit: i64,
 ) -> Result<Vec<MemberRow>, sqlx::Error> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "SELECT member_id, display_name, contact_email, role, presets,
                 deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
                 retention_due_at, tombstoned_at
          FROM (
              SELECT COALESCE(m.member_id, p.member_id) AS member_id,
-                    p.display_name, p.contact_email, m.role,
+                    ",
+        profile_display_name_sql!("p"),
+        " AS display_name, p.contact_email, m.role,
                     COALESCE(m.presets, '{}') AS presets,
                     CASE WHEN m.member_id IS NULL THEN p.deactivated_at END AS deactivated_at,
                     CASE WHEN m.member_id IS NULL THEN p.retention_due_at END AS retention_due_at,
@@ -571,8 +574,8 @@ pub(crate) async fn page(
            AND ($4::text IS NULL
                 OR strpos(lower(COALESCE(display_name, '')), lower($4)) > 0
                 OR strpos(lower(COALESCE(contact_email, '')), lower($4)) > 0)
-         ORDER BY member_id LIMIT $5",
-    )
+         ORDER BY member_id LIMIT $5"
+    ))
     .bind(workspace)
     .bind(after)
     .bind(only)

@@ -205,7 +205,7 @@ pub(crate) struct Requirement {
 pub(crate) struct ScopeState {
     pub(crate) target_id: String,
     target_name: String,
-    result: CheckStatus,
+    pub(crate) result: CheckStatus,
     rule_version: String,
     /// False when the result names a version this release does not describe.
     version_known: bool,

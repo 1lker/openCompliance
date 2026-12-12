@@ -7,6 +7,7 @@ use super::{message::Message, transport::Failure};
 use crate::{
     access::{DEMO_WORKSPACE, Role},
     control_register::TODAY_UTC,
+    people::profile_display_name_sql,
     route_guard::ADMINISTER,
 };
 
@@ -302,8 +303,10 @@ pub(crate) async fn log(
     before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<Delivery>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT d.id, d.event, d.channel, d.recipient_member_id, p.display_name AS recipient_name,
+    sqlx::query_as(concat!(
+        "SELECT d.id, d.event, d.channel, d.recipient_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS recipient_name,
                 d.status, d.attempts, d.failure, d.created_at,
                 CASE WHEN d.status = 'pending' THEN d.next_attempt_at END AS next_attempt_at,
                 d.finished_at
@@ -313,8 +316,8 @@ pub(crate) async fn log(
          WHERE d.workspace_id = $1 AND ($2::bigint IS NULL OR d.id < $2)
            AND ($4::text IS NULL OR d.status = $4)
          ORDER BY d.id DESC
-         LIMIT $3",
-    )
+         LIMIT $3"
+    ))
     .bind(workspace)
     .bind(before)
     .bind(limit)

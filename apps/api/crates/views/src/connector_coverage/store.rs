@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     access::Member,
+    checks::CheckStatus,
     connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
     control_register::starter_controls::library::Library,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
@@ -119,6 +120,15 @@ fn unread_from_scope(
     }
 }
 
+/// Whether a scope's latest result counts as automated coverage: its run read the whole scope and
+/// reached a decided outcome (`Passed`, `Failed`, or `NotApplicable`). Scheduled
+/// `github.change-approval` runs are exempt because a complete window with zero merged pull
+/// requests (`no_changes`) records `InsufficientEvidence` while covering the whole window.
+fn scope_covers(rule: &CatalogRule, scope: &ScopeState) -> bool {
+    scope.coverage == CoverageState::Complete
+        && (rule.scheduled() || scope.result != CheckStatus::InsufficientEvidence)
+}
+
 /// What the test catalog holds for every rule: the connector's health, the newest run that read
 /// its whole scope, and whether the latest result of every scope the connector is configured to
 /// read for the rule did. A configured scope with no result has not been read, and a scope taken
@@ -161,13 +171,15 @@ async fn progress(
             let partial_run_reason = partial.iter().find_map(|scope| scope.run_reason.clone());
             let read_whole_scope = decided
                 && match wanted {
-                    Scopes::Recorded => !scopes.is_empty() && partial.is_empty(),
+                    Scopes::Recorded => {
+                        !scopes.is_empty()
+                            && scopes.iter().all(|scope| scope_covers(entry.rule, scope))
+                    }
                     Scopes::Only(targets) => {
                         !targets.is_empty()
                             && targets.iter().all(|target| {
                                 scopes.iter().any(|scope| {
-                                    scope.target_id == *target
-                                        && scope.coverage == CoverageState::Complete
+                                    scope.target_id == *target && scope_covers(entry.rule, scope)
                                 })
                             })
                     }

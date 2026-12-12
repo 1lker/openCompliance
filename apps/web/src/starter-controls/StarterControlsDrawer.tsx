@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { evidenceLabel } from "../controls/evidenceType";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
@@ -306,10 +307,12 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => activated.find((pack) => packKey(pack) === packKey(candidate)) ?? candidate));
       await queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
     },
     onError: (failure) => {
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
       rejectScope(failure);
     },
   });
