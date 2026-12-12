@@ -994,6 +994,96 @@ test("desktop 17-item rail shows accurate scroll cues with no stranded headings 
   await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
 });
 
+test("scroll cue drops its pending focus target once focus moves into main or a dialog", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await mock17ItemDesktopRail(page);
+
+  await page.goto("/frameworks");
+  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  const cue1280 = nav.getByRole("button", { name: "Scroll down to 2 more navigation items", exact: true });
+  await expect(cue1280).toBeVisible();
+
+  const searchInput = page.getByRole("textbox", { name: "Search frameworks", exact: true });
+  await expect(searchInput).toBeVisible();
+
+  // 1. Activate the scroll cue and immediately move focus to <main> before the smooth scroll finishes:
+  // the aligner must drop its pending target and never pull focus back out of <main>.
+  await page.evaluate(() => {
+    const cue = document.querySelector<HTMLButtonElement>('nav[aria-label="Workspace navigation"] .workspace-rail-scroll-cue');
+    const mainInput = document.querySelector<HTMLInputElement>('[role="main"] input, main input');
+    if (!cue || !mainInput) throw new Error("Expected rail scroll cue and main search input");
+    cue.focus();
+    cue.click();
+    mainInput.focus();
+  });
+
+  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBeNull();
+  await expect(cue1280).toHaveCount(0);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(searchInput).toBeFocused();
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).not.toBeFocused();
+
+  // Reset the rail to the top so the cue reappears, then verify focus inside a dialog is never stolen
+  // during cue scrolling or after the dialog closes and the rail scrolls again.
+  await nav.evaluate((navEl) => {
+    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+    let scroller: HTMLElement | null = items;
+    while (scroller && scroller !== navEl) {
+      const overflowY = window.getComputedStyle(scroller).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    if (scroller) {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+  });
+  await expect(cue1280).toBeVisible();
+
+  const importButton = page.getByRole("button", { name: "Import custom pack", exact: true });
+  await page.evaluate(() => {
+    const cue = document.querySelector<HTMLButtonElement>('nav[aria-label="Workspace navigation"] .workspace-rail-scroll-cue');
+    const openDialogButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent?.trim() === "Import custom pack",
+    );
+    if (!cue || !openDialogButton) throw new Error("Expected rail scroll cue and Import custom pack button");
+    cue.focus();
+    cue.click();
+    openDialogButton.click();
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Import custom pack", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBeNull();
+  await expect(cue1280).toHaveCount(0);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).not.toBeFocused();
+
+  // Closing the dialog returns focus to the opener in <main>; scrolling the rail afterwards must not steal focus.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(importButton).toBeFocused();
+  await nav.evaluate((navEl) => {
+    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+    let scroller: HTMLElement | null = items;
+    while (scroller && scroller !== navEl) {
+      const overflowY = window.getComputedStyle(scroller).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    if (scroller) {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+  });
+  await expect(importButton).toBeFocused();
+});
+
 test(
   "desktop 17-item rail clears scroll fades on aligned active items",
   { tag: "@webkit" },

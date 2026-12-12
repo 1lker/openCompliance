@@ -320,6 +320,19 @@ function isRailLinkHiddenBelow(rect: DOMRect, scrollerBottom: number): boolean {
   return rect.height > 0 && rect.top + rect.height / 2 >= scrollerBottom;
 }
 
+function isFocusInRail(container: HTMLElement | null, cue: HTMLElement | null): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return false;
+  if (cue && active === cue) return true;
+  return Boolean(container && container.contains(active));
+}
+
+function isNodeInRail(container: HTMLElement | null, cue: HTMLElement | null, target: EventTarget | null): boolean {
+  if (!(target instanceof Node)) return false;
+  if (cue && (target === cue || cue.contains(target))) return true;
+  return Boolean(container && container.contains(target));
+}
+
 function updateRailOverflowEdges(container: HTMLElement, scroller: HTMLElement): number {
   const hasTop = scroller.scrollTop > 1;
   const hasBottom = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
@@ -367,9 +380,11 @@ function RailSelectedItemAligner({
   const [hiddenBelowCount, setHiddenBelowCount] = useState(0);
   const scrollerRef = useRef<HTMLElement | null>(null);
   const containerRef = useRef<HTMLElement | null>(null);
+  const cueRef = useRef<HTMLButtonElement | null>(null);
   const pendingFocusTargetRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => () => {
+    pendingFocusTargetRef.current = null;
     const container = containerRef.current;
     if (container) {
       container.removeAttribute("data-oc-rail-overflow-top");
@@ -378,17 +393,20 @@ function RailSelectedItemAligner({
     }
   }, []);
 
-  const handleScrollMore = useCallback(() => {
+  const handleScrollMore = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
     const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     if (maxScroll <= scroller.scrollTop) return;
+    const activatedCue = event.currentTarget;
     const scrollerRect = scroller.getBoundingClientRect();
     const firstHiddenLink = [...scroller.querySelectorAll<HTMLElement>("a.workspace-sidebar-link")].find(
       (link) => isRailLinkHiddenBelow(link.getBoundingClientRect(), scrollerRect.bottom),
     );
     const fallbackLink = railFooterRef.current?.querySelector<HTMLElement>("a.workspace-sidebar-link") ?? null;
-    pendingFocusTargetRef.current = firstHiddenLink ?? fallbackLink;
+    pendingFocusTargetRef.current = isFocusInRail(containerRef.current, activatedCue)
+      ? (firstHiddenLink ?? fallbackLink)
+      : null;
     const remaining = maxScroll - scroller.scrollTop;
     const target = remaining <= scroller.clientHeight
       ? maxScroll
@@ -399,7 +417,7 @@ function RailSelectedItemAligner({
       const hiddenBelow = updateRailOverflowEdges(containerRef.current, scroller);
       const focusTarget = pendingFocusTargetRef.current;
       pendingFocusTargetRef.current = null;
-      if (focusTarget?.isConnected) {
+      if (focusTarget?.isConnected && isFocusInRail(containerRef.current, activatedCue)) {
         focusTarget.focus({ preventScroll: true });
       }
       setHiddenBelowCount((prev) => (prev === hiddenBelow ? prev : hiddenBelow));
@@ -431,7 +449,7 @@ function RailSelectedItemAligner({
       const hiddenBelow = updateRailOverflowEdges(container, scroller);
       const pendingTarget = pendingFocusTargetRef.current;
       if (pendingTarget) {
-        if (!pendingTarget.isConnected) {
+        if (!pendingTarget.isConnected || !isFocusInRail(container, cueRef.current)) {
           pendingFocusTargetRef.current = null;
         } else {
           const scrollerRect = scroller.getBoundingClientRect();
@@ -524,6 +542,35 @@ function RailSelectedItemAligner({
       }
     };
 
+    const onScrollEnd = () => {
+      if (attachedContainer && attachedScroller) {
+        syncEdges(attachedContainer, attachedScroller);
+      }
+      pendingFocusTargetRef.current = null;
+    };
+
+    const clearPendingFocus = () => {
+      pendingFocusTargetRef.current = null;
+    };
+
+    const onDocumentFocusIn = (event: FocusEvent) => {
+      if (pendingFocusTargetRef.current && !isNodeInRail(attachedContainer, cueRef.current, event.target)) {
+        pendingFocusTargetRef.current = null;
+      }
+    };
+
+    const onContainerFocusOut = (event: FocusEvent) => {
+      if (pendingFocusTargetRef.current && !isNodeInRail(attachedContainer, cueRef.current, event.relatedTarget)) {
+        pendingFocusTargetRef.current = null;
+      }
+    };
+
+    const onDocumentPointerDown = (event: PointerEvent) => {
+      if (pendingFocusTargetRef.current && !isNodeInRail(attachedContainer, cueRef.current, event.target)) {
+        pendingFocusTargetRef.current = null;
+      }
+    };
+
     const scheduleRetry = (allowRetry: boolean) => {
       if (allowRetry) {
         retryFrameId = window.requestAnimationFrame(() => attachAndAlign(false));
@@ -564,6 +611,12 @@ function RailSelectedItemAligner({
       let outerHeights = readOuterHeights();
 
       scroller.addEventListener("scroll", onScroll, { passive: true });
+      scroller.addEventListener("scrollend", onScrollEnd, { passive: true });
+      scroller.addEventListener("wheel", clearPendingFocus, { passive: true });
+      scroller.addEventListener("touchstart", clearPendingFocus, { passive: true });
+      container.addEventListener("focusout", onContainerFocusOut);
+      document.addEventListener("focusin", onDocumentFocusIn, true);
+      document.addEventListener("pointerdown", onDocumentPointerDown, true);
       if (typeof ResizeObserver !== "undefined") {
         resizeObserver = new ResizeObserver(() => {
           if (cancelled) return;
@@ -587,9 +640,20 @@ function RailSelectedItemAligner({
     const frameId = window.requestAnimationFrame(() => attachAndAlign(true));
     return () => {
       cancelled = true;
+      pendingFocusTargetRef.current = null;
       window.cancelAnimationFrame(frameId);
       if (retryFrameId !== null) window.cancelAnimationFrame(retryFrameId);
-      if (attachedScroller) attachedScroller.removeEventListener("scroll", onScroll);
+      if (attachedScroller) {
+        attachedScroller.removeEventListener("scroll", onScroll);
+        attachedScroller.removeEventListener("scrollend", onScrollEnd);
+        attachedScroller.removeEventListener("wheel", clearPendingFocus);
+        attachedScroller.removeEventListener("touchstart", clearPendingFocus);
+      }
+      if (attachedContainer) {
+        attachedContainer.removeEventListener("focusout", onContainerFocusOut);
+      }
+      document.removeEventListener("focusin", onDocumentFocusIn, true);
+      document.removeEventListener("pointerdown", onDocumentPointerDown, true);
       resizeObserver?.disconnect();
     };
   }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed, compactRail, sideNavRef, railItemsRef, railFooterRef]);
@@ -602,6 +666,7 @@ function RailSelectedItemAligner({
       <HStack justify="center" className="workspace-rail-scroll-cue-collapsed-row">
         <Tooltip content={`${hiddenBelowCount} more`} placement="end">
           <button
+            ref={cueRef}
             type="button"
             className="workspace-rail-scroll-cue workspace-rail-scroll-cue-collapsed"
             aria-label={cueLabel}
@@ -616,6 +681,7 @@ function RailSelectedItemAligner({
 
   return (
     <button
+      ref={cueRef}
       type="button"
       className="workspace-rail-scroll-cue"
       aria-label={cueLabel}

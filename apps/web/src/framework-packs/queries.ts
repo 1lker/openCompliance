@@ -19,11 +19,19 @@ export const packKeys = {
     [...packKeys.readinessReadings(access, pack), period] as const,
 };
 
-/** Every pack the workspace can activate, with its activation and how many of its requirements have a control. */
+export const PACKS_STALE_TIME_MS = 60_000;
+
+/**
+ * Every pack the workspace can activate, with its activation and how many of its requirements have a control.
+ * Shared between the shell's privacy check and pack-reading screens so a cold load whose lazy route chunk mounts
+ * after the shell's request completes still issues one fetch, while returning to the tab always refreshes.
+ */
 export function packsQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: packKeys.list(access),
     queryFn: ({ signal }) => listPacks(access, withRequestTimeout(signal)),
+    staleTime: PACKS_STALE_TIME_MS,
+    refetchOnWindowFocus: "always",
   });
 }
 

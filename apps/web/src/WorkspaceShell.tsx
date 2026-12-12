@@ -9,8 +9,8 @@ import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
-import { packKeys } from "./framework-packs/queries";
-import { listPacks, type PackSummary } from "./framework-packs/transport";
+import { PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
+import type { PackSummary } from "./framework-packs/transport";
 import { presetLabels } from "./members/transport";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
@@ -19,7 +19,6 @@ import { predictsInnerSidebar } from "./routes/innerSidebarRoutes";
 import { workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
-import { withRequestTimeout } from "./shared/timeouts";
 import { AccountMenu } from "./ui/AccountMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { ShellPageContext } from "./ui/layout/PageContext";
@@ -45,8 +44,6 @@ import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
-
-const SHELL_PACKS_STALE_TIME_MS = 60_000;
 
 function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAccess | undefined): boolean {
   if (!access) return false;
@@ -271,20 +268,17 @@ export default function WorkspaceShell({
     [queryClient],
   );
 
-  // Share the framework-packs list query key so the request runs once even when the active screen
-  // reads `/api/framework-packs` too, and never suppress it so routes that do not fetch packs
-  // (such as `/frameworks?tab=applicability`, invalid `?pack=`, or error fallbacks) cannot stall
-  // the fresh-device rail skeleton.
+  // Share `packsQuery(access)` (same key and options) so a cold load of any screen that also reads
+  // `/api/framework-packs` issues one request even when the lazy screen chunk mounts after the shell
+  // fetch completes, and never suppress it so non-packs routes cannot stall the fresh-device skeleton.
   const packs = useQuery<PackSummary[]>({
-    queryKey: access
-      ? packKeys.list(access)
-      : (["shell-privacy-packs", "signed-out"] as const),
-    queryFn: ({ signal }) => {
-      if (!access) return Promise.resolve([]);
-      return listPacks(access, withRequestTimeout(signal));
-    },
+    ...(access
+      ? packsQuery(access)
+      : {
+          queryKey: ["shell-privacy-packs", "signed-out"] as const,
+          queryFn: () => Promise.resolve([]),
+        }),
     enabled: shouldCheckPrivacyPacks,
-    staleTime: SHELL_PACKS_STALE_TIME_MS,
     meta: { shellBackground: true },
   });
 
@@ -346,7 +340,7 @@ export default function WorkspaceShell({
     },
     enabled: bgPrivacyRecordsEnabled,
     retry: false,
-    staleTime: (query) => (query.state.data === true ? Infinity : SHELL_PACKS_STALE_TIME_MS),
+    staleTime: (query) => (query.state.data === true ? Infinity : PACKS_STALE_TIME_MS),
     refetchOnWindowFocus: (query) => query.state.data !== true,
     meta: { shellBackground: true },
   });

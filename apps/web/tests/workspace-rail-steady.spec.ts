@@ -1,6 +1,16 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { WorkspaceAccess } from "../src/api";
+import { AUDITS_VIEW_ORDER, visibleAuditsSections } from "../src/audits/sections";
+import { CONNECTOR_OVERVIEW_ITEMS, PROVIDER_VIEW, visibleConnectorOverviewItems } from "../src/connectors/sections";
 import type { components } from "../src/generated/schema";
+import { INNER_SIDEBAR_HOSTS, matchInnerSidebarShell, predictsInnerSidebar } from "../src/routes/innerSidebarRoutes";
+import { viewPaths, workspaceHref } from "../src/routes/paths";
+import { SETTINGS_SECTIONS, visibleSettingsSections } from "../src/settings/sections";
+import { isRoleRestricted } from "../src/workspace-session/selectors";
+import type { WorkspaceView } from "../src/workspace-session/types";
 import { connector, routeInventory } from "./support/connectorInventory";
 import { mockOperatorWorkspace, operator as northwindOperator } from "./support/headerViews";
 
@@ -375,4 +385,279 @@ test("switching to an uncached role removes stale rail overflow attributes while
 
   releaseNext();
   await expect(railItem(page, "Privacy")).toBeVisible();
+});
+
+test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-packs and custom pack import refreshes the list", async ({ context }) => {
+  const customPack: PackSummary = {
+    origin: "custom",
+    framework: "northwind-security",
+    edition: "2026",
+    name: "Northwind security",
+    requirementCount: 1,
+    mappedRequirementCount: 0,
+    active: true,
+    activation: null,
+    recorded: null,
+    readiness: null,
+    licenceNote: "Internal use",
+    sourceNote: "Northwind security baseline",
+  };
+
+  async function openColdRoute(path: string, expectReady: (page: Page) => Promise<void>) {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockOperatorWorkspace(page);
+    let currentPacks: PackSummary[] = [gdpr];
+    let packRequests = 0;
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => {
+      packRequests += 1;
+      return route.fulfill({ json: { access: northwindOperator, packs: currentPacks, nextBefore: null } });
+    });
+
+    await page.goto(path);
+    await expectReady(page);
+    await expect(railItem(page, "Privacy")).toBeVisible();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(packRequests, `GET /api/framework-packs count on cold load of ${path}`).toBe(1);
+    return {
+      page,
+      getPackRequests: () => packRequests,
+      addPack: (pack: PackSummary) => {
+        currentPacks = [...currentPacks, pack];
+      },
+    };
+  }
+
+  // Cold load of Home (/) makes exactly one /api/framework-packs request.
+  const home = await openColdRoute("/", async (page) => {
+    await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByText("GDPR", { exact: true })).toBeVisible();
+  });
+  await home.page.close();
+
+  // Cold load of Tests (/tests) makes exactly one /api/framework-packs request.
+  const testsRoute = await openColdRoute("/tests", async (page) => {
+    await expect(page.getByRole("heading", { level: 1, name: "Tests", exact: true })).toBeVisible();
+  });
+  await testsRoute.page.close();
+
+  // Cold load of Frameworks (/frameworks) makes exactly one /api/framework-packs request.
+  const frameworks = await openColdRoute("/frameworks", async (page) => {
+    await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Frameworks", exact: true }).getByRole("link", { name: "GDPR", exact: true })).toBeVisible();
+  });
+
+  // Importing a custom pack updates and invalidates packKeys.list(access) so both the new pack page
+  // and returning to /frameworks show the imported pack immediately despite the shared staleTime.
+  await frameworks.page.route("**/api/framework-packs/imports/preview", (route) =>
+    route.fulfill({
+      json: {
+        access: northwindOperator,
+        problems: [],
+        framework: customPack.framework,
+        edition: customPack.edition,
+        name: customPack.name,
+        requirements: [{ identifier: "NW-1", title: "Production change review", parent: null }],
+        unchanged: false,
+      },
+    }),
+  );
+  await frameworks.page.route("**/api/framework-packs/imports", (route) => {
+    frameworks.addPack(customPack);
+    return route.fulfill({ json: { access: northwindOperator, pack: customPack } });
+  });
+  await frameworks.page.route("**/api/framework-packs/custom/northwind-security/2026/requirements*", (route) =>
+    route.fulfill({
+      json: {
+        access: northwindOperator,
+        pack: customPack,
+        requirements: [],
+        counts: { noControl: 0, mapped: 0 },
+        unmappedCitations: [],
+      },
+    }),
+  );
+  await frameworks.page.route("**/api/framework-packs/custom/northwind-security/2026/readiness*", (route) =>
+    route.fulfill({
+      json: {
+        access: northwindOperator,
+        readiness: null,
+        period: null,
+        periods: [],
+        evidencePeriods: [],
+      },
+    }),
+  );
+
+  await frameworks.page.getByRole("button", { name: "Import custom pack", exact: true }).click();
+  const drawer = frameworks.page.getByRole("dialog", { name: "Import custom pack", exact: true });
+  await drawer.getByRole("radio", { name: "Pack file (JSON)", exact: true }).check();
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "northwind-security.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ formatVersion: 2, framework: "northwind-security", requirements: [] })),
+  });
+  await drawer.getByRole("button", { name: "Check file", exact: true }).click();
+  await drawer.getByRole("button", { name: "Import and activate", exact: true }).click();
+
+  await expect(frameworks.page).toHaveURL(/\/frameworks\?pack=custom%2Fnorthwind-security%2F2026/);
+  await expect(frameworks.page.getByRole("heading", { level: 1, name: "Northwind security", exact: true })).toBeVisible();
+  await expect.poll(() => frameworks.getPackRequests()).toBe(2);
+
+  await railItem(frameworks.page, "Frameworks").click();
+  await expect(frameworks.page).toHaveURL(/\/frameworks$/);
+  await expect(
+    frameworks.page.getByRole("table", { name: "Frameworks", exact: true }).getByRole("link", { name: "Northwind security", exact: true }),
+  ).toBeVisible();
+  await frameworks.page.close();
+});
+
+test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell route, detail route, and role", () => {
+  const webRoot = fileURLToPath(new URL("..", import.meta.url));
+  const srcRoot = join(webRoot, "src");
+
+  const findInnerNavHosts = (dir: string, found: string[] = []): string[] => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      const rel = `src/${relative(srcRoot, full).replaceAll("\\", "/")}`;
+      if (entry.isDirectory()) {
+        findInnerNavHosts(full, found);
+      } else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name) && rel !== "src/ui/layout/InnerNavLayout.tsx") {
+        const source = readFileSync(full, "utf8");
+        if (/<InnerNavLayout\b/.test(source)) found.push(rel);
+      }
+    }
+    return found.sort();
+  };
+
+  // 1. Bidirectional host-file parity: fails if a new <InnerNavLayout> host is added or an existing host stops using it.
+  expect(findInnerNavHosts(srcRoot)).toEqual(Object.keys(INNER_SIDEBAR_HOSTS).sort());
+
+  // 2. WorkspaceRouteOutlet derives its inner-sidebar shell mounting from matchInnerSidebarShell (one source of truth).
+  const outletSource = readFileSync(join(srcRoot, "routes/WorkspaceRouteOutlet.tsx"), "utf8");
+  expect(outletSource).toContain("matchInnerSidebarShell(");
+  const routeHostAreas = new Set(
+    Object.values(INNER_SIDEBAR_HOSTS)
+      .filter((entry): entry is Extract<typeof entry, { kind: "route" }> => entry.kind === "route")
+      .map((entry) => entry.area),
+  );
+  expect([...routeHostAreas].sort()).toEqual(["audits", "connectors", "settings"]);
+
+  const profiles: ReadonlyArray<{ name: string; access: WorkspaceAccess | undefined }> = [
+    { name: "fullOperator", access: operator },
+    {
+      name: "adminOnly",
+      access: {
+        workspaceId: "acme",
+        memberId: "admin-1",
+        role: "operator",
+        presets: ["administrator"],
+        capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+      },
+    },
+    {
+      name: "complianceManager",
+      access: {
+        workspaceId: "acme",
+        memberId: "cm-1",
+        role: "operator",
+        presets: ["compliance_manager"],
+        capabilities: [
+          { capability: "program_management", reach: "workspace" },
+          { capability: "contribution", reach: "own_controls" },
+        ],
+      },
+    },
+    {
+      name: "privacyOnly",
+      access: {
+        workspaceId: "acme",
+        memberId: "privacy-1",
+        role: "operator",
+        capabilities: [{ capability: "privacy", reach: "workspace" }],
+      },
+    },
+    {
+      name: "controlOwner",
+      access: {
+        workspaceId: "acme",
+        memberId: "owner-1",
+        role: "operator",
+        capabilities: [{ capability: "contribution", reach: "own_controls" }],
+      },
+    },
+    { name: "reviewer", access: { workspaceId: "acme", memberId: "rev-1", role: "reviewer" } },
+    { name: "tester", access: { workspaceId: "acme", memberId: "test-1", role: "tester" } },
+    { name: "participant", access: { workspaceId: "acme", memberId: "part-1", role: "participant" } },
+    { name: "demoOperator", access: { workspaceId: "demo", memberId: "demo-1", role: "operator" } },
+    { name: "signedOut", access: undefined },
+  ];
+
+  const settingsViews = new Set<WorkspaceView>(SETTINGS_SECTIONS.map((section) => section.view));
+  const auditsViews = new Set<WorkspaceView>(AUDITS_VIEW_ORDER);
+  const connectorViews = new Set<WorkspaceView>([
+    ...CONNECTOR_OVERVIEW_ITEMS.map((item) => item.view),
+    ...Object.values(PROVIDER_VIEW),
+  ]);
+  const allViews = Object.keys(viewPaths) as WorkspaceView[];
+
+  // 3. Walk every WorkspaceView and every role/capability profile: predictsInnerSidebar must match the shell rule.
+  for (const { name, access } of profiles) {
+    // ConnectorsShell invariant: no role can read connected providers while having <= 1 overview item.
+    if (access && access.workspaceId !== "demo" && !isRoleRestricted(access, "connectors")) {
+      expect(visibleConnectorOverviewItems(access).length, `${name} canReadConnectors overview count`).toBeGreaterThan(1);
+    }
+
+    for (const view of allViews) {
+      const href = workspaceHref(view);
+      const actual = predictsInnerSidebar(view, "", href, access);
+      const match = matchInnerSidebarShell(view);
+
+      if (view === "settings" || settingsViews.has(view)) {
+        if (view !== "settings") expect(match?.area, `shell match for ${view}`).toBe("settings");
+        const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleSettingsSections(access!).length > 1;
+        expect(actual, `${name} on Settings view ${view}`).toBe(expected);
+      } else if (view === "audits" || auditsViews.has(view)) {
+        if (view !== "audits") expect(match?.area, `shell match for ${view}`).toBe("audits");
+        const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleAuditsSections(access).length > 1;
+        expect(actual, `${name} on Audits list view ${view}`).toBe(expected);
+      } else if (connectorViews.has(view)) {
+        expect(match?.area, `shell match for ${view}`).toBe("connectors");
+        const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleConnectorOverviewItems(access).length > 1;
+        expect(actual, `${name} on Connectors view ${view}`).toBe(expected);
+      } else {
+        expect(match, `non-sidebar view ${view} has no inner-sidebar shell`).toBeUndefined();
+        expect(actual, `${name} on non-sidebar view ${view}`).toBe(false);
+      }
+    }
+
+    // 4. Detail and record sub-routes: Engagement detail predicts true when allowed; non-engagement Audits details
+    // and Prowler scan records never predict true for any role.
+    const expectedEngagementDetail = Boolean(access) && !isRoleRestricted(access, "engagements") && access!.role !== "tester";
+    expect(
+      predictsInnerSidebar("engagements", "?engagement=eng-1", "/audits/engagements?engagement=eng-1", access),
+      `${name} on /audits/engagements?engagement=eng-1`,
+    ).toBe(expectedEngagementDetail);
+
+    for (const [view, search, href] of [
+      ["internal-audits", "?audit=1", "/audits/internal?audit=1"],
+      ["internal-audits", "?review=1", "/audits/internal?review=1"],
+      ["internal-audits", "?nonconformity=1", "/audits/internal?nonconformity=1"],
+      ["findings", "?finding=1", "/audits/findings?finding=1"],
+      ["prowler-scans", "", "/connectors/prowler-scans/scan-42"],
+    ] as const) {
+      expect(predictsInnerSidebar(view, search, href, access), `${name} on ${href}`).toBe(false);
+    }
+  }
+
+  // 5. Explicit spot checks for Settings, single-section roles, and Demo.
+  const byName = new Map(profiles.map((profile) => [profile.name, profile.access]));
+  expect(predictsInnerSidebar("settings", "", "/settings", byName.get("fullOperator"))).toBe(true);
+  expect(predictsInnerSidebar("activity", "", "/settings/activity", byName.get("fullOperator"))).toBe(true);
+  expect(predictsInnerSidebar("evidence-retention", "", "/settings/evidence-retention", byName.get("privacyOnly"))).toBe(false);
+  expect(predictsInnerSidebar("audits", "", "/audits", byName.get("tester"))).toBe(false);
+  expect(predictsInnerSidebar("findings", "", "/audits/findings", byName.get("tester"))).toBe(false);
+  expect(predictsInnerSidebar("internal-audits", "", "/audits/internal", byName.get("controlOwner"))).toBe(false);
+  expect(predictsInnerSidebar("prowler-scans", "", "/connectors/prowler-scans", byName.get("controlOwner"))).toBe(false);
+  expect(predictsInnerSidebar("connectors", "", "/connectors", byName.get("demoOperator"))).toBe(false);
 });

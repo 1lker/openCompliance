@@ -2,12 +2,11 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import type { WorkspaceAccess } from "../api";
-import AuditsShell, { isAuditsView } from "../audits/AuditsShell";
+import AuditsShell from "../audits/AuditsShell";
 import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
-import ConnectorsShell, { isConnectorAreaView } from "../connectors/ConnectorsShell";
+import ConnectorsShell from "../connectors/ConnectorsShell";
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
-import { isSettingsView } from "../settings/sections";
 import SettingsShell from "../settings/SettingsShell";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
 import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
@@ -17,6 +16,7 @@ import { meets } from "../workspace-session/capabilities";
 import { roleStartView } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { GuardedReloadButton } from "./GuardedReloadButton";
+import { matchInnerSidebarShell } from "./innerSidebarRoutes";
 import { viewForPath } from "./paths";
 import { useWorkspaceRoute } from "./workspaceRouteContext";
 
@@ -91,17 +91,19 @@ export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {
   });
   if (matchedView !== view) return <WorkspacePending view={view} />;
   const outlet = <Outlet />;
-  if (isSettingsView(view)) {
-    return <SettingsShell view={view}>{outlet}</SettingsShell>;
-  }
-  if (isConnectorAreaView(view)) {
-    return <ConnectorsShell view={view}>{outlet}</ConnectorsShell>;
+  const innerShell = matchInnerSidebarShell(view);
+  if (innerShell) {
+    switch (innerShell.area) {
+      case "settings":
+        return <SettingsShell view={innerShell.view}>{outlet}</SettingsShell>;
+      case "connectors":
+        return <ConnectorsShell view={innerShell.view}>{outlet}</ConnectorsShell>;
+      case "audits":
+        return <AuditsShell view={innerShell.view}>{outlet}</AuditsShell>;
+    }
   }
   if (isPrivacyView(view)) {
     return <PrivacyShell view={view}>{outlet}</PrivacyShell>;
-  }
-  if (isAuditsView(view)) {
-    return <AuditsShell view={view}>{outlet}</AuditsShell>;
   }
   return outlet;
 }
