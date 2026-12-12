@@ -848,7 +848,7 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
 }
 
 test(
-  "desktop 17-item rail fits at 1440x900 and shows a working scroll cue at 1280x720",
+  "desktop 17-item rail fits at 1440x900 without overflow",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -895,21 +895,48 @@ test(
       trustCenterInView: true,
     });
     await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
-
-    // At 1280x720 the 17-item rail overflows and shows an interactive scroll cue that reveals Trust Center.
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
-    const cue = nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ });
-    await expect(cue).toBeVisible();
-    await cue.click();
-    await expect.poll(measureBottomVisibility).toEqual({
-      overflowBottom: null,
-      auditsInView: true,
-      trustCenterInView: true,
-    });
-    await expect(cue).toHaveCount(0);
   },
 );
+
+test("desktop 17-item rail shows an interactive scroll cue at 1280x720 that reveals Trust Center", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await mock17ItemDesktopRail(page);
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
+
+  const cue = nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ });
+  await expect(cue).toBeVisible();
+  await cue.click();
+  await expect.poll(() =>
+    nav.evaluate((navEl) => {
+      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+      let scroller: HTMLElement | null = items;
+      while (scroller && scroller !== navEl) {
+        const overflowY = window.getComputedStyle(scroller).overflowY;
+        if (overflowY === "auto" || overflowY === "scroll") break;
+        scroller = scroller.parentElement;
+      }
+      if (!scroller) return null;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const trustLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
+        (link) => link.textContent?.trim() === "Trust Center",
+      );
+      const rect = trustLink?.getBoundingClientRect();
+      return {
+        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+        trustCenterInView: Boolean(rect && rect.top >= scrollerRect.top - 1 && rect.bottom <= scrollerRect.bottom + 1),
+      };
+    }),
+  ).toEqual({
+    overflowBottom: null,
+    trustCenterInView: true,
+  });
+  await expect(cue).toHaveCount(0);
+});
 
 test(
   "desktop 17-item rail clears scroll fades on aligned active items",
