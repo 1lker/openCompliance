@@ -529,9 +529,9 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   await showLinks(page, currentControl);
 
   await page.getByRole("button", { name: "Edit control" }).click();
-  const editForm = page.getByRole("dialog", { name: "Edit control definition" });
+  const editForm = page.getByRole("dialog", { name: "Edit control" });
   await editForm.getByLabel("Objective").fill("Capture an independent review and release ticket before deployment.");
-  await editForm.getByRole("button", { name: "Save revision" }).click();
+  await editForm.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText(/^Revision 2\b/)).toBeVisible();
 
   const updatedLinks = page.getByRole("region", { name: "Linked evidence" });

@@ -302,3 +302,136 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     ).bind(&workspace).fetch_one(&pool).await.unwrap();
     assert_eq!(counts, (3, 2, 2));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bulk_evidence_requests_creates_for_selected_controls_and_replays_idempotently() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator).await;
+    let owner_only = sign_in(&pool, &app, &workspace, "owner_only", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("owner_only")
+    .bind(&[crate::capabilities::Preset::ControlOwner][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let _assignee = sign_in(&pool, &app, &workspace, "assignee", Role::Participant).await;
+    let foreign_op = sign_in(&pool, &app, &foreign_workspace, "foreign", Role::Operator).await;
+
+    let make = |ws: &str, actor: &str, req: &str, title: &str| {
+        json!({
+            "workspaceId": ws,
+            "memberId": actor,
+            "requestId": req,
+            "title": title,
+            "objective": "Keep evidence up to date.",
+            "scope": "Production",
+            "ownerMemberId": actor,
+            "applicability": "applicable",
+            "nextReviewOn": "2028-01-01",
+        })
+    };
+    let (_, c1) = call(
+        &app,
+        CONTROLS,
+        Some(&manager),
+        Some(make(&workspace, "manager", "bulk-c1", "Control one")),
+    )
+    .await;
+    let (_, c2) = call(
+        &app,
+        CONTROLS,
+        Some(&manager),
+        Some(make(&workspace, "manager", "bulk-c2", "Control two")),
+    )
+    .await;
+    let (_, foreign_c) = call(
+        &app,
+        CONTROLS,
+        Some(&foreign_op),
+        Some(make(
+            &foreign_workspace,
+            "foreign",
+            "bulk-fc1",
+            "Foreign control",
+        )),
+    )
+    .await;
+    let id1 = c1["control"]["id"].as_str().unwrap().to_owned();
+    let id2 = c2["control"]["id"].as_str().unwrap().to_owned();
+    let foreign_id = foreign_c["control"]["id"].as_str().unwrap().to_owned();
+
+    let bulk_path = format!("{CONTROLS}/evidence-requests");
+    let body = json!({
+        "workspaceId": workspace,
+        "memberId": "manager",
+        "requestId": "bulk-ev-1",
+        "controlIds": [id1, id2],
+        "assigneeMemberId": "assignee",
+        "prompt": "Upload the latest quarterly export.",
+        "dueOn": "2999-12-31",
+    });
+
+    // Control owner without MANAGE_PROGRAM is refused with 403.
+    let mut owner_body = body.clone();
+    owner_body["memberId"] = json!("owner_only");
+    owner_body["requestId"] = json!("bulk-ev-denied");
+    let (status, denied) = call(&app, &bulk_path, Some(&owner_only), Some(owner_body)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+
+    // Foreign workspace control in batch returns 404 atomically with zero requests inserted.
+    let mut cross_tenant = body.clone();
+    cross_tenant["requestId"] = json!("bulk-ev-foreign");
+    cross_tenant["controlIds"] = json!([id1, foreign_id]);
+    let (status, missing) = call(&app, &bulk_path, Some(&manager), Some(cross_tenant)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
+
+    // Compliance manager creates requests for both controls atomically.
+    let (status, created) = call(&app, &bulk_path, Some(&manager), Some(body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let created_list = created["requests"].as_array().unwrap();
+    assert_eq!(created_list.len(), 2);
+    assert_eq!(created_list[0]["controlId"], id1);
+    assert_eq!(created_list[1]["controlId"], id2);
+
+    // Exact retry replays 200 OK with the same request IDs.
+    let (status, replayed) = call(&app, &bulk_path, Some(&manager), Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["requests"][0]["id"], created_list[0]["id"]);
+    assert_eq!(replayed["requests"][1]["id"], created_list[1]["id"]);
+
+    // Reusing requestId with a different control set or prompt returns 409 request_id_reused.
+    let mut reused = body;
+    reused["prompt"] = json!("Different prompt");
+    let (status, conflict) = call(&app, &bulk_path, Some(&manager), Some(reused)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict, json!({"error": "request_id_reused"}));
+
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'control_evidence_requested'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
+}
