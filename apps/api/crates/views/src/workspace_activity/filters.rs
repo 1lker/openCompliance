@@ -872,7 +872,7 @@ mod tests {
             actor: Some("system,priya"),
             record_type: Some("control"),
             record_id: Some("42"),
-            kind: Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated"),
+            kind: Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated"),
             from: Some("2026-12-01"),
             to: Some("2026-12-31"),
             reads: Some(ActivityReadFilter::Include),
@@ -880,7 +880,7 @@ mod tests {
         })
         .expect("valid filters");
         assert_eq!(parsed.actors, vec!["priya", "system"]);
-        assert_eq!(parsed.kinds.len(), 5);
+        assert_eq!(parsed.kinds.len(), 6);
         assert_eq!(
             parsed.record_id,
             Some((ActivityRecordType::Control, RecordIdFilter::BigInt(42)))

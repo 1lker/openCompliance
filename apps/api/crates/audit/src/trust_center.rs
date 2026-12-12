@@ -36,6 +36,7 @@ const DIGEST_PREFIX: &str = "sha256:";
 const PUBLICATION_ID_LEN: usize = 32;
 
 const EVENT_DOCUMENT_PUBLISHED: &str = "trust_center_document_published";
+const EVENT_DOCUMENT_UPDATED: &str = "trust_center_document_updated";
 const EVENT_DOCUMENT_WITHDRAWN: &str = "trust_center_document_withdrawn";
 const EVENT_SETTINGS_UPDATED: &str = "trust_center_settings_updated";
 
@@ -81,6 +82,12 @@ pub(crate) struct TrustCenterDocument {
     status: TrustCenterDocumentStatus,
     published_at: DateTime<Utc>,
     published_by: PersonRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    updated_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    updated_by: Option<PersonRef>,
     #[schema(required = true)]
     withdrawn_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
@@ -261,6 +268,9 @@ struct StoredDocument {
     published_at: DateTime<Utc>,
     #[sqlx(json)]
     published_by: PersonRef,
+    updated_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    updated_by: Option<PersonRef>,
     withdrawn_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     withdrawn_by: Option<PersonRef>,
@@ -287,6 +297,8 @@ impl From<StoredDocument> for TrustCenterDocument {
             status,
             published_at: row.published_at,
             published_by: row.published_by,
+            updated_at: row.updated_at,
+            updated_by: row.updated_by,
             withdrawn_at: row.withdrawn_at,
             withdrawn_by: row.withdrawn_by,
         }
@@ -331,7 +343,8 @@ fn document_select_sql() -> String {
                 t.document_version, v.file_name, v.content_type, v.size_bytes,
                 '{DIGEST_PREFIX}' || t.content_digest AS digest,
                 t.public_title, t.public_summary, t.published_at,
-                {published_by} AS published_by, t.withdrawn_at,
+                {published_by} AS published_by, t.updated_at,
+                {updated_by} AS updated_by, t.withdrawn_at,
                 {withdrawn_by} AS withdrawn_by
          FROM trust_center_documents t
          JOIN evidence_documents d
@@ -340,6 +353,7 @@ fn document_select_sql() -> String {
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
             = (t.workspace_id, t.document_id, t.document_version, t.content_digest)",
         published_by = person_json("t.workspace_id", "t.published_by_member_id"),
+        updated_by = person_json("t.workspace_id", "t.updated_by_member_id"),
         withdrawn_by = person_json("t.workspace_id", "t.withdrawn_by_member_id"),
     )
 }
@@ -917,15 +931,39 @@ pub async fn update_document(
         return Err(conflict(ErrorCode::Conflict));
     }
 
-    let next_title = requested_title.unwrap_or(existing.public_title);
+    let next_title = requested_title.unwrap_or_else(|| existing.public_title.clone());
     let next_summary = match requested_summary {
         Some(summary) => summary,
-        None => existing.public_summary,
+        None => existing.public_summary.clone(),
     };
 
+    let title_changed = next_title != existing.public_title;
+    let summary_changed = next_summary != existing.public_summary;
     let version_changed = input
         .version
         .is_some_and(|requested| requested != existing.document_version);
+
+    let mut changed_fields: Vec<&'static str> = Vec::new();
+    if title_changed {
+        changed_fields.push("title");
+    }
+    if summary_changed {
+        changed_fields.push("summary");
+    }
+    if version_changed {
+        changed_fields.push("version");
+    }
+
+    if changed_fields.is_empty() {
+        let document = load_document(&mut tx, &member.workspace_id, &id)
+            .await?
+            .ok_or_else(not_found)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(TrustCenterDocumentResponse {
+            access: member,
+            document,
+        }));
+    }
 
     if version_changed {
         let target_version = input.version.unwrap();
@@ -978,6 +1016,9 @@ pub async fn update_document(
             return Err(conflict(ErrorCode::DocumentAlreadyPublished));
         }
 
+        // Preserve the original (published_by_member_id, request_id) so cross-operator edits
+        // never collide on UNIQUE (workspace_id, published_by_member_id, request_id) or break
+        // the original publisher's POST idempotency. Record who edited in updated_by_member_id.
         sqlx::query(
             "UPDATE trust_center_documents
              SET document_version = $3,
@@ -985,7 +1026,8 @@ pub async fn update_document(
                  public_title = $5,
                  public_summary = $6,
                  published_at = statement_timestamp(),
-                 published_by_member_id = $7,
+                 updated_at = statement_timestamp(),
+                 updated_by_member_id = $7,
                  published_document_classification = $8,
                  disclosure_confirmed_by_member_id = $9
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
@@ -1007,17 +1049,20 @@ pub async fn update_document(
             "INSERT INTO access_events
                  (workspace_id, member_id, kind, document_id, document_version,
                   trust_center_document_id, disclosure_confirmed_by_member_id,
-                  disclosure_document_classification)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                  disclosure_document_classification, trust_center_changed_fields,
+                  trust_center_previous_document_version)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
-        .bind(EVENT_DOCUMENT_PUBLISHED)
+        .bind(EVENT_DOCUMENT_UPDATED)
         .bind(existing.document_id)
         .bind(target_version)
         .bind(&id)
         .bind(confirmed_by)
         .bind(confirmed_classification)
+        .bind(&changed_fields)
+        .bind(existing.document_version)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1025,28 +1070,33 @@ pub async fn update_document(
         sqlx::query(
             "UPDATE trust_center_documents
              SET public_title = $3,
-                 public_summary = $4
+                 public_summary = $4,
+                 updated_at = statement_timestamp(),
+                 updated_by_member_id = $5
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
         .bind(&id)
         .bind(&next_title)
         .bind(&next_summary)
+        .bind(&member.member_id)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
 
         sqlx::query(
             "INSERT INTO access_events
-                 (workspace_id, member_id, kind, document_id, document_version, trust_center_document_id)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+                 (workspace_id, member_id, kind, document_id, document_version,
+                  trust_center_document_id, trust_center_changed_fields)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
-        .bind(EVENT_DOCUMENT_PUBLISHED)
+        .bind(EVENT_DOCUMENT_UPDATED)
         .bind(existing.document_id)
         .bind(existing.document_version)
         .bind(&id)
+        .bind(&changed_fields)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;

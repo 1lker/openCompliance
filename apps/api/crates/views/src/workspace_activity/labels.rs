@@ -228,6 +228,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Trust Center document published",
     ),
     (
+        "trust_center_document_updated",
+        "Trust Center document updated",
+    ),
+    (
         "trust_center_document_withdrawn",
         "Trust Center document withdrawn",
     ),
@@ -759,7 +763,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0201_owner_change_activity.sql");
+        let migration = include_str!("../../../../migrations/0209_trust_center_document_updates.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
