@@ -106,8 +106,8 @@ pub(crate) use pinning::policy_event;
 pub(crate) use types::{AuditSelection, PinnedSelection, SelectedCheckMeta, WithdrawnMeta};
 
 use pinning::{
-    AuditTarget, attach, check_digest, engagement_in_scope, event, pin_check, pinned_records,
-    prelock_checks_for_share, receipt_error, selection_unavailable,
+    AuditTarget, attach, check_digest, engagement_in_scope, event, event_returning_id, pin_check,
+    pinned_records, prelock_checks_for_share, receipt_error, selection_unavailable,
 };
 use selection_queries::{
     named_selections, selected_check, selected_check_meta, selected_report,

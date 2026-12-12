@@ -238,7 +238,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   const requestHref = "/controls?control=701&request=301";
   const wide = isWide(page);
   await expect(requestRow.getByRole("link", { name: "Production change approval" })).toHaveAttribute("href", requestHref);
-  await expect(requestRow.getByRole("button", { name: "Actions for Production change approval", exact: true })).toBeVisible();
+  await expect(requestRow.getByRole("button", { name: /^Actions for / })).toHaveCount(0);
   await expect(requestRow.getByText("Overdue · due 28 Nov 2026 · 5 days late")).toBeVisible();
   await expect(requestRow.getByText("Evidence request", { exact: true })).toBeVisible();
   await expect(requestRow.locator('time[datetime="2026-11-28"]')).toHaveText("28 Nov 2026");
@@ -250,7 +250,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
     "/evidence?check=chk-failed-102&renew=9",
   );
   if (wide) {
-    await expect(overdue.getByRole("columnheader")).toHaveText(["Item", "Why", "Actions"]);
+    await expect(overdue.getByRole("columnheader")).toHaveText(["Item", "Why"]);
   } else {
     await expect(overdue.getByRole("columnheader")).toHaveText(["Item"]);
   }
@@ -768,8 +768,10 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
   await expect(row.getByRole("link", { name: check.title, exact: true })).toHaveAttribute("href", `/evidence?check=${check.id}&followUp=17`);
 
   const readsBeforeRespond = myWorkReads;
-  await row.getByRole("button", { name: `Actions for ${check.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Respond", exact: true }).click();
+  await row.getByRole("link", { name: check.title, exact: true }).click();
+  const checkPeek = page.getByRole("dialog", { name: check.title });
+  await expect(checkPeek).toBeVisible();
+  await checkPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(`/evidence?check=${check.id}&followUp=17`);
   const composer = page.getByLabel("Operator response");
   await expect(composer).toBeVisible();
@@ -1132,7 +1134,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "Upcoming", "No due date"]);
   const overdue = page.getByRole("region", { name: "Overdue" });
-  for (const header of ["Item", "Owner", "Why", "Actions"]) {
+  for (const header of ["Item", "Owner", "Why"]) {
     await expect(overdue.getByRole("columnheader", { name: header, exact: true })).toBeVisible();
   }
   const danaRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
@@ -1141,10 +1143,8 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   // Another member's evidence request links to the request record rather than opening the assignee submit drawer.
   await expect(danaRow.getByRole("link", { name: "Production change approval", exact: true }))
     .toHaveAttribute("href", "/controls?control=701&request=301");
-  await danaRow.getByRole("button", { name: "Actions for Production change approval", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Open request", exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Upload evidence", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(danaRow.getByRole("button", { name: "Upload evidence", exact: true })).toHaveCount(0);
+  await expect(danaRow.getByRole("button", { name: /^Actions for / })).toHaveCount(0);
   const formerRow = overdue.getByRole("row").filter({ hasText: "Firewall review export" });
   await expect(formerRow).toContainText("Marco Alvarez");
   await expect(formerRow).toContainText("Left the workspace");

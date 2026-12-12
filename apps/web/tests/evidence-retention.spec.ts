@@ -12,6 +12,7 @@ import type { DocumentVersion, EvidenceDocument, RedactionRecord } from "../src/
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { revealFilterButton, revealFilterCombobox } from "./support/filterBar";
 import { releasedTeam } from "./support/auditTeam";
 import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
@@ -2637,7 +2638,7 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   allEvents = [humanEvent];
   await page.goto("/activity");
   await expect(table).toContainText("Evidence retention rule updated");
-  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await (await revealFilterButton(page, /Actor|All actors/i)).click();
   const schedulerOption = page.getByRole("option", { name: "Retention scheduler", exact: true });
   await expect(schedulerOption).toBeVisible();
   await schedulerOption.click();
@@ -2645,10 +2646,10 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
 
   // Record type = Member & sign-in excludes "Retention scheduler" (valid actor filter, not a member record).
-  await page.getByRole("combobox", { name: /^Record type/ }).click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name: "Member & sign-in", exact: true }).click();
   await expect(page).toHaveURL(/recordType=member/);
-  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
+  const recordCombobox = await revealFilterCombobox(page, /^Record(?! type)/);
   await expect(recordCombobox).toBeVisible();
   await recordCombobox.click();
   await expect(page.getByRole("option", { name: "System", exact: true })).toBeVisible();

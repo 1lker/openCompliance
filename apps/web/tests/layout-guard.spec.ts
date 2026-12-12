@@ -566,3 +566,76 @@ test("full-bleed Page tabs keep keyboard focus inside LayoutHeader without overf
     )
     .toEqual({ focusVisible: true, mainOverflow: 0, docOverflow: 0 });
 });
+
+test("Page pinned header stays unbordered at rest and shows hairline separation only while scrolled", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  const controls: components["schemas"]["Control"][] = Array.from({ length: 28 }, (_, index) => ({
+    id: String(index + 1),
+    title: `Control ${index + 1}`,
+    objective: `Verify requirement ${index + 1}.`,
+    scope: "Production",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: priya,
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-01-12",
+    createdByMemberId: operator.memberId,
+    createdAt: "2026-12-01T09:00:00Z",
+    revision: 1,
+    revisedByMemberId: operator.memberId,
+    revisedBy: priya,
+    revisedAt: "2026-12-01T12:00:00Z",
+  }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls, nextBefore: null, hasMore: false, owners: [priya] } }),
+  );
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/controls");
+  await expect(page.getByRole("link", { name: "Control 1", exact: true })).toBeVisible();
+
+  const header = page.locator(".oc-layout-header").first();
+  await expect(header).toBeVisible();
+
+  const atRest = await header.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      scrolledAttr: el.getAttribute("data-oc-scrolled"),
+      boxShadow: style.boxShadow,
+      backgroundColor: style.backgroundColor,
+      height: Math.round(el.getBoundingClientRect().height),
+    };
+  });
+  expect(atRest.scrolledAttr).toBeNull();
+  expect(atRest.boxShadow).toBe("none");
+  expect(atRest.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+
+  await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>(".oc-page-content-compact-top, .oc-page-content-after-header");
+    if (!scroller) throw new Error("Expected pinned LayoutContent scroller");
+    scroller.scrollTop = 240;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+
+  await expect(header).toHaveAttribute("data-oc-scrolled", "true");
+  const whileScrolled = await header.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      boxShadow: style.boxShadow,
+      height: Math.round(el.getBoundingClientRect().height),
+    };
+  });
+  expect(whileScrolled.boxShadow).not.toBe("none");
+  expect(whileScrolled.height).toBe(atRest.height);
+
+  await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>(".oc-page-content-compact-top, .oc-page-content-after-header");
+    if (!scroller) throw new Error("Expected pinned LayoutContent scroller");
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+
+  await expect(header).not.toHaveAttribute("data-oc-scrolled", "true");
+  await expect.poll(() => header.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
+});

@@ -1,14 +1,17 @@
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, isValidElement, type MouseEvent, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
+import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
 export type RowsKind = "records" | "log" | "settings";
+
+const RowsKindContext = createContext<RowsKind>("records");
 
 const densityByKind = {
   records: "balanced",
@@ -46,20 +49,22 @@ export function Rows({
   children,
 }: RowsProps) {
   return (
-    <SizeProvider value={kind === "log" ? "sm" : null}>
-      <List
-        density={densityByKind[kind]}
-        hasDividers
-        edge="flush"
-        listStyle={listStyle}
-        start={start}
-        header={header}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
-      >
-        {children}
-      </List>
-    </SizeProvider>
+    <RowsKindContext.Provider value={kind}>
+      <SizeProvider value={kind === "log" ? "sm" : null}>
+        <List
+          density={densityByKind[kind]}
+          hasDividers
+          edge="flush"
+          listStyle={listStyle}
+          start={start}
+          header={header}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+        >
+          {children}
+        </List>
+      </SizeProvider>
+    </RowsKindContext.Provider>
   );
 }
 
@@ -130,15 +135,6 @@ export function RowHoverActions({ children }: { children?: ReactNode }) {
   return <div className="oc-row-hover-actions">{children}</div>;
 }
 
-const INTERACTIVE_ROW_CHILD =
-  "a[href], button, input, select, textarea, summary, [role='button'], [role='link'], [role='menu'], [role='menuitem'], [role='checkbox'], [contenteditable='true']";
-
-function hasActiveTextSelection(): boolean {
-  if (typeof window === "undefined") return false;
-  const selection = window.getSelection();
-  return Boolean(selection && selection.type === "Range" && selection.toString().length > 0);
-}
-
 export type ListRowProps = {
   /** Primary row lead (title, kind, or status). When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
@@ -186,19 +182,16 @@ export function ListRow({
   activateHint,
   isCurrent,
 }: ListRowProps) {
+  const kind = useContext(RowsKindContext);
   const interactive = Boolean(href || onActivate);
 
-  const handleRowClick = (event: MouseEvent<HTMLDivElement>) => {
+  const handleRowClick = (event: MouseEvent<HTMLLIElement>) => {
     if (!interactive) return;
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    if (hasActiveTextSelection()) return;
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (target.closest(INTERACTIVE_ROW_CHILD)) return;
-    const trigger = event.currentTarget.querySelector<HTMLElement>(".oc-list-row-trigger");
-    if (trigger) trigger.click();
+    const row = event.currentTarget;
+    if (isSyntheticRowDelegation(row)) return;
+    const trigger = row.querySelector<HTMLElement>(".oc-list-row-trigger");
+    if (!trigger) return;
+    activateRowTarget(event, row, trigger);
   };
 
   const triggerContent = activateHint ? (
@@ -238,33 +231,32 @@ export function ListRow({
   );
 
   return (
-    <ListItem
-      align="start"
-      label={(
-        <div
-          className="oc-list-row"
-          data-interactive={interactive ? "true" : undefined}
-          onClick={interactive ? handleRowClick : undefined}
-        >
-          <div className="oc-list-row-head">
-            <div className="oc-list-row-title-group">
-              {lead}
-              {status && <span className="oc-list-row-status">{status}</span>}
-            </div>
-            {menu && (
-              <div className="oc-list-row-menu">
-                <RowHoverActions>{menu}</RowHoverActions>
-              </div>
-            )}
+    <li
+      className="oc-list-row-item"
+      data-rows-kind={kind}
+      data-interactive={interactive ? "true" : undefined}
+      data-current={isCurrent ? "true" : undefined}
+      onClick={interactive ? handleRowClick : undefined}
+    >
+      <div className="oc-list-row">
+        <div className="oc-list-row-head">
+          <div className="oc-list-row-title-group">
+            {lead}
+            {status && <span className="oc-list-row-status">{status}</span>}
           </div>
-          {meta && (
-            <div className="oc-list-row-meta" title={metaTitle}>
-              {meta}
+          {menu && (
+            <div className="oc-list-row-menu">
+              <RowHoverActions>{menu}</RowHoverActions>
             </div>
           )}
-          {body && <div className="oc-list-row-body">{body}</div>}
         </div>
-      )}
-    />
+        {meta && (
+          <div className="oc-list-row-meta" title={metaTitle}>
+            {meta}
+          </div>
+        )}
+        {body && <div className="oc-list-row-body">{body}</div>}
+      </div>
+    </li>
   );
 }

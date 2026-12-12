@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Vulnerability, VulnerabilityDetail, VulnerabilitySummary } from "../src/vulnerabilities/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { settleReads } from "./support/settledReads";
 
@@ -208,7 +209,8 @@ test("persists URL search, facet, and period filters in API requests and clears 
   await expect(table).toContainText(openPastDueFinding.title);
   await expect(table).toContainText(fixedLateFinding.title);
 
-  await page.getByRole("combobox", { name: "Severity", exact: true }).click();
+  const severityCombo = await revealFilterCombobox(page, "Severity");
+  await severityCombo.click();
   await page.getByRole("option", { name: "High", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities\?severity=high$/);
   await expect(table).toContainText(openPastDueFinding.title);

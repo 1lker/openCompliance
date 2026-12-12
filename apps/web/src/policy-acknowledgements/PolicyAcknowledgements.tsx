@@ -6,7 +6,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -33,6 +32,7 @@ import {
   ContentStack,
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -1690,8 +1690,9 @@ export default function PolicyAcknowledgements({
               }
             >
               {roundSelectorOptions.length > 0 && (
-                <Selector
+                <FilterSelector
                   label="Distribution round"
+                  isScope
                   isLabelHidden
                   options={roundSelectorOptions}
                   value={selectedRoundId ?? undefined}
@@ -1700,11 +1701,12 @@ export default function PolicyAcknowledgements({
               )}
               {!isLegacyView && (
                 <>
-                  <Selector
+                  <FilterSelector
                     label="Status"
                     isLabelHidden
                     options={STATUS_FILTER_OPTIONS}
                     value={statusFilter}
+                    defaultValue="all"
                     onChange={(value) => {
                       const next = value as StatusFilter;
                       setStatusFilter(next);

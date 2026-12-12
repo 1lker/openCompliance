@@ -8,10 +8,13 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
+use serde_json::{Map, json};
+use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
-use super::{AuditEngagement, AuditTarget, EngagementActor, engagement_in_scope, event};
+use super::{
+    AuditEngagement, AuditTarget, EngagementActor, engagement_in_scope, event, event_returning_id,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role, ended as access_ended},
@@ -21,6 +24,9 @@ use crate::{
         replay::{self, Request},
         store,
         types::{AddMember, NewMember, OneTimeCode, SignInSetup},
+    },
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
     people::profile_display_name_sql,
     valid_id,
@@ -200,20 +206,30 @@ pub(crate) async fn require_reviewer_member(
 /// Puts a reviewer on the team, or back on it after a removal. The first reviewer, and one
 /// invited as lead, becomes the lead in place of the previous one. Returns whether anything changed.
 pub(crate) async fn add_reviewer(
-    connection: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     actor: &Member,
-    engagement: &str,
+    engagement: &AuditEngagement,
     member: &str,
     lead: bool,
 ) -> Result<bool, AppError> {
+    let was_active = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM audit_engagement_reviewers
+         WHERE workspace_id = $1 AND engagement_id = $2 AND member_id = $3 AND removed_at IS NULL)",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&engagement.id)
+    .bind(member)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let other_lead = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM audit_engagement_reviewers
          WHERE workspace_id = $1 AND engagement_id = $2 AND lead AND removed_at IS NULL AND member_id <> $3)",
     )
     .bind(&actor.workspace_id)
-    .bind(engagement)
+    .bind(&engagement.id)
     .bind(member)
-    .fetch_one(&mut *connection)
+    .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
     let lead = lead || !other_lead;
@@ -223,9 +239,9 @@ pub(crate) async fn add_reviewer(
              WHERE workspace_id = $1 AND engagement_id = $2 AND lead AND removed_at IS NULL AND member_id <> $3",
         )
         .bind(&actor.workspace_id)
-        .bind(engagement)
+        .bind(&engagement.id)
         .bind(member)
-        .execute(&mut *connection)
+        .execute(&mut **tx)
         .await
         .map_err(errors::database_input)?;
     }
@@ -239,25 +255,76 @@ pub(crate) async fn add_reviewer(
             OR audit_engagement_reviewers.lead <> EXCLUDED.lead",
     )
     .bind(&actor.workspace_id)
-    .bind(engagement)
+    .bind(&engagement.id)
     .bind(member)
     .bind(lead)
     .bind(&actor.member_id)
-    .execute(&mut *connection)
+    .execute(&mut **tx)
     .await
     .map_err(errors::database_input)?
     .rows_affected()
         == 1;
     if changed {
-        event(
-            connection,
+        let audit_event_id = event_returning_id(
+            tx,
             actor,
             "audit_reviewer_invited",
-            AuditTarget::TeamRecord(engagement, member),
+            AuditTarget::TeamRecord(&engagement.id, member),
         )
         .await?;
+        if !was_active
+            && engagement.released_at.is_some()
+            && engagement.revoked_at.is_none()
+            && engagement.completed_at.is_none()
+            && engagement.state != EngagementState::AccessEnded
+            && actor.workspace_id != access::DEMO_WORKSPACE
+        {
+            emit_reviewer_invited_notification(tx, actor, engagement, member, lead, audit_event_id)
+                .await?;
+        }
     }
     Ok(changed)
+}
+
+async fn emit_reviewer_invited_notification(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &Member,
+    engagement: &AuditEngagement,
+    reviewer_member_id: &str,
+    lead: bool,
+    audit_event_id: i64,
+) -> Result<(), AppError> {
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("engagement", &engagement.id)
+        .finish();
+    let link_path = format!("/audits/engagements?{query}");
+    let mut payload = Map::new();
+    payload.insert("engagementId".to_owned(), json!(engagement.id));
+    payload.insert("engagementTitle".to_owned(), json!(engagement.title));
+    payload.insert("reviewerMemberId".to_owned(), json!(reviewer_member_id));
+    payload.insert("lead".to_owned(), json!(lead));
+
+    let event = NewNotificationEvent::new(
+        &actor.workspace_id,
+        NotificationEventKind::EngagementAccess,
+        format!(
+            "audit_reviewer_invited:{}:{reviewer_member_id}:{audit_event_id}",
+            engagement.id
+        ),
+        NotificationTarget::new(
+            "audit_engagement",
+            &engagement.id,
+            &engagement.title,
+            link_path,
+        ),
+        RecipientScope::members([reviewer_member_id]),
+    )
+    .with_actor(&actor.member_id)
+    .with_payload(payload);
+    notification_events::emit(tx, event)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(())
 }
 
 const REVIEWER_FIELDS: &str = concat!(
@@ -522,7 +589,7 @@ pub async fn invite(
             )
         }
     };
-    add_reviewer(&mut tx, &member, &id, &reviewer_id, input.lead).await?;
+    add_reviewer(&mut tx, &member, &engagement, &reviewer_id, input.lead).await?;
     let reviewer = reviewer(&mut tx, &member.workspace_id, &id, &reviewer_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(InvitedReviewer {
@@ -634,7 +701,7 @@ pub async fn release(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    event(
+    let release_event_id = event_returning_id(
         &mut tx,
         &member,
         "audit_engagement_released",
@@ -642,8 +709,50 @@ pub async fn release(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    if member.workspace_id != access::DEMO_WORKSPACE
+        && engagement.state != EngagementState::AccessEnded
+    {
+        emit_release_invites(&mut tx, &member, &engagement, release_event_id).await?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
+}
+
+async fn emit_release_invites(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &Member,
+    engagement: &AuditEngagement,
+    release_event_id: i64,
+) -> Result<(), AppError> {
+    let active: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT r.member_id, r.lead
+         FROM audit_engagement_reviewers r
+         JOIN workspace_members m
+           ON (m.workspace_id, m.member_id) = (r.workspace_id, r.member_id)
+         WHERE r.workspace_id = $1
+           AND r.engagement_id = $2
+           AND r.removed_at IS NULL
+           AND m.role = 'reviewer'
+         ORDER BY r.member_id ASC",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&engagement.id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    for (reviewer_member_id, lead) in active {
+        emit_reviewer_invited_notification(
+            tx,
+            actor,
+            engagement,
+            &reviewer_member_id,
+            lead,
+            release_event_id,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 #[utoipa::path(

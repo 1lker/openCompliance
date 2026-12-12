@@ -451,7 +451,7 @@ pub async fn create(
     )
     .await?;
     if let Some(reviewer) = &input.reviewer_member_id {
-        team::add_reviewer(&mut tx, &member, &engagement.id, reviewer, true).await?;
+        team::add_reviewer(&mut tx, &member, &engagement, reviewer, true).await?;
     }
     let engagement = engagement_in_scope(&mut tx, &member, &engagement.id, false).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
