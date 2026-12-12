@@ -381,7 +381,7 @@ test("finding risk picker queries /api/program/risks?q= to link risks beyond pag
   const riskQueries: Array<string | null> = [];
   const writes: Array<Record<string, unknown>> = [];
   const searchedRisk: paths["/api/program/risks"]["get"]["responses"][200]["content"]["application/json"]["risks"][number] = {
-    id: "risk-42",
+    id: "42",
     title: "Unnotified subprocessor change",
     riskStatement: "A subprocessor changes without prior notice.",
     ownerMemberId: "priya",
@@ -445,6 +445,6 @@ test("finding risk picker queries /api/program/risks?q= to link risks beyond pag
   await expect(reviewDrawer).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
-    findings: [{ title: "Missing subprocessor notice", riskId: "risk-42" }],
+    findings: [{ title: "Missing subprocessor notice", riskId: "42" }],
   });
 });

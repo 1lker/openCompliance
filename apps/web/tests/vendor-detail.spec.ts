@@ -328,7 +328,8 @@ test("an offboarded vendor without a tier is not told to answer tier questions, 
   };
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeUntiered, []));
   await page.goto("/?view=vendors&vendor=15");
-  await expect(page.getByRole("tabpanel").getByRole("button", { name: "Answer tier questions" })).toBeVisible();
+  await expect(page.getByRole("tabpanel")).toContainText(/answer the tier questions/i);
+  await expect(page.getByRole("button", { name: "Answer tier questions", exact: true })).toHaveCount(1);
 });
 
 test("offboarding a vendor preserves its recorded certificate in the summary strip instead of showing No certificate", async ({ page }) => {
