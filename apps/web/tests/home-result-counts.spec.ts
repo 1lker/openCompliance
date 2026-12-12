@@ -408,6 +408,24 @@ test("zero-count link opens an empty filtered list that can be cleared", async (
   await expect(checkRows(page)).toHaveCount(3);
 });
 
+test("a click anywhere on a result tile opens Evidence filtered to that result", async ({ page }) => {
+  const tileChecks: Check[] = [
+    makeCheck({ id: "chk-t-1", title: "Branch protection check", status: "failed", checkedAt: "2026-12-03T09:03:00Z" }),
+    makeCheck({ id: "chk-t-2", title: "Review approval check", status: "passed", checkedAt: "2026-12-03T09:02:00Z" }),
+    makeCheck({ id: "chk-t-3", title: "Release signing check", status: "passed", checkedAt: "2026-12-03T09:01:00Z" }),
+  ];
+  await routeHomeAndEvidence(page, tileChecks);
+
+  await page.goto("/");
+  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
+  await expect(results.getByRole("link", { name: "Passed: 2 of 3 checks", exact: true })).toHaveAttribute("href", "/evidence?result=passed");
+
+  // The result's badge is part of the tile, so clicking it opens the same list as the count.
+  await results.getByText("Passed", { exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "passed");
+  await expect(checkRows(page)).toHaveCount(2);
+});
+
 test("paging keeps the active result filter and an unknown result parameter reads unfiltered", async ({ page }) => {
   const pagedChecks: Check[] = [
     ...Array.from({ length: MOCK_PAGE_SIZE + 3 }, (_, index) => makeCheck({
