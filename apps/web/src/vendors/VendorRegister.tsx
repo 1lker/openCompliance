@@ -15,7 +15,7 @@ import {
   OffboardDrawer,
   ReopenVendorDialog,
   ReviewDrawer,
-  StartUseDrawer,
+  StartUseDialog,
   TierDrawer,
   VendorFormDrawer,
   type VendorTask,
@@ -24,8 +24,6 @@ import { VendorList } from "./VendorList";
 import { VendorPeek } from "./VendorPeek";
 import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
 import { VendorRecord } from "./VendorRecord";
-
-const VENDORS_DESCRIPTION = "The vendors you depend on, how critical each one is, and when each review is due.";
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
@@ -132,7 +130,7 @@ export default function VendorRegister({
           case "edit": return <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} />;
           case "tier": return <TierDrawer {...props} vendor={vendor} tiering={active.detail.tiering} onSaved={done} />;
           case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
-          case "use": return <StartUseDrawer {...props} vendor={vendor} onSaved={done} />;
+          case "use": return <StartUseDialog {...props} vendor={vendor} onSaved={done} />;
           case "review": return (
             <ReviewDrawer {...props} vendor={vendor} rule={active.detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
               today={todayUtc()} onSaved={done} />
@@ -233,14 +231,12 @@ export default function VendorRegister({
       state={vm.page}
       canManage={canManage}
       isReviewer={access.role === "reviewer"}
-      description={VENDORS_DESCRIPTION}
       primaryAction={canManage
         ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
         : undefined}
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={clearSaved}
-      onAdd={canManage ? () => setTask("add") : undefined}
       onRetry={vm.reload}
       onRoute={navigate}
     />

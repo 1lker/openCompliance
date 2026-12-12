@@ -15,12 +15,11 @@ import type {
 type MarkEntry = {
   label: string;
   form: Exclude<StatusForm, "badge">;
-  icon?: "clock";
 };
 
 const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
   on_track: { form: "progress", label: "On track" },
-  due_soon: { form: "plain", icon: "clock", label: "Due soon" },
+  due_soon: { form: "plain", label: "Due soon" },
   overdue: { form: "attention", label: "Overdue" },
   closed_on_time: { form: "done", label: "Closed on time" },
   closed_late: { form: "attention", label: "Closed late" },
@@ -28,8 +27,8 @@ const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
 
 const VERIFICATION_MARKS: Record<DsrVerificationStatus, MarkEntry> = {
   not_needed: { form: "plain", label: "Not needed" },
-  pending: { form: "plain", icon: "clock", label: "Pending" },
-  requested: { form: "plain", icon: "clock", label: "Requested" },
+  pending: { form: "plain", label: "Pending" },
+  requested: { form: "plain", label: "Requested" },
   verified: { form: "done", label: "Verified" },
   unable_to_verify: { form: "attention", label: "Unable to verify" },
 };
@@ -56,7 +55,7 @@ const SYSTEM_EXECUTION_MARKS: Record<DsrSystemExecutionStatus, MarkEntry> = {
 
 function renderMark(entry: MarkEntry, detail?: ReactNode) {
   return entry.form === "plain"
-    ? <StatusMark form="plain" icon={entry.icon} label={entry.label} detail={detail} />
+    ? <StatusMark form="plain" label={entry.label} detail={detail} />
     : <StatusMark form={entry.form} label={entry.label} detail={detail} />;
 }
 

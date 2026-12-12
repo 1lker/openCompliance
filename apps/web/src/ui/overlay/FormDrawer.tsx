@@ -32,7 +32,7 @@ import {
   useRetainedWhileOpen,
 } from "./OverlayPresence";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
-import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
+import { WIDE_DRAWER_WIDTH } from "./widths";
 
 export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
 
@@ -54,7 +54,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
 
 /**
  * The drawer every create and edit uses (DESIGN.md 1.6). `default` keeps the Astryx width, `wide` is
- * half the viewport and never narrower than `default`. The footer is the same everywhere: the reason the
+ * half the viewport, never narrower than `default` and never wider than the theme's wide-panel cap. The footer is the same everywhere: the reason the
  * primary is disabled on its own line, then one end-aligned row: a ghost Cancel, any secondary actions,
  * the one primary.
  */
@@ -523,7 +523,7 @@ export function FormDrawer({
   }
 
   const drawerNode = (
-    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
         <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={guardLink} {...noValidate}>

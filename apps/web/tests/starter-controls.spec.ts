@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { mockReadiness } from "./support/readiness";
+import { widePanelCap } from "./support/widePanelCap";
 
 type Pack = components["schemas"]["PackSummary"];
 type Library = components["schemas"]["StarterLibrary"];
@@ -682,4 +683,15 @@ test("imports a JSON control list from a populated Controls register without rea
   await expect(starterDrawer).toHaveCount(0);
   await expect(drawer).toHaveCount(0);
   expect(controlOwnerStarterReads).toBe(0);
+});
+
+test("the wide starter drawer stops growing with the window at the wide-panel cap", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.setViewportSize({ width: 2560, height: 1000 });
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
+  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(drawer).toBeVisible();
+  expect((await drawer.boundingBox())?.width).toBeCloseTo(await widePanelCap(page), 0);
 });

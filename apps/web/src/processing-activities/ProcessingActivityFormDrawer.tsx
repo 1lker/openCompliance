@@ -1,5 +1,6 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
+import { Divider } from "@astryxdesign/core/Divider";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
@@ -14,6 +15,7 @@ import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   ActivityPersonPicker,
   ProcessorVendorsPicker,
@@ -548,6 +550,8 @@ export function ProcessingActivityFormDrawer({
       }}
       formRef={formRef}
     >
+      <PeekBlock title="Basics" />
+
       <TextInput
         label="Name"
         value={draft.name}
@@ -566,7 +570,6 @@ export function ProcessingActivityFormDrawer({
         value={draft.purpose}
         rows={3}
         isDisabled={busy}
-        description="Why you process personal data in this activity."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, purpose: value }));
           clearError("purpose");
@@ -599,7 +602,6 @@ export function ProcessingActivityFormDrawer({
       <ActivityPersonPicker
         access={access}
         label="Owner"
-        description="Active operator responsible for reviewing this activity."
         value={draft.ownerMemberId}
         onChange={(memberId) => {
           setDraft((prev) => ({ ...prev, ownerMemberId: memberId }));
@@ -618,7 +620,6 @@ export function ProcessingActivityFormDrawer({
         value={draft.reviewIntervalDays}
         isIntegerOnly
         isDisabled={busy}
-        description="Days between periodic reviews."
         onChange={(value) => {
           committedInterval.current.days = value ?? undefined;
           setDraft((prev) => ({ ...prev, reviewIntervalDays: value ?? undefined }));
@@ -654,6 +655,9 @@ export function ProcessingActivityFormDrawer({
         status={errorStatus(errors.controllerDetails)}
       />
 
+      <Divider />
+      <PeekBlock title="Legal basis" />
+
       <Selector
         label="Legal basis"
         isOptional
@@ -685,6 +689,9 @@ export function ProcessingActivityFormDrawer({
         onBlur={() => validateFieldOnBlur("legalBasisNotes", draft.legalBasisNotes.trim().length > 0)}
         status={errorStatus(errors.legalBasisNotes)}
       />
+
+      <Divider />
+      <PeekBlock title="Data" />
 
       <TextArea
         label="Categories of data subjects"
@@ -738,7 +745,7 @@ export function ProcessingActivityFormDrawer({
         value={draft.recipientsText}
         rows={3}
         isDisabled={busy}
-        description="Who receives this data, one per line."
+        description="One per line."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, recipientsText: value }));
           clearError("recipients");
@@ -747,20 +754,21 @@ export function ProcessingActivityFormDrawer({
         status={errorStatus(errors.recipients)}
       />
 
-      <ProcessorVendorsPicker
-        access={access}
-        value={draft.processorVendorIds}
-        onChange={(ids) => {
-          setDraft((prev) => ({ ...prev, processorVendorIds: ids }));
-          clearError("processorVendorIds");
-        }}
-        knownRecords={knownVendors}
-        onAuthFailure={onAccessChange}
-        enabled={isOpen}
+      <TextInput
+        label="Retention period"
         isOptional
+        value={draft.retentionPeriod}
         isDisabled={busy}
-        status={errorStatus(errors.processorVendorIds)}
+        onChange={(value) => {
+          setDraft((prev) => ({ ...prev, retentionPeriod: value }));
+          clearError("retentionPeriod");
+        }}
+        onBlur={() => validateFieldOnBlur("retentionPeriod", draft.retentionPeriod.trim().length > 0)}
+        status={errorStatus(errors.retentionPeriod)}
       />
+
+      <Divider />
+      <PeekBlock title="Transfers and links" />
 
       <TextArea
         label="Transfers outside the EU/EEA"
@@ -793,18 +801,19 @@ export function ProcessingActivityFormDrawer({
         status={errorStatus(errors.transferSafeguard)}
       />
 
-      <TextInput
-        label="Retention period"
-        isOptional
-        value={draft.retentionPeriod}
-        isDisabled={busy}
-        description="How long you keep this data before deleting it (GDPR Art. 30(1)(f))."
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, retentionPeriod: value }));
-          clearError("retentionPeriod");
+      <ProcessorVendorsPicker
+        access={access}
+        value={draft.processorVendorIds}
+        onChange={(ids) => {
+          setDraft((prev) => ({ ...prev, processorVendorIds: ids }));
+          clearError("processorVendorIds");
         }}
-        onBlur={() => validateFieldOnBlur("retentionPeriod", draft.retentionPeriod.trim().length > 0)}
-        status={errorStatus(errors.retentionPeriod)}
+        knownRecords={knownVendors}
+        onAuthFailure={onAccessChange}
+        enabled={isOpen}
+        isOptional
+        isDisabled={busy}
+        status={errorStatus(errors.processorVendorIds)}
       />
 
       <SecurityMeasureControlsPicker
