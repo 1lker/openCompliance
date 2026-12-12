@@ -752,6 +752,10 @@ test("My work header offers no Program overview link to any member, since the na
     await page.goto("/my-work");
     await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(0);
+    if (access === complianceManager) {
+      const navigation = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+      await expect(navigation.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+    }
   }
 });
 
