@@ -169,6 +169,7 @@ impl Config {
             client,
             secret_file,
             certificate_file,
+            use_azure_cli,
         ] = [
             "WORKSPACE",
             "TENANT_ID",
@@ -176,6 +177,7 @@ impl Config {
             "CLIENT_ID",
             "CLIENT_SECRET_FILE",
             "CLIENT_CERTIFICATE_FILE",
+            "USE_AZURE_CLI",
         ]
         .map(&read);
         let core_params = [
@@ -192,6 +194,7 @@ impl Config {
             "MAX_SUBSCRIPTION_OWNERS",
         ]
         .map(&read);
+        let use_azure_cli = parse_use_azure_cli(use_azure_cli.as_deref())?;
         let connection = [
             &workspace,
             &tenant,
@@ -200,7 +203,7 @@ impl Config {
             &secret_file,
             &certificate_file,
         ];
-        if connection.iter().all(|value| value.is_none()) {
+        if connection.iter().all(|value| value.is_none()) && !use_azure_cli {
             return Ok(None);
         }
         if policy.public_demo {
@@ -237,7 +240,7 @@ impl Config {
                 "must list one or more subscription IDs, separated by commas",
             ));
         }
-        let credentials = credentials(client, secret_file, certificate_file)?;
+        let credentials = credentials(client, secret_file, certificate_file, use_azure_cli)?;
         let parameters = parameters(core_params)?;
         Ok(Some(Arc::new(Self {
             workspace,
@@ -254,12 +257,23 @@ fn invalid(key: &str, problem: &str) -> io::Error {
     io::Error::other(format!("{SETTING_PREFIX}{key} {problem}"))
 }
 
+/// Parses `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI` as an explicit boolean opt-in.
+fn parse_use_azure_cli(raw: Option<&str>) -> io::Result<bool> {
+    match raw.map(str::trim) {
+        None => Ok(false),
+        Some(value) if value.eq_ignore_ascii_case("true") || value == "1" => Ok(true),
+        Some(value) if value.eq_ignore_ascii_case("false") || value == "0" => Ok(false),
+        Some(_) => Err(invalid("USE_AZURE_CLI", "must be true, false, 1, or 0")),
+    }
+}
+
 /// The credential source: an app registration with exactly one of a secret or a certificate
-/// file, or the Azure CLI login when neither a client ID nor a file is set.
+/// file, or the host's Azure CLI login when `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true`.
 fn credentials(
     client: Option<String>,
     secret_file: Option<String>,
     certificate_file: Option<String>,
+    use_azure_cli: bool,
 ) -> io::Result<Credentials> {
     let file = |key: &str, value: String| {
         let value = value.trim();
@@ -278,8 +292,20 @@ fn credentials(
                 )
             })
     };
+    if use_azure_cli {
+        if client.is_some() || secret_file.is_some() || certificate_file.is_some() {
+            return Err(invalid(
+                "USE_AZURE_CLI",
+                "cannot be set together with OPEN_COMPLIANCE_AZURE_CLIENT_ID, OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE, or OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE",
+            ));
+        }
+        return Ok(Credentials::AzureCli);
+    }
     match (client, secret_file, certificate_file) {
-        (None, None, None) => Ok(Credentials::AzureCli),
+        (None, None, None) => Err(invalid(
+            "CLIENT_ID",
+            "and OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE or OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE are required, or set OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true to use the Azure CLI login on this host",
+        )),
         (_, Some(_), Some(_)) => Err(invalid(
             "CLIENT_SECRET_FILE",
             "and OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE are both set; set only one",

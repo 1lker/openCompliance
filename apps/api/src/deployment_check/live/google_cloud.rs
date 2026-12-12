@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::google_cloud::{
     Config,
-    auth::{self, AuthError},
+    auth::{self, AuthError, Credentials},
     schedule,
 };
 
@@ -28,7 +28,7 @@ pub(super) async fn probes(
                 Ok(client) => auth::tokens(&client, &config.credentials).await.map(|_| ()),
                 Err(_) => Err(AuthError::Unavailable),
             };
-            vec![outcome_probe(outcome)]
+            vec![outcome_probe_for(&config.credentials, outcome)]
         }
         Setup::Invalid if public_demo => vec![Probe::failed(
             ProbeId::GoogleCloud,
@@ -54,13 +54,30 @@ pub(super) async fn probes(
     }
 }
 
+#[cfg(test)]
 pub(super) fn outcome_probe(outcome: Result<(), AuthError>) -> Probe {
+    outcome_probe_for(
+        &Credentials::Impersonate {
+            service_account: String::new(),
+        },
+        outcome,
+    )
+}
+
+pub(super) fn outcome_probe_for(
+    credentials: &Credentials,
+    outcome: Result<(), AuthError>,
+) -> Probe {
     match outcome {
         Ok(()) => Probe::ok(ProbeId::GoogleCloud, "credential_accepted"),
         Err(AuthError::Unreadable) => Probe::failed(
             ProbeId::GoogleCloud,
             "credential_unreadable",
-            "No Google credential could be read. Sign in with gcloud auth application-default login on this host, or point OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE at a readable key file.",
+            if credentials.uses_host_identity() {
+                "The host metadata server did not return a Google credential. Verify the host has an attached service account, or configure an Application Default Credentials file or OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE instead."
+            } else {
+                "No Google credential could be read. Sign in with gcloud auth application-default login on this host, point OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE at a readable key file, or set OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true to use the host metadata server."
+            },
         ),
         Err(AuthError::Refused) => Probe::failed(
             ProbeId::GoogleCloud,

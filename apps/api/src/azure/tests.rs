@@ -1991,20 +1991,61 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
         ),
     ];
     assert!(settings(&[], true).unwrap().is_none());
-    let cli = settings(&base, true).unwrap().unwrap();
-    assert_eq!(cli.credentials, Credentials::AzureCli);
-    assert_eq!(cli.subscriptions, [SUBSCRIPTION]);
-    assert_eq!(
-        cli.parameters.defender_plans.len(),
-        super::DEFAULT_DEFENDER_PLANS.len()
+    assert!(
+        settings(&[("USE_AZURE_CLI", "false")], true)
+            .unwrap()
+            .is_none()
     );
+    assert!(settings(&[("USE_AZURE_CLI", "maybe")], true).is_err());
 
     let with = |extra: &[(&str, &str)], oidc: bool| {
         let mut all = base.to_vec();
         all.extend_from_slice(extra);
         settings(&all, oidc)
     };
+    // Host Azure CLI identity is never chosen silently when no credential is set.
+    assert!(with(&[], true).is_err());
+    assert!(with(&[("USE_AZURE_CLI", "false")], true).is_err());
+    assert!(with(&[("USE_AZURE_CLI", "maybe")], true).is_err());
+
+    let cli = with(&[("USE_AZURE_CLI", "true")], true).unwrap().unwrap();
+    assert_eq!(cli.credentials, Credentials::AzureCli);
+    assert_eq!(cli.subscriptions, [SUBSCRIPTION]);
+    assert_eq!(
+        cli.parameters.defender_plans.len(),
+        super::DEFAULT_DEFENDER_PLANS.len()
+    );
+    assert_eq!(
+        with(&[("USE_AZURE_CLI", "1")], true)
+            .unwrap()
+            .unwrap()
+            .credentials,
+        Credentials::AzureCli
+    );
+
     let client = ("CLIENT_ID", "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340");
+    assert!(with(&[("USE_AZURE_CLI", "true"), client], true).is_err());
+    assert!(
+        with(
+            &[
+                ("USE_AZURE_CLI", "true"),
+                client,
+                ("CLIENT_SECRET_FILE", "/run/secrets/azure-client-secret")
+            ],
+            true
+        )
+        .is_err()
+    );
+    assert!(
+        with(
+            &[
+                ("USE_AZURE_CLI", "true"),
+                ("CLIENT_CERTIFICATE_FILE", "/run/secrets/azure-client.pem")
+            ],
+            true
+        )
+        .is_err()
+    );
     assert!(matches!(
         with(
             &[
@@ -2052,16 +2093,29 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
         .is_err()
     );
     // Shared sign-in is required.
-    assert!(with(&[], false).is_err());
+    assert!(with(&[("USE_AZURE_CLI", "true")], false).is_err());
     // Malformed IDs and parameters are refused.
-    assert!(with(&[("RDP_PORTS", "remote-desktop")], true).is_err());
-    assert!(with(&[("MIN_TLS_VERSION", "TLS2")], true).is_err());
+    assert!(
+        with(
+            &[("USE_AZURE_CLI", "true"), ("RDP_PORTS", "remote-desktop")],
+            true
+        )
+        .is_err()
+    );
+    assert!(
+        with(
+            &[("USE_AZURE_CLI", "true"), ("MIN_TLS_VERSION", "TLS2")],
+            true
+        )
+        .is_err()
+    );
     assert!(
         settings(
             &[
                 ("WORKSPACE", "northwind"),
                 ("TENANT_ID", "northwind.onmicrosoft.com"),
-                ("SUBSCRIPTIONS", SUBSCRIPTION)
+                ("SUBSCRIPTIONS", SUBSCRIPTION),
+                ("USE_AZURE_CLI", "true"),
             ],
             true
         )
@@ -2072,7 +2126,8 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
             &[
                 ("WORKSPACE", "demo"),
                 ("TENANT_ID", TENANT),
-                ("SUBSCRIPTIONS", SUBSCRIPTION)
+                ("SUBSCRIPTIONS", SUBSCRIPTION),
+                ("USE_AZURE_CLI", "true"),
             ],
             true
         )
@@ -2080,6 +2135,7 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
     );
     let set = with(
         &[
+            ("USE_AZURE_CLI", "true"),
             ("RDP_PORTS", "3389, 3390"),
             ("ACTIVITY_LOG_DESTINATIONS", "Storage"),
         ],
@@ -2092,10 +2148,15 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
 
     let public = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     assert!(
-        Config::from_settings(&public, true, |key| base
-            .iter()
-            .find(|(k, _)| *k == key)
-            .map(|(_, v)| (*v).to_owned()))
+        Config::from_settings(&public, true, |key| {
+            if key == "USE_AZURE_CLI" {
+                Some("true".to_owned())
+            } else {
+                base.iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        })
         .is_err()
     );
 }
@@ -2760,13 +2821,13 @@ mod routes {
         access::{self, AccessPolicy, Role},
         azure::{
             Config, Credentials,
-            auth::AuthError,
+            auth::{self, AuthError},
             collect,
             groups::{BoxFuture, GroupDirectory, GroupMembers, GroupResolutionError},
             routes::{
                 Connection, CredentialState, RunStarted, ScheduleRequest, Verification,
                 configure_schedule, read, run_now, run_now_with, verify, verify_reading,
-                verify_with,
+                verify_with, verify_with_arm_origin,
             },
             rules::{
                 BACKUP_VAULT_RBAC_CONTROLS, KEY_VAULT_RECOVERABLE, NSG_NO_ALL_PORTS,
@@ -5288,5 +5349,181 @@ mod routes {
         .unwrap();
         assert_eq!(replayed_a.check_id, check_a);
         assert_eq!(replayed_a.outcome, Outcome::Passed);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn verify_connection_names_the_identity_it_used_for_cli_and_app_credentials() {
+        use std::os::unix::fs::PermissionsExt;
+
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let origin = format!("http://{addr}");
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let body = if path.starts_with("/subscriptions/")
+                        && !path.contains("permissions")
+                    {
+                        serde_json::json!({
+                            "subscriptionId": SUBSCRIPTION,
+                            "displayName": "Northwind Production",
+                            "tenantId": TENANT,
+                            "state": "Enabled"
+                        })
+                    } else if path.contains("/oauth2/v2.0/token") {
+                        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
+                        let payload = URL_SAFE_NO_PAD.encode(
+                            serde_json::to_vec(&serde_json::json!({
+                                "appid": "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340",
+                                "oid": "99999999-9999-4999-8999-999999999999"
+                            }))
+                            .unwrap(),
+                        );
+                        serde_json::json!({ "access_token": format!("{header}.{payload}.sig") })
+                    } else if path.contains("/v1.0/users") {
+                        serde_json::json!({ "value": [] })
+                    } else {
+                        serde_json::json!({ "value": [{ "actions": ["*/read"], "notActions": [] }] })
+                    };
+                    let body_str = body.to_string();
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_str}",
+                        body_str.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
+        let cli_payload = URL_SAFE_NO_PAD.encode(
+            serde_json::to_vec(&serde_json::json!({
+                "upn": "cli-operator@northwind.example",
+                "oid": "88888888-8888-4888-8888-888888888888"
+            }))
+            .unwrap(),
+        );
+        let cli_jwt = format!("{header}.{cli_payload}.clisig");
+        let fake_cli = dir.path().join("az");
+        std::fs::write(
+            &fake_cli,
+            format!("#!/bin/sh\nprintf '{{\"accessToken\":\"{cli_jwt}\"}}'\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake_cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let cli_settings = Arc::new(Config {
+            workspace: workspace.clone(),
+            tenant_id: TENANT.into(),
+            subscriptions: vec![SUBSCRIPTION.into()],
+            credentials: Credentials::AzureCli,
+            parameters: parameters(),
+        });
+        let cli_resp = auth::scope_azure_cli(
+            fake_cli.to_string_lossy().into_owned(),
+            serving(
+                &state.access,
+                Method::POST,
+                "/connectors/azure/verify",
+                verify_with_arm_origin(&state, Some(Extension(cli_settings)), &operator, &origin),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let cli_json = serde_json::to_value(&cli_resp).unwrap();
+        assert_eq!(cli_json["credential"], "accepted");
+        assert_eq!(cli_json["credentialSource"], "azure_cli");
+        assert_eq!(cli_json["identity"], "cli-operator@northwind.example");
+        assert!(!cli_json.to_string().contains(&cli_jwt));
+
+        let secret_file = dir.path().join("client-secret");
+        std::fs::write(&secret_file, "fixture-azure-secret").unwrap();
+        let app_client_id = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
+        let secret_settings = Arc::new(Config {
+            workspace: workspace.clone(),
+            tenant_id: TENANT.into(),
+            subscriptions: vec![SUBSCRIPTION.into()],
+            credentials: Credentials::ClientSecret {
+                client_id: app_client_id.into(),
+                file: secret_file,
+            },
+            parameters: parameters(),
+        });
+        let secret_resp = auth::scope_token_endpoint(
+            format!("{origin}/oauth2/v2.0/token"),
+            serving(
+                &state.access,
+                Method::POST,
+                "/connectors/azure/verify",
+                verify_with_arm_origin(
+                    &state,
+                    Some(Extension(secret_settings)),
+                    &operator,
+                    &origin,
+                ),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let secret_json = serde_json::to_value(&secret_resp).unwrap();
+        assert_eq!(secret_json["credential"], "accepted");
+        assert_eq!(secret_json["credentialSource"], "client_secret");
+        assert_eq!(secret_json["identity"], app_client_id);
+
+        // When the CLI credential fails, no identity is reported.
+        let bad_cli = dir.path().join("az-refused");
+        std::fs::write(&bad_cli, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&bad_cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let refused_settings = Arc::new(Config {
+            workspace,
+            tenant_id: TENANT.into(),
+            subscriptions: vec![SUBSCRIPTION.into()],
+            credentials: Credentials::AzureCli,
+            parameters: parameters(),
+        });
+        let refused_resp = auth::scope_azure_cli(
+            bad_cli.to_string_lossy().into_owned(),
+            serving(
+                &state.access,
+                Method::POST,
+                "/connectors/azure/verify",
+                verify_with_arm_origin(
+                    &state,
+                    Some(Extension(refused_settings)),
+                    &operator,
+                    &origin,
+                ),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let refused_json = serde_json::to_value(&refused_resp).unwrap();
+        assert_eq!(refused_json["credential"], "refused");
+        assert!(refused_json.get("identity").is_none());
+
+        server.abort();
     }
 }

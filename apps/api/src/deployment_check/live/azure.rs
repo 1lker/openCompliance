@@ -217,7 +217,7 @@ pub(super) fn verified(source: CredentialSource) -> Probe {
                 "Signs in with the certificate file in OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE.",
             ),
         CredentialSource::AzureCli => Probe::ok(id, "azure_cli_verified").with_hint(
-            "Signs in with the Azure CLI login on this host. For a deployed server, set OPEN_COMPLIANCE_AZURE_CLIENT_ID with a client secret or certificate file.",
+            "Signs in with the Azure CLI login on this host (OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true). For a deployed server, set OPEN_COMPLIANCE_AZURE_CLIENT_ID with a client secret or certificate file.",
         ),
     }
 }

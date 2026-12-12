@@ -1970,6 +1970,64 @@ fn settings_need_one_scope_and_one_credential() {
 }
 
 #[test]
+fn host_identity_is_an_explicit_setting_choice_in_google_cloud() {
+    let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let load = |pairs: &[(&str, &str)]| {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        super::Config::from_settings(&policy, true, |key| map.get(key).cloned())
+    };
+    assert!(load(&[("USE_HOST_IDENTITY", "false")]).unwrap().is_none());
+    assert!(load(&[("USE_HOST_IDENTITY", "maybe")]).is_err());
+    assert!(
+        load(&[
+            ("WORKSPACE", "northwind"),
+            ("PROJECTS", "northwind-prod-421")
+        ])
+        .is_err()
+    );
+
+    let direct = load(&[
+        ("WORKSPACE", "northwind"),
+        ("PROJECTS", "northwind-prod-421"),
+        ("USE_HOST_IDENTITY", "true"),
+    ])
+    .unwrap()
+    .unwrap();
+    assert_eq!(direct.credentials, Credentials::HostIdentity);
+
+    let host_impersonate = load(&[
+        ("WORKSPACE", "northwind"),
+        ("PROJECTS", "northwind-prod-421"),
+        (
+            "SERVICE_ACCOUNT",
+            "oc-reader@northwind-ops.iam.gserviceaccount.com",
+        ),
+        ("USE_HOST_IDENTITY", "1"),
+    ])
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        host_impersonate.credentials,
+        Credentials::HostImpersonate {
+            service_account: "oc-reader@northwind-ops.iam.gserviceaccount.com".to_owned()
+        }
+    );
+
+    assert!(
+        load(&[
+            ("WORKSPACE", "northwind"),
+            ("PROJECTS", "northwind-prod-421"),
+            ("CREDENTIALS_FILE", "/run/secrets/gcp.json"),
+            ("USE_HOST_IDENTITY", "true"),
+        ])
+        .is_err()
+    );
+}
+
+#[test]
 fn each_refusal_names_its_setting_or_reason() {
     let account = (
         "SERVICE_ACCOUNT",
@@ -8126,5 +8184,288 @@ mod routes {
         .unwrap();
         assert_eq!(replayed.check_id, check_id);
         assert_eq!(replayed.outcome, Outcome::Failed);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn verify_connection_names_the_identity_it_used_and_never_falls_back_to_metadata() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+        let metadata_hits = Arc::new(AtomicUsize::new(0));
+        let hits = Arc::clone(&metadata_hits);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let origin = format!("http://{addr}");
+        let id_payload = URL_SAFE_NO_PAD.encode(
+            serde_json::to_vec(&serde_json::json!({
+                "email": "operator@northwind.example"
+            }))
+            .unwrap(),
+        );
+        let fake_id_token = format!("hdr.{id_payload}.sig");
+
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let hits = Arc::clone(&hits);
+                let id_tok = fake_id_token.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let (content_type, body) = if path == "/metadata/token" {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        (
+                            "application/json",
+                            r#"{"access_token":"meta-verify-tok"}"#.to_owned(),
+                        )
+                    } else if path == "/metadata/email" {
+                        (
+                            "text/plain",
+                            "vm-default@northwind-ops.iam.gserviceaccount.com".to_owned(),
+                        )
+                    } else if path == "/oauth2/token" {
+                        (
+                            "application/json",
+                            serde_json::json!({
+                                "access_token": "adc-source-tok",
+                                "id_token": id_tok,
+                            })
+                            .to_string(),
+                        )
+                    } else if path.ends_with(":generateAccessToken") {
+                        (
+                            "application/json",
+                            r#"{"accessToken":"impersonated-verify-tok"}"#.to_owned(),
+                        )
+                    } else if path.contains("/v3/projects/")
+                        && !path.contains(":testIamPermissions")
+                    {
+                        (
+                            "application/json",
+                            serde_json::json!({
+                                "name": format!("projects/{PROJECT}"),
+                                "projectId": PROJECT,
+                                "displayName": "Northwind production"
+                            })
+                            .to_string(),
+                        )
+                    } else if path.contains(":testIamPermissions") {
+                        (
+                            "application/json",
+                            serde_json::json!({
+                                "permissions": super::rules::permissions_for(
+                                    &Scope::Projects(vec![PROJECT.into()]),
+                                    &super::essential_eight::EssentialEightSettings::defaults(),
+                                )
+                            })
+                            .to_string(),
+                        )
+                    } else {
+                        ("application/json", "{}".to_owned())
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let target_sa = "oc-reader@northwind-ops.iam.gserviceaccount.com";
+
+        // 1. Impersonate without USE_HOST_IDENTITY and no ADC file never calls metadata.
+        let missing_adc = dir.path().join("missing-adc.json");
+        let adc_only_cfg = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::Impersonate {
+                service_account: target_sa.into(),
+            },
+            parameters: Parameters::default(),
+        });
+        let missing_resp = super::auth::scope_adc_path(
+            Some(missing_adc),
+            super::auth::scope_metadata_urls(
+                format!("{origin}/metadata/token"),
+                format!("{origin}/metadata/email"),
+                crate::route_guard_app::serving(
+                    &state.access,
+                    axum::http::Method::POST,
+                    "/connectors/google-cloud/verify",
+                    super::routes::verify_with_origin(
+                        &state,
+                        Some(Extension(adc_only_cfg.clone())),
+                        &operator,
+                        &origin,
+                    ),
+                ),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let missing_json = serde_json::to_value(&missing_resp).unwrap();
+        assert_eq!(missing_json["credential"], "unreadable");
+        assert!(missing_json.get("identity").is_none());
+        assert_eq!(metadata_hits.load(Ordering::SeqCst), 0);
+
+        // 2. Impersonate with an ADC file names both target and source identities.
+        let adc_file = dir.path().join("adc.json");
+        std::fs::write(
+            &adc_file,
+            serde_json::json!({
+                "type": "authorized_user",
+                "client_id": "client-id",
+                "client_secret": "client-secret",
+                "refresh_token": "refresh-token"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let adc_resp = super::auth::scope_adc_path(
+            Some(adc_file),
+            super::auth::scope_token_uri(
+                format!("{origin}/oauth2/token"),
+                super::auth::scope_iam_credentials(
+                    format!("{origin}/v1/projects/-/serviceAccounts"),
+                    crate::route_guard_app::serving(
+                        &state.access,
+                        axum::http::Method::POST,
+                        "/connectors/google-cloud/verify",
+                        super::routes::verify_with_origin(
+                            &state,
+                            Some(Extension(adc_only_cfg)),
+                            &operator,
+                            &origin,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let adc_json = serde_json::to_value(&adc_resp).unwrap();
+        assert_eq!(adc_json["credential"], "accepted");
+        assert_eq!(adc_json["identity"], target_sa);
+        assert_eq!(adc_json["sourceIdentity"], "operator@northwind.example");
+        assert!(!adc_json.to_string().contains("impersonated-verify-tok"));
+        assert!(!adc_json.to_string().contains("adc-source-tok"));
+
+        // 3. Explicit HostImpersonate uses metadata and names both target and host identities.
+        let host_impersonate_cfg = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::HostImpersonate {
+                service_account: target_sa.into(),
+            },
+            parameters: Parameters::default(),
+        });
+        let host_imp_resp = super::auth::scope_metadata_urls(
+            format!("{origin}/metadata/token"),
+            format!("{origin}/metadata/email"),
+            super::auth::scope_iam_credentials(
+                format!("{origin}/v1/projects/-/serviceAccounts"),
+                crate::route_guard_app::serving(
+                    &state.access,
+                    axum::http::Method::POST,
+                    "/connectors/google-cloud/verify",
+                    super::routes::verify_with_origin(
+                        &state,
+                        Some(Extension(host_impersonate_cfg)),
+                        &operator,
+                        &origin,
+                    ),
+                ),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let host_imp_json = serde_json::to_value(&host_imp_resp).unwrap();
+        assert_eq!(host_imp_json["credential"], "accepted");
+        assert_eq!(host_imp_json["identity"], target_sa);
+        assert_eq!(
+            host_imp_json["sourceIdentity"],
+            "vm-default@northwind-ops.iam.gserviceaccount.com"
+        );
+
+        // 4. Explicit HostIdentity uses metadata directly and names the host identity.
+        let host_direct_cfg = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::HostIdentity,
+            parameters: Parameters::default(),
+        });
+        let host_direct_resp = super::auth::scope_metadata_urls(
+            format!("{origin}/metadata/token"),
+            format!("{origin}/metadata/email"),
+            crate::route_guard_app::serving(
+                &state.access,
+                axum::http::Method::POST,
+                "/connectors/google-cloud/verify",
+                super::routes::verify_with_origin(
+                    &state,
+                    Some(Extension(host_direct_cfg)),
+                    &operator,
+                    &origin,
+                ),
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let host_direct_json = serde_json::to_value(&host_direct_resp).unwrap();
+        assert_eq!(host_direct_json["credential"], "accepted");
+        assert_eq!(
+            host_direct_json["identity"],
+            "vm-default@northwind-ops.iam.gserviceaccount.com"
+        );
+        assert!(host_direct_json.get("sourceIdentity").is_none());
+
+        // 5. KeyFile names the key file's client_email.
+        let pem = super::fake_google::rsa_private_key_pem();
+        let key_file = dir.path().join("sa-key.json");
+        let token_url = format!("{origin}/oauth2/token");
+        super::fake_google::write_service_account_key(&key_file, &pem, Some(&token_url));
+        let key_cfg = Arc::new(Config {
+            workspace,
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::KeyFile(key_file),
+            parameters: Parameters::default(),
+        });
+        let key_resp = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/verify",
+            super::routes::verify_with_origin(&state, Some(Extension(key_cfg)), &operator, &origin),
+        )
+        .await
+        .unwrap()
+        .0;
+        let key_json = serde_json::to_value(&key_resp).unwrap();
+        assert_eq!(key_json["credential"], "accepted");
+        assert_eq!(key_json["identity"], super::fake_google::ACCOUNT);
+        assert!(key_json.get("sourceIdentity").is_none());
+
+        server.abort();
     }
 }
