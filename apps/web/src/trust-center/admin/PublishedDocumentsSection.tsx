@@ -199,6 +199,7 @@ export default function PublishedDocumentsSection({
               isCompact
               headingLevel={3}
               title="No documents published yet"
+              description="Choose an evidence document with Publish document."
             />
           ) : null
         ) : (

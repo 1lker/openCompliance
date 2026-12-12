@@ -837,7 +837,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   await findingDrawer.getByRole("button", { name: "Record finding", exact: true }).click();
 
   await expect(findingDrawer).toHaveCount(0);
-  await expect(page.getByText("Missing manager sign-off on two accounts")).toBeVisible();
+  await expect(page.getByText("Missing manager sign-off on two accounts", { exact: true })).toBeVisible();
 });
 
 test("management review blocks completion until all 8 required inputs are addressed or marked N/A with reason (Acc 1)", async ({ page }) => {
