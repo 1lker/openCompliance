@@ -767,4 +767,154 @@ mod tests {
         assert_eq!(schedule.next_run_at, None);
         tx.rollback().await.unwrap();
     }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn scheduled_run_unifies_check_failed_batch_and_skips_passing_excepted_and_remediated() {
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await;
+        let workspace = crate::access::random_token().unwrap();
+        let scope = Scope {
+            installation_id: NonZeroU64::new(901).unwrap(),
+            repository_id: NonZeroU64::new(902).unwrap(),
+        };
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+            .bind(&workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role)
+             VALUES ($1, 'operator', 'operator'), ($1, 'approver', 'operator')",
+        )
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, 'sched-pass', 'Change approval', 'Synthetic', 'acme/app', statement_timestamp(), 'passed', 'Rule'),
+                    ($1, 'sched-fail-1', 'Change approval', 'Synthetic', 'acme/app', statement_timestamp(), 'failed', 'Rule'),
+                    ($1, 'sched-fail-2', 'Change approval', 'Synthetic', 'acme/app', statement_timestamp(), 'insufficient_evidence', 'Rule'),
+                    ($1, 'sched-excepted', 'Change approval', 'Synthetic', 'acme/app', statement_timestamp(), 'failed', 'Rule'),
+                    ($1, 'sched-remediated', 'Change approval', 'Synthetic', 'acme/app', statement_timestamp(), 'failed', 'Rule')",
+        )
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        // Active approved exception directly on `sched-excepted`.
+        let exception_id: i64 = sqlx::query_scalar(
+            "INSERT INTO check_exception_proposals
+                 (workspace_id, check_id, evidence_revision_digest, owner_member_id,
+                  proposed_by_member_id, reason, expires_at)
+             VALUES ($1, 'sched-excepted', 'sha256:0000000000000000000000000000000000000000000000000000000000000001',
+                     'operator', 'operator', 'Approved exception', statement_timestamp() + interval '30 days')
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO check_exception_decisions
+                 (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, decided_as)
+             VALUES ($1, 'sched-excepted', $2, 'approved', 'Approved', 'approver', 'operator')",
+        )
+        .bind(&workspace)
+        .bind(exception_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        // Open remediation task directly on `sched-remediated`.
+        sqlx::query(
+            "INSERT INTO remediation_tasks
+                 (workspace_id, source_kind, source_id, failure_check_id, owner_member_id,
+                  opened_by, assigned_by, due_on)
+             VALUES ($1, 'review_disposition', 'sched-remediated', NULL, 'operator',
+                     'operator', 'operator', (statement_timestamp() AT TIME ZONE 'UTC')::date + 7)",
+        )
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        // Pre-existing unprocessed outbox row from window 1 (`sched-fail-1`) with a window batch_key.
+        sqlx::query(
+            "INSERT INTO notification_events
+                 (workspace_id, event_kind, category, dedupe_key, batch_key,
+                  target_kind, target_id, target_title, link_path, recipient_scope)
+             VALUES ($1, 'check_failed', 'failed_checks', 'check_failed:sched-fail-1',
+                     'check_failed:github:tx:1', 'check', 'sched-fail-1', 'Change approval',
+                     '/evidence?check=sched-fail-1', '{\"kind\":\"workspace\"}'::jsonb)",
+        )
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        configure(&mut tx, &workspace, Some(scope), 24, true)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        force_due(&pool, &workspace).await;
+        let job = claim_committed(&pool, &workspace, scope.installation_id)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let mut tx = pool.begin().await.unwrap();
+        record_run(
+            &mut tx,
+            &job,
+            scope.repository_id,
+            Completion {
+                window_from: job.from,
+                outcome: Outcome::Failed,
+                complete: true,
+                reason: None,
+                check_ids: vec![
+                    "sched-pass".into(),
+                    "sched-fail-1".into(),
+                    "sched-fail-2".into(),
+                    "sched-excepted".into(),
+                    "sched-remediated".into(),
+                ],
+            },
+            1,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+            "SELECT target_id, batch_key FROM notification_events
+             WHERE workspace_id = $1 AND event_kind = 'check_failed'
+             ORDER BY target_id ASC",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 2, "only sched-fail-1 and sched-fail-2 should alert");
+        assert_eq!(rows[0].0, "sched-fail-1");
+        assert_eq!(rows[1].0, "sched-fail-2");
+        assert!(rows[0].1.is_some());
+        assert_eq!(
+            rows[0].1, rows[1].1,
+            "all failed checks of one scheduled GitHub run must share one batch_key"
+        );
+        assert_ne!(
+            rows[0].1.as_deref(),
+            Some("check_failed:github:tx:1"),
+            "window-scoped batch_key must unify onto the scheduled run batch_key"
+        );
+    }
 }
