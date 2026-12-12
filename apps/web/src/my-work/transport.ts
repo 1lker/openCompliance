@@ -40,12 +40,12 @@ export type WorkAction = Schemas["WorkAction"];
  * them); an API that does not send it yet leaves it out, and the group then counts its rows.
  */
 export type WorkGroup = Omit<Schemas["WorkGroup"], "records"> & { records?: number };
-export type WorkGroups = Schemas["WorkGroups"];
+export type WorkGroups = { [Key in keyof Schemas["WorkGroups"]]: WorkGroup };
 export type WorkGroupKey = keyof WorkGroups;
 export type WorkState = Schemas["WorkState"];
 export type WorkItem = Schemas["WorkItem"];
-export type MyWork = Schemas["MyWork"];
-export type MyWorkPage = Schemas["MyWorkPage"];
+export type MyWork = Omit<Schemas["MyWork"], "groups"> & { groups: WorkGroups };
+export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group"> & { group: WorkGroup };
 export type MyWorkFilter = {
   scope?: WorkScope;
   kinds?: readonly WorkKind[];
