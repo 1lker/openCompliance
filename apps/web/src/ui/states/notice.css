@@ -1,0 +1,24 @@
+/*
+ * Notice tints and ink, measured on claude.ai (notices.md "Measured values", badges-status.md "Status inks").
+ * Only warning and danger are tinted; info keeps the Astryx tint.
+ */
+:root {
+  /* Warning tint: the warning hue #fbb315 at 12% in light and 8% in dark (notices.md, Tint). */
+  --oc-notice-warning-fill: light-dark(rgb(251 179 21 / 12%), rgb(251 179 21 / 8%));
+  /* Warning text, the hue's dark step: #794c02 in light, #e49c06 in dark (notices.md, Text; badges-status.md). */
+  --oc-notice-warning-ink: light-dark(#794c02, #e49c06);
+  /* Danger tint: the danger fill #c83839 in light at 8%, #dc3c3d in dark at 12% (notices.md, Tint; tokens.md, Destructive). */
+  --oc-notice-danger-fill: light-dark(rgb(200 56 57 / 8%), rgb(220 60 61 / 12%));
+  /* Danger text, the hue's dark step: #a42528 in light, #f49090 in dark (tokens.md, Destructive; badges-status.md). */
+  --oc-notice-danger-ink: light-dark(#a42528, #f49090);
+}
+
+[data-oc-notice="warning"] {
+  --color-warning-muted: var(--oc-notice-warning-fill);
+  --color-on-warning-muted: var(--oc-notice-warning-ink);
+}
+
+[data-oc-notice="error"] {
+  --color-error-muted: var(--oc-notice-danger-fill);
+  --color-on-error-muted: var(--oc-notice-danger-ink);
+}

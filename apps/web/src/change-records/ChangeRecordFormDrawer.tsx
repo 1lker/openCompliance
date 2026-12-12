@@ -456,7 +456,6 @@ export function ChangeRecordFormDrawer({
 
       <TextArea
         label="Description"
-        description="What is changing and why."
         value={values.description}
         rows={3}
         isDisabled={busy}
