@@ -427,11 +427,12 @@ async function routeAnswer(page: Page, onAnswered: () => void) {
   });
 }
 
-/** Answers the overdue request from the queue's own row, through the drawer it opens. */
+/** Answers the overdue request from the queue's own row, through its peek and submission drawer. */
 async function answerFromQueue(page: Page) {
   await queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })
-    .getByRole("button", { name: `Actions for ${overdueRequest.prompt}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Upload evidence", exact: true }).click();
+    .getByRole("link", { name: overdueRequest.prompt, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: overdueRequest.prompt });
+  await peek.getByRole("button", { name: "Upload evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Submit evidence", exact: true });
   await drawer.locator('input[type="file"]').setInputFiles({ name: "change-record.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 record") });
   await drawer.getByLabel("Evidence title").fill("Approved change record");

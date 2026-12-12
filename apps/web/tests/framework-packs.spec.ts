@@ -239,7 +239,8 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await mockPackRoutes(page, state);
 
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
   await expect(confirm).toBeVisible();
   expect(state.writes).toHaveLength(0);
@@ -1293,7 +1294,8 @@ test("a failed activation stays in the confirmation, Try again sends the same re
     return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
   });
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
   await confirm.getByRole("button", { name: "Activate framework" }).click();
   await expect(confirm).toContainText("Could not activate ISO/IEC 27001. Nothing was changed.");
@@ -1313,7 +1315,8 @@ test("a failed activation stays in the confirmation, Try again sends the same re
   for (const [status, heading] of [[403, /^View unavailable$/], [401, /^Sign in/i]] as const) {
     refuse = status;
     await page.goto("/?view=frameworks");
-    await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+    await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+    await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
     await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
@@ -1387,12 +1390,16 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   await expect(confirm).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
-  await expect(region.getByRole("button", { name: `Activate ${custom.name}` })).toBeVisible();
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Activate", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Undo activates it again in place and the person stays on the list.
   await notifications(page).getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => active).toBe(true);
-  await expect(page.getByRole("button", { name: `Actions for ${custom.name}` })).toBeVisible();
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Deactivate", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
 });
 

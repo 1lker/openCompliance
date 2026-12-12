@@ -530,14 +530,6 @@ test("Home Needs attention titles open record peeks with Open full record while 
   await arrivalNav.getByRole("link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
 
-  // Direct transient form drawer action ("Upload evidence" in row menu) stays over Home and does NOT write ?peek=.
-  await page.getByRole("button", { name: "Actions for Independent approval of production changes", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Upload evidence", exact: true }).click();
-  expect(new URL(page.url()).pathname).toBe("/");
-  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
-  await expect(page.getByRole("dialog", { name: "Submit evidence" })).toBeVisible();
-  await page.keyboard.press("Escape");
-
   // Evidence request title opens peek over Home, then Upload evidence unwinds ?peek= and opens submission drawer cleanly.
   await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
@@ -630,12 +622,8 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
   await expect(setupControlPeek).toBeVisible();
   await expect(setupControlPeek.getByRole("link", { name: "Open full record", exact: true }))
     .toHaveAttribute("href", `/controls/${reviewControl.id}?tab=evidence`);
-  await page.keyboard.press("Escape");
-  await expect(setupControlPeek).toHaveCount(0);
-
-  // Opening the row menu and clicking Collect evidence navigates straight to the control's Evidence tab (?tab=evidence).
-  await page.getByRole("button", { name: "Actions for Collect quarterly access review export", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Collect evidence", exact: true }).click();
+  // Clicking Open full record from the peek navigates straight to the control's Evidence tab (?tab=evidence).
+  await setupControlPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/controls/${reviewControl.id}`);
   expect(new URL(page.url()).searchParams.get("tab")).toBe("evidence");
   const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
@@ -846,11 +834,11 @@ test("opening Upload evidence from Home while ControlPeek is open clears ?peek= 
   const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
   await expect(controlPeek).toBeVisible();
 
-  // Trigger "Upload evidence" via the evidence request row's overflow menu behind the non-modal ControlPeek.
-  const actionsButton = page.getByRole("button", { name: "Actions for Independent approval of production changes", exact: true });
-  await actionsButton.focus();
-  await actionsButton.press("Enter");
-  await page.getByRole("menuitem", { name: "Upload evidence", exact: true }).click();
+  // Switch from ControlPeek to EvidenceRequestPeek behind the non-modal drawer, then trigger Upload evidence.
+  await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
+  const requestPeek = page.getByRole("dialog", { name: "Independent approval of production changes" });
+  await expect(requestPeek).toBeVisible();
+  await requestPeek.getByRole("button", { name: "Upload evidence", exact: true }).click();
 
   await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
   const submitDialog = page.getByRole("dialog", { name: "Submit evidence" });

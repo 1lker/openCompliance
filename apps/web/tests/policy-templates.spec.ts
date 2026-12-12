@@ -260,10 +260,16 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   const { creates, links } = await fixture(page);
   await expect(moreActionsButton(page, "Incident response policy")).toHaveCount(1);
   const unadopted = row(page, "Risk management policy");
-  await expect(unadopted.getByRole("button", { name: "Add control", exact: true })).toHaveCount(1);
-  await expect(moreActionsButton(page, "Risk management policy")).toHaveCount(1);
+  await expect(unadopted.getByRole("button", { name: "Add control", exact: true })).toHaveCount(0);
+  await moreActionsButton(page, "Risk management policy").click();
+  await expect(page.getByRole("menuitem", { name: "Add control", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(row(page, "Access control policy")).toContainText("Draft");
-  await expect(moreActionsButton(page, "Access control policy")).toHaveCount(0);
+  await moreActionsButton(page, "Access control policy").click();
+  await expect(page.getByRole("menuitem", { name: "Link policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(moreActionsButton(page, "Information security policy")).toHaveCount(0);
 
   await clickUseTemplateFor(page, "Incident response policy");
@@ -289,7 +295,9 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   await expect(page.getByText("[Security Contact]").first()).toBeVisible();
   await page.getByRole("navigation", { name: "Policy navigation" }).getByText("Policies", { exact: true }).click();
   await expect(row(page, "Incident response policy")).toContainText("Draft");
-  await expect(moreActionsButton(page, "Incident response policy")).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("closing with a template chosen asks before discarding, and an unadopted template creates a draft without linking", async ({ page }) => {
