@@ -965,9 +965,9 @@ test("emergency change handles unset review window without due time, accepts >72
 
   // 2. Configure workspace emergency window above 720 hours (840h) from unset state.
   await page.goto("/changes");
-  await expect(page.getByText(/Not configured/)).toBeVisible();
   await page.getByRole("button", { name: "More change register actions" }).click();
-  await page.getByRole("menuitem", { name: "Emergency approval window" }).click();
+  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not configured/ })).toBeVisible();
+  await page.getByRole("menuitem", { name: /^Emergency approval window/ }).click();
   const settingDialog = page.getByRole("dialog", { name: "Emergency approval window" });
   await expect(settingDialog).toBeVisible();
   await expect(settingDialog.getByText("Not configured", { exact: true })).toBeVisible();

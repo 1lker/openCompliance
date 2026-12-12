@@ -357,9 +357,11 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.reload();
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
-  // Navigating to or reloading a URL with active period params opens the period filter panel.
-  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toBeVisible();
+  // Reloading a URL with active period params marks the period trigger and restores both dates in its popover.
+  await page.getByRole("button", { name: "Period (active)", exact: true }).click();
+  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toHaveValue("1 Dec 2026");
+  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toHaveValue("31 Dec 2026");
+  await page.keyboard.press("Escape");
   const lastQuery = listRequests.at(-1)!;
   expect(lastQuery.get("from")).toBe("2026-12-01");
   expect(lastQuery.get("to")).toBe("2026-12-31");
@@ -778,36 +780,29 @@ test("shows only the refresh warning banner when a self-authored awaiting-approv
   await page.goto("/changes/105");
   await expect(page.getByRole("heading", { level: 1, name: selfAuthoredAwaiting.title })).toBeVisible();
 
-  const awaitingNotice = page.getByRole("status").filter({
-    has: page.getByRole("button", { name: "Return to draft", exact: true }),
-  });
   const refreshNotice = page.getByRole("status").filter({
     has: page.getByRole("button", { name: "Retry", exact: true }),
   });
   const moreActions = page.getByRole("button", { name: `More actions for ${selfAuthoredAwaiting.title}` });
 
-  // Initial load shows the top self-approval notice without duplicating Return to draft in More actions.
-  await expect(awaitingNotice).toBeVisible();
+  // Initial load shows no banner and Return to draft lives in More actions.
   await expect(refreshNotice).toHaveCount(0);
-  await moreActions.click();
-  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable in More actions.
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await expect(refreshNotice).toBeVisible();
-  await expect(awaitingNotice).toHaveCount(0);
-
   await moreActions.click();
   await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Retrying succeeds: refresh warning clears and the self-approval notice returns.
+  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(refreshNotice).toBeVisible();
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Retrying succeeds: the refresh warning clears and Return to draft is still in More actions.
   await refreshNotice.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(refreshNotice).toHaveCount(0);
-  await expect(awaitingNotice).toBeVisible();
   await moreActions.click();
-  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   expect(attempts).toBe(3);
 });
