@@ -227,6 +227,34 @@ test("failing control shows Check failed across register, peek, header and item 
             latestFailedCheckAt: "2026-12-10T10:00:00Z",
             insufficientCheckCount: 1,
           },
+          {
+            id: "102",
+            libraryItemId: null,
+            revision: 1,
+            name: "Change sample review",
+            description: "A reviewer samples merged changes.",
+            type: "document",
+            cadence: "periodic",
+            interval: null,
+            providingRole: "Engineering",
+            need: "suggested",
+            requiredWhen: null,
+            rule: null,
+            status: "active",
+            notApplicableReason: null,
+            revisedAt: "2026-12-11T10:00:00Z",
+            revisedByMemberId: "priya-shah",
+            revisedBy: priya,
+            state: "current",
+            dueOn: null,
+            latestDocument: null,
+            documentCount: 0,
+            latestCheck: null,
+            checkCount: 0,
+            failedCheckCount: 0,
+            latestFailedCheckAt: null,
+            insufficientCheckCount: 0,
+          },
         ],
         nextAfter: null,
       },
@@ -338,10 +366,12 @@ test("failing control shows Check failed across register, peek, header and item 
   //    keeps footer to Open full record, and moves Edit control & Request evidence into header ⋯ (595-15, 595-16).
   await failingRow.getByRole("link", { name: failingControl.title }).click();
   const peek = page.getByRole("dialog", { name: failingControl.title, exact: true });
+  // Health names its own reason from the server's check counts; no separate Latest check fact contradicts it (595-24).
   await expect(peek).toContainText("Check failed");
-  await expect(peek).toContainText("10 Dec 2026");
+  await expect(peek).toContainText("1 of 2 checks failed");
   await expect(peek).not.toContainText("Current");
-  await expect(peek).toContainText("Insufficient evidence");
+  await expect(peek).not.toContainText("Latest check");
+  await expect(peek).not.toContainText("Insufficient evidence");
   await expect(peek).not.toContainText("Applicability");
   await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
   await expect(peek.getByRole("link", { name: "Open connection" })).toHaveCount(0);
@@ -358,33 +388,48 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(page).toHaveURL(/\/controls\/21/);
   const facts = page.getByLabel("Control facts");
   await expect(facts).toContainText("Check failed");
-  await expect(facts).toContainText("10 Dec 2026");
+  await expect(facts).toContainText("1 of 2 checks failed");
   await expect(facts).not.toContainText("Current");
-  await expect(facts).toContainText("Insufficient evidence");
+  await expect(facts).not.toContainText("Latest check");
+  await expect(facts).not.toContainText("Insufficient evidence");
   await expect(facts).toContainText("Priya Shah");
   await expect(facts).not.toContainText("Applicability");
   await expect(facts.getByRole("link", { name: "Open connection" })).toHaveCount(0);
-  // Single Add evidence entry point (595-5): page primary opens the unified 4-choice menu, with no duplicate button below.
+  // Single Add evidence entry point (595-5, 595-25): the page primary is a plain button that opens the item drawer,
+  // where the type is chosen; the other ways to add evidence sit in the header menu.
   const addEvidenceButtons = page.getByRole("button", { name: "Add evidence", exact: true });
   await expect(addEvidenceButtons).toHaveCount(1);
+  await expect(addEvidenceButtons).not.toHaveAttribute("aria-haspopup", /.+/);
   await addEvidenceButtons.click();
-  await expect(page.getByRole("menuitem", { name: "Add item", exact: true })).toBeVisible();
+  const addItemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
+  await expect(addItemDrawer).toBeVisible();
+  await addItemDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(addItemDrawer).toHaveCount(0);
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Pin document", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Link check", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Record manual evidence", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  const itemRow = page.getByRole("region", { name: "Evidence items", exact: true })
-    .getByRole("listitem")
-    .filter({ hasText: "Change approval test result" });
+  // An item row is its title, its status and one meta line: the check receipt lives only under Linked checks (595-23).
+  const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
+  const itemRow = itemsRegion.getByRole("listitem").filter({ hasText: "Change approval test result" });
   await expect(itemRow).toContainText("Check failed");
   await expect(itemRow).toContainText("10 Dec 2026");
   await expect(itemRow).not.toContainText("Current");
+  await expect(itemRow).toContainText("2 checks");
+  await expect(itemRow).not.toContainText("Change approval #21");
+  await expect(itemRow).not.toContainText("Insufficient evidence");
+  await expect(itemRow).not.toContainText("Automated pull request review verification.");
+  // A periodic item with no interval on it or its control leaves the cadence out rather than saying it is unset (595-27).
+  const unsetIntervalRow = itemsRegion.getByRole("listitem").filter({ hasText: "Change sample review" });
+  await expect(unsetIntervalRow).toContainText("Engineering");
+  await expect(unsetIntervalRow).not.toContainText("Interval not set");
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   const definition = page.getByRole("region", { name: "Definition", exact: true });
-  await expect(definition.locator("dl")).toHaveCount(1);
-  await expect(definition.locator("dl dt")).toHaveText(["Scope", "Evidence type"]);
+  await expect(definition).toContainText("Scope");
+  await expect(definition).toContainText("Evidence type");
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toBeVisible();
   await expect(autoRule.getByRole("link", { name: /What GitHub would test/ })).toHaveCount(0);
