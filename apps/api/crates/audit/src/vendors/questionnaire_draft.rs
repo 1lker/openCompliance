@@ -183,6 +183,14 @@ struct DraftVendorScope {
     tier_answers: Option<BTreeMap<String, String>>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum OutOfScope {
+    /// Reject unknown, invalid, or out-of-scope entries with `400 invalid_request` (`PUT` / `POST`).
+    Reject,
+    /// Drop unknown, invalid, or out-of-scope entries (when narrowing vendor scope and on `GET`).
+    Drop,
+}
+
 /// Validates stored or submitted questionnaire answers against this vendor's active questionnaire:
 /// every answered question ID must belong to the active questionnaire for `(tier, data_shared,
 /// tier_answers)` (evaluated with the answers' own gate responses), and every value must be
@@ -193,13 +201,54 @@ pub(super) fn validate_answers_for_vendor(
     data_shared: DataShared,
     tier_answers: Option<&BTreeMap<String, String>>,
     answers: BTreeMap<String, QuestionnaireDraftAnswer>,
-) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, BTreeSet<String>), AppError> {
+) -> Result<BTreeMap<String, QuestionnaireDraftAnswer>, AppError> {
+    let (normalized_answers, _) = normalize_draft_for_vendor(
+        set,
+        Some(tier),
+        data_shared,
+        tier_answers,
+        answers,
+        Vec::new(),
+        OutOfScope::Reject,
+    )?;
+    Ok(normalized_answers)
+}
+
+fn normalize_draft_for_vendor(
+    set: &QuestionSet,
+    tier: Option<Tier>,
+    data_shared: DataShared,
+    tier_answers: Option<&BTreeMap<String, String>>,
+    answers: BTreeMap<String, QuestionnaireDraftAnswer>,
+    excluded_rule_ids: Vec<String>,
+    out_of_scope: OutOfScope,
+) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, Vec<String>), AppError> {
+    let Some(tier) = tier else {
+        return match out_of_scope {
+            OutOfScope::Reject => Err(conflict(ErrorCode::TierRequired)),
+            OutOfScope::Drop => Ok((BTreeMap::new(), Vec::new())),
+        };
+    };
+
     let mut normalized_answers = BTreeMap::new();
     for (question_id, value) in answers {
         let trimmed_id = question_id.trim();
-        let question = set.question(trimmed_id).ok_or_else(invalid)?;
-        if let Some(cleaned) = normalize_answer(question, value)? {
-            normalized_answers.insert(trimmed_id.to_owned(), cleaned);
+        let Some(question) = set.question(trimmed_id) else {
+            if out_of_scope == OutOfScope::Reject {
+                return Err(invalid());
+            }
+            continue;
+        };
+        match normalize_answer(question, value) {
+            Ok(Some(cleaned)) => {
+                normalized_answers.insert(trimmed_id.to_owned(), cleaned);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                if out_of_scope == OutOfScope::Reject {
+                    return Err(error);
+                }
+            }
         }
     }
 
@@ -217,25 +266,18 @@ pub(super) fn validate_answers_for_vendor(
         .map(|question| question.id().to_owned())
         .collect();
 
-    for id in normalized_answers.keys() {
-        if !applicable_ids.contains(id) {
-            return Err(invalid());
+    match out_of_scope {
+        OutOfScope::Reject => {
+            for id in normalized_answers.keys() {
+                if !applicable_ids.contains(id) {
+                    return Err(invalid());
+                }
+            }
+        }
+        OutOfScope::Drop => {
+            normalized_answers.retain(|id, _| applicable_ids.contains(id));
         }
     }
-
-    Ok((normalized_answers, applicable_ids))
-}
-
-fn normalize_draft_for_vendor(
-    set: &QuestionSet,
-    tier: Tier,
-    data_shared: DataShared,
-    tier_answers: Option<&BTreeMap<String, String>>,
-    answers: BTreeMap<String, QuestionnaireDraftAnswer>,
-    excluded_rule_ids: Vec<String>,
-) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, Vec<String>), AppError> {
-    let (normalized_answers, applicable_ids) =
-        validate_answers_for_vendor(set, tier, data_shared, tier_answers, answers)?;
 
     let mut excluded_set = BTreeSet::new();
     for rule_id in excluded_rule_ids {
@@ -244,13 +286,101 @@ fn normalize_draft_for_vendor(
             continue;
         }
         if !applicable_ids.contains(trimmed) {
-            return Err(invalid());
+            if out_of_scope == OutOfScope::Reject {
+                return Err(invalid());
+            }
+            continue;
         }
         excluded_set.insert(trimmed.to_owned());
     }
     let normalized_excluded: Vec<String> = excluded_set.into_iter().collect();
 
     Ok((normalized_answers, normalized_excluded))
+}
+
+#[derive(FromRow)]
+struct StoredDraftRow {
+    member_id: String,
+    #[sqlx(json)]
+    answers: BTreeMap<String, QuestionnaireDraftAnswer>,
+    #[sqlx(json)]
+    excluded_rule_ids: Vec<String>,
+    questionnaire_document_id: Option<i64>,
+}
+
+/// Drops now out-of-scope answers and excluded rules from every saved questionnaire draft of a
+/// vendor when its `data_shared`, `tier`, or `tier_answers` changes, within the caller's
+/// transaction (which already holds `FOR UPDATE` on the `vendors` row).
+pub(super) async fn prune_stored_drafts_for_vendor(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    vendor_id: i64,
+    tier: Option<Tier>,
+    data_shared: DataShared,
+    tier_answers: Option<&BTreeMap<String, String>>,
+) -> Result<(), AppError> {
+    let rows = sqlx::query_as::<_, StoredDraftRow>(
+        "SELECT member_id, answers, excluded_rule_ids, questionnaire_document_id
+         FROM vendor_review_questionnaire_drafts
+         WHERE (workspace_id, vendor_id) = ($1, $2)
+         ORDER BY member_id
+         FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(vendor_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    let set = questions::shipped()?;
+    for row in rows {
+        let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
+            set,
+            tier,
+            data_shared,
+            tier_answers,
+            row.answers.clone(),
+            row.excluded_rule_ids.clone(),
+            OutOfScope::Drop,
+        )?;
+        if answers == row.answers && excluded_rule_ids == row.excluded_rule_ids {
+            continue;
+        }
+        if answers.is_empty()
+            && excluded_rule_ids.is_empty()
+            && row.questionnaire_document_id.is_none()
+        {
+            sqlx::query(
+                "DELETE FROM vendor_review_questionnaire_drafts
+                 WHERE (workspace_id, vendor_id, member_id) = ($1, $2, $3)",
+            )
+            .bind(workspace_id)
+            .bind(vendor_id)
+            .bind(&row.member_id)
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+        } else {
+            sqlx::query(
+                "UPDATE vendor_review_questionnaire_drafts
+                 SET answers = $4, excluded_rule_ids = $5
+                 WHERE (workspace_id, vendor_id, member_id) = ($1, $2, $3)",
+            )
+            .bind(workspace_id)
+            .bind(vendor_id)
+            .bind(&row.member_id)
+            .bind(sqlx::types::Json(&answers))
+            .bind(sqlx::types::Json(&excluded_rule_ids))
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_input)?;
+        }
+    }
+    Ok(())
 }
 
 async fn load_draft(
@@ -309,21 +439,35 @@ pub async fn read(
 ) -> Result<Json<VendorQuestionnaireDraftResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let vendor_id = positive_id(&id)?;
-    let exists = sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM vendors WHERE (workspace_id, id) = ($1, $2)",
+    let scope = sqlx::query_as::<_, DraftVendorScope>(
+        "SELECT status, data_shared, tier, tier_answers
+         FROM vendor_current
+         WHERE (workspace_id, vendor_id) = ($1, $2)",
     )
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(errors::database_unavailable)?;
-    if exists.is_none() {
-        return Err(not_found());
-    }
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
     let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id, &member.member_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    if let Some(saved) = draft.as_mut() {
-        people::as_seen_by(member.role, [saved]);
+    if let Some(mut saved) = draft.take() {
+        let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
+            questions::shipped()?,
+            scope.tier,
+            scope.data_shared,
+            scope.tier_answers.as_ref(),
+            saved.answers,
+            saved.excluded_rule_ids,
+            OutOfScope::Drop,
+        )?;
+        if !answers.is_empty() || !excluded_rule_ids.is_empty() || saved.questionnaire.is_some() {
+            saved.answers = answers;
+            saved.excluded_rule_ids = excluded_rule_ids;
+            people::as_seen_by(member.role, [&mut saved]);
+            draft = Some(saved);
+        }
     }
     Ok(Json(VendorQuestionnaireDraftResponse {
         access: member,
@@ -393,11 +537,12 @@ pub async fn save(
         .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
     let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
         set,
-        tier,
+        Some(tier),
         scope.data_shared,
         scope.tier_answers.as_ref(),
         input.answers,
         input.excluded_rule_ids,
+        OutOfScope::Reject,
     )?;
 
     let locked_docs =

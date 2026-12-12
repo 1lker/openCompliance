@@ -198,6 +198,20 @@ pub(super) async fn revise(
                     &change.digest,
                 )
                 .await?;
+                if next.data_shared != before.data_shared
+                    || next.tier != before.tier
+                    || next.tier_answers != before.tier_answers
+                {
+                    super::questionnaire_draft::prune_stored_drafts_for_vendor(
+                        &mut tx,
+                        &member.workspace_id,
+                        id,
+                        next.tier,
+                        next.data_shared,
+                        next.tier_answers.as_ref(),
+                    )
+                    .await?;
+                }
                 (StatusCode::CREATED, revision)
             }
         };
