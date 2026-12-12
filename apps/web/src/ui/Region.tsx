@@ -1,4 +1,3 @@
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -9,8 +8,11 @@ import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
 
 /**
- * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2):
- * - Heading row → content: `gap={4}` ([T:work-item-detail:485], [T:settings:130, 151], [T:detail-page:327])
+ * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2, decision D6 of 12 Dec 2026):
+ * - Title: claude.ai's section heading, 15 / 20 at weight 520 (`cds:font-size-heading`). Astryx has no 15 px step, so the
+ *   title is the `label` step (14 / 20 / medium), the quiet form D6 names. The element is still an `h2` (or `h3` for a
+ *   region inside a region); only the size and weight differ from Astryx's `Heading` levels (20 / 28 semibold).
+ * - Heading row → content: `gap={3}` (claude.ai 8 to 12)
  * - Title → description: `gap={1}` ([T:settings:143], [spacing] Rhythm)
  * - Heading row: single stable DOM structure inside `.oc-region-title-row` ([T:work-item-detail:349])
  *   with `.oc-region-heading` (title/meta + optional description) and `.oc-region-tools` (actions + menu).
@@ -55,11 +57,17 @@ export function Region({
   const generatedId = useId();
   const id = headingId ?? generatedId;
   const heading = (
-    <Heading level={level} id={id} tabIndex={isFocusTarget ? -1 : undefined}>
+    <Text
+      as={level === 2 ? "h2" : "h3"}
+      type="label"
+      display="block"
+      id={id}
+      tabIndex={isFocusTarget ? -1 : undefined}
+    >
       {title}
-    </Heading>
+    </Text>
   );
-  const markedHeading = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
+  const markedHeading = mark ? <Mark {...mark} size="md">{heading}</Mark> : heading;
   const descriptionNode = description ? <Text color="secondary">{description}</Text> : null;
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
@@ -72,7 +80,7 @@ export function Region({
   ) : markedHeading;
 
   return (
-    <VStack as="section" gap={4} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
+    <VStack as="section" gap={3} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
       <div className="oc-region-header">
         <div className="oc-region-title-row">
           <div className="oc-region-heading">

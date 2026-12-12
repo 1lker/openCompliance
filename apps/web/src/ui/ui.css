@@ -1009,6 +1009,16 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * Facts (components/facts-strip.md). Astryx's MetadataList draws every label at the body size in medium weight. The
+ * spec's label is the muted supporting step over a 14 px primary value, so a fact ranks by ink and size alone.
+ */
+.oc-facts dt {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  font-weight: var(--text-supporting-weight);
+}
+
+/*
  * DESIGN.md 4.4: one touch-target rule. Below 40rem, and on any coarse pointer, every control is at least
  * var(--spacing-11) in both directions. A link inside running text, a paragraph or the inline span an Astryx Text
  * renders, keeps its line (WCAG 2.5.8 exempts it).
