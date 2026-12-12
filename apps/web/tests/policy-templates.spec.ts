@@ -415,7 +415,9 @@ test("a member the server refuses the templates is shown no way to create a draf
 test("templates read for another workspace are not offered", async ({ page }) => {
   const { creates } = await fixture(page, { otherWorkspace: true });
   await expect(requiredTable(page)).toContainText("Incident response policy");
-  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   const dialog = drawer(page);
   await expect(dialog.getByRole("alert")).toBeVisible();
@@ -427,7 +429,9 @@ test("templates read for another workspace are not offered", async ({ page }) =>
 test("a catalog that leaves out a field the server always sends is refused as a whole", async ({ page }) => {
   const { creates } = await fixture(page, { malformed: true });
   await expect(requiredTable(page)).toContainText("Incident response policy");
-  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   await expect(drawer(page).getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
   expect(creates).toEqual([]);
@@ -483,7 +487,9 @@ test("an unavailable template catalog with a failed controls read asks to reload
   await expect(requiredTable(page)).toContainText("Incident response policy");
   await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
   await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
-  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   const dialog = drawer(page);
   const alert = dialog.getByRole("alert");

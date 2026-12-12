@@ -368,16 +368,14 @@ test("asks the demo workspace for no framework counts", async ({ page }) => {
   expect(reads).not.toContain("/api/framework-packs");
 });
 
-test("gives each row a clickable title link and keeps row menus only on peekable rows", { tag: "@narrow" }, async ({ page }) => {
+test("gives each row a clickable title link with no redundant row menus or buttons", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
   const rows = queue(page).getByRole("row").filter({ has: page.getByRole("cell") });
   await expect(rows).toHaveCount(3);
-  // First two rows (evidence request, failed check) are peekable: title link + row overflow menu.
-  await expect(rows.nth(0).locator("a, button")).toHaveCount(2);
-  await expect(rows.nth(1).locator("a, button")).toHaveCount(2);
-  // Third row (grouped control reviews) is not peekable: title link alone, no repeated row button.
-  await expect(rows.nth(2).locator("a, button")).toHaveCount(1);
+  for (let index = 0; index < 3; index += 1) {
+    await expect(rows.nth(index).locator("a, button")).toHaveCount(1);
+  }
 });
 
 test("chooses whose overdue requests to show with one segmented control", async ({ page }) => {
