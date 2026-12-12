@@ -1,21 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ItemLines, Region, Rows } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ListRow, Region, Rows } from "../ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { FreshnessText } from "../ui/status/FreshnessText";
@@ -32,10 +29,13 @@ import {
 } from "./transport";
 import { SCOPED_EVIDENCE_HEADING_ID, useScopedControlEvidence } from "./useScopedControlEvidence";
 
-/** "Evidenced 3 of 6 · Due soon 1 · Stale 2 · Never provided 1", counts with their denominator. */
+/** "Evidenced 3 of 6 · Due soon 1 · Stale 2 · Never provided 1", the count with its denominator, then each state that has a control in it. */
 export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, evidenced, checkNotPassing }: FreshnessCounts) {
   const total = current + dueSoon + stale + neverProvided;
-  const parts = [`Evidenced ${evidenced} of ${total}`, `Due soon ${dueSoon}`, `Stale ${stale}`, `Never provided ${neverProvided}`];
+  const parts = [`Evidenced ${evidenced} of ${total}`];
+  if (dueSoon > 0) parts.push(`Due soon ${dueSoon}`);
+  if (stale > 0) parts.push(`Stale ${stale}`);
+  if (neverProvided > 0) parts.push(`Never provided ${neverProvided}`);
   if (checkNotPassing > 0) parts.push(`Held back by checks ${checkNotPassing}`);
   return parts.join(" · ");
 }
@@ -175,7 +175,6 @@ export default function ScopedControlEvidence({
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
-    controlLinks,
   } = useScopedControlEvidence(access, onAccessChange);
 
   // A failed read is the page's one banner; its Retry reads again what failed: the scope list, older scope entries or the evidence.
@@ -195,26 +194,33 @@ export default function ScopedControlEvidence({
     retry: retryRead,
   });
 
+  // A click on a control's link, or anywhere on its row, remembers where Home was before it leaves for the control.
+  const recordRowDrillDown = (event: MouseEvent<HTMLElement>) => {
+    const href = event.target instanceof Element ? event.target.closest("a[href]")?.getAttribute("href") : null;
+    const control = href ? shown?.controls.find((candidate) => scopedControlHref(candidate.id, candidate.revision) === href) : undefined;
+    if (control) recordControlDrillDown(event, control.id);
+  };
+
   // With no program scope recorded there is no evidence to show by scope; Program scope says how to record one.
   if (scopePage && scopePage.items.length === 0) return null;
 
-  const programScopeLink = (
-    <Link href={workspaceHref("program-scope")} hasUnderline>
-      Program scope
-    </Link>
-  );
-  const refreshButton = selectedScopeId && scopeStatus === "ready" ? (
-    <Button
-      label="Refresh scoped evidence"
-      variant="secondary"
-      isLoading={readinessStatus === "loading" && Boolean(shown)}
-      isDisabled={readinessStatus === "loading"}
-      onClick={() => refreshReadiness()}
-    />
-  ) : undefined;
   const openControlsAction = lacksViewCapability(access, "controls")
     ? undefined
-    : <Link href={workspaceHref("controls")} hasUnderline>Open Controls</Link>;
+    : <Button label="Open Controls" variant="ghost" href={workspaceHref("controls")} />;
+  const regionMenu = selectedScopeId && scopeStatus === "ready" ? (
+    <MoreMenu
+      label="More actions for control evidence by program scope"
+      alignment="end"
+      items={[
+        { label: "Open program scope", href: workspaceHref("program-scope") },
+        {
+          label: "Refresh scoped evidence",
+          isDisabled: readinessStatus === "loading",
+          onClick: () => refreshReadiness(),
+        },
+      ]}
+    />
+  ) : undefined;
 
   const readinessFacts = shown && (
     <>
@@ -231,19 +237,25 @@ export default function ScopedControlEvidence({
         </MetadataListItem>
       )}
       <MetadataListItem label="Earlier-revision evidence only">
-        <Text as="span" hasTabularNumbers>
-          {shown.counts.earlierEvidenceOnly}
-        </Text>
+        {shown.counts.earlierEvidenceOnly > 0 ? (
+          <Text as="span" hasTabularNumbers>
+            {shown.counts.earlierEvidenceOnly}
+          </Text>
+        ) : null}
       </MetadataListItem>
       <MetadataListItem label="Missing evidence">
-        <Text as="span" hasTabularNumbers>
-          {shown.counts.noEvidence}
-        </Text>
+        {shown.counts.noEvidence > 0 ? (
+          <Text as="span" hasTabularNumbers>
+            {shown.counts.noEvidence}
+          </Text>
+        ) : null}
       </MetadataListItem>
       <MetadataListItem label="Scope links on older revisions only">
-        <Text as="span" hasTabularNumbers>
-          {shown.counts.earlierScopeOnly}
-        </Text>
+        {shown.counts.earlierScopeOnly > 0 ? (
+          <Text as="span" hasTabularNumbers>
+            {shown.counts.earlierScopeOnly}
+          </Text>
+        ) : null}
       </MetadataListItem>
     </>
   );
@@ -257,8 +269,7 @@ export default function ScopedControlEvidence({
         shown && <>As of <CheckTimestamp value={shown.asOf} /></>,
         failedRead && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
-      description="Recorded manual custody or linked check evidence by control revision. Check results and review decisions are recorded separately."
-      actions={<>{programScopeLink}{refreshButton}</>}
+      menu={regionMenu}
     >
       {scopeStatus === "loading" && !scopePage && (
         <PendingBox label="Loading program scope entries">
@@ -328,72 +339,50 @@ export default function ScopedControlEvidence({
                 <ContentStack>
                   <Facts>{readinessFacts}</Facts>
 
-                  <Divider />
-
                   {shown.controls.length > 0 ? (
-                    <Rows aria-label="Scoped controls">
-                      {shown.controls.map((control) => {
-                        const note = evidenceNote(control);
-                        const outcomes = hasCheckOutcomes(control.currentCheckOutcomes) ? (
-                          <ControlCheckOutcomes outcomes={control.currentCheckOutcomes} />
-                        ) : null;
-                        return (
-                          <ListItem
-                            key={control.id}
-                            label={
-                              <Link
-                                href={scopedControlHref(control.id, control.revision)}
-                                hasUnderline
-                                onClick={(event) => recordControlDrillDown(event, control.id)}
-                                ref={(element) => {
-                                  if (element) controlLinks.current.set(control.id, element);
-                                  else controlLinks.current.delete(control.id);
-                                }}
-                              >
-                                {control.title}
-                              </Link>
-                            }
-                            description={
-                              <ItemLines>
-                                <MemberPerson
-                                  person={control.owner}
-                                  operator={control.ownerActive}
-                                  secondary={`Owner · Revision ${control.revision}`}
-                                  inline
+                    <div onClickCapture={recordRowDrillDown}>
+                      <Rows aria-label="Scoped controls">
+                        {shown.controls.map((control) => {
+                          const note = evidenceNote(control);
+                          const outcomes = hasCheckOutcomes(control.currentCheckOutcomes) ? (
+                            <ControlCheckOutcomes outcomes={control.currentCheckOutcomes} />
+                          ) : null;
+                          return (
+                            <ListRow
+                              key={control.id}
+                              title={control.title}
+                              href={scopedControlHref(control.id, control.revision)}
+                              body={(
+                                <InlineFacts
+                                  items={[
+                                    <MemberPerson
+                                      key="owner"
+                                      person={control.owner}
+                                      operator={control.ownerActive}
+                                      secondary={`Owner · Revision ${control.revision}`}
+                                      inline
+                                    />,
+                                    control.freshness && (
+                                      <FreshnessText key="freshness" state={control.freshness.state} date={control.freshness.date} />
+                                    ),
+                                    outcomes,
+                                    note,
+                                  ]}
                                 />
-                                {(control.freshness || outcomes || note) && (
-                                  <InlineFacts
-                                    items={[
-                                      control.freshness && (
-                                        <FreshnessText key="freshness" state={control.freshness.state} date={control.freshness.date} />
-                                      ),
-                                      outcomes,
-                                      note,
-                                    ]}
-                                  />
-                                )}
-                              </ItemLines>
-                            }
-                          />
-                        );
-                      })}
-                    </Rows>
+                              )}
+                            />
+                          );
+                        })}
+                      </Rows>
+                    </div>
                   ) : shown.counts.earlierScopeOnly > 0 ? (
-                    <EmptyState
-                      isCompact
-                      headingLevel={3}
-                      title="No current applicable controls in this scope"
-                      description={`${shown.counts.earlierScopeOnly} applicable ${shown.counts.earlierScopeOnly === 1 ? "control has" : "controls have"} scope links only on earlier revisions. Update their current revisions on Controls to include them here.`}
-                      actions={openControlsAction}
-                    />
+                    <EmptyState variant="first-use" placement="region" action={openControlsAction}>
+                      {`${shown.counts.earlierScopeOnly} applicable ${shown.counts.earlierScopeOnly === 1 ? "control has" : "controls have"} scope links only on earlier revisions`}
+                    </EmptyState>
                   ) : (
-                    <EmptyState
-                      isCompact
-                      headingLevel={3}
-                      title="No controls assigned to this scope"
-                      description="Link applicable controls to this scope entry on Controls to track their evidence here."
-                      actions={openControlsAction}
-                    />
+                    <EmptyState variant="first-use" placement="region" action={openControlsAction}>
+                      No controls assigned to this scope
+                    </EmptyState>
                   )}
 
                   {shown.nextBefore && readinessStatus !== "error" && (

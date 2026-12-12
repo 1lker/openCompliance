@@ -13,6 +13,7 @@ import {
 import {
   checkOutcomesMatchScope,
   countEvidenceStatuses,
+  scopedControlHref,
   scopedTotal,
   listScopedControlEvidence,
   type ControlEvidenceReadiness,
@@ -121,7 +122,6 @@ export function useScopedControlEvidence(
   const selectorRef = useRef<HTMLButtonElement>(null);
   const loadOlderScopesRef = useRef<HTMLButtonElement>(null);
   const loadMoreRef = useRef<HTMLButtonElement>(null);
-  const controlLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
 
   const pendingScopeFocus = useRef<{ trigger: HTMLButtonElement } | undefined>(undefined);
   const pendingReadinessFocus = useRef<
@@ -130,6 +130,15 @@ export function useScopedControlEvidence(
   const pendingBackFocus = useRef<PendingBackFocus | undefined>(undefined);
 
   const shown = readinessPage?.scopeEntry.id === selectedScopeId ? readinessPage : undefined;
+
+  /** The link of a listed control's row, found by the address the row links to; nothing when the control is not listed. */
+  const controlLink = useCallback((controlId: string): HTMLElement | undefined => {
+    const control = shown?.controls.find((candidate) => candidate.id === controlId);
+    if (!control) return undefined;
+    const href = scopedControlHref(control.id, control.revision);
+    return document.getElementById(SCOPED_EVIDENCE_HEADING_ID)?.closest("section")
+      ?.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`) ?? undefined;
+  }, [shown]);
 
   const markScopeUnavailable = useCallback((failure: unknown) => {
     restoreGenRef.current += 1;
@@ -586,9 +595,9 @@ export function useScopedControlEvidence(
     if (!move || move.scopeId !== selectedScopeId || shown?.nextBefore !== null) return;
     if (document.activeElement !== document.body && document.activeElement !== move.trigger) return;
     (move.nextControlId
-      ? controlLinks.current.get(move.nextControlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID)
+      ? controlLink(move.nextControlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID)
       : document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
-  }, [selectedScopeId, shown]);
+  }, [controlLink, selectedScopeId, shown]);
 
   useLayoutEffect(() => {
     const restore = pendingBackFocus.current;
@@ -597,11 +606,11 @@ export function useScopedControlEvidence(
     if (restore.skipIfMoved) return;
     if (restore.kind === "row") {
       if (restore.scopeId !== selectedScopeId) return;
-      (controlLinks.current.get(restore.controlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
+      (controlLink(restore.controlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
     } else {
       document.getElementById(SCOPED_EVIDENCE_HEADING_ID)?.focus();
     }
-  }, [scopeStatus, readinessStatus, selectedScopeId, shown]);
+  }, [controlLink, scopeStatus, readinessStatus, selectedScopeId, shown]);
 
   return {
     scopeStatus,
@@ -622,6 +631,6 @@ export function useScopedControlEvidence(
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,
-    controlLinks,
+    controlLink,
   };
 }
