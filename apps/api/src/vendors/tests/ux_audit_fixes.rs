@@ -23,7 +23,9 @@ async fn reopening_an_ended_vendor_resets_to_proposed_and_unblocks_questionnaire
     let id = in_use["id"].as_str().unwrap();
 
     // Reopening a non-ended vendor is refused with 409 vendor_not_ended.
-    let (status, refused) = fx.change(&in_use, "reopen", "reopen-early", json!({})).await;
+    let (status, refused) = fx
+        .change(&in_use, "reopen", "reopen-early", json!({}))
+        .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "vendor_not_ended");
 
@@ -382,7 +384,8 @@ async fn change_vendor_owner_updates_owner_in_place_without_overwriting_other_fi
         "expectedRevision": vendor["revision"],
         "ownerMemberId": "omar",
     });
-    let (status, updated) = call(&fx.app, &owner_path, Some(&fx.operator), Some(body.clone())).await;
+    let (status, updated) =
+        call(&fx.app, &owner_path, Some(&fx.operator), Some(body.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{updated}");
     assert_eq!(updated["vendor"]["ownerMemberId"], "omar");
     assert_eq!(updated["vendor"]["owner"]["displayName"], "Omar Haddad");
@@ -462,7 +465,12 @@ async fn tiering_accepts_empty_answers_when_data_shared_determines_tier_and_clea
         .create("tier-personal", "Slack", "personal", "processor")
         .await;
     let (status, res) = fx
-        .change(&personal, "tier", "tier-empty-personal", json!({ "answers": {} }))
+        .change(
+            &personal,
+            "tier",
+            "tier-empty-personal",
+            json!({ "answers": {} }),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{res}");
     assert_eq!(res["vendor"]["tier"], "high");
@@ -474,7 +482,10 @@ async fn tiering_accepts_empty_answers_when_data_shared_determines_tier_and_clea
     let (status, downgraded) = call(&fx.app, &edit_path, Some(&fx.operator), Some(edit)).await;
     assert_eq!(status, StatusCode::CREATED, "{downgraded}");
     assert!(downgraded["vendor"]["tier"].is_null(), "{downgraded}");
-    assert!(downgraded["vendor"]["tierAnswers"].is_null(), "{downgraded}");
+    assert!(
+        downgraded["vendor"]["tierAnswers"].is_null(),
+        "{downgraded}"
+    );
 
     // With dataShared == none, empty answers are rejected (400).
     let (status, _) = fx

@@ -57001,6 +57001,230 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/owner": {
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "changeVendorOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeVendorOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Vendor owner updated in a new revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner member ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor or owner unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The owner change could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/reopen": {
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "reopenVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Ended vendor reopened as proposed; its history and tier stay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor is not ended, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/review-questions": {
       "get": {
         "tags": [
@@ -65467,6 +65691,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -65500,6 +65731,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -67078,6 +67316,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -69814,6 +70059,24 @@
           "standard",
           "normal",
           "emergency"
+        ]
+      },
+      "ChangeVendorOwner": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "ownerMemberId"
+            ],
+            "properties": {
+              "ownerMemberId": {
+                "type": "string"
+              }
+            }
+          }
         ]
       },
       "ChannelHealth": {
@@ -86111,6 +86374,7 @@
           "use_close_endpoint",
           "vendor_catalog_unavailable",
           "vendor_ended",
+          "vendor_not_ended",
           "vendor_not_proposed",
           "vendor_review_questions_unavailable",
           "vendor_tiering_unavailable",
@@ -122480,6 +122744,10 @@
               "reviewedOn": {
                 "type": "string",
                 "format": "date"
+              },
+              "useQuestionnaireDraft": {
+                "type": "boolean",
+                "description": "When true, records the submitting member's saved in-app review questionnaire draft answers\non this review and counts them as examined questionnaire evidence when non-empty."
               }
             }
           }
@@ -125780,6 +126048,13 @@
         },
         "additionalProperties": false
       },
+      "ReopenVendor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          }
+        ]
+      },
       "ReopenVulnerability": {
         "type": "object",
         "description": "Request body for `POST /api/vulnerabilities/{id}/reopen`.",
@@ -127863,6 +128138,10 @@
           },
           "evidenceExpected": {
             "type": "string"
+          },
+          "findingTitle": {
+            "type": "string",
+            "description": "Concise finding title (up to 80 characters) prefilled when this question triggers a finding."
           },
           "findingTrigger": {
             "type": "string"
@@ -138606,6 +138885,10 @@
             ],
             "description": "The starter catalog vendor ID this record was created from, if any."
           },
+          "certificateDocumented": {
+            "type": "boolean",
+            "description": "True when the latest recorded certificate includes an attached document version."
+          },
           "certificateExpiresOn": {
             "type": [
               "string",
@@ -138905,7 +139188,8 @@
           "approved",
           "in_use",
           "reviewed",
-          "ended"
+          "ended",
+          "reopened"
         ]
       },
       "VendorDetail": {
@@ -139292,6 +139576,11 @@
                 "$ref": "#/components/schemas/ExaminedDocument"
               }
             ]
+          },
+          "questionnaireAnswerCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of in-app review questionnaire answers recorded with this review; 0 when none."
           },
           "recordedAt": {
             "type": "string",
