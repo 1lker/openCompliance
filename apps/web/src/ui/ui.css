@@ -949,6 +949,17 @@ a:has(.oc-break-at-separators) {
   align-self: center;
 }
 
+/*
+ * Decision D1 (12 Dec 2026): a region's controls are `--size-element-sm` (28) at a fine pointer from 640 px, the same
+ * height as the page header's; touch and narrow screens keep `md`. Every Astryx control reads `--size-element-md`, so
+ * the heading row's tools point that token at the `sm` one.
+ */
+@media (width >= 40rem) and (not (pointer: coarse)) {
+  .oc-region-tools {
+    --size-element-md: var(--size-element-sm);
+  }
+}
+
 @media (width >= 40rem) {
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
     display: flex;
