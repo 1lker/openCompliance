@@ -526,7 +526,7 @@ test("finding risk picker renders all returned page items without a 10-item cap,
   mode = "error";
   await riskInput.fill("outage");
   await expect(riskAlert).toBeVisible();
-  const retryButton = riskAlert.getByRole("button", { name: "Retry", exact: true });
+  const retryButton = reviewDrawer.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
 
   mode = "page";
