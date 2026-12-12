@@ -376,10 +376,11 @@ impl Resolve for PinnedDnsResolver {
             let iter: Addrs = Box::new(addrs.clone().into_iter());
             return Box::pin(std::future::ready(Ok(iter)));
         }
-        Box::pin(std::future::ready(Err(Box::new(io::Error::new(
+        let err: Box<dyn std::error::Error + Send + Sync> = Box::new(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "unpinned DNS lookup refused by net_guard",
-        )))))
+        ));
+        Box::pin(std::future::ready(Err(err)))
     }
 }
 

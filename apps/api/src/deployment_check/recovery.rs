@@ -24,24 +24,22 @@ struct RecoverySnapshot {
     sealed_records: Vec<SealedRecord>,
 }
 
-fn purpose_tag(purpose: Purpose) -> Option<&'static str> {
+fn purpose_tag(purpose: Purpose) -> &'static str {
     match purpose {
-        Purpose::HandoffSigningKey => Some("handoff_signing_key"),
-        Purpose::GoogleRefreshToken => Some("google_refresh_token"),
-        Purpose::SlackUserToken => Some("slack_user_token"),
-        Purpose::JumpcloudApiKey => Some("jumpcloud_api_key"),
-        Purpose::HerokuToken => Some("heroku_token"),
-        Purpose::RenderToken => Some("render_token"),
-        Purpose::DigitaloceanToken => Some("digitalocean_token"),
-        Purpose::MongodbAtlasSecret => Some("mongodb_atlas_secret"),
-        Purpose::AzureDevopsCredential => Some("azure_devops_credential"),
-        Purpose::BitbucketToken => Some("bitbucket_token"),
-        Purpose::GitlabToken => Some("gitlab_token"),
-        Purpose::NotificationSmtpPassword => Some("notification_smtp_password"),
-        Purpose::NotificationDestinationUrl => Some("notification_destination_url"),
-        Purpose::NotificationWebhookSecret => Some("notification_webhook_secret"),
-        // Stateless HMAC key for email unsubscribe tokens; never sealed in PostgreSQL.
-        Purpose::NotificationUnsubscribeKey => None,
+        Purpose::HandoffSigningKey => "handoff_signing_key",
+        Purpose::GoogleRefreshToken => "google_refresh_token",
+        Purpose::SlackUserToken => "slack_user_token",
+        Purpose::JumpcloudApiKey => "jumpcloud_api_key",
+        Purpose::HerokuToken => "heroku_token",
+        Purpose::RenderToken => "render_token",
+        Purpose::DigitaloceanToken => "digitalocean_token",
+        Purpose::MongodbAtlasSecret => "mongodb_atlas_secret",
+        Purpose::AzureDevopsCredential => "azure_devops_credential",
+        Purpose::BitbucketToken => "bitbucket_token",
+        Purpose::GitlabToken => "gitlab_token",
+        Purpose::NotificationSmtpPassword => "notification_smtp_password",
+        Purpose::NotificationDestinationUrl => "notification_destination_url",
+        Purpose::NotificationWebhookSecret => "notification_webhook_secret",
     }
 }
 
@@ -64,7 +62,7 @@ fn parse_purpose_tag(tag: &str) -> Option<Purpose> {
     ];
     ALL.iter()
         .copied()
-        .find(|purpose| purpose_tag(*purpose) == Some(tag))
+        .find(|purpose| purpose_tag(*purpose) == tag)
 }
 
 fn map_database(database: Database) -> RecoveryDatabaseState {
@@ -295,7 +293,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn purpose_tags_roundtrip_for_notification_purposes_and_exclude_unsubscribe_key() {
+    fn purpose_tags_roundtrip_for_notification_purposes_and_reject_unknown_tags() {
         for (purpose, expected_tag) in [
             (
                 Purpose::NotificationSmtpPassword,
@@ -310,10 +308,9 @@ mod tests {
                 "notification_webhook_secret",
             ),
         ] {
-            assert_eq!(purpose_tag(purpose), Some(expected_tag));
+            assert_eq!(purpose_tag(purpose), expected_tag);
             assert_eq!(parse_purpose_tag(expected_tag), Some(purpose));
         }
-        assert_eq!(purpose_tag(Purpose::NotificationUnsubscribeKey), None);
         assert_eq!(parse_purpose_tag("notification_unsubscribe_key"), None);
         assert_eq!(parse_purpose_tag("unknown_tag"), None);
     }
