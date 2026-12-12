@@ -344,6 +344,17 @@ export async function assignScopeEntry(
   return { link, status };
 }
 
+export async function removeScopeLink(
+  access: WorkspaceAccess, controlId: string, linkId: string, signal: AbortSignal,
+): Promise<void> {
+  const { status } = await requestControlResponse(
+    `${controlPath(controlId)}/${encodeURIComponent(linkId)}`,
+    access,
+    { method: "DELETE", signal },
+  );
+  if (status !== 200) throw new ControlScopeError();
+}
+
 export async function reviseScopeEntry(
   access: WorkspaceAccess, entry: ScopeRegisterEntry, input: Pick<ScopeDefinition, "name" | "description">, requestId: string, signal: AbortSignal,
 ) {

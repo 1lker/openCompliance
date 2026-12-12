@@ -24,6 +24,7 @@ use crate::{
             EvidenceDates, ManualEvidence, evidence_fields, require_dated_by_upload,
         },
         record_activity, record_activity_through,
+        retirement::require_not_retired,
         revisions::require_control,
     },
     errors::{self, conflict, invalid, not_found},
@@ -89,6 +90,7 @@ pub async fn submit(
             Json(EvidenceRequestResponse::seen_by(member, request)),
         ));
     }
+    require_not_retired(&mut tx, &member, control_id).await?;
     if !request.awaiting_submission() {
         return Err(conflict(ErrorCode::EvidenceRequestAlreadySubmitted));
     }

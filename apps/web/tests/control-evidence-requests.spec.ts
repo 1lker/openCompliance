@@ -224,7 +224,8 @@ test("submits a past request with an exact historical custody record and recogni
   // The response sent no person for the submitter: the row says so, never the member ID.
   await expect(row).toContainText("Submitted by Unknown member");
   await expect(row).not.toContainText(assignee.memberId);
-  await expect(row).toContainText(truncateMiddle(originalEvidence.documentDigest));
+  await expect(row).toContainText("Original custody receipt");
+  await expect(row).not.toContainText("sha256:");
   await expect(section).toHaveCount(0);
   await expect(row.getByRole("link", { name: /Download/ })).toHaveCount(0);
   expect(pages.slice(initialReads)).toEqual([null, currentEvidence.id]);
@@ -258,9 +259,10 @@ test("records new custody against the request's historical revision through only
   const form = await chooseNewSubmission(panel);
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
-  await expect(panel).toContainText(truncateMiddle(exact.documentDigest));
+  await expect(panel).toContainText("Historical review memo");
   await expect(panel).toContainText("Revision 1");
   await expect(panel).not.toContainText("Control revision 1");
+  await expect(panel).not.toContainText("sha256:");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId, submission: exact });
   expect(standaloneWrites).toBe(0);
@@ -389,7 +391,9 @@ const followedUp: EvidenceRequest = { ...accepted, review: {
 async function acceptForm(panel: Locator) {
   await openRowAction(panel, open.prompt, "Review submission");
   const form = panel.page().getByRole("dialog", { name: "Review evidence", exact: true });
-  await expect(form.getByRole("radio", { name: "Accept evidence", exact: true })).toBeChecked();
+  const acceptOption = form.getByRole("radio", { name: "Accept evidence", exact: true });
+  await expect(acceptOption).not.toBeChecked();
+  await acceptOption.check();
   await form.getByLabel("Review reason").fill(`  ${acceptedReason}  `);
   return form;
 }
@@ -424,7 +428,7 @@ test("loads the exact custody record before accepting and retries the same revie
       : route.fulfill({ status: 200, json: { access: requester, request: accepted } });
   });
   const panel = await openRequests(page, changed);
-  await expect(panel).toContainText(truncateMiddle(originalEvidence.documentDigest));
+  await expect(panel).not.toContainText("sha256:");
   expect(details).toBe(0);
   await openRowAction(panel, open.prompt, "Review submission");
   await expect(panel.getByRole("alert")).toContainText("Could not load the submitted custody record");
@@ -433,6 +437,7 @@ test("loads the exact custody record before accepting and retries the same revie
   const form = page.getByRole("dialog", { name: "Review evidence", exact: true });
   await expect(form).toContainText(originalEvidence.documentReference);
   await expect(form).toContainText(truncateMiddle(originalEvidence.documentDigest));
+  await form.getByRole("radio", { name: "Accept evidence", exact: true }).check();
   await form.getByLabel("Review reason").fill(`  ${acceptedReason}  `);
   const accept = form.getByRole("button", { name: "Record review", exact: true });
   await accept.press("Enter");
@@ -442,7 +447,6 @@ test("loads the exact custody record before accepting and retries the same revie
   await expect(saved).toContainText("Accepted");
   await expect(saved).toContainText("Reviewed by Unknown member");
   await expect(saved).not.toContainText(requester.memberId);
-  await expect(panel).toContainText(truncateMiddle(originalEvidence.documentDigest));
   await expect(notifications(page).getByText("Evidence acceptance recorded.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
   expect(writes).toHaveLength(2);
@@ -551,12 +555,13 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(form).toHaveCount(0);
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await expect(linked).toContainText("Historical review memo");
   await expect(linked).toContainText("Revision 1");
   await expect(linked).not.toContainText("Control revision 1");
   expect(childWrite?.submission.kind).toBe("record");
   await openRowAction(linked, child.prompt, "Open parent request");
   await expect(linked).toContainText(open.prompt);
-  await expect(linked).toContainText(truncateMiddle(originalEvidence.documentDigest));
+  await expect(linked).toContainText("Original custody receipt");
   await expect(linked.getByRole("region", { name: "Internal review", exact: true })).toContainText(followUpReason);
   await linked.getByRole("button", { name: "Back to evidence requests", exact: true }).press("Enter");
   await expect(parentMenu).toBeFocused();
@@ -1134,7 +1139,8 @@ test("submitting an external reference accepts an omitted checksum, rejects malf
     documentDigest: null,
     evidenceOn: "2026-12-04",
   });
-  await expect(panel).toContainText("https://drive.example.com/Shared Drive/access review.pdf");
+  await expect(panel).toContainText("Cloud access review");
+  await expect(panel).toContainText("Reference only, no stored file");
   await expect(panel.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(0);
   await expect(panel.getByText("SHA-256", { exact: true })).toHaveCount(0);
 });
