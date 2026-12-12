@@ -60,7 +60,7 @@ function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
 function NoChecks({ access }: { access: WorkspaceAccess }) {
   return (
     <EmptyState variant="first-use" placement="region">
-      No checks recorded yet.{!isRoleRestricted(access, "github") && <> <Link href={workspaceHref("github")}>Connect GitHub</Link></>}
+      No checks recorded yet.{!isRoleRestricted(access, "github") && <> <Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link></>}
     </EmptyState>
   );
 }
@@ -93,7 +93,7 @@ function FrameworkCounts({ access, active, failed, loaded, extra }: {
       <>
         {!isRoleRestricted(access, "frameworks") && (
           <EmptyState variant="first-use" placement="region">
-            No active framework. <Link href={views.frameworks.href}>Activate a framework</Link>
+            No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
           </EmptyState>
         )}
         {extraGrid}
