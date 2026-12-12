@@ -220,10 +220,7 @@ test("starts no schedule until the operator enables it from the header, and show
   const header = pageHeader(page);
   await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
-  await header.getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(header.getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
 
   await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });

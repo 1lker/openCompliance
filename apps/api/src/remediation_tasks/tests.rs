@@ -2223,11 +2223,11 @@ async fn list_remediation_tasks_status_open_returns_older_open_tasks_past_twenty
                 "memberId": "operator",
                 "requestId": "ctrl-open-1",
                 "title": "Quarterly access review",
-                "summary": "Review all privileged access every quarter.",
+                "objective": "Review all privileged access every quarter.",
+                "scope": "Production systems",
                 "ownerMemberId": "owner",
-                "reviewCadence": "quarterly",
-                "evidenceCadence": "quarterly",
-                "status": "in_place",
+                "applicability": "applicable",
+                "nextReviewOn": "2027-03-01",
             })),
         )
         .await;
@@ -2241,6 +2241,7 @@ async fn list_remediation_tasks_status_open_returns_older_open_tasks_past_twenty
                 "workspaceId": w,
                 "memberId": "operator",
                 "requestId": "rev-open-1",
+                "expectedRevision": 1,
                 "outcome": "needs_work",
                 "note": "Two dormant admin accounts still active.",
                 "remediation": {

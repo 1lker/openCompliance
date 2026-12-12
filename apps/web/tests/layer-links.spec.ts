@@ -632,11 +632,11 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
   await page.route(/\/api\/connectors\/aws(?:\?|$)/, (route) => route.fulfill({
     json: {
       access: operator,
-      configured: false,
-      accountId: null,
-      roleName: null,
-      regions: [],
-      health: "not_configured",
+      configured: true,
+      accountId: "123456789012",
+      roleName: "OpenComplianceReadOnly",
+      regions: ["us-east-1"],
+      health: "verified",
       disconnected: false,
       running: false,
       schedule: null,

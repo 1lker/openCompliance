@@ -905,7 +905,8 @@ test("migrated GitHub task changes owner inline without severity, VerifiedRetest
 
   await page.reload();
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
-  await governance.getByRole("button", { name: "Choose verified retest", exact: true }).click();
+  await governance.getByRole("button", { name: "More exception actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Choose verified retest", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
   await expect(picker).toContainText("chk-gh-passed-201");
   await expect(picker).toContainText("Passing run");
@@ -1018,16 +1019,16 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
         nextCursor: null,
         items: [{
           kind: "remediation_task",
-          primaryAction: "open_task",
+          primaryAction: "verify_fix",
           id: "701",
-          parentId: null,
+          parentId: "44",
           revision: null,
           checkId: null,
           evidenceRevisionDigest: null,
           title: ncTask.title,
           detail: "Nonconformity",
           dueOn: "2026-12-24",
-          waitingSince: "2026-12-10",
+          waitingSince: null,
           count: 1,
           owner: priya,
           ownerActive: true,
@@ -1075,7 +1076,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
   await expect(fixes).toBeVisible();
   expect(remediationQueries).toContain("?status=open");
   await expect(fixes.getByRole("link", { name: `Open nonconformity ${ncTask.title}` }))
-    .toHaveAttribute("href", "/internal-audits?nonconformity=44");
+    .toHaveAttribute("href", "/audits/internal?nonconformity=44");
   await expect(fixes.getByRole("link", { name: `Open control ${crTask.title}` }))
     .toHaveAttribute("href", "/controls/15/revisions/2");
 
@@ -1089,7 +1090,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
   await expect(drawer).toContainText("Closes when an independent effectiveness review confirms the corrective action.");
   await expect(drawer).not.toContainText("Closes when a later run of the check passes.");
   await expect(drawer.getByRole("link", { name: "Open nonconformity", exact: true }))
-    .toHaveAttribute("href", "/internal-audits?nonconformity=44");
+    .toHaveAttribute("href", "/audits/internal?nonconformity=44");
 });
 
 test("CheckPeek opens Assign owner in place for eligible unowned checks and hides it when already assigned or in demo", async ({ page }) => {
@@ -1135,7 +1136,7 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
           title: failedCheck.title,
           detail: failedCheck.repository,
           dueOn: null,
-          waitingSince: "2026-12-10",
+          waitingSince: null,
           count: 1,
           owner: null,
           ownerActive: null,
@@ -1145,8 +1146,12 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
   };
 
   let existingTasks: Record<string, unknown>[] = [];
+  let currentAccess: WorkspaceAccess = operator;
   const postPayloads: Record<string, unknown>[] = [];
   await routeBase(page, [failedCheck]);
+  await page.route("**/api/checks/chk-peek-1", (route) => route.fulfill({
+    json: { access: currentAccess, check: failedCheck },
+  }));
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: myWork }));
   await page.route("**/api/remediations/due-dates*", (route) => route.fulfill({
     json: {
@@ -1220,9 +1225,9 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
 
   const assignDrawer = page.getByRole("dialog", { name: "Assign owner", exact: true });
   await expect(assignDrawer).toBeVisible();
-  await assignDrawer.getByLabel("Owner").click();
+  await assignDrawer.getByRole("combobox", { name: /^Owner/ }).click();
   await page.getByRole("option", { name: /Priya Shah/ }).click();
-  await assignDrawer.getByRole("radio", { name: /^High/ }).check();
+  await assignDrawer.getByRole("radio", { name: /High/ }).check();
   await assignDrawer.getByRole("button", { name: "Assign owner", exact: true }).click();
   await expect(assignDrawer).toBeHidden();
   expect(postPayloads).toHaveLength(1);
@@ -1241,9 +1246,9 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
 
   // 3. In the demo workspace, CheckPeek never shows Assign owner even when no task exists.
   const demoAccess: WorkspaceAccess = { workspaceId: "demo", memberId: "demo-op", role: "operator" };
+  currentAccess = demoAccess;
   existingTasks = [];
   await page.route("**/api/session", (route) => route.fulfill({ json: demoAccess }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: demoAccess, checks: [failedCheck] } }));
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access: demoAccess } }));
   await page.goto("/my-work?peek=failed_check%3Achk-peek-1");
   await expect(peek).toBeVisible();

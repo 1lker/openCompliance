@@ -689,7 +689,7 @@ async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_a
         github: None,
     };
     state.access.approval_example = true;
-    let app = crate::app(state, Path::new("unused"));
+    let app = crate::handoff_package::signed_app(state, Path::new("unused"));
     let proposer = login(&app, &pool, &workspace, "proposer", Role::Operator, None).await;
     let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
     let failed = crate::remediation_tasks::tests::record_google_run(
@@ -846,9 +846,9 @@ async fn withdrawing_renewal_keeps_earlier_approved_exception_on_same_revision_a
     let exported = send(
         &app,
         &format!("/api/audit-engagements/{engagement_id}/export"),
-        Some(&proposer),
+        Some(&auditor),
         ORIGIN,
-        Some(binding),
+        Some(json!({"workspaceId": workspace, "memberId": "auditor"})),
     )
     .await;
     assert_eq!(exported.status(), StatusCode::OK);
