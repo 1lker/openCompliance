@@ -1006,7 +1006,8 @@ pub async fn create(
     let control = by_request(&mut tx, &member, &input.request_id, due_soon)
         .await?
         .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-    if status == StatusCode::OK && control.review_interval_months != payload.review_interval_months {
+    if status == StatusCode::OK && control.review_interval_months != payload.review_interval_months
+    {
         return Err(conflict(ErrorCode::RequestIdReused));
     }
     finish_write(tx, member, control, definition, status).await
