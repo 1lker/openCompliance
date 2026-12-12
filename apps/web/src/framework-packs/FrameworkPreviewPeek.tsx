@@ -1,0 +1,232 @@
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { ContentStack, Facts, InlineFacts, MachineText, PageFailure, TightStack } from "../ui/layout";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { meets } from "../workspace-session/capabilities";
+import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
+import { packAttributions } from "./packAttributions";
+import { previewGapsQuery } from "./queries";
+import type { PackSummary, Requirement } from "./transport";
+import { isScopeFailure } from "./useFrameworkPacks";
+
+function buildPreviewTreeItems(requirements: readonly Requirement[], query: string): {
+  items: TreeListItemData[];
+  matchCount: number;
+  totalCount: number;
+} {
+  const needle = query.trim().toLowerCase();
+  const byId = new Map<string, Requirement>();
+  for (const item of requirements) byId.set(item.identifier, item);
+
+  const totalCount = requirements.filter((item) => item.state !== "section").length;
+  let visible: Requirement[];
+  let matchCount: number;
+  if (!needle) {
+    visible = [...requirements];
+    matchCount = totalCount;
+  } else {
+    const matched = requirements.filter((item) =>
+      `${item.identifier} ${item.title} ${item.description ?? ""}`.toLowerCase().includes(needle));
+    matchCount = matched.filter((item) => item.state !== "section").length;
+    const keep = new Set<string>();
+    for (const item of matched) {
+      let current: Requirement | undefined = item;
+      while (current && !keep.has(current.identifier)) {
+        keep.add(current.identifier);
+        current = current.parent ? byId.get(current.parent) : undefined;
+      }
+    }
+    visible = requirements.filter((item) => keep.has(item.identifier));
+  }
+
+  const children = new Map<string | null, Requirement[]>();
+  for (const item of visible) {
+    const siblings = children.get(item.parent ?? null) ?? [];
+    siblings.push(item);
+    children.set(item.parent ?? null, siblings);
+  }
+  const toNode = (item: Requirement): TreeListItemData => {
+    const nested = children.get(item.identifier);
+    return {
+      id: item.identifier,
+      label: <Text><MachineText as="span">{item.identifier}</MachineText> {item.title}</Text>,
+      isExpanded: true,
+      ...(nested ? { children: nested.map(toNode) } : {}),
+    };
+  };
+  return {
+    items: (children.get(null) ?? []).map(toNode),
+    matchCount,
+    totalCount,
+  };
+}
+
+/**
+ * Read-only searchable preview of an inactive framework's requirements, shared between the
+ * catalog side peek (`?peek=pack:...`) and the direct inactive framework page (`/frameworks?pack=...`).
+ */
+export function InactivePackPreviewBody({
+  access,
+  pack,
+  includeSummary = true,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  pack: PackSummary;
+  includeSummary?: boolean;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const preview = useQuery(previewGapsQuery(access, pack));
+
+  useEffect(() => {
+    setQuery("");
+  }, [pack.origin, pack.framework, pack.edition]);
+
+  const scopeFailure = preview.error && isScopeFailure(preview.error) ? preview.error : undefined;
+  useEffect(() => {
+    if (scopeFailure && !isAuthError(scopeFailure)) {
+      onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+    }
+  }, [scopeFailure, onAccessChange]);
+
+  const { items, matchCount, totalCount } = useMemo(
+    () => buildPreviewTreeItems(preview.data?.requirements ?? [], query),
+    [preview.data?.requirements, query],
+  );
+  const attribution = pack.origin === "shipped" ? packAttributions[pack.framework] : undefined;
+
+  return (
+    <ContentStack>
+      {includeSummary && (
+        <PeekBlock title="Summary">
+          <TightStack>
+            <Facts
+              placement="peek"
+              aria-label="Framework preview summary"
+              items={[
+                { label: "Edition", value: <Text>{formatPackEdition(pack)}</Text> },
+                { label: "Requirements", value: <Text hasTabularNumbers>{pack.requirementCount}</Text> },
+                { label: "Status", value: <LifecycleText kind="framework" state="not_active" /> },
+              ]}
+            />
+            {attribution ? (
+              <Text type="supporting">
+                Adapted from {attribution.source}, {attribution.edition} · {attribution.licence}
+              </Text>
+            ) : (
+              <InlineFacts items={[<OriginLabel key="origin" pack={pack} />, pack.sourceNote, pack.licenceNote]} />
+            )}
+          </TightStack>
+        </PeekBlock>
+      )}
+
+      <PeekBlock title="Requirements preview">
+        {preview.isPending && !preview.data ? (
+          <RegionSkeleton label="Loading requirements preview" rows={6} />
+        ) : preview.isError && !preview.data ? (
+          <PageFailure
+            kind="load"
+            headingLevel={3}
+            title="Could not load requirements preview."
+            onRetry={() => void preview.refetch()}
+          />
+        ) : totalCount === 0 ? (
+          <EmptyState
+            headingLevel={3}
+            isCompact
+            title="No requirements"
+            description="This framework pack does not list any requirements."
+          />
+        ) : (
+          <ContentStack>
+            <TextInput
+              label="Search requirements preview"
+              isLabelHidden
+              placeholder="Search requirements"
+              startIcon="search"
+              hasClear
+              value={query}
+              onChange={setQuery}
+            />
+            <Text type="supporting" role="status" hasTabularNumbers>
+              {query.trim()
+                ? `${matchCount} of ${totalCount} ${totalCount === 1 ? "requirement" : "requirements"}`
+                : `${totalCount} ${totalCount === 1 ? "requirement" : "requirements"} — activate to map controls and track readiness.`}
+            </Text>
+            {items.length === 0 ? (
+              <EmptyState
+                headingLevel={3}
+                isCompact
+                title="No requirements match"
+                description="Try another identifier or title."
+                actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />}
+              />
+            ) : (
+              <TreeList items={items} aria-label={`${pack.name} requirements preview`} />
+            )}
+          </ContentStack>
+        )}
+      </PeekBlock>
+    </ContentStack>
+  );
+}
+
+/** Side peek opened when clicking an inactive framework on `/frameworks` so users can inspect before activating. */
+export function FrameworkPreviewPeek({
+  access,
+  pack,
+  isOpen,
+  isActivating,
+  onActivate,
+  onAccessChange,
+  onClose,
+}: {
+  access: WorkspaceAccess;
+  pack: PackSummary;
+  isOpen: boolean;
+  isActivating: boolean;
+  onActivate: (pack: PackSummary) => void;
+  onAccessChange: (error?: ApiError) => void;
+  onClose: () => void;
+}) {
+  const canActivate =
+    access.workspaceId !== "demo"
+    && meets(access, "program_management:workspace");
+
+  return (
+    <PeekPanel
+      isOpen={isOpen}
+      onClose={onClose}
+      title={pack.name}
+      mark={{ kind: "framework", id: pack.framework }}
+      subtitle={`${formatPackEdition(pack)} · ${pack.requirementCount} requirements`}
+      focusKey={`${pack.origin}/${pack.framework}/${pack.edition}`}
+      footer={(
+        <>
+          <Button label="Open full page" variant="secondary" href={packHref(pack)} />
+          {canActivate && !pack.active && (
+            <Button
+              label={`Activate ${pack.name}`}
+              variant="primary"
+              isLoading={isActivating}
+              onClick={() => onActivate(pack)}
+            />
+          )}
+        </>
+      )}
+    >
+      <InactivePackPreviewBody access={access} pack={pack} onAccessChange={onAccessChange} />
+    </PeekPanel>
+  );
+}

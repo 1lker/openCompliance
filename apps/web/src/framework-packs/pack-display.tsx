@@ -1,9 +1,9 @@
 import { Text } from "@astryxdesign/core/Text";
+import { hrefForViewSearch } from "../routes/paths";
+import { DateText } from "../ui/DateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { CheckTimestamp } from "../WorkspaceOverview";
 import { REQUIREMENT_FACETS, type RequirementFacetFilters } from "./requirementDetails";
 import { packKey, type PackKey, type PackSummary } from "./transport";
-import { hrefForViewSearch } from "../routes/paths";
 
 export type GapFilter = "all" | "no_control" | "mapped";
 
@@ -54,11 +54,44 @@ export function packHref(
   return hrefForViewSearch(packSearch(pack, requirement, missing, period, filters));
 }
 
-/** Whose identifiers the pack uses: the source's own, ones this project assigned, or a custom pack's. */
+/** Human-readable short edition labels for shipped frameworks whose canonical edition key is a slug. */
+const SHIPPED_EDITION_LABELS: Record<string, Record<string, string>> = {
+  "eu-gdpr": { "2016-679": "2016/679" },
+  "tr-kvkk": { "6698-2024": "Law 6698 (2024)" },
+  "tr-big-rehberi": { "1.1-2026-03": "v1.1 (Mar 2026)" },
+  "au-essential-eight": { "2023-11-ism-2026.09.4": "Nov 2023 · ISM 2026.09" },
+  "eu-nis2": { "2022-2555-2024-2690": "2022/2555 & 2024/2690" },
+  "eu-dora": { "2022-2554-l2-2024-2025": "2022/2554 & Level 2" },
+  "eu-ai-act": { "2024-1689-2026-07-27": "2024/1689 (Jul 2026)" },
+  "eu-cra": { "2024-2847": "2024/2847" },
+  "uk-gdpr": { "2016-679-uk-2026-09-30": "UK GDPR (Sep 2026)" },
+  "uk-cyber-essentials": { "v3.3": "v3.3 (Apr 2026)" },
+  "nist-csf": { "2.0": "2.0 (Feb 2024)" },
+  "nist-sp-800-53": { "r5-5.2.0": "Rev. 5 (5.2.0)" },
+  "nist-sp-800-171": { "r3": "Rev. 3 (May 2024)" },
+  "cmmc": { "2.0-32cfr170": "2.0 (32 CFR 170)" },
+  "fedramp": { "cr26-v33": "CR26 v33" },
+  "nist-ai-rmf": { "1.0": "1.0 (Jan 2023)" },
+  "hipaa-security-rule": { "45cfr164c-2020": "45 CFR 164 C (2020)" },
+  "ccpa-cpra": { "2026": "2026" },
+  "nydfs-500": { "23nycrr500-2023": "23 NYCRR 500 (2023)" },
+  "ftc-safeguards": { "16cfr314-2024": "16 CFR 314 (2024)" },
+};
+
+/** Returns a concise human-readable edition string for register cells and summaries. */
+export function formatPackEdition(pack: Pick<PackSummary, "framework" | "edition">): string {
+  const mapped = SHIPPED_EDITION_LABELS[pack.framework]?.[pack.edition];
+  return mapped ?? pack.edition;
+}
+
+/**
+ * Only labels packs that differ from the standard shipped-with-official-identifiers norm:
+ * custom packs and shipped packs whose identifiers this project assigned.
+ */
 export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin" | "assignedIdentifiers"> }) {
-  const label = pack.origin === "custom" ? "Custom pack"
-    : pack.assignedIdentifiers ? "Open Compliance identifiers" : "Official identifiers";
-  return <Text type="supporting">{label}</Text>;
+  if (pack.origin === "custom") return <Text type="supporting">Custom pack</Text>;
+  if (pack.assignedIdentifiers) return <Text type="supporting">Open Compliance identifiers</Text>;
+  return null;
 }
 
 /** Record lifecycle: on while the framework is active, a plain word otherwise. */
@@ -68,5 +101,5 @@ export function PackStatus({ pack }: { pack: Pick<PackSummary, "active" | "activ
 
 export function ActiveSince({ pack }: { pack: Pick<PackSummary, "active" | "activation"> }) {
   if (!pack.active || !pack.activation) return null;
-  return <Text type="supporting">Since <CheckTimestamp value={pack.activation.recordedAt} /></Text>;
+  return <Text type="supporting">Since <DateText value={pack.activation.recordedAt} /></Text>;
 }

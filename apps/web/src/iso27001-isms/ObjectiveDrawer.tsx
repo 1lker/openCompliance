@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -14,12 +13,9 @@ import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField, toDateValue } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import {
-  OBJECTIVE_STATUS_LABELS,
-  sameIdSet,
-  todayUtcDate,
-} from "./labels";
+import { OBJECTIVE_STATUS_LABELS, sameIdSet } from "./labels";
 import { workspaceControlsCatalogQuery } from "./queries";
 import {
   createIsmsObjective,
@@ -53,7 +49,7 @@ export default function ObjectiveDrawer({
     title: existing?.title ?? "",
     description: existing?.description ?? "",
     measurementMethod: existing?.measurementMethod ?? "",
-    targetOn: existing?.targetOn ?? todayUtcDate(),
+    targetOn: existing?.targetOn ?? "",
     ownerMemberId: existing?.ownerMemberId ?? access.memberId,
     status: (existing?.status ?? "active") as IsmsObjectiveStatus,
     linkedControlIds: existing?.linkedControlIds ?? [],
@@ -65,7 +61,9 @@ export default function ObjectiveDrawer({
   const [targetOn, setTargetOn] = useState(initialRef.current.targetOn);
   const [ownerMemberId, setOwnerMemberId] = useState(initialRef.current.ownerMemberId);
   const [status, setStatus] = useState<IsmsObjectiveStatus>(initialRef.current.status);
-  const [linkedControlIds, setLinkedControlIds] = useState<string[]>(initialRef.current.linkedControlIds);
+  const [selectedControls, setSelectedControls] = useState<NamedControl[]>(() =>
+    initialRef.current.linkedControlIds.map((id) => ({ id, title: `Control ${id}` })),
+  );
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -82,20 +80,26 @@ export default function ObjectiveDrawer({
     };
   }, [scopeKey]);
 
-  const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, true));
+  const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, initialRef.current.linkedControlIds.length > 0));
 
-  const controlOptions = useMemo(() => {
-    const byId = new Map<string, string>();
-    for (const control of controlsQuery.data ?? []) {
-      byId.set(control.id, control.title);
-    }
-    for (const cid of initialRef.current.linkedControlIds) {
-      if (!byId.has(cid)) {
-        byId.set(cid, controlsQuery.data ? "Unavailable control" : "Linked control");
-      }
-    }
-    return [...byId.entries()].map(([value, label]) => ({ value, label }));
+  useEffect(() => {
+    if (!controlsQuery.data || controlsQuery.data.length === 0) return;
+    const titles = new Map(controlsQuery.data.map((control) => [control.id, control.title]));
+    setSelectedControls((current) => {
+      let changed = false;
+      const next = current.map((item) => {
+        const resolved = titles.get(item.id);
+        if (resolved && resolved !== item.title) {
+          changed = true;
+          return { id: item.id, title: resolved };
+        }
+        return item;
+      });
+      return changed ? next : current;
+    });
   }, [controlsQuery.data]);
+
+  const linkedControlIds = useMemo(() => selectedControls.map((control) => control.id), [selectedControls]);
 
   const knownPeople = useMemo(
     () => (existing?.owner ? [existing.owner] : []),
@@ -124,7 +128,7 @@ export default function ObjectiveDrawer({
     if (descriptionTooLong) return `Keep the description within ${TEXT_MAX} characters.`;
     if (!trimmedMeasurementMethod) return "Explain how the objective is measured.";
     if (measurementTooLong) return `Keep the measurement method within ${TEXT_MAX} characters.`;
-    if (!isControlDate(targetOn)) return "Choose a valid target date (UTC).";
+    if (!isControlDate(targetOn)) return "Choose a valid target date.";
     if (!ownerMemberId) return "Choose an owner for this objective.";
     if (linkedControlIds.length > LINKED_ITEMS_MAX) return `Link at most ${LINKED_ITEMS_MAX} controls.`;
     return null;
@@ -204,9 +208,7 @@ export default function ObjectiveDrawer({
   return (
     <FormDrawer
       title={existing ? "Edit ISMS objective" : "Add ISMS objective"}
-      subtitle={existing
-        ? `Clause 6.2 · Saves revision ${existing.revision + 1}`
-        : "Record a measurable Clause 6.2 information security objective."}
+      subtitle={existing ? `Clause 6.2 · Revision ${existing.revision + 1}` : "Clause 6.2 information security objective."}
       size="wide"
       isOpen
       onClose={onClose}
@@ -252,7 +254,7 @@ export default function ObjectiveDrawer({
 
       <TextArea
         label="Description"
-        description="What the information security objective seeks to achieve and how it aligns with security policy."
+        description="What the objective achieves and how it aligns with security policy."
         value={description}
         onChange={(value) => { setDescription(value); resetCreateRequestId(); setError(""); }}
         rows={3}
@@ -285,7 +287,7 @@ export default function ObjectiveDrawer({
       />
 
       <DateField
-        label="Target date (UTC)"
+        label="Target date"
         value={toDateValue(targetOn)}
         onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}
@@ -317,18 +319,17 @@ export default function ObjectiveDrawer({
         isDisabled={busy}
       />
 
-      <MultiSelector
+      <ControlPicker
+        access={access}
         label="Linked workspace controls"
-        placeholder={controlsQuery.isLoading ? "Loading controls" : "Choose controls"}
-        options={controlOptions}
-        value={linkedControlIds}
-        onChange={(next) => { setLinkedControlIds(next); resetCreateRequestId(); setError(""); }}
+        isMultiple
         isOptional
-        isLoading={controlsQuery.isLoading}
+        value={selectedControls}
+        onChange={(next) => { setSelectedControls(next); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}
-        status={linkedControlIds.length > LINKED_ITEMS_MAX
-          ? { type: "error", message: `Link at most ${LINKED_ITEMS_MAX} controls.` }
-          : undefined}
+        onAccessError={(failure) => {
+          if (isAuthError(failure)) onAccessChange(failure);
+        }}
       />
     </FormDrawer>
   );

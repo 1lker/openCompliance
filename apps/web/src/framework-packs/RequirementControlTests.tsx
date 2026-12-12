@@ -1,28 +1,27 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { coverageHref } from "../connector-coverage/display";
+import { CONNECTOR_STATES, coverageHref } from "../connector-coverage/display";
+import { useConnectorCoverage } from "../connector-coverage/useConnectorCoverage";
 import { providerDisplay } from "../connectors/providerDisplay";
-import { controlHref } from "../controls/links";
+import { controlRecordHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { packKeys } from "./queries";
 import { readControlTests, type PackKey } from "./transport";
 
 /**
- * The tests of the controls mapped to a requirement, apart from its automated tests: a test supports a
- * requirement only through its own mapping, so these never count for it. Nothing shows while no control is
- * mapped, while the mapped controls have no such test, once the session lost its access or the answer was for
- * another workspace or member, or once the framework or requirement is gone or inactive, which
- * `onFrameworkChanged` then reads again; the tests are read again once it has.
+ * The tests of the controls mapped to a requirement, apart from its automated tests.
  */
 export default function RequirementControlTests({
-  access, pack, identifier, controlIds, frameworkLoadedAt, onAccessChange, onFrameworkChanged,
+  access, pack, identifier, controlIds, frameworkLoadedAt, onAccessChange, onFrameworkChanged, onOpenControl,
 }: {
   access: WorkspaceAccess;
   pack: PackKey;
@@ -32,6 +31,7 @@ export default function RequirementControlTests({
   frameworkLoadedAt: number;
   onAccessChange: (error?: ApiError) => void;
   onFrameworkChanged: () => void;
+  onOpenControl?: (controlId: string, options?: { revision?: number }) => void;
 }) {
   const queryClient = useQueryClient();
   const queryKey = packKeys.controlTests(access, pack, identifier, controlIds);
@@ -46,6 +46,14 @@ export default function RequirementControlTests({
     queryFn: ({ signal }) => readControlTests(access, pack, identifier, withRequestTimeout(signal)),
     enabled: controlIds.length > 0 && !outOfScope,
   });
+  const coverageAccessFailure = useCallback((failure: unknown) => {
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+  }, [onAccessChange]);
+  const { coverage } = useConnectorCoverage(access, coverageAccessFailure);
+  const connectorStateByProvider = new Map(
+    (coverage?.connectors ?? []).map((connector) => [connector.provider, connector.state]),
+  );
+
   const failure = query.error;
   // An answer for another workspace or member, or a session that ended or lost its role, is the workspace's
   // business, and a framework or requirement that is gone or inactive is the page's; any other failure is this
@@ -71,7 +79,7 @@ export default function RequirementControlTests({
   if (!tests && !failure) return null;
   return (
     <Region title="Tests of mapped controls" level={3} headingId="framework-control-tests-heading"
-      description="They check controls mapped here. They do not count as automated tests of this requirement.">
+      description="Tests linked to controls mapped to this requirement.">
       {failure && (tests ? (
         <PageFailure
           kind="refresh"
@@ -88,27 +96,43 @@ export default function RequirementControlTests({
       ))}
       {tests && (
         <DividerRows>
-          {tests.map((test) => (
-            <TightStack key={test.ruleId}>
-              <Mark kind="connector" id={test.provider}>
-                <Text>
-                  <Link href={coverageHref(test.provider)} hasUnderline>{providerDisplay[test.provider].label}</Link>
-                  {" · "}{test.title}
+          {tests.map((test) => {
+            const state = connectorStateByProvider.get(test.provider);
+            const connection = state ? CONNECTOR_STATES[state] : undefined;
+            return (
+              <TightStack key={test.ruleId}>
+                <Mark kind="connector" id={test.provider}>
+                  <Text>
+                    <Link href={coverageHref(test.provider)} hasUnderline>{providerDisplay[test.provider].label}</Link>
+                    {" · "}{test.title}
+                  </Text>
+                </Mark>
+                {connection && (
+                  <ConnectorHealthText state={connection.health} reason={connection.detail} size="supporting" />
+                )}
+                <Text type="supporting" color="secondary">
+                  Checks{" "}
+                  {test.controls.map((control, index) => (
+                    <Fragment key={control.controlId}>
+                      {index > 0 && ", "}
+                      <Link
+                        href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
+                        type="inherit"
+                        hasUnderline
+                        onClick={onOpenControl ? (event) => {
+                          if (!isPlainLinkClick(event)) return;
+                          event.preventDefault();
+                          onOpenControl(control.controlId, { revision: control.controlRevision });
+                        } : undefined}
+                      >
+                        {control.title}
+                      </Link>
+                    </Fragment>
+                  ))}
                 </Text>
-              </Mark>
-              <Text type="supporting" color="secondary">
-                Checks{" "}
-                {test.controls.map((control, index) => (
-                  <Fragment key={control.controlId}>
-                    {index > 0 && ", "}
-                    <Link href={controlHref(control.controlId, control.controlRevision)} type="inherit" hasUnderline>
-                      {control.title}
-                    </Link>
-                  </Fragment>
-                ))}
-              </Text>
-            </TightStack>
-          ))}
+              </TightStack>
+            );
+          })}
         </DividerRows>
       )}
     </Region>

@@ -2,19 +2,24 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useMemo, useRef } from "react";
-import { controlHref, controlRecordHref } from "../controls/links";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
+import { policyRecordHref } from "../policies/policyRoute";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   DividerRows,
   Facts,
+  FilterBar,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -106,15 +111,48 @@ export default function TraceabilitySection({
     };
   }
 
+  const commitQuery = useCallback((nextQ: string) => {
+    onNavigate({ section: "traceability", q: nextQ || null }, true);
+  }, [onNavigate]);
+  const searchField = useDebouncedSearch(route.q ?? "", commitQuery);
+  const breaksOnly = route.state === "breaks";
+  const filteredRows = useMemo(() => {
+    const needle = searchField.draft.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (breaksOnly && row.traceGaps.length === 0) return false;
+      if (!needle) return true;
+      const controlsText = row.controls.map((c) => `${c.controlTitle} ${c.annexACodes.map((a) => a.code).join(" ")}`).join(" ");
+      const gapsText = row.traceGaps.map(traceGapLabel).join(" ");
+      return `${row.riskTitle} ${controlsText} ${gapsText}`.toLowerCase().includes(needle);
+    });
+  }, [breaksOnly, rows, searchField.draft]);
+  const hasFilters = Boolean(breaksOnly || searchField.draft.trim());
+
+  const openRiskPeek = (row: TraceabilityRow, target: HTMLElement) => {
+    target.focus();
+    traceFocusFallbackRef.current = target;
+    onNavigate({ section: "traceability", risk: row.riskId }, { replace: route.risk !== null });
+  };
+
   const columns: TableColumn<TraceabilityRow>[] = [
     {
       key: "risk",
       header: "Risk",
-      width: proportional(2.0, { minWidth: 140 }),
+      width: proportional(2.1, { minWidth: 160 }),
       renderCell: (row) => (
         <ItemLines
           lead={(
-            <Link href={riskRecordHref(row.riskId)} hasUnderline>
+            <Link
+              ref={registerRowTrigger(row.riskId)}
+              href={iso27001Href({ ...route, section: "traceability", risk: row.riskId })}
+              hasUnderline
+              aria-current={route.risk === row.riskId ? "true" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                openRiskPeek(row, event.currentTarget);
+              }}
+            >
               {row.riskTitle}
             </Link>
           )}
@@ -130,7 +168,7 @@ export default function TraceabilitySection({
     {
       key: "controls",
       header: "Controls & Annex A",
-      width: proportional(1.4, { minWidth: 112 }),
+      width: proportional(1.4, { minWidth: 120 }),
       renderCell: (row) => {
         const codes = uniqueAnnexACodes(row);
         return (
@@ -144,7 +182,7 @@ export default function TraceabilitySection({
     {
       key: "policies",
       header: "Policies",
-      width: pixel(84),
+      width: pixel(92),
       renderCell: (row) => {
         const count = totalInForcePolicies(row);
         return (
@@ -157,7 +195,7 @@ export default function TraceabilitySection({
     {
       key: "evidence",
       header: "Evidence",
-      width: proportional(1.1, { minWidth: 100 }),
+      width: proportional(1.1, { minWidth: 112 }),
       renderCell: (row) => {
         const evCount = totalEvidenceNodes(row);
         const overdueItems = row.treatmentItems.filter((item) => item.overdue).length;
@@ -166,7 +204,7 @@ export default function TraceabilitySection({
             lead={`${evCount} evidence ${evCount === 1 ? "record" : "records"}`}
             supporting={row.treatmentItems.length > 0
               ? `${row.treatmentItems.length} plan ${row.treatmentItems.length === 1 ? "item" : "items"}${overdueItems > 0 ? ` · ${overdueItems} overdue` : ""}`
-              : "No treatment plan items"}
+              : undefined}
           />
         );
       },
@@ -174,31 +212,17 @@ export default function TraceabilitySection({
     {
       key: "gaps",
       header: "Trace breaks",
-      width: proportional(1.1, { minWidth: 100 }),
+      width: proportional(1.9, { minWidth: 168 }),
       renderCell: (row) => (
         row.traceGaps.length === 0 ? (
           <Text color="secondary">No break detected</Text>
         ) : (
-          <Text>{row.traceGaps.map(traceGapLabel).join(" · ")}</Text>
+          <TightStack>
+            {row.traceGaps.map((code) => (
+              <Text key={code}>{traceGapLabel(code)}</Text>
+            ))}
+          </TightStack>
         )
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      width: pixel(136),
-      renderCell: (row) => (
-        <Button
-          ref={registerRowTrigger(row.riskId)}
-          label="Inspect"
-          aria-label={`Inspect traceability chain for ${row.riskTitle}`}
-          variant="ghost"
-          onClick={(event) => {
-            event.currentTarget.focus();
-            traceFocusFallbackRef.current = event.currentTarget;
-            onNavigate({ section: "traceability", risk: row.riskId }, { replace: route.risk !== null });
-          }}
-        />
       ),
     },
   ];
@@ -249,24 +273,72 @@ export default function TraceabilitySection({
   return (
     <>
       <Region
-        title="Treatment-to-evidence traceability"
+        title="Treatment-to-evidence chains"
         headingId="iso27001-traceability-heading"
         isFocusTarget
-        description="Live chain for every risk treated with Reduce (Mitigate): risk → linked controls → Annex A references with edition → in-force policies → evidence."
+        description="Risk → controls → Annex A → policies → evidence for Reduce (Mitigate) risks."
         actions={(
           <Link href={workspaceHref("risk-register")} hasUnderline>
             Open risk register
           </Link>
         )}
       >
+        {rows.length > 0 && (
+          <FilterBar
+            label="Filter traceability chains"
+            count={filteredRows.length === rows.length
+              ? `${rows.length} ${rows.length === 1 ? "risk" : "risks"}`
+              : `${filteredRows.length} of ${rows.length} ${rows.length === 1 ? "risk" : "risks"}`}
+          >
+            <TextInput
+              label="Search traceability"
+              isLabelHidden
+              placeholder="Search risk, control, or break"
+              type="search"
+              startIcon="search"
+              hasClear
+              value={searchField.draft}
+              onChange={searchField.onChange}
+              onKeyDown={searchField.onKeyDown}
+            />
+            <SegmentedControl
+              label="Traceability filter"
+              value={breaksOnly ? "breaks" : "all"}
+              onChange={(value) => {
+                const q = searchField.takeCommittedDraft();
+                onNavigate({ section: "traceability", state: value === "breaks" ? "breaks" : null, q: q || null }, true);
+              }}
+            >
+              <SegmentedControlItem value="all" label="All" />
+              <SegmentedControlItem value="breaks" label="With breaks" />
+            </SegmentedControl>
+          </FilterBar>
+        )}
         <RegisterTable<TraceabilityRow>
           kind="records"
           aria-label="Treatment-to-evidence traceability"
-          data={rows}
+          data={filteredRows}
           idKey="riskId"
           columns={columns}
           narrowColumns={narrowColumns}
-          emptyState={(
+          emptyState={hasFilters ? (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No risks match the current filter"
+              description="Change or clear the search and filters to see all traceability chains."
+              actions={(
+                <Button
+                  label="Clear filters"
+                  variant="secondary"
+                  onClick={() => {
+                    searchField.reset("");
+                    onNavigate({ section: "traceability", q: null, state: null }, true);
+                  }}
+                />
+              )}
+            />
+          ) : (
             <EmptyState
               isCompact
               headingLevel={3}
@@ -302,11 +374,6 @@ export default function TraceabilitySection({
           >
             <PeekBlock title="Risk and treatment">
               <Facts placement="stack">
-                <MetadataListItem label="Risk record">
-                  <Link href={riskRecordHref(activeRow.riskId)} hasUnderline>
-                    {activeRow.riskTitle}
-                  </Link>
-                </MetadataListItem>
                 <MetadataListItem label="Inherent rating">
                   <Text>{formatRatingPair(activeRow.inherentLikelihood, activeRow.inherentImpact) ?? "Not assessed"}</Text>
                 </MetadataListItem>
@@ -369,7 +436,7 @@ export default function TraceabilitySection({
                     <ContentStack key={ctrl.controlId}>
                       <ItemLines
                         lead={(
-                          <Link href={controlHref(ctrl.controlId, ctrl.controlRevision)} hasUnderline>
+                          <Link href={controlRecordHref(ctrl.controlId, { revision: ctrl.controlRevision })} hasUnderline>
                             {ctrl.controlTitle}
                           </Link>
                         )}
@@ -415,7 +482,7 @@ export default function TraceabilitySection({
                             <TightStack>
                               {ctrl.inForcePolicies.map((policy) => (
                                 <Text key={`${policy.policyId}:${policy.revision}`}>
-                                  <Link href={workspaceHref("policies")} hasUnderline>
+                                  <Link href={policyRecordHref(policy.policyId)} hasUnderline>
                                     {policy.title}
                                   </Link>{" "}
                                   <Text type="supporting" color="secondary">

@@ -9,7 +9,7 @@ type PackCoverage = Pick<PackSummary, "active" | "requirementCount" | "mappedReq
 /**
  * How many of a framework's requirements have a control, each count with its total, and how many have none.
  * An inactive framework never leaves the table's Coverage cell blank: preserved mappings stay shown quietly,
- * and an unmapped inactive framework reads "Not tracked".
+ * and an unmapped inactive framework renders a quiet em dash.
  */
 export function FrameworkCoverage({ pack }: { pack: PackCoverage }) {
   if (!pack.active) {
@@ -20,7 +20,7 @@ export function FrameworkCoverage({ pack }: { pack: PackCoverage }) {
         </Text>
       );
     }
-    return <Text color="secondary">Not tracked</Text>;
+    return <Text color="secondary">—</Text>;
   }
   if (pack.requirementCount === 0) {
     return <Text color="secondary">No requirements</Text>;

@@ -9,13 +9,16 @@ import { DateText } from "../ui/DateText";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { personName, personStatus } from "../ui/Person";
-import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
+import {
+  RecordPicker,
+  SelectionTray,
+  usePickerSelection,
+  type PickerRecord,
+  type TrayItem,
+} from "../ui/pickers/RecordPicker";
 import { mapControl, type PackKey, type Requirement } from "./transport";
 
 export type MapStart = { requirement: string | null; controlId: string | null };
-
-/** Each submission maps one control to the chosen requirement. */
-const MAP_CONTROL_LIMIT = 1;
 
 function controlReference(control: Control): string | undefined {
   if (control.owner) {
@@ -31,7 +34,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
   start: MapStart;
   isOpen: boolean;
   onClose: () => void;
-  onMapped: (requirementIdentifier: string, controlTitle: string) => void;
+  onMapped: (requirementIdentifier: string, mappedSummary: string) => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
   const [controls, setControls] = useState<Control[]>();
@@ -41,7 +44,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
   const [retryCursor, setRetryCursor] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [requirementId, setRequirementId] = useState<string>();
-  const [controlId, setControlId] = useState<string>();
+  const { selectedIds, selectedSet, setSelectedIds, toggleOne, toggleMany, removeKey } = usePickerSelection();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requests = useRef(new Map<string, string>());
@@ -103,14 +106,14 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     setRetrying(false);
     setRetryCursor(null);
     setRequirementId(start.requirement ?? undefined);
-    setControlId(start.controlId ?? undefined);
+    setSelectedIds(start.controlId ? [start.controlId] : []);
     setError("");
     void loadFrom(null);
     return () => {
       readAbort.current?.abort();
       controller.abort();
     };
-  }, [isOpen]);
+  }, [isOpen, setSelectedIds]);
 
   const mappable = requirements.filter((requirement) => requirement.state !== "section");
   const chosen = mappable.find((requirement) => requirement.identifier === requirementId);
@@ -130,8 +133,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     return {
       key: control.id,
       title: control.title,
-      kind: "Control",
-      reference: controlReference(control),
+      kind: controlReference(control) ?? "",
       result: <Text color="secondary">{control.applicability === "excluded" ? "Excluded" : "Applicable"}</Text>,
       date: reviewDate
         ? <DateText value={reviewDate} />
@@ -139,66 +141,85 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     };
   });
   const incomplete = loading || retrying || Boolean(loadError);
-  const selectedControl = controlId ? controls?.find((control) => control.id === controlId) : undefined;
-  const selectedKeys = new Set(selectedControl ? [selectedControl.id] : []);
-  const trayItems: TrayItem[] = selectedControl
-    ? [{
-      key: selectedControl.id,
-      label: selectedControl.title,
-      warning: mapped.has(selectedControl.id)
-        ? <Text type="supporting" color="secondary">Already mapped to this requirement</Text>
-        : undefined,
-      onRemove: () => setControlId(undefined),
-    }]
-    : [];
+  const byId = new Map((controls ?? []).map((control) => [control.id, control]));
+  const loadedSelected = selectedIds
+    .map((id) => byId.get(id))
+    .filter((control): control is Control => control !== undefined);
+  const hasUnloadedSelection = selectedIds.some((id) => !byId.has(id));
+  const hasAlreadyMappedSelection = loadedSelected.some((control) => mapped.has(control.id));
+  const trayItems: TrayItem[] = loadedSelected.map((control) => ({
+    key: control.id,
+    label: control.title,
+    warning: mapped.has(control.id)
+      ? <Text type="supporting" color="secondary">Already mapped to this requirement</Text>
+      : undefined,
+    onRemove: () => removeKey(control.id),
+  }));
   const missing = !requirementId
     ? "Choose a requirement."
-    : !controlId
+    : selectedIds.length === 0
       ? !incomplete && controls && controls.length > 0 && availableControls.length === 0
         ? "All controls are already mapped to this requirement."
-        : "Choose a control."
-      : !selectedControl
+        : "Choose at least one control."
+      : hasUnloadedSelection
         ? loading || retrying
           ? ""
           : loadError
             ? "Could not load the selected control. Retry or choose another control."
             : "The selected control is not available. Choose another control."
-        : mapped.has(selectedControl.id)
-          ? "This control is already mapped to the requirement."
+        : hasAlreadyMappedSelection
+          ? "Remove controls that are already mapped to this requirement."
           : "";
 
   async function submit() {
     const signal = lifetime.current?.signal;
-    if (!signal || !requirementId || !selectedControl || busy) return;
-    const key = `${requirementId}:${selectedControl.id}`;
-    const requestId = requests.current.get(key) ?? createRequestId();
-    requests.current.set(key, requestId);
+    if (!signal || !requirementId || loadedSelected.length === 0 || hasUnloadedSelection || hasAlreadyMappedSelection || busy) return;
     setBusy(true);
     setError("");
+    const mappedControls: Control[] = [];
+    const remaining = [...selectedIds];
     try {
-      await mapControl(access, pack, requirementId, selectedControl.id, requestId, withRequestTimeout(signal));
-      requests.current.delete(key);
-      onMapped(requirementId, selectedControl.title);
+      for (const control of loadedSelected) {
+        const key = `${requirementId}:${control.id}`;
+        const requestId = requests.current.get(key) ?? createRequestId();
+        requests.current.set(key, requestId);
+        await mapControl(access, pack, requirementId, control.id, requestId, withRequestTimeout(signal));
+        if (signal.aborted) return;
+        requests.current.delete(key);
+        mappedControls.push(control);
+        const index = remaining.indexOf(control.id);
+        if (index >= 0) remaining.splice(index, 1);
+      }
+      const summary = mappedControls.length === 1
+        ? mappedControls[0]!.title
+        : `${mappedControls.length} controls`;
+      onMapped(requirementId, summary);
     } catch (failure) {
+      if (signal.aborted) return;
+      if (mappedControls.length > 0) setSelectedIds(remaining);
       if (!onScopeFailure(failure)) setError("Could not map the control. Try again.");
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
+
+  const startIds = start.controlId ? [start.controlId] : [];
+  const selectionChanged = selectedIds.length !== startIds.length || selectedIds.some((id, idx) => id !== startIds[idx]);
+  const submitLabel = loadedSelected.length > 1 ? `Map ${loadedSelected.length} controls` : "Map control";
 
   return (
     <FormDrawer
       isOpen={isOpen}
       title="Map control"
       size="wide"
-      subtitle="Link a control to the requirement it covers."
+      subtitle="Link one or more controls to the requirement they cover."
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Map control"
+      submitLabel={submitLabel}
       isSubmitting={busy}
-      isSubmitDisabled={(loading || retrying) && !selectedControl}
+      isSubmitDisabled={(loading || retrying) && hasUnloadedSelection}
       disabledReason={missing || undefined}
-      isDirty={requirementId !== (start.requirement ?? undefined) || controlId !== (start.controlId ?? undefined)}
+      isDirty={requirementId !== (start.requirement ?? undefined) || selectionChanged}
       error={error || undefined}
     >
       <Selector
@@ -210,20 +231,20 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
         isDisabled={busy}
         placeholder="Choose a requirement"
       />
-      <PeekBlock title="Control">
+      <PeekBlock title="Controls">
         <RecordPicker
           label="Controls"
           columns={{ record: "Control", result: "Applicability", date: "Next review" }}
           records={controlRecords}
-          selectedKeys={selectedKeys}
-          count={selectedKeys.size}
-          limit={MAP_CONTROL_LIMIT}
-          onToggle={(record, checked) => setControlId(checked ? record.key : undefined)}
-          onToggleAll={(rows, checked) => setControlId(checked ? rows[0]?.key : undefined)}
+          selectedKeys={selectedSet}
+          count={loadedSelected.length}
+          onToggle={toggleOne}
+          onToggleAll={toggleMany}
           search={search}
           onSearch={setSearch}
+          liveSearch
           searchLabel="Search controls"
-          searchDescription="Matches the control title, objective or scope. Press Enter to search."
+          searchDescription="Matches the control title, objective or scope."
           loading={loading || (retrying && controlRecords.length === 0)}
           error={loadError || undefined}
           onRetry={() => void loadFrom(retryCursor)}
@@ -238,7 +259,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
         />
       </PeekBlock>
       <FormDrawerFooterContent>
-        <SelectionTray items={trayItems} count={selectedKeys.size} limit={MAP_CONTROL_LIMIT} isDisabled={busy} />
+        <SelectionTray items={trayItems} count={loadedSelected.length} isDisabled={busy} />
       </FormDrawerFooterContent>
     </FormDrawer>
   );

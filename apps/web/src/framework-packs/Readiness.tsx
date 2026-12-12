@@ -4,11 +4,13 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, type ReactNode } from "react";
-import { controlHref } from "../controls/links";
+import { Fragment, useEffect, type ReactNode } from "react";
+import { controlRecordHref, type ControlTab } from "../controls/links";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { policyRecordHref } from "../policies/policyRoute";
 import PolicyStatus from "../policies/PolicyStatus";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
@@ -23,6 +25,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
@@ -34,7 +37,7 @@ import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { packHref } from "./pack-display";
-import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading } from "./transport";
+import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading, Requirement } from "./transport";
 
 /** The lists a readiness part opens, by their `missing` search value. */
 export const MISSING_PARTS = ["requirements", "controls", "checks", "policies", "documents"] as const;
@@ -55,10 +58,9 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
   return `${figure.percent}% ready · ${figure.met} of ${figure.applicable} requirements met${dueSoon}`;
 }
 
-/** The one rule, as the page states it under its readiness heading. */
+/** The one rule, kept short so the readiness header stays scannable. */
 export const READINESS_RULE =
-  "A requirement is met when it has at least one applicable mapped control and each has current evidence, "
-  + "required documents collected, passing checks, and needed policies in force; excluded-only requirements are not counted.";
+  "Met when mapped controls have current evidence, passing checks and required policies in force.";
 
 const MISSING_TITLES: Record<MissingPart, string> = {
   requirements: "Requirements not met",
@@ -191,43 +193,55 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     }
     const { figure } = readiness;
     const unmet = figure.notMet;
-    const breakdown = [
-      figure.notMet > 0 && `${figure.notMet} not met`,
-      figure.notApplicable > 0 && `${figure.notApplicable} not applicable, not counted`,
-    ].filter((piece): piece is string => Boolean(piece));
+    const unmappedFramework = readiness.controls.total === 0;
+    const partItems = [
+      {
+        part: "controls" as const,
+        label: "Controls with current evidence",
+        data: readiness.controls,
+      },
+      {
+        part: "checks" as const,
+        label: "Checks passing",
+        data: readiness.checks,
+      },
+      {
+        part: "policies" as const,
+        label: "Policies in force",
+        data: readiness.policies,
+      },
+      {
+        part: "documents" as const,
+        label: "Evidence documents collected",
+        data: readiness.evidenceDocuments,
+      },
+    ].filter(({ data }) => !unmappedFramework || data.total > 0);
     return (
       <ContentStack>
         <TightStack>
           <Text weight="semibold" hasTabularNumbers>{readinessWords(figure, "long")}</Text>
-          {breakdown.length > 0 && (
+          {(unmet > 0 || figure.notApplicable > 0) && (
             <Text type="supporting" color="secondary" hasTabularNumbers>
-              {breakdown.map((piece, index) => <Fragment key={piece}>{index > 0 && " · "}{piece}</Fragment>)}
-              {unmet > 0 && <>{" · "}<MissingLink pack={pack} period={period} part="requirements" active={active} type="inherit">Requirements not met</MissingLink></>}
+              {unmet > 0 && (
+                <MissingLink pack={pack} period={period} part="requirements" active={active} type="inherit">
+                  Requirements not met ({unmet})
+                </MissingLink>
+              )}
+              {unmet > 0 && figure.notApplicable > 0 && " · "}
+              {figure.notApplicable > 0 && `${figure.notApplicable} not applicable`}
             </Text>
           )}
         </TightStack>
-        <Facts
-          placement="page"
-          aria-label="Readiness parts"
-          items={[
-            {
-              label: "Controls with current evidence",
-              value: <PartLink pack={pack} period={period} part="controls" active={active} label="Controls with current evidence" {...readiness.controls} />,
-            },
-            {
-              label: "Checks passing",
-              value: <PartLink pack={pack} period={period} part="checks" active={active} label="Checks passing" {...readiness.checks} />,
-            },
-            {
-              label: "Policies in force",
-              value: <PartLink pack={pack} period={period} part="policies" active={active} label="Policies in force" {...readiness.policies} />,
-            },
-            {
-              label: "Evidence documents collected",
-              value: <PartLink pack={pack} period={period} part="documents" active={active} label="Evidence documents collected" {...readiness.evidenceDocuments} />,
-            },
-          ]}
-        />
+        {partItems.length > 0 && (
+          <Facts
+            placement="page"
+            aria-label="Readiness parts"
+            items={partItems.map(({ part, label, data }) => ({
+              label,
+              value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
+            }))}
+          />
+        )}
       </ContentStack>
     );
   };
@@ -316,12 +330,57 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
   );
 }
 
-function ControlLink({ id, title, supporting = false }: { id: string; title: string; supporting?: boolean }) {
+function ControlLink({
+  id,
+  title,
+  supporting = false,
+  onOpenControl,
+}: {
+  id: string;
+  title: string;
+  supporting?: boolean;
+  onOpenControl?: (controlId: string, options?: { tab?: ControlTab }) => void;
+}) {
   return (
     <Text type={supporting ? "supporting" : undefined}>
-      <Link href={controlHref(id)} type={supporting ? "inherit" : undefined} hasUnderline>{title}</Link>
+      <Link
+        href={controlRecordHref(id)}
+        type={supporting ? "inherit" : undefined}
+        hasUnderline
+        onClick={onOpenControl ? (event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          onOpenControl(id);
+        } : undefined}
+      >
+        {title}
+      </Link>
     </Text>
   );
+}
+
+/** Concise explanation for why an unmet requirement is held back, derived from readiness gaps. */
+function requirementBlockerReason(
+  identifier: string,
+  readiness: FrameworkReadiness,
+  requirementMap: ReadonlyMap<string, Requirement>,
+): string {
+  const req = requirementMap.get(identifier);
+  if (req && req.state === "no_control") return "No control mapped";
+  const reasons: string[] = [];
+  if (readiness.controls.missing.some((row) => row.requirements.includes(identifier))) {
+    reasons.push("Control evidence missing");
+  }
+  if (readiness.checks.missing.some((row) => row.requirements.includes(identifier))) {
+    reasons.push("Check not passing");
+  }
+  if (readiness.evidenceDocuments.missing.some((row) => row.requirements.includes(identifier))) {
+    reasons.push("Evidence document missing");
+  }
+  if (readiness.policies.missing.some((row) => row.requirements.includes(identifier))) {
+    reasons.push("Policy not in force");
+  }
+  return reasons.length > 0 ? reasons.join(" · ") : "No control mapped";
 }
 
 type Column<T extends Record<string, unknown>> = {
@@ -385,12 +444,34 @@ export function MissingListSkeleton({ part }: { part: MissingPart }) {
 }
 
 /** Exactly the items one readiness part is missing, from the same answer as the figure above it. */
-export function MissingList({ pack, part, readiness, onClose }: {
+export function MissingList({
+  pack,
+  part,
+  readiness,
+  requirements = [],
+  onClose,
+  onOpenControl,
+  onMapRequirement,
+  onLinkPolicy,
+  onAddStarter,
+}: {
   pack: PackKey;
   part: MissingPart;
   readiness: FrameworkReadiness;
+  requirements?: readonly Requirement[];
   onClose: () => void;
+  onOpenControl?: (controlId: string, options?: { tab?: ControlTab }) => void;
+  onMapRequirement?: (requirementIdentifier: string) => void;
+  onLinkPolicy?: (controlId: string) => void;
+  onAddStarter?: () => void;
 }) {
+  const isNarrow = useIsNarrow();
+  useEffect(() => {
+    if (!isNarrow) return;
+    document.getElementById("framework-missing-heading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [isNarrow, part]);
+
+  const requirementMap = new Map(requirements.map((item) => [item.identifier, item]));
   const title = MISSING_TITLES[part];
   const close = <Button label="Show requirements" variant="secondary" onClick={onClose} />;
   const counted = part === "requirements" ? readiness.figure.applicable : {
@@ -413,7 +494,21 @@ export function MissingList({ pack, part, readiness, onClose }: {
               </Text>
             ),
           },
-          { key: "state", header: "Readiness", renderCell: (row, isNarrow) => <ReadinessText state={row.state} size={isNarrow ? "supporting" : undefined} /> },
+          {
+            key: "reason", header: "Blocker", narrow: "supporting",
+            renderCell: (row, isNarrowCell) => (
+              <Text type={isNarrowCell ? "supporting" : undefined} color="secondary">
+                {requirementBlockerReason(row.identifier, readiness, requirementMap)}
+              </Text>
+            ),
+          },
+          { key: "state", header: "Readiness", renderCell: (row, isNarrowCell) => <ReadinessText state={row.state} size={isNarrowCell ? "supporting" : undefined} /> },
+          ...(onMapRequirement ? [{
+            key: "action", header: "Action", width: pixel(128),
+            renderCell: (row: RequirementRow) => (
+              <Button label="Map control" variant="ghost" onClick={() => onMapRequirement(row.identifier)} />
+            ),
+          }] : []),
         ];
         return (
           <RegisterTable<RequirementRow>
@@ -429,8 +524,8 @@ export function MissingList({ pack, part, readiness, onClose }: {
       }
       case "controls": {
         const cols: Column<ControlRow>[] = [
-          { key: "title", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.title} /> },
-          { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row, isNarrow) => <Person person={row.owner} inline size={isNarrow ? "supporting" : undefined} /> },
+          { key: "title", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.title} onOpenControl={onOpenControl} /> },
+          { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row, isNarrowCell) => <Person person={row.owner} inline size={isNarrowCell ? "supporting" : undefined} /> },
           {
             key: "freshness", header: "Evidence",
             renderCell: (row) => (
@@ -448,7 +543,13 @@ export function MissingList({ pack, part, readiness, onClose }: {
               row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} size="supporting" />,
             ],
           },
-          { key: "requirements", header: "Requirements", renderCell: (row, isNarrow) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrow} /> },
+          { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
+          ...(onOpenControl ? [{
+            key: "action", header: "Action", width: pixel(136),
+            renderCell: (row: ControlRow) => (
+              <Button label="Add evidence" variant="ghost" onClick={() => onOpenControl(row.controlId, { tab: "evidence" })} />
+            ),
+          }] : []),
         ];
         return (
           <RegisterTable<ControlRow>
@@ -470,7 +571,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
           },
           {
             key: "control", header: "Control", width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",
-            renderCell: (row, isNarrow) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={isNarrow} />,
+            renderCell: (row, isNarrowCell) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={isNarrowCell} onOpenControl={onOpenControl} />,
           },
           {
             // A passed check whose custom rule is not reported does not count as passing, and says why.
@@ -505,7 +606,7 @@ export function MissingList({ pack, part, readiness, onClose }: {
           },
           {
             key: "requirements", header: "Requirements", width: proportional(1.5, { minWidth: 0 }),
-            renderCell: (row, isNarrow) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrow} />,
+            renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} />,
           },
         ];
         return (
@@ -524,30 +625,63 @@ export function MissingList({ pack, part, readiness, onClose }: {
         const cols: Column<PolicyRow>[] = [
           {
             key: "title", header: "Policy",
-            renderCell: (row) => <Text dir="auto">{row.required ? row.title : row.policy?.title ?? row.title}</Text>,
+            renderCell: (row) => {
+              const displayTitle = row.required ? row.title : row.policy?.title ?? row.title;
+              if (row.policy) {
+                return (
+                  <Text dir="auto">
+                    <Link href={policyRecordHref(row.policy.policyId)} hasUnderline>{displayTitle}</Link>
+                  </Text>
+                );
+              }
+              return <Text dir="auto">{displayTitle}</Text>;
+            },
           },
           {
             key: "state", header: "Status",
-            renderCell: (row, isNarrow) => row.state === "not_in_force" && row.policy
-              ? <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} size={isNarrow ? "supporting" : undefined} />
-              : <PolicyGapText state={row.state} size={isNarrow ? "supporting" : undefined} />,
+            renderCell: (row, isNarrowCell) => row.state === "not_in_force" && row.policy
+              ? <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} size={isNarrowCell ? "supporting" : undefined} />
+              : <PolicyGapText state={row.state} size={isNarrowCell ? "supporting" : undefined} />,
           },
           {
             key: "controls", header: "Control", narrow: "supporting",
-            renderCell: (row, isNarrow) => row.controls.length === 0
+            renderCell: (row, isNarrowCell) => row.controls.length === 0
               ? <Text type="supporting" color="secondary">Starter control not adopted</Text>
               : (
-                <Text type={isNarrow ? "supporting" : undefined}>
+                <Text type={isNarrowCell ? "supporting" : undefined}>
                   {row.controls.map((control, index) => (
                     <Fragment key={control.controlId}>
                       {index > 0 && ", "}
-                      <Link href={controlHref(control.controlId)} type={isNarrow ? "inherit" : undefined} hasUnderline>{control.title}</Link>
+                      <Link
+                        href={controlRecordHref(control.controlId)}
+                        type={isNarrowCell ? "inherit" : undefined}
+                        hasUnderline
+                        onClick={onOpenControl ? (event) => {
+                          if (!isPlainLinkClick(event)) return;
+                          event.preventDefault();
+                          onOpenControl(control.controlId, { tab: "mappings" });
+                        } : undefined}
+                      >
+                        {control.title}
+                      </Link>
                     </Fragment>
                   ))}
                 </Text>
               ),
           },
-          { key: "requirements", header: "Requirements", renderCell: (row, isNarrow) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrow} /> },
+          { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
+          ...((onLinkPolicy || onAddStarter) ? [{
+            key: "action", header: "Action", width: pixel(148),
+            renderCell: (row: PolicyRow) => {
+              if (row.state === "no_policy_linked" && onLinkPolicy && row.controls[0]) {
+                return <Button label="Link policy" variant="ghost" onClick={() => onLinkPolicy(row.controls[0]!.controlId)} />;
+              }
+              if (row.state === "control_not_adopted" && onAddStarter) {
+                return <Button label="Add starter control" variant="ghost" onClick={onAddStarter} />;
+              }
+              return null;
+            },
+          }] : []),
         ];
         return (
           <RegisterTable<PolicyRow>
@@ -566,9 +700,15 @@ export function MissingList({ pack, part, readiness, onClose }: {
       case "documents": {
         const cols: Column<DocumentRow>[] = [
           { key: "name", header: "Evidence item", renderCell: (row) => <Text dir="auto">{row.name}</Text> },
-          { key: "control", header: "Control", narrow: "supporting", renderCell: (row, isNarrow) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={isNarrow} /> },
-          { key: "state", header: "State", renderCell: (row, isNarrow) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} size={isNarrow ? "supporting" : undefined} /> },
-          { key: "requirements", header: "Requirements", renderCell: (row, isNarrow) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrow} /> },
+          { key: "control", header: "Control", narrow: "supporting", renderCell: (row, isNarrowCell) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={isNarrowCell} onOpenControl={onOpenControl} /> },
+          { key: "state", header: "State", renderCell: (row, isNarrowCell) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} size={isNarrowCell ? "supporting" : undefined} /> },
+          { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
+          ...(onOpenControl ? [{
+            key: "action", header: "Action", width: pixel(140),
+            renderCell: (row: DocumentRow) => (
+              <Button label="Upload or link" variant="ghost" onClick={() => onOpenControl(row.controlId, { tab: "evidence" })} />
+            ),
+          }] : []),
         ];
         return (
           <RegisterTable<DocumentRow>

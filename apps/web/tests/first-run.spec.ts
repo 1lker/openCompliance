@@ -144,7 +144,7 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
   await click(drawer.getByRole("button", { name: "Continue" }));
   const confirm = page.getByRole("alertdialog", { name: "Activate SOC 2 Security (Common Criteria)?" });
   expect(state.writes).toEqual([]);
-  await click(confirm.getByRole("button", { name: "Activate framework" }));
+  await click(confirm.getByRole("button", { name: "Activate SOC 2 Security (Common Criteria)" }));
 
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   expect(state.writes.map((write) => write.path)).toEqual(["activation:aicpa-soc2-security"]);
@@ -252,7 +252,7 @@ test("the Frameworks page says what is active, counts requirements with a contro
   await expect(page.getByText(/^No framework is active\./)).toBeVisible();
   await page.getByRole("button", { name: "Activate GDPR" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
-  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  await confirm.getByRole("button", { name: "Activate GDPR" }).click();
   await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
   await expect(page.getByText("0 of 43 have a control")).toBeVisible();
   await expect(page.getByText(/^43 of 43$/)).toBeVisible();
@@ -347,8 +347,7 @@ test("Close and See the requirements on the review of a flow opened from a frame
   for (const leave of ["Close", "See the requirements"] as const) {
     state.controls.length = 0;
     await page.goto(SOC2_REQUIREMENTS);
-    await expect(requirementCounts(page), leave).toContainText(/No control\s*33/);
-    await expect(requirementCounts(page), leave).toContainText(/Controls mapped\s*0 of 33 have a control/);
+    await expect(requirementCounts(page), leave).toContainText(/Requirements with a control\s*0 of 33/);
     await bodyOpener(page).click();
     const drawer = drawerOf(page);
     await drawer.getByRole("button", { name: "Continue" }).click();
@@ -359,8 +358,7 @@ test("Close and See the requirements on the review of a flow opened from a frame
     else await drawer.getByRole("link", { name: leave }).first().click();
     await expect(drawer, leave).toBeHidden();
     await expect(page, leave).toHaveURL(/\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017$/);
-    await expect(requirementCounts(page), leave).toContainText(/No control\s*9/);
-    await expect(requirementCounts(page), leave).toContainText(/Controls mapped\s*24 of 33 have a control/);
+    await expect(requirementCounts(page), leave).toContainText(/Requirements with a control\s*24 of 33/);
     await expect(bodyOpener(page), leave).toBeFocused();
   }
 });
@@ -390,7 +388,7 @@ test("each step is a heading that takes focus when the flow moves to it", async 
   await expect(heading).toHaveCount(1);
   await drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" }).check();
   await drawer.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Activate framework" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Activate SOC 2 Security (Common Criteria)" }).click();
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   await expect(heading).toBeFocused();
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -480,7 +478,7 @@ test("an activation made in the flow stays when the flow is cancelled, with no q
   expect(state.writes).toEqual([]);
 
   await drawer.getByRole("button", { name: "Continue" }).click();
-  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  await confirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(drawer.getByText(/selected$/)).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
@@ -532,7 +530,7 @@ test("403 and 404 when activating or deactivating from the Frameworks list close
     await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
     await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
     const activateConfirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
-    await activateConfirm.getByRole("button", { name: "Activate framework" }).click();
+    await activateConfirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
     await expect(accessPathShown(page, code), `activate ${code}`).toBeVisible();
     await expect(activateConfirm, `activate ${code}`).toBeHidden();
 

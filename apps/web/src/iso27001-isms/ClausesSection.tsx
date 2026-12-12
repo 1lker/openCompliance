@@ -4,8 +4,9 @@ import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -27,14 +28,44 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
-import { iso27001Href, type Iso27001Route, type Iso27001Section } from "./route";
+import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route, type Iso27001Section } from "./route";
 import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus, IsmsObjective } from "./transport";
+
+const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
+  role_operators: ["Operator", "Operators"],
+  role_reviewers: ["Reviewer", "Reviewers"],
+  role_testers: ["Tester", "Testers"],
+  role_participants: ["Participant", "Participants"],
+};
 
 export function formatClauseMetric(metric: ClauseMetric): string {
   if (metric.key === "risk_method_documented") {
     return metric.count > 0 ? "Risk assessment method: Documented" : "Risk assessment method: Not documented";
   }
   return `${metric.label}: ${metric.count}`;
+}
+
+/** Formats a clause's metrics, folding real workspace role counts onto the `Workspace members` line. */
+function formatClauseMetricLines(metrics: readonly ClauseMetric[]): { key: string; text: string }[] {
+  const roleParts = metrics
+    .filter((metric) => Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key) && metric.count > 0)
+    .map((metric) => {
+      const [singular, plural] = ROLE_METRIC_SINGULAR[metric.key]!;
+      return `${metric.count} ${metric.count === 1 ? singular : plural}`;
+    });
+  const lines: { key: string; text: string }[] = [];
+  for (const metric of metrics) {
+    if (Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key)) continue;
+    if (metric.key === "active_members_total" && roleParts.length > 0) {
+      lines.push({
+        key: metric.key,
+        text: `${metric.label}: ${metric.count} (${roleParts.join(", ")})`,
+      });
+    } else {
+      lines.push({ key: metric.key, text: formatClauseMetric(metric) });
+    }
+  }
+  return lines;
 }
 
 function clauseLinkHref(clause: string, link: ClauseRegisterLink): string {
@@ -72,16 +103,12 @@ export default function ClausesSection({
   access,
   clauses,
   canManageObjectives,
-  addObjectiveRequested,
-  onClearExternalRequests,
   onNavigate,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   clauses: readonly IsmsClauseStatus[];
   canManageObjectives: boolean;
-  addObjectiveRequested: boolean;
-  onClearExternalRequests: () => void;
   onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -92,13 +119,6 @@ export default function ClausesSection({
   );
 
   const objectivesQuery = useQuery(ismsObjectivesQuery(access, true));
-
-  useEffect(() => {
-    if (addObjectiveRequested) {
-      setDrawerMode({ kind: "create" });
-      onClearExternalRequests();
-    }
-  }, [addObjectiveRequested, onClearExternalRequests]);
 
   const objectives = objectivesQuery.data ?? [];
 
@@ -256,11 +276,20 @@ export default function ClausesSection({
     {
       key: "status",
       header: "Status",
-      width: pixel(136),
+      width: pixel(156),
       renderCell: (clause) => (
-        clause.readinessState
-          ? <ReadinessText state={clause.readinessState} />
-          : <Text color="secondary">—</Text>
+        clause.readinessState ? (
+          <TightStack>
+            <ReadinessText state={clause.readinessState} />
+            {clause.readinessState === "not_met" && (
+              <Text type="supporting" color="secondary">
+                <Link href={packHref(ISO27001_PACK_KEY, clause.clause)} type="inherit" hasUnderline>
+                  View requirement
+                </Link>
+              </Text>
+            )}
+          </TightStack>
+        ) : <Text color="secondary">—</Text>
       ),
     },
     {
@@ -269,9 +298,9 @@ export default function ClausesSection({
       width: proportional(2.0, { minWidth: 220 }),
       renderCell: (clause) => (
         <TightStack>
-          {clause.metrics.map((metric) => (
-            <Text key={metric.key} hasTabularNumbers>
-              {formatClauseMetric(metric)}
+          {formatClauseMetricLines(clause.metrics).map((line) => (
+            <Text key={line.key} hasTabularNumbers>
+              {line.text}
             </Text>
           ))}
         </TightStack>
@@ -308,9 +337,9 @@ export default function ClausesSection({
           )}
           body={clause.metrics.length > 0 ? (
             <TightStack>
-              {clause.metrics.map((metric) => (
-                <Text key={metric.key} hasTabularNumbers>
-                  {formatClauseMetric(metric)}
+              {formatClauseMetricLines(clause.metrics).map((line) => (
+                <Text key={line.key} hasTabularNumbers>
+                  {line.text}
                 </Text>
               ))}
             </TightStack>
@@ -320,12 +349,20 @@ export default function ClausesSection({
     },
   ];
 
+  const addObjectiveButton = canManageObjectives ? (
+    <Button
+      label="Add objective"
+      variant={objectives.length === 0 ? "primary" : "secondary"}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setDrawerMode({ kind: "create" });
+      }}
+    />
+  ) : undefined;
+
   return (
     <>
-      <Region
-        title="ISMS management system (Clauses 4–10)"
-        description="Live counts connected directly to existing workspace registers without duplicating them."
-      >
+      <section aria-label="Clauses 4 to 10">
         <RegisterTable<IsmsClauseStatus>
           kind="records"
           aria-label="ISO 27001 Clauses 4 to 10"
@@ -336,11 +373,12 @@ export default function ClausesSection({
           verticalAlign="top"
           hasHover={false}
         />
-      </Region>
+      </section>
 
       <Region
         title="Clause 6.2 information security objectives"
         description="Document measurable information security objectives, their owners, target dates, and supporting controls."
+        actions={objectives.length > 0 ? addObjectiveButton : undefined}
       >
         {objectivesQuery.isLoading && !objectivesQuery.data ? (
           <RegionSkeleton label="Loading ISMS objectives" rows={3} />
@@ -364,6 +402,7 @@ export default function ClausesSection({
                 headingLevel={3}
                 title="No ISMS objectives recorded yet"
                 description="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
+                actions={addObjectiveButton}
               />
             )}
           />

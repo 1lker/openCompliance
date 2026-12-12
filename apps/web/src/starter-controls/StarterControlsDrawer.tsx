@@ -41,10 +41,10 @@ import {
 type Mode = "starter" | "import";
 
 const intervalText: Record<OfferedEntry["reviewInterval"], string> = {
-  monthly: "Suggested review: monthly",
-  quarterly: "Suggested review: quarterly",
-  half_yearly: "Suggested review: every six months",
-  yearly: "Suggested review: yearly",
+  monthly: "Monthly review",
+  quarterly: "Quarterly review",
+  half_yearly: "Half-yearly review",
+  yearly: "Yearly review",
 };
 
 const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Review" };
@@ -478,7 +478,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         ))}
       </Stepper>
       <Heading level={3} ref={stepHeading} tabIndex={-1}>
-        {`Step ${stepIndex + 1} of ${STARTER_STEPS.length}: ${stepLabels[step]}`}
+        {stepLabels[step]}
       </Heading>
       {step === "frameworks" && (
         <CheckboxList label="Frameworks" value={packs} isDisabled={busy}
@@ -624,7 +624,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           <Button label="Back" variant="ghost" isDisabled={busy}
             onClick={() => { if (reviewingMappings) setReviewingMappings(false); else if (backTo) goTo(backTo); }} />
         ) : undefined}>
-        {!reviewing && (
+        {!reviewing && !reviewingMappings && (
           <SegmentedControl label="Start from" value={mode} isDisabled={busy}
             onChange={(value) => { setMode(value === "import" ? "import" : "starter"); changed(); }}>
             <SegmentedControlItem value="starter" label="Starter set" />

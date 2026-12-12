@@ -37,23 +37,22 @@ export default function OverviewSection({
     ? "Pack not active"
     : readinessWords(readiness.figure, "long");
 
-  const evidenceNotDefinedValue = !packActivated || !readiness
-    ? "Pack not active"
-    : String(readiness.evidenceNotDefinedCount);
+  const clausesApplicable = readiness ? readiness.clausesSummary.total - readiness.clausesSummary.notApplicable : 0;
+  const annexAApplicable = readiness ? readiness.annexASummary.total - readiness.annexASummary.notApplicable : 0;
 
   const soaFactValue = soaSummary.latestApproved ? (
     <TightStack>
-      <Text hasTabularNumbers>Version {soaSummary.latestApproved.versionNumber}</Text>
+      <Text hasTabularNumbers>Approved v{soaSummary.latestApproved.versionNumber}</Text>
       {soaSummary.latestApproved.approvedAt && (
         <Text type="supporting" color="secondary">
-          Approved <DateText value={soaSummary.latestApproved.approvedAt} />
+          <DateText value={soaSummary.latestApproved.approvedAt} />
         </Text>
       )}
     </TightStack>
   ) : soaSummary.activeDraft ? (
     <Text color="secondary">Draft v{soaSummary.activeDraft.versionNumber} in progress</Text>
   ) : (
-    <Text color="secondary">No approved version yet</Text>
+    <Text color="secondary">Not started</Text>
   );
 
   const dispositionColumns: TableColumn<IsmsReviewerDisposition>[] = [
@@ -128,27 +127,44 @@ export default function OverviewSection({
     <>
       <Facts placement="page" aria-label="ISO 27001 ISMS summary">
         <MetadataListItem label="ISO 27001 readiness">
-          <Text hasTabularNumbers>{readinessValue}</Text>
+          <TightStack>
+            <Text hasTabularNumbers>{readinessValue}</Text>
+            {packActivated && readiness && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                Clauses 4–10: {readiness.clausesSummary.met} of {clausesApplicable} met · Annex A: {readiness.annexASummary.met} of {annexAApplicable} met
+              </Text>
+            )}
+          </TightStack>
         </MetadataListItem>
-        <MetadataListItem label="Evidence not defined">
-          <Text hasTabularNumbers>{evidenceNotDefinedValue}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Latest approved SoA">
+        {packActivated && readiness && readiness.evidenceNotDefinedCount > 0 && (
+          <MetadataListItem label="Evidence not defined">
+            <Text hasTabularNumbers>{readiness.evidenceNotDefinedCount}</Text>
+          </MetadataListItem>
+        )}
+        <MetadataListItem label="Statement of Applicability">
           {soaFactValue}
         </MetadataListItem>
-        <MetadataListItem label="Frozen risk snapshots">
-          <Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>
+        <MetadataListItem label="Risk snapshots">
+          <TightStack>
+            <Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {riskSummary.totalRisks} {riskSummary.totalRisks === 1 ? "live risk" : "live risks"}
+            </Text>
+          </TightStack>
         </MetadataListItem>
-        <MetadataListItem label="Open gaps">
+        <MetadataListItem label="Open ISMS gaps">
           {gapsNeedSoaSetup ? (
             <Text color="secondary">Setup needed</Text>
           ) : (
-            <Text hasTabularNumbers>{gaps.length}</Text>
+            <TightStack>
+              <Text hasTabularNumbers>{gaps.length}</Text>
+              <Text type="supporting" color="secondary">Annex A, policies and risks</Text>
+            </TightStack>
           )}
         </MetadataListItem>
       </Facts>
 
-      {!packActivated ? (
+      {!packActivated && (
         <Region
           title="Activate ISO/IEC 27001:2022 framework pack"
           description="Activating the shipped framework pack turns on Clauses 4–10 and Annex A readiness counts across the workspace."
@@ -180,78 +196,6 @@ export default function OverviewSection({
               </InlineFacts>
             )}
           />
-        </Region>
-      ) : (
-        <Region
-          title="ISMS workspace status"
-          description="Readiness counts reflect the same server calculation shown on Frameworks and Home; independent auditors make formal audit conclusions."
-        >
-          {readiness && (
-            <Facts placement="page" aria-label="ISO 27001 breakdown">
-              <MetadataListItem label="Clauses 4–10">
-                <Text hasTabularNumbers>
-                  {readiness.clausesSummary.met} of {readiness.clausesSummary.total - readiness.clausesSummary.notApplicable} met
-                </Text>
-              </MetadataListItem>
-              <MetadataListItem label="Annex A controls">
-                <Text hasTabularNumbers>
-                  {readiness.annexASummary.met} of {readiness.annexASummary.total - readiness.annexASummary.notApplicable} met
-                </Text>
-              </MetadataListItem>
-              <MetadataListItem label="Due soon">
-                <Text hasTabularNumbers>{readiness.figure.dueSoon}</Text>
-              </MetadataListItem>
-              <MetadataListItem label="Not met">
-                <Text hasTabularNumbers>{readiness.figure.notMet}</Text>
-              </MetadataListItem>
-              <MetadataListItem label="Not applicable">
-                <Text hasTabularNumbers>{readiness.figure.notApplicable}</Text>
-              </MetadataListItem>
-            </Facts>
-          )}
-          <InlineFacts tone="body">
-            <InlineFact>
-              <Link
-                href={iso27001Href({ section: "soa" })}
-                hasUnderline
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onNavigate({ section: "soa" });
-                }}
-              >
-                Statement of Applicability ({soaSummary.approvedCount} approved)
-              </Link>
-            </InlineFact>
-            <InlineFact>
-              <Link
-                href={iso27001Href({ section: "risks" })}
-                hasUnderline
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onNavigate({ section: "risks" });
-                }}
-              >
-                Risk assessment ({riskSummary.totalRisks} live risks)
-              </Link>
-            </InlineFact>
-            <InlineFact>
-              <Link
-                href={iso27001Href({ section: "gaps" })}
-                hasUnderline
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onNavigate({ section: "gaps" });
-                }}
-              >
-                {gapsNeedSoaSetup
-                  ? "Gaps (setup needed)"
-                  : `Review ${gaps.length} open ${gaps.length === 1 ? "gap" : "gaps"}`}
-              </Link>
-            </InlineFact>
-          </InlineFacts>
         </Region>
       )}
 

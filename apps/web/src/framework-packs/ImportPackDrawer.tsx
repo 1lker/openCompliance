@@ -1,8 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -13,6 +13,22 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   importPack, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
 } from "./transport";
+
+/** Matches `PackFile` / `RequirementEntry` in `framework_packs/format.rs`. */
+const JSON_PACK_EXAMPLE = [
+  "{",
+  '  "formatVersion": 2,',
+  '  "framework": "northwind-vendor-security",',
+  '  "name": "Northwind vendor security standard",',
+  '  "edition": "2026",',
+  '  "sourceNote": "Northwind security team",',
+  '  "licenceNote": "Internal use",',
+  '  "requirements": [',
+  '    { "identifier": "S1", "title": "Access control", "section": true },',
+  '    { "identifier": "S1.1", "title": "Quarterly access review", "parent": "S1" }',
+  "  ]",
+  "}",
+].join("\n");
 
 export const problemText: Record<PackProblem["code"], string> = {
   malformed_file: "The file is not valid JSON in the pack format",
@@ -148,7 +164,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       subtitle="Custom packs are labelled custom and are never shown as an official edition." onClose={onClose}
       onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? "Import and activate" : "Check file"}
       isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
-      isDirty={format !== "csv" || file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
+      isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
       <RadioList label="File format" value={format} orientation="horizontal" isDisabled={busy}
         onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); changed(); }}>
         <RadioListItem value="csv" label="CSV" />
@@ -156,25 +172,37 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       </RadioList>
       <FileInput key={openSession} label="File" value={file} isDisabled={busy}
         accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
-        description={format === "csv" ? "Columns: identifier, title, parent. A header row is optional." : "The documented framework pack format."}
+        description={format === "csv"
+          ? "Columns: identifier, title, parent. A header row is optional."
+          : "Fields: formatVersion (1 or 2), framework, name, edition, sourceNote, licenceNote and requirements."}
         onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
+      {format === "json" && (
+        <CodeBlock
+          title="Example"
+          language="json"
+          isWrapped
+          code={JSON_PACK_EXAMPLE}
+        />
+      )}
       {format === "csv" && (
         <>
-          <TextInput label="Framework identifier" description="Lowercase letters, digits and . _ -" value={framework}
+          <TextInput label="Framework identifier" description="Lowercase letters, digits and . _ -"
+            placeholder="northwind-vendor-security" value={framework}
             isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
-          <TextInput label="Framework name" value={name} isDisabled={busy}
+          <TextInput label="Framework name" placeholder="Northwind vendor security standard" value={name} isDisabled={busy}
             onChange={(value) => { setName(value); changed(); }} />
-          <TextInput label="Edition" description="Lowercase letters, digits and . _ -" value={edition}
+          <TextInput label="Edition" description="Lowercase letters, digits and . _ -"
+            placeholder="2026" value={edition}
             isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
-          <TextArea label="Source note" value={sourceNote} isDisabled={busy}
+          <TextInput label="Source note" placeholder="Written by Northwind security" value={sourceNote} isDisabled={busy}
             onChange={(value) => { setSourceNote(value); changed(); }} />
-          <TextArea label="Licence note" value={licenceNote} isDisabled={busy}
+          <TextInput label="Licence note" placeholder="Internal use" value={licenceNote} isDisabled={busy}
             onChange={(value) => { setLicenceNote(value); changed(); }} />
         </>
       )}
       {preview && preview.problems.length > 0 && (
         <Banner status="error" role="alert"
-          title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}
+          title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found in this file.`}
           collapsible={false}>
           <DividerRows kind="log" aria-label="Problems">
             {preview.problems.map((problem, index) => {

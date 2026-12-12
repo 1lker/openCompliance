@@ -243,7 +243,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
   await expect(confirm).toBeVisible();
   expect(state.writes).toHaveLength(0);
-  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  await confirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
   const viewLink = notifications(page).getByRole("link", { name: "View" });
   await expect(viewLink).toBeVisible();
@@ -256,7 +256,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   // The h1 names the list once: no second "Requirements" heading, while the list stays a named region with a named tree.
   await expect(page.getByRole("heading", { name: "Requirements", exact: true })).toHaveCount(1);
   await expect(requirementsRegion(page).getByRole("tree", { name: "Requirements", exact: true })).toBeVisible();
-  await expect(page.getByText("Official identifiers", { exact: true })).toBeVisible();
+  await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
   await expect(page.getByRole("dialog", { name: "Map control", includeHidden: true })).toHaveCount(0);
   await expect(page.getByText("No control").first()).toBeVisible();
@@ -361,7 +361,7 @@ test("the framework page shows one readiness figure, its parts as counts, and ea
 
   await readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true }).click();
   const checks = page.getByRole("region", { name: /not passing/ });
-  await expect(checks.getByRole("link", { name: control.title })).toHaveAttribute("href", /control=12/);
+  await expect(checks.getByRole("link", { name: control.title })).toHaveAttribute("href", /\/controls\/12/);
   await checks.getByRole("link", { name: "A.5.15" }).click();
   await expect(page).toHaveURL(/requirement=A\.5\.15/);
   await expect(page).not.toHaveURL(/missing=/);
@@ -798,12 +798,11 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   await expect(leaverRow).toContainText("Alex Rivera");
   await expect(leaverRow).toContainText("Left the workspace");
 
-  // RequirementConnectors names matching connector tests on A.8.5 and reports manual-only on A.6.1.
+  // RequirementConnectors collapses unconnected connector tests on A.8.5 into one summary line and reports manual-only on A.6.1.
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.5");
   const automated = page.getByRole("region", { name: "Automated tests" });
-  await expect(automated.getByRole("link", { name: "Google Workspace" })).toHaveAttribute("href", "/connectors/coverage?connector=google_workspace");
-  await expect(automated.getByText("Administrator 2-Step Verification", { exact: false })).toBeVisible();
-  await expect(automated.getByText("Not connected", { exact: true })).toBeVisible();
+  await expect(automated).toContainText("1 test available from 1 unconnected connector");
+  await expect(automated.getByRole("link", { name: "View in Connector coverage" })).toHaveAttribute("href", "/connectors/coverage?connector=google_workspace");
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.6.1");
   await expect(page.getByRole("region", { name: "Automated tests" }).getByText(NO_AUTOMATED_TEST, { exact: false })).toBeVisible();
@@ -811,7 +810,7 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   // Custom framework lists Tests of mapped controls without an Automated tests section.
   await page.goto("/frameworks?pack=custom%2Fnorthwind-vendor-security%2F2026&requirement=NV-1");
   const listed = page.getByRole("region", { name: "Tests of mapped controls" }).getByRole("listitem").filter({ hasText: codeScanning.title });
-  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
+  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls/${control.id}?revision=1`);
   await expect(page.getByRole("region", { name: "Automated tests" })).toHaveCount(0);
   expect([...new Set(customReads)]).toEqual(["NV-1"]);
 
@@ -825,7 +824,7 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   const coverageOf = (name: string) => table.getByRole("row").filter({ hasText: name }).getByRole("cell").nth(coverageCol);
   await expect(coverageOf(activePartial.name)).toContainText("4 of 10 have a control");
   await expect(coverageOf(activePartial.name)).toContainText("6 of 10");
-  await expect(coverageOf(inactiveUnmapped.name)).toContainText("Not tracked");
+  await expect(coverageOf(inactiveUnmapped.name)).toContainText("—");
   await expect(coverageOf(inactivePreserved.name)).toContainText("3 of 41 have a control");
   await expect(coverageOf(activeEmpty.name)).toContainText("No requirements");
   const dataRows = table.getByRole("row").filter({ has: page.getByRole("cell") });
@@ -840,7 +839,7 @@ test("lists frameworks as a register with search, a status filter and a result c
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connectors/coverage");
+  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
   await page.getByRole("radio", { name: "Active", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Northwind vendor security standard" })).toBeVisible();
@@ -961,12 +960,15 @@ test("a requirement lists the tests of its mapped controls apart from its automa
   await mapFromDetail(page, inventory);
   const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
   await expect(listed.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/connectors/coverage?connector=github");
-  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
-  await expect(listed.getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls?control=${inventory.id}&revision=1`);
+  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls/${control.id}?revision=1`);
+  await expect(listed.getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls/${inventory.id}?revision=1`);
   await expect(automated.getByText(codeScanning.title, { exact: false })).toHaveCount(0);
   expect([...new Set(reads)]).toEqual(["A.5.15"]);
 
   await listed.getByRole("link", { name: control.title }).click();
+  const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
+  await expect(controlPeek).toBeVisible();
+  await controlPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: control.title })).toBeVisible();
 });
 
@@ -1295,7 +1297,7 @@ test("a failed activation stays in the confirmation, Try again sends the same re
   await page.goto("/?view=frameworks");
   await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
-  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  await confirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(confirm).toContainText("Could not activate ISO/IEC 27001. Nothing was changed.");
   await confirm.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => writes.length).toBe(2);
@@ -1314,7 +1316,7 @@ test("a failed activation stays in the confirmation, Try again sends the same re
     refuse = status;
     await page.goto("/?view=frameworks");
     await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
-    await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
+    await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
   }
@@ -1639,7 +1641,7 @@ test("a requirement detail's breadcrumb keeps its filters, and reload keeps the 
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 });
 
-test("Map control loads paged controls into the single-select record picker without Load more and asks before discarding unsaved choices", async ({ page }) => {
+test("Map control loads paged controls into the multi-select record picker with live search and asks before discarding unsaved choices", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
@@ -1662,12 +1664,12 @@ test("Map control loads paged controls into the single-select record picker with
   await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toBeVisible();
   await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: /Load more/i })).toHaveCount(0);
-  // One control is mapped at a time, so there is no Select all.
-  await expect(drawer.getByRole("checkbox", { name: /^Select all/i })).toHaveCount(0);
+  await expect(drawer.getByRole("checkbox", { name: /^Select all/i })).toBeVisible();
+  await expect(drawer.getByText(/Control ·/)).toHaveCount(0);
 
+  // Live search filters as you type without pressing Enter.
   const search = drawer.getByRole("searchbox", { name: "Search controls" });
   await search.fill("inventory");
-  await search.press("Enter");
   await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeVisible();
   await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toHaveCount(0);
   await search.fill("");
@@ -1680,18 +1682,19 @@ test("Map control loads paged controls into the single-select record picker with
     openMap,
     async (openDrawer) => {
       await openDrawer.getByRole("checkbox", { name: inventory.title, exact: true }).check();
+      await openDrawer.getByRole("checkbox", { name: control.title, exact: true }).check();
       await expect(openDrawer.getByRole("region", { name: "Selected items" })).toContainText(inventory.title);
-      // The one choice fills the limit, so no other row can be ticked.
-      await expect(openDrawer.getByRole("region", { name: "Selected items" })).toContainText("1 of 1 selected");
-      await expect(openDrawer.getByRole("checkbox", { name: control.title, exact: true })).toBeDisabled();
+      await expect(openDrawer.getByRole("region", { name: "Selected items" })).toContainText("2 selected");
+      await expect(openDrawer.getByRole("button", { name: "Map 2 controls", exact: true })).toBeEnabled();
     },
     async (openDrawer) => {
       await expect(openDrawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeChecked();
+      await expect(openDrawer.getByRole("checkbox", { name: control.title, exact: true })).toBeChecked();
     },
   );
 });
 
-test("Import custom pack asks before discarding when file format changes", async ({ page }) => {
+test("Import custom pack closes without prompting when switching format on an empty form, and asks before discarding typed input", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/frameworks");
@@ -1704,11 +1707,19 @@ test("Import custom pack asks before discarding when file format changes", async
   };
 
   await expectUntouchedClosesAtOnce(page, openImport);
+
+  // Switching CSV -> JSON with no input entered stays clean and closes at once.
+  const formatDrawer = await openImport();
+  await formatDrawer.getByRole("radio", { name: "Pack file (JSON)" }).check();
+  await formatDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  await expect(formatDrawer).toBeHidden();
+
   await expectChangedAsksFirst(
     page,
     openImport,
-    async (drawer) => { await drawer.getByRole("radio", { name: "Pack file (JSON)" }).check(); },
-    async (drawer) => { await expect(drawer.getByRole("radio", { name: "Pack file (JSON)" })).toBeChecked(); },
+    async (drawer) => { await drawer.getByRole("textbox", { name: "Framework name" }).fill("Vendor baseline"); },
+    async (drawer) => { await expect(drawer.getByRole("textbox", { name: "Framework name" })).toHaveValue("Vendor baseline"); },
   );
 });
 
@@ -2635,4 +2646,98 @@ test("EU AI Act and CRA split snake_case role and risk-class lists into single t
 
   await chooseFacet(page, "Risk class", "Critical");
   await expect(count).toHaveText("1 of 5 requirements");
+});
+
+test("opens a mapped control in place from a requirement, closes it, and stays on the requirement", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+  await mockConnectorCoverage(page);
+  await mockControlTests(page, () => []);
+  await routeControlPage(page, control);
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&requirement=A.5.15");
+  const detail = page.getByRole("region", { name: /A\.5\.15 Access control/ });
+  await expect(detail).toBeVisible();
+
+  const mappedControls = detail.getByRole("region", { name: "Mapped controls" });
+  const mappedLink = mappedControls.getByRole("link", { name: control.title, exact: true });
+  await expect(mappedLink).toHaveAttribute("href", `/controls/${control.id}`);
+
+  await mappedLink.click();
+  const peek = page.getByRole("dialog", { name: control.title, exact: true });
+  // Wait for either the in-place peek or a full-page control navigation so regressions fail immediately on URL assertions.
+  await expect(peek.or(page.getByRole("heading", { level: 1, name: control.title, exact: true }))).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/frameworks");
+  expect(new URL(page.url()).searchParams.get("requirement")).toBe("A.5.15");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe(`control:${control.id}`);
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", `/controls/${control.id}`);
+  await expect(detail).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  expect(new URL(page.url()).pathname).toBe("/frameworks");
+  expect(new URL(page.url()).searchParams.get("requirement")).toBe("A.5.15");
+  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
+  await expect(detail.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeVisible();
+});
+
+test("previews an inactive framework's requirements without activating it", async ({ page }) => {
+  await mockSession(page);
+  const state = { isoActive: false, mapped: false, writes: [] as unknown[] };
+  await mockPackRoutes(page, state);
+  const activationWrites: string[] = [];
+  const previewReads: string[] = [];
+  await page.route("**/api/framework-packs/shipped/eu-gdpr/2016-679/activation", (route) => {
+    activationWrites.push(route.request().url());
+    return route.fulfill({ json: { access: operator, pack: { ...gdpr, active: true } } });
+  });
+  await page.route("**/api/framework-packs/shipped/eu-gdpr/2016-679/requirements*", (route) => {
+    const url = new URL(route.request().url());
+    previewReads.push(url.search);
+    if (url.searchParams.get("preview") !== "true") {
+      return route.fulfill({ status: 409, json: { error: "pack_inactive" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        pack: gdpr,
+        counts: { noControl: 2, mapped: 0 },
+        requirements: [
+          requirement("CH2", "Principles", null, "section"),
+          requirement("ART-5", "Principles relating to processing of personal data", "CH2", "no_control"),
+          requirement("ART-32", "Security of processing", "CH2", "no_control"),
+        ],
+        unmappedCitations: [],
+      },
+    });
+  });
+
+  await page.goto("/frameworks");
+  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
+  const gdprRow = table.getByRole("row").filter({ hasText: gdpr.name });
+  await expect(gdprRow).toContainText("Not active");
+  await gdprRow.getByRole("link", { name: gdpr.name, exact: true }).click();
+
+  const peek = page.getByRole("dialog", { name: gdpr.name, exact: true });
+  await expect(peek.or(page.getByRole("heading", { level: 1, name: gdpr.name, exact: true }))).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("pack:shipped/eu-gdpr/2016-679");
+  await expect(peek).toBeVisible();
+  expect(previewReads).toContain("?preview=true");
+
+  await expect(peek.getByRole("treeitem", { name: /ART-5 Principles relating to processing of personal data/ })).toBeVisible();
+  await expect(peek.getByRole("treeitem", { name: /ART-32 Security of processing/ })).toBeVisible();
+  await expect(peek.getByRole("button", { name: `Activate ${gdpr.name}`, exact: true })).toBeVisible();
+
+  await peek.getByRole("textbox", { name: "Search requirements preview" }).fill("Security");
+  await expect(peek.getByRole("treeitem", { name: /ART-32 Security of processing/ })).toBeVisible();
+  await expect(peek.getByRole("treeitem", { name: /ART-5 / })).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
+  expect(activationWrites).toEqual([]);
+  expect(state.writes).toEqual([]);
+  await expect(gdprRow).toContainText("Not active");
 });

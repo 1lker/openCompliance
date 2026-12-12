@@ -182,7 +182,8 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
   await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
   expect(new URL(page.url()).searchParams.get("pack")).toBe(ISO_PACK_KEY);
   await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "ISO/IEC 27001 is not active", exact: true })).toBeVisible();
+  await expect(page.getByText("Not active", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Requirements preview", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true })).toHaveCount(0);
 
   // Activate ISO/IEC 27001 directly from its inactive page -> inner sidebar with all 7 sections unlocks immediately.
@@ -193,7 +194,7 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
 
   const isoNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
   await expect(isoNav).toBeVisible();
-  for (const section of ["Overview", "SoA", "Risks", "Clauses 4–10", "Traceability", "Gaps", "Requirements"]) {
+  for (const section of ["Overview", "Statement of Applicability", "Risk assessment", "Clauses 4–10", "Traceability", "Gaps", "Requirements"]) {
     await expect(isoNav.getByRole("link", { name: new RegExp(`^${escapeRegExp(section)}`) })).toBeVisible();
   }
 
@@ -202,9 +203,9 @@ test("old /iso-27001 lands on inactive ISO page without ISMS sidebar, and activa
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
 
   // Navigate between ISO sections and verify Back/Forward.
-  await isoNav.getByRole("link", { name: "SoA", exact: true }).click();
+  await isoNav.getByRole("link", { name: "Statement of Applicability", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("soa");
-  await expect(isoNav.getByRole("link", { name: "SoA", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(isoNav.getByRole("link", { name: "Statement of Applicability", exact: true })).toHaveAttribute("aria-current", "page");
 
   await isoNav.getByRole("link", { name: "Requirements", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("requirements");
@@ -358,7 +359,7 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
   await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Overview");
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("overview");
   await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
 });
 

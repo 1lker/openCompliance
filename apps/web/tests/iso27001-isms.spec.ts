@@ -700,7 +700,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(overviewSeedBtn).toBeVisible();
   await overviewSeedBtn.click();
   await seedStarted;
-  await sectionNav.getByRole("link", { name: "Risks", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Risk assessment", exact: true }).click();
   try {
     await expect.poll(() => seedAborted).toBe(true);
   } finally {
@@ -716,10 +716,10 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(overviewSeedBtn).not.toHaveAttribute("aria-busy", "true");
 
   // 355-17: SoA seed retries reuse requestId after transient 500 and rotate requestId after non-replayable 400 refusal.
-  await sectionNav.getByRole("link", { name: "SoA", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Statement of Applicability", exact: true }).click();
   await expect(sectionNav.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
-  await expect(sectionNav.getByRole("link", { name: "SoA", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(sectionNav.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
+  await expect(sectionNav.getByRole("link", { name: "Statement of Applicability", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(sectionNav.getByRole("link", { name: "Risk assessment", exact: true })).toBeVisible();
   await expect(sectionNav.getByRole("link", { name: "Clauses 4–10", exact: true })).toBeVisible();
   await expect(sectionNav.getByRole("link", { name: "Traceability", exact: true })).toBeVisible();
   await expect(sectionNav.getByRole("link", { name: /^Gaps/ })).toBeVisible();
@@ -2334,7 +2334,7 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await objDrawer.getByLabel("Objective title").fill("100% production change peer approval");
   await objDrawer.getByLabel("Description").fill("Ensure every production change has an independent review before deploy.");
   await objDrawer.getByLabel("Measurement method").fill("Automated GitHub branch-protection check pass rate across production repos.");
-  await objDrawer.getByLabel("Target date (UTC)").fill("2027-06-30");
+  await objDrawer.getByLabel("Target date").fill("2027-06-30");
   await objDrawer.getByRole("button", { name: "Add objective", exact: true }).click();
   await expect(objDrawer).toHaveCount(0);
   await expect(addObjectiveBtn).toBeFocused();
@@ -2350,7 +2350,7 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   // Switching sections clears stale section-specific query params (version, domain, entry, snapshot, risk, gapKind) while preserving engagementId
   const sectionNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections" });
   await page.goto("/iso-27001?section=soa&version=1&domain=A.7&entry=A.7.1&engagementId=eng-iso-1");
-  await sectionNav.getByRole("link", { name: "Risks", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Risk assessment", exact: true }).click();
   await expect(page).toHaveURL(/section=risks/);
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])(version|domain|entry)=/);
@@ -2368,12 +2368,12 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(traceTable).toContainText("A.8.32 (2022)");
   await markMounted(traceTable, "traceability-table-mounted");
 
-  const inspectTraceBtn = traceTable.getByRole("button", {
-    name: "Inspect traceability chain for Unapproved change reaches production",
+  const inspectTraceBtn = traceTable.getByRole("link", {
+    name: "Unapproved change reaches production",
     exact: true,
   });
-  const inspectTraceRow2Btn = traceTable.getByRole("button", {
-    name: "Inspect traceability chain for Stale privileged access keys",
+  const inspectTraceRow2Btn = traceTable.getByRole("link", {
+    name: "Stale privileged access keys",
     exact: true,
   });
   await inspectTraceBtn.click();
@@ -2383,13 +2383,13 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(traceDrawer).toBeVisible();
   await expect(traceDrawer.getByRole("link", { name: controlChangeMgmt.title })).toHaveAttribute(
     "href",
-    "/controls?control=101&revision=2",
+    "/controls/101?revision=2",
   );
   await expect(traceDrawer.getByRole("link", { name: /A\.8\.32 \(ISO 27001:2022\)/ })).toHaveAttribute(
     "href",
     "/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.32",
   );
-  await expect(traceDrawer.getByRole("link", { name: "Change Management Policy" })).toHaveAttribute("href", "/policies");
+  await expect(traceDrawer.getByRole("link", { name: "Change Management Policy" })).toHaveAttribute("href", "/policies/7");
   await expect(traceDrawer).toContainText("Revision 3");
   await expect(traceDrawer.getByRole("link", { name: "Quarterly change sample review" })).toHaveAttribute(
     "href",
@@ -2695,15 +2695,15 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.2");
   await expect(page.getByRole("heading", { level: 1, name: "Requirements" })).toBeVisible();
-  await expect(page.getByText("Controls mapped", { exact: true })).toBeVisible();
-  await expect(page.getByText("2 of 100 have a control")).toBeVisible();
+  await expect(page.getByText("Requirements with a control", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 of 100", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 ISMS workspace" })).toHaveCount(0);
   await expect(page.getByText("0% ready · 0 of 100 requirements met")).toBeVisible();
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
   await expect(page.getByRole("link", { name: controlUnconfigured.title }).first()).toHaveAttribute(
     "href",
-    "/controls?control=102",
+    "/controls/102",
   );
 
   // C5.3: Clicking "Controls with current evidence" (missing=controls) renders "Evidence not defined" in Readiness.tsx
@@ -2714,7 +2714,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(unconfiguredRow).toContainText("Evidence not defined");
   await expect(unconfiguredRow.getByRole("link", { name: controlUnconfigured.title })).toHaveAttribute(
     "href",
-    "/controls?control=102",
+    "/controls/102",
   );
 });
 
@@ -3043,7 +3043,7 @@ test("omits the stale-data refresh notice when a refetched engagement filter ret
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=overview&engagementId=eng-1");
   const main = page.getByRole("main");
-  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+  await expect(main.getByLabel("ISO 27001 ISMS summary")).toBeVisible();
 
   // Transient 500 keeps Overview visible with a refresh notice carrying the last load time and Retry.
   mode = "500";
@@ -3056,7 +3056,7 @@ test("omits the stale-data refresh notice when a refetched engagement filter ret
   await expect(refreshNotice.locator("time")).toHaveCount(1);
   const refreshRetry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(refreshRetry).toBeVisible();
-  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toBeVisible();
+  await expect(main.getByLabel("ISO 27001 ISMS summary")).toBeVisible();
 
   // Refetch returning 404 for the engagement replaces the body with not-found and shows NO refresh notice.
   mode = "404";
@@ -3069,5 +3069,5 @@ test("omits the stale-data refresh notice when a refetched engagement filter ret
   await expect(main.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(main.locator(".astryx-banner")).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect(main.getByRole("region", { name: "ISMS workspace status", exact: true })).toHaveCount(0);
+  await expect(main.getByLabel("ISO 27001 ISMS summary")).toHaveCount(0);
 });

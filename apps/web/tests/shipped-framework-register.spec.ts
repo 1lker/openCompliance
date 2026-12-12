@@ -120,7 +120,7 @@ test("framework register identifies official vs Open Compliance identifiers and 
     const row = page.getByRole("row").filter({ has: page.getByText(file.name, { exact: true }) });
     const own = file.framework === assigned;
     await expect(row.getByText("Open Compliance identifiers", { exact: true }), file.framework).toHaveCount(own ? 1 : 0);
-    await expect(row.getByText("Official identifiers", { exact: true }), file.framework).toHaveCount(own ? 0 : 1);
+    await expect(row.getByText("Official identifiers", { exact: true }), file.framework).toHaveCount(0);
   }
 
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("UK");
@@ -156,13 +156,14 @@ test("activates shipped packs with mappable parents and assigned identifiers and
 
     await page.goto("/?view=frameworks");
     await page.getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
-    await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: "Activate framework" }).click();
+    await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: `Activate ${file.name}` }).click();
     await notifications(page).getByRole("link", { name: "View" }).click();
     await expect(page).toHaveURL(new RegExp(`pack=shipped%2F${file.framework}%2F${escape(file.edition)}(&|$)`));
     expect(writes.at(-1)).toEqual({ framework, body: expect.objectContaining({ workspaceId: operator.workspaceId, active: true }) });
 
     await expect(page.getByRole("heading", { name: file.name, level: 1 })).toBeVisible();
-    await expect(page.getByText(framework === assigned ? "Open Compliance identifiers" : "Official identifiers", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("Open Compliance identifiers", { exact: true })).toHaveCount(framework === assigned ? 1 : 0);
+    await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("treeitem")).toHaveCount(file.requirements.length);
     await page.getByRole("radio", { name: "No control" }).click();
     await expect(page.getByRole("status").filter({ hasText: /requirements$/ })).toHaveText(`${mappable.length} requirements`);

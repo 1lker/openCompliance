@@ -738,7 +738,8 @@ test(
     await expect(screeningItem).toHaveCount(0);
 
     await setViewportAndWait(page, COMPACT);
-    await expect(page.getByRole("link", { name: "Back to requirements", exact: true })).toBeVisible();
+    await expect(page.getByRole("tree")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true })).toBeVisible();
     await expectSplitResizeControl(page, "Resize selected requirement", COMPACT.width);
 
     await setViewportAndWait(page, DESKTOP);
@@ -786,7 +787,7 @@ test(
       .click();
     await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tree")).toHaveCount(0);
-    const backLink = page.getByRole("link", { name: "Back to requirements", exact: true });
+    const backLink = page.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true });
     await expect(backLink).toBeVisible();
     const detailBox = await page.getByRole("complementary", { name: "Selected requirement" }).boundingBox();
     expect(detailBox?.width ?? 0).toBeGreaterThanOrEqual(320);
@@ -837,7 +838,7 @@ test(
     await expect(detail.getByText("Not met", { exact: true })).toBeInViewport({ ratio: 1 });
     await expect(search).toBeHidden();
 
-    await detail.getByRole("link", { name: "Back to requirements", exact: true }).click();
+    await detail.getByRole("navigation", { name: "Requirement navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
     await expect(search).toBeVisible();
     await expect(node).toBeFocused();
   },
