@@ -407,7 +407,7 @@ export function DataSubjectRequestsPage({
     {
       key: "request",
       header: "Request",
-      width: proportional(2.6, { minWidth: 260 }),
+      width: proportional(2.6, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines>
           <Link
@@ -440,26 +440,26 @@ export function DataSubjectRequestsPage({
     {
       key: "owner",
       header: "Owner",
-      width: proportional(1.1, { minWidth: 140 }),
+      width: proportional(1.1, { minWidth: 0 }),
       renderCell: (row) => ownerField(row),
     },
     {
       key: "queueState",
       header: "Status",
-      width: proportional(1.0, { minWidth: 145 }),
+      width: proportional(1.0, { minWidth: 0 }),
       renderCell: (row) => <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />,
     },
     {
       key: "deadline",
       header: "Statutory deadline",
-      width: proportional(1.1, { minWidth: 155 }),
+      width: proportional(1.1, { minWidth: 0 }),
       renderCell: (row) => <DsrDeadlineText request={row} />,
     },
     ...(wide
       ? [{
         key: "verification",
         header: "Verification",
-        width: proportional(1.0, { minWidth: 145 }),
+        width: proportional(1.0, { minWidth: 0 }),
         renderCell: (row: DataSubjectRequestSummary) => (
           <DsrVerificationText status={row.identityVerificationStatus} />
         ),
