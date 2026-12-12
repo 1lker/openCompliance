@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { memberPage } from "./support/personPicker";
 import { person } from "./support/people";
 
 type FrameworkRef = { id: string; name: string };
@@ -201,4 +202,132 @@ test("filters the controls register by framework, shows the total, and opens an 
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL("/controls/16?from=framework%3D202");
   await expect(page.getByRole("heading", { level: 1, name: overdueControl.title })).toBeVisible();
+});
+
+test("keeps the bulk request evidence draft open on 403, 401, and scope errors until retried or dismissed", async ({ page }) => {
+  let sessionStatus: 200 | 401 = 200;
+  let postMode: "403" | "401" | "scope" | "201" = "403";
+  const submittedPayloads: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/session", (route) => {
+    if (sessionStatus === 401) {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName!]]) }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({
+      json: {
+        access: operator,
+        controls: pageOneAll.slice(0, 2),
+        nextBefore: null,
+        hasMore: false,
+        totalCount: 2,
+        owners: [priya],
+        frameworks: [iso27001, soc2],
+      },
+    });
+  });
+  await page.route("**/api/controls/evidence-requests", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as {
+      controlIds: string[];
+      assigneeMemberId: string;
+      prompt: string;
+      dueOn: string;
+    };
+    submittedPayloads.push(body);
+    if (postMode === "403") {
+      return route.fulfill({ status: 403, json: { error: "forbidden" } });
+    }
+    if (postMode === "401") {
+      return route.fulfill({ status: 401, json: { error: "unauthenticated" } });
+    }
+    if (postMode === "scope") {
+      return route.fulfill({
+        status: 201,
+        json: {
+          access: { ...operator, workspaceId: "other-workspace" },
+          requests: [],
+        },
+      });
+    }
+    const created = body.controlIds.map((controlId, index) => {
+      const control = pageOneAll.find((item) => item.id === controlId)!;
+      return {
+        id: String(900 + index),
+        controlId,
+        controlRevision: control.revision,
+        controlTitle: control.title,
+        prompt: body.prompt,
+        assigneeMemberId: body.assigneeMemberId,
+        assigneeActive: true,
+        assignee: priya,
+        dueOn: body.dueOn,
+        requestedAt: "2026-12-12T12:00:00Z",
+        requestedByMemberId: operator.memberId,
+        requestedBy: priya,
+        overdue: false,
+        status: "open",
+        submission: null,
+      };
+    });
+    return route.fulfill({ status: 201, json: { access: operator, requests: created } });
+  });
+
+  await page.goto("/controls");
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(table).toBeVisible();
+
+  await table.getByRole("checkbox", { name: overdueControl.title }).check();
+  await table.getByRole("checkbox", { name: pageOneAll[1]!.title }).check();
+  await page.getByRole("button", { name: "Request evidence", exact: true }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await drawer.getByLabel("Evidence requested").fill("Provide Q4 privileged access export.");
+  await drawer.getByLabel("Due date (UTC)").fill("2030-01-20");
+
+  const formAlert = drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
+
+  // 1. 403 keeps the drawer open with typed input intact.
+  await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(formAlert).toBeVisible();
+  await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
+  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("2030-01-20");
+
+  // 2. 401 keeps the drawer open with typed input intact.
+  sessionStatus = 401;
+  postMode = "401";
+  await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(formAlert).toBeVisible();
+  await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
+  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("2030-01-20");
+
+  // 3. Scope error keeps the drawer open with typed input intact.
+  sessionStatus = 200;
+  postMode = "scope";
+  await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByLabel("Evidence requested")).toHaveValue("Provide Q4 privileged access export.");
+  await expect(drawer.getByLabel("Due date (UTC)")).toHaveValue("2030-01-20");
+
+  // 4. Retrying once access is valid sends the preserved draft cleanly.
+  postMode = "201";
+  await drawer.getByRole("button", { name: "Send 2 requests", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(submittedPayloads.at(-1)).toMatchObject({
+    controlIds: [overdueControl.id, pageOneAll[1]!.id],
+    assigneeMemberId: priya.id,
+    prompt: "Provide Q4 privileged access export.",
+    dueOn: "2030-01-20",
+  });
 });

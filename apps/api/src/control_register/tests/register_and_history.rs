@@ -1337,6 +1337,59 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     .await;
     assert_eq!(status, StatusCode::CREATED, "{req}");
 
+    // Link two policies to c1 and retire one without unlinking it; sectionCounts.policies counts only active policies.
+    const POLICIES: &str = "/api/program/policies";
+    for (req_id, title, retire) in [
+        ("fw-pol-active", "Access control policy", false),
+        ("fw-pol-retired", "Legacy access policy", true),
+    ] {
+        let (status, created_policy) = call(
+            &app,
+            POLICIES,
+            Some(&alice),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "alice",
+                "requestId": req_id,
+                "title": title,
+                "content": "Access to production systems is reviewed quarterly.",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created_policy}");
+        let policy_id = created_policy["revision"]["policyId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (status, linked_policy) = call(
+            &app,
+            &format!("{POLICIES}/{policy_id}/controls"),
+            Some(&alice),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "alice",
+                "requestId": format!("link-{req_id}"),
+                "controlIds": [&c1],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{linked_policy}");
+        if retire {
+            let (status, retired_policy) = call(
+                &app,
+                &format!("{POLICIES}/{policy_id}/retire"),
+                Some(&alice),
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": "alice",
+                    "requestId": format!("retire-{req_id}"),
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{retired_policy}");
+        }
+    }
+
     // Unfiltered list: totalCount = 3, active workspace frameworks = [SOC 2], next_review_asc puts overdue c1 first.
     let (status, all) = call(
         &app,
@@ -1368,6 +1421,7 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
         json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
     );
     assert_eq!(first["sectionCounts"]["frameworkRequirements"], 1);
+    assert_eq!(first["sectionCounts"]["policies"], 1);
     assert_eq!(first["sectionCounts"]["openEvidenceRequests"], 1);
     assert!(first["sectionCounts"]["activityEvents"].as_i64().unwrap() >= 3);
 
