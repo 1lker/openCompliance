@@ -362,11 +362,12 @@ function actionLabels(header: Locator) {
 }
 
 async function openNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH) {
-    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  return page.getByRole("dialog", { name: "Navigation", exact: true });
+  const nav = (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH
+    ? page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    : (await page.getByRole("button", { name: "Open navigation", exact: true }).click(),
+      page.getByRole("dialog", { name: "Navigation", exact: true }));
+  await expect(nav.getByRole("group").getByRole("link").first()).toBeVisible();
+  return nav;
 }
 
 const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;
