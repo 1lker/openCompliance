@@ -10,6 +10,7 @@ import {
   operator,
   priya,
 } from "./support/activityMocks";
+import { revealFilterCombobox } from "./support/filterBar";
 
 const scopePath = /\/api\/program\/scope(?:\?|$)/;
 
@@ -122,12 +123,12 @@ function activityTable(page: Page) {
   return page.getByRole("table", { name: "Activity events", exact: true });
 }
 
-function recordTypeCombobox(page: Page) {
-  return page.getByRole("combobox", { name: /^Record type/ });
+async function recordTypeCombobox(page: Page) {
+  return revealFilterCombobox(page, /^Record type/);
 }
 
-function recordCombobox(page: Page) {
-  return page.getByRole("combobox", { name: /^Record(?! type)/ });
+async function recordCombobox(page: Page) {
+  return revealFilterCombobox(page, /^Record(?! type)/);
 }
 
 function retryButtonInMain(page: Page) {
@@ -235,11 +236,11 @@ test("picks active and retired scope entries across scope pages and pages throug
   await expect(table).not.toContainText("Legacy Payroll");
 
   // Selecting Record type = Scope entry loads all active and retired scope entries across pages.
-  await recordTypeCombobox(page).click();
+  await (await recordTypeCombobox(page)).click();
   await page.getByRole("option", { name: "Scope entry", exact: true }).click();
   await expect(page).toHaveURL(/recordType=scope_entry/);
 
-  const recordPicker = recordCombobox(page);
+  const recordPicker = await recordCombobox(page);
   await expect(recordPicker).toBeVisible();
   await expect(recordPicker).not.toContainText(/loading/i);
   await recordPicker.click();
@@ -357,11 +358,11 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await page.goto("/activity");
     await expect(activityTable(page)).toContainText("Loaded Page Scope");
 
-    await recordTypeCombobox(page).click();
+    await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Scope entry", exact: true }).click();
 
     const retry = retryButtonInMain(page);
-    const recordPicker = recordCombobox(page);
+    const recordPicker = await recordCombobox(page);
     await expect(retry).toBeVisible();
     await expect(retry).toBeEnabled();
     await expect(recordPicker).toHaveAttribute("aria-invalid", "true");
@@ -485,11 +486,11 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await page.goto("/activity");
     await expect(activityTable(page)).toContainText("Loaded Page Scope");
 
-    await recordTypeCombobox(page).click();
+    await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Scope entry", exact: true }).click();
 
     const retry = retryButtonInMain(page);
-    const recordPicker = recordCombobox(page);
+    const recordPicker = await recordCombobox(page);
 
     // 1. Omitting nextBefore fails closed in 1 request without committing partial entries.
     await expect(retry).toBeVisible();
@@ -607,20 +608,20 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect(activityTable(page)).toContainText("Quarterly access review");
 
     // Start walking scope pages and wait until page 1 is in flight.
-    await recordTypeCombobox(page).click();
+    await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Scope entry", exact: true }).click();
     await pageOneInFlight.promise;
     expect(scopeRequests).toHaveLength(1);
 
     // Switch Record type away while page 1 is still pending: the in-flight scope walk aborts at once.
-    await recordTypeCombobox(page).click();
+    await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Control", exact: true }).click();
     await expect(page).toHaveURL(/recordType=control/);
     await expect.poll(() => pageOneAborted).toBe(true);
 
     // Release the stalled route handler and verify page 2 was never requested and Control choices load cleanly.
     releasePageOne.resolve();
-    const recordPicker = recordCombobox(page);
+    const recordPicker = await recordCombobox(page);
     await expect(recordPicker).toBeVisible();
     await expect(recordPicker).not.toContainText(/loading/i);
     await recordPicker.click();
@@ -681,14 +682,14 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect(activityTable(page)).toContainText("Quarterly access review");
     const sessionsBeforeMismatch = sessionRequests;
 
-    await recordTypeCombobox(page).click();
+    await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Scope entry", exact: true }).click();
 
     await expect.poll(() => sessionRequests).toBeGreaterThan(sessionsBeforeMismatch);
     await expect(activityTable(page)).toContainText("Other workspace control review");
     await expect(retryButtonInMain(page)).toHaveCount(0);
 
-    const recordPicker = recordCombobox(page);
+    const recordPicker = await recordCombobox(page);
     await expect(recordPicker).toBeVisible();
     await expect(recordPicker).not.toContainText(/loading/i);
     await expect(recordPicker).not.toHaveAttribute("aria-invalid", "true");
@@ -731,7 +732,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await expect(activityTable(page)).toContainText("Quarterly access review");
     const sessionsBefore403 = sessionRequests;
 
-    await recordTypeCombobox(page).click();
+    await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Scope entry", exact: true }).click();
 
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
@@ -745,7 +746,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await page.goto("/activity");
     await expect(activityTable(page)).toContainText("Quarterly access review");
 
-    await recordTypeCombobox(page).click();
+    await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Scope entry", exact: true }).click();
 
     await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();

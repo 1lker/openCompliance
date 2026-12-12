@@ -82,6 +82,12 @@
   }
 }
 
+@media (width < 40rem) {
+  .oc-filter-bar-item:not(:has([role="radiogroup"])) > * {
+    inline-size: 100%;
+  }
+}
+
 /*
  * R2/R3: Pinned LayoutHeader shows no divider at rest (scrollTop === 0), and adds an opaque
  * canvas background plus a quiet 1 px bottom hairline only while scrolled (zero layout shift).

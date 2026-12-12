@@ -496,7 +496,7 @@ export default function ConnectorTable({
   const actions: TableColumn<ConnectorRow> = {
     key: "actions",
     header: <VisuallyHidden>Actions</VisuallyHidden>,
-    width: pixel(56),
+    width: pixel(layout === "narrow" ? 72 : 56),
     align: "end",
     renderCell: (row) => {
       if (row.kind !== "inventory") return false;
