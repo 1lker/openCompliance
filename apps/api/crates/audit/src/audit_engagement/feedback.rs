@@ -10,18 +10,24 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Utc};
+use serde_json::{Map, json};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 
 use super::{
-    AuditSelection, AuditTarget,
+    AuditEngagement, AuditSelection, AuditTarget,
     document_versions::{self, DownloadVariant, DownloadVariantQuery, DownloadableDocument},
     engagement_in_scope, event, team,
 };
 use crate::{
-    ApiError, AppError, AppState, ErrorCode, access,
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    capabilities::Capability,
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+    },
     people, valid_id,
     validation::positive_id,
 };
@@ -354,9 +360,101 @@ pub async fn record(
         AuditTarget::Feedback(&id, &stored.id),
     )
     .await?;
+    if member.workspace_id != access::DEMO_WORKSPACE {
+        emit_feedback_notification(&mut tx, &member, &engagement, kind, follow_up_id, &stored)
+            .await?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut stored]);
     Ok((StatusCode::CREATED, Json(stored)))
+}
+
+fn follow_up_link(engagement_id: &str, follow_up_id: &str) -> String {
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("engagement", engagement_id)
+        .append_pair("followUp", follow_up_id)
+        .finish();
+    format!("/audits/engagements?{query}")
+}
+
+async fn emit_feedback_notification(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    engagement: &AuditEngagement,
+    kind: AuditFeedbackKind,
+    follow_up_id: Option<i64>,
+    stored: &AuditFeedbackEvent,
+) -> Result<(), AppError> {
+    let mut payload = Map::new();
+    payload.insert("engagementId".to_owned(), json!(engagement.id));
+    payload.insert("engagementTitle".to_owned(), json!(engagement.title));
+
+    let (event_kind, dedupe_key, target_id, recipient_scope, turn_state) = match kind {
+        AuditFeedbackKind::Disposition => return Ok(()),
+        AuditFeedbackKind::FollowUp => (
+            NotificationEventKind::AuditorFollowUp,
+            format!("engagement_follow_up:{}:opened", stored.id),
+            stored.id.clone(),
+            RecipientScope::capability(Capability::ProgramManagement),
+            FollowUpTurnState::WaitingOnOperator,
+        ),
+        AuditFeedbackKind::Response => {
+            if !matches!(
+                engagement.state,
+                team::EngagementState::Released | team::EngagementState::InReview
+            ) || engagement.active_reviewers <= 0
+            {
+                return Ok(());
+            }
+            let parent = follow_up_id
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| stored.id.clone());
+            payload.insert("eventId".to_owned(), json!(stored.id));
+            (
+                NotificationEventKind::AuditorReply,
+                format!("engagement_follow_up:{parent}:response:{}", stored.id),
+                parent,
+                RecipientScope::engagement_reviewers(&engagement.id),
+                FollowUpTurnState::WaitingOnReviewer,
+            )
+        }
+        AuditFeedbackKind::Resolution => {
+            let parent = follow_up_id
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| stored.id.clone());
+            payload.insert("eventId".to_owned(), json!(stored.id));
+            (
+                NotificationEventKind::AuditorResolved,
+                format!("engagement_follow_up:{parent}:resolved"),
+                parent,
+                RecipientScope::capability(Capability::ProgramManagement),
+                FollowUpTurnState::Resolved,
+            )
+        }
+    };
+
+    payload.insert("followUpId".to_owned(), json!(target_id));
+    payload.insert("turnState".to_owned(), json!(turn_state));
+
+    let target = NotificationTarget::new(
+        "engagement_follow_up",
+        &target_id,
+        &engagement.title,
+        follow_up_link(&engagement.id, &target_id),
+    );
+    let event = NewNotificationEvent::new(
+        &member.workspace_id,
+        event_kind,
+        dedupe_key,
+        target,
+        recipient_scope,
+    )
+    .with_actor(&member.member_id)
+    .with_payload(payload);
+    notification_events::emit(tx, event)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(())
 }
 
 #[derive(FromRow)]
