@@ -258,7 +258,6 @@ export function ReviewerFeedbackDrawers({
       <FormDrawer
         title="Record disposition"
         subtitle={dispositionSubtitle}
-        size="wide"
         isOpen={activeDrawer === "disposition"}
         onClose={closeDisposition}
         onSubmit={() => void submitDisposition()}
@@ -297,7 +296,6 @@ export function ReviewerFeedbackDrawers({
       <FormDrawer
         title="Open follow-up question"
         subtitle={followUpSubtitle}
-        size="wide"
         isOpen={activeDrawer === "follow_up"}
         onClose={closeFollowUp}
         onSubmit={() => void submitFollowUp()}
@@ -309,7 +307,6 @@ export function ReviewerFeedbackDrawers({
       >
         <TextArea
           label="Follow-up prompt"
-          description="Request clarification from the operator on this selected item."
           value={prompt}
           onChange={setPrompt}
           isRequired

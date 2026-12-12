@@ -741,7 +741,7 @@ test("shows a reviewer with nothing assigned one empty state and no empty list",
 
   await page.goto("/?view=engagements");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(1);
+  await expect(page.getByText("No audits yet.")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Engagements", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
 });

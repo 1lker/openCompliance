@@ -657,7 +657,8 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
   await expect(peekAlert).toBeVisible();
   await firstPeek.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(peekAlert).toHaveCount(0);
-  await expect(firstPeek.getByRole("link", { name: "Selected evidence", exact: true })).toBeVisible();
+  await expect(firstPeek).toContainText("1 evidence item");
+  await expect(firstPeek.getByRole("link", { name: "Open full record", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(firstPeek).toHaveCount(0);
 

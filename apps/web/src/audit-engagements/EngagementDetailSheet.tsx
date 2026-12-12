@@ -6,7 +6,6 @@ import { useAnnounce } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -2080,33 +2079,7 @@ export function EngagementDetailSheet({
                           .filter((entry) => entry.turnState !== "resolved")
                         : [];
                       const firstOpenFollowUp = itemOpenFollowUps[0];
-                      const supportingItems = [
-                        itemDisposition ? (
-                          <DispositionText
-                            key="disposition"
-                            disposition={itemDisposition.disposition}
-                          />
-                        ) : false,
-                        firstOpenFollowUp ? (
-                          <Link
-                            key="follow-up"
-                            href={engagementHref({
-                              engagementId: engagement.id,
-                              section: "feedback",
-                              followUpId: firstOpenFollowUp.id,
-                            })}
-                            hasUnderline
-                            onClick={(event) => {
-                              if (!isPlainLinkClick(event)) return;
-                              event.preventDefault();
-                              onOpenFollowUp(firstOpenFollowUp.id);
-                            }}
-                          >
-                            {firstOpenFollowUp.turnState === "waiting_on_reviewer"
-                              ? "Answered follow-up"
-                              : "Open follow-up"}
-                          </Link>
-                        ) : false,
+                      const metaItems = [
                         selfReported ? SELF_REPORTED : false,
                         redaction ? (
                           <Fragment key="redacted-digest">
@@ -2133,52 +2106,58 @@ export function EngagementDetailSheet({
                         : isWithdrawn && selection.withdrawnReason
                           ? `Reason: ${selection.withdrawnReason}`
                           : null;
-                      const hasDetails = supportingItems.length > 0 || bodyLine !== null;
+                      const followUpLink = firstOpenFollowUp ? (
+                        <Link
+                          href={engagementHref({
+                            engagementId: engagement.id,
+                            section: "feedback",
+                            followUpId: firstOpenFollowUp.id,
+                          })}
+                          onClick={(event) => {
+                            if (!isPlainLinkClick(event)) return;
+                            event.preventDefault();
+                            onOpenFollowUp(firstOpenFollowUp.id);
+                          }}
+                        >
+                          {firstOpenFollowUp.turnState === "waiting_on_reviewer"
+                            ? "Answered follow-up"
+                            : "Open follow-up"}
+                        </Link>
+                      ) : null;
+                      const hasBody = followUpLink !== null || bodyLine !== null;
                       return (
-                        <ListItem
+                        <ListRow
                           key={key}
-                          label={hideReviewerOpen ? (
-                            <Text>{label}</Text>
-                          ) : (
-                            <Link
-                              href={engagementHref({ engagementId: engagement.id, section: "evidence", item: selection })}
-                              aria-current={selected ? "true" : undefined}
-                              onClick={(event) => {
-                                if (!isPlainLinkClick(event)) return;
-                                event.preventDefault();
-                                inspectPinnedSelection(selection);
-                              }}
-                            >
-                              {label}
-                            </Link>
-                          )}
-                          description={hasDetails ? (
+                          title={label}
+                          status={itemDisposition ? <DispositionText disposition={itemDisposition.disposition} /> : undefined}
+                          meta={metaItems.length > 0 ? <InlineFacts items={metaItems} /> : undefined}
+                          body={hasBody ? (
                             <TightStack>
-                              {supportingItems.length > 0 && <InlineFacts items={supportingItems} />}
+                              {followUpLink}
                               {bodyLine && <Text color="secondary">{bodyLine}</Text>}
                             </TightStack>
                           ) : undefined}
-                          endContent={(selected || showWithdrawMenu) ? (
-                            <InlineRow>
-                              {selected && <Text type="supporting" color="secondary">Selected</Text>}
-                              {showWithdrawMenu && (
-                                <MoreMenu
-                                  ref={(el) => {
-                                    if (el) selectionMenuRefs.current.set(key, el);
-                                    else selectionMenuRefs.current.delete(key);
-                                  }}
-                                  label={`More actions for ${label}`}
-                                  alignment="end"
-                                  items={[
-                                    {
-                                      label: "Withdraw access",
-                                      variant: "destructive",
-                                      onClick: () => openWithdrawSelection(selection),
-                                    },
-                                  ]}
-                                />
-                              )}
-                            </InlineRow>
+                          href={hideReviewerOpen
+                            ? undefined
+                            : engagementHref({ engagementId: engagement.id, section: "evidence", item: selection })}
+                          onActivate={hideReviewerOpen ? undefined : () => inspectPinnedSelection(selection)}
+                          isCurrent={selected}
+                          menu={showWithdrawMenu ? (
+                            <MoreMenu
+                              ref={(el) => {
+                                if (el) selectionMenuRefs.current.set(key, el);
+                                else selectionMenuRefs.current.delete(key);
+                              }}
+                              label={`More actions for ${label}`}
+                              alignment="end"
+                              items={[
+                                {
+                                  label: "Withdraw access",
+                                  variant: "destructive",
+                                  onClick: () => openWithdrawSelection(selection),
+                                },
+                              ]}
+                            />
                           ) : undefined}
                         />
                       );

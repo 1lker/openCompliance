@@ -991,7 +991,7 @@ test(
       invitedTeamRow.locator(".oc-person"),
       invitedTeamRow,
       "Priya Shah",
-      ["Lead · Invited, not signed in yet"],
+      ["Lead", "Invited, not signed in yet"],
     );
     const removedTeamRow = teamRegion.getByRole("listitem").filter({ hasText: "Mina Kaya" });
     await expectPersonAndSecondaryUnclipped(

@@ -166,7 +166,7 @@ export function DispositionSection({
                 <InlineRow>
                   <Link
                     href={pinnedCheckEngagementHref(entry.engagementId, review.checkId, entry.evidenceRevisionDigest)}
-                    hasUnderline
+                    color="inherit"
                   >
                     {entry.engagementTitle}
                   </Link>

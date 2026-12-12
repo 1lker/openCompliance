@@ -132,7 +132,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Invite reviewer" subtitle="They see this engagement once it is released, until its access ends." size="wide"
+    <FormDrawer isOpen={isOpen} title="Invite reviewer" subtitle="They see this engagement once it is released, until its access ends."
       onClose={onClose} onSubmit={submit} submitLabel="Invite reviewer" isSubmitting={busy}
       isDirty={memberId !== undefined || displayName !== "" || contactEmail !== "" || oidcSubject !== "" || lead}
       isSubmitDisabled={directory.status !== "ready" || disabledReason !== undefined}
