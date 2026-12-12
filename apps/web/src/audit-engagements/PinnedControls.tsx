@@ -1,8 +1,7 @@
-import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { Fragment } from "react";
 import { DateText } from "../ui/DateText";
-import { InlineFacts, Rows, TightStack } from "../ui/layout";
+import { formatDate } from "../ui/format";
+import { InlineFacts, ListRow, Rows } from "../ui/layout";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -42,39 +41,36 @@ export default function PinnedControls({
             && activeControl.controlId === control.controlId
             && activeControl.revision === control.revision,
           );
+          const metaTitle = [
+            `Revision ${control.revision}`,
+            applicabilityLabel(control.applicability),
+            `Next review ${formatDate(control.nextReviewOn)}`,
+            control.owner ? personName(control.owner) : null,
+          ].filter(Boolean).join(" · ");
           return (
-            <ListItem
+            <ListRow
               key={`${control.controlId}:${control.revision}`}
-              align="start"
-              label={control.title}
-              description={
-                <TightStack>
-                  <InlineFacts
-                    items={[
-                      `Revision ${control.revision}`,
-                      applicabilityLabel(control.applicability),
-                      <Fragment key="review">Next review <DateText value={control.nextReviewOn} /></Fragment>,
-                      control.owner ? <bdi key="owner">{personName(control.owner)}</bdi> : false,
-                    ]}
-                  />
-                  {disposition && (
-                    <DispositionText
-                      disposition={disposition.disposition}
-                      reviewer={disposition.reviewerName}
-                    />
-                  )}
-                </TightStack>
-              }
-              endContent={onInspect ? (
-                <Button
-                  label={`Inspect ${control.title}, revision ${control.revision}`}
-                  variant="ghost"
-                  aria-current={selected ? "true" : undefined}
-                  onClick={() => onInspect(control)}
-                >
-                  Inspect
-                </Button>
+              title={control.title}
+              status={disposition ? (
+                <DispositionText
+                  disposition={disposition.disposition}
+                  reviewer={disposition.reviewerName}
+                />
               ) : undefined}
+              meta={(
+                <InlineFacts
+                  items={[
+                    `Revision ${control.revision}`,
+                    applicabilityLabel(control.applicability),
+                    <Fragment key="review">Next review <DateText value={control.nextReviewOn} /></Fragment>,
+                    control.owner ? <bdi key="owner">{personName(control.owner)}</bdi> : false,
+                  ]}
+                />
+              )}
+              metaTitle={metaTitle}
+              onActivate={onInspect ? () => onInspect(control) : undefined}
+              activateLabel={onInspect ? `Inspect ${control.title}, revision ${control.revision}` : undefined}
+              isCurrent={selected}
             />
           );
         })}

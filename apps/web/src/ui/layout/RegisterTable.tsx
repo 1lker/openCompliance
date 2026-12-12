@@ -23,6 +23,7 @@ import {
   WideRegisterProvider,
 } from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
+import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 import "../ui.css";
 
 const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -100,6 +101,14 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
 type SavedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & {
   "data-oc-recently-saved"?: "true";
 };
+
+function findPrimaryRowTarget(row: HTMLTableRowElement): HTMLElement | null {
+  const titleCell = row.querySelector<HTMLTableCellElement>(":scope > td:not(.oc-selection-cell)");
+  if (!titleCell) return null;
+  return titleCell.querySelector<HTMLElement>(
+    'a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled])',
+  );
+}
 
 function getRowId<T extends Record<string, unknown>>(
   item: T,
@@ -701,6 +710,28 @@ export function RegisterTable<T extends Record<string, unknown>>({
         }),
       };
     }
+    // R5: The whole register row is the target; clicking non-interactive space activates the row's
+    // primary link or trigger without breaking text selection, checkboxes, cell links, or row menus.
+    nextPlugins.ocRowClick = {
+      rowModel: "flat",
+      transformBodyRow(props) {
+        const prevOnClick = props.htmlProps.onClick;
+        return {
+          ...props,
+          htmlProps: {
+            ...props.htmlProps,
+            onClick: (event) => {
+              const row = event.currentTarget;
+              if (isSyntheticRowDelegation(row)) return;
+              prevOnClick?.(event);
+              const target = findPrimaryRowTarget(row);
+              if (!target) return;
+              activateRowTarget(event, row, target);
+            },
+          },
+        };
+      },
+    };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
   }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, stacked, kind]);
 

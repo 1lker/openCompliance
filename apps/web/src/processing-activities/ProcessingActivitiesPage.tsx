@@ -7,7 +7,6 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -18,12 +17,14 @@ import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   FilterBar,
+  FilterSelector,
   InlineFacts,
   InlineRow,
   ItemLines,
   Page,
   PageFailure,
   RegisterTable,
+  RowHoverActions,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -43,6 +44,7 @@ import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityPeek, { type PeekAction } from "./ProcessingActivityPeek";
 import {
+  ActivityLifecycleText,
   ActivityReviewText,
   DpiaStatusText,
   MissingLegalBasisText,
@@ -120,10 +122,9 @@ function activityCountText(
   return `${base} · newest first`;
 }
 
-function activitySupportingFacts(activity: ProcessingActivity, includeRoleAndOwner: boolean): ReactNode[] {
-  const parts: ReactNode[] = [];
-  if (includeRoleAndOwner) {
-    parts.push(processingRoleLabels[activity.role]);
+function activitySupportingFacts(activity: ProcessingActivity, includeOwner: boolean): ReactNode[] {
+  const parts: ReactNode[] = [processingRoleLabels[activity.role]];
+  if (includeOwner) {
     parts.push(activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL);
   }
   if (activity.legalBasis) parts.push(legalBasisLabels[activity.legalBasis]);
@@ -132,7 +133,7 @@ function activitySupportingFacts(activity: ProcessingActivity, includeRoleAndOwn
   }
   if (activity.specialCategories) parts.push("Sensitive data");
   if (activity.largeScale) parts.push("Large scale");
-  if (activity.status === "retired") parts.push("Retired");
+  if (activity.status === "retired") parts.push(<ActivityLifecycleText key="retired" status="retired" />);
   return parts;
 }
 
@@ -333,7 +334,7 @@ export default function ProcessingActivitiesPage({
                 : activity.role === "controller"
                   ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" />
                   : null,
-              activity.status === "retired" ? "Retired" : null,
+              activity.status === "retired" ? <ActivityLifecycleText key="retired" status="retired" /> : null,
             ]}
           />
           <InlineRow>
@@ -374,15 +375,9 @@ export default function ProcessingActivitiesPage({
     ...(!compact
       ? [
           {
-            key: "role",
-            header: "Role",
-            width: proportional(1.15, { minWidth: 110 }),
-            renderCell: (activity: ProcessingActivity) => <Text>{processingRoleLabels[activity.role]}</Text>,
-          },
-          {
             key: "owner",
             header: "Owner",
-            width: proportional(1.4, { minWidth: 135 }),
+            width: proportional(1.3, { minWidth: 0 }),
             renderCell: (activity: ProcessingActivity) => <Person person={activity.ownerActive ? activity.owner : null} />,
           },
         ]
@@ -390,7 +385,7 @@ export default function ProcessingActivitiesPage({
     {
       key: "dpia",
       header: "DPIA",
-      width: proportional(compact ? 1.3 : 1.5, { minWidth: 165 }),
+      width: proportional(compact ? 1.3 : 1.45, { minWidth: 0 }),
       renderCell: (activity) => (
         <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
       ),
@@ -398,19 +393,22 @@ export default function ProcessingActivitiesPage({
     {
       key: "review",
       header: "Next review",
-      width: proportional(compact ? 1.5 : 1.7, { minWidth: 170 }),
+      width: proportional(compact ? 1.5 : 1.55, { minWidth: 0 }),
       renderCell: (activity) => <ActivityReviewText activity={activity} />,
     },
     {
       key: "actions",
       header: <VisuallyHidden>Actions</VisuallyHidden>,
-      width: pixel(96),
+      width: pixel(56),
+      align: "end",
       renderCell: (activity) => (
-        <MoreMenu
-          label={`More actions for ${activity.name}`}
-          alignment="end"
-          items={rowMenuItems(activity)}
-        />
+        <RowHoverActions>
+          <MoreMenu
+            label={`More actions for ${activity.name}`}
+            alignment="end"
+            items={rowMenuItems(activity)}
+          />
+        </RowHoverActions>
       ),
     },
   ];
@@ -557,10 +555,11 @@ export default function ProcessingActivitiesPage({
           })}
       />
 
-      <Selector
+      <FilterSelector
         label="Lifecycle status"
         isLabelHidden
         value={route.status}
+        defaultValue="active"
         options={[
           { value: "active", label: "Active" },
           { value: "retired", label: "Retired" },

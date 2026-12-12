@@ -174,7 +174,7 @@ function TestsTable({
       width: proportional(1),
       renderCell: (test) => (
         <ItemLines
-          lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
           body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
@@ -198,7 +198,7 @@ function TestsTable({
       width: proportional(2.1, { minWidth: 0 }),
       renderCell: (test) => (
         <ItemLines
-          lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
           body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
@@ -270,13 +270,10 @@ function IdentityCenterScopeRegion() {
         {IDENTITY_CENTER_SETTINGS.map((item) => (
           <ListItem
             key={item.ruleId}
+            href={testRecordHref(item.ruleId, "settings")}
             align="first-line"
-            label={(
-              <Link href={testRecordHref(item.ruleId, "settings")} hasUnderline>
-                {item.label}
-              </Link>
-            )}
-            description={<Text color="secondary">{item.summary}</Text>}
+            label={item.label}
+            description={item.summary}
           />
         ))}
       </Rows>

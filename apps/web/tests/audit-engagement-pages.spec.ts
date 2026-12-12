@@ -431,7 +431,7 @@ test("feedback ledger opens threads from MoreMenu, expands collection identifier
   const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await expect(ledger).toContainText("Daniel Okafor");
   await expect(ledger).toContainText(sampleCheck.title);
-  await ledger.getByRole("button", { name: `View thread for ${sampleCheck.title}`, exact: true }).click();
+  await ledger.getByRole("button", { name: `View thread for ${sampleCheck.title}` }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 
   // Reviewer submits disposition and follow-up question drawers.

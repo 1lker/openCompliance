@@ -71,7 +71,7 @@ export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | n
           {canOpenEvidence ? (
             <Link
               href={workspaceHref("evidence", { result })}
-              hasUnderline
+              color="inherit"
               label={`${resultWords[result]}: ${count} of ${total} ${noun}`}
             >
               <CountText count={count} total={total} noun={noun} />

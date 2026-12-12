@@ -85,7 +85,7 @@ function homeHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
 }
 
-test("names the nearest open audit engagement milestone in Home's description", async ({ page }) => {
+test("names the nearest open audit engagement milestone on Home", async ({ page }) => {
   await routeHome(page, operator, {
     engagementId: "eng-2026-soc2",
     engagementTitle: "2026 SOC 2 Type 2",
@@ -94,14 +94,14 @@ test("names the nearest open audit engagement milestone in Home's description", 
   });
   await page.goto("/");
 
-  const header = homeHeader(page);
-  await expect(header).toBeVisible();
-  await expect(header).toContainText("2026 SOC 2 Type 2");
-  await expect(header).toContainText("31 Dec 2026");
-  // Never print raw ISO dates, exclusive end dates, or raw workspace IDs in the Home description.
-  await expect(header).not.toContainText("2027-01-01");
-  await expect(header).not.toContainText("1 Jan 2027");
-  await expect(header).not.toContainText(operator.workspaceId);
+  const main = page.getByRole("main");
+  await expect(homeHeader(page)).toBeVisible();
+  await expect(main).toContainText("2026 SOC 2 Type 2");
+  await expect(main).toContainText("31 Dec 2026");
+  // Never print raw ISO dates, exclusive end dates, or raw workspace IDs in the Home milestone.
+  await expect(main).not.toContainText("2027-01-01");
+  await expect(main).not.toContainText("1 Jan 2027");
+  await expect(main).not.toContainText(operator.workspaceId);
 });
 
 test("formats a point-in-time audit milestone and updates when access end is nearest", async ({ page }) => {
@@ -115,10 +115,10 @@ test("formats a point-in-time audit milestone and updates when access end is nea
   await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator, milestone) }));
 
   await page.goto("/");
-  const header = homeHeader(page);
-  await expect(header).toContainText("SOC 2 Type 1 readiness");
-  await expect(header).toContainText("15 Jan 2027");
-  await expect(header).not.toContainText("2027-01-15");
+  const main = page.getByRole("main");
+  await expect(main).toContainText("SOC 2 Type 1 readiness");
+  await expect(main).toContainText("15 Jan 2027");
+  await expect(main).not.toContainText("2027-01-15");
 
   milestone = {
     engagementId: "eng-fieldwork",
@@ -127,24 +127,24 @@ test("formats a point-in-time audit milestone and updates when access end is nea
     date: "2027-02-10",
   };
   await page.reload();
-  await expect(header).toContainText("Q1 ISO 27001 audit");
-  await expect(header).toContainText("10 Feb 2027");
-  await expect(header).not.toContainText("SOC 2 Type 1 readiness");
+  await expect(main).toContainText("Q1 ISO 27001 audit");
+  await expect(main).toContainText("10 Feb 2027");
+  await expect(main).not.toContainText("SOC 2 Type 1 readiness");
 });
 
-test("falls back cleanly when no open audit engagement milestone is returned", async ({ page }) => {
+test("falls back cleanly with a quiet title-only header when no open audit engagement milestone is returned", async ({ page }) => {
   await routeHome(page, operator);
   await page.goto("/");
 
   const header = homeHeader(page);
-  await expect(header).toBeVisible();
-  await expect(header).toContainText(/coverage/i);
-  await expect(header).not.toContainText(/next audit milestone/i);
-  await expect(header).not.toContainText(operator.workspaceId);
-  await expect(header).not.toContainText("undefined");
+  const main = page.getByRole("main");
+  await expect(header).toHaveText("Home");
+  await expect(main).not.toContainText(/next audit milestone/i);
+  await expect(main).not.toContainText(operator.workspaceId);
+  await expect(main).not.toContainText("undefined");
 });
 
-test("keeps the demo workspace description even when the read carries an audit milestone", async ({ page }) => {
+test("omits the audit milestone in the demo workspace even when the read carries one", async ({ page }) => {
   const demoOperator: WorkspaceAccess = { ...operator, workspaceId: "demo" };
   await routeHome(page, demoOperator, {
     engagementId: "eng-demo",
@@ -155,9 +155,9 @@ test("keeps the demo workspace description even when the read carries an audit m
   await page.goto("/");
 
   const header = homeHeader(page);
-  await expect(header).toBeVisible();
-  await expect(header).toContainText(/coverage/i);
-  await expect(header).not.toContainText(/next audit milestone/i);
-  await expect(header).not.toContainText("Example SOC 2 Type 2");
-  await expect(header).not.toContainText("31 Dec 2026");
+  const main = page.getByRole("main");
+  await expect(header).toHaveText("Home");
+  await expect(main).not.toContainText(/next audit milestone/i);
+  await expect(main).not.toContainText("Example SOC 2 Type 2");
+  await expect(main).not.toContainText("31 Dec 2026");
 });

@@ -185,51 +185,6 @@
   opacity: 1;
 }
 
-.workspace-rail-scroll-cue {
-  position: absolute;
-  inset-block-end: calc(100% + var(--spacing-1-5));
-  inset-inline-end: var(--spacing-2);
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  padding-block: var(--spacing-0-5);
-  padding-inline: var(--spacing-2);
-  border: var(--border-width) solid var(--color-border-emphasized);
-  border-radius: var(--radius-full);
-  background-color: var(--color-background-surface);
-  box-shadow: var(--shadow-low);
-  color: var(--color-text-secondary);
-  font-family: inherit;
-  font-size: var(--text-supporting-size);
-  line-height: var(--text-supporting-leading);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
-}
-
-.workspace-rail-scroll-cue:hover {
-  color: var(--color-text-primary);
-  background-color: var(--color-background-body);
-}
-
-.workspace-rail-scroll-cue:focus-visible {
-  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: var(--focus-outline-offset);
-}
-
-.workspace-rail-scroll-cue-collapsed-row {
-  padding-block-end: var(--spacing-1);
-}
-
-.workspace-rail-scroll-cue-collapsed {
-  position: static;
-  inline-size: fit-content;
-  padding: var(--spacing-1);
-  box-shadow: none;
-}
-
 .workspace-sidebar-link:hover {
   background-color: var(--color-overlay-hover);
   color: var(--color-text-primary);
@@ -378,17 +333,12 @@
   }
 
   .workspace-top-actions [data-testid="mobile-nav-toggle"],
-  .astryx-mobile-nav-drawer > div:first-child button:not(.workspace-rail-scroll-cue) {
+  .astryx-mobile-nav-drawer > div:first-child button {
     min-inline-size: var(--spacing-11);
     min-block-size: var(--spacing-11);
   }
 
   .astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] .workspace-rail-items {
     scroll-padding-block-end: var(--spacing-11);
-  }
-
-  .astryx-mobile-nav-drawer .workspace-rail-scroll-cue {
-    min-block-size: var(--size-element-md);
-    padding-inline: var(--spacing-3);
   }
 }

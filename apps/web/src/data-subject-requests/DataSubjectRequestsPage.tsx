@@ -158,8 +158,7 @@ function DsrFactsStrip({
               href={dsrListHref({ ...filters, queueState: active ? "" : state })}
               aria-label={`${label}: ${requestCountLabel(count)}`}
               aria-current={active ? "true" : undefined}
-              hasUnderline={!active}
-              color={active ? "primary" : undefined}
+              color="primary"
               weight={active ? "semibold" : undefined}
               onClick={(event) => {
                 if (!isPlainLinkClick(event)) return;
@@ -382,7 +381,7 @@ export function DataSubjectRequestsPage({
             href={dsrDetailHref(row.id, route)}
             label={row.requestTypes.length > 1 ? dsrFullTitle(row) : undefined}
             aria-current={route.peekId === row.id ? "true" : undefined}
-            hasUnderline
+            color="inherit"
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
               event.preventDefault();
@@ -415,7 +414,7 @@ export function DataSubjectRequestsPage({
             href={dsrPeekHref(row.id, route)}
             label={row.requestTypes.length > 1 ? dsrFullTitle(row) : undefined}
             aria-current={route.peekId === row.id ? "true" : undefined}
-            hasUnderline
+            color="inherit"
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
               event.preventDefault();

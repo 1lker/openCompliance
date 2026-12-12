@@ -6,6 +6,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -27,10 +28,19 @@ import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
-import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { AreaNav, ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import {
+  AreaNav,
+  ContentStack,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RegisterTable,
+  RowHoverActions,
+  TightStack,
+} from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 
@@ -48,22 +58,12 @@ type Props = {
 type StateFilter = "all" | "active" | "inactive";
 type PackRow = PackSummary & { key: string };
 
-/** Holds the summary line's place while the frameworks load or cannot be read, so the header and its tabs stay put. */
-const SUMMARY_PLACEHOLDER = "\u00a0";
-
-/**
- * Named column widths for the Frameworks register (DESIGN.md 4.3). Setting `minWidth: 0` on
- * proportional columns prevents Astryx's default per-column minimum from overflowing the table,
- * while `actions` keeps fixed room for the row menu or ghost Activate button at every width.
- */
 const COLUMN_WIDTHS = {
-  title: proportional(2.9, { minWidth: 0 }),
-  edition: proportional(1.45, { minWidth: 0 }),
-  number: proportional(1.25, { minWidth: 0 }),
-  status: proportional(1.5, { minWidth: 0 }),
-  readiness: proportional(1.3, { minWidth: 0 }),
-  coverage: proportional(1.9, { minWidth: 0 }),
-  actions: pixel(128),
+  title: proportional(3.5, { minWidth: 0 }),
+  status: proportional(1.9, { minWidth: 0 }),
+  readiness: proportional(1.1, { minWidth: 0 }),
+  coverage: proportional(1.5, { minWidth: 0 }),
+  actions: pixel(56),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -133,16 +133,10 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   );
 }
 
-function resultCount(shown: number, total: number) {
+function resultCount(shown: number, total: number, active: number) {
   const noun = total === 1 ? "framework" : "frameworks";
-  return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
-}
-
-/** The header's one line: how many frameworks are active, short enough to stay one line at every width. */
-export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
-  const active = all.filter((pack) => pack.active).length;
-  if (active === 0) return "No framework is active.";
-  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active.`;
+  const base = shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+  return `${base} · ${active} active`;
 }
 
 /** An active framework's readiness as the list shows it: the percentage, always with its count. */
@@ -155,7 +149,6 @@ export function ReadinessCell({ pack }: { pack: Pick<PackSummary, "active" | "re
 function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAccessChange">) {
   const queryClient = useQueryClient();
   const packs = useQuery(packsQuery(access));
-  const belowWide = useIsCompact();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [activating, setActivating] = useState<PackSummary>();
@@ -241,7 +234,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   if (scopeFailure) {
     return (
-      <Page type="register" description={SUMMARY_PLACEHOLDER}>
+      <Page type="register">
         <EmptyState title="Frameworks unavailable" headingLevel={2}
           description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
@@ -250,7 +243,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   }
   if (!packs.data) {
     return packs.isError ? (
-      <Page type="register" description={SUMMARY_PLACEHOLDER}>
+      <Page type="register">
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -259,9 +252,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
         />
       </Page>
     ) : (
-      <PageHostProvider description={SUMMARY_PLACEHOLDER}>
-        <WorkspacePending view="frameworks" />
-      </PageHostProvider>
+      <WorkspacePending view="frameworks" />
     );
   }
 
@@ -275,44 +266,42 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const name = (pack: PackSummary) => (
     <Mark kind="framework" id={pack.framework}>
-      <Text><Link href={packHref(pack)} hasUnderline>{pack.name}</Link></Text>
+      <Text><Link href={packHref(pack)} color="inherit">{pack.name}</Link></Text>
     </Mark>
   );
   const supporting = (pack: PackSummary) => (
     <InlineFacts
       items={[
-        <OriginLabel key="origin" pack={pack} />,
-        `${pack.edition} edition`,
+        pack.edition,
         `${pack.requirementCount} requirements`,
+        <OriginLabel key="origin" pack={pack} />,
       ]}
     />
   );
   /**
-   * Routine activation is a ghost in-row action; deactivation is destructive and sits in a MoreMenu
-   * behind confirmation (DESIGN.md 1.8 and pattern 11).
+   * Row activation and deactivation both live in one hover/focus-revealed "⋯" menu (R5);
+   * deactivation stays destructive behind confirmation (DESIGN.md 1.8 and pattern 11).
    */
-  const rowAction = (pack: PackSummary) => pack.active ? (
-    <MoreMenu
-      label={`Actions for ${pack.name}`}
-      alignment="end"
-      isDisabled={busyKey !== undefined}
-      items={[
-        {
-          label: "Deactivate",
-          variant: "destructive",
-          onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
-        },
-      ]}
-    />
-  ) : (
-    <Button
-      label="Activate"
-      aria-label={`Activate ${pack.name}`}
-      variant="ghost"
-      isLoading={busyKey === packKey(pack)}
-      isDisabled={busyKey !== undefined}
-      onClick={() => { toast.clearFailures(); setActive.reset(); setActivating(pack); }}
-    />
+  const rowAction = (pack: PackSummary) => (
+    <RowHoverActions>
+      <MoreMenu
+        label={`Actions for ${pack.name}`}
+        alignment="end"
+        isDisabled={busyKey !== undefined}
+        items={pack.active ? [
+          {
+            label: "Deactivate",
+            variant: "destructive",
+            onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
+          },
+        ] : [
+          {
+            label: "Activate",
+            onClick: () => { toast.clearFailures(); setActive.reset(); setActivating(pack); },
+          },
+        ]}
+      />
+    </RowHoverActions>
   );
   /**
    * Below 640 px a row is three layers at most (DESIGN.md 4.3): the name with its mark, one supporting
@@ -336,9 +325,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     </TightStack>
   );
   const desktopNameCell = (pack: PackSummary) => (
-    belowWide
-      ? <TightStack>{name(pack)}{supporting(pack)}</TightStack>
-      : <TightStack>{name(pack)}<OriginLabel pack={pack} /></TightStack>
+    <TightStack>{name(pack)}{supporting(pack)}</TightStack>
   );
   const status: TableColumn<PackRow> = {
     key: "active", header: "Status", width: COLUMN_WIDTHS.status,
@@ -358,21 +345,17 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     renderCell: (pack) => <FrameworkCoverage pack={pack} />,
   };
   const actions: TableColumn<PackRow> = {
-    key: "action", header: "Actions", width: COLUMN_WIDTHS.actions, align: "end",
+    key: "action", header: <VisuallyHidden>Actions</VisuallyHidden>, width: COLUMN_WIDTHS.actions, align: "end",
     renderCell: (pack) => rowAction(pack),
   };
   const narrowColumns: TableColumn<PackRow>[] = [
     { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: narrowNameCell },
     actions,
   ];
-  const columns: TableColumn<PackRow>[] = belowWide
-    ? [{ key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell }, status, readiness, coverage, actions]
-    : [
-      { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell },
-      { key: "edition", header: "Edition", width: COLUMN_WIDTHS.edition, renderCell: (pack) => <Text>{pack.edition}</Text> },
-      { key: "requirementCount", header: "Requirements", width: COLUMN_WIDTHS.number, renderCell: (pack) => <Text hasTabularNumbers>{pack.requirementCount}</Text> },
-      status, readiness, coverage, actions,
-    ];
+  const columns: TableColumn<PackRow>[] = [
+    { key: "name", header: "Framework", width: COLUMN_WIDTHS.title, renderCell: desktopNameCell },
+    status, readiness, coverage, actions,
+  ];
 
   const notice = packs.isError ? (
     <PageFailure
@@ -406,15 +389,16 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   return (
     <Page
       type="register"
-      description={frameworksSummary(all)}
       notice={notice}
       overlays={overlays}
     >
       <ContentStack as="section" aria-label="All frameworks">
         <FilterBar
           label="Filter frameworks"
-          count={resultCount(rows.length, all.length)}
-          endContent={<Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>}
+          count={resultCount(rows.length, all.length, all.filter((pack) => pack.active).length)}
+          endContent={
+            <Link href={workspaceHref("connector-coverage")} color="secondary">What each connector would test</Link>
+          }
         >
           <TextInput
             label="Search frameworks"

@@ -11,7 +11,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
@@ -28,6 +27,7 @@ import {
   PageHeaderMenu,
   Region,
   RegisterTable,
+  RowHoverActions,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -126,7 +126,6 @@ export default function IncidentsRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseIncidentsRegisterRoute(search), [search]);
-  const belowWide = useIsCompact();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const { syncSavedIncident, syncAfterTimelineAppend } = useIncidentCacheSync(access);
@@ -334,7 +333,7 @@ export default function IncidentsRegister({
         <InlineFacts>
           <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
           <InlineFact>{INCIDENT_KIND_LABELS[incident.kind]}</InlineFact>
-          {belowWide && <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>}
+          <InlineFact><IncidentSeverityText severity={incident.severity} settings={page?.settings} /></InlineFact>
           {incident.isExercise && <InlineFact>Exercise</InlineFact>}
         </InlineFacts>
       </ItemLines>
@@ -382,7 +381,7 @@ export default function IncidentsRegister({
     {
       key: "title",
       header: isExercises ? "Exercise" : "Incident",
-      width: proportional(belowWide ? 2.2 : 2.5, { minWidth: 220 }),
+      width: proportional(2.6, { minWidth: 0 }),
       renderCell: titleCell,
     },
     {
@@ -394,19 +393,9 @@ export default function IncidentsRegister({
     {
       key: "state",
       header: "Status",
-      width: proportional(belowWide ? 1.35 : 1.15, { minWidth: 148 }),
+      width: proportional(1.15, { minWidth: 0 }),
       renderCell: (incident) => <IncidentStateText state={incident.state} />,
     },
-    ...(!belowWide
-      ? [{
-        key: "severity",
-        header: "Severity",
-        width: proportional(0.95, { minWidth: 112 }),
-        renderCell: (incident: IncidentSummary) => (
-          <IncidentSeverityText severity={incident.severity} settings={page?.settings} />
-        ),
-      }]
-      : []),
     {
       key: "clock",
       header: "Notification clock",
@@ -420,13 +409,16 @@ export default function IncidentsRegister({
     {
       key: "actions",
       header: <VisuallyHidden>Actions</VisuallyHidden>,
-      width: pixel(96),
+      width: pixel(56),
+      align: "end",
       renderCell: (incident) => (
-        <MoreMenu
-          label={`More actions for ${incident.title}`}
-          alignment="end"
-          items={rowMenuItems(incident)}
-        />
+        <RowHoverActions>
+          <MoreMenu
+            label={`More actions for ${incident.title}`}
+            alignment="end"
+            items={rowMenuItems(incident)}
+          />
+        </RowHoverActions>
       ),
     },
   ];

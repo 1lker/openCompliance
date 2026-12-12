@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useCallback, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,7 +6,7 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { apiErrorCode, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
-import { FilterBar, Page, PageFailure, TabPanel } from "../ui/layout";
+import { FilterBar, FilterSelector, Page, PageFailure, TabPanel } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -286,37 +285,41 @@ export default function EvidenceRetentionPage({
 
   const toolbar = route.tab === "preview" ? (
     <FilterBar label="Filter deletion preview" count={previewFilterCount}>
-      <Selector
+      <FilterSelector
         label="Evidence class"
         isLabelHidden
         value={route.evidenceClass}
+        defaultValue="all"
         options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
         onChange={(value) => updateRoute({ evidenceClass: (value ?? "all") as EvidenceRetentionClass | "all" })}
       />
     </FilterBar>
   ) : route.tab === "holds" ? (
     <FilterBar label="Filter legal holds" count={holdsCount}>
-      <Selector
+      <FilterSelector
         label="Hold status"
         isLabelHidden
         value={route.status}
+        defaultValue="active"
         options={[...LEGAL_HOLD_STATUS_OPTIONS]}
         onChange={(value) => updateRoute({ status: (value ?? "active") as LegalHoldStatusFilter })}
       />
-      <Selector
+      <FilterSelector
         label="Evidence class"
         isLabelHidden
         value={route.evidenceClass}
+        defaultValue="all"
         options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
         onChange={(value) => updateRoute({ evidenceClass: (value ?? "all") as EvidenceRetentionClass | "all" })}
       />
     </FilterBar>
   ) : route.tab === "tombstones" ? (
     <FilterBar label="Filter deletion log" count={deletionsCount}>
-      <Selector
+      <FilterSelector
         label="Evidence class"
         isLabelHidden
         value={route.evidenceClass}
+        defaultValue="all"
         options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
         onChange={(value) => updateRoute({ evidenceClass: (value ?? "all") as EvidenceRetentionClass | "all" })}
       />

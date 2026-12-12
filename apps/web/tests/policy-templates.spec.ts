@@ -246,24 +246,38 @@ function drawer(page: Page) {
   return page.getByRole("dialog", { name: "Start from a template" });
 }
 
+function moreActionsButton(page: Page, policyTitle: string) {
+  return row(page, policyTitle).getByRole("button", { name: `More actions for ${policyTitle}`, exact: true });
+}
+
+async function clickUseTemplateFor(page: Page, policyTitle: string) {
+  await moreActionsButton(page, policyTitle).click();
+  await page.getByRole("menuitem", { name: "Use template", exact: true }).click();
+}
+
 async function startIncidentDraft(page: Page) {
-  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
+  await clickUseTemplateFor(page, "Incident response policy");
   await drawer(page).getByRole("button", { name: "Create draft", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
 }
 
 test("unlinked rows offer templates, linked rows do not, and creating a template draft links adopted controls", async ({ page }) => {
   const { creates, links } = await fixture(page);
-  const incidentRowButtons = row(page, "Incident response policy");
-  await expect(incidentRowButtons.getByRole("button", { name: "Use template", exact: true })).toHaveCount(1);
+  await expect(moreActionsButton(page, "Incident response policy")).toHaveCount(1);
   const unadopted = row(page, "Risk management policy");
-  await expect(unadopted.getByRole("button", { name: "Add control", exact: true })).toHaveCount(1);
-  await expect(unadopted.getByRole("button", { name: "Use template", exact: true })).toHaveCount(1);
+  await expect(unadopted.getByRole("button", { name: "Add control", exact: true })).toHaveCount(0);
+  await moreActionsButton(page, "Risk management policy").click();
+  await expect(page.getByRole("menuitem", { name: "Add control", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(row(page, "Access control policy")).toContainText("Draft");
-  await expect(row(page, "Access control policy").getByRole("button", { name: "Use template" })).toHaveCount(0);
-  await expect(row(page, "Information security policy").getByRole("button", { name: "Use template" })).toHaveCount(0);
+  await moreActionsButton(page, "Access control policy").click();
+  await expect(page.getByRole("menuitem", { name: "Link policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(moreActionsButton(page, "Information security policy")).toHaveCount(0);
 
-  await incidentRowButtons.getByRole("button", { name: "Use template", exact: true }).click();
+  await clickUseTemplateFor(page, "Incident response policy");
   const dialog = drawer(page);
   await expect(dialog.getByRole("button", { name: /^Template/ })).toContainText("Incident Response Policy");
   await expect(dialog).toContainText("How security incidents are reported, handled and reviewed.");
@@ -286,7 +300,9 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   await expect(page.getByText("[Security Contact]").first()).toBeVisible();
   await page.getByRole("navigation", { name: "Policy navigation" }).getByText("Policies", { exact: true }).click();
   await expect(row(page, "Incident response policy")).toContainText("Draft");
-  await expect(row(page, "Incident response policy").getByRole("button", { name: "Use template" })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("closing with a template chosen asks before discarding, and an unadopted template creates a draft without linking", async ({ page }) => {
@@ -320,7 +336,7 @@ test("closing with a template chosen asks before discarding, and an unadopted te
 
 test("a link that fails after the draft was saved is retried without a second draft", async ({ page }) => {
   const { creates, links } = await fixture(page, { linkFailsOnce: true });
-  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
+  await clickUseTemplateFor(page, "Incident response policy");
   const dialog = drawer(page);
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
@@ -396,7 +412,7 @@ test("approving or submitting a draft with placeholders shows the server's list,
 test("a member the server refuses the templates is shown no way to create a draft", async ({ page }) => {
   const { creates } = await fixture(page, { refused: true });
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
   expect(creates).toEqual([]);
 });
@@ -404,7 +420,9 @@ test("a member the server refuses the templates is shown no way to create a draf
 test("templates read for another workspace are not offered", async ({ page }) => {
   const { creates } = await fixture(page, { otherWorkspace: true });
   await expect(requiredTable(page)).toContainText("Incident response policy");
-  await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   const dialog = drawer(page);
   await expect(dialog.getByRole("alert")).toBeVisible();
@@ -416,7 +434,9 @@ test("templates read for another workspace are not offered", async ({ page }) =>
 test("a catalog that leaves out a field the server always sends is refused as a whole", async ({ page }) => {
   const { creates } = await fixture(page, { malformed: true });
   await expect(requiredTable(page)).toContainText("Incident response policy");
-  await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   await expect(drawer(page).getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
   expect(creates).toEqual([]);
@@ -441,7 +461,7 @@ test("switching template after a link failure clears the error, and each templat
 
 test("a retried link after the controls changed finishes the same draft", async ({ page }) => {
   const { creates, links, adopt } = await fixture(page, { linkFailsOnce: true });
-  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
+  await clickUseTemplateFor(page, "Incident response policy");
   const dialog = drawer(page);
   const linkedTo = dialog.getByRole("list", { name: "Controls the draft is linked to" }).getByRole("listitem");
   await expect(linkedTo).toHaveCount(1);
@@ -458,7 +478,7 @@ test("a retried link after the controls changed finishes the same draft", async 
 
 test("a draft saved before its link failed is listed with the policies when the drawer is closed", async ({ page }) => {
   await fixture(page, { linkFailsOnce: true });
-  await row(page, "Incident response policy").getByRole("button", { name: "Use template", exact: true }).click();
+  await clickUseTemplateFor(page, "Incident response policy");
   const dialog = drawer(page);
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
@@ -472,7 +492,9 @@ test("an unavailable template catalog with a failed controls read asks to reload
   await expect(requiredTable(page)).toContainText("Incident response policy");
   await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
   await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
-  await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
+  await moreActionsButton(page, "Incident response policy").click();
+  await expect(page.getByRole("menuitem", { name: "Use template", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   const dialog = drawer(page);
   const alert = dialog.getByRole("alert");

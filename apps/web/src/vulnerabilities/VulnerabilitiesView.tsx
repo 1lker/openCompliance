@@ -9,6 +9,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
@@ -25,6 +26,7 @@ import {
   Page,
   PageFailure,
   RegisterTable,
+  RowHoverActions,
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -36,6 +38,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   severityLabels,
+  severityScaleLabels,
   sourceLabels,
   statusLabels,
   timelinessLabels,
@@ -56,7 +59,6 @@ import {
 } from "./route";
 import {
   VulnerabilityDueCell,
-  VulnerabilitySeverityText,
   VulnerabilityStatusText,
 } from "./status";
 import { useVulnerabilityStatusToggle } from "./statusToggle";
@@ -395,7 +397,7 @@ export default function VulnerabilitiesView({
     {
       key: "vulnerability",
       header: "Vulnerability",
-      width: proportional(2, { minWidth: 220 }),
+      width: proportional(2.6, { minWidth: 0 }),
       renderCell: (item) => {
         const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
         const isCurrent = route.peekId === item.id;
@@ -404,7 +406,7 @@ export default function VulnerabilitiesView({
             lead={(
               <Link
                 href={peekHref}
-                hasUnderline
+                color="inherit"
                 aria-current={isCurrent ? "true" : undefined}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -417,6 +419,10 @@ export default function VulnerabilitiesView({
             )}
             supporting={(
               <InlineFacts>
+                <InlineFact>{severityLabels[item.severity]}</InlineFact>
+                {item.cvssScore !== null && (
+                  <InlineFact>{`${item.cvssScore.toFixed(1)} ${severityScaleLabels[item.severityScale]}`}</InlineFact>
+                )}
                 <InlineFact>{sourceLabels[item.source]}</InlineFact>
                 {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
                 {showOwnerColumn && item.scannerName && <InlineFact>{item.scannerName}</InlineFact>}
@@ -428,40 +434,37 @@ export default function VulnerabilitiesView({
         );
       },
     },
-    {
-      key: "severity",
-      header: "Severity",
-      width: pixel(140),
-      renderCell: (item) => <VulnerabilitySeverityText vulnerability={item} />,
-    },
     ...(showOwnerColumn ? [{
       key: "owner",
       header: "Owner",
-      width: proportional(1, { minWidth: 130 }),
+      width: proportional(1.3, { minWidth: 0 }),
       renderCell: (item: Vulnerability) => ownerField(item),
     }] : []),
     {
       key: "status",
       header: "Status",
-      width: pixel(156),
+      width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
     },
     {
       key: "deadline",
       header: "Deadline",
-      width: pixel(185),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
     },
     ...(operator ? [{
       key: "actions",
-      header: "Actions",
-      width: pixel(96),
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end" as const,
       renderCell: (item: Vulnerability) => (
-        <MoreMenu
-          label={`More actions for ${item.title}`}
-          alignment="end"
-          items={rowMenuItems(item)}
-        />
+        <RowHoverActions>
+          <MoreMenu
+            label={`More actions for ${item.title}`}
+            alignment="end"
+            items={rowMenuItems(item)}
+          />
+        </RowHoverActions>
       ),
     }] : []),
   ];
@@ -476,7 +479,7 @@ export default function VulnerabilitiesView({
         return (
           <ItemLines
             lead={(
-              <Link href={recordHref} hasUnderline aria-current={route.peekId === item.id ? "true" : undefined}>
+              <Link href={recordHref} color="inherit" aria-current={route.peekId === item.id ? "true" : undefined}>
                 {item.title}
               </Link>
             )}

@@ -220,12 +220,12 @@ test("lists a failed check in the queue with Open check, Coverage first and the 
   await expect(headings.nth(0)).toHaveText("Coverage");
   await expect(headings.nth(1)).toHaveText("Needs attention");
   const row = queue(page).getByRole("row").filter({ hasText: checks[0]!.title });
-  await expect(row.getByRole("link", { name: "Open check", exact: true })).toHaveAttribute("href", `/evidence?check=${checks[0]!.id}`);
+  await expect(row.getByRole("link", { name: checks[0]!.title, exact: true })).toHaveAttribute("href", `/evidence?check=${checks[0]!.id}`);
   await expect(row.getByText("Failed", { exact: true })).toBeVisible();
   await expect(row.getByText("checked 3 Dec 2026")).toBeVisible();
 
   const reviews = queue(page).getByRole("row").filter({ hasText: "Review 3 controls" });
-  await expect(reviews.getByRole("link", { name: "Review controls", exact: true }))
+  await expect(reviews.getByRole("link", { name: "Review 3 controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
   await expect(queue(page).getByText("3 open · most urgent first", { exact: true })).toBeVisible();
   await expect(queue(page).getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/my-work");
@@ -368,18 +368,13 @@ test("asks the demo workspace for no framework counts", async ({ page }) => {
   expect(reads).not.toContain("/api/framework-packs");
 });
 
-test("gives each row one action below 640 px and a title link with its action above", { tag: "@narrow" }, async ({ page }) => {
+test("gives each row a clickable title link with no redundant row menus or buttons", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
   const rows = queue(page).getByRole("row").filter({ has: page.getByRole("cell") });
   await expect(rows).toHaveCount(3);
-  for (const row of await rows.all()) {
-    const controls = row.locator("a, button");
-    if (isWide(page)) {
-      await expect(controls).toHaveCount(2);
-    } else {
-      await expect(controls).toHaveCount(1);
-    }
+  for (let index = 0; index < 3; index += 1) {
+    await expect(rows.nth(index).locator("a, button")).toHaveCount(1);
   }
 });
 
@@ -430,10 +425,12 @@ async function routeAnswer(page: Page, onAnswered: () => void) {
   });
 }
 
-/** Answers the overdue request from the queue's own row, through the drawer it opens. */
+/** Answers the overdue request from the queue's own row, through its peek and submission drawer. */
 async function answerFromQueue(page: Page) {
   await queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })
-    .getByRole("button", { name: "Upload evidence", exact: true }).click();
+    .getByRole("link", { name: overdueRequest.prompt, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: overdueRequest.prompt });
+  await peek.getByRole("button", { name: "Upload evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Submit evidence", exact: true });
   await drawer.locator('input[type="file"]').setInputFiles({ name: "change-record.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 record") });
   await drawer.getByLabel("Evidence title").fill("Approved change record");
@@ -932,12 +929,12 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
   const row = queue(page).getByRole("row").filter({ hasText: decision.title });
   await expect(row.getByText("Risk acceptance", { exact: true })).toBeVisible();
   await expect(row.getByText("Waiting since 1 Dec 2026")).toBeVisible();
-  await expect(row.getByRole("link", { name: "Decide", exact: true })).toHaveAttribute("href", "/risk-register?risk=31&tab=acceptance");
+  await expect(row.getByRole("link", { name: decision.title, exact: true })).toHaveAttribute("href", "/risk-register?risk=31&tab=acceptance");
   const due = queue(page).getByRole("row").filter({ hasText: review.title });
   await expect(due.getByText("Risk acceptance review", { exact: true })).toBeVisible();
   await expect(due).toContainText(/Overdue/);
   await expect(due.locator(`time[datetime="${review.dueOn}"]`)).toHaveCount(1);
-  await expect(due.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
+  await expect(due.getByRole("link", { name: review.title, exact: true })).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
   await expect(queue(page).getByText(/^5 open/)).toBeVisible();
 });
 
@@ -963,7 +960,7 @@ test("a fix waiting for verification opens its task in place from Home, and veri
   });
 
   await page.goto("/");
-  await queue(page).getByRole("row").filter({ hasText: waiting.title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await queue(page).getByRole("row").filter({ hasText: waiting.title }).getByRole("link", { name: waiting.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: waiting.title });
   await expect(drawer.getByText(assignee.displayName, { exact: true })).toBeVisible();
   await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
@@ -1135,7 +1132,7 @@ test("omits setup work items from Needs attention for program management while k
   await page.goto("/");
   await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
   const evidenceRow = queue(page).getByRole("row").filter({ hasText: setupEvidence.title });
-  await expect(evidenceRow.getByRole("link", { name: "Collect evidence", exact: true }))
+  await expect(evidenceRow.getByRole("link", { name: setupEvidence.title, exact: true }))
     .toHaveAttribute("href", "/controls/701?tab=evidence");
 
   // 4. An administrator + control owner without program management sees connectors_working on Home.
@@ -1158,7 +1155,7 @@ test("omits setup work items from Needs attention for program management while k
   await page.goto("/");
   await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
   const connectorRow = queue(page).getByRole("row").filter({ hasText: connectorStep.title });
-  await expect(connectorRow.getByRole("cell").last().getByRole("link", { name: "Connect a source", exact: true }))
+  await expect(connectorRow.getByRole("link", { name: connectorStep.title, exact: true }))
     .toHaveAttribute("href", "/connectors");
 });
 

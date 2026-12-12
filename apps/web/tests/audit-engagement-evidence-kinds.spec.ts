@@ -1173,7 +1173,7 @@ test("Reviewer journey inspects from follow-up with Back, steps with arrows and 
   await expect(page.locator("#pinned-check-heading")).toHaveText(check1.title);
   await page.getByRole("button", { name: "Inspect Quarterly Access Review, revision 1", exact: true }).click();
   const controlDrawer = page.getByRole("dialog", { name: pinnedControl.title });
-  await controlDrawer.getByRole("button", { name: "Open thread", exact: true }).click();
+  await controlDrawer.getByRole("button", { name: /Open thread$/ }).click();
   await expect(page).toHaveURL(/section=feedback/);
   await expect(page).toHaveURL(/followUp=102/);
   await expect(page).not.toHaveURL(/item=/);

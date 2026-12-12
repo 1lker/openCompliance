@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -39,17 +38,15 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-const CONTENT_WIDTH_BY_TYPE: Record<PageType, number | undefined> = {
-  register: undefined,
-  overview: undefined,
-  split: undefined,
+const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
+  register: 960,
+  overview: 960,
+  split: 960,
   record: 960,
   connection: 960,
   settings: 960,
   form: 640,
 };
-
-const START_ALIGNED_TYPES = new Set<PageType>(["record", "connection", "settings"]);
 
 const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
 const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
@@ -279,7 +276,8 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `InnerNavLayout`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
- * - Capped column (record/connection/settings=960; form=640): >=1024 record/connection/settings start-aligned at the content line while keeping the 960 px cap (PO-13a), except standalone headerless EmptyState screens and form pages which stay centred via Layout contentWidth | 640-1023 fills | <640 fills
+ * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
+ *   with short forms keeping their centred 640 px column (`contentWidth={640}`). Below 960 px it fills naturally.
  * - Record header pinning: pins only breadcrumb, title, actions and tabs; description scrolls with the content (IAN-772)
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
@@ -319,8 +317,25 @@ export function Page({
   const isRecord = type === "record";
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!scrollEl || effectiveType === "split" || isAutoHeight) {
+      setIsScrolled(false);
+      return;
+    }
+    const syncScrolled = () => {
+      const next = scrollEl.scrollTop > 0;
+      setIsScrolled((prev) => (prev === next ? prev : next));
+    };
+    syncScrolled();
+    scrollEl.addEventListener("scroll", syncScrolled, { passive: true });
+    return () => {
+      scrollEl.removeEventListener("scroll", syncScrolled);
+    };
+  }, [scrollEl, effectiveType, isAutoHeight]);
 
   useEffect(() => {
     if (!bodyEl || !scrollEl || effectiveType === "split" || isAutoHeight) {
@@ -354,13 +369,12 @@ export function Page({
   }, [bodyEl, scrollEl, effectiveType, isAutoHeight]);
 
   const areaTabsNode = activeHost?.areaTabs ?? undefined;
-  const areaTabsNeedsDivider = Boolean(tabs || toolbar);
   const resolvedAreaTabs =
     areaTabsNode
     && isValidElement<{ hasDivider?: boolean }>(areaTabsNode)
     && typeof areaTabsNode.type !== "string"
     && areaTabsNode.type !== Fragment
-      ? cloneElement(areaTabsNode, { hasDivider: areaTabsNeedsDivider })
+      ? cloneElement(areaTabsNode, { hasDivider: false })
       : areaTabsNode;
 
   const resolvedTabs =
@@ -368,7 +382,7 @@ export function Page({
     && isValidElement<{ isFullBleed?: boolean; overflow?: TabListOverflow }>(tabs)
     && tabs.type === TabList
       ? cloneElement(tabs, {
-          isFullBleed: tabs.props.isFullBleed ?? true,
+          isFullBleed: tabs.props.isFullBleed ?? false,
           overflow: tabs.props.overflow ?? "scroll",
         })
       : tabs;
@@ -406,10 +420,20 @@ export function Page({
       areaBreadcrumbs={activeHost?.areaBreadcrumbs}
       screenBreadcrumbs={breadcrumbs}
       breadcrumbSuffix={activeHost?.breadcrumbSuffix}
+      hasAreaTabs={Boolean(resolvedAreaTabs)}
     />
   );
 
   const showHeader = !hideHeader && resolvedTitle !== undefined;
+  const hidesHeaderDescription =
+    type === "register"
+    || type === "overview"
+    || type === "split"
+    || type === "settings"
+    || effectiveType === "register"
+    || effectiveType === "overview"
+    || effectiveType === "split"
+    || effectiveType === "settings";
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
     shellHeader?.headingId !== undefined
@@ -430,19 +454,6 @@ export function Page({
     aliasedHeadingId,
   );
   const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
-  const isStandaloneEmptyPage =
-    !showHeader
-    && !facts
-    && !notice
-    && isValidElement(children)
-    && children.type === EmptyState;
-  const isStartAligned =
-    contentWidth !== undefined
-    && START_ALIGNED_TYPES.has(effectiveType)
-    && !isStandaloneEmptyPage;
-  const cappedClass = isStartAligned ? "oc-page-capped-960" : undefined;
-  const layoutContentWidth = isStartAligned ? undefined : contentWidth;
-  const hasAnyTabs = Boolean(resolvedAreaTabs || resolvedTabs);
   const recordDescription = showHeader && isRecord && resolvedDescription ? (
     <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
   ) : null;
@@ -453,19 +464,25 @@ export function Page({
     </VStack>
   ) : (recordDescription ?? facts);
 
+  const headerClassName = [
+    "oc-layout-header",
+    isFullBleedTabs ? "oc-page-header-bleed" : undefined,
+    isScrolled ? "oc-layout-header-scrolled" : undefined,
+  ].filter(Boolean).join(" ");
+
   const headerSlot = showHeader ? (
     <LayoutHeader
-      hasDivider
       padding={6}
-      paddingBlockEnd={hasAnyTabs && !toolbar ? 0 : undefined}
-      className={isFullBleedTabs ? "oc-page-header-bleed" : undefined}
+      paddingBlockEnd={3}
+      className={headerClassName}
+      data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack gap={4} className={cappedClass}>
+      <VStack gap={4}>
         <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
           status={status}
-          description={isRecord ? undefined : resolvedDescription}
+          description={isRecord || hidesHeaderDescription ? undefined : resolvedDescription}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}
@@ -491,14 +508,26 @@ export function Page({
     </LayoutHeader>
   ) : undefined;
 
-  const bodyClassName = [cappedClass, isAutoHeight ? "oc-page-body-narrow" : undefined]
-    .filter(Boolean)
-    .join(" ") || undefined;
+  const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
+  const hasCompactHeaderHandoff = showHeader && Boolean(toolbar || resolvedAreaTabs || resolvedTabs);
+  const contentClassName = hasCompactHeaderHandoff
+    ? "oc-page-content-compact-top"
+    : showHeader
+      ? "oc-page-content-after-header"
+      : undefined;
 
   const contentSlot = effectiveType === "split" ? (
-    children
+    <div className="oc-page-split-frame">
+      <Layout height={isAutoHeight ? "auto" : "fill"} content={children} />
+    </div>
   ) : (
-    <LayoutContent ref={setScrollEl} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
+    <LayoutContent
+      ref={setScrollEl}
+      padding={6}
+      className={contentClassName}
+      isScrollable={!isAutoHeight}
+      role={contentRole}
+    >
       <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={bodyClassName}>
         {shell?.banners}
         {notice}
@@ -513,8 +542,7 @@ export function Page({
   const layout = (
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
-      contentWidth={layoutContentWidth}
-      defaultHasDividers={isRecord || undefined}
+      contentWidth={contentWidth}
       header={headerSlot}
       content={contentSlot}
     />

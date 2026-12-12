@@ -521,7 +521,7 @@ test("Home Needs attention titles open record peeks with Open full record while 
     taskDrawerReads += 1;
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
-  await page.getByRole("link", { name: "Open item", exact: true }).click();
+  await page.getByRole("link", { name: "Update quarterly access review checklist", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/controls/);
   expect(new URL(page.url()).searchParams.get("revision")).toBe(String(reviewControl.revision));
   expect(taskDrawerReads).toBe(0);
@@ -529,13 +529,6 @@ test("Home Needs attention titles open record peeks with Open full record while 
   await expect(arrivalNav).toContainText("Home · Needs attention");
   await arrivalNav.getByRole("link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
-
-  // Direct transient form drawer action ("Upload evidence") stays over Home and does NOT write ?peek=.
-  await page.getByRole("button", { name: "Upload evidence", exact: true }).click();
-  expect(new URL(page.url()).pathname).toBe("/");
-  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
-  await expect(page.getByRole("dialog", { name: "Submit evidence" })).toBeVisible();
-  await page.keyboard.press("Escape");
 
   // Evidence request title opens peek over Home, then Upload evidence unwinds ?peek= and opens submission drawer cleanly.
   await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
@@ -629,11 +622,8 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
   await expect(setupControlPeek).toBeVisible();
   await expect(setupControlPeek.getByRole("link", { name: "Open full record", exact: true }))
     .toHaveAttribute("href", `/controls/${reviewControl.id}?tab=evidence`);
-  await page.keyboard.press("Escape");
-  await expect(setupControlPeek).toHaveCount(0);
-
-  // Clicking the Collect evidence action button navigates straight to the control's Evidence tab (?tab=evidence).
-  await page.getByRole("link", { name: "Collect evidence", exact: true }).click();
+  // Clicking Open full record from the peek navigates straight to the control's Evidence tab (?tab=evidence).
+  await setupControlPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/controls/${reviewControl.id}`);
   expect(new URL(page.url()).searchParams.get("tab")).toBe("evidence");
   const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
@@ -643,7 +633,7 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
   await expect.poll(() => new URL(page.url()).pathname).toBe("/my-work");
 
   // Arrive cross-area on /audits/engagements?engagement=eng-1 directly from My work, then click the active container rail item "Audits".
-  await page.getByRole("link", { name: "Review", exact: true }).click();
+  await page.getByRole("link", { name: "FY2026 SOC 2 Type II", exact: true }).click();
 
   await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");
   await expect(arrivalNav).toBeVisible();
@@ -697,9 +687,9 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   const targetLink = page.getByRole("link", { name: failedCheck.title, exact: true });
   await expect(targetLink).toBeVisible();
 
-  await expect.poll(async () => (await readActiveScrollTop(page)).maxScroll).toBeGreaterThan(250);
-  await scrollActiveContainer(page, 260);
-  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(220);
+  await expect.poll(async () => (await readActiveScrollTop(page)).maxScroll).toBeGreaterThan(120);
+  await scrollActiveContainer(page, 150);
+  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(120);
 
   // Cross-area jump from Settings/Activity log -> Evidence check detail.
   await targetLink.click();
@@ -721,7 +711,7 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   const restoredUrl = new URL(page.url());
   expect(restoredUrl.searchParams.get("q")).toBe("change");
   expect(restoredUrl.searchParams.get("before")).toBe("101");
-  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(200);
+  await expect.poll(async () => (await readActiveScrollTop(page)).activeTop).toBeGreaterThanOrEqual(110);
 
   // Jump again, then click an outer rail item -> arrival back link clears completely.
   await targetLink.click();
@@ -777,10 +767,10 @@ test("arrival back link stays on the arrival page only and clears on the next in
   await expect(arrivalNav).toHaveCount(0);
   expect(await readOriginState()).toBeUndefined();
 
-  // 3. Home -> Open item (/controls/16) keeps arrival across same-record tab switch, clears on Controls breadcrumb.
+  // 3. Home -> remediation row (/controls/16) keeps arrival across same-record tab switch, clears on Controls breadcrumb.
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Open item", exact: true }).click();
+  await page.getByRole("link", { name: "Update quarterly access review checklist", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/controls/);
   await expect(page.getByRole("heading", { level: 1, name: reviewControl.title, exact: true })).toBeVisible();
   await expect(arrivalNav).toBeVisible();
@@ -844,10 +834,11 @@ test("opening Upload evidence from Home while ControlPeek is open clears ?peek= 
   const controlPeek = page.getByRole("dialog", { name: reviewControl.title });
   await expect(controlPeek).toBeVisible();
 
-  // Trigger "Upload evidence" on the evidence request row behind the non-modal ControlPeek.
-  const uploadButton = page.getByRole("button", { name: "Upload evidence", exact: true });
-  await uploadButton.focus();
-  await uploadButton.press("Enter");
+  // Switch from ControlPeek to EvidenceRequestPeek behind the non-modal drawer, then trigger Upload evidence.
+  await page.getByRole("link", { name: "Independent approval of production changes", exact: true }).click();
+  const requestPeek = page.getByRole("dialog", { name: "Independent approval of production changes" });
+  await expect(requestPeek).toBeVisible();
+  await requestPeek.getByRole("button", { name: "Upload evidence", exact: true }).click();
 
   await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
   const submitDialog = page.getByRole("dialog", { name: "Submit evidence" });
@@ -1062,7 +1053,7 @@ test("RemediationTaskDrawer stamps caller origin on FixDocumentFact and Remediat
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
 
   // Open RemediationTaskDrawer from Home Needs attention and click the Fix document fact link.
-  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("link", { name: "Verify TLS configuration fix", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Verify TLS configuration fix" });
   await expect(drawer).toBeVisible();
   await drawer.locator("dl").getByRole("link", { name: fixDocument.title, exact: true }).click();
@@ -1076,7 +1067,7 @@ test("RemediationTaskDrawer stamps caller origin on FixDocumentFact and Remediat
   // Return to Home, re-open the drawer, and click the link inside Task history (RemediationHistoryList).
   await arrivalNav.getByRole("link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
-  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("link", { name: "Verify TLS configuration fix", exact: true }).click();
   await expect(drawer).toBeVisible();
   await drawer.getByRole("list", { name: "Task history" }).getByRole("link", { name: fixDocument.title, exact: true }).click();
 

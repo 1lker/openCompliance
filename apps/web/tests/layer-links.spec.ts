@@ -608,7 +608,7 @@ test("remediation task drawer omits Open request on that request's detail page a
   // 2. Opened from My work: keep Open request and navigate in-app without reloading.
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: dsrWorkItem.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+    .getByRole("link", { name: dsrWorkItem.title, exact: true }).click();
   await expect(taskDrawer).toBeVisible();
   const openRequest = taskDrawer.getByRole("link", { name: "Open request", exact: true });
   await expect(openRequest).toBeVisible();
@@ -695,7 +695,8 @@ test("toast View link navigates inside the app and dismisses the toast promptly"
     }));
 
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Activate GDPR", exact: true }).click();
+  await page.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
   await confirm.getByRole("button", { name: "Activate framework", exact: true }).click();
 

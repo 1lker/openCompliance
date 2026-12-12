@@ -37,7 +37,6 @@ import {
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { CHECK_RESULT_COLUMN_WIDTH } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -401,7 +400,7 @@ function CatalogList({
               <Mark kind="connector" id={entry.provider}>
                 <Link
                   href={testRecordHref(entry.ruleId, "runs", filters)}
-                  hasUnderline
+                  color="inherit"
                   aria-current={peekRuleId === entry.ruleId ? "true" : undefined}
                 >
                   {entry.title}
@@ -433,7 +432,7 @@ function CatalogList({
       {
         key: "title",
         header: "Test",
-        width: proportional(2.4, { minWidth: 260 }),
+        width: proportional(2.8, { minWidth: 0 }),
         renderCell: (entry) => {
           const isCurrent = peekEntry?.ruleId === entry.ruleId;
           return (
@@ -442,7 +441,7 @@ function CatalogList({
                 <Mark kind="connector" id={entry.provider}>
                   <Link
                     href={catalogHref(filters, entry.ruleId)}
-                    hasUnderline
+                    color="inherit"
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
@@ -455,33 +454,25 @@ function CatalogList({
                   </Link>
                 </Mark>
               )}
-              supporting={`${providerDisplay[entry.provider].label} · ${versionLabel(entry.version)}`}
+              supporting={(
+                <InlineFacts
+                  items={[
+                    providerDisplay[entry.provider].label,
+                    versionLabel(entry.version),
+                    cadenceText(entry.cadence, reviewer),
+                  ]}
+                />
+              )}
             />
           );
         },
       },
-      {
-        key: "state",
-        header: "Latest result",
-        width: proportional(1.5, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
-        renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} />,
-      },
-      {
-        key: "lastComplete",
-        header: "Last complete run",
-        width: proportional(1.15, { minWidth: 144 }),
-        renderCell: (entry) => <LastCompleteRun entry={entry} />,
-      },
-      {
-        key: "cadence",
-        header: "Runs",
-        width: proportional(1.1, { minWidth: 130 }),
-        renderCell: (entry) => <Text>{cadenceText(entry.cadence, reviewer)}</Text>,
-      },
+      { key: "state", header: "Latest result", width: proportional(1.5, { minWidth: 0 }), renderCell: (entry) => <EntryState entry={entry} reviewer={reviewer} /> },
+      { key: "lastComplete", header: "Last complete run", width: proportional(1.3, { minWidth: 0 }), renderCell: (entry) => <LastCompleteRun entry={entry} /> },
       {
         key: "requirements",
         header: "Supports",
-        width: proportional(1.65, { minWidth: 196 }),
+        width: proportional(1.8, { minWidth: 0 }),
         renderCell: (entry) => (
           <Requirements
             entry={entry}

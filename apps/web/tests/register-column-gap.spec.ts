@@ -138,12 +138,29 @@ function readSpacing(table: Locator): Promise<Spacing> {
     const gap = probe.getBoundingClientRect().width;
     probe.remove();
     const visible = (node: Element) => node.getClientRects().length > 0;
+    const isVisuallyHidden = (node: Node) => {
+      let current = node.parentElement;
+      while (current && current !== element) {
+        const style = getComputedStyle(current);
+        if (
+          style.position === "absolute"
+          && style.overflow === "hidden"
+          && Number.parseFloat(style.width) <= 1
+          && Number.parseFloat(style.height) <= 1
+        ) {
+          return true;
+        }
+        current = current.parentElement;
+      }
+      return false;
+    };
     const textEdges = (cell: Element) => {
       const range = document.createRange();
       let left = Infinity;
       let right = -Infinity;
       const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
       for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+        if (isVisuallyHidden(text)) continue;
         for (const word of text.data.matchAll(/\S+/g)) {
           range.setStart(text, word.index ?? 0);
           range.setEnd(text, (word.index ?? 0) + word[0].length);

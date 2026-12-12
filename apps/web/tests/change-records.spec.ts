@@ -7,6 +7,7 @@ import type {
   ChangeRecord,
   ChangeSettings,
 } from "../src/change-records/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { settleReads } from "./support/settledReads";
 
@@ -329,17 +330,16 @@ test("persists period and facet filters in the URL across reload and clears them
   await fromInput.fill("2026-12-01");
   await toInput.fill("2026-12-31");
 
-  await page.getByRole("combobox", { name: "State" }).click();
-  await page.getByRole("option", { name: "Implemented without approval" }).click();
+  const selectChangeFilter = async (name: string, option: string) => {
+    const combo = await revealFilterCombobox(page, name);
+    await combo.click();
+    await page.getByRole("option", { name: option }).click();
+  };
 
-  await page.getByRole("combobox", { name: "Type" }).click();
-  await page.getByRole("option", { name: "Normal" }).click();
-
-  await page.getByRole("combobox", { name: "Category" }).click();
-  await page.getByRole("option", { name: "Cloud console & IAM" }).click();
-
-  await page.getByRole("combobox", { name: "Source" }).click();
-  await page.getByRole("option", { name: "Manual" }).click();
+  await selectChangeFilter("State", "Implemented without approval");
+  await selectChangeFilter("Type", "Normal");
+  await selectChangeFilter("Category", "Cloud console & IAM");
+  await selectChangeFilter("Source", "Manual");
 
   await expect(page).toHaveURL((url) =>
     url.pathname === "/changes"

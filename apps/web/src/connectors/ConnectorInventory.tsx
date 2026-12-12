@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +14,7 @@ import { readConnectorCoverage, type ConnectorCoverage, type CoverageConnector }
 import type { ApiError } from "../shared/apiError";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, FilterBar, InlineRow, Page, PageFailure, Region } from "../ui/layout";
+import { ContentStack, DividerRows, FilterBar, FilterSelector, InlineRow, Page, PageFailure, Region } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -393,17 +392,19 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         value={query}
         onChange={updateSearch}
       />
-      <Selector
+      <FilterSelector
         label="Status"
         isLabelHidden
         value={statusFilter}
+        defaultValue="all"
         options={STATUS_OPTIONS}
         onChange={(value) => setStatusFilter((value as StatusFilter | undefined) ?? "all")}
       />
-      <Selector
+      <FilterSelector
         label="Category"
         isLabelHidden
         value={categoryFilter}
+        defaultValue="all"
         options={CATEGORY_OPTIONS}
         onChange={(value) => setCategoryFilter((value as CategoryFilter | undefined) ?? "all")}
       />

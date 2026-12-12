@@ -1,7 +1,5 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import {
-  pixel,
   proportional,
   useTableSelection,
   useTableSelectionState,
@@ -13,7 +11,6 @@ import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { DateText } from "../ui/DateText";
 import {
-  Actions,
   InlineFacts,
   ItemLines,
   RegisterTable,
@@ -26,13 +23,11 @@ import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckR
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { isRoleRestricted } from "../workspace-session/selectors";
 import {
   isBulkSelectable,
   isGroupedRow,
   workItemKey,
   workRowHref,
-  type WorkAction,
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
@@ -74,46 +69,9 @@ export const kindLabels: Record<WorkKind, string> = {
   incident_follow_up: "Incident follow-up",
 };
 
-const actionLabels: Record<WorkAction, string> = {
-  review_control: "Review control",
-  upload_evidence: "Upload evidence",
-  open_check: "Open check",
-  decide_exception: "Decide",
-  acknowledge_policy: "Acknowledge",
-  record_report: "Record report",
-  record_retest: "Record retest",
-  assign_remediation: "Assign remediation",
-  review_audit: "Review",
-  record_vendor_review: "Record review",
-  review_policy: "Review policy",
-  assign_owner: "Assign owner",
-  open_connection: "Open connection",
-  verify_fix: "Verify fix",
-  decide_risk_acceptance: "Decide",
-  review_risk_acceptance: "Review risk",
-  accept_residual_risk: "Accept residual risk",
-  open_management_review: "Open review",
-  open_internal_audit: "Open audit",
-  open_corrective_action: "Open action",
-  respond: "Respond",
-  collect_evidence: "Collect evidence",
-  publish_policy: "Publish policy",
-  complete_setup: "Open step",
-  open_processing_activity: "Open activity",
-  open_data_subject_request: "Open request",
-  open_vulnerability: "Open vulnerability",
-  open_change_record: "Open change",
-  open_incident: "Open incident",
-  open_incident_follow_up: "Open follow-up",
-};
-
 /** A row that stands for every item of its kind in its group, by the kinds the server groups. */
 const groupedTitles: Partial<Record<WorkKind, (count: number) => string>> = {
   control_review: (count) => `Review ${count} controls`,
-};
-
-const groupedActionLabels: Partial<Record<WorkKind, string>> = {
-  control_review: "Review controls",
 };
 
 /** One row of a queue, with the group the server placed it in. */
@@ -131,47 +89,6 @@ export function queueRows(items: readonly WorkItem[], group: WorkGroupKey): Queu
 
 export function rowTitle(item: WorkItem): string {
   return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
-}
-
-function workTitleTextId(rowKey: string): string {
-  return `${workTitleId(rowKey)}-text`;
-}
-
-/** Action button label for a workspace setup step, chosen strictly from its stable machine `(id, parentId)` tokens. */
-function setupStepActionLabel(item: Pick<WorkItem, "id" | "parentId">): string {
-  switch (item.id) {
-    case "frameworks_active":
-      return "Activate a framework";
-    case "scope_recorded":
-      return "Record program scope";
-    case "applicability_recorded":
-      return "Record applicability";
-    case "requirements_mapped":
-      return item.parentId === "starter" ? "Add starter controls" : "Map controls";
-    case "reviews_scheduled":
-      return "Schedule reviews";
-    case "policies_in_force":
-      return item.parentId === "link" ? "Link a policy" : "Publish policies";
-    case "evidence_collected":
-      return "Add evidence items";
-    case "policies_acknowledged":
-      return "Assign policies";
-    case "connectors_working":
-      return item.parentId === "none" ? "Connect a source" : "Check connectors";
-    case "vendors_tiered":
-      return item.parentId === "none" ? "Add vendors" : "Tier vendors";
-    case "risks_assessed":
-      return "Assess risks";
-    case "auditor_invited":
-      return item.parentId === "none" ? "Create an engagement" : "Invite an auditor";
-    default:
-      return actionLabels.complete_setup;
-  }
-}
-
-/** A remediation item opened from a record rather than a check opens that record. */
-function recordItemLabel(item: WorkItem): string | undefined {
-  return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open item" : undefined;
 }
 
 /** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
@@ -220,50 +137,6 @@ export function hasWorkItemPeek(item: WorkItem): boolean {
  */
 export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boolean {
   return !isGroupedRow(item) && !opensTaskInPlace(item, access) && hasWorkItemPeek(item);
-}
-
-export function opensInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
-  const ownEvidenceRequest =
-    item.kind === "evidence_request"
-    && item.primaryAction === "upload_evidence"
-    && Boolean(item.parentId)
-    && !isGroupedRow(item)
-    && (item.owner === undefined || item.owner === null || item.owner.id === access.memberId);
-  return ownEvidenceRequest || opensTaskInPlace(item, access);
-}
-
-function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
-  if (item.primaryAction === "verify_fix") return actionLabels.verify_fix;
-  if (opensTaskInPlace(item, access)) return "Open task";
-  if (item.kind === "setup_step" && !isGroupedRow(item)) return setupStepActionLabel(item);
-  if (!isGroupedRow(item)) {
-    if (
-      item.kind === "policy_acknowledgement"
-      && (isRoleRestricted(access, "assigned-policies")
-        || (item.owner != null && item.owner.id !== access.memberId))
-    ) {
-      return "Open policy";
-    }
-    if (
-      item.kind === "evidence_request"
-      && item.primaryAction === "upload_evidence"
-      && item.owner != null
-      && item.owner.id !== access.memberId
-    ) {
-      return "Open request";
-    }
-    if (
-      item.kind === "finding"
-      && (item.primaryAction === "record_report" || item.primaryAction === "record_retest")
-      && item.owner != null
-      && item.owner.id !== access.memberId
-    ) {
-      return "Open finding";
-    }
-  }
-  return isGroupedRow(item)
-    ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
-    : recordItemLabel(item) ?? actionLabels[item.primaryAction];
 }
 
 /** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
@@ -363,22 +236,21 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "exception_decision",
 ]);
 
-function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReason }: {
+function ItemTitle({ item, access, onOpen, isCurrent, notSelectableReason }: {
   item: QueueRow;
   access: WorkspaceAccess;
   onOpen: OpenItem;
-  /** Below 640 px the row's one action is its button, so the title is text. */
-  asLink: boolean;
   isCurrent: boolean;
   notSelectableReason?: string;
 }) {
   const title = rowTitle(item);
   const opensDirectTask = opensTaskInPlace(item, access);
   const peekable = isPeekableWorkItem(item, access);
-  const label = asLink ? (
+  const label = (
     <Link
       href={workRowHref(item, item.group, access)}
       id={workTitleId(item.rowKey)}
+      color="inherit"
       aria-current={isCurrent ? "true" : undefined}
       onClick={opensDirectTask || peekable ? (event) => {
         if (!isPlainLinkClick(event)) return;
@@ -388,8 +260,6 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReaso
     >
       {title}
     </Link>
-  ) : (
-    <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
   const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
     ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
@@ -414,35 +284,12 @@ function ItemTitle({ item, access, onOpen, asLink, isCurrent, notSelectableReaso
   );
 }
 
-function ActionButton({ item, access, onOpen, id, describedBy, isCurrent }: {
-  item: QueueRow;
-  access: WorkspaceAccess;
-  onOpen: OpenItem;
-  id?: string;
-  /** The row's title, when the button is the row's only control and its label alone does not name the record. */
-  describedBy?: string;
-  isCurrent?: boolean;
-}) {
-  const inPlace = opensInPlace(item, access);
-  return (
-    <Button
-      id={id}
-      aria-describedby={describedBy}
-      aria-current={isCurrent ? "true" : undefined}
-      label={actionLabel(item, access)}
-      href={inPlace ? undefined : workRowHref(item, item.group, access)}
-      onClick={inPlace ? () => onOpen(item, "action") : undefined}
-      variant="secondary"
-    />
-  );
-}
-
 const EMPTY_SELECTION = new Set<string>();
 
 /**
- * The rows of a work queue. At 640 px and wider each row has its title link, optional owner, why it
- * needs attention, and its action; below that each row stacks its title, owner, why and one action
- * at full width.
+ * The rows of a work queue. Clicking a row opens its peek (whose footer holds `Open full record`
+ * and `Upload evidence`) or direct record/drawer; modified clicks on the row title or whitespace
+ * open the record in a new tab/window. Below 640 px each row stacks its title, owner, and why.
  */
 export function WorkTable({
   rows,
@@ -527,13 +374,12 @@ export function WorkTable({
     {
       key: "item",
       header: "Item",
-      width: showOwner ? proportional(2, { minWidth: 150 }) : proportional(2, { minWidth: 180 }),
+      width: showOwner ? proportional(2.1, { minWidth: 140 }) : proportional(2.3, { minWidth: 150 }),
       renderCell: (item: QueueRow) => (
         <ItemTitle
           item={item}
           access={access}
           onOpen={onOpen}
-          asLink
           isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
           notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
         />
@@ -542,24 +388,17 @@ export function WorkTable({
     ...(showOwner ? [{
       key: "owner",
       header: "Owner",
-      width: proportional(1.1, { minWidth: 120 }),
+      width: proportional(1.2, { minWidth: 120 }),
       renderCell: (item: QueueRow) => <OwnerCell item={item} />,
     }] : []),
     ...(showWhy ? [{
       key: "why",
       header: "Why",
       width: showOwner
-        ? proportional(1.7, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
-        : proportional(1.4, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
+        ? proportional(1.8, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
+        : proportional(2.0, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} showOwner={showOwner} />,
     }] : []),
-    {
-      key: "action",
-      header: "Action",
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      align: "end" as const,
-      renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
-    },
   ];
   const narrowColumns: TableColumn<QueueRow>[] = [
     {
@@ -572,22 +411,11 @@ export function WorkTable({
             item={item}
             access={access}
             onOpen={onOpen}
-            asLink={false}
-            isCurrent={false}
+            isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
             notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
           />
           {showOwner && <OwnerCell item={item} inline size="supporting" />}
           {showWhy && <Why item={item} asOf={asOf} showOwner={showOwner} />}
-          <Actions stretchBelow="narrow">
-            <ActionButton
-              item={item}
-              access={access}
-              onOpen={onOpen}
-              isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
-              id={workTitleId(item.rowKey)}
-              describedBy={workTitleTextId(item.rowKey)}
-            />
-          </Actions>
         </TightStack>
       ),
     },

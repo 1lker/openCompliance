@@ -337,7 +337,8 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 
   const gdprRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "GDPR", exact: true }) });
-  await gdprRow.getByRole("button", { name: "Activate GDPR", exact: true }).click();
+  await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const activateDialog = page.getByRole("alertdialog");
   await expect(activateDialog).toBeVisible();
   await activateDialog.getByRole("button", { name: /^Activate/ }).click();
@@ -832,8 +833,7 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
     const bottomFade = navEl.getAttribute("data-oc-rail-overflow-bottom") === "true"
       ? Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0
       : 0;
-    const cueEl = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue:not(.workspace-rail-scroll-cue-collapsed)");
-    const cueRect = cueEl?.getBoundingClientRect() ?? null;
+    const cueEl = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue");
     const hit = document.elementFromPoint(
       itemRect.left + itemRect.width / 2,
       itemRect.top + itemRect.height / 2,
@@ -847,7 +847,7 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
       overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
       clearsTopFade: itemRect.top >= scrollerRect.top + topFade - 1,
       clearsBottomFade: itemRect.bottom <= scrollerRect.bottom - bottomFade + 1,
-      clearsScrollCue: !cueRect || itemRect.bottom <= cueRect.top + 1,
+      clearsScrollCue: cueEl === null,
       hitsSelf: selected.contains(hit),
       trailingHitsSelf: selected.contains(trailingHit),
     };
@@ -905,7 +905,7 @@ test(
   },
 );
 
-test("desktop 17-item rail shows accurate scroll cues with no stranded headings at laptop heights and moves focus on cue activation", async ({ page }) => {
+test("desktop 17-item rail scrolls cleanly with no stranded headings and no floating chip at laptop heights", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await mock17ItemDesktopRail(page);
 
@@ -945,26 +945,33 @@ test("desktop 17-item rail shows accurate scroll cues with no stranded headings 
       return stranded;
     });
 
-  // At 1280x720, Privacy is readable above the fold and only Audits + Trust Center sit below (2 more).
-  const cue1280 = nav.getByRole("button", { name: "Scroll down to 2 more navigation items", exact: true });
-  await expect(cue1280).toBeVisible();
-  await expect.poll(measureStrandedHeadings).toEqual([]);
-
-  // At 1366x768 and 1024x768, Audits is readable with no stranded heading and only Trust Center sits below (1 more).
+  // R8: No floating overflow chip covers sidebar items at any laptop height (1280x720, 1366x768, 1024x768, 1728x785).
   for (const viewport of [
+    { width: 1280, height: 720 },
     { width: 1366, height: 768 },
     { width: 1024, height: 768 },
+    { width: 1728, height: 785 },
   ]) {
     await page.setViewportSize(viewport);
-    await expect(nav.getByRole("button", { name: "Scroll down to 1 more navigation item", exact: true })).toBeVisible();
+    await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
     await expect.poll(measureStrandedHeadings).toEqual([]);
   }
 
-  // Return to 1280x720 and activate the scroll cue via keyboard: focus moves to the first newly revealed link (Audits).
+  // Scrolling the rail reveals Audits and Trust Center cleanly and clears the bottom overflow state.
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(cue1280).toBeVisible();
-  await cue1280.focus();
-  await page.keyboard.press("Enter");
+  await nav.evaluate((navEl) => {
+    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
+    let scroller: HTMLElement | null = items;
+    while (scroller && scroller !== navEl) {
+      const overflowY = window.getComputedStyle(scroller).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+  });
   await expect.poll(() =>
     nav.evaluate((navEl) => {
       const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
@@ -989,98 +996,6 @@ test("desktop 17-item rail shows accurate scroll cues with no stranded headings 
     overflowBottom: null,
     trustCenterInView: true,
   });
-  await expect(cue1280).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
-});
-
-test("scroll cue drops its pending focus target once focus moves into main or a dialog", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await mock17ItemDesktopRail(page);
-
-  await page.goto("/frameworks");
-  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
-  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
-  const cue1280 = nav.getByRole("button", { name: "Scroll down to 2 more navigation items", exact: true });
-  await expect(cue1280).toBeVisible();
-
-  const searchInput = page.getByRole("textbox", { name: "Search frameworks", exact: true });
-  await expect(searchInput).toBeVisible();
-
-  // 1. Activate the scroll cue and immediately move focus to <main> before the smooth scroll finishes:
-  // the aligner must drop its pending target and never pull focus back out of <main>.
-  await page.evaluate(() => {
-    const cue = document.querySelector<HTMLButtonElement>('nav[aria-label="Workspace navigation"] .workspace-rail-scroll-cue');
-    const mainInput = document.querySelector<HTMLInputElement>('[role="main"] input, main input');
-    if (!cue || !mainInput) throw new Error("Expected rail scroll cue and main search input");
-    cue.focus();
-    cue.click();
-    mainInput.focus();
-  });
-
-  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBeNull();
-  await expect(cue1280).toHaveCount(0);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(searchInput).toBeFocused();
-  await expect(nav.getByRole("link", { name: "Audits", exact: true })).not.toBeFocused();
-
-  // Reset the rail to the top so the cue reappears, then verify focus inside a dialog is never stolen
-  // during cue scrolling or after the dialog closes and the rail scrolls again.
-  await nav.evaluate((navEl) => {
-    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-    let scroller: HTMLElement | null = items;
-    while (scroller && scroller !== navEl) {
-      const overflowY = window.getComputedStyle(scroller).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") break;
-      scroller = scroller.parentElement;
-    }
-    if (scroller) {
-      scroller.scrollTop = 0;
-      scroller.dispatchEvent(new Event("scroll"));
-    }
-  });
-  await expect(cue1280).toBeVisible();
-
-  const importButton = page.getByRole("button", { name: "Import custom pack", exact: true });
-  await page.evaluate(() => {
-    const cue = document.querySelector<HTMLButtonElement>('nav[aria-label="Workspace navigation"] .workspace-rail-scroll-cue');
-    const openDialogButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Import custom pack",
-    );
-    if (!cue || !openDialogButton) throw new Error("Expected rail scroll cue and Import custom pack button");
-    cue.focus();
-    cue.click();
-    openDialogButton.click();
-  });
-
-  const dialog = page.getByRole("dialog", { name: "Import custom pack", exact: true });
-  await expect(dialog).toBeVisible();
-  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBeNull();
-  await expect(cue1280).toHaveCount(0);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  await expect(nav.getByRole("link", { name: "Audits", exact: true })).not.toBeFocused();
-
-  // Closing the dialog returns focus to the opener in <main>; scrolling the rail afterwards must not steal focus.
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(importButton).toBeFocused();
-  await nav.evaluate((navEl) => {
-    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-    let scroller: HTMLElement | null = items;
-    while (scroller && scroller !== navEl) {
-      const overflowY = window.getComputedStyle(scroller).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") break;
-      scroller = scroller.parentElement;
-    }
-    if (scroller) {
-      scroller.scrollTop = 0;
-      scroller.dispatchEvent(new Event("scroll"));
-      scroller.scrollTop = scroller.scrollHeight;
-      scroller.dispatchEvent(new Event("scroll"));
-    }
-  });
-  await expect(importButton).toBeFocused();
 });
 
 test(
@@ -1169,8 +1084,7 @@ test(
       trailingHitsSelf: true,
     });
 
-    // Scrolling the live collapsed rail to the top must update live overflow edge attributes
-    // and place the collapsed scroll cue below the scroller so it does not cover any icon.
+    // Scrolling the live collapsed rail to the top updates live overflow edge attributes with no floating chip.
     await nav.evaluate((navEl) => {
       const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
       let scroller: HTMLElement | null = items;
@@ -1186,27 +1100,15 @@ test(
     });
 
     await expect.poll(() =>
-      nav.evaluate((navEl) => {
-        const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-        let scroller: HTMLElement | null = items;
-        while (scroller && scroller !== navEl) {
-          const overflowY = window.getComputedStyle(scroller).overflowY;
-          if (overflowY === "auto" || overflowY === "scroll") break;
-          scroller = scroller.parentElement;
-        }
-        const cue = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue-collapsed");
-        const scrollerRect = scroller?.getBoundingClientRect();
-        const cueRect = cue?.getBoundingClientRect();
-        return {
-          overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
-          overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-          cueBelowScroller: Boolean(scrollerRect && cueRect && cueRect.top >= scrollerRect.bottom - 1),
-        };
-      }),
+      nav.evaluate((navEl) => ({
+        overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
+        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
+        hasFloatingCue: navEl.querySelector(".workspace-rail-scroll-cue") !== null,
+      })),
     ).toEqual({
       overflowTop: null,
       overflowBottom: "true",
-      cueBelowScroller: true,
+      hasFloatingCue: false,
     });
   },
 );
