@@ -4,8 +4,10 @@ import {
   useTableSelection,
   useTableSelectionState,
   type TableColumn,
+  type TablePlugin,
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useMemo, type ReactNode, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
@@ -276,6 +278,19 @@ function ItemTitle({ item, access, onOpen, isCurrent, asOf, showOwner, showDate 
 
 const EMPTY_SELECTION = new Set<string>();
 
+const ITEM_COLUMN_KEY = "item";
+
+/**
+ * A group with nothing to select keeps the selection column, so its items start where the items of the
+ * other groups do, but its header offers no select-all that would select nothing.
+ */
+const withoutSelectAll: TablePlugin<QueueRow> = {
+  rowModel: "flat",
+  transformColumns: (columns) => columns.map((column) => (
+    column.key === ITEM_COLUMN_KEY ? column : { ...column, header: <VisuallyHidden>Selection</VisuallyHidden> }
+  )),
+};
+
 /**
  * The rows of a work queue. Clicking a row opens its peek (whose footer holds `Open full record`
  * and `Upload evidence`) or direct record/drawer; modified clicks on the row title or whitespace
@@ -358,14 +373,15 @@ export function WorkTable({
     getRowLabel: (item) => rowTitle(item),
     hasRowHighlight: false,
   });
+  const hasSelectableItems = rows.some(isBulkSelectable);
   const plugins = useMemo(
-    () => (hasSelectableRows ? { selection } : undefined),
-    [hasSelectableRows, selection],
+    () => (hasSelectableRows ? { selection, ...(hasSelectableItems ? {} : { withoutSelectAll }) } : undefined),
+    [hasSelectableRows, hasSelectableItems, selection],
   );
 
   const columns: TableColumn<QueueRow>[] = [
     {
-      key: "item",
+      key: ITEM_COLUMN_KEY,
       header: "Item",
       width: proportional(1),
       renderCell: (item: QueueRow) => (
