@@ -278,6 +278,51 @@ const ENGAGEMENT_FIELDS: &str = concat!(
            SELECT 1 FROM audit_engagement_feedback r
            WHERE r.workspace_id = f.workspace_id AND r.engagement_id = f.engagement_id
              AND r.follow_up_id = f.id AND r.kind = 'resolution')) AS open_follow_ups,
+    (SELECT count(*) FROM audit_engagement_feedback f
+     WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id AND f.kind = 'follow_up'
+       AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback r
+           WHERE r.workspace_id = f.workspace_id AND r.engagement_id = f.engagement_id
+             AND r.follow_up_id = f.id AND r.kind = 'resolution')
+       AND EXISTS (
+           SELECT 1 FROM audit_engagement_feedback r
+           WHERE r.workspace_id = f.workspace_id AND r.engagement_id = f.engagement_id
+             AND r.follow_up_id = f.id AND r.kind = 'response')) AS answered_follow_ups,
+    (SELECT count(*) FROM (
+        SELECT DISTINCT ON (
+            f.check_id, f.evidence_revision_digest, f.finding_id, f.report_id,
+            f.control_id, f.manual_evidence_id, f.policy_id, f.policy_revision,
+            f.policy_roster_id, f.iso27001_soa_version_id, f.risk_snapshot_id,
+            f.document_id, f.document_version, f.pinned_control_id, f.pinned_control_revision,
+            f.risk_id, f.risk_revision, f.applicability_statement_id,
+            f.prowler_control_id, f.prowler_evidence_id, f.prowler_control_revision
+        ) f.disposition
+        FROM audit_engagement_feedback f
+        WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id AND f.kind = 'disposition'
+          AND NOT EXISTS (
+              SELECT 1 FROM audit_engagement_checks c
+              WHERE (c.workspace_id, c.engagement_id, c.check_id, c.evidence_revision_digest)
+                  = (f.workspace_id, f.engagement_id, f.check_id, f.evidence_revision_digest)
+                AND c.withdrawn_at IS NOT NULL)
+          AND NOT EXISTS (
+              SELECT 1 FROM audit_engagement_reports r
+              WHERE (r.workspace_id, r.engagement_id, r.finding_id, r.report_id)
+                  = (f.workspace_id, f.engagement_id, f.finding_id, f.report_id)
+                AND r.withdrawn_at IS NOT NULL)
+          AND NOT EXISTS (
+              SELECT 1 FROM audit_engagement_document_versions dv
+              WHERE (dv.workspace_id, dv.engagement_id, dv.document_id, dv.document_version)
+                  = (f.workspace_id, f.engagement_id, f.document_id, f.document_version)
+                AND dv.withdrawn_at IS NOT NULL)
+        ORDER BY
+            f.check_id, f.evidence_revision_digest, f.finding_id, f.report_id,
+            f.control_id, f.manual_evidence_id, f.policy_id, f.policy_revision,
+            f.policy_roster_id, f.iso27001_soa_version_id, f.risk_snapshot_id,
+            f.document_id, f.document_version, f.pinned_control_id, f.pinned_control_revision,
+            f.risk_id, f.risk_revision, f.applicability_statement_id,
+            f.prowler_control_id, f.prowler_evidence_id, f.prowler_control_revision,
+            f.id DESC
+    ) latest WHERE latest.disposition IN ('follow_up_requested', 'exception_noted')) AS flagged_items,
     (SELECT p.display_name FROM audit_engagement_reviewers r
      JOIN workspace_member_profiles p ON (p.workspace_id, p.member_id) = (r.workspace_id, r.invited_by_member_id)
      WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3) AS invited_by_display_name,
@@ -285,7 +330,8 @@ const ENGAGEMENT_FIELDS: &str = concat!(
      WHERE p.workspace_id = e.workspace_id AND p.member_id = e.created_by_member_id) AS created_by_display_name,
     (SELECT p.display_name FROM workspace_member_profiles p
      WHERE p.workspace_id = e.workspace_id AND p.member_id = e.revoked_by_member_id) AS revoked_by_display_name,
-    CASE
+    ",
+    "CASE
         WHEN e.completed_at IS NOT NULL THEN 'completed'
         WHEN e.revoked_at IS NOT NULL OR e.access_ends_on < (now() AT TIME ZONE 'UTC')::date THEN 'access_ended'
         WHEN NOT EXISTS (
@@ -304,6 +350,27 @@ const ENGAGEMENT_FIELDS: &str = concat!(
         ELSE 'released'
     END AS state"
 );
+
+/// Server-computed engagement state expression on `audit_engagements e`, shared between
+/// `ENGAGEMENT_FIELDS` and list filtering.
+const ENGAGEMENT_STATE_SQL: &str = "CASE
+        WHEN e.completed_at IS NOT NULL THEN 'completed'
+        WHEN e.revoked_at IS NOT NULL OR e.access_ends_on < (now() AT TIME ZONE 'UTC')::date THEN 'access_ended'
+        WHEN NOT EXISTS (
+            SELECT 1 FROM audit_engagement_reviewers r
+            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.removed_at IS NULL
+        ) AND EXISTS (
+            SELECT 1 FROM audit_engagement_reviewers r
+            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id
+        ) THEN 'reviewer_removed'
+        WHEN e.released_at IS NULL THEN 'draft'
+        WHEN e.access_starts_on > (now() AT TIME ZONE 'UTC')::date THEN 'access_scheduled'
+        WHEN EXISTS (
+            SELECT 1 FROM audit_engagement_feedback f
+            WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id
+        ) THEN 'in_review'
+        ELSE 'released'
+    END";
 
 /// The engagement's people by display name, selected next to the columns of `audit_engagements e`.
 const PEOPLE_SQL: &str = concat!(

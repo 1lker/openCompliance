@@ -9,7 +9,7 @@ use crate::{
     AppError, ErrorCode,
     access::Member,
     check_review_store::{self as reviews, Receipt},
-    checks::SelfReportedSource,
+    checks::{CheckStatus, SelfReportedSource},
     errors::{self, not_found},
     evidence_retention::redactions,
     external_findings::{RECORDED_BY, REPORT_COLUMNS, Report},
@@ -21,6 +21,9 @@ struct NamedCheckRow {
     check_id: String,
     evidence_revision_digest: String,
     title: String,
+    status: Option<String>,
+    repository: Option<String>,
+    checked_at: Option<String>,
     self_reported: Option<SqlJson<SelfReportedSource>>,
     tombstoned_at: Option<DateTime<Utc>>,
     redaction_id: Option<i64>,
@@ -57,6 +60,9 @@ pub(super) async fn named_selections(
     let checks: Vec<NamedCheckRow> = sqlx::query_as(concat!(
         "SELECT pin.check_id, pin.evidence_revision_digest,
                 COALESCE(receipt.evidence->>'title', pin.check_id) AS title,
+                receipt.evidence->>'status' AS status,
+                receipt.evidence->>'repository' AS repository,
+                receipt.evidence->>'checkedAt' AS checked_at,
                 receipt.evidence->'selfReported' AS self_reported,
                 receipt.tombstoned_at,
                 pin.redaction_id,
@@ -113,6 +119,16 @@ pub(super) async fn named_selections(
     let mut out = Vec::with_capacity(checks.len() + reports.len());
     for row in checks {
         let mut title = row.title;
+        let mut status = row
+            .status
+            .as_deref()
+            .and_then(|value| serde_json::from_value::<CheckStatus>(serde_json::Value::String(value.to_owned())).ok());
+        let mut repository = row.repository;
+        let mut checked_at = row
+            .checked_at
+            .as_deref()
+            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+            .map(|dt| dt.with_timezone(&Utc));
         let mut self_reported = row.self_reported.map(|SqlJson(source)| Box::new(source));
         let mut original_digest = None;
         let mut redacted = false;
@@ -137,6 +153,22 @@ pub(super) async fn named_selections(
                 {
                     title = redacted_title.to_owned();
                 }
+                status = resolved
+                    .payload
+                    .get("status")
+                    .cloned()
+                    .and_then(|value| serde_json::from_value::<CheckStatus>(value).ok());
+                repository = resolved
+                    .payload
+                    .get("repository")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+                checked_at = resolved
+                    .payload
+                    .get("checkedAt")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+                    .map(|dt| dt.with_timezone(&Utc));
                 self_reported = resolved
                     .payload
                     .get("selfReported")
@@ -151,8 +183,17 @@ pub(super) async fn named_selections(
             }
         }
 
+        if row.tombstoned_at.is_some() && !redacted {
+            status = None;
+            repository = None;
+            checked_at = None;
+        }
+
         if member.is_reviewer() && (redaction_missing || row.withdrawn_at.is_some()) {
             self_reported = None;
+            status = None;
+            repository = None;
+            checked_at = None;
             title = if row.withdrawn_at.is_some() {
                 "[Withdrawn]".to_owned()
             } else {
@@ -164,6 +205,9 @@ pub(super) async fn named_selections(
             check_id: row.check_id,
             evidence_revision_digest: row.evidence_revision_digest,
             title,
+            status,
+            repository,
+            checked_at,
             self_reported,
             original_digest,
             redacted,

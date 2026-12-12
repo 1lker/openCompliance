@@ -140,6 +140,50 @@ pub(crate) struct ReviewFollowUp {
     resolution_note: Option<String>,
 }
 
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EngagementFollowUpStatus {
+    Open,
+    Responded,
+    Resolved,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngagementCheckFollowUp {
+    id: String,
+    prompt: String,
+    status: EngagementFollowUpStatus,
+    author_member_id: String,
+    author: PersonRef,
+    recorded_at: DateTime<Utc>,
+    response_count: i64,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngagementCheckDisposition {
+    disposition: Disposition,
+    rationale: String,
+    reviewer_member_id: String,
+    reviewer: PersonRef,
+    recorded_at: DateTime<Utc>,
+}
+
+#[derive(Clone, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngagementCheckReview {
+    engagement_id: String,
+    engagement_title: String,
+    evidence_revision_digest: String,
+    matches_current_revision: bool,
+    #[sqlx(json(nullable))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disposition: Option<EngagementCheckDisposition>,
+    #[sqlx(json)]
+    follow_ups: Vec<EngagementCheckFollowUp>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckReview {
@@ -152,6 +196,10 @@ pub(crate) struct CheckReview {
     current_disposition: Option<DispositionRevision>,
     disposition_history: Vec<DispositionRevision>,
     follow_ups: Vec<ReviewFollowUp>,
+    /// Dispositions and follow-ups recorded against this check inside released, non-revoked
+    /// audit engagements (operators only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    engagement_reviews: Vec<EngagementCheckReview>,
 }
 
 impl NamesPeople for CheckReview {
@@ -175,6 +223,14 @@ impl NamesPeople for CheckReview {
                     .iter_mut()
                     .map(|response| &mut response.author),
             );
+        }
+        for engagement_review in &mut self.engagement_reviews {
+            if let Some(disposition) = &mut engagement_review.disposition {
+                named.push(&mut disposition.reviewer);
+            }
+            for follow_up in &mut engagement_review.follow_ups {
+                named.push(&mut follow_up.author);
+            }
         }
         named
     }
@@ -243,6 +299,92 @@ pub(crate) async fn read(
     .bind(digest)
     .fetch_all(&mut **tx)
     .await?;
+    let engagement_reviews = if member.is_operator() {
+        sqlx::query_as::<_, EngagementCheckReview>(concat!(
+            "SELECT e.id AS engagement_id, e.title AS engagement_title,
+                    c.evidence_revision_digest,
+                    (c.evidence_revision_digest = $3) AS matches_current_revision,
+                    disp.value AS disposition,
+                    COALESCE(fus.items, '[]'::jsonb) AS follow_ups
+             FROM audit_engagement_checks c
+             JOIN audit_engagements e
+               ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+             LEFT JOIN LATERAL (
+                 SELECT jsonb_build_object(
+                     'disposition', f.disposition::text,
+                     'rationale', COALESCE(f.message, ''),
+                     'reviewerMemberId', f.author_member_id,
+                     'reviewer', ",
+            person_sql!("f.workspace_id", "f.author_member_id"),
+            ",
+                     'recordedAt', f.recorded_at
+                 ) AS value, f.recorded_at
+                 FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = c.workspace_id
+                   AND f.engagement_id = c.engagement_id
+                   AND f.check_id = c.check_id
+                   AND f.evidence_revision_digest = c.evidence_revision_digest
+                   AND f.kind = 'disposition'
+                 ORDER BY f.id DESC
+                 LIMIT 1
+             ) disp ON true
+             LEFT JOIN LATERAL (
+                 SELECT jsonb_agg(jsonb_build_object(
+                     'id', f.id::text,
+                     'prompt', COALESCE(f.message, ''),
+                     'status', CASE
+                         WHEN EXISTS (
+                             SELECT 1 FROM audit_engagement_feedback r
+                             WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                                 = (f.workspace_id, f.engagement_id, f.id)
+                               AND r.kind = 'resolution'
+                         ) THEN 'resolved'
+                         WHEN EXISTS (
+                             SELECT 1 FROM audit_engagement_feedback r
+                             WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                                 = (f.workspace_id, f.engagement_id, f.id)
+                               AND r.kind = 'response'
+                         ) THEN 'responded'
+                         ELSE 'open'
+                     END,
+                     'authorMemberId', f.author_member_id,
+                     'author', ",
+            person_sql!("f.workspace_id", "f.author_member_id"),
+            ",
+                     'recordedAt', f.recorded_at,
+                     'responseCount', (
+                         SELECT count(*) FROM audit_engagement_feedback r
+                         WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                             = (f.workspace_id, f.engagement_id, f.id)
+                           AND r.kind = 'response'
+                     )
+                 ) ORDER BY f.id DESC) AS items,
+                 max(f.recorded_at) AS latest_at
+                 FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = c.workspace_id
+                   AND f.engagement_id = c.engagement_id
+                   AND f.check_id = c.check_id
+                   AND f.evidence_revision_digest = c.evidence_revision_digest
+                   AND f.kind = 'follow_up'
+             ) fus ON true
+             WHERE c.workspace_id = $1
+               AND c.check_id = $2
+               AND c.withdrawn_at IS NULL
+               AND e.released_at IS NOT NULL
+               AND e.revoked_at IS NULL
+               AND (disp.value IS NOT NULL OR fus.items IS NOT NULL)
+             ORDER BY (c.evidence_revision_digest = $3) DESC,
+                      GREATEST(COALESCE(disp.recorded_at, '-infinity'::timestamptz), COALESCE(fus.latest_at, '-infinity'::timestamptz)) DESC,
+                      e.id ASC"
+        ))
+        .bind(&member.workspace_id)
+        .bind(check_id)
+        .bind(digest)
+        .fetch_all(&mut **tx)
+        .await?
+    } else {
+        Vec::new()
+    };
     let mut review = CheckReview {
         workspace_id: member.workspace_id.clone(),
         member_id: member.member_id.clone(),
@@ -253,6 +395,7 @@ pub(crate) async fn read(
         current_disposition,
         disposition_history,
         follow_ups,
+        engagement_reviews,
     };
     people::as_seen_by(member.role, [&mut review]);
     Ok(review)

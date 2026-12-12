@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::extract::{Query, rejection::QueryRejection};
 use sqlx::{PgConnection, Postgres, Transaction};
 
@@ -9,13 +11,15 @@ use super::super::{
 };
 use super::types::{
     AuditFeedbackCursor, AuditFeedbackEvent, AuditFeedbackKind, EvidenceKindFeedbackTarget,
-    FeedbackSelection, Iso27001FeedbackTarget, ManualFeedbackTarget, PolicyFeedbackTarget,
+    FeedbackSelection, FollowUpTurnState, Iso27001FeedbackTarget, ManualFeedbackTarget,
+    PolicyFeedbackTarget,
 };
 use crate::{
     AppError, ErrorCode,
     access::Member,
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
+    evidence_retention::redactions,
     people::person_sql,
     validation::positive_id,
 };
@@ -25,6 +29,7 @@ macro_rules! event_columns {
     () => {
         "
     id::text AS id, follow_up_id::text AS follow_up_id, kind, disposition, message,
+    source_reference,
     author_member_id, author_role, recorded_at,
     (SELECT p.display_name FROM workspace_member_profiles p
      WHERE p.workspace_id = audit_engagement_feedback.workspace_id
@@ -69,10 +74,30 @@ pub(super) const EVENT_FIELDS: &str = concat!(
         "audit_engagement_feedback.workspace_id",
         "audit_engagement_feedback.author_member_id"
     ),
-    " AS author"
+    " AS author,
+    CASE WHEN audit_engagement_feedback.attachment_document_id IS NOT NULL THEN
+        (SELECT jsonb_build_object(
+            'documentId', d.id::text,
+            'version', v.version,
+            'title', d.title,
+            'fileName', v.file_name,
+            'contentType', v.content_type,
+            'sizeBytes', v.size_bytes,
+            'tombstonedAt', v.tombstoned_at
+        )
+         FROM evidence_documents d
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id) = (d.workspace_id, d.id)
+         WHERE d.workspace_id = audit_engagement_feedback.workspace_id
+           AND d.id = audit_engagement_feedback.attachment_document_id
+           AND v.version = audit_engagement_feedback.attachment_document_version)
+    ELSE NULL::jsonb END AS attachment"
 );
 /// The handoff keeps its format and names authors by member ID only.
-pub(super) const HANDOFF_EVENT_FIELDS: &str = concat!(event_columns!(), ", NULL::jsonb AS author");
+pub(super) const HANDOFF_EVENT_FIELDS: &str = concat!(
+    event_columns!(),
+    ", NULL::jsonb AS author, NULL::jsonb AS attachment"
+);
 
 pub(super) async fn page(
     connection: &mut PgConnection,
@@ -154,6 +179,156 @@ pub(super) async fn is_resolved(
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)
+}
+
+pub(super) async fn follow_up_states_for(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement: &str,
+    entries: &[AuditFeedbackEvent],
+) -> Result<BTreeMap<String, FollowUpTurnState>, AppError> {
+    let mut ids: Vec<i64> = entries
+        .iter()
+        .filter_map(|entry| {
+            if entry.kind == AuditFeedbackKind::FollowUp {
+                entry.id.parse::<i64>().ok()
+            } else {
+                entry
+                    .follow_up_id
+                    .as_deref()
+                    .and_then(|id| id.parse::<i64>().ok())
+            }
+        })
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT f.id::text,
+                CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM audit_engagement_feedback r
+                        WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                            = (f.workspace_id, f.engagement_id, f.id)
+                          AND r.kind = 'resolution'
+                    ) THEN 'resolved'
+                    WHEN EXISTS (
+                        SELECT 1 FROM audit_engagement_feedback r
+                        WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                            = (f.workspace_id, f.engagement_id, f.id)
+                          AND r.kind = 'response'
+                    ) THEN 'waiting_on_reviewer'
+                    ELSE 'waiting_on_operator'
+                END AS state
+         FROM audit_engagement_feedback f
+         WHERE f.workspace_id = $1 AND f.engagement_id = $2
+           AND f.kind = 'follow_up' AND f.id = ANY($3::bigint[])",
+    )
+    .bind(&member.workspace_id)
+    .bind(engagement)
+    .bind(&ids)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut out = BTreeMap::new();
+    for (id, state) in rows {
+        let parsed = match state.as_str() {
+            "resolved" => FollowUpTurnState::Resolved,
+            "waiting_on_reviewer" => FollowUpTurnState::WaitingOnReviewer,
+            _ => FollowUpTurnState::WaitingOnOperator,
+        };
+        out.insert(id, parsed);
+    }
+    Ok(out)
+}
+
+pub(super) async fn has_response(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement: &str,
+    parent: i64,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM audit_engagement_feedback
+         WHERE workspace_id = $1 AND engagement_id = $2 AND follow_up_id = $3 AND kind = 'response')",
+    )
+    .bind(&member.workspace_id)
+    .bind(engagement)
+    .bind(parent)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+pub(super) async fn resolve_attachments(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement: &AuditEngagement,
+    entries: &mut [AuditFeedbackEvent],
+) -> Result<(), AppError> {
+    if !engagement.restricts_documents() {
+        return Ok(());
+    }
+    for entry in entries {
+        let Some(att) = entry.attachment.as_mut() else {
+            continue;
+        };
+        let Ok(doc_id) = positive_id(&att.document_id) else {
+            continue;
+        };
+        if let Some(resolved) = redactions::resolve_document_redaction(
+            connection,
+            &member.workspace_id,
+            doc_id,
+            att.version,
+            None,
+        )
+        .await?
+        {
+            att.file_name = resolved.file_name;
+            att.content_type = resolved.content_type;
+            att.size_bytes = resolved.size_bytes;
+            att.redacted = true;
+            att.redaction_missing = false;
+            att.tombstoned_at = None;
+        } else if att.tombstoned_at.is_none() {
+            att.redaction_missing = true;
+            if member.is_reviewer() {
+                att.title = "Restricted document (redaction pending)".to_owned();
+                att.file_name.clear();
+                att.content_type = "application/octet-stream".to_owned();
+                att.size_bytes = 0;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn verify_attachment_document(
+    connection: &mut PgConnection,
+    member: &Member,
+    document_id: i64,
+    version: i32,
+) -> Result<(), AppError> {
+    let tombstoned: Option<Option<chrono::DateTime<chrono::Utc>>> = sqlx::query_scalar(
+        "SELECT tombstoned_at FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let Some(tombstoned_at) = tombstoned else {
+        return Err(not_found());
+    };
+    if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    Ok(())
 }
 
 pub(super) async fn open_follow_up(

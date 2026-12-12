@@ -1,17 +1,51 @@
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::super::{AuditSelection, EngagementActor};
+use super::super::{AuditSelection, EngagementActor, is_false};
 use crate::{
     AppError, ErrorCode,
     access::{Member, Role},
     check_review_store::Disposition,
-    errors::invalid,
+    errors::{invalid, invalid_code},
     limits,
     people::{NamesPeople, PersonRef},
     validation::{multiline_text, positive_id},
 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FollowUpTurnState {
+    WaitingOnOperator,
+    WaitingOnReviewer,
+    Resolved,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct FeedbackDocumentAttachmentInput {
+    pub(super) document_id: String,
+    pub(super) version: i32,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedbackDocumentAttachment {
+    pub(super) document_id: String,
+    pub(super) version: i32,
+    pub(super) title: String,
+    pub(super) file_name: String,
+    pub(super) content_type: String,
+    pub(super) size_bytes: i64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(super) redacted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(super) redaction_missing: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) tombstoned_at: Option<DateTime<Utc>>,
+}
 
 #[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -209,6 +243,14 @@ pub(super) enum AuditFeedbackAction {
         #[serde(rename = "followUpId")]
         follow_up_id: String,
         note: String,
+        #[serde(
+            rename = "sourceReference",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
+        source_reference: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attachment: Option<FeedbackDocumentAttachmentInput>,
     },
     Resolution {
         #[serde(rename = "followUpId")]
@@ -247,9 +289,28 @@ impl AuditFeedbackAction {
                 }
                 normalize_message(rationale)
             }
-            Self::Response { follow_up_id, note } => {
+            Self::Response {
+                follow_up_id,
+                note,
+                source_reference,
+                attachment,
+            } => {
                 positive_id(follow_up_id)?;
-                normalize_message(note)
+                normalize_message(note)?;
+                if let Some(reference) = source_reference.as_mut() {
+                    *reference =
+                        multiline_text(reference, 512, ErrorCode::InvalidSourceReference)?;
+                    if !valid_reference(reference) {
+                        return Err(invalid_code(ErrorCode::InvalidSourceReference));
+                    }
+                }
+                if let Some(doc) = attachment {
+                    positive_id(&doc.document_id)?;
+                    if doc.version <= 0 {
+                        return Err(invalid());
+                    }
+                }
+                Ok(())
             }
             Self::Resolution { follow_up_id, note } => {
                 positive_id(follow_up_id)?;
@@ -277,7 +338,7 @@ pub struct AuditFeedbackEvent {
     pub(super) kind: AuditFeedbackKind,
     #[sqlx(json)]
     pub(super) selection: FeedbackSelection,
-    follow_up_id: Option<String>,
+    pub(super) follow_up_id: Option<String>,
     disposition: Option<Disposition>,
     message: Option<String>,
     author_member_id: String,
@@ -290,6 +351,14 @@ pub struct AuditFeedbackEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     author: Option<PersonRef>,
+    /// Optional supporting HTTPS URL or reference identifier attached to an operator response.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) source_reference: Option<String>,
+    /// Optional evidence document version attached to an operator response. Left out of the
+    /// handoff export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(super) attachment: Option<FeedbackDocumentAttachment>,
 }
 
 impl NamesPeople for AuditFeedbackEvent {
@@ -309,6 +378,10 @@ pub struct AuditFeedbackPage {
     pub(super) access: Member,
     pub(super) entries: Vec<AuditFeedbackEvent>,
     pub(super) next_before: Option<String>,
+    /// Server-computed turn state (`waiting_on_operator`, `waiting_on_reviewer`, or `resolved`)
+    /// keyed by follow-up ID for follow-ups appearing on this page.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) follow_up_states: BTreeMap<String, FollowUpTurnState>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -318,9 +391,26 @@ pub struct AuditFeedbackThread {
     pub(super) page: AuditFeedbackPage,
     pub(super) follow_up: AuditFeedbackEvent,
     pub(super) resolved: bool,
+    pub(super) answered: bool,
+    pub(super) turn_state: FollowUpTurnState,
 }
 
 fn normalize_message(message: &mut String) -> Result<(), AppError> {
     *message = multiline_text(message, limits::TEXT_MAX, ErrorCode::InvalidRequest)?;
     Ok(())
+}
+
+fn valid_reference(value: &str) -> bool {
+    if value.contains(':') {
+        return url::Url::parse(value).is_ok_and(|url| {
+            url.scheme() == "https"
+                && url.host_str().is_some()
+                && url.username().is_empty()
+                && url.password().is_none()
+        });
+    }
+    !value.starts_with("//")
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_./#".contains(&byte))
 }

@@ -1116,6 +1116,8 @@ pub async fn export(
         format_version: 1,
         engagement: AuditEngagement {
             open_follow_ups: None,
+            answered_follow_ups: None,
+            flagged_items: None,
             created_by: None,
             revoked_by: None,
             completed_by: None,

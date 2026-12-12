@@ -33,7 +33,7 @@ pub use window::{MaxAccessWindow, configure};
 /// ended (revoked or past its last access date), reviewer removed (no reviewer left after a
 /// removal), draft (not released), access scheduled (released, but its first access date is
 /// still ahead), in review (feedback recorded) and released.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum EngagementState {
     Draft,
@@ -43,6 +43,20 @@ pub(crate) enum EngagementState {
     Completed,
     AccessEnded,
     ReviewerRemoved,
+}
+
+impl EngagementState {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::AccessScheduled => "access_scheduled",
+            Self::Released => "released",
+            Self::InReview => "in_review",
+            Self::Completed => "completed",
+            Self::AccessEnded => "access_ended",
+            Self::ReviewerRemoved => "reviewer_removed",
+        }
+    }
 }
 
 impl TryFrom<String> for EngagementState {

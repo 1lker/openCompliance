@@ -13,7 +13,7 @@ use crate::{
     AppError, ErrorCode,
     access::Member,
     check_review,
-    checks::SelfReportedSource,
+    checks::{CheckStatus, SelfReportedSource},
     control_register::{
         applicability_statements::StatementHeader, iso27001_soa::Iso27001SoaHeader,
         program_risks::snapshots::RiskAssessmentSnapshotHeader,
@@ -92,6 +92,15 @@ pub(crate) enum PinnedSelection {
         evidence_revision_digest: String,
         /// The check's title in the pinned revision (or redacted payload when restricted).
         title: String,
+        /// The check's status in the pinned revision (omitted when unavailable to the viewer).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        status: Option<CheckStatus>,
+        /// The check's repository in the pinned revision (omitted when unavailable to the viewer).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        repository: Option<String>,
+        /// When the pinned check revision was checked (omitted when unavailable to the viewer).
+        #[serde(rename = "checkedAt", skip_serializing_if = "Option::is_none")]
+        checked_at: Option<DateTime<Utc>>,
         /// Present when a script reported the check for a custom rule through an API token: the
         /// result is self-reported.
         #[serde(rename = "selfReported", skip_serializing_if = "Option::is_none")]
@@ -234,6 +243,14 @@ pub struct AuditEngagement {
     /// handoff export, which keeps its format.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) open_follow_ups: Option<i64>,
+    /// Open follow-up threads that already have at least one operator response and are waiting on
+    /// reviewer verification. Left out of the handoff export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) answered_follow_ups: Option<i64>,
+    /// Selected items whose latest disposition is `follow_up_requested` or `exception_noted`.
+    /// Left out of the handoff export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) flagged_items: Option<i64>,
     /// Who invited the current member, when the current member is on the audit team.
     #[schema(required = true)]
     pub(super) invited_by_display_name: Option<String>,
