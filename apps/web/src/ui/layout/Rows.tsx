@@ -137,6 +137,56 @@ export function RowHoverActions({ children }: { children?: ReactNode }) {
   return <div className="oc-row-hover-actions">{children}</div>;
 }
 
+export type RowSummaryProps = {
+  /** The title line's lead: the record's title link or trigger. */
+  title: ReactNode;
+  /** One status mark in the end slot of the title line. */
+  status?: ReactNode;
+  /** One muted metadata line (`InlineFacts`); truncates with ellipsis. */
+  meta?: ReactNode;
+  /** Plain-text string shown on hover over the truncated metadata line. */
+  metaTitle?: string;
+  /** Optional date in the end slot of the metadata line. */
+  date?: ReactNode;
+  /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */
+  menu?: ReactNode;
+};
+
+/**
+ * The two lines of a list row (list-row spec): title with the status end slot and the "⋯" menu, over
+ * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
+ * title cell, so a stacked register row and a list row are the same two lines.
+ */
+export function RowSummary({ title, status, meta, metaTitle, date, menu }: RowSummaryProps) {
+  return (
+    <div className="oc-list-row-summary">
+      <div className="oc-list-row-head">
+        <div className="oc-list-row-title">{title}</div>
+        {status && <span className="oc-list-row-status">{status}</span>}
+        {menu && (
+          <div className="oc-list-row-menu">
+            <RowHoverActions>{menu}</RowHoverActions>
+          </div>
+        )}
+      </div>
+      {(meta || date) && (
+        <div className="oc-list-row-meta-line">
+          {meta && (
+            <div className="oc-list-row-meta" title={metaTitle}>
+              {meta}
+            </div>
+          )}
+          {date && (
+            <span className="oc-list-row-date">
+              <Text type="supporting" color="secondary">{date}</Text>
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export type ListRowProps = {
   /** Primary row lead (title, kind, or status); a long title wraps. When `onActivate` or `href` is set, rendered as the primary row trigger. */
   title: ReactNode;
@@ -252,31 +302,7 @@ export function ListRow({
       onClick={interactive ? handleRowClick : undefined}
     >
       <div className="oc-list-row">
-        <div className="oc-list-row-summary">
-          <div className="oc-list-row-head">
-            <div className="oc-list-row-title">{lead}</div>
-            {status && <span className="oc-list-row-status">{status}</span>}
-            {menu && (
-              <div className="oc-list-row-menu">
-                <RowHoverActions>{menu}</RowHoverActions>
-              </div>
-            )}
-          </div>
-          {(meta || date) && (
-            <div className="oc-list-row-meta-line">
-              {meta && (
-                <div className="oc-list-row-meta" title={metaTitle}>
-                  {meta}
-                </div>
-              )}
-              {date && (
-                <span className="oc-list-row-date">
-                  <Text type="supporting" color="secondary">{date}</Text>
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} />
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>
