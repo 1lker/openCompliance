@@ -2099,3 +2099,213 @@ test("ended vendor direct questionnaire URL waits for draft hydration before exp
     releaseDraft.resolve();
   }
 });
+
+test("downgrading a vendor from High/personal to Medium/internal drops out-of-scope draft keys, saves edits cleanly, and records a review", async ({ page }) => {
+  const privacyDomain: QuestionDomain = {
+    id: "privacy-and-gdpr",
+    title: "Privacy & GDPR",
+    description: "Personal data handling and transfer safeguards.",
+  };
+  const personalOnlyQuestion: ReviewQuestion = {
+    id: "VRQ-PRI-03",
+    domain: "privacy-and-gdpr",
+    text: "Does the vendor document legal transfer mechanisms for personal data?",
+    findingTitle: "No documented personal data transfer mechanism",
+    answerType: "yes_no_na",
+    requiredForTiers: ["high"],
+    conditionalOn: {
+      field: "dataShared",
+      operator: "in",
+      value: ["personal", "special_category"],
+      note: "Shown when the vendor receives personal or special-category data.",
+    },
+    evidenceExpected: "Signed SCCs or adequacy documentation.",
+    findingTrigger: "Personal data transferred without documented legal mechanism.",
+    starterControls: ["supplier-security"],
+    frameworkRequirements: { "eu-gdpr": ["Art. 46"] },
+    sources: sampleSource,
+  };
+
+  let currentVendor: Vendor = {
+    ...highVendor,
+    id: "48",
+    name: "Signal Analytics",
+    service: "Product telemetry",
+    dataShared: "personal",
+    processingRole: "processor",
+    tier: "high",
+    revision: 4,
+  };
+  let reviews: VendorReview[] = [];
+  let storedDraft: VendorQuestionnaireDraft | null = {
+    answers: { "VRQ-PRI-03": "yes" },
+    excludedRuleIds: ["VRQ-PRI-03"],
+    questionnaire: null,
+    updatedAt: "2026-12-10T10:00:00Z",
+    updatedBy: priya,
+  };
+  const putPayloads: Array<{ answers: Record<string, QuestionnaireDraftAnswer>; excludedRuleIds: string[] }> = [];
+  const reviewPayloads: Array<Record<string, unknown>> = [];
+  let draftReads = 0;
+  let questionReads = 0;
+
+  function questionsForCurrentVendor(answersQuery: string | null): VendorReviewQuestionsResponse {
+    const base = makeQuestionsResponse(operator, currentVendor, answersQuery);
+    if (
+      currentVendor.tier === "high"
+      && (currentVendor.dataShared === "personal" || currentVendor.dataShared === "special_category")
+    ) {
+      return {
+        ...base,
+        domains: [...base.domains, privacyDomain],
+        questions: [...base.questions, personalOnlyQuestion],
+      };
+    }
+    return base;
+  }
+
+  await routeBase(page, operator, currentVendor, () => makeDetail(operator, currentVendor, reviews));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
+  await page.route(new RegExp(`/api/vendors/${currentVendor.id}/revisions$`), (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    currentVendor = {
+      ...currentVendor,
+      dataShared: body.dataShared as Vendor["dataShared"],
+      processingRole: body.processingRole as Vendor["processingRole"],
+      tier: body.dataShared === "personal" || body.dataShared === "special_category" ? "high" : "medium",
+      revision: currentVendor.revision + 1,
+      change: "edited",
+    };
+    return route.fulfill({ status: 201, json: { access: operator, vendor: currentVendor } });
+  });
+  await page.route(new RegExp(`/api/vendors/${currentVendor.id}/review-questions(?:\\?|$)`), (route) => {
+    questionReads += 1;
+    const answersQuery = new URL(route.request().url()).searchParams.get("answers");
+    return route.fulfill({ json: questionsForCurrentVendor(answersQuery) });
+  });
+  await page.route(new RegExp(`/api/vendors/${currentVendor.id}/review-questions/draft$`), (route) => {
+    const method = route.request().method();
+    if (method === "GET") {
+      draftReads += 1;
+      return route.fulfill({
+        json: { access: operator, vendorId: currentVendor.id, draft: storedDraft } satisfies VendorQuestionnaireDraftResponse,
+      });
+    }
+    if (method === "PUT") {
+      const body = route.request().postDataJSON() as {
+        answers?: Record<string, QuestionnaireDraftAnswer>;
+        excludedRuleIds?: string[];
+      };
+      const answers = body.answers ?? {};
+      const excludedRuleIds = body.excludedRuleIds ?? [];
+      putPayloads.push({ answers, excludedRuleIds });
+      const applicableIds = new Set(questionsForCurrentVendor(null).questions.map((question) => question.id));
+      const hasOutOfScope = Object.keys(answers).some((id) => !applicableIds.has(id))
+        || excludedRuleIds.some((id) => !applicableIds.has(id));
+      if (hasOutOfScope) {
+        return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+      }
+      storedDraft = Object.keys(answers).length > 0 || excludedRuleIds.length > 0
+        ? {
+          answers,
+          excludedRuleIds,
+          questionnaire: null,
+          updatedAt: "2026-12-10T10:05:00Z",
+          updatedBy: priya,
+        }
+        : null;
+      return route.fulfill({
+        json: { access: operator, vendorId: currentVendor.id, draft: storedDraft } satisfies VendorQuestionnaireDraftResponse,
+      });
+    }
+    return route.fallback();
+  });
+  await page.route(new RegExp(`/api/vendors/${currentVendor.id}/reviews$`), (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    reviewPayloads.push(body);
+    const applicableIds = new Set(questionsForCurrentVendor(null).questions.map((question) => question.id));
+    const draftAnswers = storedDraft?.answers ?? {};
+    if (body.useQuestionnaireDraft && Object.keys(draftAnswers).some((id) => !applicableIds.has(id))) {
+      return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+    }
+    const answerCount = body.useQuestionnaireDraft ? Object.keys(draftAnswers).length : 0;
+    const nextRevision = currentVendor.revision + 1;
+    currentVendor = { ...currentVendor, revision: nextRevision, change: "reviewed" };
+    const createdReview: VendorReview = {
+      id: "91",
+      vendorId: currentVendor.id,
+      vendorRevision: nextRevision,
+      reviewedOn: String(body.reviewedOn),
+      reviewerMemberId: operator.memberId,
+      reviewer: priya,
+      report: null,
+      questionnaire: null,
+      questionnaireAnswerCount: answerCount,
+      certificate: null,
+      documentsNotShared: 0,
+      decision: body.decision as VendorReview["decision"],
+      decisionNotes: (body.notes as string | null) ?? null,
+      findings: [],
+      recordedAt: "2026-12-10T10:10:00Z",
+    };
+    reviews = [createdReview];
+    storedDraft = null;
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, vendor: currentVendor, review: createdReview },
+    });
+  });
+
+  // 1. Start on the High/personal vendor record and edit it down to Medium/internal.
+  await page.goto(`/?view=vendors&vendor=${currentVendor.id}`);
+  await expect(page.getByRole("heading", { name: currentVendor.name, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit details", exact: true }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit vendor", exact: true });
+  await editDrawer.getByRole("combobox", { name: /^Data shared/ }).click();
+  await page.getByRole("option", { name: "Internal data", exact: true }).click();
+  await editDrawer.getByRole("combobox", { name: /^Processing role/ }).click();
+  await page.getByRole("option", { name: "Not a processor", exact: true }).click();
+  await editDrawer.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(editDrawer).toHaveCount(0);
+
+  // 2. Opening Record review on the downgraded vendor must not count stale out-of-scope draft keys.
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const initialReviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await expect(initialReviewDrawer).toBeVisible();
+  await expect.poll(() => draftReads).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => questionReads).toBeGreaterThanOrEqual(1);
+  await expect(initialReviewDrawer.getByRole("checkbox", { name: /Include in-app questionnaire answers/ })).toHaveCount(0);
+  await expect(initialReviewDrawer.getByRole("button", { name: "Record review", exact: true })).toBeDisabled();
+  await initialReviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(initialReviewDrawer).toHaveCount(0);
+
+  // 3. Opening Review questionnaire and saving an in-scope answer strips stale keys from PUT /draft.
+  await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+  const main = questionnaireMain(page);
+  await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
+  await questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check();
+
+  await expect.poll(() => putPayloads.length).toBe(1);
+  expect(putPayloads[0]).toEqual({
+    answers: { "VRQ-GOV-05": "no" },
+    excludedRuleIds: [],
+  });
+  await expect(errorAlert(main)).toHaveCount(0);
+
+  // 4. Continuing to review records the Medium-tier review using the clean in-scope draft.
+  await main.getByRole("button", { name: "Continue to review", exact: true }).click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await expect(reviewDrawer.getByRole("checkbox", { name: "Include in-app questionnaire answers (1 answer)", exact: true })).toBeChecked();
+  const submitReview = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await expect(submitReview).toBeEnabled();
+  await submitReview.click();
+  await expect(reviewDrawer).toHaveCount(0);
+
+  expect(reviewPayloads).toHaveLength(1);
+  expect(reviewPayloads[0]).toMatchObject({ useQuestionnaireDraft: true });
+  await expect(page.getByText("Questionnaire: 1 answer recorded in app", { exact: true })).toBeVisible();
+});

@@ -30,8 +30,13 @@ import {
   reviewDocumentUploadTitles,
   type ReviewDocumentKind,
 } from "./DocumentField";
-import { vendorKeys, vendorQuestionnaireDraftQuery } from "./queries";
-import { canReadReviewQuestions, type ReviewFindingDraft } from "./questionnaireRules";
+import { vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
+import {
+  canReadReviewQuestions,
+  countInScopeAnswers,
+  hasAnyAnswer,
+  type ReviewFindingDraft,
+} from "./questionnaireRules";
 import {
   changeVendor,
   createVendor,
@@ -214,6 +219,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
   const [shownBadLinks, setShownBadLinks] = useState<Partial<Record<LinkField, boolean>>>({});
   const formRef = useRef<HTMLFormElement | null>(null);
+  const queryClient = useQueryClient();
   const write = useWrite(onAccessChange);
   const set = <K extends keyof FormFields>(key: K) => (value: FormFields[K]) => setFields((previous) => ({ ...previous, [key]: value }));
   const setLink = (key: LinkField) => (value: string) => {
@@ -302,7 +308,15 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     void write.run((requestId, signal) => vendor
       ? changeVendor(access, vendor, "revisions", requestId, { ...base, dpaExemptionReason: needsReason ? reason.trim() : null }, signal)
       : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
-    () => onSaved(vendor?.id ?? createdId.current ?? "", vendor ? `${fields.name.trim()} updated.` : `${fields.name.trim()} added.`));
+    () => {
+      if (vendor) {
+        void queryClient.invalidateQueries({
+          queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendor.id),
+          exact: true,
+        });
+      }
+      onSaved(vendor?.id ?? createdId.current ?? "", vendor ? `${fields.name.trim()} updated.` : `${fields.name.trim()} added.`);
+    });
   }
   const createdId = useRef<string | null>(null);
   const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
@@ -407,6 +421,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   onClose: () => void; onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
+  const queryClient = useQueryClient();
   const write = useWrite(onAccessChange);
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
   const applicableQuestions = tiering.questions.filter((question) =>
@@ -439,7 +454,17 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   return (
     <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} size="wide" busy={write.busy}
       error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
-      onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers: submitAnswers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
+      onSubmit={() => {
+        if (!missing) {
+          void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers: submitAnswers }, signal), () => {
+            void queryClient.invalidateQueries({
+              queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendor.id),
+              exact: true,
+            });
+            onSaved(`Tier set for ${vendor.name}.`);
+          });
+        }
+      }}>
       <Text color="secondary">
         {applicableQuestions.length === 0
           ? `${dataSharedLabels[vendor.dataShared]} sets this vendor to ${tierLabels[baselineTier]} tier. No additional questions can raise it further.`
@@ -562,16 +587,23 @@ export function ReviewDrawer({
     ...vendorQuestionnaireDraftQuery(access, vendor.id),
     enabled: shouldLoadDraft,
   });
+  const savedDraftAnswers = draftQuery.data?.draft?.answers;
+  const hasSavedDraftAnswers = Boolean(savedDraftAnswers && hasAnyAnswer(savedDraftAnswers));
+  const questionsQuery = useQuery({
+    ...vendorReviewQuestionsQuery(access, vendor.id, vendor.revision, {}),
+    enabled: shouldLoadDraft && hasSavedDraftAnswers,
+  });
   useEffect(() => {
     if (draftQuery.error && isAuthError(draftQuery.error)) {
       onAccessChange(draftQuery.error);
+    } else if (questionsQuery.error && isAuthError(questionsQuery.error)) {
+      onAccessChange(questionsQuery.error);
     }
-  }, [draftQuery.error, onAccessChange]);
+  }, [draftQuery.error, questionsQuery.error, onAccessChange]);
   const loadedDraftAnswerCount = useMemo(() => {
-    const answers = draftQuery.data?.draft?.answers;
-    if (!answers) return 0;
-    return Object.values(answers).filter((value) => (Array.isArray(value) ? value.length > 0 : value.trim().length > 0)).length;
-  }, [draftQuery.data]);
+    if (!savedDraftAnswers || !questionsQuery.data) return 0;
+    return countInScopeAnswers(questionsQuery.data.questions, savedDraftAnswers);
+  }, [savedDraftAnswers, questionsQuery.data]);
   const effectiveDraftAnswerCount = draftAnswerCount ?? loadedDraftAnswerCount;
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);

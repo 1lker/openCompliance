@@ -10,6 +10,7 @@ import {
   extractGateAnswerParams,
   extractGateQuestionIds,
   hasAnyAnswer,
+  pruneDraftForQuestions,
   type QuestionnaireAnswers,
   type QuestionnaireAnswerValue,
   type ReviewFindingDraft,
@@ -61,44 +62,19 @@ function hasTooLongAnswer(answers: Readonly<QuestionnaireAnswers>): boolean {
   );
 }
 
-function conditionAllowsAnswer(
-  condition: ReviewQuestion["conditionalOn"],
-  answers: Readonly<QuestionnaireAnswers>,
-): boolean {
-  if (!condition || !condition.field.startsWith("answers.")) return true;
-  const gateId = condition.field.slice("answers.".length);
-  const gateValue = answers[gateId];
-  if (typeof gateValue !== "string") return true;
-  const trimmed = gateValue.trim();
-  if (!trimmed) return true;
-  if (condition.operator === "eq" && typeof condition.value === "string") {
-    return trimmed === condition.value;
-  }
-  if (condition.operator === "in" && Array.isArray(condition.value)) {
-    return condition.value.includes(trimmed);
-  }
-  return true;
+function hasSaveInputContent(input: SaveVendorQuestionnaireDraftInput): boolean {
+  return Object.keys(input.answers).length > 0
+    || input.excludedRuleIds.length > 0
+    || input.questionnaire !== null;
 }
 
-function pruneGatedState(
-  questions: readonly ReviewQuestion[],
-  answers: QuestionnaireAnswers,
-  excludedRuleIds: ReadonlySet<string>,
-): { answers: QuestionnaireAnswers; excludedRuleIds: Set<string> } {
-  const nextAnswers: QuestionnaireAnswers = { ...answers };
-  const nextExcluded = new Set(excludedRuleIds);
-  for (const question of questions) {
-    if (!conditionAllowsAnswer(question.conditionalOn, nextAnswers)) {
-      delete nextAnswers[question.id];
-      nextExcluded.delete(question.id);
-    }
-  }
-  return { answers: nextAnswers, excludedRuleIds: nextExcluded };
-}
-
-function toSaveInput(snapshot: DraftSnapshot): SaveVendorQuestionnaireDraftInput {
+function toSaveInput(
+  snapshot: DraftSnapshot,
+  knownQuestions: readonly ReviewQuestion[],
+): SaveVendorQuestionnaireDraftInput {
+  const pruned = pruneDraftForQuestions(knownQuestions, snapshot.answers, snapshot.excludedRuleIds);
   const cleanedAnswers: QuestionnaireAnswers = {};
-  for (const [id, value] of Object.entries(snapshot.answers)) {
+  for (const [id, value] of Object.entries(pruned.answers)) {
     if (Array.isArray(value)) {
       if (value.length > 0) cleanedAnswers[id] = value;
     } else if (value.trim().length > 0) {
@@ -107,7 +83,7 @@ function toSaveInput(snapshot: DraftSnapshot): SaveVendorQuestionnaireDraftInput
   }
   return {
     answers: cleanedAnswers,
-    excludedRuleIds: [...snapshot.excludedRuleIds].sort(),
+    excludedRuleIds: [...pruned.excludedRuleIds].sort(),
     questionnaire: snapshot.attachedDocument
       ? { documentId: snapshot.attachedDocument.documentId, version: snapshot.attachedDocument.version }
       : null,
@@ -206,7 +182,7 @@ export function useVendorQuestionnaire({
   });
   snapshotRef.current = { answers, excludedRuleIds, attachedDocument };
   const knownQuestionsRef = useRef<readonly ReviewQuestion[]>(EMPTY_QUESTIONS);
-  knownQuestionsRef.current = knownMetadata.scope === revisionScope ? knownMetadata.questions : EMPTY_QUESTIONS;
+  const hasKnownQuestionsRef = useRef(false);
 
   // Coalescing single-flight save queue: at most one PUT in flight per vendor, with no artificial delay.
   const desiredSeqRef = useRef(0);
@@ -300,7 +276,10 @@ export function useVendorQuestionnaire({
     if (isVendorEndedRef.current) {
       return Promise.resolve(true);
     }
-    if (draftLoadBlockedRef.current || hasTooLongAnswer(snapshotRef.current.answers)) {
+    if (draftLoadBlockedRef.current || !hasKnownQuestionsRef.current) {
+      return Promise.resolve(false);
+    }
+    if (hasTooLongAnswer(toSaveInput(snapshotRef.current, knownQuestionsRef.current).answers)) {
       return Promise.resolve(false);
     }
     if (savedSeqRef.current >= desiredSeqRef.current) {
@@ -322,12 +301,15 @@ export function useVendorQuestionnaire({
           if (draftScopeRef.current !== scopeAtStart || isVendorEndedRef.current) {
             return true;
           }
-          if (hasTooLongAnswer(snapshotRef.current.answers)) {
+          if (!hasKnownQuestionsRef.current) {
             return false;
           }
           const targetSeq = desiredSeqRef.current;
-          const payload = toSaveInput(snapshotRef.current);
-          const hasContent = hasSnapshotContent(snapshotRef.current);
+          const payload = toSaveInput(snapshotRef.current, knownQuestionsRef.current);
+          if (hasTooLongAnswer(payload.answers)) {
+            return false;
+          }
+          const hasContent = hasSaveInputContent(payload);
           if (mountedRef.current && draftScopeRef.current === scopeAtStart) {
             updateSaveState("saving");
             updateClearFailed(false);
@@ -374,18 +356,18 @@ export function useVendorQuestionnaire({
 
   const enqueueSnapshot = useCallback((next: DraftSnapshot) => {
     snapshotRef.current = next;
-    if (isVendorEndedRef.current || draftLoadBlockedRef.current) return;
-    if (hasTooLongAnswer(next.answers)) return;
+    if (isVendorEndedRef.current || draftLoadBlockedRef.current || !hasKnownQuestionsRef.current) return;
+    if (hasTooLongAnswer(toSaveInput(next, knownQuestionsRef.current).answers)) return;
     desiredSeqRef.current += 1;
     void pumpSaveQueue();
   }, [pumpSaveQueue]);
 
-  const knownQuestions = knownMetadata.scope === revisionScope ? knownMetadata.questions : EMPTY_QUESTIONS;
+  const metaQuestions = knownMetadata.scope === revisionScope ? knownMetadata.questions : EMPTY_QUESTIONS;
   const knownGateIds = knownMetadata.scope === revisionScope ? knownMetadata.gateIds : EMPTY_GATE_IDS;
 
   const gateAnswerParams = useMemo(
-    () => extractGateAnswerParams(knownQuestions, knownGateIds, answers),
-    [knownQuestions, knownGateIds, answers],
+    () => extractGateAnswerParams(metaQuestions, knownGateIds, answers),
+    [metaQuestions, knownGateIds, answers],
   );
 
   const queryOptions = vendorReviewQuestionsQuery(access, vendorId, vendorRevision, gateAnswerParams);
@@ -440,6 +422,23 @@ export function useVendorQuestionnaire({
   const isPlaceholderData = !hasTerminalError
     && (query.isPlaceholderData || (query.data === undefined && keptForScope !== undefined));
 
+  const knownQuestions = useMemo(() => {
+    if (!data || data.questions.length === 0) return metaQuestions;
+    if (metaQuestions.length === 0) return data.questions;
+    const byId = new Map(metaQuestions.map((item) => [item.id, item]));
+    let changed = false;
+    for (const item of data.questions) {
+      if (!byId.has(item.id)) {
+        byId.set(item.id, item);
+        changed = true;
+      }
+    }
+    return changed ? [...byId.values()] : metaQuestions;
+  }, [metaQuestions, data]);
+  const hasKnownQuestions = Boolean(data) || metaQuestions.length > 0;
+  knownQuestionsRef.current = knownQuestions;
+  hasKnownQuestionsRef.current = hasKnownQuestions;
+
   useEffect(() => {
     setKnownMetadata((previous) => {
       const sameScope = previous.scope === revisionScope;
@@ -490,7 +489,7 @@ export function useVendorQuestionnaire({
 
   const setAnswer = useCallback((questionId: string, value: QuestionnaireAnswerValue) => {
     if (isVendorEndedRef.current) return;
-    const pruned = pruneGatedState(
+    const pruned = pruneDraftForQuestions(
       knownQuestionsRef.current,
       { ...snapshotRef.current.answers, [questionId]: value },
       snapshotRef.current.excludedRuleIds,
@@ -507,10 +506,20 @@ export function useVendorQuestionnaire({
   const clearAnswer = useCallback((questionId: string) => {
     if (isVendorEndedRef.current) return;
     if (!(questionId in snapshotRef.current.answers)) return;
-    const nextAnswers = { ...snapshotRef.current.answers };
-    delete nextAnswers[questionId];
-    setAnswers(nextAnswers);
-    enqueueSnapshot({ ...snapshotRef.current, answers: nextAnswers });
+    const rawNext = { ...snapshotRef.current.answers };
+    delete rawNext[questionId];
+    const pruned = pruneDraftForQuestions(
+      knownQuestionsRef.current,
+      rawNext,
+      snapshotRef.current.excludedRuleIds,
+    );
+    setAnswers(pruned.answers);
+    setExcludedRuleIds(pruned.excludedRuleIds);
+    enqueueSnapshot({
+      ...snapshotRef.current,
+      answers: pruned.answers,
+      excludedRuleIds: pruned.excludedRuleIds,
+    });
   }, [enqueueSnapshot]);
 
   const toggleRuleIncluded = useCallback((questionId: string) => {
@@ -518,14 +527,36 @@ export function useVendorQuestionnaire({
     const nextExcluded = new Set(snapshotRef.current.excludedRuleIds);
     if (nextExcluded.has(questionId)) nextExcluded.delete(questionId);
     else nextExcluded.add(questionId);
-    setExcludedRuleIds(nextExcluded);
-    enqueueSnapshot({ ...snapshotRef.current, excludedRuleIds: nextExcluded });
+    const pruned = pruneDraftForQuestions(
+      knownQuestionsRef.current,
+      snapshotRef.current.answers,
+      nextExcluded,
+    );
+    setAnswers(pruned.answers);
+    setExcludedRuleIds(pruned.excludedRuleIds);
+    enqueueSnapshot({
+      ...snapshotRef.current,
+      answers: pruned.answers,
+      excludedRuleIds: pruned.excludedRuleIds,
+    });
   }, [enqueueSnapshot]);
 
   const setAttachedDocument = useCallback((next: DocumentVersionChoice | null) => {
     if (isVendorEndedRef.current) return;
+    const pruned = pruneDraftForQuestions(
+      knownQuestionsRef.current,
+      snapshotRef.current.answers,
+      snapshotRef.current.excludedRuleIds,
+    );
+    setAnswers(pruned.answers);
+    setExcludedRuleIds(pruned.excludedRuleIds);
     setAttachedDocumentState(next);
-    enqueueSnapshot({ ...snapshotRef.current, attachedDocument: next });
+    enqueueSnapshot({
+      ...snapshotRef.current,
+      answers: pruned.answers,
+      excludedRuleIds: pruned.excludedRuleIds,
+      attachedDocument: next,
+    });
   }, [enqueueSnapshot]);
 
   const isRuleIncluded = useCallback(
@@ -535,7 +566,8 @@ export function useVendorQuestionnaire({
 
   const flushDraftSave = useCallback(async (): Promise<boolean> => {
     if (isVendorEndedRef.current) return true;
-    if (draftLoadBlockedRef.current || hasTooLongAnswer(snapshotRef.current.answers)) return false;
+    if (draftLoadBlockedRef.current || !hasKnownQuestionsRef.current) return false;
+    if (hasTooLongAnswer(toSaveInput(snapshotRef.current, knownQuestionsRef.current).answers)) return false;
     if (saveStateRef.current === "failed" || clearFailedRef.current || clearInFlightRef.current) return false;
     while (inFlightPromiseRef.current || savedSeqRef.current < desiredSeqRef.current) {
       const ok = await pumpSaveQueue();
@@ -546,7 +578,7 @@ export function useVendorQuestionnaire({
 
   const retryDraftSave = useCallback(() => {
     if (saveStateRef.current === "saving" || clearFailedRef.current || clearInFlightRef.current) return;
-    if (hasTooLongAnswer(snapshotRef.current.answers)) return;
+    if (!hasKnownQuestionsRef.current || hasTooLongAnswer(toSaveInput(snapshotRef.current, knownQuestionsRef.current).answers)) return;
     if (savedSeqRef.current >= desiredSeqRef.current) {
       desiredSeqRef.current += 1;
     }
@@ -768,15 +800,26 @@ export function useVendorQuestionnaire({
     return count;
   }, [data, answers]);
 
+  const scopedDraft = useMemo(
+    () => (hasKnownQuestions
+      ? pruneDraftForQuestions(knownQuestions, answers, excludedRuleIds)
+      : { answers, excludedRuleIds }),
+    [hasKnownQuestions, knownQuestions, answers, excludedRuleIds],
+  );
+
   const hasDraftContent = useMemo(
-    () => hasAnyAnswer(answers) || excludedRuleIds.size > 0 || attachedDocument !== null,
-    [answers, excludedRuleIds, attachedDocument],
+    () => hasAnyAnswer(scopedDraft.answers) || scopedDraft.excludedRuleIds.size > 0 || attachedDocument !== null,
+    [scopedDraft, attachedDocument],
   );
 
   const hasInvalidAnswer = useMemo(
-    () => hasTooLongAnswer(answers),
-    [answers],
+    () => hasTooLongAnswer(scopedDraft.answers),
+    [scopedDraft],
   );
+
+  const effectiveSaveState: DraftSaveState = saveState === "saved" && hasKnownQuestions && !hasDraftContent
+    ? "empty"
+    : saveState;
 
   return {
     phase,
@@ -789,9 +832,9 @@ export function useVendorQuestionnaire({
     draftLoadFailed,
     isDraftFetching,
     retryDraftLoad,
-    draftSaveState: saveState,
-    draftSaveFailed: saveState === "failed" && !clearFailed && !isClearingDraft,
-    isSavingDraft: saveState === "saving",
+    draftSaveState: effectiveSaveState,
+    draftSaveFailed: effectiveSaveState === "failed" && !clearFailed && !isClearingDraft,
+    isSavingDraft: effectiveSaveState === "saving",
     hasInvalidAnswer,
     retryDraftSave,
     flushDraftSave,

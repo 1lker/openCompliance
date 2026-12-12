@@ -569,13 +569,60 @@ test("opening Record review from a Medium-tier VendorRecord surfaces saved in-ap
     route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
   await page.route("**/api/vendors/19", (route) =>
     route.fulfill({ json: { access: operator, tiering: mediumTiering, vendor: mediumVendor, reviews: [], revisions: [mediumVendor], revisionsNextBefore: null } satisfies VendorDetail }));
+  await page.route("**/api/vendors/19/review-questions", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        vendorId: "19",
+        tier: "medium",
+        dataShared: "internal",
+        reviewMustExamineOneOf: ["report", "questionnaire", "certificate"],
+        sourceNote: "Starter questions.",
+        licenceNote: "Apache License 2.0.",
+        domains: [{ id: "governance-and-assurance", title: "Governance & Assurance", description: "Security governance." }],
+        questions: [
+          {
+            id: "VRQ-GOV-01",
+            domain: "governance-and-assurance",
+            text: "Who holds named responsibility for information security?",
+            findingTitle: "No named information security owner",
+            answerType: "short_text",
+            requiredForTiers: ["low", "medium", "high"],
+            conditionalOn: null,
+            evidenceExpected: "Named owner.",
+            findingTrigger: "Blank.",
+            starterControls: ["supplier-security"],
+            frameworkRequirements: {},
+            sources: [{ title: "UK NCSC", url: "https://www.ncsc.gov.uk/", dateRead: "2026-12-05" }],
+          },
+          {
+            id: "VRQ-GOV-05",
+            domain: "governance-and-assurance",
+            text: "Does the vendor maintain an approved information security policy?",
+            findingTitle: "No approved information security policy",
+            answerType: "yes_no",
+            requiredForTiers: ["medium", "high"],
+            conditionalOn: null,
+            evidenceExpected: "Approved policy.",
+            findingTrigger: "No policy.",
+            starterControls: ["supplier-security"],
+            frameworkRequirements: {},
+            sources: [{ title: "UK NCSC", url: "https://www.ncsc.gov.uk/", dateRead: "2026-12-05" }],
+          },
+        ],
+      },
+    }));
   await page.route("**/api/vendors/19/review-questions/draft", (route) =>
     route.fulfill({
       json: {
         access: operator,
         vendorId: "19",
         draft: {
-          answers: { "VRQ-GOV-01": "security@linear.example", "VRQ-GOV-05": "no" },
+          answers: {
+            "VRQ-GOV-01": "security@linear.example",
+            "VRQ-GOV-05": "no",
+            "VRQ-PRI-03": "yes",
+          },
           excludedRuleIds: [],
           questionnaire: null,
           updatedAt: "2026-11-10T10:00:00Z",
