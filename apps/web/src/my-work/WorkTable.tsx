@@ -191,18 +191,6 @@ function whyFacts({ item, asOf, showOwner, showDate }: {
   }
 }
 
-/**
- * Why a row needs attention: its result, health, or missing owner (when no owner is named beside the
- * row), else its governing date in the group the server chose.
- */
-export function Why({ item, asOf, showOwner = false }: {
-  item: QueueRow;
-  asOf: string;
-  showOwner?: boolean;
-}) {
-  return <InlineFacts items={whyFacts({ item, asOf, showOwner, showDate: true })} />;
-}
-
 /** A remediation to assign that waits on this member because its owner may not open the task. */
 function namesOtherOwner(item: WorkItem): boolean {
   return item.primaryAction === "assign_remediation" && item.ownerActive === false;

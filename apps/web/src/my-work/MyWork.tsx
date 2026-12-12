@@ -62,14 +62,13 @@ import {
   opensTaskInPlace,
   queueRows,
   rowTitle,
-  Why,
   WorkTable,
   type OpenItem,
   type OpenMode,
   type QueueRow,
 } from "./WorkTable";
 
-export { askedDescription, kindLabels, queueRows, Why, WorkTable, type OpenItem, type OpenMode, type QueueRow };
+export { askedDescription, kindLabels, queueRows, WorkTable, type OpenItem, type OpenMode, type QueueRow };
 
 const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 
