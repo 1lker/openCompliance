@@ -2280,6 +2280,59 @@ test(
 );
 
 test(
+  "a list row shows a long title in full at every width instead of cutting it off",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    const ending = "before the next surveillance audit starts on the first working day of the new year";
+    const review = sampleReviewDetail([], {
+      id: "2",
+      title: "Q2 ISMS management review",
+      status: "draft",
+      actions: [{
+        id: "901",
+        reviewId: "2",
+        title: `Refresh the supplier risk assessment, collect the signed security questionnaire from every vendor with access to production data, record the reviewer's sign-off for each one and file the evidence ${ending}`,
+        description: "",
+        ownerMemberId: priya.id,
+        owner: priya,
+        dueOn: "2026-11-30",
+        overdue: true,
+        status: "open",
+        completedBy: null,
+        completedAt: null,
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-11-05T14:00:00Z",
+      }],
+    });
+    await page.route("**/api/management-reviews/2", (route) =>
+      route.fulfill({ json: { access: operator, review } }));
+
+    await page.goto("/internal-audits?review=2&tab=decisions");
+    const row = page.getByRole("list", { name: "Management review actions" }).getByRole("listitem");
+    const title = row.locator(".oc-list-row-title");
+    await expect(title).toContainText(ending);
+
+    // The whole title is on screen: nothing is clipped by its box and nothing sticks out of the row.
+    const cut = await title.evaluate((element) => {
+      const rowBox = element.closest("li")?.getBoundingClientRect();
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let outside = false;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        outside ||= Array.from(range.getClientRects()).some((rect) => !rowBox || rect.right > rowBox.right + 1 || rect.left < rowBox.left - 1);
+      }
+      return outside || element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1;
+    });
+    expect(cut, "the row title is shown in full").toBe(false);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  },
+);
+
+test(
   "an audit finding row keeps its meta on one line and its clause reference readable in the body on a narrow screen",
   { tag: ["@narrow", "@tablet"] },
   async ({ page }) => {
