@@ -2,7 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
+import { groupRecords, workGroupKeys, workRecordTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { queueRows } from "../my-work/MyWork";
 import { WorkRows } from "../my-work/WorkTable";
@@ -68,29 +68,30 @@ function firstPage(work: MyWork, omitSetup: boolean) {
 }
 
 /**
- * Total items shown in Home's queue, and whether that total is exact. When program management sees
- * the setup checklist directly beneath Needs attention, setup kinds (all in `noDate`, sorting after
- * non-setup kinds by `kind COLLATE "C"`) are omitted from HomeQueue so Home does not duplicate the
- * checklist. If page 1 of `noDate` holds no setup items yet `nextCursor` is non-null, page 2+ may
- * mix non-setup and setup items, so the exact non-setup total is unknown and `exact` is `false`.
+ * Open work in Home's queue, counted in records as My work counts it (a row of many reviews counts every review), and
+ * whether that total is exact. When program management sees the setup checklist directly beneath Needs attention,
+ * setup kinds (all in `noDate`, sorting after non-setup kinds by `kind COLLATE "C"`) are omitted from HomeQueue so
+ * Home does not duplicate the checklist. If page 1 of `noDate` holds no setup items yet `nextCursor` is non-null,
+ * page 2+ may mix non-setup and setup items, so the exact non-setup total is unknown and `exact` is `false`.
  */
 function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; exact: boolean } {
-  if (!omitSetup) return { total: workTotal(work.groups), exact: true };
+  if (!omitSetup) return { total: workRecordTotal(work.groups), exact: true };
   const { overdue, waiting, dueSoon, upcoming, noDate } = work.groups;
-  const visibleNoDate = noDate.items.filter((item) => !isSetupWorkKind(item.kind)).length;
-  const omittedNoDate = noDate.items.length - visibleNoDate;
-  const datedAndWaiting = overdue.total + waiting.total + dueSoon.total + upcoming.total;
+  const visibleNoDateItems = noDate.items.filter((item) => !isSetupWorkKind(item.kind));
+  const visibleNoDate = visibleNoDateItems.reduce((sum, item) => sum + item.count, 0);
+  const omittedNoDate = noDate.items.length - visibleNoDateItems.length;
+  const datedAndWaiting = groupRecords(overdue) + groupRecords(waiting) + groupRecords(dueSoon) + groupRecords(upcoming);
   if (omittedNoDate === 0 && noDate.nextCursor !== null) {
     return { total: datedAndWaiting + visibleNoDate, exact: false };
   }
-  const visibleNoDateTotal = omittedNoDate > 0 ? visibleNoDate : noDate.total;
+  const visibleNoDateTotal = omittedNoDate > 0 ? visibleNoDate : groupRecords(noDate);
   return { total: datedAndWaiting + visibleNoDateTotal, exact: true };
 }
 
 /** How many rows are open and in which order, with the total when known and the first page holds fewer. */
-function queueMeta(shown: number, total: number, exact: boolean) {
+function queueMeta(shown: number, shownRecords: number, total: number, exact: boolean) {
   if (!exact) return `Showing ${shown} open · most urgent first`;
-  return `${shown < total ? `Showing ${shown} of ${total}` : total} open · most urgent first`;
+  return `${shownRecords < total ? `Showing ${shown} of ${total}` : total} open · most urgent first`;
 }
 
 /**
@@ -148,7 +149,7 @@ export default function HomeQueue({
       title="Needs attention"
       headingId={HEADING_ID}
       meta={data && metaLine([
-        shown > 0 && queueMeta(shown, summary.total, summary.exact),
+        shown > 0 && queueMeta(shown, rows.reduce((sum, row) => sum + row.count, 0), summary.total, summary.exact),
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<Link href={views["my-work"].href} color="secondary">View all</Link>}

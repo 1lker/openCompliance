@@ -384,8 +384,11 @@ fn kind_assigns_owner(kind: WorkKind, action: WorkAction) -> bool {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct WorkGroup {
-    /// Every item in the group at asOf.
+    /// Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for.
     total: i64,
+    /// Records the group's rows stand for at asOf: a grouped row counts every record it stands for,
+    /// so this equals `total` when no row is grouped.
+    records: i64,
     /// One page of items in the group's order, at most 30.
     items: Vec<WorkItem>,
     /// Pass to `/api/my-work/{group}` for the next page; null on the last page.
@@ -695,7 +698,7 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
-/// group, a row of a grouped kind once.
+/// group: `total` counts a row of a grouped kind once, `records` every record it stands for.
 pub(crate) fn queue_sql_for(
     member: &Member,
     scope: WorkScope,
@@ -742,6 +745,7 @@ pub(crate) fn queue_sql_for(
         format!(
             "(SELECT jsonb_build_object(
                 'total',(SELECT count(*) FROM collapsed WHERE state='{state}'),
+                'records',(SELECT COALESCE(sum(count),0)::bigint FROM collapsed WHERE state='{state}'),
                 'items',COALESCE((SELECT jsonb_agg({item_json} ORDER BY item_rank)
                                   FROM ranked WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
               ))"
