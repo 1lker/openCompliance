@@ -189,22 +189,15 @@ function RevisionEntry({ risk, previous }: { risk: Risk; previous?: Risk }) {
         </InlineFacts>
       </TightStack>
 
-      {risk.revision === 1 && <WrittenText as="p">{risk.riskStatement}</WrittenText>}
-
       {risk.revision > 1 && previous && changes.length > 0 && (
         <Facts placement="stack" aria-label="Changed fields">
           {changes.map((change) => (
             <MetadataListItem key={change.key} label={change.label}>
-              <TightStack>
-                <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                  <Text type="supporting" color="secondary">Was</Text>
-                  {change.before}
-                </InlineRow>
-                <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                  <Text type="supporting" color="secondary">Now</Text>
-                  {change.after}
-                </InlineRow>
-              </TightStack>
+              <InlineRow vAlign="start">
+                {change.before}
+                <Text color="secondary">→</Text>
+                {change.after}
+              </InlineRow>
             </MetadataListItem>
           ))}
         </Facts>

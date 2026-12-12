@@ -28,7 +28,7 @@ export default function RiskExceptions({ access, exceptions }: { access: Workspa
               <ListItem
                 key={exception.id}
                 label={canOpenEvidence
-                  ? <Link href={evidenceHref(exception.checkId)} hasUnderline>{exception.checkTitle}</Link>
+                  ? <Link href={evidenceHref(exception.checkId)}>{exception.checkTitle}</Link>
                   : exception.checkTitle}
                 description={(
                   <TightStack as="span">
