@@ -1331,6 +1331,46 @@ test("renders team owner column and sticky bulk toolbar cleanly across 1440, 768
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
+test("keeps the bulk toolbar and the bottom bar both reachable while rows of a long list are selected on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
+  const rows = Array.from({ length: 30 }, (_, index) => item({
+    kind: "control_review",
+    id: String(100 + index),
+    revision: 1,
+    title: `Control review ${100 + index}`,
+    dueOn: "2026-11-20",
+    owner: dana,
+    ownerActive: true,
+    canAssignOwner: true,
+    canMoveDueDate: true,
+  }));
+  const everyoneQueue = buildFilteredQueue(operator, "everyone", { overdue: rows }, null);
+  await routeSession(page, operator, async () => ({ status: 200, json: everyoneQueue }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: everyoneQueue }));
+  await page.goto("/my-work?scope=everyone");
+
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  await overdue.getByRole("checkbox", { name: "Control review 100" }).check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected work items" });
+  await expect(toolbar).toContainText("1 selected");
+
+  // The toolbar sticks to the end of the page while the rows are long, and its action works from there.
+  await toolbar.getByRole("button", { name: "Assign owner", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Assign owner" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // Below 640 px the bottom bar stays one tap away beneath the toolbar; wider screens have no bar.
+  const bar = page.getByRole("navigation", { name: "Primary navigation", exact: true });
+  if (isWide(page)) {
+    await expect(bar).toHaveCount(0);
+    return;
+  }
+  await bar.getByRole("link", { name: "Home", exact: true }).click({ trial: true });
+  await bar.getByRole("link", { name: "My work", exact: true }).click({ trial: true });
+  await expect(toolbar.getByRole("button", { name: "Unselect all", exact: true })).toBeVisible();
+});
+
 test("assigns five selected items across urgency groups to a new owner in one step and keeps selection on refusal", async ({ page }) => {
   let reassigned = false;
   let assignStatus = 201;
