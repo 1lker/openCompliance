@@ -268,6 +268,83 @@ test("keeps a filtered register to the controls that match after a revision or a
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 });
 
+const stale: Control = { ...policy, freshness: { state: "stale", date: "2026-06-30" } };
+
+/** The register as the API serves it: 30 controls a page, cut after the evidence state filter. */
+async function mockEvidenceStates(page: Page, controls: () => Control[], requests: (string | null)[] = []) {
+  await page.route(controlsPath, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const state = params.get("freshness");
+    requests.push(state);
+    const matching = controls().filter((control) => !state || control.freshness?.state === state);
+    const start = (Number(params.get("page") ?? "1") - 1) * 30;
+    return route.fulfill({
+      json: { access: operator, controls: matching.slice(start, start + 30), nextBefore: null, hasMore: matching.length > start + 30 },
+    });
+  });
+}
+
+test("filters the register by evidence state across every page and keeps the filter in the address", async ({ page }) => {
+  await mockSession(page);
+  const newer = Array.from({ length: 30 }, (_, index): Control => ({
+    ...base, id: String(100 - index), title: `Newer control ${index + 1}`, freshness: { state: "never_provided", date: null },
+  }));
+  const requests: (string | null)[] = [];
+  await mockEvidenceStates(page, () => [...newer, stale], requests);
+  // A state no row shows is no filter, so the stale control is on the second page.
+  await page.goto("/controls?freshness=not_required&page=2");
+  await expect(page.getByRole("link", { name: stale.title })).toBeVisible();
+  expect(requests.at(-1)).toBeNull();
+
+  await page.getByRole("combobox", { name: "Evidence state" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Current", "Due soon", "Stale", "Never provided"]);
+  await page.getByRole("option", { name: "Stale", exact: true }).click();
+  await expect(page).toHaveURL(/\/controls\?freshness=stale$/);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: stale.title })).toBeVisible();
+  expect(requests.at(-1)).toBe("stale");
+
+  await page.reload();
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  expect(requests.at(-1)).toBe("stale");
+
+  // The record page leads back to the filtered register.
+  await page.route(`**/api/controls/${stale.id}/revisions*`, (route) => route.fulfill({ json: { access: operator, revisions: [stale], nextBefore: null } }));
+  await page.goto(`/controls/${stale.id}?from=${encodeURIComponent("freshness=stale")}`);
+  await expect(page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }))
+    .toHaveAttribute("href", "/controls?freshness=stale");
+
+  await page.goto("/controls?freshness=stale");
+  await page.getByRole("button", { name: "Clear Evidence state" }).click();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("link", { name: newer[0]!.title, exact: true })).toBeVisible();
+  expect(requests.at(-1)).toBeNull();
+});
+
+test("reads a register filtered by evidence state again after a revision, which only the server can judge", async ({ page }) => {
+  await mockSession(page);
+  let current = stale;
+  await mockEvidenceStates(page, () => [current]);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(`**/api/controls/${stale.id}/revisions*`, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } });
+    current = { ...stale, revision: 2, objective: "Publish the policy again.", freshness: { state: "never_provided", date: null } };
+    return route.fulfill({ status: 201, json: { access: operator, control: current } });
+  });
+  await page.goto("/controls?freshness=stale");
+  const row = page.getByRole("table", { name: "Control definitions" }).getByRole("link", { name: stale.title });
+  await row.click();
+  const peek = page.getByRole("dialog", { name: stale.title, exact: true });
+  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Objective").fill("Publish the policy again.");
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(peek).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No controls match" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
 /** A register of one hand-written control whose revisions are recorded as the API would. */
 async function mockRevisions(page: Page, submissions: components["schemas"]["ReviseControl"][]) {
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));

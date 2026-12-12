@@ -264,6 +264,18 @@ pub(crate) enum FreshnessState {
     NeverProvided,
 }
 
+impl FreshnessState {
+    /// The value [`freshness_join`] gives a control in this state.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::DueSoon => "due_soon",
+            Self::Stale => "stale",
+            Self::NeverProvided => "never_provided",
+        }
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Freshness {

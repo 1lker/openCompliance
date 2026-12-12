@@ -1182,6 +1182,8 @@ mod risk_treatment_controls;
 
 mod risk_acceptance;
 
+mod risk_closure;
+
 mod applicability_statements;
 
 mod applicability_statement_export;

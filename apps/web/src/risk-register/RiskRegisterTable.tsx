@@ -7,7 +7,7 @@ import { InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref } from "./route";
-import { riskRatingCompact, riskRatingPair, RiskStatusCell, riskTreatmentLabel } from "./riskStatus";
+import { riskRatingCompact, riskRatingPair, RiskStatusCell, RiskTreatmentCell, riskTreatmentLabel } from "./riskStatus";
 import type { Risk } from "./transport";
 
 function ownerFact(risk: Risk): string {
@@ -20,13 +20,21 @@ function ownerFact(risk: Risk): string {
  * Below 640 px a register row stacks into three layers (DESIGN.md 4.3, DESIGN-GATE check 5):
  * title link straight to the full risk record page, one supporting line of separated facts, and status.
  */
-function NarrowRiskRow({ risk, isCurrent }: { risk: Risk; isCurrent: boolean }) {
+function NarrowRiskRow({
+  risk,
+  isCurrent,
+  searchQuery,
+}: {
+  risk: Risk;
+  isCurrent: boolean;
+  searchQuery?: string;
+}) {
   const rating = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   return (
     <ItemLines
       lead={(
-        <Link href={riskRecordHref(risk.id)} aria-current={isCurrent ? "true" : undefined}>
+        <Link href={riskRecordHref(risk.id, undefined, searchQuery)} aria-current={isCurrent ? "true" : undefined}>
           {risk.title}
         </Link>
       )}
@@ -69,7 +77,7 @@ export default function RiskRegisterTable({
     key: "risk",
     header: "Risk",
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (risk) => <NarrowRiskRow risk={risk} isCurrent={currentId === risk.id} />,
+    renderCell: (risk) => <NarrowRiskRow risk={risk} isCurrent={currentId === risk.id} searchQuery={searchQuery} />,
   }];
 
   const columns: TableColumn<Risk>[] = [
@@ -109,11 +117,8 @@ export default function RiskRegisterTable({
     {
       key: "treatment",
       header: "Treatment",
-      width: pixel(112),
-      renderCell: (risk) => {
-        const treatment = riskTreatmentLabel(risk);
-        return <Text color={treatment ? "primary" : "secondary"}>{treatment ?? "None"}</Text>;
-      },
+      width: pixel(140),
+      renderCell: (risk) => <RiskTreatmentCell risk={risk} />,
     },
     {
       key: "status",

@@ -646,6 +646,7 @@ export function ActivityRecordDetails({
     || hasTimedRosterFields(oktaRoster)
     || hasTimedRosterFields(entraRoster)
     || event.riskAcceptance !== null
+    || event.riskLifecycleReason !== null
     || event.accessEndsOn !== null
     || event.accessChangeReason !== null
     || event.retentionDueAt !== null;
@@ -842,6 +843,13 @@ export function ActivityRecordDetails({
         supporting: true,
       });
     }
+    if (event.riskLifecycleReason !== null) {
+      trailingFacts.push({
+        key: "risk-lifecycle-reason",
+        content: <>Reason: <bdi>{event.riskLifecycleReason}</bdi></>,
+        supporting: true,
+      });
+    }
     if (event.accessChangeReason !== null) {
       trailingFacts.push({
         key: "access-reason",
@@ -972,6 +980,9 @@ export function ActivityRecordDetails({
         <Text type="supporting" color="secondary">
           {isOpenEnded(event.accessEndsOn) ? NO_END_DATE : <>Access until <DateText value={event.accessEndsOn} /></>}
         </Text>
+      )}
+      {event.riskLifecycleReason !== null && (
+        <ActivityText label="Reason" value={event.riskLifecycleReason} supporting />
       )}
       {event.accessChangeReason !== null && (
         <ActivityText label="Reason" value={event.accessChangeReason} supporting />

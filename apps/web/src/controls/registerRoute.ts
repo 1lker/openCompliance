@@ -2,9 +2,10 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
+import { FRESHNESS_LABELS, type FreshnessState } from "../ui/status/FreshnessText";
 import { EVIDENCE_PARAM, isEvidenceType, NOT_SET, parseEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import { isReviewState, type ReviewState } from "./reviewFilter";
-import type { ControlApplicability, ControlListFilters, ControlSort } from "./transport";
+import { isFreshnessState, type ControlApplicability, type ControlListFilters, type ControlSort } from "./transport";
 
 export type ControlsPeek =
   | { kind: "valid"; id: string }
@@ -17,6 +18,7 @@ export type ControlsRegisterRoute = {
   review?: ReviewState;
   applicability?: ControlApplicability;
   evidence?: EvidenceTypeFilter;
+  freshness?: FreshnessState;
   sort?: Exclude<ControlSort, "newest">;
   page: number;
   peek?: ControlsPeek;
@@ -26,6 +28,10 @@ export const APPLICABILITY_OPTIONS: { value: ControlApplicability; label: string
   { value: "applicable", label: "Applicable" },
   { value: "excluded", label: "Excluded" },
 ];
+
+/** The evidence state filter offers the states the register's Evidence column shows, under the same names. */
+export const FRESHNESS_OPTIONS = (Object.keys(FRESHNESS_LABELS) as FreshnessState[])
+  .map((value) => ({ value, label: FRESHNESS_LABELS[value] }));
 
 export const SORT_OPTIONS: { value: Exclude<ControlSort, "newest">; label: string }[] = [
   { value: "title_asc", label: "Title (A–Z)" },
@@ -92,14 +98,16 @@ export function parseControlsRegisterRoute(search: string): ControlsRegisterRout
   const rawApplicability = params.get("applicability");
   const applicability = isControlApplicability(rawApplicability) ? rawApplicability : undefined;
   const evidence = parseEvidenceTypeFilter(search);
+  const rawFreshness = params.get("freshness");
+  const freshness = isFreshnessState(rawFreshness) ? rawFreshness : undefined;
   const sort = parseControlSort(params.get("sort"));
   const page = parsePage(params.get("page"));
   const peek = parsePeek(params);
-  return { q, owner, review, applicability, evidence, sort, page, peek };
+  return { q, owner, review, applicability, evidence, freshness, sort, page, peek };
 }
 
 export function hasActiveFilters(route: ControlsRegisterRoute): boolean {
-  return Boolean(route.q.trim() || route.owner || route.review || route.applicability || route.evidence);
+  return Boolean(route.q.trim() || route.owner || route.review || route.applicability || route.evidence || route.freshness);
 }
 
 export function toListFilters(route: ControlsRegisterRoute): ControlListFilters {
@@ -110,6 +118,7 @@ export function toListFilters(route: ControlsRegisterRoute): ControlListFilters 
     ...(route.review ? { review: route.review } : {}),
     ...(route.applicability ? { applicability: route.applicability } : {}),
     ...(route.evidence ? { evidenceCadence: route.evidence } : {}),
+    ...(route.freshness ? { freshness: route.freshness } : {}),
     ...(route.sort ? { sort: route.sort } : {}),
     ...(route.page > 1 ? { page: route.page } : {}),
   };
@@ -122,6 +131,7 @@ function registerParams(route: ControlsRegisterRoute): URLSearchParams {
   if (route.review) params.set("review", route.review);
   if (route.applicability) params.set("applicability", route.applicability);
   if (route.evidence) params.set(EVIDENCE_PARAM, route.evidence);
+  if (route.freshness) params.set("freshness", route.freshness);
   if (route.sort) params.set("sort", route.sort);
   if (route.page > 1) params.set("page", String(route.page));
   if (route.peek?.kind === "valid") params.set("peek", `${PEEK_PREFIX}${route.peek.id}`);

@@ -13,11 +13,17 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { useActivityOwnerSave } from "./ownerSave";
-import { ActivityLifecycleText, ActivityReviewText, DpiaStatusText } from "./ProcessingActivityStatus";
+import {
+  ActivityLifecycleText,
+  ActivityReviewText,
+  DpiaStatusText,
+  MissingLegalBasisText,
+} from "./ProcessingActivityStatus";
 import { useProcessingActivityDetailQuery } from "./queries";
 import { buildRecordHref } from "./route";
 import {
   dpiaStatusLabels,
+  effectiveDpiaStatus,
   formatReviewInterval,
   legalBasisLabels,
   matchingCurrentDpia,
@@ -74,6 +80,9 @@ export default function ProcessingActivityPeek({
   const revisionsTabHref = buildRecordHref(activityId, { tab: "revisions", from: returnQuery || undefined });
   const activityTabHref = buildRecordHref(activityId, { tab: "activity", from: returnQuery || undefined });
 
+  const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
+  const displayDpiaStatus = activity ? effectiveDpiaStatus(activity.dpiaStatus, currentDpia) : "unscreened";
+
   const menuItems: MoreMenuProps["items"] = activity
     ? [
         ...(activity.status === "active"
@@ -81,9 +90,9 @@ export default function ProcessingActivityPeek({
               { label: "Mark reviewed", onClick: () => onAction("review", activity) },
               { label: "Change review interval", onClick: () => onAction("interval", activity) },
               { label: "Screen for DPIA", onClick: () => onAction("screen", activity, detail) },
-              ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
+              ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || currentDpia !== null
                 ? [{
-                    label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+                    label: currentDpia !== null || displayDpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
                     onClick: () => onAction("dpia", activity, detail),
                   }]
                 : []),
@@ -94,7 +103,6 @@ export default function ProcessingActivityPeek({
       ]
     : [];
 
-  const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
   const title = activity?.name ?? (notFound ? "Processing activity not found" : "Processing activity");
   const subtitle = activity
     ? `Revision ${activity.revision} · ${processingRoleLabels[activity.role]}`
@@ -167,7 +175,7 @@ export default function ProcessingActivityPeek({
                 />
               </MetadataListItem>
               <MetadataListItem label="DPIA">
-                <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
+                <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />
               </MetadataListItem>
               <MetadataListItem label="Next review">
                 <ActivityReviewText activity={activity} />
@@ -175,16 +183,18 @@ export default function ProcessingActivityPeek({
               <MetadataListItem label="Review interval">
                 <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Legal basis">
-                {activity.legalBasis
-                  ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
-                  : <Text color="secondary">Not set</Text>}
-              </MetadataListItem>
-              <MetadataListItem label="Retention">
-                {activity.retentionPeriod
-                  ? <Text>{activity.retentionPeriod}</Text>
-                  : <Text color="secondary">Not set</Text>}
-              </MetadataListItem>
+              {(activity.legalBasis || activity.role === "controller") && (
+                <MetadataListItem label="Legal basis">
+                  {activity.legalBasis
+                    ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
+                    : <MissingLegalBasisText />}
+                </MetadataListItem>
+              )}
+              {activity.retentionPeriod && (
+                <MetadataListItem label="Retention">
+                  <Text>{activity.retentionPeriod}</Text>
+                </MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
 
@@ -208,7 +218,7 @@ export default function ProcessingActivityPeek({
                   <Text type="supporting" color="secondary">
                     {currentDpia
                       ? `Version ${currentDpia.version}`
-                      : dpiaStatusLabels[activity.dpiaStatus]}
+                      : dpiaStatusLabels[displayDpiaStatus]}
                   </Text>
                 )}
               />

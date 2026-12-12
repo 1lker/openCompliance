@@ -25,7 +25,7 @@ const CURRENT_ACCEPTANCES: &str =
      LEFT JOIN program_risk_acceptance_decisions decision
        ON (decision.workspace_id,decision.risk_id,decision.acceptance_id)
           =(acceptance.workspace_id,acceptance.risk_id,acceptance.id)
-     WHERE risk.workspace_id=$1";
+     WHERE risk.workspace_id=$1 AND risk.closed_at IS NULL";
 
 /// Risk acceptances waiting for an independent decision from an internal member whose presets
 /// grant approval and who neither proposed it nor owns the risk. A proposal for an earlier
@@ -142,6 +142,7 @@ fn owner_acceptances_where(extra: &str) -> String {
              ORDER BY revision DESC LIMIT 1
          ) head ON TRUE
          WHERE risk.workspace_id=$1
+           AND risk.closed_at IS NULL
            AND head.treatment_strategy='accept'
            AND NOT EXISTS (
                SELECT 1 FROM program_risk_owner_acceptances owner_acceptance

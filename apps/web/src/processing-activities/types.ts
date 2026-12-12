@@ -336,6 +336,21 @@ export function formatReviewInterval(days: number): string {
   return days === 1 ? "Every day" : `Every ${days.toLocaleString("en")} days`;
 }
 
+export function isApprovedDpiaDecision(decision: DpiaDecision | null | undefined): boolean {
+  return decision === "approved" || decision === "approved_with_measures";
+}
+
+/**
+ * Ensures a DPIA decided `consult_authority` or `rejected` never renders as completed on detail
+ * surfaces even if a stale activity snapshot reported `completed`.
+ */
+export function effectiveDpiaStatus(status: DpiaStatus, currentDpia: DpiaRecord | null): DpiaStatus {
+  if (status === "completed" && currentDpia !== null && !isApprovedDpiaDecision(currentDpia.decision)) {
+    return "required";
+  }
+  return status;
+}
+
 export function matchingCurrentDpia(
   screening: DpiaScreening | null,
   latestDpia: DpiaRecord | null,

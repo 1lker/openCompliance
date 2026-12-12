@@ -190,14 +190,12 @@ test("the risk owner records owner sign-off and proposes acceptance in one drawe
   await expect(history).toContainText("Lena Fischer");
   await expect(history.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
 
-  // Risk register table distinguishes owner sign-off alongside governance awaiting approval.
+  // Risk register table distinguishes owner sign-off concisely alongside governance awaiting approval.
   await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true }).click();
   const table = page.getByRole("table", { name: "Recorded risks" });
   const row = table.getByRole("row").filter({ hasText: risk.title });
   await expect(row).toContainText("Awaiting approval");
-  await expect(row).toContainText(/owner sign-off/i);
-  await expect(row).toContainText("Lena Fischer");
-  await expect(row.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
+  await expect(row).toContainText(/owner signed off/i);
 });
 
 const mixedOwnerAcceptedAt = "2026-12-04T14:20:00Z";
@@ -229,52 +227,59 @@ const mixedStateScenarios: readonly {
   name: string;
   record: Risk;
   statusLabel: string;
-  statusGovernanceActor: string | null;
-  historyGovernanceActor: string | null;
-  forbidDecisionActor?: string;
+  expectOwnerDetailInStatus: boolean;
+  historyGovernanceLabel: string | null;
+  historyGovernancePerson: string | null;
+  forbidDecisionLabel?: string;
 }[] = [
   {
     name: "pending",
     record: { ...risk, ownerAcceptance: mixedOwnerAcceptance, acceptance: pending },
     statusLabel: "Awaiting approval",
-    statusGovernanceActor: null,
-    historyGovernanceActor: null,
+    expectOwnerDetailInStatus: true,
+    historyGovernanceLabel: null,
+    historyGovernancePerson: null,
   },
   {
     name: "rejected",
     record: { ...risk, ownerAcceptance: mixedOwnerAcceptance, acceptance: { ...pending, state: "rejected", decision: mixedRejectedDecision } },
     statusLabel: "Not accepted",
-    statusGovernanceActor: "Rejected by Daniel Okafor",
-    historyGovernanceActor: "Rejected by Daniel Okafor",
+    expectOwnerDetailInStatus: true,
+    historyGovernanceLabel: "Rejected by",
+    historyGovernancePerson: "Daniel Okafor",
   },
   {
     name: "approved",
     record: { ...risk, ownerAcceptance: mixedOwnerAcceptance, acceptance: { ...pending, state: "approved", decision: mixedApprovedDecision } },
     statusLabel: "Accepted",
-    statusGovernanceActor: "Approved by Daniel Okafor",
-    historyGovernanceActor: "Approved by Daniel Okafor",
+    expectOwnerDetailInStatus: false,
+    historyGovernanceLabel: "Approved by",
+    historyGovernancePerson: "Daniel Okafor",
   },
   {
     name: "lapsed",
     record: { ...risk, ownerAcceptance: mixedOwnerAcceptance, acceptance: { ...pending, reviewOn: "2026-11-30", state: "lapsed", decision: null } },
     statusLabel: "Not decided in time",
-    statusGovernanceActor: null,
-    historyGovernanceActor: null,
+    expectOwnerDetailInStatus: true,
+    historyGovernanceLabel: null,
+    historyGovernancePerson: null,
   },
   {
     name: "review_due",
     record: { ...risk, ownerAcceptance: mixedOwnerAcceptance, acceptance: { ...pending, reviewOn: "2026-11-30", state: "review_due", decision: mixedApprovedDecision } },
     statusLabel: "Review due",
-    statusGovernanceActor: null,
-    historyGovernanceActor: "Approved by Daniel Okafor",
+    expectOwnerDetailInStatus: false,
+    historyGovernanceLabel: "Approved by",
+    historyGovernancePerson: "Daniel Okafor",
   },
   {
     name: "superseded",
     record: { ...risk, ownerAcceptance: mixedOwnerAcceptance, acceptance: { ...pending, riskRevision: 1, state: "superseded", decision: mixedApprovedDecision } },
     statusLabel: "Earlier revision",
-    statusGovernanceActor: null,
-    historyGovernanceActor: null,
-    forbidDecisionActor: "Approved by Daniel Okafor",
+    expectOwnerDetailInStatus: true,
+    historyGovernanceLabel: null,
+    historyGovernancePerson: null,
+    forbidDecisionLabel: "Approved by",
   },
 ];
 
@@ -289,18 +294,12 @@ for (const scenario of mixedStateScenarios) {
       json: { access: approver, revisions: [scenario.record], nextBefore: null },
     }));
 
-    // Register table status cell keeps governance state and owner sign-off explicitly distinguished.
+    // Register table status cell keeps governance state concise (full dates stay on Acceptance and History).
     await page.goto("/risk-register");
     const row = page.getByRole("table", { name: "Recorded risks" }).getByRole("row").filter({ hasText: risk.title });
     await expect(row).toContainText(scenario.statusLabel);
-    await expect(row).toContainText("Owner sign-off: Lena Fischer");
-    await expect(row.locator(`time[datetime="${mixedOwnerAcceptedAt}"]`)).toBeVisible();
-    if (scenario.statusGovernanceActor) {
-      await expect(row).toContainText(scenario.statusGovernanceActor);
-      await expect(row.locator(`time[datetime="${mixedDecidedAt}"]`)).toBeVisible();
-    }
-    if (scenario.forbidDecisionActor) {
-      await expect(row).not.toContainText(scenario.forbidDecisionActor);
+    if (scenario.expectOwnerDetailInStatus) {
+      await expect(row).toContainText(/owner signed off/i);
     }
 
     // Risk peek Acceptance navigation row uses the shared risk acceptance lifecycle label.
@@ -310,32 +309,30 @@ for (const scenario of mixedStateScenarios) {
     const acceptanceSection = peek.getByRole("list", { name: "Risk sections" }).getByRole("listitem").filter({ hasText: "Acceptance" });
     await expect(acceptanceSection).toContainText(scenario.statusLabel);
 
-    // Record page header strip (Details tab isolates status to the header strip) distinguishes both states.
+    // Record page header strip (Details tab isolates status to the header strip) stays concise across tabs.
     await page.goto("/risk-register?risk=29&tab=details");
     await expect(page.getByRole("heading", { name: risk.title, level: 1 })).toBeVisible();
     const main = page.getByRole("main");
     await expect(main).toContainText(scenario.statusLabel);
-    await expect(main).toContainText("Owner sign-off: Lena Fischer");
-    if (scenario.statusGovernanceActor) {
-      await expect(main).toContainText(scenario.statusGovernanceActor);
-    }
-    if (scenario.forbidDecisionActor) {
-      await expect(main).not.toContainText(scenario.forbidDecisionActor);
+    if (scenario.expectOwnerDetailInStatus) {
+      await expect(main).toContainText(/owner signed off/i);
     }
 
-    // History tab shows both owner sign-off and governance decision accurately without hiding Approved by.
+    // History tab shows both owner sign-off and governance decision accurately in structured facts.
     await page.getByRole("button", { name: /^History/ }).click();
     const historyItem = page.getByRole("list", { name: "Risk revisions" }).getByRole("listitem").first();
     await expect(historyItem).toContainText(scenario.statusLabel);
-    await expect(historyItem).toContainText("Owner sign-off: Lena Fischer");
+    await expect(historyItem).toContainText("Owner sign-off");
+    await expect(historyItem).toContainText("Lena Fischer");
     await expect(historyItem.locator(`time[datetime="${mixedOwnerAcceptedAt}"]`)).toBeVisible();
     await expect(historyItem).not.toContainText("Accepted by Lena Fischer");
-    if (scenario.historyGovernanceActor) {
-      await expect(historyItem).toContainText(scenario.historyGovernanceActor);
+    if (scenario.historyGovernanceLabel && scenario.historyGovernancePerson) {
+      await expect(historyItem).toContainText(scenario.historyGovernanceLabel);
+      await expect(historyItem).toContainText(scenario.historyGovernancePerson);
       await expect(historyItem.locator(`time[datetime="${mixedDecidedAt}"]`)).toBeVisible();
     }
-    if (scenario.forbidDecisionActor) {
-      await expect(historyItem).not.toContainText(scenario.forbidDecisionActor);
+    if (scenario.forbidDecisionLabel) {
+      await expect(historyItem).not.toContainText(scenario.forbidDecisionLabel);
     }
   });
 }
@@ -628,7 +625,8 @@ test("the proposer cannot choose Reject on their own proposal, can approve only 
   await retrySubmit.click();
   await expect(notifications(page).getByText(/Acceptance approved/)).toBeVisible();
   expect(decisionWrites).toEqual([expect.objectContaining({ decision: "approved", reason: "A team of one decides alone.", singleOperator: true })]);
-  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(1);
+  await expect(section.getByText("No independent approver", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(2);
 });
 
 test("the risk owner cannot choose Reject and approves only with the single-operator mark", async ({ page }) => {
@@ -655,7 +653,8 @@ test("the risk owner cannot choose Reject and approves only with the single-oper
   await submit.click();
   await expect(notifications(page).getByText(/Acceptance approved/)).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: "Owner on a team of one.", singleOperator: true })]);
-  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(1);
+  await expect(section.getByText("No independent approver", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(2);
 });
 
 test("a server approver refusal shows at the choice without repeating the refusal sentence and keeps the input", async ({ page }) => {
@@ -689,7 +688,8 @@ test("a server approver refusal shows at the choice without repeating the refusa
   await expect(notifications(page).getByText(/Acceptance approved/)).toBeVisible();
   expect(writes.map((write) => write.singleOperator)).toEqual([undefined, true]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
-  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(1);
+  await expect(section.getByText("No independent approver", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("main").getByText("No independent approver", { exact: true })).toHaveCount(2);
 });
 
 test("a 409 conflict keeps input, surfaces a reload failure error and recovers on retry", async ({ page }) => {

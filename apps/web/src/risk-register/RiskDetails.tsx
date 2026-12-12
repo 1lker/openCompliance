@@ -8,10 +8,10 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
-import { formatRatingPair } from "./riskStatus";
+import { formatRatingPair, treatmentActivitySummary } from "./riskStatus";
 import { treatmentStrategies, type Risk } from "./transport";
 
 /**
@@ -19,14 +19,35 @@ import { treatmentStrategies, type Risk } from "./transport";
  * linked scope entries by name (no raw IDs), and record authorship metadata.
  */
 export default function RiskDetails({ access, risk }: { access: WorkspaceAccess; risk: Risk }) {
-  const canManage = reachesSection(access, "manageRisks");
+  const canManage = reachesSection(access, "manageRisks") && !risk.closure;
   const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
   const inherentRating = formatRatingPair(risk.likelihood, risk.impact);
   const residualRating = formatRatingPair(risk.residualLikelihood, risk.residualImpact);
   const annexACodes = risk.annexACodes ?? [];
+  const treatmentActivity = treatmentActivitySummary(risk);
 
   return (
     <>
+      {risk.closure && (
+        <Region title="Closure">
+          <ContentStack>
+            <Facts placement="page">
+              <MetadataListItem label="Closed by">
+                <TightStack>
+                  <MemberPerson person={risk.closure.closedBy} inline />
+                  <Text type="supporting" color="secondary">
+                    <DateText value={risk.closure.closedAt} withTime />
+                  </Text>
+                </TightStack>
+              </MetadataListItem>
+            </Facts>
+            <TightStack>
+              <Text type="label">Closure reason</Text>
+              <WrittenText as="p">{risk.closure.reason}</WrittenText>
+            </TightStack>
+          </ContentStack>
+        </Region>
+      )}
       <Region title="Risk statement">
         <WrittenText as="p">{risk.riskStatement}</WrittenText>
       </Region>
@@ -74,8 +95,10 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No treatment plan yet"
-              description="Reassess this risk to record a treatment strategy and rationale."
+              title={treatmentActivity ? "Treatment strategy not set" : "No treatment plan yet"}
+              description={treatmentActivity
+                ? "Treatment controls or plan items are recorded on this risk. Reassess this risk to record a treatment strategy and rationale."
+                : "Reassess this risk to record a treatment strategy and rationale."}
             />
           )}
         </Region>
