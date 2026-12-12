@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::{
     Json,
     extract::{
@@ -5,32 +7,41 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
+use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
+use sqlx::{FromRow, PgConnection};
 
-use super::{AuditSelection, AuditTarget, engagement_in_scope, event, team};
+use super::{
+    AuditSelection, AuditTarget,
+    document_versions::{self, DownloadVariant, DownloadVariantQuery, DownloadableDocument},
+    engagement_in_scope, event, team,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
     people, valid_id,
     validation::positive_id,
 };
 use store::{
-    EVENT_FIELDS, HANDOFF_EVENT_FIELDS, is_resolved, load_event, load_follow_up, open_follow_up,
-    page, parse_cursor, verify_selection,
+    EVENT_FIELDS, HANDOFF_EVENT_FIELDS, follow_up_states_for, has_response, is_resolved,
+    load_event, load_follow_up, open_follow_up, page, parse_cursor, resolve_attachments,
+    verify_attachment_document, verify_selection,
 };
 use types::{
     AuditFeedbackAction, AuditFeedbackKind, EvidenceKindFeedbackTarget, FeedbackSelection,
-    Iso27001FeedbackTarget, ManualFeedbackTarget, PolicyFeedbackTarget,
+    FollowUpTurnState, Iso27001FeedbackTarget, ManualFeedbackTarget, PolicyFeedbackTarget,
 };
 
 mod store;
 mod types;
 
+pub(super) use store::parent_selection_withdrawn;
 pub use types::{
     AuditFeedbackCursor, AuditFeedbackEvent, AuditFeedbackPage, AuditFeedbackThread,
-    WriteAuditFeedback,
+    FeedbackDocumentAttachment, FollowUpTurnState as AuditFollowUpTurnState, WriteAuditFeedback,
 };
 
 #[utoipa::path(
@@ -50,9 +61,11 @@ pub async fn list(
     cursor: Result<Query<AuditFeedbackCursor>, QueryRejection>,
 ) -> Result<Json<AuditFeedbackPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let before = parse_cursor(cursor)?;
     let (mut entries, next_before) = page(&mut tx, &member, &id, before, None).await?;
+    resolve_attachments(&mut tx, &member, &engagement, &mut entries).await?;
+    let follow_up_states = follow_up_states_for(&mut tx, &member, &id, &entries).await?;
     event(
         &mut tx,
         &member,
@@ -66,6 +79,7 @@ pub async fn list(
         access: member,
         entries,
         next_before,
+        follow_up_states,
     }))
 }
 
@@ -86,12 +100,21 @@ pub async fn thread(
     cursor: Result<Query<AuditFeedbackCursor>, QueryRejection>,
 ) -> Result<Json<AuditFeedbackThread>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let parent = positive_id(&follow_up_id).map_err(|_| not_found())?;
     let mut follow_up = load_follow_up(&mut tx, &member, &id, parent).await?;
     let resolved = is_resolved(&mut tx, &member, &id, parent).await?;
+    let answered = has_response(&mut tx, &member, &id, parent).await?;
+    let turn_state = if resolved {
+        FollowUpTurnState::Resolved
+    } else if answered {
+        FollowUpTurnState::WaitingOnReviewer
+    } else {
+        FollowUpTurnState::WaitingOnOperator
+    };
     let (mut entries, next_before) =
         page(&mut tx, &member, &id, parse_cursor(cursor)?, Some(parent)).await?;
+    resolve_attachments(&mut tx, &member, &engagement, &mut entries).await?;
     event(
         &mut tx,
         &member,
@@ -107,9 +130,12 @@ pub async fn thread(
             access: member,
             entries,
             next_before,
+            follow_up_states: BTreeMap::new(),
         },
         follow_up,
         resolved,
+        answered,
+        turn_state,
     }))
 }
 
@@ -164,11 +190,27 @@ pub async fn record(
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         let mut previous = load_event(&mut tx, &member, &id, prior_id).await?;
+        resolve_attachments(
+            &mut tx,
+            &member,
+            &engagement,
+            std::slice::from_mut(&mut previous),
+        )
+        .await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         people::as_seen_by(member.role, [&mut previous]);
         return Ok((StatusCode::OK, Json(previous)));
     }
-    let (selection, follow_up_id, kind, disposition, message) = match input.action {
+    let (
+        selection,
+        follow_up_id,
+        kind,
+        disposition,
+        message,
+        source_reference,
+        attachment_document_id,
+        attachment_document_version,
+    ) = match input.action {
         AuditFeedbackAction::Disposition {
             selection,
             disposition,
@@ -179,6 +221,9 @@ pub async fn record(
             AuditFeedbackKind::Disposition,
             Some(disposition),
             Some(rationale),
+            None,
+            None,
+            None,
         ),
         AuditFeedbackAction::FollowUp { selection, prompt } => (
             selection,
@@ -186,15 +231,33 @@ pub async fn record(
             AuditFeedbackKind::FollowUp,
             None,
             Some(prompt),
+            None,
+            None,
+            None,
         ),
-        AuditFeedbackAction::Response { follow_up_id, note } => {
+        AuditFeedbackAction::Response {
+            follow_up_id,
+            note,
+            source_reference,
+            attachment,
+        } => {
             let (parent, selection) = open_follow_up(&mut tx, &member, &id, &follow_up_id).await?;
+            let (att_doc_id, att_doc_ver) = if let Some(att) = attachment {
+                let doc_id = positive_id(&att.document_id)?;
+                verify_attachment_document(&mut tx, &member, doc_id, att.version).await?;
+                (Some(doc_id), Some(att.version))
+            } else {
+                (None, None)
+            };
             (
                 selection,
                 Some(parent),
                 AuditFeedbackKind::Response,
                 None,
                 Some(note),
+                source_reference,
+                att_doc_id,
+                att_doc_ver,
             )
         }
         AuditFeedbackAction::Resolution { follow_up_id, note } => {
@@ -205,6 +268,9 @@ pub async fn record(
                 AuditFeedbackKind::Resolution,
                 None,
                 note,
+                None,
+                None,
+                None,
             )
         }
     };
@@ -219,7 +285,9 @@ pub async fn record(
              document_id, document_version, pinned_control_id, pinned_control_revision,
              risk_id, risk_revision, applicability_statement_id,
              prowler_control_id, prowler_evidence_id, prowler_control_revision,
-             follow_up_id, kind, disposition, message, author_member_id, author_role, request_id, request_digest)
+             follow_up_id, kind, disposition, message, source_reference,
+             attachment_document_id, attachment_document_version,
+             author_member_id, author_role, request_id, request_digest)
          VALUES ($1, $2, $3, $4, $5, $6,
                  $7, $8, $9, $10,
                  $11, $12, $13,
@@ -227,7 +295,9 @@ pub async fn record(
                  $16, $17, $18, $19,
                  $20, $21, $22,
                  $23, $24, $25,
-                 $26, $27, $28, $29, $30, $31, $32, $33)
+                 $26, $27, $28, $29, $30,
+                 $31, $32,
+                 $33, $34, $35, $36)
          RETURNING {EVENT_FIELDS}"
     );
     let mut stored: AuditFeedbackEvent = sqlx::query_as(&query)
@@ -260,6 +330,9 @@ pub async fn record(
         .bind(kind)
         .bind(disposition)
         .bind(message)
+        .bind(source_reference)
+        .bind(attachment_document_id)
+        .bind(attachment_document_version)
         .bind(&member.member_id)
         .bind(member.role)
         .bind(&input.request_id)
@@ -267,6 +340,13 @@ pub async fn record(
         .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+    resolve_attachments(
+        &mut tx,
+        &member,
+        &engagement,
+        std::slice::from_mut(&mut stored),
+    )
+    .await?;
     event(
         &mut tx,
         &member,
@@ -277,6 +357,122 @@ pub async fn record(
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut stored]);
     Ok((StatusCode::CREATED, Json(stored)))
+}
+
+#[derive(FromRow)]
+struct FeedbackAttachmentRow {
+    document_id: i64,
+    version: i32,
+    content_digest: String,
+    content_type: String,
+    file_name: String,
+    tombstoned_at: Option<DateTime<Utc>>,
+    pin_withdrawn_at: Option<DateTime<Utc>>,
+    pin_redaction_id: Option<i64>,
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/feedback/{feedback_id}/attachment",
+    operation_id = "downloadAuditFeedbackAttachment",
+    params(
+        ("id" = String, Path, description = "Audit engagement ID"),
+        ("feedback_id" = String, Path, description = "Feedback response event ID"),
+        ("variant" = Option<DownloadVariant>, Query, description = "Optional variant (`original` or `redacted`); reviewers are refused unredacted originals on restricted engagements")
+    ),
+    responses(
+        (status = 200, description = "The attached evidence document version's bytes (or its immutable redacted derivative when restricted)", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid feedback ID or variant", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Attached document or parent selection was withdrawn, or unredacted export is restricted for this engagement", body = ApiError),
+        (status = 404, description = "Engagement, response, or attachment unavailable in this scope", body = ApiError),
+        (status = 409, description = "Original bytes were tombstoned under retention, or a redacted derivative is required and not yet prepared", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match the frozen digest", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn download_attachment(
+    State(state): State<AppState>,
+    Path((id, feedback_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    query: Result<Query<DownloadVariantQuery>, QueryRejection>,
+) -> Result<Response, AppError> {
+    let event_id = positive_id(&feedback_id).map_err(|_| not_found())?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let feedback_entry = load_event(&mut tx, &member, &engagement.id, event_id).await?;
+    if feedback_entry.kind != AuditFeedbackKind::Response {
+        return Err(not_found());
+    }
+    let attached = sqlx::query_as::<_, FeedbackAttachmentRow>(
+        "SELECT f.attachment_document_id AS document_id,
+                f.attachment_document_version AS version,
+                v.content_digest, v.content_type, v.file_name, v.tombstoned_at,
+                s.withdrawn_at AS pin_withdrawn_at, s.redaction_id AS pin_redaction_id
+         FROM audit_engagement_feedback f
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version)
+            = (f.workspace_id, f.attachment_document_id, f.attachment_document_version)
+         LEFT JOIN audit_engagement_document_versions s
+           ON (s.workspace_id, s.engagement_id, s.document_id, s.document_version)
+            = (f.workspace_id, f.engagement_id, f.attachment_document_id, f.attachment_document_version)
+         WHERE f.workspace_id = $1 AND f.engagement_id = $2
+           AND f.id = $3 AND f.kind = 'response'
+           AND f.attachment_document_id IS NOT NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(event_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+
+    if attached.pin_withdrawn_at.is_some() {
+        let target_ref = format!("{}:v{}", attached.document_id, attached.version);
+        return Err(deny_audit_record_access(
+            tx,
+            &member,
+            Some(&engagement.id),
+            "document_version",
+            &target_ref,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
+    }
+    if let Some((target_kind, target_ref)) =
+        parent_selection_withdrawn(&mut tx, &engagement, &feedback_entry.selection).await?
+    {
+        return Err(deny_audit_record_access(
+            tx,
+            &member,
+            Some(&engagement.id),
+            target_kind,
+            &target_ref,
+            "withdrawn",
+            ErrorCode::AuditRecordWithdrawn,
+        )
+        .await);
+    }
+
+    document_versions::serve_engagement_document(
+        &state,
+        tx,
+        member,
+        &engagement,
+        DownloadableDocument {
+            document_id: attached.document_id,
+            version: attached.version,
+            content_digest: attached.content_digest,
+            content_type: attached.content_type,
+            file_name: attached.file_name,
+            tombstoned_at: attached.tombstoned_at,
+            redaction_id: attached.pin_redaction_id,
+        },
+        query.variant,
+    )
+    .await
 }
 
 pub(super) async fn handoff_history(

@@ -28,7 +28,9 @@ import {
   type EngagementState,
   type EvidenceKindFeedbackTarget,
   type ExternalReport,
+  type FeedbackDocumentAttachment,
   type FeedbackSelection,
+  type FollowUpTurnState,
   type Iso27001SoaHeader,
   type ManualEvidenceSelection,
   type ParsedEngagementParams,
@@ -132,6 +134,9 @@ export function isPinnedSelection(value: unknown): value is PinnedSelection {
   if (!isOptionalWithdrawalFields(record)) return false;
   if (value.kind === "check") {
     return isNonEmptyString(title)
+      && (record.status === undefined || record.status === null || isCheckStatus(record.status))
+      && (record.repository === undefined || record.repository === null || typeof record.repository === "string")
+      && (record.checkedAt === undefined || record.checkedAt === null || isTimestamp(record.checkedAt))
       && isOptionalSelfReported(selfReported)
       && (record.redacted === undefined || typeof record.redacted === "boolean")
       && (record.redactionMissing === undefined || typeof record.redactionMissing === "boolean")
@@ -278,6 +283,9 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isNonNegativeSafeInteger(value.reviewItems)
     && isNonNegativeSafeInteger(value.itemsToReview)
     && (value.openFollowUps === undefined || value.openFollowUps === null || isNonNegativeSafeInteger(value.openFollowUps))
+    && (value.answeredFollowUps === undefined || value.answeredFollowUps === null || isNonNegativeSafeInteger(value.answeredFollowUps))
+    && (value.reviewedItems === undefined || value.reviewedItems === null || isNonNegativeSafeInteger(value.reviewedItems))
+    && (value.flaggedItems === undefined || value.flaggedItems === null || isNonNegativeSafeInteger(value.flaggedItems))
     && isNullableString(value.invitedByDisplayName)
     && (value.createdByDisplayName === undefined || isNullableString(value.createdByDisplayName))
     && (value.revokedByDisplayName === undefined || isNullableString(value.revokedByDisplayName))
@@ -338,6 +346,32 @@ export function isFeedbackSelection(value: unknown): value is FeedbackSelection 
   return false;
 }
 
+export function isFollowUpTurnState(value: unknown): value is FollowUpTurnState {
+  return value === "waiting_on_operator" || value === "waiting_on_reviewer" || value === "resolved";
+}
+
+export function isFeedbackDocumentAttachment(value: unknown): value is FeedbackDocumentAttachment {
+  return isRecord(value)
+    && isNonEmptyString(value.documentId)
+    && isPositiveSafeInteger(value.version)
+    && typeof value.title === "string"
+    && typeof value.fileName === "string"
+    && typeof value.contentType === "string"
+    && isNonNegativeSafeInteger(value.sizeBytes)
+    && (value.digest === undefined || value.digest === null || typeof value.digest === "string")
+    && (value.originalDigest === undefined || value.originalDigest === null || typeof value.originalDigest === "string")
+    && (value.redactedDigest === undefined || value.redactedDigest === null || typeof value.redactedDigest === "string")
+    && (value.redactedFields === undefined || isStringArray(value.redactedFields))
+    && (value.redaction === undefined || value.redaction === null || isRedactionSummary(value.redaction))
+    && (value.redacted === undefined || typeof value.redacted === "boolean")
+    && (value.redactionMissing === undefined || typeof value.redactionMissing === "boolean")
+    && (value.withdrawn === undefined || typeof value.withdrawn === "boolean")
+    && (value.withheld === undefined || typeof value.withheld === "boolean")
+    && (value.withheldReason === undefined || value.withheldReason === null || typeof value.withheldReason === "string")
+    && (value.file === undefined || value.file === null || typeof value.file === "string")
+    && (value.tombstonedAt === undefined || value.tombstonedAt === null || isTimestamp(value.tombstonedAt));
+}
+
 export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEvent {
   return isRecord(value)
     && isNonEmptyString(value.id)
@@ -346,11 +380,25 @@ export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEven
     && (value.followUpId === undefined || value.followUpId === null || isNonEmptyString(value.followUpId))
     && (value.disposition === undefined || value.disposition === null || isRecordedDisposition(value.disposition))
     && (value.message === undefined || value.message === null || typeof value.message === "string")
+    && (value.sourceReference === undefined || value.sourceReference === null || typeof value.sourceReference === "string")
+    && (value.attachment === undefined || value.attachment === null || isFeedbackDocumentAttachment(value.attachment))
     && isNonEmptyString(value.authorMemberId)
     && (value.author === undefined || isPersonOf(value.author, value.authorMemberId))
     && (value.authorDisplayName === undefined || isNullableString(value.authorDisplayName))
     && isRole(value.authorRole)
     && isTimestamp(value.recordedAt);
+}
+
+/** Download URL for an evidence document attached to an engagement follow-up response. */
+export function auditFeedbackAttachmentHref(engagementId: string, feedbackId: string): string {
+  return `/api/audit-engagements/${encodeURIComponent(engagementId)}/feedback/${encodeURIComponent(feedbackId)}/attachment`;
+}
+
+/** The UTC day before an ISO date, converting an exclusive `periodUntil` to the last included calendar day. */
+export function dayBefore(date: string): string {
+  if (!isValidIsoDate(date)) return date;
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
 export function isExternalReport(value: unknown): value is ExternalReport {
@@ -649,6 +697,7 @@ export const ENGAGEMENT_SECTIONS = [
   "team",
   "evidence",
   "governance",
+  "records",
   "feedback",
   "details",
 ] as const;

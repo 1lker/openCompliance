@@ -84,6 +84,16 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/vendors/{id}/owner",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::change_owner)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/reopen",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::reopen)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
             "/vendors/{id}/reviews",
             route_guard::post(Members(MANAGE_PROGRAM), vendors::reviews::record)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),

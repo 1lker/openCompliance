@@ -110,7 +110,7 @@ test("operator pins scoped manual evidence with period-preview retry and preserv
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period end").fill("2026-11-30");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
   await chooseEvidenceTypes(page, ["Manual evidence"], form);
@@ -203,8 +203,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   // The entry's author arrives as a member ID with no person: the ledger says so, never the ID.
   await expect(ledger.getByText("Unknown member")).toBeVisible();
   await expect(ledger.getByText(reviewer.memberId, { exact: true })).toHaveCount(0);
-  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
-  await page.getByRole("menuitem", { name: "Open thread 71" }).click();
+  await ledger.getByRole("button", { name: `View thread for ${ledgerLabel}` }).click();
   await expect(page.getByRole("button", { name: "Resolve follow-up", exact: true })).toBeVisible();
   await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: `Inspect ${ledgerLabel}` }).click();

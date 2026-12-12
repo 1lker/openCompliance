@@ -1,7 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
-import { ControlScopeError, isControlDate, requestControlResponse, requestWorkspaceRoleResponse } from "../controls/transport";
+import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
@@ -16,7 +16,8 @@ import {
   type PolicyRosterSourceKind,
 } from "../policies/transport";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
-import { readApiError } from "../shared/apiError";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload, readApiError } from "../shared/apiError";
 import {
   codePointLength,
   isNonNegativeSafeInteger,
@@ -285,8 +286,25 @@ export async function assignAcknowledgement(
   return assignment;
 }
 
-function participantRequest(path: string, access: WorkspaceAccess, options: RequestInit) {
-  return requestWorkspaceRoleResponse(path, access, "participant", options);
+async function assignedPolicyRequest(
+  path: string,
+  access: WorkspaceAccess,
+  options: RequestInit,
+): Promise<{ payload: Record<string, unknown>; status: number }> {
+  if (access.workspaceId === "demo") throw new ControlScopeError();
+  const response = await fetch(path, { ...options, cache: "no-store" });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  }
+  if (
+    !isRecord(payload)
+    || !isRecord(payload.access)
+    || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)
+  ) {
+    throw new ControlScopeError();
+  }
+  return { payload, status: response.status };
 }
 
 export function listAssignedPolicies(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
@@ -301,7 +319,7 @@ export function listAssignedPolicies(access: WorkspaceAccess, before: string | n
     access,
     before,
     signal,
-    participantRequest,
+    assignedPolicyRequest,
   );
 }
 
@@ -319,7 +337,7 @@ export async function readAssignedPolicy(
   expected: Assignment,
   signal: AbortSignal,
 ): Promise<AssignedPolicy> {
-  const { payload, status } = await participantRequest(`/api/policy-acknowledgements/${encodeURIComponent(expected.id)}`, access, { signal });
+  const { payload, status } = await assignedPolicyRequest(`/api/policy-acknowledgements/${encodeURIComponent(expected.id)}`, access, { signal });
   const assignment = decodeAssignment(payload.assignment);
   const rawPolicy = record(payload.policy);
   const {
@@ -381,7 +399,7 @@ export async function acknowledgePolicy(
     requestId,
     revisionDigest: selected.policy.revisionDigest,
   };
-  const { payload, status } = await participantRequest(
+  const { payload, status } = await assignedPolicyRequest(
     `/api/policy-acknowledgements/${encodeURIComponent(selected.assignment.id)}/acknowledge`,
     access,
     {

@@ -221,7 +221,8 @@ test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record l
 
   try {
     await page.goto("/policies");
-    await page.getByRole("button", { name: policySummary.title }).click();
+    await page.getByRole("link", { name: policySummary.title }).click();
+    await page.getByRole("dialog", { name: policySummary.title }).getByRole("link", { name: "Open full record", exact: true }).click();
 
     await expect(page.getByRole("status", { name: "Loading policy" })).toBeVisible();
     const crumbs = page.getByRole("navigation", { name: "Policy navigation" });

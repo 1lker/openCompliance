@@ -453,7 +453,7 @@ test(
       json: { access: operator, pins: [], nextBefore: null },
     }));
     await page.route("**/api/controls/17/policies*", (route) => route.fulfill({
-      json: { access: operator, links: [] },
+      json: { access: operator, links: [], nextBefore: null },
     }));
     await page.route("**/api/controls/17/framework-references*", (route) => route.fulfill({
       json: { access: operator, references: [] },
@@ -702,7 +702,7 @@ test(
       json: { access: operator, pins: [], nextBefore: null },
     }));
     await page.route("**/api/controls/19/policies*", (route) => route.fulfill({
-      json: { access: operator, links: [] },
+      json: { access: operator, links: [], nextBefore: null },
     }));
     await page.route("**/api/controls/19/framework-references*", (route) => route.fulfill({
       json: { access: operator, references: [] },

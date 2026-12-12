@@ -7,35 +7,46 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import type { ApiError as SessionApiError, WorkspaceAccess } from "../api";
+import ControlPeekById from "../controls/ControlPeekById";
 import { controlHref } from "../controls/links";
+import { ControlScopeError } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
+import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import LinkControlsDrawer from "./LinkControlsDrawer";
-import { ApiError } from "../shared/apiError";
 import { listPolicyControls, restorePolicyControl, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
-export default function PolicyControls({ access, policy, canWrite, canManage = true }: {
+export default function PolicyControls({ access, policy, canWrite, canManage = true, onAccessError, onAccessChange }: {
   access: WorkspaceAccess;
   policy: Policy;
   canWrite: boolean;
   canManage?: boolean;
+  onAccessError?: (failure: unknown) => void;
+  onAccessChange?: (error?: SessionApiError) => void;
 }) {
+  const narrow = useIsNarrow();
   const queryClient = useQueryClient();
-  const links = useLinkQuery(policyLinkKeys.policyControls(access, policy.id),
-    (signal) => listPolicyControls(access, policy.id, signal));
+  const links = useLinkQuery(
+    policyLinkKeys.policyControls(access, policy.id),
+    (signal) => listPolicyControls(access, policy.id, signal),
+    onAccessError,
+  );
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -54,6 +65,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   });
   const toast = useActionToast();
   const [linking, setLinking] = useState(false);
+  const [peekControlId, setPeekControlId] = useState<string | null>(null);
   const [confirmUnlink, setConfirmUnlink] = useState<PolicyControlLink | null>(null);
   const [confirmError, setConfirmError] = useState("");
   const [error, setError] = useState("");
@@ -65,6 +77,10 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   const current = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
   const retired = policy.retiredAt !== null;
+
+  const peekIndex = peekControlId ? current.findIndex((link) => link.controlId === peekControlId) : -1;
+  const previousControlId = peekIndex > 0 ? current[peekIndex - 1]!.controlId : undefined;
+  const nextControlId = peekIndex >= 0 && peekIndex + 1 < current.length ? current[peekIndex + 1]!.controlId : undefined;
 
   async function restore(link: PolicyControlLink, unlinkRequestId: string) {
     const signal = lifetime.current?.signal;
@@ -99,6 +115,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
       const unlinkRequestId = request.current.id;
       await unlinkLink.mutateAsync({ link, requestId: unlinkRequestId, signal: withRequestTimeout(signal) });
       request.current = undefined;
+      if (peekControlId === link.controlId) setPeekControlId(null);
       if (fromConfirm) setConfirmUnlink(null);
       if (retired) {
         toast.done(`Unlinked from ${link.controlTitle}.`);
@@ -121,7 +138,20 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   const control = (link: PolicyControlLink) => (
     <TightStack>
       {canOpenControls ? (
-        <Link href={controlHref(link.controlId)} hasUnderline>{link.controlTitle}</Link>
+        <OriginScope origin={policy.title}>
+          <Link
+            href={controlHref(link.controlId)}
+            aria-current={peekControlId === link.controlId ? "true" : undefined}
+            hasUnderline
+            onClick={!narrow ? (event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              setPeekControlId(link.controlId);
+            } : undefined}
+          >
+            {link.controlTitle}
+          </Link>
+        </OriginScope>
       ) : (
         <Text as="span" dir="auto">{link.controlTitle}</Text>
       )}
@@ -231,6 +261,24 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
           </Region>
         )}
       </ContentStack>
+      <OverlayPresence value={!narrow && canOpenControls && peekControlId ? peekControlId : null}>
+        {(activeControlId) => (
+          <ControlPeekById
+            access={access}
+            controlId={activeControlId}
+            originLabel={policy.title}
+            focusKey={activeControlId}
+            hasNavigation={current.length > 1}
+            onPrevious={previousControlId ? () => setPeekControlId(previousControlId) : undefined}
+            onNext={nextControlId ? () => setPeekControlId(nextControlId) : undefined}
+            onClose={() => setPeekControlId(null)}
+            onAccessChange={(failure) => {
+              onAccessError?.(failure ?? new ControlScopeError());
+              onAccessChange?.(failure);
+            }}
+          />
+        )}
+      </OverlayPresence>
       <OverlayPresence value={canManage && linking}>
         <LinkControlsDrawer access={access} isOpen
           start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
@@ -248,12 +296,9 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
             description="This policy is retired, so the control cannot be linked again. The earlier link stays in this policy's history."
             actionLabel="Unlink"
             actionVariant="destructive"
-            isBusy={unlinkLink.isPending}
             error={confirmError || undefined}
-            onClose={() => {
-              setConfirmError("");
-              setConfirmUnlink(null);
-            }}
+            isBusy={busy}
+            onClose={() => { if (!busy) setConfirmUnlink(null); }}
             onConfirm={() => void unlink(activeLink, true)}
           />
         )}
@@ -262,17 +307,10 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   );
 }
 
-/** Why the server would not undo an unlink, when retrying cannot help. */
-function restoreRefusal(failure: unknown, link: PolicyControlLink): string | null {
-  if (!(failure instanceof ApiError) || failure.status !== 409) return null;
-  switch (failure.code) {
-    case "control_already_linked":
-      return `${link.controlTitle} is already linked again.`;
-    case "link_changed":
-      return `The link to ${link.controlTitle} changed after you unlinked it, so it was not restored.`;
-    case "policy_retired":
-      return "This policy was retired, so the link cannot be restored.";
-    default:
-      return null;
-  }
+function restoreRefusal(failure: unknown, link: PolicyControlLink): string | undefined {
+  if (!(failure instanceof ApiError)) return undefined;
+  if (failure.status === 409 && failure.code === "policy_retired") return "This policy is retired and can no longer be linked.";
+  if (failure.status === 409 && failure.code === "policy_control_already_linked") return `Already linked to ${link.controlTitle}.`;
+  if (failure.status === 404) return `${link.controlTitle} is no longer available.`;
+  return undefined;
 }

@@ -66,12 +66,7 @@ export function dayAfter(date: string): string {
   return next.toISOString().slice(0, 10);
 }
 
-/** The UTC day before an ISO date, converting an exclusive period end to an inclusive calendar day. */
-export function dayBefore(date: string): string {
-  const prev = new Date(`${date}T00:00:00Z`);
-  prev.setUTCDate(prev.getUTCDate() - 1);
-  return prev.toISOString().slice(0, 10);
-}
+export { dayBefore } from "./helpers";
 
 /**
  * The as-of date of the point-in-time engagement being created. Period answers then judge

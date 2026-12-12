@@ -18,10 +18,11 @@ import { selectionMatches } from "./helpers";
 import type { AuditEngagementDetail } from "./types";
 
 export default function EngagementGitHubWindow({
-  access, detail, headingLevel = 2, onSelectSample, onAuthFailure, onRefresh,
+  access, detail, githubConnected, headingLevel = 2, onSelectSample, onAuthFailure, onRefresh,
 }: {
   access: WorkspaceAccess;
   detail: AuditEngagementDetail;
+  githubConnected?: boolean;
   headingLevel?: 2 | 3;
   onSelectSample: (sample: SampleCheck) => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -131,7 +132,7 @@ export default function EngagementGitHubWindow({
       </Region>
     );
   }
-  if (!canAttach) return null;
+  if (!canAttach || githubConnected === false) return null;
 
   const toggleButton = (
     <Button

@@ -183,8 +183,9 @@ async function fixture(page: Page, options: Options = {}) {
   await page.route("**/api/program/policies/60/revisions", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     revisions.push(body);
-    latest = { revision: latest.revision + 1, title: String(body.title), content: String(body.content), state: "draft" };
-    return route.fulfill({ status: 201, json: { access: actor, revision: revisionNow() } });
+    const nextRevision = body.inPlace ? latest.revision : latest.revision + 1;
+    latest = { revision: nextRevision, title: String(body.title), content: String(body.content), state: "draft" };
+    return route.fulfill({ status: body.inPlace ? 200 : 201, json: { access: actor, revision: revisionNow() } });
   });
   await page.route("**/api/program/policies/60/controls", (route) => {
     if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, links: [], nextBefore: null } });
@@ -204,7 +205,11 @@ async function fixture(page: Page, options: Options = {}) {
   const refusal = { error: "policy_has_placeholders", placeholders: listed };
   await page.route("**/api/program/policies/60/revisions/1/submit", (route) => {
     submits.push(route.request().postDataJSON());
-    return route.fulfill({ status: 422, json: refusal });
+    if (listed.some((token) => latest.title.includes(token) || latest.content.includes(token))) {
+      return route.fulfill({ status: 422, json: refusal });
+    }
+    latest = { ...latest, state: "in_review" };
+    return route.fulfill({ status: 201, json: { access: actor, revision: revisionNow() } });
   });
   await page.route("**/api/program/policies/60/revisions/2/submit", (route) => {
     submits.push(route.request().postDataJSON());
@@ -362,25 +367,25 @@ test("approving or submitting a draft with placeholders shows the server's list,
   await expect(page.getByText("Revision 1 submitted for review.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Submit for review", exact: true })).toBeEnabled();
 
-  // Opening New draft revision clears the refusal banner; cancelling returns focus to the record heading.
-  await page.getByRole("button", { name: "New draft revision", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New draft revision" });
+  // Opening Edit draft clears the refusal banner; cancelling returns focus to the record heading.
+  await page.getByRole("button", { name: "Edit draft", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit draft" });
   await expect(form).toBeVisible();
   await expect(refusal).toHaveCount(0);
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeFocused();
 
-  // Revising without placeholders clears the template notice and allows submitting.
+  // Editing the unpublished draft in place without placeholders clears the placeholder notice without asking for Material/Minor.
   await page.getByRole("button", { name: "More policy actions" }).click();
-  await page.getByRole("menuitem", { name: "New draft revision" }).click();
+  await page.getByRole("menuitem", { name: "Edit draft" }).click();
+  await expect(form.getByRole("radio", { name: /^Material/ })).toHaveCount(0);
   await form.getByLabel("Policy text").fill("Incident Response Policy\n\nOwner: Marcus Lee\nEffective: 6 Dec 2026\n\nReport every incident to security@northwind.test.");
-  await form.getByRole("radio", { name: /^Material/ }).check();
   await form.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(form).toHaveCount(0);
   await expect.poll(() => revisions.length).toBe(1);
+  expect(revisions[0]).toMatchObject({ inPlace: true, expectedRevision: 1 });
   await expect(page.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Controls the draft is not linked to" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Placeholders still in the draft" })).toHaveCount(0);
   await page.getByRole("button", { name: "Submit for review", exact: true }).click();
   await expect.poll(() => submits.length).toBe(2);
@@ -459,7 +464,7 @@ test("a draft saved before its link failed is listed with the policies when the 
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: "Incident Response Policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: "Incident Response Policy", exact: true })).toBeVisible();
 });
 
 test("an unavailable template catalog with a failed controls read asks to reload instead of offering retry", async ({ page }) => {
@@ -512,8 +517,8 @@ test("a dismissed template draft notice stays dismissed after opening and cancel
   await expect(dismiss).toHaveCount(0);
 
   await record.getByRole("button", { name: "More policy actions" }).click();
-  await page.getByRole("menuitem", { name: "New draft revision" }).click();
-  const revise = page.getByRole("dialog", { name: "New draft revision" });
+  await page.getByRole("menuitem", { name: "Edit draft" }).click();
+  const revise = page.getByRole("dialog", { name: "Edit draft" });
   await expect(revise).toBeVisible();
   await revise.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(revise).toHaveCount(0);
@@ -528,4 +533,54 @@ test("a dismissed template draft notice stays dismissed after opening and cancel
   await expect(review).toHaveCount(0);
   await expect(unlinked).toHaveCount(0);
   await expect(dismiss).toHaveCount(0);
+});
+
+test("editing template draft text then typing a placeholder letter by letter updates only exact tokens and clearing restores them", async ({ page }) => {
+  await fixture(page);
+  const accessWithTokens = template(
+    "access-org-policy",
+    "Access Policy for [Organization Name]",
+    "Access governance rules.",
+    ["access-control-rules"],
+    ["[Organization Name]", "[Policy Owner Role - e.g., Chief Information Security Officer / Head of Security]", "[Policy Owner Role]"],
+    "Access Control Policy\n\nAll staff at [Organization Name] follow Annual Access reviews.\nOwner: [Policy Owner Role - e.g., Chief Information Security Officer / Head of Security] ([Policy Owner Role]).",
+  );
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [accessWithTokens] } }));
+
+  await page.getByRole("button", { name: "Start from template", exact: true }).click();
+  const dialog = drawer(page);
+  await dialog.getByRole("button", { name: /^Template/ }).click();
+  await page.getByRole("option", { name: "Access Policy for [Organization Name]" }).click();
+
+  // Concise placeholder fields omit redundant [Token] placeholder repetition and group duplicate labels.
+  const orgInput = dialog.getByRole("textbox", { name: /^Organization Name/ });
+  await expect(orgInput).not.toHaveAttribute("placeholder", "[Organization Name]");
+  await expect(dialog.getByRole("textbox", { name: /^Policy Owner Role/ })).toHaveCount(1);
+
+  // Expand draft text and make a manual edit before typing into the placeholder.
+  await dialog.getByRole("button", { name: "Review and edit draft text" }).click();
+  const titleInput = dialog.getByRole("textbox", { name: "Policy title", exact: true });
+  const textArea = dialog.getByRole("textbox", { name: "Policy text", exact: true });
+  const initialContent = await textArea.inputValue();
+  await textArea.fill(`${initialContent}\n\nApproved by All security leads.`);
+
+  // Type "Acme" letter by letter into Organization Name: no other capital A changes, and title + content update together.
+  await orgInput.click();
+  await orgInput.pressSequentially("Acme");
+  await expect(titleInput).toHaveValue("Access Policy for Acme");
+  const afterAcme = await textArea.inputValue();
+  expect(afterAcme).toContain("Access Control Policy");
+  expect(afterAcme).toContain("All staff at Acme follow Annual Access reviews.");
+  expect(afterAcme).toContain("Approved by All security leads.");
+  expect(afterAcme).not.toContain("Acccess");
+  expect(afterAcme).not.toContain("Acll");
+  expect(afterAcme).not.toContain("Acnnual");
+
+  // Clearing the placeholder value restores the exact token in both title and content while keeping the manual edit.
+  await orgInput.fill("");
+  await expect(titleInput).toHaveValue("Access Policy for [Organization Name]");
+  const afterClear = await textArea.inputValue();
+  expect(afterClear).toContain("All staff at [Organization Name] follow Annual Access reviews.");
+  expect(afterClear).toContain("Approved by All security leads.");
 });
