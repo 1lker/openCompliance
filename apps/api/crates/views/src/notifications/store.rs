@@ -234,6 +234,7 @@ pub(crate) struct Claimed {
     pub(crate) channel: String,
     pub(crate) recipient_member_id: Option<String>,
     pub(crate) destination_id: Option<i64>,
+    pub(crate) destination_name_snapshot: Option<String>,
     pub(crate) message: DbJson<Message>,
     pub(crate) attempts: i32,
     pub(crate) now_epoch: i64,
@@ -260,7 +261,7 @@ pub(crate) async fn claim_next(
                FOR UPDATE SKIP LOCKED) due
          WHERE d.workspace_id = due.workspace_id AND d.id = due.id
          RETURNING d.workspace_id, d.id, d.channel, d.recipient_member_id, d.destination_id,
-                   d.message, d.attempts,
+                   d.destination_name_snapshot, d.message, d.attempts,
                    extract(epoch FROM statement_timestamp())::bigint AS now_epoch",
     )
     .bind(f64::from(lease_seconds))
@@ -395,7 +396,8 @@ pub(crate) struct LastAttempt {
 
 /// The newest attempted delivery of each server-configured channel, across the whole log:
 /// messages never attempted (suppressed, or still queued) say nothing about the channel, and
-/// workspace-configured destinations track their own health separately.
+/// workspace-configured destinations — including deleted ones whose `destination_id` was cleared
+/// while keeping `destination_name_snapshot` — track their own health separately.
 pub(crate) async fn last_attempts(
     connection: &mut PgConnection,
     workspace: &str,
@@ -408,7 +410,9 @@ pub(crate) async fn last_attempts(
              FROM notification_deliveries
              WHERE workspace_id = $1 AND channel = c.channel
                AND destination_id IS NULL
-               AND status <> 'suppressed' AND attempts > 0
+               AND destination_name_snapshot IS NULL
+               AND (status <> 'suppressed' OR failure = 'blocked_destination')
+               AND attempts > 0
              ORDER BY id DESC
              LIMIT 1) d",
     )

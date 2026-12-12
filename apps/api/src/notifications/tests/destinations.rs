@@ -21,7 +21,10 @@ use open_compliance_core::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tokio::net::TcpListener;
+use tokio::{
+    net::TcpListener,
+    sync::{Notify, oneshot},
+};
 use tower::ServiceExt;
 use url::Url;
 
@@ -48,7 +51,7 @@ const DELIVERIES: &str = "/api/notifications/deliveries";
 const SLACK_URL: &str = "https://hooks.slack.com/services/T01234567/B89ABCDEF/secretSlackToken99a2";
 const TEAMS_URL: &str = "https://prod-01.westus.logic.azure.com/workflows/secret-workflow-id/triggers/manual/paths/invoke?api-version=2016-06-01&sig=SUPERSECRETSAS";
 const CUSTOM_WEBHOOK_URL: &str =
-    "https://alerts.northwind.example/hooks/compliance?token=query-secret-value";
+    "https://alerts.northwind.example/hooks/catch/secret-path-token-7f8e?token=query-secret-value";
 
 const SEAL_BYTES: [u8; 32] = [0x5a; 32];
 
@@ -285,8 +288,15 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
     assert_eq!(webhook_created["destination"]["hasSigningSecret"], true);
     assert_eq!(
         webhook_created["destination"]["targetHint"],
-        "alerts.northwind.example/hooks/compliance"
+        "alerts.northwind.example/…"
     );
+    let webhook_created_text = serde_json::to_string(&webhook_created).unwrap();
+    for forbidden in ["hooks", "secret-path-token-7f8e", "query-secret-value"] {
+        assert!(
+            !webhook_created_text.contains(forbidden),
+            "POST /api/notifications/destinations leaked {forbidden}"
+        );
+    }
     let webhook_id = webhook_created["destination"]["id"]
         .as_str()
         .unwrap()
@@ -328,6 +338,8 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
         "secretSlackToken",
         "secret-workflow-id",
         "SUPERSECRETSAS",
+        "hooks/catch",
+        "secret-path-token-7f8e",
         "query-secret-value",
         initial_secret.as_str(),
     ] {
@@ -355,7 +367,7 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
     assert_eq!(updated["destination"]["health"], "paused");
     assert_eq!(
         updated["destination"]["targetHint"],
-        "alerts.northwind.example/hooks/compliance"
+        "alerts.northwind.example/…"
     );
     let sealed_url_after_no_url_patch: Vec<u8> = sqlx::query_scalar(
         "SELECT sealed_url FROM notification_destinations WHERE workspace_id = $1 AND id = $2",
@@ -373,7 +385,7 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
         &format!("{DESTINATIONS}/{webhook_id}"),
         Some(&admin),
         Some(json!({
-            "url": "https://alerts.northwind.example/v2/events?key=newsecret",
+            "url": "https://alerts.northwind.example/v2/secret-patch-token-9a1b",
             "enabled": true,
         })),
     )
@@ -381,13 +393,16 @@ async fn destination_crud_masking_one_time_secret_and_recovery_aad() {
     assert_eq!(status, StatusCode::OK, "{url_updated}");
     assert_eq!(
         url_updated["destination"]["targetHint"],
-        "alerts.northwind.example/v2/events"
+        "alerts.northwind.example/…"
     );
-    assert!(
-        !serde_json::to_string(&url_updated)
-            .unwrap()
-            .contains("newsecret")
-    );
+    let url_updated_text = serde_json::to_string(&url_updated).unwrap();
+    assert!(!url_updated_text.contains("secret-patch-token-9a1b"));
+    assert!(!url_updated_text.contains("/v2/"));
+    let (status, listed_after_patch) = call(&app, NOTIFICATIONS, Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed_after_patch}");
+    let listed_after_patch_text = serde_json::to_string(&listed_after_patch).unwrap();
+    assert!(!listed_after_patch_text.contains("secret-patch-token-9a1b"));
+    assert!(!listed_after_patch_text.contains("/v2/"));
 
     // 5. Rotate secret works on webhook only; refused on Slack and Teams.
     let (status, rotated) = call_method(
@@ -1650,4 +1665,988 @@ async fn email_delivery_sanitizes_header_injection_in_policy_title() {
             "injected Bcc header line found in headers: {header_block}"
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn deleted_workspace_webhook_is_suppressed_and_leaves_server_webhook_health_intact() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let (server_hook_url, server_captured) = super::webhook_receiver().await;
+    let (dest_receiver_url, dest_captured) =
+        destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+    let cfg = config(None, Some(server_hook_url.clone()));
+    let hooks = public_dns_hooks(Some(dest_receiver_url));
+    let app = app_with_destinations(
+        &pool,
+        Some(config(None, Some(server_hook_url))),
+        Some(seal.clone()),
+        Some(hooks.clone()),
+    );
+    let workspace = unique("dest-del-wh");
+    let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+
+    // 1. Deliver one healthy message on the server-level OPEN_COMPLIANCE_WEBHOOK_URL.
+    let mut tx = pool.begin().await.unwrap();
+    worker::queue_test(
+        &mut tx,
+        &cfg,
+        &crate::access::Member::new(&workspace, "ada", Role::Operator, &[]),
+        &unique("srv"),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    deliver(&pool, &cfg, &workspace).await;
+    assert_eq!(server_captured.lock().unwrap().len(), 1);
+
+    // 2. Create a workspace custom webhook destination, record a newer failed delivery and a
+    //    retrying pending delivery against it, then delete the destination (ON DELETE SET NULL).
+    let (status, created) = call_method(
+        &app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Deleted Bridge",
+            "kind": "webhook",
+            "url": CUSTOM_WEBHOOK_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let dest_id_str = created["destination"]["id"].as_str().unwrap().to_owned();
+    let dest_id: i64 = dest_id_str.parse().unwrap();
+
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status, attempts, failure, finished_at)
+         VALUES ($1, 'collection_incomplete', 'webhook', $2, 'Deleted Bridge', $3,
+                 '{\"event\":\"collection_incomplete\",\"runs\":2,\"raisedAt\":\"2026-12-12T06:00:00Z\"}'::jsonb,
+                 'failed', 3, 'rejected', statement_timestamp())",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("del-failed"))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let pending_id: i64 = sqlx::query_scalar(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status, attempts, failure, next_attempt_at)
+         VALUES ($1, 'collection_incomplete', 'webhook', $2, 'Deleted Bridge', $3,
+                 '{\"event\":\"collection_incomplete\",\"runs\":3,\"raisedAt\":\"2026-12-12T07:00:00Z\"}'::jsonb,
+                 'pending', 1, 'rejected', statement_timestamp() - interval '1 second')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("del-pending"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let (status, _) = call_method(
+        &app,
+        Method::DELETE,
+        &format!("{DESTINATIONS}/{dest_id_str}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 3. Running the worker must suppress the deleted workspace webhook's pending delivery as
+    //    not_configured and NEVER fall through to OPEN_COMPLIANCE_WEBHOOK_URL.
+    let attempted = worker::deliver_due_with_hooks(
+        &pool,
+        &cfg,
+        Some(&seal),
+        Some(&workspace),
+        Some(&hooks),
+    )
+    .await
+    .unwrap();
+    assert_eq!(attempted, 1);
+    assert_eq!(
+        server_captured.lock().unwrap().len(),
+        1,
+        "deleted workspace webhook delivery must never reach OPEN_COMPLIANCE_WEBHOOK_URL"
+    );
+    assert!(dest_captured.lock().unwrap().is_empty());
+
+    let (status, detail) = call(
+        &app,
+        &format!("{DELIVERIES}/{pending_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["delivery"]["status"], "suppressed");
+    assert_eq!(detail["delivery"]["failure"], "not_configured");
+    assert_eq!(detail["delivery"]["destinationId"], Value::Null);
+    assert_eq!(detail["delivery"]["destinationName"], "Deleted Bridge");
+
+    // 4. Server-level webhook channel health ignores deleted workspace webhook history.
+    let (status, listed) = call(&app, NOTIFICATIONS, Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let webhook_channel = listed["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["channel"] == "webhook")
+        .expect("server webhook channel present");
+    assert_eq!(webhook_channel["health"], "connected");
+    assert_eq!(webhook_channel["lastStatus"], "sent");
+    assert_eq!(webhook_channel["lastFailure"], Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn blocked_destination_surfaces_failing_health_on_destination_summary() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let (receiver_url, captured) =
+        destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+    let public_hooks = public_dns_hooks(Some(receiver_url.clone()));
+    let app = app_with_destinations(
+        &pool,
+        Some(config(None, None)),
+        Some(seal.clone()),
+        Some(public_hooks.clone()),
+    );
+    let workspace = unique("dest-blocked-health");
+    let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+
+    let (status, created) = call_method(
+        &app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Rebinding Webhook",
+            "kind": "webhook",
+            "url": CUSTOM_WEBHOOK_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let dest_id_str = created["destination"]["id"].as_str().unwrap().to_owned();
+    let dest_id: i64 = dest_id_str.parse().unwrap();
+
+    // First delivery succeeds -> health is connected.
+    let cfg = config(None, None);
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         VALUES ($1, 'test', 'webhook', $2, 'Rebinding Webhook', $3, '{\"event\":\"test\"}'::jsonb, 'pending')",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("ok-first"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        worker::deliver_due_with_hooks(
+            &pool,
+            &cfg,
+            Some(&seal),
+            Some(&workspace),
+            Some(&public_hooks),
+        )
+        .await
+        .unwrap(),
+        1
+    );
+    assert_eq!(captured.lock().unwrap().len(), 1);
+
+    let (_, before_block) = call(&app, NOTIFICATIONS, Some(&admin), None).await;
+    assert_eq!(before_block["destinations"][0]["health"], "connected");
+    assert_eq!(before_block["destinations"][0]["lastStatus"], "sent");
+    assert_eq!(before_block["destinations"][0]["lastFailure"], Value::Null);
+
+    // Next delivery is blocked at send time by DNS rebinding to metadata IP.
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         VALUES ($1, 'collection_incomplete', 'webhook', $2, 'Rebinding Webhook', $3,
+                 '{\"event\":\"collection_incomplete\",\"runs\":2,\"raisedAt\":\"2026-12-12T06:00:00Z\"}'::jsonb, 'pending')",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("rebind-second"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rebound_hooks = fixed_dns_hooks("169.254.169.254", Some(receiver_url));
+    assert_eq!(
+        worker::deliver_due_with_hooks(
+            &pool,
+            &cfg,
+            Some(&seal),
+            Some(&workspace),
+            Some(&rebound_hooks),
+        )
+        .await
+        .unwrap(),
+        1
+    );
+    assert_eq!(captured.lock().unwrap().len(), 1);
+
+    let (status, after_block) = call(&app, NOTIFICATIONS, Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{after_block}");
+    let dest = &after_block["destinations"][0];
+    assert_eq!(dest["health"], "delivery_failed");
+    assert_eq!(dest["lastStatus"], "suppressed");
+    assert_eq!(dest["lastFailure"], "blocked_destination");
+    assert!(dest["lastAttemptAt"].is_string());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn manual_retry_of_non_test_delivery_on_paused_destination_returns_409() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let (receiver_url, captured) =
+        destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+    let hooks = public_dns_hooks(Some(receiver_url));
+    let app = app_with_destinations(
+        &pool,
+        Some(config(None, None)),
+        Some(seal.clone()),
+        Some(hooks),
+    );
+    let workspace = unique("dest-paused-retry");
+    let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+
+    let (status, created) = call_method(
+        &app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Paused Slack",
+            "kind": "slack",
+            "url": SLACK_URL,
+            "events": ["connector_health"],
+            "enabled": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let dest_id: i64 = created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let non_test_failed_id: i64 = sqlx::query_scalar(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status, attempts, failure, finished_at)
+         VALUES ($1, 'collection_incomplete', 'slack', $2, 'Paused Slack', $3,
+                 '{\"event\":\"collection_incomplete\",\"runs\":2,\"raisedAt\":\"2026-12-12T06:00:00Z\"}'::jsonb,
+                 'failed', 3, 'rejected', statement_timestamp())
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("paused-alert"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let test_failed_id: i64 = sqlx::query_scalar(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status, attempts, failure, finished_at)
+         VALUES ($1, 'test', 'slack', $2, 'Paused Slack', $3, '{\"event\":\"test\"}'::jsonb,
+                 'failed', 1, 'rejected', statement_timestamp())
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("paused-test"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Non-test retry on a paused destination is refused upfront with 409 notifications_not_configured.
+    let (status, err) = call_method(
+        &app,
+        Method::POST,
+        &format!("{DELIVERIES}/{non_test_failed_id}/retry"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{err}");
+    assert_eq!(err["error"], "notifications_not_configured");
+
+    let retried_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_deliveries
+         WHERE workspace_id = $1 AND retried_from_delivery_id = $2",
+    )
+    .bind(&workspace)
+    .bind(non_test_failed_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retried_rows, 0);
+
+    // Retrying a failed test delivery on the paused destination remains allowed and delivers.
+    let (status, retried_test) = call_method(
+        &app,
+        Method::POST,
+        &format!("{DELIVERIES}/{test_failed_id}/retry"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{retried_test}");
+    wait_for_captured(&captured, 1).await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn patch_destination_rejects_private_metadata_retired_and_rebound_dns_urls() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let save_app = app_with_destinations(
+        &pool,
+        None,
+        Some(seal.clone()),
+        Some(public_dns_hooks(None)),
+    );
+    let prod_app = app_with_destinations(&pool, None, Some(seal.clone()), None);
+    let rebound_app = app_with_destinations(
+        &pool,
+        None,
+        Some(seal.clone()),
+        Some(fixed_dns_hooks("169.254.169.254", None)),
+    );
+    let workspace = unique("dest-patch-ssrf");
+    let admin = sign_in(&pool, &save_app, &workspace, "ada", Role::Operator).await;
+
+    let (status, webhook_created) = call_method(
+        &save_app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Webhook",
+            "kind": "webhook",
+            "url": CUSTOM_WEBHOOK_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{webhook_created}");
+    let webhook_id = webhook_created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let webhook_id_num: i64 = webhook_id.parse().unwrap();
+
+    let (status, teams_created) = call_method(
+        &save_app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Teams",
+            "kind": "teams",
+            "url": TEAMS_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{teams_created}");
+    let teams_id = teams_created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let original_sealed_url: Vec<u8> = sqlx::query_scalar(
+        "SELECT sealed_url FROM notification_destinations WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(webhook_id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    for bad_url in [
+        "http://alerts.example.com/hook",
+        "https://127.0.0.1/hook",
+        "https://10.0.0.1/hook",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://100.64.0.1/hook",
+        "https://[::1]/hook",
+        "https://[fc00::1]/hook",
+        "https://[::ffff:169.254.169.254]/hook",
+        "https://alerts.local/hook",
+    ] {
+        let (status, err) = call_method(
+            &prod_app,
+            Method::PATCH,
+            &format!("{DESTINATIONS}/{webhook_id}"),
+            Some(&admin),
+            Some(json!({ "url": bad_url })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "PATCH {bad_url}: {err}");
+        assert_eq!(err["error"], "invalid_endpoint_url", "PATCH {bad_url}");
+    }
+
+    // Teams PATCH refuses retired Office 365 Connector URLs with retired_teams_webhook.
+    let (status, err) = call_method(
+        &prod_app,
+        Method::PATCH,
+        &format!("{DESTINATIONS}/{teams_id}"),
+        Some(&admin),
+        Some(json!({ "url": "https://acme.webhook.office.com/webhookb2/abc" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"], "retired_teams_webhook");
+
+    // Rebound DNS at PATCH save time is refused.
+    let (status, err) = call_method(
+        &rebound_app,
+        Method::PATCH,
+        &format!("{DESTINATIONS}/{webhook_id}"),
+        Some(&admin),
+        Some(json!({ "url": "https://alerts.northwind.example/v2/rebound" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"], "invalid_endpoint_url");
+
+    // Original sealed URL remains untouched after all rejected PATCH attempts.
+    let sealed_url_after: Vec<u8> = sqlx::query_scalar(
+        "SELECT sealed_url FROM notification_destinations WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(webhook_id_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sealed_url_after, original_sealed_url);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn workspace_destination_retries_three_times_with_linear_backoff_then_fails() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let (receiver_url, captured) =
+        destination_receiver(Arc::new(AtomicU16::new(503)), None).await;
+    let hooks = public_dns_hooks(Some(receiver_url));
+    let cfg =
+        crate::notifications::config::configure_runtime_with(&|_| None, ORIGIN, None).unwrap();
+    assert_eq!(cfg.max_attempts, 3);
+    assert_eq!(cfg.retry_after, Duration::from_secs(300));
+
+    let app = app_with_destinations(&pool, None, Some(seal.clone()), Some(hooks.clone()));
+    let workspace = unique("dest-backoff");
+    let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+
+    let (status, created) = call_method(
+        &app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Retry Webhook",
+            "kind": "webhook",
+            "url": CUSTOM_WEBHOOK_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let dest_id: i64 = created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let delivery_id: i64 = sqlx::query_scalar(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         VALUES ($1, 'collection_incomplete', 'webhook', $2, 'Retry Webhook', $3,
+                 '{\"event\":\"collection_incomplete\",\"runs\":2,\"raisedAt\":\"2026-12-12T06:00:00Z\"}'::jsonb,
+                 'pending')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("d3"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Attempt 1: pending, +1 * retry_seconds (300 s).
+    assert_eq!(
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap(),
+        1
+    );
+    let (status, attempts, failure, http_status, finished, backoff_1): (
+        String,
+        i32,
+        Option<String>,
+        Option<i16>,
+        bool,
+        f64,
+    ) = sqlx::query_as(
+        "SELECT status, attempts, failure, http_status, finished_at IS NOT NULL,
+                EXTRACT(EPOCH FROM (next_attempt_at - statement_timestamp()))::float8
+         FROM notification_deliveries
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(delivery_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(status, "pending");
+    assert_eq!(attempts, 1);
+    assert_eq!(failure.as_deref(), Some("rejected"));
+    assert_eq!(http_status, Some(503));
+    assert!(!finished);
+    assert!(
+        (285.0..=305.0).contains(&backoff_1),
+        "expected ~300s backoff after attempt 1, got {backoff_1}"
+    );
+    assert_eq!(
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap(),
+        0,
+        "delivery must wait until next_attempt_at before attempt 2"
+    );
+
+    // Advance clock for attempt 2: pending, +2 * retry_seconds (600 s).
+    sqlx::query(
+        "UPDATE notification_deliveries
+         SET next_attempt_at = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(delivery_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap(),
+        1
+    );
+    let (status, attempts, failure, http_status, finished, backoff_2): (
+        String,
+        i32,
+        Option<String>,
+        Option<i16>,
+        bool,
+        f64,
+    ) = sqlx::query_as(
+        "SELECT status, attempts, failure, http_status, finished_at IS NOT NULL,
+                EXTRACT(EPOCH FROM (next_attempt_at - statement_timestamp()))::float8
+         FROM notification_deliveries
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(delivery_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(status, "pending");
+    assert_eq!(attempts, 2);
+    assert_eq!(failure.as_deref(), Some("rejected"));
+    assert_eq!(http_status, Some(503));
+    assert!(!finished);
+    assert!(
+        (585.0..=605.0).contains(&backoff_2),
+        "expected ~600s backoff after attempt 2, got {backoff_2}"
+    );
+    assert_eq!(
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap(),
+        0,
+        "delivery must wait until next_attempt_at before attempt 3"
+    );
+
+    // Advance clock for attempt 3: terminal failed.
+    sqlx::query(
+        "UPDATE notification_deliveries
+         SET next_attempt_at = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(delivery_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap(),
+        1
+    );
+    let (status, attempts, failure, http_status, finished): (
+        String,
+        i32,
+        Option<String>,
+        Option<i16>,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT status, attempts, failure, http_status, finished_at IS NOT NULL
+         FROM notification_deliveries
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(delivery_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(status, "failed");
+    assert_eq!(attempts, 3);
+    assert_eq!(failure.as_deref(), Some("rejected"));
+    assert_eq!(http_status, Some(503));
+    assert!(finished);
+    assert_eq!(
+        worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(captured.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn manual_retry_refuses_pending_and_suppressed_deliveries_with_409() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let app = app_with_destinations(
+        &pool,
+        Some(config(None, None)),
+        Some(seal.clone()),
+        Some(public_dns_hooks(None)),
+    );
+    let workspace = unique("dest-retry-409");
+    let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+
+    let (status, created) = call_method(
+        &app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Hook",
+            "kind": "webhook",
+            "url": CUSTOM_WEBHOOK_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let dest_id: i64 = created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let pending_id: i64 = sqlx::query_scalar(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         VALUES ($1, 'test', 'webhook', $2, 'Hook', $3, '{\"event\":\"test\"}'::jsonb, 'pending')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("pending-row"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let suppressed_id: i64 = sqlx::query_scalar(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status, attempts, failure, finished_at)
+         VALUES ($1, 'test', 'webhook', $2, 'Hook', $3, '{\"event\":\"test\"}'::jsonb,
+                 'suppressed', 1, 'blocked_destination', statement_timestamp())
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(dest_id)
+    .bind(unique("suppressed-row"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    for (label, id) in [("pending", pending_id), ("suppressed", suppressed_id)] {
+        let (status, err) = call_method(
+            &app,
+            Method::POST,
+            &format!("{DELIVERIES}/{id}/retry"),
+            Some(&admin),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{label}: {err}");
+        assert_eq!(err["error"], "notification_delivery_not_failed", "{label}");
+    }
+
+    let retry_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_deliveries
+         WHERE workspace_id = $1 AND retried_from_delivery_id IS NOT NULL",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retry_count, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn send_time_ipv6_non_public_dns_rebinding_is_blocked() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let (receiver_url, captured) =
+        destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+    let save_app = app_with_destinations(
+        &pool,
+        None,
+        Some(seal.clone()),
+        Some(public_dns_hooks(Some(receiver_url.clone()))),
+    );
+    let workspace = unique("dest-ipv6-rebind");
+    let admin = sign_in(&pool, &save_app, &workspace, "ada", Role::Operator).await;
+
+    let (status, created) = call_method(
+        &save_app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "IPv6 Rebind Hook",
+            "kind": "webhook",
+            "url": CUSTOM_WEBHOOK_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let dest_id: i64 = created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let cfg = config(None, None);
+    for (tag, ipv6) in [("ula", "fc00::1"), ("mapped-meta", "::ffff:169.254.169.254")] {
+        let delivery_id: i64 = sqlx::query_scalar(
+            "INSERT INTO notification_deliveries
+                 (workspace_id, event, channel, destination_id, destination_name_snapshot,
+                  dedupe_key, message, status)
+             VALUES ($1, 'test', 'webhook', $2, 'IPv6 Rebind Hook', $3, '{\"event\":\"test\"}'::jsonb, 'pending')
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(dest_id)
+        .bind(unique(tag))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        let rebound_hooks = fixed_dns_hooks(ipv6, Some(receiver_url.clone()));
+        assert_eq!(
+            worker::deliver_due_with_hooks(
+                &pool,
+                &cfg,
+                Some(&seal),
+                Some(&workspace),
+                Some(&rebound_hooks),
+            )
+            .await
+            .unwrap(),
+            1,
+            "{ipv6}"
+        );
+        let (status, attempts, failure): (String, i32, Option<String>) = sqlx::query_as(
+            "SELECT status, attempts, failure FROM notification_deliveries
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&workspace)
+        .bind(delivery_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(status, "suppressed", "{ipv6}");
+        assert_eq!(attempts, 1, "{ipv6}");
+        assert_eq!(failure.as_deref(), Some("blocked_destination"), "{ipv6}");
+    }
+    assert!(
+        captured.lock().unwrap().is_empty(),
+        "IPv6 non-public DNS rebinding must block every outbound request"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn two_workers_claiming_workspace_destination_deliveries_send_each_once() {
+    let pool = pool().await;
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+
+    let release = Arc::new(Notify::new());
+    let (reached_tx, reached_rx) = oneshot::channel::<String>();
+    let hold_first = Arc::new(Mutex::new(Some((reached_tx, release.clone()))));
+    let received_ids: Arc<Mutex<Vec<String>>> = Arc::default();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let receiver_url =
+        Url::parse(&format!("http://{}/hook", listener.local_addr().unwrap())).unwrap();
+    let sink = received_ids.clone();
+    let hold = hold_first.clone();
+    let receiver = Router::new().route(
+        "/hook",
+        axum::routing::post(move |headers: HeaderMap| {
+            let sink = sink.clone();
+            let hold = hold.clone();
+            async move {
+                let delivery_id = headers[DELIVERY_HEADER].to_str().unwrap().to_owned();
+                sink.lock().unwrap().push(delivery_id.clone());
+                let held = hold.lock().unwrap().take();
+                if let Some((reached, release)) = held {
+                    let _ = reached.send(delivery_id);
+                    release.notified().await;
+                }
+                StatusCode::NO_CONTENT
+            }
+        }),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, receiver).await;
+    });
+
+    let hooks = public_dns_hooks(Some(receiver_url));
+    let app = app_with_destinations(&pool, None, Some(seal.clone()), Some(hooks.clone()));
+    let workspace = unique("dest-two-workers");
+    let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+
+    let (status, created) = call_method(
+        &app,
+        Method::POST,
+        DESTINATIONS,
+        Some(&admin),
+        Some(json!({
+            "name": "Concurrent Hook",
+            "kind": "webhook",
+            "url": CUSTOM_WEBHOOK_URL,
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let dest_id: i64 = created["destination"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let mut expected_ids = Vec::new();
+    for idx in 0..4 {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO notification_deliveries
+                 (workspace_id, event, channel, destination_id, destination_name_snapshot,
+                  dedupe_key, message, status)
+             VALUES ($1, 'collection_incomplete', 'webhook', $2, 'Concurrent Hook', $3,
+                     '{\"event\":\"collection_incomplete\",\"runs\":2,\"raisedAt\":\"2026-12-12T06:00:00Z\"}'::jsonb,
+                     'pending')
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(dest_id)
+        .bind(unique(&format!("race-{idx}")))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        expected_ids.push(id.to_string());
+    }
+    expected_ids.sort();
+
+    let cfg = Arc::new(config(None, None));
+    let worker_a = tokio::spawn({
+        let pool = pool.clone();
+        let cfg = cfg.clone();
+        let seal = seal.clone();
+        let workspace = workspace.clone();
+        let hooks = hooks.clone();
+        async move {
+            worker::deliver_due_with_hooks(
+                &pool,
+                &cfg,
+                Some(&seal),
+                Some(&workspace),
+                Some(&hooks),
+            )
+            .await
+            .unwrap()
+        }
+    });
+
+    // Wait until Worker A holds the lease on its first in-flight delivery, then run Worker B.
+    let held_delivery_id = reached_rx.await.unwrap();
+    assert!(expected_ids.contains(&held_delivery_id));
+
+    let attempted_b = worker::deliver_due_with_hooks(
+        &pool,
+        &cfg,
+        Some(&seal),
+        Some(&workspace),
+        Some(&hooks),
+    )
+    .await
+    .unwrap();
+    release.notify_one();
+    let attempted_a = worker_a.await.unwrap();
+
+    assert!(attempted_a >= 1);
+    assert!(attempted_b >= 1);
+    assert_eq!(attempted_a + attempted_b, 4);
+
+    let mut got_ids = received_ids.lock().unwrap().clone();
+    got_ids.sort();
+    assert_eq!(
+        got_ids, expected_ids,
+        "two workers must deliver every workspace destination row exactly once"
+    );
+
+    let rows: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT status, attempts FROM notification_deliveries WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 4);
+    assert!(rows.iter().all(|(status, attempts)| status == "sent" && *attempts == 1));
 }

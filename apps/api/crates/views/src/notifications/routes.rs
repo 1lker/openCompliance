@@ -256,8 +256,12 @@ pub struct CreateNotificationDestinationRequest {
 pub struct CreatedNotificationDestination {
     access: Member,
     destination: NotificationDestination,
-    /// One-time HMAC-SHA256 signing secret for custom `webhook` destinations (`null` for Slack
-    /// and Microsoft Teams). Returned once on creation and never again.
+    /// One-time `whsec_`-prefixed HMAC-SHA256 signing secret for custom `webhook` destinations
+    /// (`null` for Slack and Microsoft Teams). Returned once on creation and never again.
+    /// Receivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over
+    /// `<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a
+    /// receiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with
+    /// `X-Open-Compliance-Event`).
     #[schema(required = true)]
     signing_secret: Option<String>,
 }
@@ -300,8 +304,12 @@ pub struct UpdatedNotificationDestination {
 pub struct RotatedNotificationDestinationSecret {
     access: Member,
     destination: NotificationDestination,
-    /// Replacement HMAC-SHA256 signing secret taking effect immediately. Returned once and never
-    /// again.
+    /// Replacement `whsec_`-prefixed HMAC-SHA256 signing secret taking effect immediately
+    /// (immediate cutover with no dual-signature overlap). Returned once and never again.
+    /// Receivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over
+    /// `<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a
+    /// receiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with
+    /// `X-Open-Compliance-Event`).
     signing_secret: String,
 }
 
@@ -568,6 +576,9 @@ pub async fn retry_delivery(
                 .await
                 .map_err(errors::database_unavailable)?
                 .ok_or_else(|| errors::conflict(ErrorCode::NotificationsNotConfigured))?;
+            if !summary.enabled && source.message.0.event() != "test" {
+                return Err(errors::conflict(ErrorCode::NotificationsNotConfigured));
+            }
             let ch = match DestinationKind::from(summary.kind) {
                 DestinationKind::Slack => SLACK,
                 DestinationKind::Teams => TEAMS,
@@ -685,6 +696,7 @@ pub async fn put_settings(
 
 #[utoipa::path(
     post, path = "/api/notifications/destinations", operation_id = "createNotificationDestination",
+    description = "Creates a workspace Slack Incoming Webhook, Microsoft Teams Workflows (Adaptive Card v1.4), or signed custom HTTPS webhook destination. Custom webhooks return a one-time `whsec_` signing secret; receivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over `<X-Open-Compliance-Timestamp>.<body>`) in constant time, reject timestamps outside a receiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with `X-Open-Compliance-Event`).",
     request_body = CreateNotificationDestinationRequest,
     responses(
         (status = 201, description = "Notification destination created; custom webhook returns signingSecret once", body = CreatedNotificationDestination),
@@ -780,18 +792,24 @@ pub async fn update_destination(
     test_hooks: Option<Extension<DestinationTestHooks>>,
     payload: Result<Json<UpdateNotificationDestinationRequest>, JsonRejection>,
 ) -> Result<Json<UpdatedNotificationDestination>, AppError> {
-    let member = access::current_member(&state, &headers).await?;
-    require_non_demo(&member)?;
-    let Path(raw_id) = path.map_err(|_| errors::invalid())?;
-    let id = validation::positive_id(&raw_id)?;
-    let Json(input) = payload.map_err(|_| errors::invalid())?;
-    let name = input
-        .name
-        .as_deref()
-        .map(|raw| validation::single_line_text(raw, limits::TITLE_MAX).ok_or_else(errors::invalid))
-        .transpose()?;
+    let changing_url = payload
+        .as_ref()
+        .is_ok_and(|Json(input)| input.url.is_some());
 
-    if let Some(raw_url) = input.url.as_deref() {
+    if changing_url {
+        let member = access::current_member(&state, &headers).await?;
+        require_non_demo(&member)?;
+        let Path(raw_id) = path.map_err(|_| errors::invalid())?;
+        let id = validation::positive_id(&raw_id)?;
+        let Json(input) = payload.map_err(|_| errors::invalid())?;
+        let name = input
+            .name
+            .as_deref()
+            .map(|raw| {
+                validation::single_line_text(raw, limits::TITLE_MAX).ok_or_else(errors::invalid)
+            })
+            .transpose()?;
+        let raw_url = input.url.as_deref().ok_or_else(errors::invalid)?;
         let Some(Extension(seal)) = seal else {
             return Err(errors::conflict(ErrorCode::EncryptionNotConfigured));
         };
@@ -845,6 +863,14 @@ pub async fn update_destination(
 
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     require_non_demo(&member)?;
+    let Path(raw_id) = path.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&raw_id)?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let name = input
+        .name
+        .as_deref()
+        .map(|raw| validation::single_line_text(raw, limits::TITLE_MAX).ok_or_else(errors::invalid))
+        .transpose()?;
     let destination = destinations::update(
         &mut tx,
         None,
@@ -869,6 +895,7 @@ pub async fn update_destination(
 
 #[utoipa::path(
     post, path = "/api/notifications/destinations/{id}/rotate-secret", operation_id = "rotateNotificationDestinationSecret",
+    description = "Replaces a custom webhook destination's signing secret with immediate cutover (no dual-signature overlap window) and returns the new `whsec_` secret once. Subsequent deliveries sign exclusively with the new secret using `X-Open-Compliance-Timestamp`, `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over `<timestamp>.<body>`, compared in constant time), `X-Open-Compliance-Delivery`, and `X-Open-Compliance-Event`; receivers enforce a receiver-chosen replay window and deduplicate by delivery ID.",
     params(
         ("id" = String, Path, description = "Custom webhook destination ID")
     ),

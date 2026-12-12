@@ -510,6 +510,13 @@ async fn attempt(
         .await;
     }
 
+    // A delivery queued for a workspace destination that was later deleted (ON DELETE SET NULL
+    // cleared destination_id while keeping destination_name_snapshot) must never fall through to
+    // the global server webhook.
+    if claimed.destination_name_snapshot.is_some() {
+        return AttemptOutcome::err(Failure::NotConfigured, None);
+    }
+
     match claimed.channel.as_str() {
         EMAIL => {
             let Some(smtp) = config.smtp.as_ref() else {

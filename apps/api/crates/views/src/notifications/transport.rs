@@ -266,23 +266,35 @@ pub(crate) async fn send_webhook(
     within_timeout(execute_http_post(request)).await
 }
 
+fn schedule_slack_slot(
+    last_by_dest: &mut HashMap<i64, Instant>,
+    destination_id: i64,
+    now: Instant,
+    min_interval: Duration,
+) -> Duration {
+    last_by_dest.retain(|_, last| now.saturating_duration_since(*last) < min_interval);
+    let next_allowed = last_by_dest
+        .get(&destination_id)
+        .map_or(now, |last| *last + min_interval);
+    let scheduled = next_allowed.max(now);
+    last_by_dest.insert(destination_id, scheduled);
+    scheduled.saturating_duration_since(now)
+}
+
 async fn pace_slack_destination(destination_id: i64) {
-    let wait = {
+    let delay = {
         let mut last_by_dest = SLACK_LAST_SEND
             .get_or_init(|| Mutex::new(HashMap::new()))
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let now = Instant::now();
-        let next_allowed = last_by_dest
-            .get(&destination_id)
-            .map_or(now, |last| *last + SLACK_MIN_INTERVAL);
-        let scheduled = next_allowed.max(now);
-        last_by_dest.insert(destination_id, scheduled);
-        scheduled.checked_duration_since(now)
+        schedule_slack_slot(
+            &mut last_by_dest,
+            destination_id,
+            Instant::now(),
+            SLACK_MIN_INTERVAL,
+        )
     };
-    if let Some(delay) = wait
-        && !delay.is_zero()
-    {
+    if !delay.is_zero() {
         tokio::time::sleep(delay).await;
     }
 }
@@ -403,4 +415,79 @@ pub(crate) async fn send_destination(
         Err(failure) => return AttemptOutcome::err(failure, None),
     };
     within_timeout(execute_http_post(request)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slack_pacing_enforces_one_request_per_second_per_destination_and_prunes_expired_entries() {
+        let mut slots = HashMap::new();
+        let t0 = Instant::now();
+
+        assert_eq!(
+            schedule_slack_slot(&mut slots, 1, t0, SLACK_MIN_INTERVAL),
+            Duration::ZERO
+        );
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                1,
+                t0 + Duration::from_millis(200),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::from_millis(800)
+        );
+        // A third queued request for the same destination reserves the following second.
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                1,
+                t0 + Duration::from_millis(200),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::from_millis(1800)
+        );
+        // A different destination is paced independently with no delay.
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                2,
+                t0 + Duration::from_millis(200),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::ZERO
+        );
+        assert_eq!(slots.len(), 2);
+
+        // Once the minimum interval has elapsed since every earlier slot, expired entries are
+        // pruned so deleted or idle destinations do not accumulate.
+        assert_eq!(
+            schedule_slack_slot(
+                &mut slots,
+                3,
+                t0 + Duration::from_secs(3),
+                SLACK_MIN_INTERVAL
+            ),
+            Duration::ZERO
+        );
+        assert_eq!(slots.len(), 1);
+        assert!(slots.contains_key(&3));
+        assert!(!slots.contains_key(&1));
+        assert!(!slots.contains_key(&2));
+    }
+
+    #[tokio::test]
+    async fn pace_slack_destination_delays_back_to_back_sends_for_same_destination() {
+        let destination_id = -9_876_543_i64;
+        let started = Instant::now();
+        pace_slack_destination(destination_id).await;
+        pace_slack_destination(destination_id).await;
+        assert!(
+            started.elapsed() >= Duration::from_millis(900),
+            "expected >= ~1s spacing for back-to-back Slack sends, got {:?}",
+            started.elapsed()
+        );
+    }
 }

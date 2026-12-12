@@ -28,8 +28,6 @@ use crate::{
 pub const WEBHOOK_SECRET_PREFIX: &str = "whsec_";
 /// 256-bit random signing secret entropy (matches RFC 2104 / SHA-256 output length).
 const WEBHOOK_SECRET_BYTES: usize = 32;
-/// Maximum displayed path length in a custom webhook's redacted `targetHint`.
-const WEBHOOK_HINT_PATH_MAX: usize = 80;
 
 /// Audit event kinds recorded in `access_events` (registered in `0204_notifications_foundation.sql`).
 pub const EVENT_DESTINATION_CREATED: &str = "notification_destination_created";
@@ -191,8 +189,8 @@ pub(crate) fn map_save_guard_error(error: NetGuardError) -> AppError {
 
 /// Produces a redacted display hint for a validated destination URL.
 ///
-/// Never includes credentials, query strings, fragments, Slack workspace/channel tokens, or Teams
-/// Workflows paths and SAS signatures.
+/// Never includes credentials, query strings, fragments, Slack workspace/channel tokens, Teams
+/// Workflows paths and SAS signatures, or custom webhook URL paths.
 pub(crate) fn redact_target_hint(kind: DestinationKind, url: &Url) -> String {
     let host = url.host_str().unwrap_or_default();
     let authority = match url.port() {
@@ -213,18 +211,7 @@ pub(crate) fn redact_target_hint(kind: DestinationKind, url: &Url) -> String {
                 None => format!("{authority}/…"),
             }
         }
-        DestinationKind::Teams => format!("{authority}/…"),
-        DestinationKind::Webhook => {
-            let path = url.path();
-            if path.is_empty() || path == "/" {
-                authority
-            } else if path.chars().count() <= WEBHOOK_HINT_PATH_MAX {
-                format!("{authority}{path}")
-            } else {
-                let prefix: String = path.chars().take(WEBHOOK_HINT_PATH_MAX - 1).collect();
-                format!("{authority}{prefix}…")
-            }
-        }
+        DestinationKind::Teams | DestinationKind::Webhook => format!("{authority}/…"),
     }
 }
 
@@ -274,15 +261,17 @@ pub struct NotificationDestination {
     pub id: String,
     pub name: String,
     pub kind: DestinationKindParam,
-    /// Redacted target string safe to display in Settings.
+    /// Redacted host hint safe to display in Settings; never contains full URLs, paths, query
+    /// tokens, or credentials.
     pub target_hint: String,
     /// True for custom signed webhooks whose HMAC-SHA256 signing secret is stored sealed.
     pub has_signing_secret: bool,
     /// Workspace event categories routed to this destination.
     pub events: Vec<NotificationCategory>,
     pub enabled: bool,
-    /// `paused` when disabled, `delivery_failed` when the newest attempted message failed,
-    /// `needs_attention` when it is still retrying, otherwise `connected`.
+    /// `paused` when disabled, `delivery_failed` when the newest attempted message failed or was
+    /// blocked by the outbound address guard (`blocked_destination`), `needs_attention` when it is
+    /// still retrying, otherwise `connected`.
     pub health: &'static str,
     #[schema(required = true)]
     pub last_status: Option<String>,
@@ -325,9 +314,11 @@ impl DestinationSummaryRow {
         let health = if !self.enabled {
             "paused"
         } else {
-            match self.last_status.as_deref() {
-                Some("failed") => "delivery_failed",
-                Some("pending") => "needs_attention",
+            match (self.last_status.as_deref(), self.last_failure.as_deref()) {
+                (Some("failed"), _) | (Some("suppressed"), Some("blocked_destination")) => {
+                    "delivery_failed"
+                }
+                (Some("pending"), _) => "needs_attention",
                 _ => "connected",
             }
         };
@@ -389,7 +380,7 @@ const DESTINATION_SUMMARY_SELECT: &str = "SELECT d.id, d.name, d.kind, d.target_
          FROM notification_deliveries
          WHERE workspace_id = d.workspace_id
            AND destination_id = d.id
-           AND status <> 'suppressed'
+           AND (status <> 'suppressed' OR failure = 'blocked_destination')
            AND attempts > 0
          ORDER BY id DESC
          LIMIT 1
@@ -798,19 +789,6 @@ pub(crate) async fn validate_and_resolve_url(
 /// Validates a destination URL against `net_guard`, accepting optional test hooks so integration
 /// tests can run deterministically offline without weakening SSRF rules.
 #[cfg(any(test, feature = "test-support"))]
-#[cfg(not(any(test, feature = "test-support")))]
-pub(crate) async fn validate_and_resolve_url(
-    kind: DestinationKind,
-    raw_url: &str,
-    _test_hooks: Option<&DestinationTestHooks>,
-) -> Result<net_guard::ValidatedHttpTarget, AppError> {
-    validate_url_length(raw_url)?;
-    net_guard::resolve_and_validate_destination_url(kind, raw_url)
-        .await
-        .map_err(map_save_guard_error)
-}
-
-#[cfg(any(test, feature = "test-support"))]
 pub(crate) async fn validate_and_resolve_url(
     kind: DestinationKind,
     raw_url: &str,
@@ -847,7 +825,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn redact_target_hint_masks_slack_teams_and_webhook_query_secrets() {
+    fn redact_target_hint_masks_slack_teams_and_webhook_paths_and_queries() {
         let slack =
             Url::parse("https://hooks.slack.com/services/T01234567/B89ABCDEF/secretTokenX9a2")
                 .unwrap();
@@ -872,11 +850,21 @@ mod tests {
         assert!(!teams_hint.contains("secret-id"));
         assert!(!teams_hint.contains("SUPERSECRET"));
 
-        let webhook =
-            Url::parse("https://alerts.acme.example/hooks/compliance?token=topsecret").unwrap();
+        let webhook = Url::parse(
+            "https://alerts.acme.example/hooks/catch/secret-path-token?token=topsecret",
+        )
+        .unwrap();
         let webhook_hint = redact_target_hint(DestinationKind::Webhook, &webhook);
-        assert_eq!(webhook_hint, "alerts.acme.example/hooks/compliance");
+        assert_eq!(webhook_hint, "alerts.acme.example/…");
+        assert!(!webhook_hint.contains("hooks"));
+        assert!(!webhook_hint.contains("secret-path-token"));
         assert!(!webhook_hint.contains("topsecret"));
+
+        let webhook_custom_port =
+            Url::parse("https://alerts.acme.example:8443/hooks/bearer-token-only").unwrap();
+        let webhook_port_hint = redact_target_hint(DestinationKind::Webhook, &webhook_custom_port);
+        assert_eq!(webhook_port_hint, "alerts.acme.example:8443/…");
+        assert!(!webhook_port_hint.contains("bearer-token-only"));
     }
 
     #[test]
