@@ -160,7 +160,12 @@ function PackCatalogue({ access, onAccessChange, onAddStarter }: Pick<Props, "ac
   const queryClient = useQueryClient();
   const packs = useQuery(packsQuery(access));
   const canAdoptStarter = meets(access, ADOPT_STARTER_CONTROLS_REQUIRES);
-  const starterLibrary = useQuery({ ...libraryQuery(access), enabled: canAdoptStarter });
+  const starterLibrary = useQuery({
+    ...libraryQuery(access),
+    enabled: canAdoptStarter,
+    retry: false,
+    meta: { shellBackground: true },
+  });
   const belowWide = useIsCompact();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");

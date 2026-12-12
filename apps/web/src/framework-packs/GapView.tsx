@@ -299,7 +299,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const queryClient = useQueryClient();
   const canAdoptStarter = meets(access, ADOPT_STARTER_CONTROLS_REQUIRES);
-  const starterLibrary = useQuery({ ...libraryQuery(access), enabled: canAdoptStarter && pack.origin === "shipped" });
+  const starterLibrary = useQuery({
+    ...libraryQuery(access),
+    enabled: canAdoptStarter && pack.origin === "shipped",
+    retry: false,
+    meta: { shellBackground: true },
+  });
   const packUpdates = useMemo(() => {
     const targetKey = libraryPackKey(pack);
     return (starterLibrary.data?.mappingUpdates ?? []).filter((update) =>

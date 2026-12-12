@@ -12,15 +12,7 @@ import { isManualEvidence, isStoredFile, type EvidenceMetadata, type ManualEvide
 import { ControlScopeError, isControlDate, requestWorkspaceRoleResponse, type Control } from "./transport";
 
 type CreateRequest = paths["/api/controls/{id}/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
-type BulkCreateRequest = {
-  workspaceId: string;
-  memberId: string;
-  requestId: string;
-  controlIds: string[];
-  assigneeMemberId: string;
-  prompt: string;
-  dueOn: string;
-};
+type BulkCreateRequest = paths["/api/controls/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
 type SubmitRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/submit"]["post"]["requestBody"]["content"]["application/json"];
 type ReviewRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/review"]["post"]["requestBody"]["content"]["application/json"];
 type ReassignRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/reassign"]["post"]["requestBody"]["content"]["application/json"];

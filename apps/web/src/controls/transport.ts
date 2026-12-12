@@ -18,23 +18,10 @@ type ReassignOwnerEndpoint = paths["/api/controls/reassign-owner"];
 export type ControlApplicability = "applicable" | "excluded";
 export type ControlSort = "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
 export type ControlFreshness = { state: FreshnessState; date: string | null };
-export type ControlFramework = { id: string; name: string };
+export type ControlFramework = components["schemas"]["ControlFramework"];
 export type ControlCheckStatus = Exclude<CheckResult, "not_run">;
-export type ControlLatestCheck = {
-  checkId: string;
-  checkTitle: string;
-  result: ControlCheckStatus;
-  checkedAt: string;
-};
-export type ControlSectionCounts = {
-  evidenceItems: number;
-  openEvidenceRequests: number;
-  frameworkRequirements: number;
-  policies: number;
-  scopeEntries: number;
-  reviews: number;
-  activityEvents: number;
-};
+export type ControlLatestCheck = components["schemas"]["ControlLatestCheck"];
+export type ControlSectionCounts = components["schemas"]["ControlSectionCounts"];
 export type ControlListFilters = {
   q?: string;
   applicability?: ControlApplicability;
@@ -85,9 +72,7 @@ export type ControlPage = Omit<
 };
 export type ControlDefinition = components["schemas"]["ControlDefinition"];
 export type ControlWriteResult = { status: 200 | 201; control: Control };
-type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"] & {
-  reviewIntervalMonths?: number | null;
-};
+type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type BulkReassignControlOwner = ReassignOwnerEndpoint["post"]["requestBody"]["content"]["application/json"];
 export type ControlOwnerSkipReason = components["schemas"]["ControlOwnerSkipReason"];

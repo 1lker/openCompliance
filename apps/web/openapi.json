@@ -21749,6 +21749,15 @@
             }
           },
           {
+            "name": "framework",
+            "in": "query",
+            "description": "Only controls mapped to a requirement in this active framework pack ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "owner",
             "in": "query",
             "description": "Only controls whose current definition names this owner",
@@ -21811,7 +21820,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, search, applicability, evidence type, evidence state, owner, review state, sort or page",
+            "description": "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -21951,6 +21960,117 @@
           },
           "500": {
             "description": "Control definition could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/controls/evidence-requests": {
+      "post": {
+        "tags": [
+          "control_register::evidence_requests"
+        ],
+        "operationId": "bulkCreateControlEvidenceRequests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkCreateEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original requests for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Evidence requested for each selected control at its current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control list, prompt, assignee or due date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, actor binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A control or assignee is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence requests could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -25910,7 +26030,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale or request ID belongs to a different revision request",
+            "description": "Expected revision is stale, definition is unchanged (control_unchanged), revision limit reached or request ID belongs to a different revision request",
             "content": {
               "application/json": {
                 "schema": {
@@ -69059,6 +69179,48 @@
           }
         }
       },
+      "BulkCreateEvidenceRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "controlIds",
+          "assigneeMemberId",
+          "prompt",
+          "dueOn"
+        ],
+        "properties": {
+          "assigneeMemberId": {
+            "type": "string",
+            "description": "An active operator or participant."
+          },
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct control IDs."
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkDueDate": {
         "type": "object",
         "required": [
@@ -69095,6 +69257,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "BulkEvidenceRequestResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "requests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRequest"
+            }
+          }
+        }
       },
       "BulkMoveWorkDueDate": {
         "type": "object",
@@ -73265,7 +73445,8 @@
               "revisedAt",
               "revisedBy",
               "ownerActive",
-              "owner"
+              "owner",
+              "frameworks"
             ],
             "properties": {
               "createdAt": {
@@ -73293,6 +73474,13 @@
                 ],
                 "description": "Optional external control code preserved from a platform migration."
               },
+              "frameworks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ControlFramework"
+                },
+                "description": "Active framework packs mapped to the current revision; empty on older revisions."
+              },
               "freshness": {
                 "oneOf": [
                   {
@@ -73306,6 +73494,17 @@
               },
               "id": {
                 "type": "string"
+              },
+              "latestCheck": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ControlLatestCheck",
+                    "description": "Newest non-tombstoned check receipt pinned to the current revision; null when none or on an\nolder revision."
+                  }
+                ]
               },
               "owner": {
                 "$ref": "#/components/schemas/PersonRef",
@@ -73356,6 +73555,17 @@
               "revision": {
                 "type": "integer",
                 "format": "int32"
+              },
+              "sectionCounts": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ControlSectionCounts",
+                    "description": "Live section counts for the current revision; null on older revisions."
+                  }
+                ]
               }
             }
           }
@@ -73834,6 +74044,22 @@
         ],
         "description": "One field that changed between the preceding revision and this revision, with both values."
       },
+      "ControlFramework": {
+        "type": "object",
+        "description": "An active framework pack mapped to a control or offered by the controls register filter.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ControlGap": {
         "type": "object",
         "description": "An applicable control without current evidence.",
@@ -73880,6 +74106,31 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "ControlLatestCheck": {
+        "type": "object",
+        "description": "The newest non-tombstoned check receipt pinned to a control's current revision.",
+        "required": [
+          "checkId",
+          "checkTitle",
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
           }
         }
       },
@@ -73955,7 +74206,9 @@
           "controls",
           "nextBefore",
           "hasMore",
-          "owners"
+          "totalCount",
+          "owners",
+          "frameworks"
         ],
         "properties": {
           "access": {
@@ -73966,6 +74219,13 @@
             "items": {
               "$ref": "#/components/schemas/Control"
             }
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlFramework"
+            },
+            "description": "Active frameworks in this workspace, sorted by name then ID, for the framework filter."
           },
           "hasMore": {
             "type": "boolean",
@@ -73983,6 +74243,11 @@
               "$ref": "#/components/schemas/PersonRef"
             },
             "description": "Distinct owners of controls in this workspace, sorted by display name then ID, for the\nowner filter."
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of controls matching the active filters across all pages."
           }
         }
       },
@@ -74528,6 +74793,82 @@
                   "$ref": "#/components/schemas/ControlFieldChange"
                 },
                 "description": "Fields that changed from the preceding revision, in display order; empty on revision 1."
+              }
+            }
+          }
+        ]
+      },
+      "ControlSectionCounts": {
+        "type": "object",
+        "description": "Live section counts for a control's current revision.",
+        "required": [
+          "evidenceItems",
+          "openEvidenceRequests",
+          "frameworkRequirements",
+          "policies",
+          "scopeEntries",
+          "reviews",
+          "activityEvents"
+        ],
+        "properties": {
+          "activityEvents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Activity events recorded for this control."
+          },
+          "evidenceItems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active evidence items defined for this control."
+          },
+          "frameworkRequirements": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active framework requirements mapped to this control."
+          },
+          "openEvidenceRequests": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open or returned evidence requests awaiting submission on this control."
+          },
+          "policies": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current policies linked to this control."
+          },
+          "reviews": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Recorded control reviews for this control."
+          },
+          "scopeEntries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Scope entries linked to the current revision of this control."
+          }
+        }
+      },
+      "ControlWriteInput": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ControlDefinition"
+          },
+          {
+            "type": "object",
+            "required": [
+              "workspaceId",
+              "memberId",
+              "requestId"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "workspaceId": {
+                "type": "string"
               }
             }
           }
@@ -75283,24 +75624,18 @@
       "CreateControl": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/ControlDefinition"
+            "$ref": "#/components/schemas/ControlWriteInput"
           },
           {
             "type": "object",
-            "required": [
-              "workspaceId",
-              "memberId",
-              "requestId"
-            ],
             "properties": {
-              "memberId": {
-                "type": "string"
-              },
-              "requestId": {
-                "type": "string"
-              },
-              "workspaceId": {
-                "type": "string"
+              "reviewIntervalMonths": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "Optional recurring review cadence in months for this control."
               }
             }
           }
@@ -129150,7 +129485,7 @@
       "ReviseControl": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/CreateControl"
+            "$ref": "#/components/schemas/ControlWriteInput"
           },
           {
             "type": "object",

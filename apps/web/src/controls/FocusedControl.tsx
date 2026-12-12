@@ -173,9 +173,10 @@ export default function FocusedControl({
     return () => controller.abort();
   }, []);
 
-  // Redirect legacy `/controls?control=<id>` addresses to canonical `/controls/<id>` in place.
+  // Redirect legacy `/controls?control=<id>` addresses to canonical `/controls/<id>` in place once loaded
+  // so the route transition never mounts a second loading skeleton concurrently.
   useEffect(() => {
-    if (!focus || focus.canonicalPath) return;
+    if (status !== "ready" || !focus || focus.canonicalPath) return;
     onNavigateSearch(
       controlRecordSearch(focus.controlId, {
         tab: focus.hasExplicitTab ? focus.tab : undefined,
@@ -184,7 +185,7 @@ export default function FocusedControl({
       }),
       { replace: true, settled: true },
     );
-  }, [focus, onNavigateSearch]);
+  }, [status, focus, onNavigateSearch]);
 
   const readCurrent = useCallback(async (id: string, signal: AbortSignal) => {
     if (access.role !== "operator" || access.workspaceId === "demo") {
