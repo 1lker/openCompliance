@@ -212,7 +212,7 @@ pub(crate) fn redact_target_hint(kind: DestinationKind, url: &Url) -> String {
         DestinationKind::Slack => {
             let tail = url
                 .path_segments()
-                .and_then(|segments| segments.filter(|segment| !segment.is_empty()).next_back())
+                .and_then(|mut segments| segments.rfind(|segment| !segment.is_empty()))
                 .filter(|segment| {
                     segment.len() >= 8 && segment.bytes().all(|byte| byte.is_ascii_alphanumeric())
                 })
@@ -599,6 +599,16 @@ pub(crate) struct UpdateInput<'a> {
     pub(crate) enabled: Option<bool>,
 }
 
+#[derive(FromRow)]
+struct ExistingDestinationRow {
+    name: String,
+    kind: String,
+    target_hint: String,
+    sealed_url: Vec<u8>,
+    events: Vec<String>,
+    enabled: bool,
+}
+
 /// Updates an existing destination in `workspace`. Omitting `validated_url` keeps the sealed URL
 /// untouched; providing `validated_url` re-seals under the same `(workspace, id)` AAD and
 /// refreshes `target_hint`.
@@ -607,7 +617,7 @@ pub(crate) async fn update(
     seal: Option<&NotificationSeal>,
     input: UpdateInput<'_>,
 ) -> Result<Option<NotificationDestination>, AppError> {
-    let existing: Option<(String, String, String, Vec<u8>, Vec<String>, bool)> = sqlx::query_as(
+    let existing: Option<ExistingDestinationRow> = sqlx::query_as(
         "SELECT name, kind, target_hint, sealed_url, events, enabled
          FROM notification_destinations
          WHERE workspace_id = $1 AND id = $2
@@ -619,30 +629,29 @@ pub(crate) async fn update(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let Some((cur_name, cur_kind, cur_hint, cur_sealed_url, cur_events, cur_enabled)) = existing
-    else {
+    let Some(existing) = existing else {
         return Ok(None);
     };
-    let kind = DestinationKind::parse(&cur_kind)
+    let kind = DestinationKind::parse(&existing.kind)
         .ok_or_else(|| AppError::internal(ErrorCode::AccessUnavailable))?;
 
-    let next_name = input.name.unwrap_or(&cur_name);
+    let next_name = input.name.unwrap_or(&existing.name);
     let (next_hint, next_sealed_url) = if let Some(url) = input.validated_url {
         let seal = seal.ok_or_else(|| errors::conflict(ErrorCode::EncryptionNotConfigured))?;
         let sealed = seal.seal_url(input.workspace, input.id, url.as_str())?;
         let hint = redact_target_hint(kind, url);
         (hint, sealed)
     } else {
-        (cur_hint, cur_sealed_url)
+        (existing.target_hint, existing.sealed_url)
     };
     let next_events: Vec<String> = match input.events {
         Some(events) => normalize_events(events)
             .into_iter()
             .map(|cat| cat.as_str().to_owned())
             .collect(),
-        None => cur_events,
+        None => existing.events,
     };
-    let next_enabled = input.enabled.unwrap_or(cur_enabled);
+    let next_enabled = input.enabled.unwrap_or(existing.enabled);
 
     sqlx::query(
         "UPDATE notification_destinations
@@ -884,10 +893,10 @@ mod tests {
         let sealed_url = seal
             .seal_url("northwind", 17, "https://hooks.slack.com/services/T/B/S")
             .unwrap();
-        assert_eq!(url_aad("northwind", 17), b"northwind\0dest\017");
+        assert_eq!(url_aad("northwind", 17), b"northwind\0dest\x0017");
         assert!(secret.can_open(
             Purpose::NotificationDestinationUrl,
-            b"northwind\0dest\017",
+            b"northwind\0dest\x0017",
             &sealed_url
         ));
         let opened_url = seal.open_url("northwind", 17, &sealed_url).unwrap();
@@ -904,10 +913,10 @@ mod tests {
         let sealed_sec = seal
             .seal_signing_secret("northwind", 17, &generated)
             .unwrap();
-        assert_eq!(signing_secret_aad("northwind", 17), b"northwind\0whsec\017");
+        assert_eq!(signing_secret_aad("northwind", 17), b"northwind\0whsec\x0017");
         assert!(secret.can_open(
             Purpose::NotificationWebhookSecret,
-            b"northwind\0whsec\017",
+            b"northwind\0whsec\x0017",
             &sealed_sec
         ));
         let opened_sec = seal

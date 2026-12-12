@@ -926,14 +926,32 @@ async fn workspace_alert_delivers_once_per_destination_never_once_per_member() {
             assert_eq!(status, StatusCode::CREATED, "{name}: {created}");
         }
 
-        // Prime channel setup timestamp, then raise ONE collection alert AFTER destinations exist.
+        // Prime channel setup timestamp, backdate setup/destination timestamps so alerts are
+        // strictly after setup, then raise ONE collection alert.
         worker::prepare_collection_alerts(&pool, &cfg)
             .await
             .unwrap();
         sqlx::query(
-            "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
+            "UPDATE notification_channels SET first_configured_at = statement_timestamp() - interval '1 minute'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE notification_destinations SET created_at = statement_timestamp() - interval '1 minute'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO collection_alerts
+                 (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at, updated_at)
              VALUES ($1, 'github', 'consecutive_incomplete_runs', 9, 2, 'source_timeout',
-                     statement_timestamp() + interval '1 second')",
+                     statement_timestamp(), statement_timestamp())",
         )
         .bind(&workspace)
         .execute(&pool)
@@ -994,9 +1012,10 @@ async fn workspace_alert_delivers_once_per_destination_never_once_per_member() {
         .unwrap();
         assert!(!envless_cfg.has_channel());
         sqlx::query(
-            "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
+            "INSERT INTO collection_alerts
+                 (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at, updated_at)
              VALUES ($1, 'github', 'consecutive_incomplete_runs', 10, 3, 'source_timeout',
-                     statement_timestamp() + interval '2 seconds')",
+                     statement_timestamp(), statement_timestamp())",
         )
         .bind(&workspace)
         .execute(&pool)
@@ -1486,7 +1505,8 @@ async fn email_delivery_sanitizes_header_injection_in_policy_title() {
     member(&pool, &workspace, "priya", Role::Operator, Some(&address)).await;
     let message = Message::PolicyAcknowledgementReminder {
         policy_id: 42,
-        policy_title: "Security Policy\r\nBcc: attacker@evil.example\0\u{2028}More".to_owned(),
+        policy_title: "Security Policy\r\nBcc: attacker@evil.example\r\n\x07\u{2028}\u{2029}More"
+            .to_owned(),
         revision: 1,
         due_on: today(&pool).await,
         overdue: false,
