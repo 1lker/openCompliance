@@ -425,8 +425,10 @@ pub(crate) async fn get_delivery(
     workspace: &str,
     id: i64,
 ) -> Result<Option<Delivery>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT d.id, d.event, d.channel, d.recipient_member_id, p.display_name AS recipient_name,
+    sqlx::query_as(concat!(
+        "SELECT d.id, d.event, d.channel, d.recipient_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS recipient_name,
                 d.status, d.attempts, d.failure, d.created_at,
                 CASE WHEN d.status = 'pending' THEN d.next_attempt_at END AS next_attempt_at,
                 d.finished_at,
@@ -438,8 +440,8 @@ pub(crate) async fn get_delivery(
              ON p.workspace_id = d.workspace_id AND p.member_id = d.recipient_member_id
          LEFT JOIN notification_destinations nd
              ON nd.workspace_id = d.workspace_id AND nd.id = d.destination_id
-         WHERE d.workspace_id = $1 AND d.id = $2",
-    )
+         WHERE d.workspace_id = $1 AND d.id = $2"
+    ))
     .bind(workspace)
     .bind(id)
     .fetch_optional(connection)
