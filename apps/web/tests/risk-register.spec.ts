@@ -1038,7 +1038,7 @@ test("reconciles filtered register caches after create and reassessment without 
   await page.getByRole("combobox", { name: "Treatment" }).click();
   await page.getByRole("option", { name: "Mitigate", exact: true }).click();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(mitigateRisk.title);
-  await page.getByRole("table", { name: "Recorded risks" }).getByText(mitigateRisk.title).click();
+  await page.getByRole("table", { name: "Recorded risks" }).getByRole("link", { name: mitigateRisk.title, exact: true }).click();
   const mitigatePeek = page.getByRole("dialog", { name: mitigateRisk.title, exact: true });
   await mitigatePeek.getByRole("button", { name: "Reassess risk", exact: true }).click();
   const editForm = page.getByRole("dialog", { name: "Reassess risk", exact: true });
@@ -1110,7 +1110,7 @@ test("sends expectedRevision on treatment item cancel, withdraws on ControlScope
   });
   await page.route("**/api/program/risks/29/close", (route) =>
     route.fulfill({ status: 400, json: { error: "reason_required" } }));
-  await page.route("**/api/program/controls/101/revisions*", (route) =>
+  await page.route("**/api/controls/101/revisions*", (route) =>
     route.fulfill({
       status: 200,
       json: { access: { ...operator, workspaceId: "other-workspace" }, revisions: [], nextBefore: null },
