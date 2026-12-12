@@ -406,8 +406,13 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       <ContentStack as="section" aria-label="All frameworks">
         <FilterBar
           label="Filter frameworks"
-          count={rows.length === all.length ? frameworksSummary(all) : `${resultCount(rows.length, all.length)} · ${frameworksSummary(all)}`}
-          endContent={<Link href={workspaceHref("connector-coverage")} color="secondary">What each connector would test</Link>}
+          count={resultCount(rows.length, all.length)}
+          endContent={(
+            <>
+              <Text type="supporting" color="secondary">{frameworksSummary(all)}</Text>
+              <Link href={workspaceHref("connector-coverage")} color="secondary">What each connector would test</Link>
+            </>
+          )}
         >
           <TextInput
             label="Search frameworks"

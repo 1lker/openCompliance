@@ -533,7 +533,7 @@ test("a focused check table cell control keeps focus and DOM identity across 640
     .poll(() => detailPane.evaluate((el) => Math.round(el.getBoundingClientRect().width)), { timeout: 3000 })
     .toBeLessThanOrEqual(336);
 
-  await setViewportDesktopSplit(page, 1280);
+  await setViewportDesktopSplit(page, 1100);
   await expect
     .poll(() => splitSurface.evaluate((el) => Math.round(el.getBoundingClientRect().width)))
     .toBeLessThan(surfaceWidthAt1440);

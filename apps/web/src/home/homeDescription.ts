@@ -30,6 +30,19 @@ function formatMilestone(milestone: NextAuditMilestone): string {
 }
 
 /**
+ * Live audit milestone line shown on Home when an open audit engagement has an upcoming date
+ * (never printed in demo workspaces and never printing a generic page-description sentence per R3).
+ */
+export function homeAuditMilestone({ access, overview, workspaceName }: HomeDescriptionInput): string | undefined {
+  if (access.workspaceId === "demo") return undefined;
+  const milestone = overview?.nextAuditMilestone;
+  if (!milestone) return undefined;
+  const trimmedWorkspace = workspaceName?.trim();
+  const prefix = trimmedWorkspace ? `${trimmedWorkspace} · ` : "";
+  return `${prefix}Next audit milestone: ${formatMilestone(milestone)}.`;
+}
+
+/**
  * Home's header description (DESIGN.md 4.7, pattern 4): names the workspace (once available via
  * IAN-268, never the raw workspace ID) and the next open audit engagement milestone, falling back
  * cleanly when no open engagement has an upcoming milestone.

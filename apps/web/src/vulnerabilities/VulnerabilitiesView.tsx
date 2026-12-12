@@ -25,6 +25,7 @@ import {
   Page,
   PageFailure,
   RegisterTable,
+  RowHoverActions,
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -395,7 +396,7 @@ export default function VulnerabilitiesView({
     {
       key: "vulnerability",
       header: "Vulnerability",
-      width: proportional(2),
+      width: proportional(2.4, { minWidth: 0 }),
       renderCell: (item) => {
         const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
         const isCurrent = route.peekId === item.id;
@@ -404,7 +405,7 @@ export default function VulnerabilitiesView({
             lead={(
               <Link
                 href={peekHref}
-                hasUnderline
+                color="inherit"
                 aria-current={isCurrent ? "true" : undefined}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -431,37 +432,40 @@ export default function VulnerabilitiesView({
     {
       key: "severity",
       header: "Severity",
-      width: pixel(140),
+      width: proportional(0.95, { minWidth: 0 }),
       renderCell: (item) => <VulnerabilitySeverityText vulnerability={item} />,
     },
     ...(showOwnerColumn ? [{
       key: "owner",
       header: "Owner",
-      width: proportional(1),
+      width: proportional(1.15, { minWidth: 0 }),
       renderCell: (item: Vulnerability) => ownerField(item),
     }] : []),
     {
       key: "status",
       header: "Status",
-      width: pixel(140),
+      width: proportional(1.05, { minWidth: 0 }),
       renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
     },
     {
       key: "deadline",
       header: "Deadline",
-      width: pixel(170),
+      width: proportional(1.35, { minWidth: 0 }),
       renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
     },
     ...(operator ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(96),
+      width: pixel(84),
+      align: "end" as const,
       renderCell: (item: Vulnerability) => (
-        <MoreMenu
-          label={`More actions for ${item.title}`}
-          alignment="end"
-          items={rowMenuItems(item)}
-        />
+        <RowHoverActions>
+          <MoreMenu
+            label={`More actions for ${item.title}`}
+            alignment="end"
+            items={rowMenuItems(item)}
+          />
+        </RowHoverActions>
       ),
     }] : []),
   ];

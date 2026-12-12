@@ -318,7 +318,7 @@ export default function ChangeRegisterView({
       <ItemLines>
         <Link
           href={href}
-          hasUnderline
+          color="inherit"
           aria-current={isCurrent ? "true" : undefined}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -345,7 +345,7 @@ export default function ChangeRegisterView({
         const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
         return (
           <ItemLines>
-            <Link href={href} hasUnderline aria-current={route.peekId === record.id ? "true" : undefined}>
+            <Link href={href} color="inherit" aria-current={route.peekId === record.id ? "true" : undefined}>
               {record.title}
             </Link>
             <InlineFacts>
@@ -407,26 +407,28 @@ export default function ChangeRegisterView({
       {
         key: "change",
         header: "Change",
-        width: proportional(2.2),
+        width: proportional(2.3, { minWidth: 0 }),
         renderCell: (record) => renderChangeLinkCell(
           record,
-          `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} · ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}`,
+          `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} · ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]} · ${CHANGE_SOURCE_LABELS[record.source]}`,
         ),
       },
       {
         key: "requester",
         header: "Requester",
+        width: proportional(1.15, { minWidth: 0 }),
         renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
       },
       {
         key: "state",
         header: "State",
-        width: proportional(1.5),
+        width: proportional(1.6, { minWidth: 0 }),
         renderCell: (record) => renderStateCell(record),
       },
       {
         key: "planned",
         header: "Planned",
+        width: proportional(1.25, { minWidth: 0 }),
         renderCell: (record) => (
           record.plannedAt
             ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
@@ -436,16 +438,12 @@ export default function ChangeRegisterView({
       {
         key: "actual",
         header: "Actual",
+        width: proportional(1.25, { minWidth: 0 }),
         renderCell: (record) => (
           record.actualAt
             ? <Text><DateText value={record.actualAt} withTime /></Text>
             : <Text color="secondary">Not set</Text>
         ),
-      },
-      {
-        key: "source",
-        header: "Source",
-        renderCell: (record) => <Text color="secondary">{CHANGE_SOURCE_LABELS[record.source]}</Text>,
       },
     ];
 

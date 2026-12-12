@@ -1045,7 +1045,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1a. RemediationTaskDrawer footer with two buttons + MoreMenu (Verify fix + More actions + Cancel).
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Enforce 2-Step Verification for every super admin" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
