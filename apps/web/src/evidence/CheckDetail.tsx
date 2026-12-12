@@ -123,10 +123,10 @@ function CheckRedactionsRegion({
                       items={[
                         titleText ? <DateText key="at" value={redaction.createdAt} withTime /> : null,
                         hiddenLabel,
-                        <Identifier key="digest" value={redaction.redactedDigest} label="redacted copy fingerprint" />,
                       ]}
                     />
                   )}
+                  body={<Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />}
                   metaTitle={metaTitle}
                   menu={(
                     <MoreMenu
@@ -435,10 +435,12 @@ export function CheckDetail({
                 {blockers.map((blocker) => {
                   const href = retentionHolderHref(blocker, access);
                   return (
-                    <Text key={`${blocker.kind}:${blocker.id}`}>
-                      {href ? <Link href={href} color="inherit">{blocker.label}</Link> : blocker.label}
-                      {blocker.reason ? ` — ${blocker.reason}` : ""}
-                    </Text>
+                    <TightStack key={`${blocker.kind}:${blocker.id}`}>
+                      <Text>
+                        {href ? <Link href={href} color="inherit">{blocker.label}</Link> : blocker.label}
+                      </Text>
+                      {blocker.reason && <Text type="supporting" color="secondary">{blocker.reason}</Text>}
+                    </TightStack>
                   );
                 })}
               </TightStack>
