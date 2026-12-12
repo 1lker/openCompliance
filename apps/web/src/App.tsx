@@ -21,7 +21,6 @@ import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
-import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
@@ -32,7 +31,7 @@ import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
-import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets, reachesSection } from "./workspace-session/capabilities";
+import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
 import { isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
@@ -48,7 +47,6 @@ const demoAccessGuidance =
 
 /** The line a view's header shows under its title; a record or a section that the view's line does not describe has none. */
 function headerDescription(view: View, search: string): string | undefined {
-  if (view === "my-work") return MY_WORK_DESCRIPTION;
   if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
   if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
   if (view === "applicability-statements" && isStatementRecordRoute(search)) return undefined;
@@ -313,9 +311,6 @@ function WorkspaceApp({
         oktaHeaderAction
       ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
         ripplingHeaderAction
-      ) : view === "my-work" && access?.role === "operator" && !roleRestricted
-        && !lacksViewCapability(access, "overview") ? (
-        <Link href={views.overview.href} color="secondary">Program overview</Link>
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
         <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
