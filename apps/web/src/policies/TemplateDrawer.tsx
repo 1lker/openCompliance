@@ -1,5 +1,4 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Divider } from "@astryxdesign/core/Divider";
 import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -233,8 +232,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Start from a template" size="wide" isDirty={chosen !== initialId || hasEdits}
-      subtitle="Creates revision 1 as a draft. Nothing is in force until it is approved."
+    <FormDrawer isOpen={isOpen} title="Start from a template" isDirty={chosen !== initialId || hasEdits}
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Create draft" isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
       {loadFailure && (
@@ -324,9 +322,6 @@ function TemplateSummary({
       />
       {placeholderFields.length > 0 && (
         <PeekBlock title="Placeholders">
-          <Text as="p" color="secondary">
-            Fill in any placeholder now, or leave it to finish in the draft before submitting for review.
-          </Text>
           <ContentStack>
             {placeholderFields.map((field) => (
               <TextInput
@@ -359,7 +354,6 @@ function TemplateSummary({
           />
         </ContentStack>
       </Collapsible>
-      <Divider />
       <PeekBlock title="Linked to">
         {plan.links.length === 0 ? (
           <Text as="p" color="secondary">The draft is linked to no control.</Text>
@@ -370,18 +364,15 @@ function TemplateSummary({
         )}
       </PeekBlock>
       {plan.skipped.length > 0 && (
-        <>
-          <Divider />
-          <PeekBlock title="Not linked">
-            <Text as="p" color="secondary">
-              {plan.skipped.length === 1 ? "This control is not added yet. Add it, then link the policy to it."
-                : "These controls are not added yet. Add them, then link the policy to them."}
-            </Text>
-            <Rows aria-label="Controls the draft is not linked to">
-              {plan.skipped.map((skipped) => <ListItem key={skipped.entryId} label={<Text dir="auto">{skipped.title}</Text>} />)}
-            </Rows>
-          </PeekBlock>
-        </>
+        <PeekBlock title="Not linked">
+          <Text as="p" color="secondary">
+            {plan.skipped.length === 1 ? "This control is not added yet. Add it, then link the policy to it."
+              : "These controls are not added yet. Add them, then link the policy to them."}
+          </Text>
+          <Rows aria-label="Controls the draft is not linked to">
+            {plan.skipped.map((skipped) => <ListItem key={skipped.entryId} label={<Text dir="auto">{skipped.title}</Text>} />)}
+          </Rows>
+        </PeekBlock>
       )}
     </ContentStack>
   );

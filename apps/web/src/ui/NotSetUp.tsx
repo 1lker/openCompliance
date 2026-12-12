@@ -17,6 +17,9 @@ const OPERATOR_ON_SETUP_CHECK_ADVICE = "Your server administrator sets this up."
 const MEMBER_ADVICE = "Ask an operator of this workspace to have the server administrator set it up.";
 const DEMO_ADVICE = "Your server administrator sets this up in a private workspace.";
 
+/** The line under a settings group whose values the viewer cannot edit because the server sets them. */
+export const SET_BY_SERVER_NOTE = "Set by your server administrator.";
+
 function isOnSetupCheck(): boolean {
   if (typeof window === "undefined") return false;
   if (viewForPath(window.location.pathname) === "setup-check") return true;

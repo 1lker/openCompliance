@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -20,6 +19,7 @@ import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { roleLabels } from "../../workspace-nav";
 import { UNKNOWN_MEMBER_LABEL, UNNAMED_PERSON_LABEL, type PersonRecord } from "../Person";
+import { Notice } from "../states/Notice";
 
 /**
  * A person the picker offers: who they are, their role or contact as supporting text, and, for someone who
@@ -456,11 +456,10 @@ export function PersonPicker(props: PersonPickerProps) {
         }}
       />
       {failed && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title={failure}
-          endContent={(
+          action={(
             <Button
               label="Retry"
               variant="secondary"

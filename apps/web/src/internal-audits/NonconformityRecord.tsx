@@ -105,7 +105,7 @@ function NonconformityHistory({
   });
 
   return (
-    <Region title="Revision history" meta={`${revisionCount}`}>
+    <Region title="Revision history">
       {revisions.status === "unavailable" ? (
         <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
@@ -274,7 +274,7 @@ export default function NonconformityRecord({
         <Text color="secondary">
           Viewing pinned revision {nc.revision} in read-only mode.
         </Text>
-        <Link href={nonconformityHref(nc.id)} hasUnderline>
+        <Link href={nonconformityHref(nc.id)}>
           View latest revision
         </Link>
       </InlineRow>
@@ -328,6 +328,9 @@ export default function NonconformityRecord({
       </MetadataListItem>
       <MetadataListItem label="Source">
         <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Discovered on">
+        <DateText value={nc.discoveredOn} />
       </MetadataListItem>
     </Facts>
   );
@@ -398,14 +401,16 @@ export default function NonconformityRecord({
                   <WrittenText as="p">{nc.dueReason}</WrittenText>
                 </ProseBlock>
               )}
+            </ContentStack>
+          </Region>
+
+          {(nc.controlId || detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (
+            <Region title="Linked source">
               <Facts placement="page">
-                <MetadataListItem label="Discovered on">
-                  <DateText value={nc.discoveredOn} />
-                </MetadataListItem>
                 {nc.controlId && (
                   <MetadataListItem label="Related control">
                     {canManageProgram ? (
-                      <Link href={workspaceHref("controls", { control: nc.controlId })} hasUnderline>
+                      <Link href={workspaceHref("controls", { control: nc.controlId })}>
                         {nc.controlTitle ?? `Control ${nc.controlId}`}
                       </Link>
                     ) : (
@@ -413,13 +418,6 @@ export default function NonconformityRecord({
                     )}
                   </MetadataListItem>
                 )}
-              </Facts>
-            </ContentStack>
-          </Region>
-
-          {(detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (
-            <Region title="Linked source">
-              <Facts placement="page">
                 {detail.internalAuditSource && (
                   <MetadataListItem label="Internal audit">
                     <TightStack>
@@ -429,7 +427,6 @@ export default function NonconformityRecord({
                             detail.internalAuditSource.auditId,
                             pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
                           )}
-                          hasUnderline
                         >
                           IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
                         </Link>
@@ -452,7 +449,6 @@ export default function NonconformityRecord({
                       {canReadProgramRecords ? (
                         <Link
                           href={hrefForViewSearch(buildEngagementsSearch({ engagementId: detail.engagementSource.engagementId }))}
-                          hasUnderline
                         >
                           {detail.engagementSource.engagementTitle}
                         </Link>
@@ -473,7 +469,7 @@ export default function NonconformityRecord({
                 )}
                 {detail.checkSource && (
                   <MetadataListItem label="Failed check">
-                    <Link href={evidenceHref(detail.checkSource.checkId)} hasUnderline>
+                    <Link href={evidenceHref(detail.checkSource.checkId)}>
                       {detail.checkSource.title ?? detail.checkSource.checkId}
                     </Link>
                   </MetadataListItem>
@@ -486,7 +482,6 @@ export default function NonconformityRecord({
                           detail.managementReviewSource.reviewId,
                           pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
                         )}
-                        hasUnderline
                       >
                         MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
                       </Link>
@@ -504,10 +499,7 @@ export default function NonconformityRecord({
       )}
 
       {tab === "effectiveness" && (
-        <Region
-          title="Effectiveness reviews"
-          meta={`${detail.effectivenessReviews.length}`}
-        >
+        <Region title="Effectiveness reviews">
           {detail.effectivenessReviews.length === 0 ? (
             <EmptyState
               isCompact

@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
@@ -76,9 +77,6 @@ function buildRetentionSearch(route: RetentionRouteState): string {
   return `?${params.toString()}`;
 }
 
-export const EVIDENCE_RETENTION_DESCRIPTION =
-  "Manage retention schedules, legal holds, and deletion receipts.";
-
 /**
  * Evidence retention register (`/evidence-retention`): built on `<Page type="register">`
  * (`table-filter` template) with URL-synced tabs (`rules`, `preview`, `holds`, `tombstones`).
@@ -113,7 +111,6 @@ export default function EvidenceRetentionPage({
   const { getRequestId: getRunRequestId, rotateRequestId: rotateRunRequestId } = useStableRequestId(
     JSON.stringify([route.evidenceClass, runReason.trim()]),
   );
-  const savedRule = useRecentlySavedRow(route.tab);
   const savedHoldScopeKey = JSON.stringify([route.tab, route.status, route.evidenceClass]);
   const savedHold = useRecentlySavedRow(savedHoldScopeKey);
 
@@ -227,7 +224,6 @@ export default function EvidenceRetentionPage({
       <Page
         type="register"
         title="Evidence retention"
-        description={EVIDENCE_RETENTION_DESCRIPTION}
       >
         <PageFailure
           kind="denied"
@@ -265,6 +261,10 @@ export default function EvidenceRetentionPage({
   const panelId = `${tabIdPrefix}-panel`;
   const activeTabId = `${tabIdPrefix}-tab-${route.tab}`;
 
+  const tabCount = (count: number | undefined) => count === undefined
+    ? undefined
+    : <Text type="supporting" hasTabularNumbers>{count.toLocaleString()}</Text>;
+
   const tabs = (
     <TabList
       role="tablist"
@@ -274,8 +274,20 @@ export default function EvidenceRetentionPage({
     >
       <Tab id={`${tabIdPrefix}-tab-rules`} value="rules" label="Rules" panelId={panelId} />
       <Tab id={`${tabIdPrefix}-tab-preview`} value="preview" label="Deletion preview" panelId={panelId} />
-      <Tab id={`${tabIdPrefix}-tab-holds`} value="holds" label="Legal holds" panelId={panelId} />
-      <Tab id={`${tabIdPrefix}-tab-tombstones`} value="tombstones" label="Deletion log" panelId={panelId} />
+      <Tab
+        id={`${tabIdPrefix}-tab-holds`}
+        value="holds"
+        label="Legal holds"
+        panelId={panelId}
+        endContent={tabCount(overview?.activeHoldCount)}
+      />
+      <Tab
+        id={`${tabIdPrefix}-tab-tombstones`}
+        value="tombstones"
+        label="Deletion log"
+        panelId={panelId}
+        endContent={tabCount(overview?.tombstoneCount)}
+      />
     </TabList>
   );
 
@@ -283,7 +295,15 @@ export default function EvidenceRetentionPage({
     ? `${preview.eligibleCount.toLocaleString()} eligible · ${preview.heldCount.toLocaleString()} held`
     : undefined;
 
-  const toolbar = route.tab === "preview" ? (
+  const classCount = overview?.rules.length ?? 0;
+  const ruleCount = overview?.rules.filter((rule) => rule.retentionDays !== null).length ?? 0;
+  const rulesFilterCount = overview
+    ? `${classCount.toLocaleString()} ${classCount === 1 ? "class" : "classes"} · ${ruleCount.toLocaleString()} with a rule`
+    : undefined;
+
+  const toolbar = route.tab === "rules" ? (
+    rulesFilterCount ? <FilterBar count={rulesFilterCount} /> : undefined
+  ) : route.tab === "preview" ? (
     <FilterBar label="Filter deletion preview" count={previewFilterCount}>
       <FilterSelector
         label="Evidence class"
@@ -339,7 +359,6 @@ export default function EvidenceRetentionPage({
         rule={configuringRule}
         access={access}
         onClose={() => setConfiguringRule(null)}
-        onSaved={(response) => savedRule.markSaved(response.rule.evidenceClass)}
         onAccessChange={handleChildAccessChange}
       />
 
@@ -390,7 +409,6 @@ export default function EvidenceRetentionPage({
     <Page
       type="register"
       title="Evidence retention"
-      description={EVIDENCE_RETENTION_DESCRIPTION}
       primaryAction={primaryAction}
       tabs={tabs}
       toolbar={toolbar}
@@ -406,8 +424,6 @@ export default function EvidenceRetentionPage({
               access={access}
               overview={overview}
               isFetching={overviewQuery.isFetching}
-              recentlySavedRowId={savedRule.recentlySavedRowId}
-              onRecentlySavedEnd={savedRule.clearSaved}
               onConfigure={(rule) => setConfiguringRule(rule)}
             />
           ) : null

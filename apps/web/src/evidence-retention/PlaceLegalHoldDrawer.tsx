@@ -192,7 +192,6 @@ export function PlaceLegalHoldDrawer({
     <FormDrawer
       title="Place legal hold"
       subtitle="Prevents scheduled deletion and erasure until released."
-      size="wide"
       isOpen={open}
       onClose={onClose}
       onSubmit={handleSubmit}

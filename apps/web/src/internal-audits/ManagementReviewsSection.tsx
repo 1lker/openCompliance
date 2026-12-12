@@ -23,7 +23,6 @@ import {
   Page,
   PageFailure,
   RegisterTable,
-  TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -150,26 +149,6 @@ function ReviewPeek({
               <WrittenText as="p">{review.summary}</WrittenText>
             </PeekBlock>
           )}
-          <PeekBlock>
-            <TightStack>
-              <Link
-                href={managementReviewHref(review.id, "inputs")}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onOpenFull(review.id);
-                }}
-              >
-                Required review topics · {completedInputs} of {MANAGEMENT_REVIEW_INPUTS.length} covered
-              </Link>
-              <Link href={managementReviewHref(review.id, "decisions")}>
-                Decisions & actions · {review.decisions.length + detail.actions.length}
-              </Link>
-              <Link href={managementReviewHref(review.id, "history")}>
-                History · {detail.revisionCount} {detail.revisionCount === 1 ? "revision" : "revisions"}
-              </Link>
-            </TightStack>
-          </PeekBlock>
         </>
       ) : null}
     </PeekPanel>
@@ -402,7 +381,6 @@ export default function ManagementReviewsSection({
     <Page
       type="register"
       title={shell.title}
-      description={shell.description}
       primaryAction={shell.primaryAction}
       secondaryActions={shell.secondaryActions}
       toolbar={filterBar}

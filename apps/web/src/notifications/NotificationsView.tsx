@@ -24,7 +24,7 @@ import {
   SettingsGroup,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -224,7 +224,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
     <SettingsGroup
       title="Reminders"
       headingId="notifications-reminders"
-      description="Schedule and retry behavior for work digests and collection alerts."
+      description={SET_BY_SERVER_NOTE}
     >
       <Facts
         placement="stack"
@@ -435,7 +435,6 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
       <SettingsGroup
         title="Channels"
         headingId="notifications-channels"
-        description="Email and webhook delivery channels configured on the server."
       >
         <NotSetUp
           capability="Email and webhook notifications"
@@ -451,7 +450,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
     <SettingsGroup
       title="Channels"
       headingId="notifications-channels"
-      description="Email and webhook delivery channels configured on the server."
+      description={SET_BY_SERVER_NOTE}
     >
       <Rows kind="settings" aria-label="Notification channels">
         {configured.map((channel) => (

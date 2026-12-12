@@ -84,6 +84,10 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await expect(page.getByText("Within 3 days")).toBeVisible();
   await expect(page.getByText(/first retry after 5 minutes/)).toBeVisible();
   await expect(page.getByText(/300 s/)).toHaveCount(0);
+  // Channels and reminders have no edit control: the muted line under each heading says the server sets them.
+  for (const name of ["Channels", "Reminders"]) {
+    await expect(page.getByRole("region", { name, exact: true }).getByText("Set by your server administrator.", { exact: true })).toBeVisible();
+  }
 
   const table = page.getByRole("table", { name: "Delivery log" });
   await expect(table).toBeVisible();

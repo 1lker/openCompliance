@@ -10,9 +10,7 @@ import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirector
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import PolicyAssignDrawer from "../policy-acknowledgements/PolicyAssignDrawer";
 import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyDistributionSettingsDialog";
-import { personInSentence } from "../program-scope/ScopeRecords";
-import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, Page, PageHeaderMenu } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -289,6 +287,9 @@ export default function PolicyRecord({
   }
 
   const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
+  const reviewEvery = policy.reviewIntervalMonths === null
+    ? null
+    : `Every ${policy.reviewIntervalMonths} ${policy.reviewIntervalMonths === 1 ? "month" : "months"}`;
   const facts = (
     <ContentStack as="section" aria-label="Policy facts">
       <Facts
@@ -325,30 +326,13 @@ export default function PolicyRecord({
                 </>
               ),
           },
-          {
-            label: "Next review",
-            value: (
-              <>
-                <PolicyNextReview policy={policy} />
-                {policy.reviewIntervalMonths !== null && (
-                  <Text as="span" type="supporting" color="secondary">
-                    {" "}
-                    · every {policy.reviewIntervalMonths} {policy.reviewIntervalMonths === 1 ? "month" : "months"}
-                  </Text>
-                )}
-              </>
-            ),
-          },
-          {
-            label: "Latest revision",
-            value: (
-              <Text as="span" hasTabularNumbers>
-                Revision {currentRevision.revision} by{" "}
-                <bdi>{personInSentence(currentRevision.createdBy ?? currentRevision.createdByMemberId)}</bdi>,{" "}
-                <DateText value={currentRevision.createdAt} withTime />
-              </Text>
-            ),
-          },
+          ...(policy.inForceRevision !== null
+            ? [{
+              label: "Next review",
+              value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery?.toLowerCase()]} />,
+            }]
+            : reviewEvery ? [{ label: "Review interval", value: reviewEvery }] : []),
+          { label: "Latest revision", value: <Text as="span" hasTabularNumbers>Revision {currentRevision.revision}</Text> },
         ]}
       />
     </ContentStack>
@@ -585,7 +569,6 @@ export default function PolicyRecord({
         <PolicyHistory
           access={access}
           policy={policy}
-          onOpenAcknowledgements={() => selectTab("acknowledgements")}
           onOpenRoster={(revision, effectiveFrom, initialAsOf) => {
             const trigger = captureOverlayTrigger();
             clearOverlays();

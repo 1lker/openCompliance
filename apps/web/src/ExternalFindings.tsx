@@ -13,8 +13,6 @@ import { hrefForViewSearch } from "./routes/paths";
 import { Page, PageFailure } from "./ui/layout";
 import type { NavigateSearchOptions } from "./workspace-session/useWorkspaceNavigation";
 
-const FINDINGS_DESCRIPTION = "Findings from external testers, with their reports and retests.";
-
 export interface ExternalFindingsProps {
   access: WorkspaceAccess;
   search: string;
@@ -74,7 +72,7 @@ export default function ExternalFindings({
 
   if (verifyingNavigation) {
     return (
-      <Page type="register" description={FINDINGS_DESCRIPTION}>
+      <Page type="register">
         <FindingsSkeleton />
       </Page>
     );
@@ -115,7 +113,7 @@ export default function ExternalFindings({
 
   if (vm.listState.kind === "loading") {
     return (
-      <Page type="register" description={FINDINGS_DESCRIPTION}>
+      <Page type="register">
         <FindingsSkeleton />
       </Page>
     );
@@ -123,7 +121,7 @@ export default function ExternalFindings({
 
   if (vm.listState.kind === "unavailable") {
     return (
-      <Page type="register" description={FINDINGS_DESCRIPTION}>
+      <Page type="register">
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -136,7 +134,7 @@ export default function ExternalFindings({
 
   if (vm.listState.kind === "error") {
     return (
-      <Page type="register" description={FINDINGS_DESCRIPTION}>
+      <Page type="register">
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -158,10 +156,9 @@ export default function ExternalFindings({
   const peekIndex = vm.route.peekId ? findings.findIndex((item) => item.id === vm.route.peekId) : -1;
   const previousFindingId = peekIndex > 0 ? findings[peekIndex - 1]?.id : undefined;
   const nextFindingId = peekIndex >= 0 && peekIndex < findings.length - 1 ? findings[peekIndex + 1]?.id : undefined;
-  const peekRecordHref = (tab: "reports" | "remediation" | "details" = "reports") =>
-    vm.route.peekId
-      ? hrefForViewSearch(buildFindingsRouteSearch({ ...vm.route, peekId: null, findingId: vm.route.peekId, tab }))
-      : vm.listHref;
+  const peekRecordHref = vm.route.peekId
+    ? hrefForViewSearch(buildFindingsRouteSearch({ ...vm.route, peekId: null, findingId: vm.route.peekId, tab: "reports" }))
+    : vm.listHref;
 
   const hasFilters = vm.route.q.trim().length > 0 || vm.route.status.length > 0;
   const isEmptyRegister = !hasFilters
@@ -201,14 +198,9 @@ export default function ExternalFindings({
           summary={peekSummary}
           detailState={vm.detailState}
           isTester={vm.isTester}
-          isOperator={vm.isOperator}
-          isDemoWorkspace={access.workspaceId === "demo"}
           isRetest={vm.reportForm.isRetest}
           viewer={access}
-          fullRecordHref={peekRecordHref("reports")}
-          reportsTabHref={peekRecordHref("reports")}
-          remediationTabHref={peekRecordHref("remediation")}
-          detailsTabHref={peekRecordHref("details")}
+          fullRecordHref={peekRecordHref}
           onClose={vm.closePeek}
           onPrevious={previousFindingId ? () => vm.stepPeek(previousFindingId) : undefined}
           onNext={nextFindingId ? () => vm.stepPeek(nextFindingId) : undefined}
@@ -252,7 +244,6 @@ export default function ExternalFindings({
   return (
     <Page
       type="register"
-      description={FINDINGS_DESCRIPTION}
       primaryAction={vm.isOperator ? (
         <Button
           ref={vm.newFindingButtonRef}

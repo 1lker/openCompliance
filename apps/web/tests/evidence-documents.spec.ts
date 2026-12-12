@@ -888,10 +888,9 @@ test("opening a document title marks the row selected, opens the peek with facts
   await expect(peek.getByRole("button", { name: "Close" })).toBeVisible();
 
   const facts = peek.locator("dl").first();
-  await expect(facts.getByRole("term")).toHaveText(["Owner", "Classification", "Versions", "Last uploaded"]);
+  await expect(facts.getByRole("term")).toHaveText(["Owner", "Classification", "Last uploaded"]);
   await expect(facts).toContainText("Priya Shah");
   await expect(facts).toContainText("Confidential");
-  await expect(facts).toContainText("5 versions");
   await expect(facts.locator("dd").nth(1).locator("svg")).toHaveCount(0);
 
   const versions = peek.getByRole("list", { name: "Versions" });

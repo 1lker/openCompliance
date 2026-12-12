@@ -184,6 +184,9 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   await page.goto("/settings/workspace");
   const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
   await expect(identity).toBeVisible();
+  // The name and sign-in method have no edit control: the muted line says who sets them, while loading, on failure and when read.
+  const serverNote = identity.getByText("Set by your server administrator.", { exact: true });
+  await expect(serverNote).toBeVisible();
   await expect(identity.getByRole("status", { name: "Loading sign-in method", exact: true })).toBeVisible();
   await expect(identity.getByText("Loading...", { exact: true })).toHaveCount(0);
   await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
@@ -192,12 +195,14 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   releasePending();
   const errorAlert = page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load sign-in method" });
   await expect(errorAlert).toBeVisible();
+  await expect(serverNote).toBeVisible();
   await expect(identity.getByText("Configured on server", { exact: true })).toHaveCount(0);
 
   phase = "ok";
   await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(errorAlert).toHaveCount(0);
   await expect(identity.getByText("Single sign-on (OpenID Connect)", { exact: true })).toBeVisible();
+  await expect(serverNote).toBeVisible();
   expect(retryReads).toBeGreaterThanOrEqual(1);
 });
 
