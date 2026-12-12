@@ -206,7 +206,7 @@ test("a member whose capabilities stop at their own controls sees no Requests ta
     ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
   };
   const queries = await mockRegister(page, () => rows, { access: controlOwner });
-  await page.route(/\/api\/documents(\?|$)/, (route) => route.fulfill({ json: { access: controlOwner, documents: [], nextBefore: null } }));
+  await page.route(/\/api\/documents(\?|$)/, (route) => route.fulfill({ json: { access: controlOwner, documents: [], total: 0, nextBefore: null, limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } } }));
   await page.goto("/evidence?section=documents");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveCount(0);
@@ -381,7 +381,7 @@ test("pages move by link, and an empty later page leads back to the first", asyn
 
 test("leaving the register while a bulk action waits for its answer stops the request", async ({ page }) => {
   await mockRegister(page);
-  await page.route(/\/api\/documents(\?|$)/, (route) => route.fulfill({ json: { access: operator, documents: [], nextBefore: null } }));
+  await page.route(/\/api\/documents(\?|$)/, (route) => route.fulfill({ json: { access: operator, documents: [], total: 0, nextBefore: null, limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } } }));
   await page.route("**/api/workspace/members?*", (route) =>
     route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
   // The write never answers, so only the page can end it.

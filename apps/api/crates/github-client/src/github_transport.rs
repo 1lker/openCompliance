@@ -16,7 +16,7 @@ pub mod fake_listing;
 mod settings;
 mod window;
 
-pub use settings::{Answer, Installation, Paging, Unlisted};
+pub use settings::{Answer, Installation, Paging, Unlisted, valid_github_app_html_url};
 
 const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
