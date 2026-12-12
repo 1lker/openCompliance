@@ -198,7 +198,7 @@ test("filters the controls register by framework, shows the total, and opens an 
   const firstBodyRow = table.getByRole("row").nth(1);
   await expect(firstBodyRow.getByRole("link", { name: overdueControl.title })).toBeVisible();
   await expect(firstBodyRow).toContainText("Review overdue");
-  await expect(firstBodyRow).toContainText("Failed");
+  await expect(firstBodyRow).toContainText("Stale");
   await expect(firstBodyRow).not.toContainText(iso27001.name);
 
   // Open the overdue control from page 1 into its peek, verify facts + header menu + single footer link, then navigate.
@@ -207,6 +207,7 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(peek).toBeVisible();
   await expect(peek).toContainText(`${soc2.name}, ${iso27001.name}`);
   await expect(peek).toContainText("Stale");
+  await expect(peek).toContainText("Failed");
   await expect(peek.locator('time[datetime="2026-08-01"]')).toBeVisible();
   await expect(peek.getByRole("heading", { name: "Record sections" })).toBeVisible();
   await peek.getByRole("button", { name: `Actions for ${overdueControl.title}`, exact: true }).click();
