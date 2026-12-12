@@ -360,6 +360,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
                 label="More filters"
                 isOpen={filtersOpen}
                 onOpenChange={setFiltersOpen}
+                isModal={false}
                 placement="below"
                 alignment="start"
                 padding={4}
