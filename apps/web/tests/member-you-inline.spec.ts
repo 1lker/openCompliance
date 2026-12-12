@@ -475,17 +475,29 @@ test(
       assigneeLine.locator(".oc-person-text").filter({ hasText: "Unknown member" }).locator(".oc-fact"),
     ).toHaveCount(2);
 
-    // Stacked MemberPerson on Controls register with operator={false} (no person object).
+    // Controls register metadata line with operator={false} (no person object) uses separate decorative facts with no literal separator.
     await page.goto("/controls");
     const row = page.getByRole("table", { name: "Control definitions", exact: true }).getByRole("row").filter({ hasText: control.title });
     const ownerCell = row.getByRole("cell").filter({ hasText: "Unknown member" });
     await expect(ownerCell).toHaveCount(1);
-    await expect(ownerCell.locator(".oc-fact")).toHaveCount(1);
+    await expect(ownerCell.locator(".oc-fact")).toHaveCount(2);
     const selected = await selectElementText(ownerCell);
     expect(selected).toContain("Unknown member");
     expect(selected).toContain("No longer an operator");
     expect(selected).not.toContain("·");
-    await expectAriaReadsFactsOnce(ownerCell, ["Unknown member", "No longer an operator"]);
+    await expectAriaReadsFactsOnce(ownerCell.locator(".oc-facts-line"), ["Unknown member", "No longer an operator"]);
+
+    // Stacked MemberPerson in ControlPeek with operator={false} (no person object).
+    await row.getByRole("link", { name: control.title }).click();
+    const peek = page.getByRole("dialog", { name: control.title, exact: true });
+    const peekOwner = peek.locator(".oc-person-text").filter({ hasText: "Unknown member" });
+    await expect(peekOwner).toHaveCount(1);
+    await expect(peekOwner.locator(".oc-fact")).toHaveCount(1);
+    const peekSelected = await selectElementText(peekOwner);
+    expect(peekSelected).toContain("Unknown member");
+    expect(peekSelected).toContain("No longer an operator");
+    expect(peekSelected).not.toContain("·");
+    await expectAriaReadsFactsOnce(peekOwner, ["Unknown member", "No longer an operator"]);
   },
 );
 

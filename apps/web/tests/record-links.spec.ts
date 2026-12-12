@@ -83,7 +83,7 @@ async function routeControl(page: Page, current: () => Control, access: Workspac
 /** Opens the edit drawer on the control page and changes the title, so the drawer holds an unsaved edit. */
 async function editTitle(page: Page, title: string) {
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Title").fill(title);
   return form;
 }
@@ -161,9 +161,9 @@ test("the control page is titled by the control under a Controls breadcrumb, and
   await expect(page.getByRole("heading", { level: 2, name: "Reviews", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Title").fill("Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   await expect(form).toHaveCount(0);
   expect(posted).toHaveLength(1);
@@ -188,7 +188,7 @@ test("a save on a page opened from a revision link follows the saved revision, w
   await page.goto("/controls?control=12&revision=2");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
   const form = await editTitle(page, "Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve production releases twice");
   await expect(page).toHaveURL((url) => url.searchParams.get("revision") === "3");
@@ -262,9 +262,9 @@ test("a changed review on a page opened from a revision link follows the revisio
   await drawer.getByRole("radio", { name: /Changed/ }).check();
   await drawer.getByLabel("Note").fill("Releases now need two approvers from different teams.");
   await drawer.getByRole("button", { name: "Continue" }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Title").fill("Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   await expect(form).toHaveCount(0);
   await expect(page).toHaveURL((url) => url.searchParams.get("revision") === "3");
@@ -291,7 +291,7 @@ test("a save the server answers 404 on the control page names the unavailable ow
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
   const readsOnOpen = scopeReads;
   const form = await editTitle(page, "Approve production releases twice");
-  const save = form.getByRole("button", { name: "Save revision" });
+  const save = form.getByRole("button", { name: "Save changes" });
   await save.click();
   // The control still reads, so the 404 was about the chosen owner: the drawer stays with the unsaved edit.
   await expect(form.getByRole("alert").filter({ hasText: "owner" })).toBeVisible();
@@ -317,7 +317,7 @@ test("loading the latest revision on the control page withdraws a control that c
 
   await page.goto("/controls?control=12");
   const form = await editTitle(page, "Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
   const loadLatest = form.getByRole("button", { name: "Load latest revision" });
   await expect(loadLatest).toBeVisible();
 
@@ -348,7 +348,7 @@ test("a replayed save on the control page shows the control's current revision, 
 
   await page.goto("/controls?control=12");
   const form = await editTitle(page, receipt.title);
-  const save = form.getByRole("button", { name: "Save revision" });
+  const save = form.getByRole("button", { name: "Save changes" });
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
   await save.click();
@@ -357,7 +357,7 @@ test("a replayed save on the control page shows the control's current revision, 
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Edit control definition" }).getByLabel("Title")).toHaveValue(concurrent.title);
+  await expect(page.getByRole("dialog", { name: "Edit control" }).getByLabel("Title")).toHaveValue(concurrent.title);
 });
 
 test("the control page shows a companion loading skeleton while loading, then one level-1 heading with the control's title", async ({ page }) => {
@@ -407,7 +407,7 @@ test("while a replayed save reads the current revision, and when that read fails
   await page.goto("/controls?control=12");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
   const form = await editTitle(page, receipt.title);
-  const save = form.getByRole("button", { name: "Save revision" });
+  const save = form.getByRole("button", { name: "Save changes" });
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
   gate = new Promise<void>((resolve) => { release = resolve; });

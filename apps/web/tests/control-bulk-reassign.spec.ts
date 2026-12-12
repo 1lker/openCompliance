@@ -4,7 +4,6 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
-import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -443,15 +442,15 @@ test("handles validation and 400, 404, 409 request_id_reused, 403, and 401 failu
   await page.getByRole("toolbar", { name: "Selected controls" }).getByRole("button", { name: "Reassign owner", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Reassign control owner" });
 
-  // Submitting without choosing an owner stays client-side and sends no POST.
+  // Submit stays disabled until an owner is chosen and sends no POST.
   const submit = dialog.getByRole("button", { name: "Reassign 1 control", exact: true });
-  await submit.click();
-  await expect(fieldError(dialog, /\S/)).toBeVisible();
-  await expect(dialog.getByRole("combobox", { name: /^New owner\b/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(submit).toBeDisabled();
+  await expect(dialog.getByText("Choose a new owner.")).toBeVisible();
   expect(postCount).toBe(0);
 
   await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
   await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await expect(submit).toBeEnabled();
 
   // 400 invalid request
   await submit.click();

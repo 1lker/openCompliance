@@ -119,7 +119,7 @@ test("submitting an empty New control drawer flags every missing required field,
 
   await page.goto("/controls");
   await page.getByRole("button", { name: "New control", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+  const drawer = page.getByRole("dialog", { name: "New control", exact: true });
   await expect(drawer).toBeVisible();
   await expect(chosenPerson(drawer, "Control owner")).toHaveText("Marcus Lee");
 
