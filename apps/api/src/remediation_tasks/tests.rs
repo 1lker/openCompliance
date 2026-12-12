@@ -2871,6 +2871,25 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
     )
     .await
     .unwrap();
+    // Second capture of the SAME PR #401 with a post-merge review event (still failed because the
+    // review was submitted after merge, but produces a distinct check_id via capture_identity).
+    let failed_post_merge_snap: crate::github_approval::ApprovalSnapshot = serde_json::from_value(json!({
+        "authorId": 1,
+        "mergedAt": "2026-01-10T10:00:00Z",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reviewsComplete": true,
+        "dismissalHistoryComplete": true,
+        "reviews": [{
+            "id": 501,
+            "reviewerId": 2,
+            "reviewerLogin": "late-reviewer",
+            "submittedAt": "2026-01-10T15:00:00Z",
+            "state": "approved",
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }],
+        "dismissals": []
+    }))
+    .unwrap();
     let pr401_c2 = crate::github_store::store_capture(
         &mut tx,
         None,
@@ -2879,13 +2898,14 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         NonZeroU64::new(401).unwrap(),
         crate::github_transport::Capture {
             repository_id: NonZeroU64::new(8002),
-            snapshot: failed_snap("2026-01-10T10:00:00Z"),
+            snapshot: failed_post_merge_snap,
             review_failure: None,
             dismissal_failure: None,
         },
     )
     .await
     .unwrap();
+    assert_ne!(pr401_c1.check_id, pr401_c2.check_id);
     let pr402 = crate::github_store::store_capture(
         &mut tx,
         None,

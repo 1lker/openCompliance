@@ -1378,6 +1378,31 @@ test("PR-scoped github.change-approval tasks (newly opened and migrated) reach f
 
   await routeBase(page, [newCheck, migratedCheck]);
   await page.route("**/api/session", (route) => route.fulfill({ json: signedIn }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: signedIn, checks: [newCheck, migratedCheck] } }));
+  await page.route("**/api/evidence-retention/record-status*", (route) => route.fulfill({
+    json: {
+      access: signedIn,
+      evidenceClass: "connector_receipts",
+      recordId: newCheck.id,
+      retentionDueAt: null,
+      blockers: [],
+    },
+  }));
+  await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+    json: {
+      access: signedIn,
+      checkId: newCheck.id,
+      evidenceRevisionDigest: DIGEST,
+      eligible: true,
+      exception: null,
+      earlier: [],
+      earlierNextBefore: null,
+      latestExpiresAt: "2027-06-10T00:00:00Z",
+      maximumMonths: 6,
+      coveredBy: null,
+      proposalWaitsFor: null,
+    },
+  }));
   await page.route("**/api/checks/*/review*", (route) => {
     const checkId = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3] ?? "");
     const check = checkId === migratedCheck.id ? migratedCheck : newCheck;
