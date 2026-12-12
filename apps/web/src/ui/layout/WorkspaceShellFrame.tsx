@@ -138,8 +138,8 @@ function WorkspaceRailItemsSkeleton() {
           {group.map((width, itemIndex) => (
             <Skeleton
               key={itemIndex}
-              width={compactRail ? "var(--size-element-sm)" : width}
-              height="var(--size-element-sm)"
+              width={compactRail ? "var(--size-element-md)" : width}
+              height="var(--size-element-md)"
               radius={1}
             />
           ))}
@@ -590,8 +590,6 @@ export function WorkspaceShellFrame({
     }
   }, [hasInnerSidebar]);
 
-  const navItemSize = isCompact ? "md" : "sm";
-
   const selectedKey =
     pinnedFooterNav?.isSelected
       ? pinnedFooterNav.key
@@ -664,7 +662,6 @@ export function WorkspaceShellFrame({
                   <SideNavSection title="Workspace settings" isHeaderHidden className="workspace-sidebar-pinned-section">
                     <SideNavItem
                       key={pinnedFooterNav.key}
-                      size={navItemSize}
                       label={pinnedFooterNav.label}
                       href={pinnedFooterNav.href}
                       icon={pinnedFooterNav.icon}
@@ -689,7 +686,6 @@ export function WorkspaceShellFrame({
             {publicLinks?.map((link) => (
               <SideNavItem
                 key={link.href}
-                size={navItemSize}
                 label={link.label}
                 href={link.href}
                 icon={link.icon}
@@ -714,7 +710,6 @@ export function WorkspaceShellFrame({
                 {group.items.map((item) => (
                   <SideNavItem
                     key={item.key}
-                    size={navItemSize}
                     label={item.label}
                     href={item.href}
                     icon={item.icon}
