@@ -434,14 +434,18 @@ test("operator queries policy timeline on a date and during a period and inspect
   await expect(drawer).toContainText("Legacy Employee");
   await expect(page.getByRole("heading", { name: /Sign in/i })).toHaveCount(0);
 
-  await drawer.getByRole("button", { name: "Export CSV", exact: true }).click();
+  const exportMenu = drawer.getByRole("button", { name: "Export", exact: true });
+  await exportMenu.click();
+  await page.getByRole("menuitem", { name: "Export CSV", exact: true }).click();
   await expect.poll(() => exportFormats).toEqual(["csv"]);
   await expect(notifications(page).getByText("Exported revision 1 roster as CSV.", { exact: true })).toBeVisible();
-  await drawer.getByRole("button", { name: "Export JSON", exact: true }).click();
+  await expect(exportMenu).toBeFocused();
+  await exportMenu.click();
+  await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
   await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
   await expect(notifications(page).getByText("Exported revision 1 roster as JSON.", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
-  await drawer.getByRole("button", { name: "Export JSON", exact: true }).focus();
+  await expect(exportMenu).toBeEnabled();
+  await expect(exportMenu).toBeFocused();
 
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);

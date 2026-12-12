@@ -1,6 +1,6 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -276,22 +276,14 @@ export default function PolicyRosterDrawer({
   ];
 
   const exportActions = roster && status === "ready" ? (
-    <Actions stretchBelow="narrow">
-      <Button
-        label="Export CSV"
-        variant="secondary"
-        isLoading={exporting === "csv"}
-        isDisabled={exporting !== null}
-        onClick={() => void handleExport("csv")}
-      />
-      <Button
-        label="Export JSON"
-        variant="secondary"
-        isLoading={exporting === "json"}
-        isDisabled={exporting !== null}
-        onClick={() => void handleExport("json")}
-      />
-    </Actions>
+    <MoreMenu
+      label="Export"
+      alignment="end"
+      items={[
+        { label: "Export CSV", isDisabled: exporting !== null, onClick: () => void handleExport("csv") },
+        { label: "Export JSON", isDisabled: exporting !== null, onClick: () => void handleExport("json") },
+      ]}
+    />
   ) : undefined;
 
   return (
