@@ -785,9 +785,10 @@ test(
 
     // 1. Browser Back from /policies/49 to /policies stays gated until verified and restores focus to row 49.
     await page.goto("/policies");
-    const policy49Button = page.getByRole("table", { name: "Policies" }).getByRole("button", { name: samplePolicy.title, exact: true });
-    await expect(policy49Button).toBeVisible();
-    await policy49Button.click();
+    const policy49Link = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: samplePolicy.title, exact: true });
+    await expect(policy49Link).toBeVisible();
+    await policy49Link.click();
+    await page.getByRole("dialog", { name: samplePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
     await expect(page).toHaveURL("/policies/49");
     await expect(page.getByRole("heading", { name: samplePolicy.title, level: 1 })).toBeFocused();
 
@@ -795,10 +796,10 @@ test(
     sessionGate = backGate;
     await page.goBack();
     await backGate.requested.promise;
-    await expect(policy49Button).toHaveCount(0);
+    await expect(policy49Link).toHaveCount(0);
     sessionGate = null;
     backGate.release.resolve();
-    await expect(policy49Button).toBeFocused();
+    await expect(policy49Link).toBeFocused();
 
     // 2. Creating a policy invalidates the cached list so returning via breadcrumb shows and focuses row 77.
     await page.getByRole("button", { name: "New policy", exact: true }).click();
@@ -811,8 +812,8 @@ test(
 
     await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
     await expect(page).toHaveURL("/policies");
-    const policy77Button = page.getByRole("table", { name: "Policies" }).getByRole("button", { name: newPolicy.title, exact: true });
-    await expect(policy77Button).toBeFocused();
+    const policy77Link = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: newPolicy.title, exact: true });
+    await expect(policy77Link).toBeFocused();
 
     // 3. Editing a control on /controls/12 invalidates cached Controls rows, and 503 revisit uses cached load time.
     await workspaceNav(page).getByRole("link", { name: "Controls", exact: true }).click();

@@ -237,7 +237,11 @@ function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
   if (opensTaskInPlace(item, access)) return "Open task";
   if (item.kind === "setup_step" && !isGroupedRow(item)) return setupStepActionLabel(item);
   if (!isGroupedRow(item)) {
-    if (item.kind === "policy_acknowledgement" && isRoleRestricted(access, "assigned-policies")) {
+    if (
+      item.kind === "policy_acknowledgement"
+      && (isRoleRestricted(access, "assigned-policies")
+        || (item.owner != null && item.owner.id !== access.memberId))
+    ) {
       return "Open policy";
     }
     if (

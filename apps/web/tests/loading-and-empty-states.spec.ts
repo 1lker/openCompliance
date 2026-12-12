@@ -481,7 +481,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/policies/PolicyControls.tsx": { count: 1, reason: "Policy-control link mutation action error." },
   "src/policies/PolicyRecord.tsx": { count: 1, reason: "Policy action mutation error." },
   "src/policies/PolicyRecordPage.tsx": { count: 1, reason: "Policy revision optimistic-concurrency conflict warning." },
-  "src/policies/PolicyTimeline.tsx": { count: 1, reason: "Timeline date-range filter validation warning." },
+  "src/policies/PolicyHistory.tsx": { count: 1, reason: "History date-range filter validation warning." },
   "src/policy-acknowledgements/AssignedPolicies.tsx": { count: 1, reason: "Policy acknowledgement submit action error." },
   "src/policy-acknowledgements/AudienceDirectoryDrawer.tsx": { count: 1, reason: "Skipped multi-HR sync conflicts summary warning." },
   "src/policy-acknowledgements/PolicyAcknowledgements.tsx": { count: 1, reason: "Periodic acknowledgement renewal-due notice." },

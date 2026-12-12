@@ -1079,14 +1079,18 @@ async fn an_empty_queue_names_only_the_kinds_of_work_its_member_can_be_asked_for
         json!([
             "evidence_request",
             "remediation_task",
+            "policy_acknowledgement",
             "risk_owner_acceptance",
             "corrective_action"
         ])
     );
     let (status, body) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    // The auditor is asked about their engagements only, never to decide an exception.
-    assert_eq!(body["asked"], json!(["engagement"]));
+    // The auditor is asked about their policy acknowledgements and engagements only, never to decide an exception.
+    assert_eq!(
+        body["asked"],
+        json!(["policy_acknowledgement", "engagement"])
+    );
 }
 
 #[tokio::test]

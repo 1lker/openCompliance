@@ -1,11 +1,10 @@
 //! Route registrations for this feature module.
 
 use axum::extract::DefaultBodyLimit;
-use open_compliance_core::access::Role;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{
-    self, APPROVE, Admits, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES,
+    self, ANY_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES,
 };
 
 use crate::control_register;
@@ -302,21 +301,21 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/policy-acknowledgements",
             route_guard::get(
-                Members(Admits::external(&[Role::Participant])),
+                Members(ANY_MEMBER),
                 control_register::policies::acknowledgements::list_mine,
             ),
         )
         .route(
             "/policy-acknowledgements/{id}",
             route_guard::get(
-                Members(Admits::external(&[Role::Participant])),
+                Members(ANY_MEMBER),
                 control_register::policies::acknowledgements::detail,
             ),
         )
         .route(
             "/policy-acknowledgements/{id}/acknowledge",
             route_guard::post(
-                Members(Admits::external(&[Role::Participant])),
+                Members(ANY_MEMBER),
                 control_register::policies::acknowledgements::acknowledge,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
