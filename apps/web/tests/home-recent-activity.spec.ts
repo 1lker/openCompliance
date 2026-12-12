@@ -726,28 +726,28 @@ async function frameworkSkeletonRows(context: BrowserContext, access: WorkspaceA
   return rows;
 }
 
-test("reserves the empty line's height for the framework counts where the member last saw none, falls back for a damaged value and keeps members apart", async ({ context }) => {
+test("reserves as many framework rows as the member last saw, falls back for a damaged value and keeps members apart", async ({ context }) => {
   const daniel = { ...operator, memberId: "daniel-okafor" };
-  // With nothing remembered, or where active frameworks were seen, three bars are reserved.
+  // With nothing remembered, one row is reserved.
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(1);
   expect(await frameworkSkeletonRows(context, operator, 3)).toBe(3);
-  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(3);
-  expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(3);
-  // A device that saw no active framework reserves the one line of the empty state, for that member only.
+  expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(1);
+  expect(await frameworkSkeletonRows(context, daniel, 2)).toBe(2);
+  // A device that saw no active framework reserves the empty state's one line.
   const dana = { ...operator, memberId: "dana-reyes" };
-  expect(await frameworkSkeletonRows(context, dana, 0)).toBe(3);
   expect(await frameworkSkeletonRows(context, dana, 0)).toBe(1);
-  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(3);
+  expect(await frameworkSkeletonRows(context, dana, 0)).toBe(1);
 
   // A damaged stored value is ignored, not read as its leading digits.
   const page = await context.newPage();
   await page.goto("/");
   await page.evaluate(() => {
     for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith("open-compliance.home-framework-rows:")) window.localStorage.setItem(key, "0abc");
+      if (key.startsWith("open-compliance.home-framework-rows:")) window.localStorage.setItem(key, "2abc");
     }
   });
   await page.close();
-  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(3);
+  expect(await frameworkSkeletonRows(context, operator, 3)).toBe(1);
 });
 
 test("a compliance manager's GitHub coverage and GitHub schedule share Home's one banner and one Retry", async ({ page }) => {

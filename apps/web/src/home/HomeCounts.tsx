@@ -46,14 +46,13 @@ function rememberFrameworkRows(access: WorkspaceAccess, count: number) {
 }
 
 /**
- * The placeholder while the packs load: as many framework rows as this device last saw, one the first time, and three
- * bars where it saw the empty state, as the queue and Recent activity reserve.
+ * The placeholder while the packs load: as many framework rows as this device last saw, and one the first time or where
+ * it saw the one-line empty state, as the queue and Recent activity reserve.
  */
 function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
   const label = "Loading active frameworks";
   const remembered = rememberedFrameworkRows(access);
-  if (remembered === 0) return <RegionSkeleton label={label} rows={1} />;
-  return <RegionSkeleton label={label} rows={3} />;
+  return <RegionSkeleton label={label} rows={remembered || 1} />;
 }
 
 /** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
