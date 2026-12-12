@@ -341,6 +341,55 @@ function controlDomLabel(control: Locator): Promise<string> {
   return control.evaluate((el) => el.textContent?.trim() || (el.getAttribute("aria-label") ?? ""));
 }
 
+/**
+ * The page header's actions (page-header.md). From 640 px: the secondary, the "...", then the primary, in one row.
+ * Below 640 px: the title and the "..." share the first line, the primary fills the line under it, and each
+ * secondary button is an item of the "..." instead of a second bar.
+ */
+async function expectHeaderActions(
+  header: Locator,
+  expected: { primary: string; menu: string; secondary?: string },
+  viewportWidth: number,
+  label: string,
+) {
+  const page = header.page();
+  const primary = header.getByRole("button", { name: expected.primary, exact: true });
+  const menu = header.getByRole("button", { name: expected.menu, exact: true });
+  await expect(primary, `${label} primary`).toBeVisible();
+  await expect(menu, `${label} menu trigger`).toBeVisible();
+  const [headerBox, titleBox, primaryBox, menuBox] = await Promise.all([
+    header.boundingBox(),
+    header.getByRole("heading", { level: 1 }).boundingBox(),
+    primary.boundingBox(),
+    menu.boundingBox(),
+  ]);
+  expect(headerBox && titleBox && primaryBox && menuBox, `${label} boxes`).toBeTruthy();
+  expect(menuBox!.width, `${label} menu trigger stays compact at ${viewportWidth} px`).toBeLessThanOrEqual(56);
+  const secondary = expected.secondary
+    ? header.locator("a[href], button").filter({ hasText: expected.secondary }).first()
+    : undefined;
+  if (viewportWidth >= 640) {
+    expect(await actionDomLabels(header.locator(".oc-header-actions")), `${label} DOM order at ${viewportWidth} px`)
+      .toEqual([...(expected.secondary ? [expected.secondary] : []), expected.menu, expected.primary]);
+    expect(Math.abs((primaryBox!.y + primaryBox!.height / 2) - (titleBox!.y + titleBox!.height / 2)), `${label} primary level with the title`)
+      .toBeLessThanOrEqual(titleBox!.height);
+    expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
+  } else {
+    expect(menuBox!.y, `${label} menu shares the title line`).toBeLessThan(titleBox!.y + titleBox!.height);
+    expect(menuBox!.y + menuBox!.height, `${label} menu shares the title line`).toBeGreaterThan(titleBox!.y);
+    expect(primaryBox!.y, `${label} primary is under the title line`).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
+    expect(primaryBox!.width, `${label} primary fills the header (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+      .toBeGreaterThanOrEqual(headerBox!.width - 2);
+    if (expected.secondary) {
+      await expect(secondary!, `${label} secondary is inside the menu, not a second bar`).toBeHidden();
+      await menu.click();
+      await expect(page.getByRole("menuitem", { name: expected.secondary, exact: true }), `${label} secondary menu item`).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeFocused();
+    }
+  }
+}
+
 async function expectActionsResponsive(
   container: Locator,
   buttons: Locator[],
@@ -1138,39 +1187,25 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
   await closeFooterBtn.click();
   await expect(drawer).toBeHidden();
 
-  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks New change full width and pairs Import CSV beside the compact menu.
+  // 2. PageHeader with a secondary, a primary and a MoreMenu (Changes): the secondary joins the menu below 640 px.
   await mockOperatorWorkspace(page);
   await page.goto("/changes");
   const changesHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Changes" }) });
-  const importCsvBtn = changesHeader.getByRole("button", { name: "Import CSV", exact: true });
-  const newChangeBtn = changesHeader.getByRole("button", { name: "New change", exact: true });
-  const changesMoreBtn = changesHeader.getByRole("button", { name: "More change register actions", exact: true });
-  await expect(importCsvBtn).toBeVisible();
-  await expect(newChangeBtn).toBeVisible();
-  await expect(changesMoreBtn).toBeVisible();
-  await expectRowWithMoreMenu(
-    changesHeader.locator(".oc-actions"),
-    [newChangeBtn, importCsvBtn],
-    changesMoreBtn,
-    ["New change", "Import CSV", "More change register actions"],
+  await expectHeaderActions(
+    changesHeader,
+    { primary: "New change", menu: "More change register actions", secondary: "Import CSV" },
     viewportWidth,
-    "Changes PageHeader (2 buttons + MoreMenu)",
+    "Changes PageHeader (secondary + primary + MoreMenu)",
   );
 
-  // 3. PageHeader with one button + MoreMenu (Incidents) stays on one row with menu compact.
+  // 3. PageHeader with one primary and a MoreMenu (Incidents): the title and the menu share a line, the primary has the next.
   await page.goto("/incidents");
   const incidentsHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Incidents" }) });
-  const recordIncidentBtn = incidentsHeader.getByRole("button", { name: "Record incident", exact: true });
-  const incidentsMoreBtn = incidentsHeader.getByRole("button", { name: "More incident actions", exact: true });
-  await expect(recordIncidentBtn).toBeVisible();
-  await expect(incidentsMoreBtn).toBeVisible();
-  await expectRowWithMoreMenu(
-    incidentsHeader.locator(".oc-actions"),
-    [recordIncidentBtn],
-    incidentsMoreBtn,
-    ["Record incident", "More incident actions"],
+  await expectHeaderActions(
+    incidentsHeader,
+    { primary: "Record incident", menu: "More incident actions" },
     viewportWidth,
-    "Incidents PageHeader (1 button + MoreMenu)",
+    "Incidents PageHeader (primary + MoreMenu)",
   );
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -1575,7 +1610,7 @@ test("RetireScopeDialog and FormDrawer keep focus and button identity on Cancel 
   await expect(formDrawer).toBeHidden();
 });
 
-test("VendorRecord nested Review questionnaire and More actions group stays on one row at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
+test("VendorRecord header keeps Review questionnaire reachable and More actions on the title line at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const tieringWithQuestions: Tiering = {
     ...vendorTiering,
@@ -1673,57 +1708,25 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
   await expect(tierDrawer).toBeHidden();
   await waitForFiniteAnimations(page);
 
-  const outerVendorActions = vendorHeader.locator(".oc-actions-stretched");
-  if (viewportWidth < 640) {
-    await outerVendorActions.evaluate((outerEl) => {
-      const holder = outerEl as HTMLElement & { __ocNestedWipes?: number; __ocWipeObs?: MutationObserver };
-      holder.__ocNestedWipes = 0;
-      const obs = new MutationObserver((records) => {
-        for (const record of records) {
-          if (
-            record.target !== outerEl
-            && record.target instanceof Element
-            && record.target.classList.contains("oc-actions")
-            && record.oldValue === "true"
-          ) {
-            holder.__ocNestedWipes = (holder.__ocNestedWipes ?? 0) + 1;
-          }
-        }
-      });
-      obs.observe(outerEl, {
-        subtree: true,
-        attributes: true,
-        attributeOldValue: true,
-        attributeFilter: ["data-oc-inline-with-compact"],
-      });
-      holder.__ocWipeObs = obs;
-    });
-  }
   releaseReload();
 
   const reviewQuestionnaireBtn = vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true });
   const vendorMoreBtn = vendorHeader.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true });
-  await expect(reviewQuestionnaireBtn).toBeVisible();
   await expect(vendorMoreBtn).toBeVisible();
-
-  const nestedVendorActions = vendorHeader.locator(".oc-actions .oc-actions");
-  await expect(nestedVendorActions).toHaveCount(1);
   if (viewportWidth < 640) {
-    await expect(nestedVendorActions).toHaveAttribute("data-oc-inline-with-compact", "true");
-    const nestedWipes = await outerVendorActions.evaluate((outerEl) => {
-      const holder = outerEl as HTMLElement & { __ocNestedWipes?: number; __ocWipeObs?: MutationObserver };
-      holder.__ocWipeObs?.disconnect();
-      return holder.__ocNestedWipes ?? 0;
-    });
-    expect(nestedWipes, "nested unstretched Actions must never wipe parent-owned data-oc-inline-with-compact").toBe(0);
-    await expectRowWithMoreMenu(
-      nestedVendorActions,
-      [reviewQuestionnaireBtn],
-      vendorMoreBtn,
-      ["Review questionnaire", `More actions for ${currentVendor.name}`],
-      viewportWidth,
-      "VendorRecord nested header group after setting tier",
-    );
+    // Below 640 px the link is an item of the menu, and the menu shares the title's line.
+    await expect(reviewQuestionnaireBtn).toHaveCount(0);
+    const [titleBox, menuBox] = await Promise.all([
+      vendorHeader.getByRole("heading", { level: 1 }).boundingBox(),
+      vendorMoreBtn.boundingBox(),
+    ]);
+    expect(menuBox!.y, "More actions shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
+    expect(menuBox!.y + menuBox!.height, "More actions shares the title line").toBeGreaterThan(titleBox!.y);
+    await vendorMoreBtn.click();
+    await expect(page.getByRole("menuitem", { name: "Review questionnaire", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  } else {
+    await expect(reviewQuestionnaireBtn).toBeVisible();
   }
 });
 
@@ -1808,7 +1811,7 @@ test("Vulnerabilities header recovers from list unavailable and typing in a Form
     });
   });
 
-  // 1. Vulnerabilities header recovers from list.unavailable and keeps [Add vulnerability][More actions] on one row.
+  // 1. Vulnerabilities header recovers from list.unavailable and keeps its actions in the shape page-header.md gives.
   await page.goto("/vulnerabilities");
   const vulnHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Vulnerabilities" }) });
   const addVulnBtn = vulnHeader.getByRole("button", { name: "Add vulnerability", exact: true });
@@ -1818,54 +1821,36 @@ test("Vulnerabilities header recovers from list unavailable and typing in a Form
   expect(vulnCalls).toBeGreaterThanOrEqual(2);
 
   if (viewportWidth < 640) {
-    const nestedVulnActions = vulnHeader.locator(".oc-actions .oc-actions").filter({
-      has: page.getByRole("button", { name: "Add vulnerability", exact: true }),
-    });
-    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
-    await expectRowWithMoreMenu(
-      nestedVulnActions,
-      [addVulnBtn],
-      vulnMoreBtn,
-      ["Add vulnerability", "More vulnerability register actions"],
+    await expectHeaderActions(
+      vulnHeader,
+      { primary: "Add vulnerability", menu: "More vulnerability register actions", secondary: "Import CSV" },
       viewportWidth,
       "Vulnerabilities header after list.unavailable recovery",
     );
 
-    // Also prove dynamically mounting nested <Actions> inside a stretched header across 768 -> 360.
+    // The header keeps its shape across 768 -> 360.
     await page.setViewportSize({ width: 768, height: 800 });
-    await expect(vulnHeader.locator(".oc-actions .oc-actions")).toHaveCount(0);
+    await expectHeaderActions(
+      vulnHeader,
+      { primary: "Add vulnerability", menu: "More vulnerability register actions" },
+      768,
+      "Vulnerabilities header at 768",
+    );
     await page.setViewportSize({ width: 360, height: 800 });
-    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
-    await expectRowWithMoreMenu(
-      nestedVulnActions,
-      [addVulnBtn],
-      vulnMoreBtn,
-      ["Add vulnerability", "More vulnerability register actions"],
+    await expectHeaderActions(
+      vulnHeader,
+      { primary: "Add vulnerability", menu: "More vulnerability register actions", secondary: "Import CSV" },
       360,
       "Vulnerabilities header after dynamic narrow mount",
     );
 
-    // Typing in the register search re-renders the header without churning data-oc-inline-with-compact.
-    await nestedVulnActions.evaluate((el) => {
-      const target = el as HTMLElement & { __ocAttrMutations?: number; __ocAttrObserver?: MutationObserver };
-      target.__ocAttrMutations = 0;
-      const obs = new MutationObserver((records) => {
-        target.__ocAttrMutations = (target.__ocAttrMutations ?? 0) + records.length;
-      });
-      obs.observe(el, { attributes: true, attributeFilter: ["data-oc-inline-with-compact"] });
-      target.__ocAttrObserver = obs;
-    });
+    // Typing in the register search re-renders the header without moving its actions.
+    const menuBeforeTyping = await vulnMoreBtn.boundingBox();
     const searchInput = page.getByRole("searchbox", { name: "Search", exact: true });
     await searchInput.click();
     await searchInput.pressSequentially("tls");
     await expect(searchInput).toHaveValue("tls");
-    const vulnAttrMutations = await nestedVulnActions.evaluate((el) => {
-      const target = el as HTMLElement & { __ocAttrMutations?: number; __ocAttrObserver?: MutationObserver };
-      target.__ocAttrObserver?.disconnect();
-      return target.__ocAttrMutations ?? 0;
-    });
-    expect(vulnAttrMutations, "parent re-renders must not churn data-oc-inline-with-compact").toBe(0);
-    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
+    expect(await vulnMoreBtn.boundingBox(), "typing in the search leaves the header actions in place").toEqual(menuBeforeTyping);
 
     // 2. Typing in a FormDrawer leaves the footer Actions observer and attribute stable.
     await page.goto("/program-scope");
