@@ -383,9 +383,16 @@ test("an active period date counts toward the toolbar's Filters button", async (
 
   await page.goto("/changes?from=2026-12-01");
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
-  await expect(
-    page.getByRole("search", { name: "Filter changes" }).getByRole("button", { name: "Filters (1)", exact: true }),
-  ).toBeVisible();
+  const filters = page.getByRole("search", { name: "Filter changes" }).getByRole("button", { name: "Filters (1)", exact: true });
+  await expect(filters).toBeVisible();
+
+  // Folded into the popover, the date fields show their labels; a hidden label is a 1 px box.
+  await filters.click();
+  for (const name of ["Period from (UTC)", "Period to (UTC)"]) {
+    await expect(page.getByLabel(name, { exact: true })).toBeVisible();
+    const label = await page.locator("label", { hasText: name }).boundingBox();
+    expect(label?.height ?? 0).toBeGreaterThan(1);
+  }
 });
 
 test("the change peek has no Time fact when an emergency change has no planned date", async ({ page }) => {
