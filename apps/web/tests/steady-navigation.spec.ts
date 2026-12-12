@@ -1092,7 +1092,7 @@ test(
     await expect(page.getByRole("link", { name: currentControl.title, exact: true })).toHaveCount(0);
     controlsGate = null;
     evidenceReturnGate.release.resolve();
-    await expect(registerTable.locator('time[datetime="2026-12-11"]')).toBeVisible();
+    await expect(registerTable.getByText("Current", { exact: true })).toBeVisible();
     await expect(registerTable.getByText("Never provided")).toHaveCount(0);
 
     // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
@@ -1159,7 +1159,7 @@ test(
     const newPeek = page.getByRole("dialog", { name: "Access reviews" });
     await expect(newPeek).toBeVisible();
     await relistGate.requested.promise;
-    await newPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+    await newPeek.getByRole("link", { name: "Open full record", exact: true }).click();
     await expect(page).toHaveURL(/\/controls\/13\?/);
 
     // Release the aborted/superseded relist gate, then hold the return read to /controls?q=backup.
