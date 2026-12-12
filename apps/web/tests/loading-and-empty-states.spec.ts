@@ -471,7 +471,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/intune-connection/IntuneNotice.tsx": { count: 6, reason: "Connector disconnected, run failure, permission, parameter, policy, and partial-run notices." },
   "src/iso27001-isms/ObjectiveDrawer.tsx": { count: 1, reason: "Objective optimistic-concurrency conflict error." },
   "src/iso27001-isms/RiskMethodDrawer.tsx": { count: 1, reason: "Risk method optimistic-concurrency conflict error." },
-  "src/iso27001-isms/RiskSnapshotDrawer.tsx": { count: 1, reason: "Missing snapshot 404 closeable error notice." },
   "src/iso27001-isms/SoaApproveDialog.tsx": { count: 2, reason: "Draft conflict error and missing exclusion justification warning." },
   "src/iso27001-isms/SoaEntryDrawer.tsx": { count: 2, reason: "Draft conflict error and suggested-exclusion confirmation warning." },
   "src/jamf-pro-connection/JamfProNotice.tsx": { count: 5, reason: "Connector disconnected, run failure, privilege, credential, and parameter notices." },
