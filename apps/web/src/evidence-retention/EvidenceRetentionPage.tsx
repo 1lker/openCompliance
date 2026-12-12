@@ -272,13 +272,7 @@ export default function EvidenceRetentionPage({
       onChange={(value) => updateRoute({ tab: value as RetentionTab })}
       aria-label="Evidence retention sections"
     >
-      <Tab
-        id={`${tabIdPrefix}-tab-rules`}
-        value="rules"
-        label="Rules"
-        panelId={panelId}
-        endContent={tabCount(overview?.rules.filter((rule) => rule.retentionDays !== null).length)}
-      />
+      <Tab id={`${tabIdPrefix}-tab-rules`} value="rules" label="Rules" panelId={panelId} />
       <Tab id={`${tabIdPrefix}-tab-preview`} value="preview" label="Deletion preview" panelId={panelId} />
       <Tab
         id={`${tabIdPrefix}-tab-holds`}
@@ -301,7 +295,15 @@ export default function EvidenceRetentionPage({
     ? `${preview.eligibleCount.toLocaleString()} eligible · ${preview.heldCount.toLocaleString()} held`
     : undefined;
 
-  const toolbar = route.tab === "preview" ? (
+  const classCount = overview?.rules.length ?? 0;
+  const ruleCount = overview?.rules.filter((rule) => rule.retentionDays !== null).length ?? 0;
+  const rulesFilterCount = overview
+    ? `${classCount.toLocaleString()} ${classCount === 1 ? "class" : "classes"} · ${ruleCount.toLocaleString()} with a rule`
+    : undefined;
+
+  const toolbar = route.tab === "rules" ? (
+    rulesFilterCount ? <FilterBar count={rulesFilterCount} /> : undefined
+  ) : route.tab === "preview" ? (
     <FilterBar label="Filter deletion preview" count={previewFilterCount}>
       <FilterSelector
         label="Evidence class"

@@ -532,7 +532,7 @@ test(
   },
 );
 
-test("the Rules, Legal holds and Deletion log tabs count what the server totals say, not the rows that loaded", async ({ page }) => {
+test("the Legal holds and Deletion log tabs count what the server totals say, not the rows that loaded, and the rules list says how many classes have a rule", async ({ page }) => {
   await routeBaseSession(page, fullOperator);
   const rules = unsetRules().map((rule, index) => (index < 3 ? { ...rule, retentionDays: 365 } : rule));
   await page.route("**/api/retention/overview", (route) =>
@@ -593,7 +593,8 @@ test("the Rules, Legal holds and Deletion log tabs count what the server totals 
 
   // Three of the four classes have a period; the other 28 holds and 22 deletions are on pages not loaded yet.
   await page.goto("/evidence-retention");
-  await expect(page.getByRole("tab", { name: /^Rules\s*3$/ })).toBeVisible();
+  await expect(page.getByText("4 classes · 3 with a rule")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Rules", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: /^Legal holds\s*31$/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: /^Deletion log\s*47$/ })).toBeVisible();
 
