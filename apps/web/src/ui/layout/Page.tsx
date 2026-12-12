@@ -317,8 +317,25 @@ export function Page({
   const isRecord = type === "record";
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!scrollEl || effectiveType === "split" || isAutoHeight) {
+      setIsScrolled(false);
+      return;
+    }
+    const syncScrolled = () => {
+      const next = scrollEl.scrollTop > 0;
+      setIsScrolled((prev) => (prev === next ? prev : next));
+    };
+    syncScrolled();
+    scrollEl.addEventListener("scroll", syncScrolled, { passive: true });
+    return () => {
+      scrollEl.removeEventListener("scroll", syncScrolled);
+    };
+  }, [scrollEl, effectiveType, isAutoHeight]);
 
   useEffect(() => {
     if (!bodyEl || !scrollEl || effectiveType === "split" || isAutoHeight) {
@@ -447,11 +464,18 @@ export function Page({
     </VStack>
   ) : (recordDescription ?? facts);
 
+  const headerClassName = [
+    "oc-layout-header",
+    isFullBleedTabs ? "oc-page-header-bleed" : undefined,
+    isScrolled ? "oc-layout-header-scrolled" : undefined,
+  ].filter(Boolean).join(" ");
+
   const headerSlot = showHeader ? (
     <LayoutHeader
       padding={6}
       paddingBlockEnd={3}
-      className={isFullBleedTabs ? "oc-page-header-bleed" : undefined}
+      className={headerClassName}
+      data-oc-scrolled={isScrolled ? "true" : undefined}
     >
       <VStack gap={4}>
         <PageHeader
