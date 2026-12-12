@@ -423,7 +423,7 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
   }
 });
 
-test("distinguishes an empty control activity page when older workspace pages exist and keeps loaded rows under Retry on a failed page turn", async ({ page }) => {
+test("pages through server-filtered control activity and keeps loaded rows under Retry on a failed page turn", async ({ page }) => {
   const control = makeControl({ id: "12", title: "Approve production releases", revision: 2 });
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -441,10 +441,10 @@ test("distinguishes an empty control activity page when older workspace pages ex
           events: [
             makeActivityEvent({
               id: "501",
-              controlId: "999",
-              controlTitle: "Unrelated control",
-              controlRevision: 1,
-              kind: "control_created",
+              controlId: control.id,
+              controlTitle: control.title,
+              controlRevision: 2,
+              kind: "control_revised",
               recordedAt: "2026-12-03T10:00:00Z",
             }),
           ],
@@ -496,25 +496,28 @@ test("distinguishes an empty control activity page when older workspace pages ex
   const activity = page.getByRole("region", { name: "Control activity", exact: true });
   await expect(activity).toBeVisible();
 
-  // Page 1 has no matching events while older pages exist: pagination still advances to page 2.
+  // Page 1 holds this control's newest event and the server says older pages exist.
+  const table = activity.getByRole("table");
+  await expect(table).toContainText("3 Dec 2026");
   const pagination = activity.getByRole("navigation", { name: "Control activity pages" });
   const nextButton = pagination.getByRole("button", { name: /next/i });
   await expect(nextButton).toBeEnabled();
 
-  // Page 2 shows matching control activity.
+  // Page 2 replaces page 1's rows.
   await nextButton.click();
-  await expect(activity.getByRole("table")).toContainText("Revision 2");
+  await expect(table).toContainText("2 Dec 2026");
+  await expect(table).not.toContainText("3 Dec 2026");
 
   // Page 3 fails: page 2's loaded rows remain visible under a banner with Retry.
   await nextButton.click();
   const retryButton = activity.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
-  await expect(activity.getByRole("table")).toContainText("Revision 2");
+  await expect(table).toContainText("2 Dec 2026");
 
   // Retrying loads page 3 and clears the failure banner.
   failPageThree = false;
   await retryButton.click();
-  await expect(activity.getByRole("table")).toContainText("Revision 1");
+  await expect(table).toContainText("1 Dec 2026");
   await expect(retryButton).toHaveCount(0);
 });
 
