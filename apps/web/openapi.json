@@ -42859,7 +42859,7 @@
           {
             "name": "state",
             "in": "query",
-            "description": "Comma-separated lifecycle states: draft, in_review, changes_requested, approved, in_force, superseded, retired",
+            "description": "Comma-separated lifecycle states: draft, in_review, changes_requested, approved, in_force, superseded, retired. in_force matches every policy with an in-force revision even when a newer draft exists.",
             "required": false,
             "schema": {
               "type": "string"
@@ -118691,6 +118691,13 @@
               "null"
             ]
           },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Distinct owners across all policies in the workspace, for the register Owner filter."
+          },
           "policies": {
             "type": "array",
             "items": {
@@ -118873,6 +118880,13 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "editedByMemberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Members who edited this draft revision in place, in addition to the original author."
           },
           "policyId": {
             "type": "string"

@@ -24710,6 +24710,8 @@ export interface components {
         PolicyPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
+            /** @description Distinct owners across all policies in the workspace, for the register Owner filter. */
+            owners?: components["schemas"]["PersonRef"][];
             policies: components["schemas"]["PolicySummary"][];
         };
         PolicyPart: {
@@ -24771,6 +24773,8 @@ export interface components {
             /** @description The author by display name. */
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
+            /** @description Members who edited this draft revision in place, in addition to the original author. */
+            editedByMemberIds?: string[];
             policyId: string;
             publication: null | components["schemas"]["PolicyPublication"];
             review: null | components["schemas"]["PolicyReview"];
@@ -66099,7 +66103,7 @@ export interface operations {
                 before?: string;
                 /** @description Case-insensitive text search across policy titles */
                 q?: string;
-                /** @description Comma-separated lifecycle states: draft, in_review, changes_requested, approved, in_force, superseded, retired */
+                /** @description Comma-separated lifecycle states: draft, in_review, changes_requested, approved, in_force, superseded, retired. in_force matches every policy with an in-force revision even when a newer draft exists. */
                 state?: string;
                 /** @description Comma-separated owner member IDs */
                 owner?: string;

@@ -104,7 +104,11 @@ impl Schedule {
     }
 }
 
-fn reschedule_digest(policy_id: i64, revision: i32, schedule: Schedule) -> Result<[u8; 32], AppError> {
+fn reschedule_digest(
+    policy_id: i64,
+    revision: i32,
+    schedule: Schedule,
+) -> Result<[u8; 32], AppError> {
     let bytes = serde_json::to_vec(&serde_json::json!({
         "policyId": policy_id,
         "revision": revision,

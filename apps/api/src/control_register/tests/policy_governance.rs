@@ -1894,7 +1894,13 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
         "content": "Rev 2 initial by Alice.",
         "changeClass": "material"
     });
-    let (status, rev2) = call(&app, &revisions_path, Some(&alice), Some(rev2_create.clone())).await;
+    let (status, rev2) = call(
+        &app,
+        &revisions_path,
+        Some(&alice),
+        Some(rev2_create.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{rev2}");
     let (status, rev2_edited) = call(
         &app,
@@ -2186,7 +2192,10 @@ async fn review_date_explicit_always_wins_and_interval_computes_only_without_one
             .find(|(id, _, _)| id == pid)
             .and_then(|(_, d, _)| d.map(|day| day.to_string()))
     };
-    assert_eq!(find_next(linked_before, &pol_a_id).as_deref(), Some(day_90.as_str()));
+    assert_eq!(
+        find_next(linked_before, &pol_a_id).as_deref(),
+        Some(day_90.as_str())
+    );
     assert_eq!(
         find_next(linked_before, &pol_b_id).as_deref(),
         Some(expected_twelve.as_str())
@@ -2311,7 +2320,7 @@ async fn migration_0218_preserves_existing_explicit_review_dates() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reschedule_keeps_original_publisher_and_request_records_append_only_rows_and_validates_year()
-{
+ {
     let pool = database().await;
     let app = router(&pool);
     let workspace = access::random_token().unwrap();
@@ -2651,7 +2660,7 @@ async fn post_publication_revision_requires_change_class() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn policy_list_filters_state_in_force_and_draft_review_buckets_csv_validation_owners_and_paging()
-{
+ {
     let pool = database().await;
     let app = router(&pool);
     let workspace = access::random_token().unwrap();
@@ -2938,7 +2947,8 @@ async fn policy_list_filters_state_in_force_and_draft_review_buckets_csv_validat
         "owner=BAD%20ID!",
         &format!("owner={too_many_owners}"),
     ] {
-        let (status, bad) = call(&app, &format!("{POLICIES}?{bad_query}"), Some(&alice), None).await;
+        let (status, bad) =
+            call(&app, &format!("{POLICIES}?{bad_query}"), Some(&alice), None).await;
         assert_eq!(
             (status, bad),
             (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),

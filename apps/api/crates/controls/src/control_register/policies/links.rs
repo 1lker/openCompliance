@@ -1129,7 +1129,13 @@ pub async fn for_controls_on_for_test(
                 control,
                 standings
                     .into_iter()
-                    .map(|standing| (standing.policy_id, standing.next_review_on, standing.review_due))
+                    .map(|standing| {
+                        (
+                            standing.policy_id,
+                            standing.next_review_on,
+                            standing.review_due,
+                        )
+                    })
                     .collect(),
             )
         })

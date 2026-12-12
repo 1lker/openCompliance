@@ -988,7 +988,10 @@ async fn non_participant_acknowledgement_cross_workspace_deactivated_and_revoked
         .execute(&pool)
         .await
         .unwrap();
-    let sign_in_required = (StatusCode::UNAUTHORIZED, json!({"error": "sign_in_required"}));
+    let sign_in_required = (
+        StatusCode::UNAUTHORIZED,
+        json!({"error": "sign_in_required"}),
+    );
     assert_eq!(call(&app, MINE, Some(&rev_a), None).await, sign_in_required);
     assert_eq!(
         call(&app, &format!("{MINE}/{rev_aid}"), Some(&rev_a), None).await,
