@@ -177,6 +177,7 @@ export function ChangeDocumentPeek({
       isStorageSetUp={limits !== null}
       isRetrying={reloading || loadingMoreVersions}
       isLoadingMoreVersions={loadingMoreVersions}
+      updateDocumentTitle={false}
       onClose={onClose}
       onRetry={handleRetry}
       onLoadMoreVersions={() => void loadMoreVersions()}

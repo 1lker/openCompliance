@@ -31,7 +31,6 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { DueText } from "../ui/status/DueText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
 import {
@@ -91,15 +90,13 @@ function renderStateCell(record: ChangeRecord) {
     && record.approvedAt === null
     && record.emergencyApprovalStatus !== "not_applicable";
   if (needsEmergencyReviewNote) {
-    return record.emergencyApprovalDueAt ? (
-      <DueText
-        date={record.emergencyApprovalDueAt}
-        state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-      />
-    ) : (
+    return (
       <EmergencyApprovalStatusText
         status={record.emergencyApprovalStatus}
-        dueAt={null}
+        dueAt={record.emergencyApprovalDueAt}
+        detail={record.emergencyApprovalDueAt
+          ? <>due <DateText value={record.emergencyApprovalDueAt} /></>
+          : undefined}
       />
     );
   }
@@ -461,10 +458,11 @@ export default function ChangeRegisterView({
     : undefined;
 
   const hasEmergencyRows = rows.some((item) => item.changeType === "emergency");
+  const hasConfiguredWindow = list.settings?.emergencyApprovalWindowHours != null;
   const showWindowNotice = Boolean(
     !isEmptyRegister
     && list.settings
-    && (list.settings.emergencyApprovalWindowHours !== null || hasEmergencyRows),
+    && (hasConfiguredWindow || (canManage && hasEmergencyRows)),
   );
   const windowDescription = showWindowNotice && list.settings
     ? list.settings.emergencyApprovalWindowHours !== null
@@ -765,12 +763,7 @@ export default function ChangeRegisterView({
     >
       <ContentStack>
         {windowDescription && (
-          <InlineRow vAlign="center">
-            <Text type="supporting" color="secondary">{windowDescription}</Text>
-            {canManage && list.settings?.emergencyApprovalWindowHours === null && (
-              <Button label="Configure window" variant="secondary" onClick={() => setSettingsOpen(true)} />
-            )}
-          </InlineRow>
+          <Text type="supporting" color="secondary">{windowDescription}</Text>
         )}
 
         {list.status === "error" && list.items && (

@@ -45,6 +45,7 @@ import {
   canApproveChangeIndependently,
   canApproveChanges,
   canCloseChange,
+  canCreateChange,
   canEditChange,
   canImplementChange,
   canManageChanges,
@@ -77,7 +78,7 @@ import {
   CHANGE_TYPE_LABELS,
   effectiveChecklist,
 } from "./constants";
-import { useChangeMutationsSync, useChangeRecordQuery, useHasOtherChangeApprover } from "./queries";
+import { useChangeMutationsSync, useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
 import {
   buildChangeRecordSearch,
   changeRegisterHref,
@@ -217,13 +218,12 @@ function renderImplementationApproval(record: ChangeRecord) {
             Rejected <DateText value={record.rejectedAt} withTime />
             {record.rejectedBy ? ` by ${personName(record.rejectedBy)}` : ""}
           </Text>
-        ) : record.emergencyApprovalDueAt ? (
-          <DueText
-            date={record.emergencyApprovalDueAt}
-            state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-            size="supporting"
-          />
-        ) : null}
+        ) : record.emergencyApprovalDueAt
+          && (record.emergencyApprovalStatus === "pending" || record.emergencyApprovalStatus === "overdue") ? (
+            <Text type="supporting" color="secondary">
+              Due <DateText value={record.emergencyApprovalDueAt} withTime />
+            </Text>
+          ) : null}
       </ItemLines>
     );
   }
@@ -443,6 +443,11 @@ export default function ChangeRecordPage({
     change?.requesterMemberId ?? null,
     needsApproverCheck,
   );
+  const systemsQuery = useChangeSystemsQuery(
+    access,
+    Boolean(change && !change.systemScopeEntryId && canCreateChange(access) && access.workspaceId !== "demo"),
+  );
+  const hasInScopeSystems = systemsQuery.data !== undefined ? systemsQuery.data.length > 0 : undefined;
   useRecordTitle(change?.title);
   useEffect(() => {
     setOpenDocumentId(null);
@@ -571,7 +576,7 @@ export default function ChangeRecordPage({
     });
   }
 
-  const checklist = effectiveChecklist(record);
+  const checklist = effectiveChecklist(record, hasInScopeSystems);
   const completedChecklist = checklist.filter(Boolean).length;
   const evidenceCount = detail.evidenceDocuments.length;
   const historyCount = detail.history.length;

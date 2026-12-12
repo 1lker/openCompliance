@@ -43,6 +43,7 @@ export type ChangeHistoryAction =
   | "implemented"
   | "implemented_without_approval"
   | "closed"
+  | "closed_without_approval"
   | "imported"
   | "api_recorded";
 

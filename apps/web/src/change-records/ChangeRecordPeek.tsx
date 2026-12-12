@@ -18,6 +18,7 @@ import {
   canApproveChangeIndependently,
   canApproveChanges,
   canCloseChange,
+  canCreateChange,
   canEditChange,
   canImplementChange,
   canManageChanges,
@@ -37,7 +38,7 @@ import {
   CHANGE_TYPE_LABELS,
   effectiveChecklist,
 } from "./constants";
-import { useChangeRecordQuery, useHasOtherChangeApprover } from "./queries";
+import { useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
 import { changeRecordHref, type ChangeRegisterRoute } from "./route";
 import type { ChangeRecord } from "./types";
 
@@ -86,6 +87,11 @@ export function ChangeRecordPeek({
     record?.requesterMemberId ?? null,
     needsApproverCheck,
   );
+  const systemsQuery = useChangeSystemsQuery(
+    access,
+    Boolean(isOpen && record && !record.systemScopeEntryId && canCreateChange(access) && access.workspaceId !== "demo"),
+  );
+  const hasInScopeSystems = systemsQuery.data !== undefined ? systemsQuery.data.length > 0 : undefined;
   const soloEmergencyClose = otherApprover === "none";
 
   const primary = record ? resolveChangePrimaryAction(access, record, soloEmergencyClose) : null;
@@ -144,7 +150,7 @@ export function ChangeRecordPeek({
     ? `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]}`
     : "Change record";
 
-  const checklistDone = record ? effectiveChecklist(record).filter(Boolean).length : 0;
+  const checklistDone = record ? effectiveChecklist(record, hasInScopeSystems).filter(Boolean).length : 0;
   const evidenceCount = detail?.evidenceDocuments.length ?? record?.evidenceDocumentCount ?? 0;
   const historyCount = detail?.history.length ?? null;
   const historyHasMore = Boolean(detail?.nextHistoryBefore);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { CHANGE_CATEGORY_LABELS, emptyChecklist } from "../src/change-records/constants";
+import { CHANGE_CATEGORY_LABELS, effectiveChecklist, emptyChecklist } from "../src/change-records/constants";
 import type {
   ChangeEvidenceDocument,
   ChangeHistoryEvent,
@@ -154,6 +154,7 @@ interface WorkflowApiOptions {
   failFirstApproveAsSelfApproval?: boolean;
   documentPages?: Record<string, { documents: EvidenceDocument[]; nextBefore: string | null }>;
   approverMemberIds?: string[];
+  systems?: ChangeSystemChoice[];
 }
 
 /** Stateful mock backend covering all change-record lifecycle, CSV import, system, and document routes. */
@@ -314,8 +315,9 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
     });
   });
 
+  const activeSystems = options.systems ?? systemsFixture;
   await page.route(/\/api\/changes\/systems(?:\?|$)/, (route) => route.fulfill({
-    json: { access: currentAccess, systems: systemsFixture, nextAfter: null },
+    json: { access: currentAccess, systems: activeSystems, nextAfter: null },
   }));
 
   await page.route(/\/api\/changes\/settings(?:\?|$)/, (route) => {
@@ -586,7 +588,20 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
       updatedAt: "2026-12-06T14:00:00Z",
     };
     changes.set(id, updated);
-    pushHistory(id, "closed", existing.state, "closed", closeNote, updated.updatedAt);
+    const historyNote = isUnapprovedEmergency
+      ? [
+        "Follow-up approval waived: no other active approver existed in the workspace at close time.",
+        closeNote,
+      ].filter(Boolean).join("\n\n")
+      : closeNote;
+    pushHistory(
+      id,
+      isUnapprovedEmergency ? "closed_without_approval" : "closed",
+      existing.state,
+      "closed",
+      historyNote,
+      updated.updatedAt,
+    );
     return route.fulfill({ json: { access: currentAccess, change: updated } });
   });
 
@@ -616,7 +631,7 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
         return route.fulfill({ status: 409, json: { error: "emergency_type_permanent" } });
       }
       const systemId = typeof body.systemScopeEntryId === "string" ? body.systemScopeEntryId : null;
-      const sys = systemsFixture.find((entry) => entry.id === systemId) ?? null;
+      const sys = activeSystems.find((entry) => entry.id === systemId) ?? null;
       const updated: ChangeRecord = {
         ...existing,
         title: String(body.title ?? existing.title),
@@ -654,7 +669,7 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
       const id = String(nextId);
       nextId += 1;
       const systemId = typeof body.systemScopeEntryId === "string" ? body.systemScopeEntryId : null;
-      const sys = systemsFixture.find((entry) => entry.id === systemId) ?? null;
+      const sys = activeSystems.find((entry) => entry.id === systemId) ?? null;
       const changeType = String(body.changeType ?? "normal") as ChangeRecord["changeType"];
       const submitNow = body.submit === true;
       const state: ChangeRecord["state"] = submitNow
@@ -1392,7 +1407,9 @@ test("sole operator can close an implemented unapproved emergency change while a
     initialChanges: [emergencyRecord],
     approverMemberIds: ["priya-shah", "alex-kim"],
   });
+  const approversCheck = page.waitForResponse((res) => res.url().includes("/api/workspace/members") && res.ok());
   await page.goto("/changes/110");
+  await approversCheck;
   await expect(page.getByRole("heading", { level: 1, name: emergencyRecord.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Close without approval", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close change", exact: true })).toHaveCount(0);
@@ -1431,4 +1448,79 @@ test("sole operator can close an implemented unapproved emergency change while a
   const implRegion = page.getByRole("region", { name: "Implementation record" });
   await expect(implRegion.getByText("Implemented without approval", { exact: true })).toBeVisible();
   await expect(implRegion.getByText("Closed", { exact: true })).toHaveCount(0);
+
+  // History tab renders the sole-operator waiver entry alongside the closer and their closure note.
+  await page.getByRole("tab", { name: /History/ }).click();
+  const historyList = page.getByRole("list", { name: "Change history" });
+  await expect(historyList.getByText("Closed without approval", { exact: true })).toBeVisible();
+  await expect(historyList.getByText(/Confirmed isolation remained stable after incident\./)).toBeVisible();
+});
+
+test("checklist step 1 requires an affected system only when the workspace has in-scope systems", async ({ page }) => {
+  const withoutSystem = makeChange({
+    id: "111",
+    title: "Rotate edge wildcard key",
+    description: "Renew expiring edge TLS certificate.",
+    systemScopeEntryId: null,
+    systemName: null,
+    systemKind: null,
+    riskImpactNote: "",
+    testingNote: "",
+    rollbackPlan: "",
+    checklist: [false, false, false, false, false, false],
+  });
+  const withSystem = makeChange({
+    ...withoutSystem,
+    id: "112",
+    title: "Rotate edge wildcard key with target system",
+    systemScopeEntryId: "10",
+    systemName: "Production AWS Account",
+    systemKind: "environment",
+    checklist: [true, false, false, false, false, false],
+  });
+  const emptyDescNoSystem = makeChange({
+    ...withoutSystem,
+    id: "113",
+    title: "Draft missing description",
+    description: "",
+    checklist: [false, false, false, false, false, false],
+  });
+
+  // Client helper agrees across both workspace states and empty-description edge cases.
+  expect(effectiveChecklist(withoutSystem, true)[0]).toBe(false);
+  expect(effectiveChecklist(withSystem, true)[0]).toBe(true);
+  expect(effectiveChecklist(withoutSystem, false)[0]).toBe(true);
+  expect(effectiveChecklist(emptyDescNoSystem, false)[0]).toBe(false);
+  expect(effectiveChecklist({ ...withSystem, description: "" }, true)[0]).toBe(false);
+
+  // 1. Workspace WITH in-scope systems: missing target system leaves step 1 Not completed; recording a system completes it.
+  await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [withoutSystem, withSystem],
+    systems: systemsFixture,
+  });
+  const systemsWithEntries = page.waitForResponse((res) => res.url().includes("/api/changes/systems") && res.ok());
+  await page.goto("/changes/111");
+  await systemsWithEntries;
+  const checklist = page.getByRole("list", { name: "Approval and rollback checklist" });
+  await expect(checklist.getByRole("listitem").nth(0).getByText("Not completed", { exact: true })).toBeVisible();
+
+  await page.goto("/changes/112");
+  await expect(checklist.getByRole("listitem").nth(0).getByText("Completed", { exact: true })).toBeVisible();
+
+  // 2. Workspace with NO in-scope systems: System field is disabled, so step 1 completes with title + description alone,
+  // while an empty description stays Not completed.
+  await page.unrouteAll();
+  await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [withoutSystem, emptyDescNoSystem],
+    systems: [],
+  });
+  const emptySystems = page.waitForResponse((res) => res.url().includes("/api/changes/systems") && res.ok());
+  await page.goto("/changes/111");
+  await emptySystems;
+  await expect(checklist.getByRole("listitem").nth(0).getByText("Completed", { exact: true })).toBeVisible();
+
+  await page.goto("/changes/113");
+  await expect(checklist.getByRole("listitem").nth(0).getByText("Not completed", { exact: true })).toBeVisible();
 });

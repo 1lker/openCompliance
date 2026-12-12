@@ -436,6 +436,7 @@ export function DocumentPeek({
   isStorageSetUp,
   isRetrying,
   isLoadingMoreVersions,
+  updateDocumentTitle = true,
   onClose,
   onPrevious,
   onNext,
@@ -454,6 +455,8 @@ export function DocumentPeek({
   isStorageSetUp: boolean;
   isRetrying: boolean;
   isLoadingMoreVersions: boolean;
+  /** Sets the browser tab title to the open document. Pass `false` when peeking over another record page. */
+  updateDocumentTitle?: boolean;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -474,7 +477,7 @@ export function DocumentPeek({
   const [pinningToControl, setPinningToControl] = useState(false);
 
   if (detail.kind === "ready") lastTitle.current = detail.value.document.title;
-  useRecordTitle(detail.kind === "ready" ? detail.value.document.title : undefined);
+  useRecordTitle(updateDocumentTitle && detail.kind === "ready" ? detail.value.document.title : undefined);
 
   const readyDetail = detail.kind === "ready" ? detail.value : null;
   const readyDocumentId = readyDetail?.document.id ?? null;

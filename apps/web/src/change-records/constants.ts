@@ -130,6 +130,7 @@ export const CHANGE_HISTORY_ACTION_LABELS: Record<ChangeHistoryAction, string> =
   implemented: "Recorded implementation",
   implemented_without_approval: "Implemented without approval",
   closed: "Closed change",
+  closed_without_approval: "Closed without approval",
   imported: "Imported from CSV",
   api_recorded: "Recorded via automation API",
 };
@@ -142,7 +143,8 @@ export const CHANGE_SYSTEM_KIND_LABELS: Record<ChangeSystemKind, string> = {
 
 /**
  * Six-step change management checklist. Steps 1–3 derive from the recorded fields
- * (title/description, risk/impact note, testing note and rollback plan);
+ * (title, description and affected system when the workspace has in-scope systems;
+ * risk/impact note; testing note and rollback plan);
  * steps 4–6 reflect recorded approval, implementation and closure stages on the record.
  */
 export const CHANGE_CHECKLIST_STEPS: readonly string[] = [
@@ -160,7 +162,8 @@ export function emptyChecklist(): boolean[] {
 
 /**
  * Derives the effective 6-step checklist state for a change record:
- * - Step 1 is complete when title and description are recorded.
+ * - Step 1 is complete when title, description and affected system are recorded (or title and
+ *   description alone when the workspace has no in-scope systems, matching SQL derivation).
  * - Step 2 is complete when a risk and impact note is recorded.
  * - Step 3 is complete when both testing note and rollback plan are recorded.
  * - Step 4 is complete once an approval is recorded (or for a pre-approved standard change).
@@ -172,6 +175,8 @@ export function effectiveChecklist(
     ChangeRecord,
     | "title"
     | "description"
+    | "systemScopeEntryId"
+    | "checklist"
     | "riskImpactNote"
     | "testingNote"
     | "rollbackPlan"
@@ -181,8 +186,15 @@ export function effectiveChecklist(
     | "implementedAt"
     | "closedAt"
   >,
+  hasInScopeSystems?: boolean,
 ): boolean[] {
-  const basicsRecorded = record.title.trim().length > 0 && record.description.trim().length > 0;
+  const hasSystem = Boolean(record.systemScopeEntryId?.trim());
+  const systemRecordedOrExempt = hasInScopeSystems !== undefined
+    ? hasSystem || !hasInScopeSystems
+    : hasSystem || Boolean(record.checklist?.[0]);
+  const basicsRecorded = record.title.trim().length > 0
+    && record.description.trim().length > 0
+    && systemRecordedOrExempt;
   const riskImpactRecorded = Boolean(record.riskImpactNote?.trim());
   const testingAndRollbackRecorded = Boolean(record.testingNote?.trim()) && Boolean(record.rollbackPlan?.trim());
   const approved = record.approvedAt !== null
