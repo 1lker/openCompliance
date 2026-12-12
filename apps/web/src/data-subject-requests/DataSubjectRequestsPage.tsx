@@ -50,6 +50,7 @@ import {
   dsrDisplayTitle,
   dsrFullTitle,
   intakeChannelLabel,
+  isIdentityVerifiedForAcceptance,
   outcomeLabel,
   processingRoleLabel,
   queueStateLabel,
@@ -322,12 +323,14 @@ export function DataSubjectRequestsPage({
       <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
       <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
       <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
-      <InlineFact>
-        <InlineRow as="span" wrap="nowrap">
-          Verification
-          <DsrVerificationText status={row.identityVerificationStatus} />
-        </InlineRow>
-      </InlineFact>
+      {!isIdentityVerifiedForAcceptance(row.identityVerificationStatus) && (
+        <InlineFact>
+          <InlineRow as="span" wrap="nowrap">
+            Verification
+            <DsrVerificationText status={row.identityVerificationStatus} />
+          </InlineRow>
+        </InlineFact>
+      )}
     </InlineFacts>
   );
 

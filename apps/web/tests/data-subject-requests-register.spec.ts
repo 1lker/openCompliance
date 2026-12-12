@@ -301,28 +301,43 @@ const unableToVerifyRow = makeSummary({
   effectiveDueOn: "2026-12-20",
 });
 
-test("shows each request's identity verification as a labelled status mark in its row", { tag: "@narrow" }, async ({ page }) => {
+test("a request row shows identity verification as a labelled status mark only while it needs work", { tag: "@narrow" }, async ({ page }) => {
+  const states = [
+    { status: "requested", form: "plain", word: "Requested" },
+    { status: "pending", form: "plain", word: "Pending" },
+    { status: "unable_to_verify", form: "attention", word: "Unable to verify" },
+    { status: "verified", form: null, word: "Verified" },
+    { status: "not_needed", form: null, word: "Not needed" },
+  ] as const;
+  const rows = states.map((state, index) =>
+    makeSummary({
+      id: String(200 + index),
+      requesterRef: `DSR-2026-02${index}`,
+      identityVerificationStatus: state.status,
+      queueState: "on_track",
+    }),
+  );
   await mockSession(page, privacyOperator);
   await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
-    route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, unableToVerifyRow]) }),
+    route.fulfill({ json: makePage(privacyOperator, rows, { total: rows.length }) }),
   );
 
   await page.goto("/data-subject-requests");
   const table = page.getByRole("table", { name: "Data subject requests" });
-  const rowOf = (reference: string) =>
-    table.getByRole("row").filter({ has: page.getByRole("link", { name: new RegExp(reference) }) });
 
-  const verified = rowOf("DSR-2026-001");
-  await expect(verified.locator('[data-status-form="done"]', { hasText: "Verified" })).toHaveCount(1);
-  await expect(verified).toContainText(/Verification\s*Verified/);
-
-  const requested = rowOf("DSR-2026-002");
-  await expect(requested.locator('[data-status-form="plain"]', { hasText: "Requested" })).toHaveCount(1);
-  await expect(requested).toContainText(/Verification\s*Requested/);
-
-  const unable = rowOf("DSR-2026-004");
-  await expect(unable.locator('[data-status-form="attention"]', { hasText: "Unable to verify" })).toHaveCount(1);
-  await expect(unable).toContainText(/Verification\s*Unable to verify/);
+  for (const [index, state] of states.entries()) {
+    const row = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: new RegExp(`DSR-2026-02${index}`) }) });
+    await expect(row).toBeVisible();
+    if (state.form) {
+      await expect(row.locator(`[data-status-form="${state.form}"]`, { hasText: state.word })).toHaveCount(1);
+      await expect(row).toContainText(new RegExp(`Verification\\s*${state.word}`));
+    } else {
+      await expect(row).not.toContainText("Verification");
+      await expect(row).not.toContainText(state.word);
+    }
+  }
 });
 
 test("the Verification filter narrows the register and the API query, and Clear filters restores it", async ({ page }) => {
