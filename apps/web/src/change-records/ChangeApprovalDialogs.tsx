@@ -681,7 +681,6 @@ function RejectChangeDialogContent({
       <FormLayout defaultOptionality="required">
         <TextArea
           label="Rejection reason"
-          description="Explain why the change is not approved. Recorded in the history."
           value={reason}
           rows={3}
           hasAutoFocus

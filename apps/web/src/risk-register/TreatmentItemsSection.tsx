@@ -521,7 +521,6 @@ export default function TreatmentItemsSection({
     return (
       <Link
         href={controlHref(item.controlId)}
-        hasUnderline
         onClick={onPeekControl ? (event) => {
           if (!isPlainLinkClick(event)) return;
           event.preventDefault();
@@ -561,7 +560,7 @@ export default function TreatmentItemsSection({
       width: proportional(2.5, { minWidth: 160 }),
       renderCell: (item) => (
         <TightStack>
-          <Text weight="semibold">{item.title}</Text>
+          <Text>{item.title}</Text>
           {item.description && <Text color="secondary">{item.description}</Text>}
         </TightStack>
       ),
@@ -637,7 +636,6 @@ export default function TreatmentItemsSection({
                 canOpenControls ? (
                   <Link
                     href={controlHref(item.controlId)}
-                    hasUnderline
                     onClick={onPeekControl ? (event) => {
                       if (!isPlainLinkClick(event)) return;
                       event.preventDefault();
@@ -667,7 +665,7 @@ export default function TreatmentItemsSection({
   const addAction = canManage ? (
     <Button
       label="Add treatment item"
-      variant="secondary"
+      variant="ghost"
       isDisabled={busy || drawerState.open}
       onClick={(event) => {
         event.currentTarget.focus();
@@ -683,7 +681,6 @@ export default function TreatmentItemsSection({
         headingId="risk-treatment-items-heading"
         isFocusTarget
         meta={query.data ? String(activeItems.length) : undefined}
-        description="Actionable treatment tasks with owner, due date and completion status."
         actions={addAction}
       >
         {query.isPending && !query.data ? (

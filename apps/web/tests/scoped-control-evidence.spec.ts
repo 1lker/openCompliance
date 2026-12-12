@@ -506,7 +506,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await page.goto("/");
   const section = panel(page);
   const link = section.getByRole("link", { name: controlCurrent.title, exact: true });
-  await expect(link).toHaveAttribute("href", `/controls?control=${controlCurrent.id}&revision=2`);
+  await expect(link).toHaveAttribute("href", `/controls/${controlCurrent.id}?revision=2`);
   await link.press("Enter");
 
   const detailHeading = page.getByRole("heading", { level: 1, name: detailControl.title, exact: true });

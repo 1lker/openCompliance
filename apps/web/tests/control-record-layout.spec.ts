@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -279,6 +279,71 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 });
 
+test("the tab row runs from the page title's left edge to the content's right edge", { tag: "@narrow" }, async ({ page }) => {
+  await mockControlRecord(page);
+  await page.goto("/controls/12");
+
+  const firstTab = page
+    .getByRole("region", { name: automatedControl.title, exact: true })
+    .getByRole("button", { name: "Evidence", exact: true });
+  await expect(firstTab).toBeVisible();
+  const titleLeft = await page.getByRole("heading", { level: 1 }).evaluate((heading) => heading.getBoundingClientRect().left);
+  const labelLeft = await firstTab.evaluate((tab) => {
+    const text = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+    for (let node = text.nextNode(); node; node = text.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    }
+    return -1;
+  });
+  expect(Math.abs(labelLeft - titleLeft)).toBeLessThan(2);
+
+  const { rowRight, contentRight } = await firstTab.evaluate((tab) => {
+    const row = tab.closest(".oc-page-tabs");
+    return {
+      rowRight: row?.getBoundingClientRect().right ?? -1,
+      contentRight: row?.parentElement?.getBoundingClientRect().right ?? -2,
+    };
+  });
+  expect(Math.abs(rowRight - contentRight)).toBeLessThan(1);
+});
+
+test("under forced colors the current rail item is marked by a border", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await mockControlRecord(page);
+  await page.goto("/controls/12");
+
+  const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const current = rail.locator('a[aria-current="page"]');
+  await expect(current).toHaveCount(1);
+  const borderOf = (locator: Locator) =>
+    locator.first().evaluate((element) => {
+      const { borderTopStyle, borderTopWidth } = getComputedStyle(element);
+      return `${borderTopWidth} ${borderTopStyle}`;
+    });
+  expect(await borderOf(current)).toBe("1px solid");
+  expect(await borderOf(rail.locator('a:not([aria-current="page"])'))).toBe("0px none");
+});
+
+test("under forced colors the current record tab keeps its underline as a border", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await mockControlRecord(page);
+  await page.goto("/controls/12");
+
+  const region = page.getByRole("region", { name: automatedControl.title, exact: true });
+  const current = region.locator('.astryx-tab-indicator[data-selected="selected"]');
+  await expect(current).toHaveCount(1);
+  const underlineOf = (locator: Locator) =>
+    locator.first().evaluate((element) => {
+      const { borderBottomStyle, borderBottomWidth } = getComputedStyle(element);
+      return `${borderBottomWidth} ${borderBottomStyle}`;
+    });
+  expect(await underlineOf(current)).toBe("2px solid");
+  expect(await underlineOf(region.locator('.astryx-tab-indicator:not([data-selected="selected"])'))).toMatch(/^0px /);
+});
+
 test("edit drawer names the next revision, uses formatted DateField, and shows Applicability rationale only when Excluded", async ({ page }) => {
   let current: Control = { ...automatedControl, nextReviewOn: "2027-03-01", reviewDueOn: "2027-03-01", reviewState: "upcoming" };
   await mockControlRecord(page, () => current);
@@ -302,8 +367,8 @@ test("edit drawer names the next revision, uses formatted DateField, and shows A
 
   await page.goto("/controls/12");
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition", exact: true });
-  await expect(form).toContainText("Saves revision 3");
+  const form = page.getByRole("dialog", { name: "Edit control", exact: true });
+  await expect(form).toContainText(automatedControl.title);
   // DateField formats ISO dates with the shared product date format instead of raw ISO.
   await expect(form.getByLabel("Next review date")).toHaveValue("1 Mar 2027");
   // IAN-325: Applicable control hides Applicability rationale.
@@ -312,7 +377,7 @@ test("edit drawer names the next revision, uses formatted DateField, and shows A
   // Switching to Excluded reveals Applicability rationale and still requires it to save.
   await form.getByRole("radio", { name: "Excluded", exact: true }).check();
   await expect(form.getByLabel("Applicability rationale")).toBeVisible();
-  await form.getByRole("button", { name: "Save revision", exact: true }).click();
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(writes).toHaveLength(0);
 
@@ -321,7 +386,7 @@ test("edit drawer names the next revision, uses formatted DateField, and shows A
   await form.getByRole("radio", { name: "Applicable", exact: true }).check();
   await expect(form.getByLabel("Applicability rationale")).toHaveCount(0);
   await form.getByLabel("Next review date").fill("2027-06-15");
-  await form.getByRole("button", { name: "Save revision", exact: true }).click();
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
@@ -343,12 +408,12 @@ test("edit drawer shows Applicability rationale immediately for an excluded cont
 
   await page.goto("/controls/14");
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition", exact: true });
+  const form = page.getByRole("dialog", { name: "Edit control", exact: true });
   const rationale = form.getByLabel("Applicability rationale");
   await expect(rationale).toBeVisible();
   await expect(rationale).toHaveValue(excludedControl.applicabilityRationale!);
   await rationale.fill("");
-  await form.getByRole("button", { name: "Save revision", exact: true }).click();
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(writes).toHaveLength(0);
 });

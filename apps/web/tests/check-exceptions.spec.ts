@@ -649,8 +649,7 @@ test("pins the exact older compensating control explicitly, removes it and retri
     await expect(preview).toContainText(sameName.scope);
     await select(compensating);
     await expect(preview).toContainText(compensating.scope);
-    await picker.getByRole("button", { name: "View older control revisions" }).click();
-    await picker.getByRole("combobox", { name: "Control revision", exact: true }).click();
+    await picker.getByRole("combobox", { name: /^Revision\b/ }).click();
     await page.getByRole("option", { name: "Revision 1", exact: true }).click();
     await expect(preview).toContainText(historical.title);
     await expect(preview.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -16,6 +15,8 @@ import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "../overlay/widths";
+import { EmptyState } from "../states/EmptyState";
+import { Notice } from "../states/Notice";
 import "../ui.css";
 
 /** Narrower than the narrowest wide drawer: the drawer fills the screen and a row stacks its columns. */
@@ -339,12 +340,11 @@ export function RecordPicker({
         </HStack>
       )}
       {error && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title={error}
           description="Your selection is kept."
-          endContent={onRetry ? <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} /> : undefined}
+          action={onRetry ? <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} /> : undefined}
         />
       )}
       {loading ? (
@@ -352,7 +352,9 @@ export function RecordPicker({
           {LOADING_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
         </VStack>
       ) : records.length === 0 ? (
-        !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
+        !error && (narrowed
+          ? <EmptyState variant="no-results" placement="region">{noMatchText}</EmptyState>
+          : <EmptyState variant="first-use" placement="region">{emptyText}</EmptyState>)
       ) : (
         <>
           {(limit === undefined || limit > 1) && totalSelectable > 0 && (
