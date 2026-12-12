@@ -2,25 +2,37 @@
 //! and batched failed/insufficient-evidence check alerts (`check_failed`) written to the
 //! transactional `notification_events` outbox (IAN-853, NOTIF-5).
 
-use std::{num::NonZeroU64, path::Path};
+use std::{
+    collections::BTreeSet,
+    num::NonZeroU64,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use axum::{
-    Router,
+    Extension, Json, Router,
     body::{Body, to_bytes},
+    extract::{Path as UrlPath, State as Fixture},
     http::{Method, Request, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
 };
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, TimeDelta, Utc};
+use futures_util::future::BoxFuture;
 use open_compliance_core::notification_events::{
-    NotificationCategory, NotificationEventKind, RecipientScope,
+    EVENT_DEDUPE_KEY_MAX, NotificationCategory, NotificationEventKind, RecipientScope,
 };
 use open_compliance_google_workspace::{AccountObservation, Scope, SourceError};
 use serde_json::{Value, json};
 use sqlx::{PgPool, types::Json as DbJson};
+use tokio::net::TcpListener;
 use tower::ServiceExt;
+use url::Url;
 
 use crate::{
     AppState,
-    access::{self, AccessPolicy, Role},
+    access::{self, AccessPolicy, DEMO_WORKSPACE, OidcSessionPolicy, Role},
+    azure,
     capabilities::Preset,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
@@ -30,12 +42,21 @@ use crate::{
             ImportedCheckResult, ImportedCollection, ImportedCollectionRun, ImportedRuleIdentity,
             record_in_tx,
         },
-        store,
+        store::{
+            self, CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible,
+        },
     },
+    email_domain::resolver::{Answer, DnsResolver, Dnssec, Read as DnsRead},
     github_approval::{ApprovalSnapshot, CommitSha, Review, ReviewState},
+    github_routes::Connection as GithubConnection,
+    github_schedule,
+    github_schedule_store::{self as github_schedules, Scope as GithubScheduleScope},
     github_store,
-    github_transport::{Capture, Repository, WindowCaptures},
-    github_window_store,
+    github_transport::{
+        AppCredentials, Capture, GitHubTransport, Repository, WindowCaptures,
+        fake_listing::{self, ListingRequest},
+    },
+    github_window_store, google_cloud,
 };
 
 const TEST_DB_ENV: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -433,6 +454,28 @@ async fn connector_health_transitions_emit_once_and_roll_back_atomically() {
         "staying revoked must emit no additional notification event"
     );
 
+    // Direct transition Revoked -> Degraded emits 1 new event with previousState = revoked.
+    let mut tx = pool.begin().await.unwrap();
+    health::record_change(
+        &mut tx,
+        &workspace,
+        Provider::Okta,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::RateLimit),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let rows = outbox_rows(&pool, &workspace).await;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].payload.0["state"], "degraded");
+    assert_eq!(rows[1].payload.0["previousState"], "revoked");
+    assert_eq!(rows[1].payload.0["reason"], "rate_limit");
+    assert_ne!(rows[0].dedupe_key, rows[1].dedupe_key);
+
     // Recovering to Verified emits 0; then moving Verified -> Degraded emits 1 new event.
     let mut tx = pool.begin().await.unwrap();
     health::record_change(
@@ -460,14 +503,50 @@ async fn connector_health_transitions_emit_once_and_roll_back_atomically() {
     tx.commit().await.unwrap();
 
     let rows = outbox_rows(&pool, &workspace).await;
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[1].payload.0["state"], "degraded");
-    assert_eq!(rows[1].payload.0["previousState"], "verified");
-    assert_eq!(rows[1].payload.0["reason"], "rate_limit");
-    assert_ne!(rows[0].dedupe_key, rows[1].dedupe_key);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].payload.0["state"], "degraded");
+    assert_eq!(rows[2].payload.0["previousState"], "verified");
+    assert_eq!(rows[2].payload.0["reason"], "rate_limit");
+    assert_ne!(rows[1].dedupe_key, rows[2].dedupe_key);
 
-    // Connectors using health::record (such as Slack) also emit once on transition and 0 when
-    // staying in the same attention state.
+    // Explicit NotConfigured -> Degraded transition emits 1 event with previousState = not_configured.
+    let mut tx = pool.begin().await.unwrap();
+    health::record_change(
+        &mut tx,
+        &workspace,
+        Provider::Cloudflare,
+        HealthChange {
+            state: HealthState::NotConfigured,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    health::record_change(
+        &mut tx,
+        &workspace,
+        Provider::Cloudflare,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let all_rows = outbox_rows(&pool, &workspace).await;
+    let cf_rows: Vec<&OutboxRow> = all_rows
+        .iter()
+        .filter(|row| row.target_id == "cloudflare")
+        .collect();
+    assert_eq!(cf_rows.len(), 1);
+    assert_eq!(cf_rows[0].payload.0["state"], "degraded");
+    assert_eq!(cf_rows[0].payload.0["previousState"], "not_configured");
+    assert_eq!(cf_rows[0].link_path, "/cloudflare");
+
+    // Connectors using health::record (such as Slack) emit once on transition and 0 when
+    // staying in degraded or revoked.
     let mut tx = pool.begin().await.unwrap();
     health::record(
         &mut tx,
@@ -502,6 +581,28 @@ async fn connector_health_transitions_emit_once_and_roll_back_atomically() {
     )
     .await
     .unwrap();
+    health::record(
+        &mut tx,
+        &workspace,
+        Provider::Slack,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    )
+    .await
+    .unwrap();
+    health::record(
+        &mut tx,
+        &workspace,
+        Provider::Slack,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     let all_rows = outbox_rows(&pool, &workspace).await;
@@ -509,9 +610,65 @@ async fn connector_health_transitions_emit_once_and_roll_back_atomically() {
         .iter()
         .filter(|row| row.target_id == "slack")
         .collect();
-    assert_eq!(slack_rows.len(), 1);
+    assert_eq!(
+        slack_rows.len(),
+        2,
+        "Slack verified -> degraded and degraded -> revoked emit 1 each; staying degraded or revoked emits 0"
+    );
     assert_eq!(slack_rows[0].target_title, "Slack");
     assert_eq!(slack_rows[0].link_path, "/slack");
+    assert_eq!(slack_rows[0].payload.0["state"], "degraded");
+    assert_eq!(slack_rows[1].payload.0["state"], "revoked");
+    assert_eq!(slack_rows[1].payload.0["previousState"], "degraded");
+
+    // Demo workspace never emits connector_attention (rolled back so shared _main stays clean).
+    let mut demo_tx = pool.begin().await.unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(DEMO_WORKSPACE)
+        .execute(&mut *demo_tx)
+        .await
+        .unwrap();
+    health::record_change(
+        &mut demo_tx,
+        DEMO_WORKSPACE,
+        Provider::Okta,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    health::record_change(
+        &mut demo_tx,
+        DEMO_WORKSPACE,
+        Provider::Okta,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    )
+    .await
+    .unwrap();
+    health::record(
+        &mut demo_tx,
+        DEMO_WORKSPACE,
+        Provider::Slack,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::RateLimit),
+        },
+    )
+    .await
+    .unwrap();
+    let demo_events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM notification_events WHERE workspace_id = $1")
+            .bind(DEMO_WORKSPACE)
+            .fetch_one(&mut *demo_tx)
+            .await
+            .unwrap();
+    assert_eq!(demo_events, 0, "demo workspace must emit 0 health events");
+    demo_tx.rollback().await.unwrap();
 
     // Transactional atomicity: rolling back the health write rolls back the outbox event too.
     let mut tx = pool.begin().await.unwrap();
@@ -874,6 +1031,178 @@ async fn active_exception_and_open_remediation_suppress_check_failed_events() {
             .iter()
             .any(|row| row.target_id == covered_fail_id)
     );
+
+    // 1b. Exception expiry semantics:
+    //     - Expiring an approved exception with no new failed run writes 0 check_failed events
+    //       (expiry itself is surfaced by My work `WorkKind::ExpiredException` and work_digest).
+    //     - A continuously failing check (failed -> failed) after expiry writes 0 check_failed
+    //       events because the check did not transition status.
+    //     - A real post-expiry transition into failed (insufficient_evidence -> failed) is no
+    //       longer suppressed and writes 1 check_failed event.
+    sqlx::query(
+        "UPDATE check_exception_proposals
+         SET expires_at = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(exception_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        outbox_rows(&pool, &workspace).await.len(),
+        count_before_covered_fail,
+        "expiring an exception with no new run must emit 0 check_failed events"
+    );
+
+    let continuous_fail_after_expiry = google_check(
+        "C03except",
+        now - Duration::hours(6),
+        now - Duration::hours(6),
+        &[true, false],
+        None,
+    );
+    let mut tx = pool.begin().await.unwrap();
+    store::record(&mut tx, &workspace, &continuous_fail_after_expiry)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        outbox_rows(&pool, &workspace).await.len(),
+        count_before_covered_fail,
+        "continuously failed check (failed -> failed) after exception expiry must emit 0 check_failed events"
+    );
+
+    let post_expiry_partial = google_check(
+        "C03except",
+        now - Duration::hours(5),
+        now - Duration::hours(5),
+        &[true, true],
+        Some(SourceError::RateLimited),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    store::record(&mut tx, &workspace, &post_expiry_partial)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let count_before_post_expiry_fail = outbox_rows(&pool, &workspace).await.len();
+
+    let post_expiry_fail = google_check(
+        "C03except",
+        now - Duration::hours(4),
+        now - Duration::hours(4),
+        &[true, false],
+        None,
+    );
+    let mut tx = pool.begin().await.unwrap();
+    let post_expiry_fail_id = store::record(&mut tx, &workspace, &post_expiry_fail)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let rows_after_expiry = outbox_rows(&pool, &workspace).await;
+    assert_eq!(
+        rows_after_expiry.len(),
+        count_before_post_expiry_fail + 1,
+        "a failing transition after exception expiry must emit 1 check_failed event"
+    );
+    assert_eq!(rows_after_expiry.last().unwrap().target_id, post_expiry_fail_id);
+
+    // Direct approved exception expiry (check_exception_proposals + check_exception_decisions):
+    // suppressed while expires_at > statement_timestamp(), emits once expired.
+    let direct_check_id = "direct-expiry-check";
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, 'Direct exception check', 'Synthetic', 'acme/repo', statement_timestamp(), 'failed', 'Rule')",
+    )
+    .bind(&workspace)
+    .bind(direct_check_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts
+             (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, $2, 'sha256:1111111111111111111111111111111111111111111111111111111111111111', '{}'::jsonb)",
+    )
+    .bind(&workspace)
+    .bind(direct_check_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let direct_exc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO check_exception_proposals
+             (workspace_id, check_id, evidence_revision_digest, owner_member_id,
+              proposed_by_member_id, request_id, reason, expires_at)
+         VALUES ($1, $2, 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+                 'owner', 'operator', 'req-direct-prop', 'Temporary waiver',
+                 statement_timestamp() + interval '10 days')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(direct_check_id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO check_exception_decisions
+             (workspace_id, check_id, exception_id, decision, reason,
+              decided_by_member_id, request_id, decided_as)
+         VALUES ($1, $2, $3, 'approved', 'Approved', 'approver', 'req-direct-dec', 'operator')",
+    )
+    .bind(&workspace)
+    .bind(direct_check_id)
+    .bind(direct_exc_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let suppressed_while_active = emit_check_failed_if_eligible(
+        &mut tx,
+        &workspace,
+        direct_check_id,
+        "Direct exception check",
+        Outcome::Failed,
+        "check_failed:direct:test",
+        CheckAlertSubject::Standalone {
+            provider: Some(Provider::Github),
+            target_name: "acme/repo",
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        !suppressed_while_active,
+        "active direct approved exception must suppress check_failed"
+    );
+    sqlx::query(
+        "UPDATE check_exception_proposals
+         SET expires_at = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(direct_exc_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let emitted_after_direct_expiry = emit_check_failed_if_eligible(
+        &mut tx,
+        &workspace,
+        direct_check_id,
+        "Direct exception check",
+        Outcome::Failed,
+        "check_failed:direct:test",
+        CheckAlertSubject::Standalone {
+            provider: Some(Provider::Github),
+            target_name: "acme/repo",
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        emitted_after_direct_expiry,
+        "expired direct approved exception must no longer suppress check_failed"
+    );
+    tx.commit().await.unwrap();
 
     // 2. Open remediation task: tenant C04remed fails -> open connector_check task ->
     //    subsequent transitions to insufficient_evidence and back to failed emit 0 while task is
@@ -1398,4 +1727,1100 @@ async fn custom_rules_push_emits_on_transition_and_skips_passing_replays_and_unc
     .await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(outbox_rows(&pool, &workspace).await.len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn concurrent_health_writers_emit_single_connector_attention_event() {
+    let pool = connect().await;
+    let workspace = new_workspace(&pool).await;
+
+    // Seed Verified state for both Okta (record_change) and Slack (record).
+    let mut tx = pool.begin().await.unwrap();
+    health::record_change(
+        &mut tx,
+        &workspace,
+        Provider::Okta,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    health::record(
+        &mut tx,
+        &workspace,
+        Provider::Slack,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // 1. Concurrent health::record_change on Okta: Verified -> Revoked.
+    let mut tx1 = pool.begin().await.unwrap();
+    health::record_change(
+        &mut tx1,
+        &workspace,
+        Provider::Okta,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    )
+    .await
+    .unwrap();
+
+    let pool2 = pool.clone();
+    let ws2 = workspace.clone();
+    let task2 = tokio::spawn(async move {
+        let mut tx2 = pool2.begin().await.unwrap();
+        health::record_change(
+            &mut tx2,
+            &ws2,
+            Provider::Okta,
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            },
+        )
+        .await
+        .unwrap();
+        tx2.commit().await.unwrap();
+    });
+
+    // Second writer must block on the per-(workspace, provider) advisory lock until tx1 commits.
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    assert!(
+        !task2.is_finished(),
+        "concurrent health::record_change must serialize behind tx1's advisory lock"
+    );
+    tx1.commit().await.unwrap();
+    task2.await.unwrap();
+
+    let okta_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'connector_attention' AND target_id = 'okta'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        okta_events, 1,
+        "two simultaneous verified -> revoked transitions via record_change must emit exactly 1 event"
+    );
+    let okta_revoked_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'okta' AND state = 'revoked'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        okta_revoked_rows, 1,
+        "serialized record_change must also avoid duplicate revoked health rows"
+    );
+
+    // 2. Concurrent health::record on Slack: Verified -> Revoked.
+    let mut tx1 = pool.begin().await.unwrap();
+    health::record(
+        &mut tx1,
+        &workspace,
+        Provider::Slack,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    )
+    .await
+    .unwrap();
+
+    let pool2 = pool.clone();
+    let ws2 = workspace.clone();
+    let task2 = tokio::spawn(async move {
+        let mut tx2 = pool2.begin().await.unwrap();
+        health::record(
+            &mut tx2,
+            &ws2,
+            Provider::Slack,
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            },
+        )
+        .await
+        .unwrap();
+        tx2.commit().await.unwrap();
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    assert!(
+        !task2.is_finished(),
+        "concurrent health::record must serialize behind tx1's advisory lock"
+    );
+    tx1.commit().await.unwrap();
+    task2.await.unwrap();
+
+    let slack_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'connector_attention' AND target_id = 'slack'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        slack_events, 1,
+        "two simultaneous verified -> revoked transitions via health::record must emit exactly 1 event"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn historical_backfill_long_check_id_truncation_and_demo_guard() {
+    // 1. Boundary check on check_failed_dedupe_key truncation (EVENT_DEDUPE_KEY_MAX = 227).
+    let max_direct_len = EVENT_DEDUPE_KEY_MAX - "check_failed:".len();
+    let boundary_direct = "a".repeat(max_direct_len);
+    let direct_key = check_failed_dedupe_key(&boundary_direct);
+    assert_eq!(direct_key, format!("check_failed:{boundary_direct}"));
+    assert_eq!(direct_key.len(), EVENT_DEDUPE_KEY_MAX);
+
+    let boundary_hashed = "a".repeat(max_direct_len + 1);
+    let hashed_key = check_failed_dedupe_key(&boundary_hashed);
+    assert!(hashed_key.starts_with("check_failed:sha256:"));
+    assert_eq!(hashed_key.len(), "check_failed:sha256:".len() + 64);
+    assert!(hashed_key.len() <= EVENT_DEDUPE_KEY_MAX);
+
+    let pool = connect().await;
+    let workspace = new_workspace(&pool).await;
+
+    // 2. Real PostgreSQL insert of a long check_id (> 227 chars) obeys 0204's dedupe_key limit
+    //    and deduplicates deterministically on replay.
+    let long_id = format!("long-check-{}", "x".repeat(240));
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, 'Long ID check', 'Synthetic', 'acme/repo', statement_timestamp(), 'failed', 'Rule')",
+    )
+    .bind(&workspace)
+    .bind(&long_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let first_emit = emit_check_failed_if_eligible(
+        &mut tx,
+        &workspace,
+        &long_id,
+        "Long ID check",
+        Outcome::Failed,
+        "check_failed:long:1",
+        CheckAlertSubject::Standalone {
+            provider: Some(Provider::Aws),
+            target_name: "acme/repo",
+        },
+    )
+    .await
+    .unwrap();
+    let second_emit = emit_check_failed_if_eligible(
+        &mut tx,
+        &workspace,
+        &long_id,
+        "Long ID check",
+        Outcome::Failed,
+        "check_failed:long:1",
+        CheckAlertSubject::Standalone {
+            provider: Some(Provider::Aws),
+            target_name: "acme/repo",
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert!(first_emit);
+    assert!(!second_emit);
+
+    let rows = outbox_rows(&pool, &workspace).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].target_id, long_id);
+    assert!(rows[0].dedupe_key.starts_with("check_failed:sha256:"));
+    assert!(rows[0].dedupe_key.len() <= EVENT_DEDUPE_KEY_MAX);
+
+    // 3. Historical backfill (has_newer = true): a newer Passing check already exists for the
+    //    subject, so recording an older Failed check must emit 0 events.
+    let now = Utc::now();
+    let newer_pass = aws_check(
+        RULE_A,
+        "backfill-acct",
+        Outcome::Passed,
+        Coverage::complete(),
+        now - Duration::hours(1),
+        now - Duration::hours(1),
+    );
+    let older_fail = aws_check(
+        RULE_A,
+        "backfill-acct",
+        Outcome::Failed,
+        Coverage::complete(),
+        now - Duration::hours(6),
+        now - Duration::hours(6),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    store::record(&mut tx, &workspace, &newer_pass)
+        .await
+        .unwrap();
+    store::record(&mut tx, &workspace, &older_fail)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        outbox_rows(&pool, &workspace).await.len(),
+        1,
+        "older failed check backfilled behind a newer check must be suppressed by has_newer"
+    );
+
+    // 4. Demo workspace check emission returns false without touching notification_events.
+    let mut tx = pool.begin().await.unwrap();
+    let demo_emitted = emit_check_failed_if_eligible(
+        &mut tx,
+        DEMO_WORKSPACE,
+        "demo-check-1",
+        "Demo check",
+        Outcome::Failed,
+        "check_failed:demo:1",
+        CheckAlertSubject::Standalone {
+            provider: Some(Provider::Aws),
+            target_name: "demo",
+        },
+    )
+    .await
+    .unwrap();
+    tx.rollback().await.unwrap();
+    assert!(!demo_emitted);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn cross_workspace_isolation_for_health_checks_exceptions_and_remediation() {
+    let pool = connect().await;
+    let ws_a = new_workspace(&pool).await;
+    let ws_b = new_workspace(&pool).await;
+    let app = test_app(&pool);
+
+    // 1. Health isolation: ws_a moving Okta -> Revoked must not suppress ws_b moving Okta -> Revoked.
+    let mut tx = pool.begin().await.unwrap();
+    health::record_change(
+        &mut tx,
+        &ws_a,
+        Provider::Okta,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    )
+    .await
+    .unwrap();
+    health::record_change(
+        &mut tx,
+        &ws_b,
+        Provider::Okta,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let rows_a = outbox_rows(&pool, &ws_a).await;
+    let rows_b = outbox_rows(&pool, &ws_b).await;
+    assert_eq!(rows_a.len(), 1);
+    assert_eq!(rows_b.len(), 1);
+    assert_eq!(rows_b[0].target_id, "okta");
+    assert!(
+        rows_b[0].payload.0.get("previousState").is_none(),
+        "ws_a's health history must not leak into ws_b's previousState"
+    );
+
+    // 2. Check transition isolation: ws_a failing RULE_A on target "111122223333" must not
+    //    suppress ws_b failing RULE_A on the same target ID.
+    let now = Utc::now();
+    let fail_a = aws_check(
+        RULE_A,
+        "111122223333",
+        Outcome::Failed,
+        Coverage::complete(),
+        now - Duration::hours(2),
+        now - Duration::hours(2),
+    );
+    let fail_b = aws_check(
+        RULE_A,
+        "111122223333",
+        Outcome::Failed,
+        Coverage::complete(),
+        now - Duration::hours(1),
+        now - Duration::hours(1),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    store::record(&mut tx, &ws_a, &fail_a).await.unwrap();
+    let check_b_id = store::record(&mut tx, &ws_b, &fail_b).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let rows_b = outbox_rows(&pool, &ws_b).await;
+    assert_eq!(rows_b.len(), 2);
+    assert_eq!(rows_b[1].target_id, check_b_id);
+    assert!(
+        rows_b[1].payload.0.get("previousStatus").is_none(),
+        "ws_a's prior failed check must not suppress or leak into ws_b"
+    );
+
+    // 3. Exception and remediation task isolation: active approved exception and open
+    //    remediation task in ws_a must not suppress the identical rule/target or check_id in ws_b.
+    let operator_a = login(&pool, &app, &ws_a, "operator", Role::Operator).await;
+    let approver_a = login(&pool, &app, &ws_a, "approver", Role::Operator).await;
+    login(&pool, &app, &ws_a, "owner", Role::Operator).await;
+
+    let first_except_a = google_check(
+        "C03cross",
+        now - Duration::hours(10),
+        now - Duration::hours(10),
+        &[true, false],
+        None,
+    );
+    let mut tx = pool.begin().await.unwrap();
+    let exc_id_a = store::record(&mut tx, &ws_a, &first_except_a)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, review) = call_session(
+        &app,
+        Method::GET,
+        &format!("/api/checks/{exc_id_a}/review"),
+        &operator_a,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let digest = review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, proposed) = call_session(
+        &app,
+        Method::POST,
+        &format!("/api/checks/{exc_id_a}/exceptions"),
+        &operator_a,
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "operator",
+            "requestId": "cross-ws-prop",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "owner",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Exception only in workspace A.",
+            "expiresAt": (now + Duration::days(30)).to_rfc3339(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let exception_id = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, decided) = call_session(
+        &app,
+        Method::POST,
+        &format!("/api/checks/{exc_id_a}/exceptions/{exception_id}/decision"),
+        &approver_a,
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "approver",
+            "requestId": "cross-ws-dec",
+            "evidenceRevisionDigest": digest,
+            "decision": "approved",
+            "reason": "Approved for workspace A only.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+
+    let first_remed_a = google_check(
+        "C04cross",
+        now - Duration::hours(10),
+        now - Duration::hours(10),
+        &[true, false],
+        None,
+    );
+    let mut tx = pool.begin().await.unwrap();
+    let remed_id_a = store::record(&mut tx, &ws_a, &first_remed_a)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, task) = call_session(
+        &app,
+        Method::POST,
+        "/api/remediations",
+        &operator_a,
+        Some(json!({
+            "workspaceId": ws_a,
+            "memberId": "operator",
+            "requestId": "cross-ws-remed",
+            "sourceKind": "connector_check",
+            "sourceId": remed_id_a,
+            "ownerMemberId": "owner",
+            "severity": "high",
+            "dueOn": (now + Duration::days(14)).date_naive().to_string(),
+            "dueReason": "Remediation only in workspace A.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+
+    // Same check_id in ws_b with ws_a holding both a direct exception and an open task.
+    let shared_check_id = "cross-ws-shared-id";
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $3, 'Shared check', 'Synthetic', 'acme/repo', statement_timestamp(), 'failed', 'Rule'),
+                ($2, $3, 'Shared check', 'Synthetic', 'acme/repo', statement_timestamp(), 'failed', 'Rule')",
+    )
+    .bind(&ws_a)
+    .bind(&ws_b)
+    .bind(shared_check_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts
+             (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, $2, 'sha256:2222222222222222222222222222222222222222222222222222222222222222', '{}'::jsonb)",
+    )
+    .bind(&ws_a)
+    .bind(shared_check_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let shared_exc_a: i64 = sqlx::query_scalar(
+        "INSERT INTO check_exception_proposals
+             (workspace_id, check_id, evidence_revision_digest, owner_member_id,
+              proposed_by_member_id, request_id, reason, expires_at)
+         VALUES ($1, $2, 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
+                 'owner', 'operator', 'req-cross-direct', 'Workspace A only',
+                 statement_timestamp() + interval '30 days')
+         RETURNING id",
+    )
+    .bind(&ws_a)
+    .bind(shared_check_id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO check_exception_decisions
+             (workspace_id, check_id, exception_id, decision, reason,
+              decided_by_member_id, request_id, decided_as)
+         VALUES ($1, $2, $3, 'approved', 'Approved', 'approver', 'req-cross-direct-dec', 'operator')",
+    )
+    .bind(&ws_a)
+    .bind(shared_check_id)
+    .bind(shared_exc_a)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, failure_check_id, owner_member_id,
+              opened_by, assigned_by, severity, default_due_on, due_on)
+         VALUES ($1, 'review_disposition', $2, NULL, 'owner', 'operator', 'operator', 'high',
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date + 7,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date + 7)",
+    )
+    .bind(&ws_a)
+    .bind(shared_check_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+
+    // Workspace B records failures on the identical Google targets and shared_check_id: all 3 MUST emit.
+    let fail_exc_b = google_check(
+        "C03cross",
+        now - Duration::hours(1),
+        now - Duration::hours(1),
+        &[true, false],
+        None,
+    );
+    let fail_remed_b = google_check(
+        "C04cross",
+        now - Duration::hours(1),
+        now - Duration::hours(1),
+        &[true, false],
+        None,
+    );
+    let id_exc_b = store::record(&mut tx, &ws_b, &fail_exc_b).await.unwrap();
+    let id_remed_b = store::record(&mut tx, &ws_b, &fail_remed_b).await.unwrap();
+    let shared_b_emitted = emit_check_failed_if_eligible(
+        &mut tx,
+        &ws_b,
+        shared_check_id,
+        "Shared check",
+        Outcome::Failed,
+        "check_failed:cross:b",
+        CheckAlertSubject::Standalone {
+            provider: Some(Provider::Github),
+            target_name: "acme/repo",
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    assert!(shared_b_emitted);
+    let rows_b = outbox_rows(&pool, &ws_b).await;
+    let ids_b: Vec<&str> = rows_b.iter().map(|r| r.target_id.as_str()).collect();
+    assert!(ids_b.contains(&id_exc_b.as_str()));
+    assert!(ids_b.contains(&id_remed_b.as_str()));
+    assert!(ids_b.contains(&shared_check_id));
+}
+
+struct AzureMultiSubFetch {
+    tenant: &'static str,
+    subs: [(&'static str, &'static str); 2],
+}
+
+impl azure::source::Fetch for AzureMultiSubFetch {
+    async fn get(&self, url: String) -> Result<Value, azure::source::SourceError> {
+        for (sub, name) in self.subs {
+            let sub_url = format!(
+                "{}/subscriptions/{sub}?api-version={}",
+                azure::source::RESOURCE_MANAGER,
+                azure::collect::SUBSCRIPTIONS_API
+            );
+            if url == sub_url {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                return Ok(json!({
+                    "subscriptionId": sub,
+                    "displayName": name,
+                    "tenantId": self.tenant,
+                    "state": "Enabled"
+                }));
+            }
+        }
+        Err(azure::source::SourceError::PermissionDenied)
+    }
+}
+
+struct FailingMultiDomainDns;
+
+impl DnsResolver for FailingMultiDomainDns {
+    fn txt<'a>(&'a self, _name: &'a str) -> BoxFuture<'a, DnsRead> {
+        // Sleep synchronously before returning the future so unfixed `run_domain` allocates
+        // distinct `started_at` timestamps across domains polled by `join_all`.
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        Box::pin(async { Ok(Answer::none()) })
+    }
+
+    fn dnssec<'a>(&'a self, _name: &'a str) -> BoxFuture<'a, Dnssec> {
+        Box::pin(async { Dnssec::NotSigned })
+    }
+
+    fn describe(&self) -> &str {
+        "stub failing multi-domain resolver"
+    }
+}
+
+struct PartialOrgGcpFetch;
+
+impl google_cloud::source::Fetch for PartialOrgGcpFetch {
+    async fn fetch(
+        &self,
+        request: google_cloud::source::Request,
+    ) -> Result<Value, google_cloud::source::SourceError> {
+        let url = request.url();
+        if url.contains("/v3/projects?parent=organizations/123456789012") {
+            return Ok(json!({
+                "projects": [{
+                    "name": "projects/1001",
+                    "projectId": "project-read-1",
+                    "displayName": "Project Read One",
+                    "state": "ACTIVE"
+                }]
+            }));
+        }
+        if url.contains("/v3/folders?parent=organizations/123456789012") {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            return Err(google_cloud::source::SourceError::PermissionDenied);
+        }
+        Err(google_cloud::source::SourceError::PermissionDenied)
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn multi_target_azure_email_domain_and_google_cloud_runs_share_one_batch_key() {
+    let pool = connect().await;
+
+    // 1. Azure multi-subscription run: 2 subscriptions must emit under one shared batch_key.
+    let ws_azure = new_workspace(&pool).await;
+    let sub_1 = "11111111-1111-4111-8111-111111111111";
+    let sub_2 = "22222222-2222-4222-8222-222222222222";
+    let tenant = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
+    let azure_fetch = AzureMultiSubFetch {
+        tenant,
+        subs: [(sub_1, "Sub One"), (sub_2, "Sub Two")],
+    };
+    let azure_config = azure::Config {
+        workspace: ws_azure.clone(),
+        tenant_id: tenant.to_owned(),
+        subscriptions: vec![sub_1.to_owned(), sub_2.to_owned()],
+        credentials: azure::Credentials::AzureCli,
+        parameters: azure::Parameters::default(),
+    };
+    let azure_results = azure::run::collect(&azure_fetch, &azure_config, None)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    for result in &azure_results {
+        store::record(&mut tx, &ws_azure, result).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let azure_rows = outbox_rows(&pool, &ws_azure).await;
+    let azure_targets: BTreeSet<&str> = azure_rows
+        .iter()
+        .filter_map(|row| row.payload.0["targetName"].as_str())
+        .collect();
+    assert!(
+        azure_targets.contains("Sub One") && azure_targets.contains("Sub Two"),
+        "expected alerts for both Azure subscriptions, got {azure_targets:?}"
+    );
+    let azure_batches: BTreeSet<&str> = azure_rows
+        .iter()
+        .map(|row| row.batch_key.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        azure_batches.len(),
+        1,
+        "all Azure checks from one multi-subscription run must share one batch_key: {azure_batches:?}"
+    );
+
+    // 2. Email domains multi-domain run: 2 domains must emit under one shared batch_key.
+    let ws_email = new_workspace(&pool).await;
+    let resolver: Arc<dyn DnsResolver> = Arc::new(FailingMultiDomainDns);
+    let email_app = test_app(&pool).layer(Extension(resolver));
+    let admin = login(&pool, &email_app, &ws_email, "admin", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&ws_email)
+    .bind("admin")
+    .bind(&[Preset::Administrator][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    for name in ["one.example", "two.example"] {
+        let (status, body) = call_session(
+            &email_app,
+            Method::POST,
+            "/api/email-domains",
+            &admin,
+            Some(json!({
+                "name": name,
+                "sendsMail": true,
+                "selectors": [],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, body) =
+        call_session(&email_app, Method::POST, "/api/email-domains/run", &admin, None).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    for _ in 0..100 {
+        let done: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM email_domain_runs WHERE workspace_id = $1")
+                .bind(&ws_email)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        if done >= 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let email_rows: Vec<OutboxRow> = outbox_rows(&pool, &ws_email)
+        .await
+        .into_iter()
+        .filter(|row| row.event_kind == NotificationEventKind::CheckFailed.as_str())
+        .collect();
+    let email_targets: BTreeSet<&str> = email_rows
+        .iter()
+        .filter_map(|row| row.payload.0["targetName"].as_str())
+        .collect();
+    assert!(
+        email_targets.contains("one.example") && email_targets.contains("two.example"),
+        "expected check_failed alerts for both domains, got {email_targets:?}"
+    );
+    let email_batches: BTreeSet<&str> = email_rows
+        .iter()
+        .map(|row| row.batch_key.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        email_batches.len(),
+        1,
+        "all Email domain checks from one sweep must share one batch_key: {email_batches:?}"
+    );
+
+    // 3. Google Cloud partial organization run: read project + unread project must share one batch_key.
+    let ws_gcp = new_workspace(&pool).await;
+    let seed_time = Utc::now() - Duration::hours(2);
+    let prior_unread_project = CheckResult::new(
+        Collection {
+            rule: google_cloud::rules::RULES[0],
+            target: Target {
+                id: "project-unread-2".to_owned(),
+                name: "Project Unread Two".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["project-unread-2".to_owned()],
+                window_from: None,
+                as_of: seed_time,
+                collector_version: "gcp-test@1",
+                started_at: seed_time,
+                finished_at: seed_time,
+            },
+            coverage: Coverage::complete(),
+        },
+        Outcome::Passed,
+        vec![],
+        "Prior passing Google Cloud check.".to_owned(),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    store::record(&mut tx, &ws_gcp, &prior_unread_project)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let gcp_config = google_cloud::Config {
+        workspace: ws_gcp.clone(),
+        scope: google_cloud::Scope::Organization("123456789012".to_owned()),
+        credentials: google_cloud::auth::Credentials::Impersonate {
+            service_account: "audit@project-read-1.iam.gserviceaccount.com".to_owned(),
+        },
+        parameters: google_cloud::Parameters::default(),
+    };
+    let gcp_summary =
+        google_cloud::run::collect_and_record(&pool, &gcp_config, &PartialOrgGcpFetch, None)
+            .await
+            .unwrap();
+    assert_eq!(gcp_summary.projects, 1);
+
+    let gcp_rows = outbox_rows(&pool, &ws_gcp).await;
+    let gcp_targets: BTreeSet<&str> = gcp_rows
+        .iter()
+        .filter_map(|row| row.payload.0["targetName"].as_str())
+        .collect();
+    assert!(
+        gcp_targets.contains("Project Read One") && gcp_targets.contains("Project Unread Two"),
+        "expected alerts for both read and unread Google Cloud projects, got {gcp_targets:?}"
+    );
+    let gcp_batches: BTreeSet<&str> = gcp_rows
+        .iter()
+        .map(|row| row.batch_key.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        gcp_batches.len(),
+        1,
+        "read and unread projects in one partial GCP org run must share one batch_key: {gcp_batches:?}"
+    );
+}
+
+#[derive(Clone)]
+struct ScheduledGithubFixture {
+    pool: PgPool,
+    workspace: String,
+    merged: Arc<Vec<DateTime<Utc>>>,
+    worker_observed_batches: Arc<Mutex<Vec<Option<String>>>>,
+}
+
+async fn scheduled_github_listing(
+    Fixture(source): Fixture<ScheduledGithubFixture>,
+    Json(request): Json<ListingRequest>,
+) -> Response {
+    // Simulate the 30-second notification worker processing Window 1's committed events while
+    // Window 2 is still fetching from GitHub.
+    let processed: Vec<Option<String>> = sqlx::query_scalar(
+        "UPDATE notification_events
+         SET processed_at = statement_timestamp()
+         WHERE workspace_id = $1
+           AND event_kind = 'check_failed'
+           AND processed_at IS NULL
+         RETURNING batch_key",
+    )
+    .bind(&source.workspace)
+    .fetch_all(&source.pool)
+    .await
+    .unwrap();
+    if !processed.is_empty() {
+        source
+            .worker_observed_batches
+            .lock()
+            .unwrap()
+            .extend(processed);
+    }
+
+    let page = request.page();
+    let ts = |value: DateTime<Utc>| value.to_rfc3339_opts(SecondsFormat::Secs, true);
+    let mut pulls: Vec<(u64, DateTime<Utc>, DateTime<Utc>)> = source
+        .merged
+        .iter()
+        .enumerate()
+        .map(|(idx, merged)| ((idx + 1) as u64, *merged + TimeDelta::minutes(1), *merged))
+        .collect();
+    pulls.sort_by(|left, right| right.1.cmp(&left.1).then(right.0.cmp(&left.0)));
+    let rows: Vec<Value> = pulls
+        .iter()
+        .skip((page - 1) * 100)
+        .take(100)
+        .map(|(number, updated, merged)| {
+            let merged_str = ts(*merged);
+            fake_listing::pull(
+                1_000 + number,
+                *number,
+                (987, "example/app"),
+                &ts(*updated),
+                Some(&merged_str),
+            )
+        })
+        .collect();
+    Json(fake_listing::page(page, rows, pulls.len() > page * 100)).into_response()
+}
+
+async fn scheduled_github_pull_detail(
+    Fixture(source): Fixture<ScheduledGithubFixture>,
+    UrlPath(number): UrlPath<u64>,
+) -> Response {
+    let Some(merged) = usize::try_from(number)
+        .ok()
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|idx| source.merged.get(idx).copied())
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    Json(json!({
+        "id": 1_000 + number,
+        "number": number,
+        "base": { "repo": { "id": 987, "full_name": "example/app" } },
+        "head": { "sha": HEAD_SHA },
+        "user": { "id": 1 },
+        "merged": true,
+        "merged_at": merged.to_rfc3339_opts(SecondsFormat::Secs, true),
+    }))
+    .into_response()
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn scheduled_github_run_batches_catch_up_windows_and_settings_without_rewriting_keys() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let generation = crate::oidc_store::activate_policy(&pool, Some(&[0x4a; 32]), false)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut access_policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    access_policy.oidc = Some(OidcSessionPolicy {
+        issuer: "https://issuer.example.invalid".into(),
+        acr: "fixture-mfa".into(),
+        generation,
+    });
+
+    let workspace = new_workspace(&pool).await;
+    let now_whole = DateTime::from_timestamp(Utc::now().timestamp(), 0).unwrap();
+    let start = now_whole - TimeDelta::hours(25);
+    let due = start + TimeDelta::hours(24);
+    // 55 unapproved merged PRs exceed the 50-PR per-window limit, forcing >= 2 catch-up windows.
+    let merged: Vec<DateTime<Utc>> = (1..=55)
+        .map(|i| start + TimeDelta::minutes(i * 20))
+        .collect();
+
+    let worker_observed_batches = Arc::new(Mutex::new(Vec::new()));
+    let fixture = ScheduledGithubFixture {
+        pool: pool.clone(),
+        workspace: workspace.clone(),
+        merged: Arc::new(merged),
+        worker_observed_batches: Arc::clone(&worker_observed_batches),
+    };
+    let router = Router::new()
+        .route(
+            "/app/installations/{installation}/access_tokens",
+            post(|| async {
+                (
+                    StatusCode::CREATED,
+                    Json(json!({ "token": "synthetic-installation-token" })),
+                )
+            }),
+        )
+        .route(
+            "/installation/repositories",
+            get(|| async {
+                Json(json!({
+                    "total_count": 1,
+                    "repositories": [{ "id": 987, "full_name": "example/app" }]
+                }))
+            }),
+        )
+        .route("/graphql", post(scheduled_github_listing))
+        .route(
+            "/repos/example/app/pulls/{number}",
+            get(scheduled_github_pull_detail),
+        )
+        .route(
+            "/repos/example/app/pulls/{number}/reviews",
+            get(|| async { Json(json!([])) }),
+        )
+        .route(
+            "/repos/example/app/issues/{number}/events",
+            get(|| async { Json(json!([])) }),
+        )
+        .with_state(fixture);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+
+    let installation_id = NonZeroU64::new(2).unwrap();
+    let repository_id = NonZeroU64::new(987).unwrap();
+    let connection = GithubConnection::fixture(
+        workspace.clone(),
+        AppCredentials::new(
+            NonZeroU64::MIN,
+            installation_id,
+            crate::test_support::rsa_private_key_pem(),
+        )
+        .unwrap(),
+        GitHubTransport::with_api(api).unwrap(),
+    );
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: access_policy,
+        oidc: None,
+        github: Some(Arc::new(connection)),
+    };
+
+    let mut tx = pool.begin().await.unwrap();
+    github_schedules::configure(
+        &mut tx,
+        &workspace,
+        Some(GithubScheduleScope {
+            installation_id,
+            repository_id,
+        }),
+        24,
+        true,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    sqlx::query(
+        "UPDATE github_check_schedules
+         SET start_at = $2, next_due_at = $3, lease_expires_at = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .bind(start)
+    .bind(due)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let settings = github_schedule::settings().unwrap();
+    assert!(github_schedule::run_once(&state, &settings).await.unwrap());
+    server.abort();
+
+    let window_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM github_collection_runs
+         WHERE workspace_id = $1 AND failure IS NULL",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        window_count >= 2,
+        "scheduled catch-up must split into >= 2 windows, got {window_count}"
+    );
+
+    let expected_batch = format!(
+        "check_failed:github:schedule:{}:{}",
+        installation_id,
+        due.timestamp_micros()
+    );
+
+    // Mid-run worker must have already seen Window 1's events under the final scheduled batch_key.
+    let observed_mid_run = worker_observed_batches.lock().unwrap().clone();
+    assert!(
+        !observed_mid_run.is_empty(),
+        "simulated worker must process Window 1's events before Window 2 finishes"
+    );
+    for batch in &observed_mid_run {
+        assert_eq!(
+            batch.as_deref(),
+            Some(expected_batch.as_str()),
+            "Window 1 events must already carry the final scheduled batch_key at commit time"
+        );
+    }
+
+    let check_rows: Vec<(Option<String>, Option<DateTime<Utc>>, DbJson<Value>)> = sqlx::query_as(
+        "SELECT batch_key, processed_at, payload
+         FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'check_failed'
+         ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let pr_processed = check_rows
+        .iter()
+        .filter(|(_, processed, payload)| {
+            processed.is_some() && payload.0["ruleId"] == "github.change-approval"
+        })
+        .count();
+    let pr_unprocessed = check_rows
+        .iter()
+        .filter(|(_, processed, payload)| {
+            processed.is_none() && payload.0["ruleId"] == "github.change-approval"
+        })
+        .count();
+    let settings_count = check_rows
+        .iter()
+        .filter(|(_, _, payload)| payload.0["ruleId"] != "github.change-approval")
+        .count();
+
+    assert!(pr_processed > 0, "Window 1 PR events must be present and processed");
+    assert!(pr_unprocessed > 0, "Window 2 PR events must be present and unprocessed");
+    assert!(
+        settings_count > 0,
+        "scheduled run must also emit GitHub settings check_failed events"
+    );
+
+    let all_batches: BTreeSet<&str> = check_rows
+        .iter()
+        .map(|(batch, _, _)| batch.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        all_batches,
+        BTreeSet::from([expected_batch.as_str()]),
+        "every PR capture window and settings check of one scheduled GitHub run must share one batch_key"
+    );
 }
