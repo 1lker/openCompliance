@@ -44927,6 +44927,209 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policies/{id}/governance/revisions": {
+      "get": {
+        "tags": [
+          "control_register::policies::governance"
+        ],
+        "operationId": "listProgramPolicyGovernanceRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 policy governance revisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyGovernanceRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or revision cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy governance revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
+    "/api/program/policies/{id}/owner": {
+      "post": {
+        "tags": [
+          "control_register::policies::governance"
+        ],
+        "operationId": "changeProgramPolicyOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePolicyOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry, or owner already set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicySummaryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Policy owner updated without touching the review interval; governance revision and Activity entry recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicySummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, policy ID or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Retired policy, revision limit reached or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy owner could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policies/{id}/periodic-reviews": {
       "post": {
         "tags": [
@@ -59742,6 +59945,108 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
+    "/api/vulnerabilities/{id}/owner": {
+      "post": {
+        "tags": [
+          "vulnerabilities"
+        ],
+        "operationId": "changeVulnerabilityOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vulnerability ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeVulnerabilityOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vulnerability owner updated without overwriting other fields; identical retries replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vulnerability ID, owner or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vulnerability or owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "vulnerability_not_open or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerability owner could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vulnerabilities/{id}/reopen": {
       "post": {
         "tags": [
@@ -69687,6 +69992,31 @@
           "failed"
         ]
       },
+      "ChangePolicyOwner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An active operator in the same workspace."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeRecord": {
         "type": "object",
         "required": [
@@ -70239,6 +70569,35 @@
           "normal",
           "emergency"
         ]
+      },
+      "ChangeVulnerabilityOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/{id}/owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An active operator in the same workspace."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ChannelHealth": {
         "type": "object",
@@ -117993,6 +118352,92 @@
           "no_policy_linked",
           "not_in_force"
         ]
+      },
+      "PolicyGovernanceRevision": {
+        "type": "object",
+        "required": [
+          "policyId",
+          "revision",
+          "previousOwnerMemberId",
+          "previousOwner",
+          "ownerMemberId",
+          "owner",
+          "previousReviewIntervalMonths",
+          "reviewIntervalMonths",
+          "changedByMemberId",
+          "changedBy",
+          "changedAt"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "changedByMemberId": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "previousOwner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "previousOwnerMemberId": {
+            "type": "string"
+          },
+          "previousReviewIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "reviewIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PolicyGovernanceRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyGovernanceRevision"
+            }
+          }
+        }
       },
       "PolicyLifecycleState": {
         "type": "string",
