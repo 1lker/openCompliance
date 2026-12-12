@@ -112,7 +112,9 @@ export function Facts({
   const rootRef = useRef<HTMLDivElement | null>(null);
   // While the facts show as pairs because the row did not fit: the strip width at which it did not.
   const [rowMisfitAt, setRowMisfitAt] = useState<number | null>(null);
-  const misfitTextRef = useRef<string | null>(null);
+  // The strip width that prompted the row to be tried again, so a try that still does not fit is not tried again
+  // at that width (a strip whose width moves with its layout would otherwise flip between the two every frame).
+  const retryWidthRef = useRef(0);
   const facts = items
     ? items
       .filter((item) => hasFactValue(item.value))
@@ -126,25 +128,26 @@ export function Facts({
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
-  // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again in a wider
-  // strip, or when the facts' text changes.
+  // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a
+  // strip wider than where it did not fit. Both are the same elements (the pairs are drawn by `ui.css`), so a switch
+  // never remounts a value such as an open owner field.
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!measuresRow || !root) return undefined;
     const check = () => {
       const width = root.getBoundingClientRect().width;
       if (width <= 0) return;
-      const text = root.textContent ?? "";
       if (rowMisfitAt !== null) {
-        if (width > rowMisfitAt || text !== misfitTextRef.current) {
-          misfitTextRef.current = null;
+        if (width > rowMisfitAt) {
+          retryWidthRef.current = width;
           setRowMisfitAt(null);
         }
         return;
       }
       if (factValueWraps(root)) {
-        misfitTextRef.current = text;
-        setRowMisfitAt(width);
+        setRowMisfitAt(Math.max(width, retryWidthRef.current));
+      } else {
+        retryWidthRef.current = 0;
       }
     };
     check();
@@ -186,10 +189,9 @@ export function Facts({
     );
   }
 
-  if (narrow || (placement === "page" && rowMisfitAt !== null)) {
+  if (narrow) {
     return (
       <MetadataList
-        ref={rootRef}
         columns="single"
         orientation="vertical"
         label={{ position: "start" }}
@@ -223,7 +225,8 @@ export function Facts({
       label={{ position: "top" }}
       aria-label={ariaLabel}
       className="oc-facts"
-      data-oc-facts-row={itemCount > 1 ? "true" : undefined}
+      data-oc-facts-row={itemCount > 1 && rowMisfitAt === null ? "true" : undefined}
+      data-oc-facts-pairs={itemCount > 1 && rowMisfitAt !== null ? "true" : undefined}
     >
       {facts}
     </MetadataList>

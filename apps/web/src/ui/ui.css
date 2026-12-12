@@ -1077,6 +1077,25 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
+ * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
+ * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
+ */
+.oc-facts[data-oc-facts-pairs="true"] > dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: var(--spacing-2);
+  column-gap: var(--spacing-4);
+}
+
+.oc-facts[data-oc-facts-pairs="true"] > dl > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: var(--spacing-4);
+  align-items: baseline;
+}
+
+/*
  * DESIGN.md 4.4: one touch-target rule. Below 40rem, and on any coarse pointer, every control is at least
  * var(--spacing-11) in both directions. A link inside running text, a paragraph or the inline span an Astryx Text
  * renders, keeps its line (WCAG 2.5.8 exempts it).
