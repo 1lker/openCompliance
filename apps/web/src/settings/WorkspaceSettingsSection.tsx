@@ -5,10 +5,9 @@ import { loadAuthentication, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { Facts, PageFailure, Region } from "../ui/layout";
+import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { useWorkspaceRead } from "./workspaceReads";
-
-const WORKSPACE_SECTION_DESCRIPTION = "Managed by your server administrator.";
 
 /**
  * Read-only workspace identity and sign-in policy summary hosted above Setup check
@@ -43,7 +42,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
 
   if (authQuery.isError && !coordinated) {
     return (
-      <Region title="Workspace identity" description={WORKSPACE_SECTION_DESCRIPTION}>
+      <Region title="Workspace identity" description={SET_BY_SERVER_NOTE}>
         <Facts
           placement="page"
           items={[{ label: "Name", value: <Text>{workspaceLabel}</Text> }]}
@@ -75,7 +74,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   );
 
   return (
-    <Region title="Workspace identity" description={WORKSPACE_SECTION_DESCRIPTION}>
+    <Region title="Workspace identity" description={SET_BY_SERVER_NOTE}>
       <Facts
         placement="page"
         items={[

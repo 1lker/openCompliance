@@ -6,7 +6,8 @@ import { mockOperatorWorkspace } from "./support/headerViews";
 type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
 
 // Two days of events, so the Activity log shows two registers. The older day names an API token
-// with one long unbroken word, which does not fit the Record column at laptop width.
+// with one long unbroken word, wider than the Record column (three fifths of the register) at laptop width.
+const longTokenName = "evidence_export_production_pipeline_token_for_the_quarterly_audit_handoff";
 const events = [
   activityEvent("50", "control_revised", "2026-12-06T14:00:00Z", priya, {
     controlId: "12",
@@ -15,7 +16,7 @@ const events = [
   }),
   activityEvent("49", "signed_in", "2026-12-06T13:00:00Z", omar),
   activityEvent("48", "api_token_created", "2026-12-04T12:00:00Z", omar, {
-    apiTokenName: "evidence_export_production_pipeline_token",
+    apiTokenName: longTokenName,
   }),
 ];
 
@@ -64,7 +65,7 @@ async function toggleRail(page: Page, name: "Collapse sidebar" | "Expand sidebar
 }
 
 const stacked: TableLayout = { columns: 1, sideways: false, clippedCells: 0, splitWords: [] };
-const wide: TableLayout = { columns: 4, sideways: false, clippedCells: 0, splitWords: [] };
+const wide: TableLayout = { columns: 2, sideways: false, clippedCells: 0, splitWords: [] };
 
 test("at 1024 px each Activity log register re-lays out on every rail toggle and never cuts a column or splits a word", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -76,11 +77,12 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   await expect(tables).toHaveCount(2);
   const [recent, older] = [tables.nth(0), tables.nth(1)];
   await expect(recent.locator("tbody tr")).toHaveCount(2);
-  await expect(older).toContainText("evidence_export_production_pipeline_token");
+  await expect(older).toContainText(longTokenName);
 
-  // Settings shows an inner sidebar, so the rail starts collapsed to icons: the recent day fits four columns
-  // while the older day's long unbroken token stays stacked.
+  // Settings shows an inner sidebar, so the rail starts collapsed to icons: the recent day fits its two columns,
+  // Activity and Record, while the older day's long unbroken token does not fit the Record column and stays stacked.
   await expect.poll(() => readLayout(recent)).toEqual(wide);
+  await expect(recent.getByRole("columnheader")).toHaveText(["Activity", "Record"]);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
 
   // Expanding the rail leaves a box narrower than 640 px beside the Settings sidebar, so both registers stack.
@@ -90,7 +92,7 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   // The stacked list's one header still names the column for screen readers.
   await expect(recent.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
 
-  // Collapsing the rail again, with no reload: the recent day returns to four columns.
+  // Collapsing the rail again, with no reload: the recent day returns to its two columns.
   await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(recent)).toEqual(wide);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
