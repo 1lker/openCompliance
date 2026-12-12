@@ -179,12 +179,15 @@ async function routeVulnerabilities(page: Page, access: WorkspaceAccess, current
   );
 }
 
-test("@narrow a privacy request's owner is assigned by clicking it, and the choice survives a reload", async ({ page }) => {
+test("@narrow a privacy request's owner is assigned by clicking it in the peek, and the choice survives a reload", async ({ page }) => {
   await routeSession(page, privacyOperator);
   let row = dsrRow();
   const ownerPosts: unknown[] = [];
   await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
     route.fulfill({ json: dsrPage(privacyOperator, row, true) }),
+  );
+  await page.route("**/api/data-subject-requests/101", (route) =>
+    route.fulfill({ json: dsrDetail(privacyOperator, row) }),
   );
   await page.route("**/api/data-subject-requests/101/owner", (route) => {
     const body = route.request().postDataJSON() as { ownerMemberId: string };
@@ -193,9 +196,11 @@ test("@narrow a privacy request's owner is assigned by clicking it, and the choi
     return route.fulfill({ json: dsrDetail(privacyOperator, row) });
   });
 
-  await page.goto("/data-subject-requests");
+  // The register shows the owner as text; the owner is assigned in the request's peek.
+  await page.goto("/data-subject-requests?peek=dsr:101");
   const table = page.getByRole("table", { name: "Data subject requests" });
-  const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
+  await expect(table.getByRole("combobox")).toHaveCount(0);
+  const owner = page.getByRole("combobox", { name: "Owner: Priya Shah" });
   await expect(owner).toBeVisible();
 
   // Escape closes the picker and gives focus back to the owner.
@@ -220,12 +225,12 @@ test("@narrow a privacy request's owner is assigned by clicking it, and the choi
   expect(ownerPosts).toEqual([
     { workspaceId: privacyOperator.workspaceId, memberId: privacyOperator.memberId, ownerMemberId: omar.id },
   ]);
-  const reassigned = table.getByRole("combobox", { name: "Owner: Omar Haddad" });
+  const reassigned = page.getByRole("combobox", { name: "Owner: Omar Haddad" });
   await expect(reassigned).toBeVisible();
   await expect(reassigned).toBeFocused();
 
   await page.reload();
-  await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
 });
 
 test("at 1024 px a stacked privacy request keeps focus on its owner after a new owner is chosen", async ({ page }) => {
