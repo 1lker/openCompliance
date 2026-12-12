@@ -758,8 +758,9 @@ export default function SoaSection({
             }
           >
             <FilterBar label="Select Statement of Applicability version">
-              <Selector
+              <FilterSelector
                 label="Statement of Applicability version"
+                isScope
                 options={versionOptions}
                 value={resolvedVersionId ?? ""}
                 onChange={(value) => {
