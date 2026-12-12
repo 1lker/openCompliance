@@ -189,9 +189,6 @@ test("vendor title links open a side peek with Open full record, survive reload,
   const peek = page.getByRole("dialog", { name: "Courier Mail" });
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open full record" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
-  await expect(peek.getByRole("link", { name: /Reviews/ })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
-  await expect(peek.getByRole("link", { name: "Details" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12&tab=details");
-  await expect(peek.getByRole("link", { name: /History/ })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12&tab=history");
 
   // Browser Back with a peek open closes the peek to the filtered list.
   await page.goBack();
@@ -364,7 +361,7 @@ test("keeps one page heading and waits for session verification before fetching 
   await payrollLink.click();
   const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Reviews", exact: true })).toBeVisible();
+  await expect(peek.getByRole("term").filter({ hasText: /^Reviews$/ })).toBeVisible();
   await expect(peek.getByRole("button", { name: "More actions for Ledger Payroll" })).toBeVisible();
   await expect.poll(() => completedSessions).toBeGreaterThan(sessionsBeforePeek);
 
@@ -482,9 +479,6 @@ test("opening a listed vendor whose detail returns 404 shows Vendor not found wi
   await expect(peek.getByRole("heading", { name: "Vendor not found" })).toBeVisible();
   await expect(peek.getByRole("term")).toHaveCount(0);
   await expect(peek.getByText(payroll.service)).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: /Reviews/ })).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: "Details" })).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: /History/ })).toHaveCount(0);
   await expect(peek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
   await expect(peek.getByRole("button", { name: "Record review" })).toHaveCount(0);
 
@@ -519,7 +513,7 @@ test("a peek whose detail read fails with 500 shows a retryable error banner and
   detailFails = false;
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: "Reviews", exact: true })).toBeVisible();
+  await expect(peek.getByRole("term").filter({ hasText: /^Reviews$/ })).toBeVisible();
   await expect(peek.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
   expect(detailCalls).toBeGreaterThan(callsBeforeRetry);
 
